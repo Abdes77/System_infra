@@ -1,0 +1,519 @@
+{
+  "version": 1,
+  "project": "erp-final-tip9",
+  "branch": "claude/final-build-tip9",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYmReipPofJEnw5SeBq",
+  "requirements": {
+    "Q48.901": "Package @erp/units, pure: the types with the members of design 10.2, and UnitsApi with every function of 10.2 and section 18",
+    "Q48.902": "States: UNIT_MOVES and canMove with its reason, back, saleOwned, a pack that only takes away; all 81 pairs for both askers against design 3.2",
+    "Q48.903": "Identifiers: normaliseIdentifier and checkDigit for iso3779 and iso10087; a wrong digit is a warning",
+    "Q48.904": "Holdings: applyHolding, holderAt, arrivalOf, holdingFor, in stock, on its way, days held, an order called off, undoSale",
+    "Q48.905": "Readings: judgeReading, measures and their units, decimals as text",
+    "Q48.906": "Costs and margin of one holding in whole minor units: totalsOf, reverseOf, netOf in SALE_NET_ORDER, marginOf with complete, tax_open, incomplete",
+    "Q48.907": "@erp/units/testing: createPretendedUnits, the whole UnitsApi in memory, and the shared suite unitsSuite that TIP2, TIP3 and TIP7 run on the real functions",
+    "Q48.908": "Mirrored fields: SIDE_FIELDS, sidesFor, withoutHidden"
+  },
+  "kpis": [
+    {
+      "id": "TIP9-K1",
+      "name": "States, days and identifiers judged wrongly",
+      "target": "0 of 100,000 generated cases (states 20,000, identifiers 30,000, holdings 50,000) against a second, simple calculation in the test",
+      "how": "pnpm vitest run packages/units; the groups named TIP9-K1 run in blocks by seed and end with a case that proves the total; the gates read the JSON report and require them passed",
+      "step": "TIP9S08"
+    },
+    {
+      "id": "TIP9-K2",
+      "name": "Shared suite on the stand-in",
+      "target": "all cases pass, at least 60",
+      "how": "packages/units/test/testing/pretended.test.ts, group TIP9-K2, runs unitsSuite(pretendedHarness()); read from the JSON report in the gates of TIP9S07b and TIP9S08",
+      "step": "TIP9S08"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The contract"
+    },
+    {
+      "id": "M2",
+      "title": "The rules, the stand-in, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIP9S01",
+      "title": "Package @erp/units: types, UnitsApi, SIDE_FIELDS, every export fixed",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every signature nine parts code against is fixed here; a wrong one costs every later step and track.",
+      "depends_on": [],
+      "covers": [
+        "Q48.901",
+        "Q48.908"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s01.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s01.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s01.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const few=0;console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S01.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIP9S02",
+      "title": "States: which move a unit may make, and why not",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, a written table and an ordered list of reasons, tests named (COORDINATION section 13).",
+      "depends_on": [
+        "TIP9S01"
+      ],
+      "covers": [
+        "Q48.902"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s02.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s02.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s02.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 states: 20,000 generated moves', 'counted 20,000']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const few=0;console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "rules filled in",
+          "cmd": "! grep -nw pending packages/units/src/states.ts",
+          "timeout_s": 30
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S02.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/index.ts",
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts",
+        "packages/units/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TIP9S03",
+      "title": "Identifiers and readings",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Small functions with the arithmetic and its source written in the brief, tests named; readings are too small for a step of their own.",
+      "depends_on": [
+        "TIP9S01"
+      ],
+      "covers": [
+        "Q48.903",
+        "Q48.905"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s03.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s03.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s03.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 identifiers: 30,000 generated values', 'counted 30,000']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const few=0;console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "rules filled in",
+          "cmd": "! grep -nw pending packages/units/src/identifiers.ts packages/units/src/check-digit.ts packages/units/src/readings.ts",
+          "timeout_s": 30
+        },
+        {
+          "name": "licences",
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S03.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/index.ts",
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts",
+        "packages/units/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TIP9S04",
+      "title": "Holdings: whose a unit is, on which day, and what that decides",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, every rule written out, a second calculation and tables named as tests (COORDINATION section 13); the review on Opus and the ladder catch what is missed.",
+      "depends_on": [
+        "TIP9S01"
+      ],
+      "covers": [
+        "Q48.904"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s04.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s04.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s04.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 holdings: 50,000 generated histories', 'counted 50,000']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const few=0;console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "rules filled in",
+          "cmd": "! grep -nw pending packages/units/src/days.ts packages/units/src/holdings.ts",
+          "timeout_s": 30
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S04.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/index.ts",
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts",
+        "packages/units/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TIP9S06",
+      "title": "Costs and margin: whole minor units, and never a wrong sum",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, every rule written out, a second calculation and all 125 reader cases named as tests (COORDINATION section 13).",
+      "depends_on": [
+        "TIP9S01"
+      ],
+      "covers": [
+        "Q48.906"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s06.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s06.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s06.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 costs: 20,000 generated lists of entries', 'counted 20,000']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const few=0;console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "rules filled in",
+          "cmd": "! grep -nw pending packages/units/src/costs.ts packages/units/src/margin.ts",
+          "timeout_s": 30
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S06.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/index.ts",
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts",
+        "packages/units/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TIP9S07a",
+      "title": "@erp/units/testing: the stand-in",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, the behaviour written out in the brief, calling rules that exist; the next step judges it from outside.",
+      "depends_on": [
+        "TIP9S02",
+        "TIP9S03",
+        "TIP9S04",
+        "TIP9S06"
+      ],
+      "covers": [
+        "Q48.907"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s07a.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s07a.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s07a.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 states: 20,000 generated moves', 'counted 20,000'], ['TIP9-K1 identifiers: 30,000 generated values', 'counted 30,000'], ['TIP9-K1 holdings: 50,000 generated histories', 'counted 50,000'], ['TIP9-K1 costs: 20,000 generated lists of entries', 'counted 20,000']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const few=0;console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "no body left that throws",
+          "cmd": "test ! -e packages/units/src/pending.ts && ! grep -rnw pending packages/units/src",
+          "timeout_s": 30
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S07a.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts"
+      ]
+    },
+    {
+      "id": "TIP9S07b",
+      "title": "The shared suite: what the stand-in and the real functions must both do",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Opus although it is one package: it interprets the design by itself, against the stand-in, and its cases bind the real functions of TIP2, TIP3 and TIP7.",
+      "depends_on": [
+        "TIP9S07a"
+      ],
+      "covers": [
+        "Q48.907"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s07b.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s07b.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s07b.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 states: 20,000 generated moves', 'counted 20,000'], ['TIP9-K1 identifiers: 30,000 generated values', 'counted 30,000'], ['TIP9-K1 holdings: 50,000 generated histories', 'counted 50,000'], ['TIP9-K1 costs: 20,000 generated lists of entries', 'counted 20,000'], ['TIP9-K2 shared suite on the stand-in', 'at least 60 cases']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const n=t.filter(x=>x.ancestorTitles.includes('TIP9-K2 shared suite on the stand-in')&&x.title!=='at least 60 cases').length;const few=n<60?1:0;console.log('shared suite cases',n);console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S07b.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts"
+      ]
+    },
+    {
+      "id": "TIP9S08",
+      "title": "Acceptance and documents",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands, copies their numbers and writes three document sections from finished code.",
+      "depends_on": [
+        "TIP9S07b"
+      ],
+      "covers": [
+        "Q48.901"
+      ],
+      "checks": [
+        {
+          "name": "KPIs TIP9-K1 and TIP9-K2",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s08.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s08.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s08.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 states: 20,000 generated moves', 'counted 20,000'], ['TIP9-K1 identifiers: 30,000 generated values', 'counted 30,000'], ['TIP9-K1 holdings: 50,000 generated histories', 'counted 50,000'], ['TIP9-K1 costs: 20,000 generated lists of entries', 'counted 20,000'], ['TIP9-K2 shared suite on the stand-in', 'at least 60 cases']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const n=t.filter(x=>x.ancestorTitles.includes('TIP9-K2 shared suite on the stand-in')&&x.title!=='at least 60 cases').length;const few=n<60?1:0;console.log('shared suite cases',n);console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "frozen clauses",
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "name": "browser test gate",
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "name": "browser suites",
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2700
+        },
+        {
+          "name": "documents",
+          "cmd": "grep -q '^## The pure rules of a unit (track TIP9)' docs/ARCHITECTURE.md && grep -q '^## Use the rules of a unit, and test without the unit record' docs/HOWTO.md && grep -q '^### What the neighbours take from TIP9' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S08.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "tools",
+        "apps",
+        "e2e"
+      ]
+    }
+  ]
+}
