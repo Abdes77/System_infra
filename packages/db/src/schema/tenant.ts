@@ -2841,3 +2841,24 @@ export const webhookDeliveries = tenantSchema.table(
       .where(sql`${t.status} = 'queued'`),
   ],
 );
+
+/**
+ * Which users have a layer of their own over their role's app (track TUP5, part 47, migration
+ * 4700). A member without a row has no layer.
+ */
+export const personalUsers = tenantSchema.table(
+  'personal_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    hasLayout: boolean('has_layout').notNull().default(false),
+    hasFields: boolean('has_fields').notNull().default(false),
+    hasPages: boolean('has_pages').notNull().default(false),
+    goneSince: at('gone_since'),
+    sweptAt: at('swept_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId] }),
+    index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
+  ],
+);

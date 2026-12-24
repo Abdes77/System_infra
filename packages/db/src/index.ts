@@ -121,9 +121,11 @@ export {
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
 export {
+  markPersonal,
   type OwnParams,
   ownColumns,
   ownRows,
+  type PersonalPart,
   type PersonalTable,
   type PersonalUser,
   personalUser,

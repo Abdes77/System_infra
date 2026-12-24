@@ -106,6 +106,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // TUP5: which users have a layer of their own; it goes back with the personal rows it speaks of.
+  // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
+  // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
+  personal_users: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },

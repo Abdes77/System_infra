@@ -103,6 +103,9 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
+  // opens nothing.
+  'markPersonal',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',

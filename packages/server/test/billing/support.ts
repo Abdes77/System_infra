@@ -30,74 +30,78 @@ export const WEBHOOK_URL = `https://${APP_HOST}/api/auth/stripe/webhook`;
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
+/** The keys of the helper plan `standard`. */
+// A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+// A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering` and `webhooks.core` of part 9 are granted by override; `audit.log` too; the four `personal.*` keys of part 47 too).
+// `ai.builder` (builder help, part 13) is granted by override.
+// `assistant.screens` (screens the assistant makes) is granted by override too.
+export const PLAN_FEATURES = FEATURE_KEYS.filter(
+  (k) =>
+    k !== 'admin.core' &&
+    k !== 'editor.visual' &&
+    k !== 'records.csv' &&
+    k !== 'records.pdf' &&
+    k !== 'ai.chat' &&
+    k !== 'domains.custom' &&
+    k !== 'records.search' &&
+    k !== 'email.domains' &&
+    k !== 'builder.role_preview' &&
+    k !== 'builder.role_apps' &&
+    k !== 'builder.theme' &&
+    k !== 'design.packs' &&
+    k !== 'calendar.view' &&
+    k !== 'records.history' &&
+    k !== 'files.attachments' &&
+    k !== 'device.copy' &&
+    k !== 'offline.use' &&
+    k !== 'staff' &&
+    !k.startsWith('connectors.') &&
+    !k.startsWith('workflows.') &&
+    k !== 'org.units' &&
+    k !== 'access.rules' &&
+    k !== 'access.explain' &&
+    k !== 'notifications.inbox' &&
+    k !== 'notifications.email' &&
+    k !== 'notifications.push' &&
+    k !== 'records.comments' &&
+    k !== 'records.formulas' &&
+    !k.startsWith('print.') &&
+    !k.startsWith('inbox.') &&
+    k !== 'api.keys' &&
+    k !== 'tenant_restore' &&
+    k !== 'views.core' &&
+    k !== 'settings.module' &&
+    !k.startsWith('schedule.') &&
+    !k.startsWith('reports.') &&
+    !k.startsWith('knowledge.') &&
+    k !== 'billing.self_service' &&
+    !k.startsWith('signin.') &&
+    k !== 'changes.feed' &&
+    k !== 'portal' &&
+    k !== 'portal.domains' &&
+    k !== 'ai.route_eu' &&
+    k !== 'money.entities' &&
+    k !== 'money.currencies' &&
+    k !== 'money.numbering' &&
+    k !== 'ai.builder' &&
+    k !== 'audit.log' &&
+    k !== 'ai.history' &&
+    k !== 'datasources.core' &&
+    k !== 'imports.scheduled' &&
+    k !== 'money.packs' &&
+    k !== 'assistant.files' &&
+    k !== 'assistant.screens' &&
+    k !== 'webhooks.core' &&
+    !k.startsWith('personal.'),
+);
+
 /** Plan `standard` with the tenant feature keys it has (never `admin.core` or `staff`), as provisioning expects it. */
 export async function ensureStandardPlan(): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
-    // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering` and `webhooks.core` of part 9 are granted by override; `audit.log` too).
-    // `ai.builder` (builder help, part 13) is granted by override.
-    // `assistant.screens` (screens the assistant makes) is granted by override too.
-    for (const key of FEATURE_KEYS.filter(
-      (k) =>
-        k !== 'admin.core' &&
-        k !== 'editor.visual' &&
-        k !== 'records.csv' &&
-        k !== 'records.pdf' &&
-        k !== 'ai.chat' &&
-        k !== 'domains.custom' &&
-        k !== 'records.search' &&
-        k !== 'email.domains' &&
-        k !== 'builder.role_preview' &&
-        k !== 'builder.role_apps' &&
-        k !== 'builder.theme' &&
-        k !== 'design.packs' &&
-        k !== 'calendar.view' &&
-        k !== 'records.history' &&
-        k !== 'files.attachments' &&
-        k !== 'device.copy' &&
-        k !== 'offline.use' &&
-        k !== 'staff' &&
-        !k.startsWith('connectors.') &&
-        !k.startsWith('workflows.') &&
-        k !== 'org.units' &&
-        k !== 'access.rules' &&
-        k !== 'access.explain' &&
-        k !== 'notifications.inbox' &&
-        k !== 'notifications.email' &&
-        k !== 'notifications.push' &&
-        k !== 'records.comments' &&
-        k !== 'records.formulas' &&
-        !k.startsWith('print.') &&
-        !k.startsWith('inbox.') &&
-        k !== 'api.keys' &&
-        k !== 'tenant_restore' &&
-        k !== 'views.core' &&
-        k !== 'settings.module' &&
-        !k.startsWith('schedule.') &&
-        !k.startsWith('reports.') &&
-        !k.startsWith('knowledge.') &&
-        k !== 'billing.self_service' &&
-        !k.startsWith('signin.') &&
-        k !== 'changes.feed' &&
-        k !== 'portal' &&
-        k !== 'portal.domains' &&
-        k !== 'ai.route_eu' &&
-        k !== 'money.entities' &&
-        k !== 'money.currencies' &&
-        k !== 'money.numbering' &&
-        k !== 'ai.builder' &&
-        k !== 'audit.log' &&
-        k !== 'ai.history' &&
-        k !== 'datasources.core' &&
-        k !== 'imports.scheduled' &&
-        k !== 'money.packs' &&
-        k !== 'assistant.files' &&
-        k !== 'assistant.screens' &&
-        k !== 'webhooks.core',
-    )) {
+    for (const key of PLAN_FEATURES) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
       ]);

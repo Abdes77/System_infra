@@ -56,6 +56,7 @@ export {
   rebasePatch,
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export { PERSONAL_LIMITS } from './personal/limits.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,

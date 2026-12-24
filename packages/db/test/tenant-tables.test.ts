@@ -115,14 +115,16 @@ describe('the kinds of design part 38, 2.4', () => {
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
+  // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 59 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
     expect(of('keep')).toHaveLength(59);
   });
 
-  it('has 56 restore, 57 keep, two counters, three transient and three guard', () => {
-    expect(of('restore')).toHaveLength(56);
+  it('has 57 restore, 57 keep, two counters, three transient and three guard', () => {
+    expect(of('restore')).toHaveLength(57);
+    expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(57);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

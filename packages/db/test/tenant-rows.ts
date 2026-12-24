@@ -902,4 +902,6 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
+  personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
 };
