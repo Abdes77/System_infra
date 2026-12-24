@@ -16,28 +16,35 @@ export function browserZone(): string {
   return zone && isValidTimeZone(zone) ? zone : 'UTC';
 }
 
-/** What a date field (`2026-03-29`) and a time field (`02:30`) say in a zone. */
+/** What a date field (`2026-03-29`) and a time field (`02:30`, `02:30:15`) say in a zone. */
 export function typedMoment(date: string, time: string, zone: string): TypedMoment {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { kind: 'invalid' };
+  const clock = /^(\d{2}:\d{2})(?::([0-5]\d))?$/.exec(time);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !clock?.[1]) return { kind: 'invalid' };
   // A day that no month has (31 April) would roll over into the next one.
   const day = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) {
     return { kind: 'invalid' };
   }
   try {
-    const instant = wallClockInstant(date, time, zone);
-    return instant === null ? { kind: 'skipped' } : { kind: 'ok', instant };
+    const minute = wallClockInstant(date, clock[1], zone);
+    if (minute === null) return { kind: 'skipped' };
+    return { kind: 'ok', instant: new Date(minute.getTime() + Number(clock[2] ?? 0) * 1000) };
   } catch {
     return { kind: 'invalid' };
   }
 }
 
-/** An instant as `local` in the zone and `utc`, both `yyyy-mm-dd hh:mm`. */
+/**
+ * An instant as `local` in the zone and `utc`, both `yyyy-mm-dd hh:mm`, with its seconds when it
+ * has any: the moment that undoes a restore is one second before its swap.
+ */
 export function bothZones(iso: string | Date, zone: string): { local: string; utc: string } {
   const instant = new Date(iso);
   const local = localMoment(instant, zone);
+  const utc = instant.toISOString();
+  const seconds = utc.slice(16, 19) === ':00' ? '' : utc.slice(16, 19);
   return {
-    local: `${local.date} ${local.time}`,
-    utc: instant.toISOString().slice(0, 16).replace('T', ' '),
+    local: `${local.date} ${local.time}${seconds}`,
+    utc: `${utc.slice(0, 16).replace('T', ' ')}${seconds}`,
   };
 }

@@ -164,26 +164,31 @@ function Numbers({
   removed,
   added,
   kept,
+  counter = false,
 }: {
   removed: number | null;
   added: number | null;
   kept: number | null;
+  /** Numbers already given: a restore takes none back and keeps the larger one. */
+  counter?: boolean;
 }) {
   const { t } = useTranslation('admin');
   return (
     <dl className="m-0 flex flex-col">
       {(
         [
-          ['removed', removed],
-          ['added', added],
-          ['kept', kept],
+          ['removed', removed, counter ? 'counterRemoved' : 'removed'],
+          ['added', added, 'added'],
+          ['kept', kept, counter ? 'counterKept' : 'kept'],
         ] as const
-      ).map(([key, n]) =>
+      ).map(([key, n, words]) =>
         n === null ? null : (
           <div key={key} data-rows={key} className="flex flex-wrap gap-x-2">
-            <dt className="text-muted-foreground">{t(`restore.report.rowsLabel.${key}`)}</dt>
+            <dt className="text-muted-foreground">
+              {t(`restore.report.rowsLabel.${words === 'counterRemoved' ? words : key}`)}
+            </dt>
             <dd className="m-0">
-              {n === 0 ? t('restore.report.none') : t(`restore.report.${key}`, { count: n })}
+              {n === 0 ? t('restore.report.none') : t(`restore.report.${words}`, { count: n })}
             </dd>
           </div>
         ),
@@ -202,9 +207,10 @@ function Tables({ tables }: { tables: Part }) {
       const added = numberOf(of.added);
       const kept = numberOf(of.kept);
       const absent = of.absentAtPoint === true;
+      const counter = of.kind === 'counter';
       return {
         name,
-        changes: absent || (removed ?? 0) > 0 || (added ?? 0) > 0,
+        changes: absent || (!counter && (removed ?? 0) > 0) || (added ?? 0) > 0,
         empty: !absent && removed === 0 && added === 0 && kept === 0,
         node: (
           <div data-table={name} className="min-w-0 rounded-xl border bg-card p-3">
@@ -212,7 +218,7 @@ function Tables({ tables }: { tables: Part }) {
               {name}
             </code>
             {absent ? <p className="m-0">{t('restore.report.absent')}</p> : null}
-            <Numbers removed={removed} added={added} kept={kept} />
+            <Numbers removed={removed} added={added} kept={kept} counter={counter} />
           </div>
         ),
       };

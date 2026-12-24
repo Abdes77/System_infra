@@ -170,6 +170,10 @@ const restoreCalls = (staff: ReturnType<typeof staffApi>) =>
     0,
   );
 
+/** The reads of the switch's guard: the newest run alone. The list of past runs asks for a page. */
+const guardReads = (staff: ReturnType<typeof staffApi>) =>
+  staff.inputs('tenantRestore.list').filter((input) => (input as { limit: number }).limit === 1);
+
 /** Answers the open question. */
 async function confirm(label: string) {
   await click(button(dialog(), label));
@@ -282,7 +286,7 @@ describe('the guard of "Stop allowing"', () => {
       expect(document.querySelector('[data-slot="guard"] a')?.getAttribute('href')).toBe(
         `${ADDRESS}&run=run-new`,
       );
-      expect(staff.inputs('tenantRestore.list')).toEqual([{ tenantId: T1, limit: 1 }]);
+      expect(guardReads(staff)).toEqual([{ tenantId: T1, limit: 1 }]);
     },
   );
 
@@ -299,7 +303,8 @@ describe('the guard of "Stop allowing"', () => {
     await until(() => expect(one('[data-slot="guard"]')).toContain(tx('restore.switch.unread')));
     expect(buttonsIn(document.body, tx('restore.switch.stop'))).toEqual([]);
     staff.answers['tenantRestore.list'] = list();
-    await click(button(document.body, tx('pageParts.retry')));
+    const guard = document.querySelector('[data-slot="guard"]') as HTMLElement;
+    await click(button(guard, tx('pageParts.retry')));
     await until(() => button(document.body, tx('restore.switch.stop')));
     // The button that was pressed is gone: the focus stayed at its place.
     expect(document.activeElement?.getAttribute('data-slot')).toBe('restore-switch');
@@ -317,7 +322,7 @@ describe('the guard of "Stop allowing"', () => {
     });
     await until(() => expect(text()).toContain(tx('restore.off.text')));
     expect(document.querySelector('[data-slot="guard"]')).toBeNull();
-    expect(staff.count('tenantRestore.list')).toBe(1);
+    expect(guardReads(staff)).toHaveLength(1);
   });
 
   it.each([
@@ -652,7 +657,7 @@ describe('the preview', () => {
     expect(document.querySelector('form')).toBeNull();
     expect(one('[data-slot="restore-who"]')).toBe(tx('restore.who'));
     expect(one('[data-slot="switch-who"]')).toBe(tx('restore.switch.whoStops'));
-    expect(staff.count('tenantRestore.list')).toBe(0);
+    expect(guardReads(staff)).toEqual([]);
   });
 });
 
@@ -677,7 +682,7 @@ describe('the run of the address', () => {
     await until(() => button(document.body, tx('restore.switch.stop')));
   });
 
-  it('shows the code of a failed run and no report', async () => {
+  it('says why a run failed and shows no report', async () => {
     await open(`${ADDRESS}&run=run-1`, OWNER, {
       ...answersOf(true),
       'tenantRestore.get': run({
@@ -686,7 +691,7 @@ describe('the run of the address', () => {
         report: { tables: {} },
       }),
     });
-    await until(() => expect(text()).toContain(tx('restore.run.code', { code: 'source_failed' })));
+    await until(() => expect(text()).toContain(tx('restoreRun.why.copy')));
     expect(document.querySelector('[data-slot="restore-report"]')).toBeNull();
   });
 
@@ -887,6 +892,34 @@ describe('the report', () => {
     expect(
       [...document.querySelectorAll('[data-table]')].map((el) => el.getAttribute('data-table')),
     ).toEqual(['y_back', 'z_gone', 'a_same', 'b_partly']);
+  });
+
+  // The server sends the same report before and after a restore; the swap keeps the larger number
+  // of a counter and takes none away (`tenant_fn.restore_swap`).
+  it.each([
+    ['a preview', {}],
+    ['a finished restore', { swap: { ms: 5, tables: {} }, undoAt: '2026-12-23T10:04:36.000Z' }],
+  ])('says of the counters in %s that they keep the larger number', async (_, more) => {
+    await draw({
+      tables: {
+        record_counters: { kind: 'counter', removed: 2, added: 1, kept: 3 },
+        records: { kind: 'restore', removed: 1, added: 0, kept: 3 },
+        z_counter: { kind: 'counter', removed: 1, added: 0, kept: 0 },
+      },
+      ...more,
+    });
+    const counters = one('[data-table="record_counters"]');
+    expect(counters).toContain(report('counterRemoved', 2));
+    expect(counters).toContain(tx('restore.report.rowsLabel.counterRemoved'));
+    expect(counters).toContain(report('added', 1));
+    expect(counters).toContain(report('counterKept', 3));
+    expect(counters).not.toContain(report('kept', 3));
+    expect(counters).not.toContain(report('removed', 2));
+    expect(one('[data-table="records"]')).toContain(report('kept', 3));
+    // A counter that only today has does not go, so it is no change.
+    expect(
+      [...document.querySelectorAll('[data-table]')].map((el) => el.getAttribute('data-table')),
+    ).toEqual(['record_counters', 'records', 'z_counter']);
   });
 
   it('folds long lists with their number', async () => {

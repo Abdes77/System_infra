@@ -3333,7 +3333,6 @@
         "name": "Restore {{id}}",
         "loading": "Reading the restore…",
         "failed": "The restore could not be read.",
-        "old": "The restore could not be read again. What stands here is the last answer.",
         "otherCustomer": "This restore belongs to another customer.",
         "preview": "Preview",
         "real": "Restore",
@@ -3371,7 +3370,8 @@
         "rowsLabel": {
           "removed": "Goes",
           "added": "Comes back",
-          "kept": "In both"
+          "kept": "In both",
+          "counterRemoved": "Only today"
         },
         "access": {
           "membersRemoved": "Lose access",
@@ -3390,6 +3390,10 @@
         "added_other": "{{count}} rows deleted since then come back.",
         "kept_one": "{{count}} row is in both and gets the content it had then.",
         "kept_other": "{{count}} rows are in both and get the content they had then.",
+        "counterRemoved_one": "{{count}} counter began after this moment and stays.",
+        "counterRemoved_other": "{{count}} counters began after this moment and stay.",
+        "counterKept_one": "{{count}} counter is in both and keeps the larger number, so that no number is given twice.",
+        "counterKept_other": "{{count}} counters are in both and keep the larger number, so that no number is given twice.",
         "keepLive_one": "Never turned back: {{count}} table, for example the audit log and mail that was sent.",
         "keepLive_other": "Never turned back: {{count}} tables, for example the audit log and mail that was sent.",
         "setAside_one": "{{count}} event was not sent yet and will never be sent.",
@@ -3422,6 +3426,117 @@
         "more_other": "{{count}} more",
         "emptyTables_one": "{{count}} table with no rows",
         "emptyTables_other": "{{count}} tables with no rows"
+      }
+    },
+    "restoreRun": {
+      "progress": "Progress of the restore",
+      "phase": {
+        "requested": "Asked for",
+        "snapshot": "Copy of that moment",
+        "checking": "Check",
+        "counting": "Count what would change",
+        "staging": "Prepare the data",
+        "swapping": "Exchange the data",
+        "needs_command": "Wait for the operator",
+        "auth": "People's access",
+        "finishing": "Tidy up",
+        "done": "Finished"
+      },
+      "notReached": "Not reached.",
+      "tooLarge": "It took too long and was undone. Nothing is changed yet.",
+      "status": {
+        "previewDone": "The preview is finished. Nothing was changed at the customer.",
+        "done": "The restore is finished.",
+        "cancelled": "Cancelled. Nothing was changed at the customer.",
+        "needs_command": "The data is too large to be exchanged by itself. The platform's operator finishes the restore. Nothing is changed yet."
+      },
+      "why": {
+        "copy": "The copy of that moment could not be made.",
+        "setup": "Restoring is not set up correctly on the platform.",
+        "tenant_absent": "This customer does not exist.",
+        "tenant_absent_at": "This customer did not exist at that moment.",
+        "online_step_since": "The database was converted after that moment. Choose a later one.",
+        "changed_since": "This table was changed after that moment and is never turned back.",
+        "storage_state": "The way records are stored was changed after that moment. Choose a later one.",
+        "records_copying": "The customer's records are being moved. Try again when that is done.",
+        "no_owner_after": "The workspace would have no owner afterwards.",
+        "replay_missing": "An erased person could come back, so the restore was refused.",
+        "access_review_required": "People's access would change. Read who, and confirm it.",
+        "fault": "The restore stopped because of a fault. The platform's operator finds it under this run.",
+        "feature_off": "Restoring was switched off for this customer while it ran.",
+        "withId": "{{sentence}} ({{id}})",
+        "nothingChanged": "Nothing was changed at the customer.",
+        "also": "Also found"
+      },
+      "command": "The operator runs this command, with their own email address:",
+      "readAgain": "Read again",
+      "askedBy": "Asked for by {{who}}, {{time}} UTC",
+      "off": {
+        "open": "This is the last state the server gave, read at {{time}} UTC. Restoring was switched off since; whether the restore goes on cannot be read here.",
+        "ended": "This is the last state the server gave, read at {{time}} UTC. Restoring was switched off since."
+      },
+      "start": {
+        "open": "Restore the customer...",
+        "intro": "This preview can be used to restore the customer until {{time}} UTC.",
+        "expired": "This preview is older than 24 hours. To restore the customer, ask for a new one.",
+        "who": "Only staff with the permission to restore customers (the owner) can start it.",
+        "title": "Restore this customer?",
+        "text": "The customer's data goes back to {{local}} ({{zone}}), {{utc}} UTC. What was made or changed after that moment goes, and everybody signs in again.",
+        "subdomain": "Type the subdomain {{subdomain}} to confirm",
+        "removed": "Give removed people their access back",
+        "removedHelp": "People who were removed, or whose role was lowered, since that moment get back what they had then. An erased person or a deleted account never comes back.",
+        "review": "I have read who loses or gets access",
+        "people": "Whose access changes",
+        "nobody": "The preview found nobody whose access changes.",
+        "confirm": "Restore the customer",
+        "keep": "Do not restore",
+        "said": "The restore of {{name}} was asked for. How far it is stands below."
+      },
+      "cancel": {
+        "open": "Cancel the run",
+        "title": {
+          "preview": "Cancel this preview?",
+          "real": "Cancel this restore?"
+        },
+        "text": "Nothing has been changed at the customer so far. A cancelled run cannot go on; it has to be asked for again.",
+        "confirm": "Cancel it now",
+        "keep": "Let it go on",
+        "exchanging": "It is too late: the data is being exchanged.",
+        "tooLate": "It is too late: this run can no longer be cancelled. The newest state is shown."
+      },
+      "undo": {
+        "title": "Undo this restore",
+        "moment": "Just before the data was exchanged: {{local}} ({{zone}}), {{utc}} UTC",
+        "text": "A new restore to this moment brings back what was there before this one. It begins with a preview, like every restore.",
+        "fill": "Restore to this moment to undo it",
+        "filled": "The moment is filled in above. Nothing was sent yet."
+      },
+      "past": {
+        "title": "Past restores",
+        "loading": "Reading the past restores…",
+        "failed": "The past restores could not be read.",
+        "old": "The past restores could not be read again. This is the last answer.",
+        "none": "No restores yet",
+        "noneText": "Previews and restores of this customer will stand here.",
+        "preview": "Preview to {{local}}",
+        "real": "Restore to {{local}}",
+        "zones": "{{zone}}; {{utc}} UTC",
+        "asked": "Asked for {{time}} UTC",
+        "more": "Load more",
+        "moreFailed": "More past restores could not be read."
+      },
+      "issue": {
+        "preview_required": "This preview can no longer be used. Ask for a new one.",
+        "preview_expired": "This preview is older than 24 hours. Ask for a new one.",
+        "subdomain_mismatch": "This is not the customer's subdomain.",
+        "access_review_required": "People's access changes. Read who, then tick this box.",
+        "at_too_old": "This moment is too long ago; the copies do not reach back that far.",
+        "source_unavailable": "No copy can be made at the moment. Nothing was changed.",
+        "run_open": "A restore of this customer is not finished yet.",
+        "invalid_id": "This preview can no longer be used. Ask for a new one.",
+        "unknown": "The server did not confirm this. Look at the past restores before you try again.",
+        "forbidden": "Nothing was changed: your role may not do this.",
+        "not_found": "Nothing was changed: this no longer exists."
       }
     }
   },

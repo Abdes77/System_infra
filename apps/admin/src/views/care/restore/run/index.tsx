@@ -1,17 +1,24 @@
-// The run that the address of the restore tab names: its state and, once the server has counted,
-// its report. It reads again while the run is open. TUI19S09 owns this folder from here on: the
-// phases, start, cancel and the past runs are its work.
-import type { RestoreRunDetail } from '@erp/api-contract-admin';
+// The run that the address of the restore tab names (QU19.8): the reading, the calls and what they
+// answer; `run-view.tsx` draws it. It is read again while the run is open. When restoring is switched
+// off meanwhile, the last answer stays on screen and says so, and nothing is read or sent any more.
+import type { RestoreRunDetail, TenantDetail } from '@erp/api-contract-admin';
 import { type ConfigDoc, type ConfigLayer, effectiveConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from '@tanstack/react-router';
-import { useEffect } from 'react';
-import { api, errorCode, tenantQuery } from '../../../../api';
-import { PageState, useMay } from '../../../page-parts';
-import { bothZones, browserZone } from '../moment';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { api, errorCode, issuesOf, tenantQuery } from '../../../../api';
+import { useStaffName } from '../../../../routes/alerts/queries';
+import { conflictReason, issueText, PageState, useMay } from '../../../page-parts';
+import { useKeepFocus } from '../../keep-focus';
+import { browserZone } from '../moment';
 import { RestoreReport } from '../report-view';
-import { isFeatureOff, newestRunKey } from '../switch';
+import { isFeatureOff, newestRunKey, runHref } from '../switch';
+import { pastRunsKey } from './past';
+import { CANCELLABLE } from './phases';
+import { RunView } from './run-view';
+import type { StartInput, StartRefusal } from './start-view';
+
+export { PastRuns } from './past';
 
 /** How often an open run is read again. */
 const AGAIN_MS = 3000;
@@ -33,13 +40,73 @@ const COUNTED: ReadonlySet<string> = new Set([
   'needs_command',
   'done',
 ]);
+/** The states of a real run in which its data is exchanged or was a moment ago. */
+const EXCHANGING: ReadonlySet<string> = new Set(['swapping', 'auth', 'finishing']);
 
-export function RestoreRun({ runId }: { runId: string }) {
+export interface RestoreRunProps {
+  runId: string;
+  tenant: TenantDetail;
+  /** Whether restoring is allowed for the customer, as the tab last read it. */
+  allowed: boolean;
+  /** The run whose opening was asked for on this page: it takes the focus once. */
+  wanted: RefObject<string | null>;
+  onSaid: (said: string) => void;
+  /** Opens the run that was just started. */
+  onStarted: (runId: string) => void;
+  /** Fills the form with a moment. */
+  onUndo: (at: string) => void;
+  onNavigate: (href: string) => void;
+}
+
+export function RestoreRun(props: RestoreRunProps) {
+  const { runId, tenant, allowed, wanted, onSaid } = props;
+  const tenantId = tenant.id;
   const { t } = useTranslation('admin');
   const client = useQueryClient();
+  const mayRestore = useMay('tenants.restore');
+  const [asking, setAsking] = useState<'cancel' | 'start' | null>(null);
+  const [refused, setRefused] = useState('');
+  const [openRun, setOpenRun] = useState<string>();
+  const key = ['restore', 'run', runId];
+  /** The customer is read again: the tab then says that restoring is switched off. */
+  const readCustomer = () =>
+    client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
+  const readRuns = () => {
+    void client.invalidateQueries({ queryKey: newestRunKey(tenantId) });
+    void client.invalidateQueries({ queryKey: pastRunsKey(tenantId) });
+  };
+
+  const cancel = useMutation({
+    mutationFn: () => api.tenantRestore.cancel({ runId }),
+    onSuccess: async ({ state }) => {
+      // A read that is under way began before: its answer would be the older one.
+      await client.cancelQueries({ queryKey: key });
+      client.setQueryData<RestoreRunDetail>(key, (now) => (now ? { ...now, state } : now));
+      setAsking(null);
+      void client.invalidateQueries({ queryKey: key });
+    },
+    onError: async (error) => {
+      if (isFeatureOff(error)) {
+        setAsking(null);
+        return void readCustomer();
+      }
+      // Also after an answer that was lost: the server may have cancelled the run.
+      const { data: now, isError } = await query.refetch();
+      if (issuesOf(error).some((issue) => issue.code === 'not_cancellable')) {
+        const late = !isError && now && !now.dryRun && EXCHANGING.has(now.state);
+        setRefused(t(`restoreRun.cancel.${late ? 'exchanging' : 'tooLate'}`));
+        setAsking(null);
+      } else if (!isError && now && !CANCELLABLE.has(now.state)) {
+        setAsking(null);
+      }
+    },
+  });
+  const cancelOff = isFeatureOff(cancel.error);
+
   const query = useQuery({
-    queryKey: ['restore', 'run', runId],
+    queryKey: key,
     queryFn: () => api.tenantRestore.get({ runId }),
+    enabled: allowed && !cancelOff,
     gcTime: 0,
     refetchInterval: ({ state }) =>
       REFUSED.has(errorCode(state.error) ?? '') || (state.data && STILL.has(state.data.state))
@@ -47,76 +114,183 @@ export function RestoreRun({ runId }: { runId: string }) {
         : AGAIN_MS,
   });
   const run = query.data;
-  const ended = run && STILL.has(run.state) ? run.tenantId : null;
-  // The switch waits for the newest run to end: it is read again when this one has.
+  const off = !allowed || cancelOff || isFeatureOff(query.error);
+
+  const alive = useRef(false);
   useEffect(() => {
-    if (ended !== null) void client.invalidateQueries({ queryKey: newestRunKey(ended) });
-  }, [ended, client]);
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const start = useMutation({
+    mutationFn: (input: StartInput) => api.tenantRestore.start({ previewRunId: runId, ...input }),
+    onSuccess: ({ runId: started }) => {
+      readRuns();
+      // Whoever went to another page or tab in the meantime stays there.
+      if (!alive.current) return;
+      onSaid(t('restoreRun.start.said', { name: tenant.name }));
+      props.onStarted(started);
+    },
+    onError: async (error) => {
+      if (isFeatureOff(error)) {
+        setAsking(null);
+        onSaid(t('restore.issue.feature_off'));
+        return void readCustomer();
+      }
+      if (conflictReason(error) === 'run_open') {
+        // The answer names no run: the newest one is the one that stands in the way.
+        const page = await api.tenantRestore.list({ tenantId, limit: 1 }).catch(() => null);
+        setOpenRun(page?.rows[0]?.id);
+      }
+      // The subdomain on the page may be an older one.
+      if (issuesOf(error).some((issue) => issue.code === 'subdomain_mismatch')) {
+        void client.invalidateQueries({ queryKey: tenantQuery(tenantId).queryKey });
+      }
+      // Also after an answer that was lost: the server may have begun the restore.
+      if (errorCode(error) !== 'VALIDATION') readRuns();
+    },
+  });
+
+  // The other lists of runs follow this one: the switch waits for the newest run to end.
+  const state = run?.tenantId === tenantId ? run.state : undefined;
+  const before = useRef(state);
+  useEffect(() => {
+    const was = before.current;
+    before.current = state;
+    if (state === undefined) return;
+    if (was !== undefined && was !== state) {
+      void client.invalidateQueries({ queryKey: pastRunsKey(tenantId) });
+    }
+    if (STILL.has(state)) void client.invalidateQueries({ queryKey: newestRunKey(tenantId) });
+  }, [state, tenantId, client]);
   // Somebody switched restoring off since: the customer is read again, and the tab says so.
-  const { tenantId } = useParams({ strict: false });
-  const off = isFeatureOff(query.error);
+  const readOff = isFeatureOff(query.error);
   useEffect(() => {
-    if (off) void client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
-  }, [off, tenantId, client]);
+    if (readOff) void client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
+  }, [readOff, tenantId, client]);
+  // From here on the tab knows; when restoring is allowed again, the run is read again.
+  const forget = cancel.reset;
+  useEffect(() => {
+    if (!allowed) forget();
+  }, [allowed, forget]);
+
+  const section = useRef<HTMLElement>(null);
+  const keepFocus = useKeepFocus();
+  useEffect(() => {
+    if (wanted.current !== runId) return;
+    wanted.current = null;
+    section.current?.focus();
+  }, [wanted, runId]);
+
+  const asker = useStaffName([run?.requestedBy ?? null]);
+  // Switched off before the run was ever read: the tab says all there is to say.
+  if (!allowed && run === undefined) return null;
+  const refusedRead = REFUSED.has(errorCode(query.error) ?? '');
+  const readAgain =
+    !allowed || !(cancelOff || refusedRead || run?.state === 'needs_command')
+      ? null
+      : () => {
+          // Without the refusal of the cancel the run is read again by itself.
+          if (cancelOff) cancel.reset();
+          else void query.refetch();
+        };
 
   return (
-    <section data-slot="restore-run" className="flex min-w-0 flex-col gap-3">
+    <section
+      ref={section}
+      {...keepFocus}
+      data-slot="restore-run"
+      aria-label={t('restore.run.real')}
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-3 outline-none"
+    >
       <PageState query={query} loading={t('restore.run.loading')} failed={t('restore.run.failed')}>
-        {(data) => <Run run={data} />}
+        {(data) =>
+          data.tenantId !== tenantId ? (
+            <p role="alert" className="m-0 text-sm">
+              {t('restore.run.otherCustomer')}
+            </p>
+          ) : (
+            <RunView
+              run={data}
+              tenantName={tenant.name}
+              zone={browserZone()}
+              asker={asker(data.requestedBy)}
+              mayRestore={mayRestore}
+              readAt={new Date(query.dataUpdatedAt).toISOString()}
+              stale={off || query.isError}
+              off={off}
+              onReadAgain={readAgain}
+              cancel={{
+                open: asking === 'cancel',
+                busy: cancel.isPending,
+                problem: problemOf(cancel.error),
+                refused,
+                onOpen: () => {
+                  cancel.reset();
+                  setRefused('');
+                  setAsking('cancel');
+                },
+                onClose: () => setAsking(null),
+                onConfirm: () => cancel.mutate(),
+              }}
+              start={{
+                subdomain: tenant.subdomain,
+                members: tenant.members,
+                open: asking === 'start',
+                busy: start.isPending,
+                refusal: refusalOf(start.error, openRun && runHref(tenantId, openRun)),
+                onOpen: () => {
+                  start.reset();
+                  onSaid('');
+                  setOpenRun(undefined);
+                  setAsking('start');
+                },
+                onClose: () => setAsking(null),
+                onEdit: () => {
+                  if (start.isError) start.reset();
+                },
+                onConfirm: (input) => start.mutate(input),
+                onNavigate: props.onNavigate,
+              }}
+              onUndo={mayRestore ? props.onUndo : null}
+              report={
+                data.state === 'done' || (!data.dryRun && COUNTED.has(data.state)) ? (
+                  <Report run={data} members={tenant.members} />
+                ) : null
+              }
+            />
+          )
+        }
       </PageState>
-      {/* A later read that fails leaves the last answer drawn, which is said. */}
-      {query.data !== undefined && query.isError ? (
-        <p role="alert" className="m-0 text-sm text-destructive">
-          {t('restore.run.old')}
-        </p>
-      ) : null}
     </section>
   );
+
+  function problemOf(error: unknown): string | undefined {
+    if (error === null) return undefined;
+    const { problem } = issueText('restoreRun', error);
+    return problem ? t(problem) : undefined;
+  }
 }
 
-function Run({ run }: { run: RestoreRunDetail }) {
-  const { t } = useTranslation('admin');
-  const { tenantId } = useParams({ strict: false });
-  if (run.tenantId !== tenantId) {
-    return (
-      <p role="alert" className="m-0 text-sm">
-        {t('restore.run.otherCustomer')}
-      </p>
-    );
-  }
-  const zone = browserZone();
-  const moment = bothZones(run.at, zone);
-  const counted = run.state === 'done' || (!run.dryRun && COUNTED.has(run.state));
-  return (
-    <>
-      <h2 className="m-0 text-base font-bold">
-        {t(run.dryRun ? 'restore.run.preview' : 'restore.run.real')}
-      </h2>
-      <p className="m-0 text-sm">
-        {t('restore.run.moment', { local: moment.local, zone, utc: moment.utc })}
-      </p>
-      <p className="m-0 text-sm wrap-anywhere">{t('restore.run.reason', { reason: run.reason })}</p>
-      <p role="status" data-slot="run-state" className="m-0 text-sm font-semibold">
-        {t(`restore.run.state.${run.state}`)}
-      </p>
-      {run.errorCode === null ? null : (
-        <p className="m-0 text-sm text-destructive">
-          {t('restore.run.code', { code: run.errorCode })}
-        </p>
-      )}
-      {run.dryRun && run.state === 'done' ? (
-        <p className="m-0 text-sm">{t('restore.run.nothingChanged')}</p>
-      ) : null}
-      {counted ? <Report run={run} /> : null}
-    </>
-  );
+/** A refused start, each part at its field. */
+function refusalOf(error: unknown, openRunHref: string | undefined): StartRefusal {
+  if (error === null || isFeatureOff(error)) return {};
+  const { fields, problem } = issueText('restoreRun', error);
+  const preview = fields.previewRunId ?? fields.at;
+  const { confirmSubdomain: subdomain, confirmAccessChanges: access } = fields;
+  if (preview || subdomain || access) return { preview, subdomain, access };
+  return {
+    form: problem ?? ['restoreRun.issue.unknown'],
+    runHref: conflictReason(error) === 'run_open' ? openRunHref : undefined,
+  };
 }
 
 /** The report with the names of the customer's members and, for who may, of its record types. */
-function Report({ run }: { run: RestoreRunDetail }) {
+function Report({ run, members }: { run: RestoreRunDetail; members: TenantDetail['members'] }) {
   const { i18n } = useTranslation('admin');
   const mayConfig = useMay('config.edit');
-  const tenant = useQuery(tenantQuery(run.tenantId));
   const records = (run.report as { records?: object } | null)?.records;
   const config = useQuery({
     queryKey: ['restore', 'types', run.tenantId],
@@ -126,7 +300,7 @@ function Report({ run }: { run: RestoreRunDetail }) {
   return (
     <RestoreReport
       run={run}
-      members={tenant.data?.members ?? []}
+      members={members}
       typeNames={typeNamesOf(config.data, i18n.language)}
     />
   );

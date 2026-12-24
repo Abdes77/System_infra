@@ -1,14 +1,14 @@
 // The restore tab of a customer for whom restoring is allowed (QU19.7): the form that asks for a
-// preview of a past moment, and below it the run that the address names. A preview is asked first,
-// with the customer's name. Everything comes by props (QU19.20): this file and what it imports know
+// preview of a past moment. A preview is asked first, with the customer's name; the moment that
+// undoes a finished restore can be filled in from its run. Everything comes by props (QU19.20): this file and what it imports know
 // neither the staff API nor the router, so that it can become the block `console.tenantRestore`.
 import { useTranslation } from '@erp/i18n';
 import { Button, Input, Textarea } from '@erp/ui';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Field } from '../../page-parts';
 import { ConfirmCare } from '../confirm';
 import { Link } from './link';
-import { bothZones, typedMoment } from './moment';
+import { bothZones, type TypedMoment, typedMoment } from './moment';
 
 const REASON_MIN = 3;
 const REASON_MAX = 500;
@@ -32,24 +32,19 @@ export interface RestoreViewProps {
   onEdit: () => void;
   /** Settles when the server has answered. */
   onPreview: (input: { at: string; reason: string }) => Promise<unknown>;
-  /** The run of the address, drawn by its owner. */
-  run: ReactNode;
+  /** A moment to fill in, exact to the second; `onFilled` says that the fields have it. */
+  fill: { at: string } | null;
+  onFilled: () => void;
   onNavigate: (href: string) => void;
 }
 
 export function RestoreView(props: RestoreViewProps) {
   const { t } = useTranslation('admin');
+  if (props.mayRestore) return <PreviewForm {...props} />;
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {props.mayRestore ? (
-        <PreviewForm {...props} />
-      ) : (
-        <p data-slot="restore-who" className="m-0 text-sm text-muted-foreground">
-          {t('restore.who')}
-        </p>
-      )}
-      {props.run}
-    </div>
+    <p data-slot="restore-who" className="m-0 text-sm text-muted-foreground">
+      {t('restore.who')}
+    </p>
   );
 }
 
@@ -57,6 +52,8 @@ function PreviewForm({
   tenantName,
   zone,
   refusal,
+  fill,
+  onFilled,
   onEdit,
   onPreview,
   onNavigate,
@@ -69,7 +66,24 @@ function PreviewForm({
   const [asking, setAsking] = useState(false);
   const [sending, setSending] = useState(false);
 
-  const moment = typedMoment(date, time, zone);
+  // The fields name a moment of a doubled hour twice: what was filled in and not touched since is
+  // the filled moment itself.
+  const [filled, setFilled] = useState<{ date: string; time: string; instant: Date } | null>(null);
+  const dateField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (fill === null) return;
+    const [day = '', clock = ''] = bothZones(fill.at, zone).local.split(' ');
+    setDate(day);
+    setTime(clock);
+    setFilled({ date: day, time: clock, instant: new Date(fill.at) });
+    dateField.current?.focus();
+    onFilled();
+  }, [fill, zone, onFilled]);
+
+  const moment: TypedMoment =
+    filled !== null && filled.date === date && filled.time === time
+      ? { kind: 'ok', instant: filled.instant }
+      : typedMoment(date, time, zone);
   const why = reason.trim();
   // Counted in characters, as the server counts them.
   const length = [...why].length;
@@ -117,6 +131,7 @@ function PreviewForm({
           <div className="flex min-w-0 flex-col gap-1 text-sm">
             <label htmlFor="restore-at-date">{t('restore.form.date')}</label>
             <Input
+              ref={dateField}
               id="restore-at-date"
               type="date"
               value={date}

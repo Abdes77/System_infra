@@ -1,20 +1,23 @@
-// The restore tab of a customer (QU19.7): the queries, the changes and the address. `restore-view`,
-// `off-view` and `report-view` draw what they are handed; the run of the address is `run/`'s. While
-// the customer's feature `tenant_restore` is off, nothing of `tenantRestore` is called.
+// The restore tab of a customer (QU19.7, QU19.8): the queries, the changes and the address.
+// `restore-view`, `off-view` and `report-view` draw what they are handed; the run of the address and
+// the past runs are `run/`'s. While the customer's feature `tenant_restore` is off, nothing of
+// `tenantRestore` is called; a run that was read before stays below as the last answer.
 import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api, errorCode } from '../../../api';
 import { useStaffName } from '../../../routes/alerts/queries';
 import { issueText, PageState, useMay } from '../../page-parts';
 import { overridesQuery } from '../../tenants/overrides-query';
+import { useKeepFocus } from '../keep-focus';
 import { validateTenantSearch } from '../tenant-tabs';
 import { browserZone } from './moment';
 import { OffView } from './off-view';
 import { type PreviewRefusal, RestoreView } from './restore-view';
-import { RestoreRun } from './run';
+import { PastRuns, RestoreRun } from './run';
+import { pastRunsKey } from './run/past';
 import { newestRunKey, RestoreSwitch, runHref } from './switch';
 
 const FEATURE = 'tenant_restore';
@@ -49,9 +52,22 @@ function Restore({ tenantId, tenant }: { tenantId: string; tenant: TenantDetail 
   // The router hands on what the route's `validateSearch` dropped, so it is dropped here once more.
   const { run } = validateTenantSearch(useSearch({ strict: false }));
   const onNavigate = (href: string) => router.history.push(href);
+  const navigate = useNavigate();
+  const [fill, setFill] = useState<{ at: string } | null>(null);
+  const onFilled = useCallback(() => setFill(null), []);
+  // The run that was opened on this page, by its id, until it has the focus.
+  const wanted = useRef<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Switched off by somebody else, the tab loses its form and its list with what had the focus.
+  const keepFocus = useKeepFocus();
 
   return (
-    <div data-care-page="care-page:restore" className="flex min-w-0 flex-col gap-4">
+    <div
+      ref={box}
+      {...keepFocus}
+      data-care-page="care-page:restore"
+      className="flex min-w-0 flex-col gap-4"
+    >
       <p className="m-0 max-w-prose text-sm">{t('restore.intro')}</p>
       {/* The region stands before its text comes, so that the text is read out. */}
       <p role="status" aria-live="polite" data-slot="restore-said" className="m-0 text-sm">
@@ -82,13 +98,52 @@ function Restore({ tenantId, tenant }: { tenantId: string; tenant: TenantDetail 
                 <Allowed
                   tenantId={tenantId}
                   tenantName={tenant.name}
-                  run={run}
+                  fill={fill}
+                  onFilled={onFilled}
                   onSaid={setSaid}
                   onNavigate={onNavigate}
                 />
               ) : (
                 <SwitchedOff tenantId={tenantId} run={run} onNavigate={onNavigate} />
               )}
+              {/* One place for the run, on and off, so that its last answer stays. */}
+              {run === undefined ? null : (
+                <RestoreRun
+                  key={run}
+                  runId={run}
+                  tenant={tenant}
+                  allowed={enabled}
+                  wanted={wanted}
+                  onSaid={setSaid}
+                  onStarted={(runId) => {
+                    wanted.current = runId;
+                    void navigate({
+                      to: '/tenants/$tenantId',
+                      params: { tenantId },
+                      search: { tab: 'restore', run: runId },
+                      resetScroll: false,
+                    });
+                  }}
+                  onUndo={(at) => {
+                    setSaid(t('restoreRun.undo.filled'));
+                    setFill({ at });
+                  }}
+                  onNavigate={onNavigate}
+                />
+              )}
+              {enabled ? (
+                <PastRuns
+                  tenantId={tenantId}
+                  opened={run}
+                  onOpen={(runId, href) => {
+                    if (runId !== run) {
+                      wanted.current = runId;
+                      return onNavigate(href);
+                    }
+                    box.current?.querySelector<HTMLElement>('[data-slot="restore-run"]')?.focus();
+                  }}
+                />
+              ) : null}
             </>
           );
         }}
@@ -100,13 +155,15 @@ function Restore({ tenantId, tenant }: { tenantId: string; tenant: TenantDetail 
 function Allowed({
   tenantId,
   tenantName,
-  run,
+  fill,
+  onFilled,
   onSaid,
   onNavigate,
 }: {
   tenantId: string;
   tenantName: string;
-  run: string | undefined;
+  fill: { at: string } | null;
+  onFilled: () => void;
   onSaid: (said: string) => void;
   onNavigate: (href: string) => void;
 }) {
@@ -122,6 +179,7 @@ function Allowed({
     onSuccess: ({ runId }) => {
       onSaid(t('restore.form.asked'));
       void client.invalidateQueries({ queryKey: newestRunKey(tenantId) });
+      void client.invalidateQueries({ queryKey: pastRunsKey(tenantId) });
       void navigate({
         to: '/tenants/$tenantId',
         params: { tenantId },
@@ -157,7 +215,8 @@ function Allowed({
         onSaid('');
         return preview.mutateAsync(input).catch(() => {});
       }}
-      run={run === undefined ? null : <RestoreRun key={run} runId={run} />}
+      fill={fill}
+      onFilled={onFilled}
       onNavigate={onNavigate}
     />
   );

@@ -6,11 +6,13 @@
   "lean": false,
   "current": {
     "id": "TUI19S09",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "27d562b7398a943c9ab68d82e513fdf0cde1176f",
     "issued": false,
-    "issued_at": "2026-12-24T19:54:25Z"
+    "issued_at": "2026-12-24T20:52:24Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI19S01": {
@@ -103,7 +105,7 @@
     },
     "TUI19S09": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TUI19S10b": {
       "status": "todo",
@@ -160,7 +162,15 @@
     "TUI19S15",
     "TUI19S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01TUpdU1VVdfrUo1t9gUoQCM",
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-24T19:54:39Z"
+  "taken_over_at": "2026-12-24T19:54:39Z",
+  "last_failure": {
+    "id": "TUI19S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/tui19-checks.mjs report TUI19S09\" exited with code 1 (twice in a row). Last output:\ntui19-checks: autobuild/reports/TUI19S09.md needs exactly one line that begins with \"Verify:\", it has 2",
+    "log": "autobuild/logs/TUI19S09.build.1.log",
+    "at": "2026-12-24T20:52:24Z"
+  }
 }
