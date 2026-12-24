@@ -521,3 +521,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 09:26 UTC: 199 LANDED (main 42dad6d6b): TS9B, T20B, the dialog in right-to-left. 191, 195, 198 closed.
 - 2026-12-24 09:33 UTC: coordinator: 0.78 at 09:33, not rising: TUI02 (review of S04b), TUI04 (review of S03) and TUI10 (review of S06) woken beside TUI01, one step at a time.
 - 2026-12-24 10:11 UTC: pull request 202 = bundle 8 (TAB1, T13B, T11F) on 42dad6d6b; Fable: the joins of TAB1 and T13B may land, T11F's join being read. Main 42dad6d6b green.
+- 2026-12-24 10:20 UTC: bundle 8 (202): all three joins reviewed on Fable (may land); K1 0 leaks of 3,614, K2 22,533 of 22,533, tests by file green (kpi:k1 355 s of 240 on this container); waits for GitHub.
