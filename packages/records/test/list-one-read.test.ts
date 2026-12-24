@@ -5,9 +5,9 @@
 // with every record. Here every statement of `list` is run again under `explain (analyze)` with the
 // joins that hide it switched off, so the planner has only the bad plan left if the statement
 // allows one, and the rows each plan node handled are counted.
-import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AccessPolicy,
@@ -16,7 +16,9 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../src/index.ts';
+import { tableOf } from '../src/store/get.ts';
 import { indexPlanCounts, resetIndexPlanCounts } from '../src/store/index-plan.ts';
+import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../src/testing.ts';
 import { fieldId, STORAGES, sampleType, valuesById } from './contract/support.ts';
 
@@ -50,7 +52,7 @@ function mostRows(node: PlanNode): number {
 }
 
 /** A handle that also explains each statement that reads a page, and keeps the row counts. */
-function explaining(db: TenantDb): { db: TenantDb; rows: number[] } {
+function explaining(db: TenantDb, settings = SETTINGS): { db: TenantDb; rows: number[] } {
   const rows: number[] = [];
   return {
     rows,
@@ -62,7 +64,7 @@ function explaining(db: TenantDb): { db: TenantDb; rows: number[] } {
             tenantId: tx.tenantId,
             query: async (text, params = []) => {
               if (/plan_pos/.test(text) || / limit \$\d+\)/.test(text)) {
-                await tx.query(`select ${SETTINGS}`);
+                if (settings) await tx.query(`select ${settings}`);
                 const [row] = await tx.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
                   `explain (analyze, format json) ${text}`,
                   params,
@@ -160,5 +162,65 @@ describe.each(STORAGES)('list reads its records once, on %s storage', (storage) 
       // One pass over the tenant's records is COUNT rows; run again per record it is many times it.
       expect(seen.rows[0]).toBeLessThanOrEqual(2 * COUNT);
     });
+  });
+});
+
+/** `n` records in one statement; the seventh points to RARE, all others to PARENT. */
+const fill = (db: TenantDb, type: RecordTypeDef, n: number) =>
+  commitChange(db, {
+    actor,
+    action: 'test.rows',
+    object: { kind: 'type', id: type.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into ${tableOf(type)} (tenant_id, id, type_id, created_at, updated_at, c_uuid)
+         select $1::uuid, x, $2::uuid, now(), now(), case when n = 7 then $4::uuid else $5::uuid end
+           from unnest($3::uuid[]) with ordinality as u(x, n)`,
+        [db.tenantId, type.id, Array.from({ length: n }, () => newId()), RARE, PARENT],
+      );
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'record.updated', payload: { typeId: type.id } }],
+  });
+
+// The state itself, with the planner as it is: statistics that are older than the workspace's
+// records, as every new or freshly imported workspace has until the next ANALYZE.
+describe('a workspace that is newer than the statistics', () => {
+  const type = sampleType('table');
+  const NEW = 3_000;
+  const tenants: TestTenant[] = [];
+  let db: TenantDb;
+
+  beforeAll(async () => {
+    const [known, fresh] = [await createTestTenant(), await createTestTenant()];
+    tenants.push(known, fresh);
+    await fill(getTenantDb(known.tenantId), type, 5_000);
+    await withConn('migrator', 'tenant', (c) => c.query(`analyze tenant.rt_sample`));
+    db = getTenantDb(fresh.tenantId);
+    await fill(db, type, NEW);
+  }, 60_000);
+  afterAll(async () => {
+    for (const t of tenants) await purgeTenant(t.tenantId);
+  });
+
+  it.each([
+    ['one record', RARE, 1],
+    ['most records', PARENT, LIMIT],
+  ])('a filter met by %s reads the records once', async (_name, value, rows) => {
+    const seen = explaining(db, '');
+    const store = createRecordStore({
+      db: seen.db,
+      schema: sampleSchema(),
+      policy: systemPolicy(),
+      actor,
+    });
+    const field = fieldId(type, 'reference');
+    const root = { op: 'eq' as const, left: { field }, right: { value } };
+    const got = await store.list({ typeId: type.id, limit: LIMIT, filter: { v: 1, root } });
+    expect(got.rows).toHaveLength(rows);
+    expect(seen.rows).toHaveLength(1);
+    expect(seen.rows[0]).toBeLessThanOrEqual(2 * NEW);
   });
 });
