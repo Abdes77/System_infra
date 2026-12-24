@@ -813,11 +813,26 @@ describe('amounts', () => {
     expect(row('credit')).toBe(money(500, 'KWD'));
     expect(row('next')).toBe(money(0, 'KWD'));
     expect(row('nextDate')).toBe('Feb 1, 2027');
-    for (const said of [words.credit, words.endsOn, words.ends, words.openInvoice, words.tax]) {
+    for (const said of [words.creditEnds, words.endsOn, words.ends, words.openInvoice, words.tax]) {
       expect(dialog()?.textContent).toContain(said);
     }
     expect(dialog()?.textContent).not.toContain(words.nextDate);
+    expect(dialog()?.textContent).not.toContain(words.credit);
     expect(accessProblems(document.body)).toEqual([]);
+  });
+
+  it('a credit larger than the next invoice: said as one for the next invoices', async () => {
+    stub['billing.preview'].mockResolvedValue({
+      ...PREVIEW,
+      dueNow: { amount: 0, currency: 'eur' },
+      credit: { amount: 9000, currency: 'eur' },
+      next: { ...PREVIEW.next, amount: 0 },
+    });
+    await open();
+    await toConfirm('4');
+    expect(row('credit')).toBe(money(9000));
+    expect(dialog()?.textContent).toContain(words.credit);
+    expect(dialog()?.textContent).not.toContain(words.creditEnds);
   });
 
   it('amount_changed: says so, shows the new figures and sends their amount', async () => {

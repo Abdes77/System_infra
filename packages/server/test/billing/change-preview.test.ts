@@ -155,7 +155,8 @@ beforeAll(async () => {
   plans.dearYear = await priced('cpdearyear', { unit_amount: 24_000, interval: 'year' });
   plans.cheapYear = await priced('cpcheapyear', { unit_amount: 12_000, interval: 'year' });
   plans.dollar = await priced('cpdollar', { unit_amount: 3000, currency: 'usd' });
-  plans.forint = await priced('cpforint', { unit_amount: 299_000, currency: 'huf' });
+  // 2,990.50 HUF: a part of our unit, so the price is said as 2,991 and never as less.
+  plans.forint = await priced('cpforint', { unit_amount: 299_050, currency: 'huf' });
   plans.dinar = await priced('cpdinar', { unit_amount: 5000, currency: 'kwd' });
   plans.unlisted = await priced('cpunlisted', { unit_amount: 5000, currency: 'lyd' });
   shared = await workspace();
@@ -384,20 +385,24 @@ describe('previews in the words of Stripe', () => {
     expect(said.next).toEqual({ ...eur(12_000), at: NOW + 2 + YEAR });
   });
 
-  const price = (unit_amount: number) => ({
+  const price = (unit_amount: number, interval = 'month') => ({
     id: `price_${unit_amount}`,
     unit_amount,
-    recurring: { interval: 'month', interval_count: 1 },
+    recurring: { interval, interval_count: 1 },
   });
   /** From 10.00 a month to `after` a month; `fields` are the subscription's own. */
-  const change = (after: number, fields: Record<string, unknown> = {}) =>
+  const change = (
+    after: number,
+    fields: Record<string, unknown> = {},
+    { interval = 'month', end = NOW + 1000 } = {},
+  ) =>
     ({
       current: {
         subscription: { id: 'sub_1', status: 'active', ...fields },
-        item: { id: 'si_1', price: price(1000), quantity: 1, current_period_end: NOW + 1000 },
+        item: { id: 'si_1', price: price(1000), quantity: 1, current_period_end: end },
         customerId: 'cus_1',
       },
-      price: price(after),
+      price: price(after, interval),
       seats: 1,
     }) as unknown as CheckedChange;
 
@@ -422,6 +427,43 @@ describe('previews in the words of Stripe', () => {
       ).rejects.toMatchObject(refusal);
     }
     vi.restoreAllMocks();
+  });
+
+  it('in the last minutes of a period or a trial, the next period is not due now', async () => {
+    const end = NOW + 60;
+    const bit = line(5, NOW, { proration: true });
+    const period = preview([bit, line(2000, end)]);
+    const more = await previewPlanChange(
+      change(2000, {}, { end }),
+      NOW,
+      answers(preview([bit]), period),
+    );
+    expect(more.dueNow).toEqual(eur(5));
+    expect(more.next).toEqual({ ...eur(2000), at: end });
+
+    const year = preview([line(12_000, end, { end: end + YEAR })]);
+    const trial = await previewPlanChange(
+      change(12_000, { status: 'trialing' }, { interval: 'year', end }),
+      NOW,
+      answers(preview([]), year),
+    );
+    expect(trial.dueNow).toEqual(eur(0));
+    expect(trial.next).toEqual({ ...eur(12_000), at: end });
+  });
+
+  it('a preview that cannot be read to its end, or in a currency Stripe does not list, is refused', async () => {
+    const refusal = { refusal: { path: 'subscription', code: 'preview_unavailable' } };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unlisted = answers(preview([line(5, NOW + 1000)], { currency: 'lyd' }));
+    await expect(previewPlanChange(change(500), NOW, unlisted)).rejects.toMatchObject(refusal);
+    const lines = { data: [], has_more: true };
+    const long = answers(preview([], { lines }));
+    const all = Array.from({ length: 1000 }, () => line(1, NOW + 1000));
+    Object.assign(long.stripe.invoices, {
+      listLineItems: () => ({ autoPagingToArray: async () => all }),
+    });
+    await expect(previewPlanChange(change(500), NOW, long)).rejects.toMatchObject(refusal);
+    quiet.mockRestore();
   });
 
   it('a separate item staff put on the next invoice does not make the change due now', async () => {
@@ -454,6 +496,16 @@ describe('previews in the words of Stripe', () => {
     const said = await previewPlanChange(change(2000, fields), NOW, answers(now, now));
     expect(said.dueNow).toEqual(eur(500));
     expect(said).not.toHaveProperty('credit');
+    expect(said.next).toEqual({ ...eur(0), at: NOW + 1000 });
+    expect(said.ends).toBe(true);
+  });
+
+  it('a decrease of a subscription set to end: nothing now, and the day it ends', async () => {
+    const left = preview([line(-300, NOW, { proration: true })], { period_end: NOW + 5 });
+    const fields = { cancel_at_period_end: true };
+    const said = await previewPlanChange(change(500, fields), NOW, answers(left));
+    expect(said.dueNow).toEqual(eur(0));
+    expect(said.credit).toEqual(eur(300));
     expect(said.next).toEqual({ ...eur(0), at: NOW + 1000 });
     expect(said.ends).toBe(true);
   });
@@ -556,6 +608,14 @@ describe('billing.change with the amount the customer saw', () => {
     expect(old.status, JSON.stringify(old.data)).toBe(200);
   });
 
+  it('a currency in capitals is the same currency', async () => {
+    const ws = await workspace();
+    const { dueNow, prorationDate } = await ask(ws, plans.dear);
+    const seen = { ...dueNow, currency: 'EUR' };
+    const res = await ws.call('billing.change', { ...terms(), prorationDate, dueNow: seen });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  });
+
   it('the same amount is one change; sent again, it is none', async () => {
     const ws = await workspace();
     const { dueNow, prorationDate } = await ask(ws, plans.dear);
@@ -583,7 +643,7 @@ describe('billing.plans', () => {
     logged.mockRestore();
     const listed = (res.data as { plans: { key: string; price: unknown }[] }).plans;
     const priceIn = (key: string) => listed.find((plan) => plan.key === key)?.price;
-    expect(priceIn(plans.forint)).toEqual({ unitAmount: 2990, currency: 'huf', interval: 'month' });
+    expect(priceIn(plans.forint)).toEqual({ unitAmount: 2991, currency: 'huf', interval: 'month' });
     expect(priceIn(plans.dearYear)).toEqual({
       unitAmount: 24_000,
       currency: 'eur',

@@ -59,10 +59,17 @@ export function ConfirmChange({
         ['seatsBefore', t('change.seatsBefore'), String(step.before.seats)],
         ['seatsAfter', t('change.seatsAfter'), String(step.terms.seats)],
         ['dueNow', t('change.dueNow'), money(step.preview.dueNow)],
+        // `ends` is what the server says; an amount of 0 alone does not mean that. A credit then has
+        // no next invoice to be taken off.
         ...(step.preview.credit
-          ? [['credit', t('change.credit'), money(step.preview.credit)] as [string, string, string]]
+          ? [
+              [
+                'credit',
+                t(step.preview.ends ? 'change.creditEnds' : 'change.credit'),
+                money(step.preview.credit),
+              ] as [string, string, string],
+            ]
           : []),
-        // `ends` is what the server says; an amount of 0 alone does not mean that.
         [
           'next',
           t(step.preview.ends ? 'change.lastInvoice' : 'change.next'),

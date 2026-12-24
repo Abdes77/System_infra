@@ -863,7 +863,9 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
      as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 9.TUI08-1 (from TUI08S13a, track TUI08) **Claude: what a change of plan really costs, in Stripe's test
-   mode.** Claude, not the owner: the build had no key and used Stripe's pages. With
+   mode.** Claude, not the owner: the build had no key and used Stripe's pages. Needed: a test
+   workspace with `billing.self_service` on, and public test plans with a monthly, a dearer yearly and
+   a cheaper yearly price (lookup key = plan key), in test mode only. With
    `STRIPE_SECRET_KEY` (`sk_test_...`) and subscriptions bought through our Checkout, ask
    `billing.preview`, then `billing.change` with its `prorationDate` and `dueNow`, and compare the
    invoice Stripe makes at once and the date and amount of the next one with what the preview said:
@@ -872,8 +874,11 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    (6) a subscription set to end (`cancel_at_period_end`, and `cancel_at`); (7) that
    `GET /v1/invoices/:id/lines` answers for a preview; (8) with an account that takes KWD, whether an
    amount whose last digit is not 0 is refused or rounded.
-   - Confirm: in 1 to 3 one invoice is made at once, of the amount said, and the next date is the one
-     said. Until then item 1.TUI08-3 stands.
+   - Confirm: in 1 and 2 one invoice is made at once, of `dueNow` (before tax and account balance); in
+     3 one at once whose total is minus `credit`, and that credit is on the customer's balance and is
+     used by the next invoices; in 1 to 3 the next invoice has the date and the amount said. In 5 and 6
+     what Stripe makes is what was said, too. Until all of this holds item 1.TUI08-3 stands; then
+     Claude removes that item.
 
 ## 10. CI workflow
 
