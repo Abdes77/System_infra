@@ -139,6 +139,20 @@ function filled(): { parts: PersonalPartEntry[]; asked: Asked[] } {
 const spoiled = (key: PersonalPartEntry['key'], answer: () => Promise<unknown>) =>
   filled().parts.map((part) => (part.key === key ? { ...part, load: answer } : part));
 
+/** Runs `run` while the parts of the product answer as `parts` do, then sets them back. */
+async function asProduct(parts: readonly PersonalPartEntry[], run: () => Promise<void>) {
+  const before = PERSONAL_PARTS.map((entry) => [entry, { ...entry }] as const);
+  for (const [entry] of before) {
+    const { load, own } = parts.find(({ key }) => key === entry.key) as PersonalPartEntry;
+    Object.assign(entry, { load, own });
+  }
+  try {
+    await run();
+  } finally {
+    for (const [entry, { load, own }] of before) Object.assign(entry, { load, own });
+  }
+}
+
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
 
 describe('config.resolved and what the user made of the app', () => {
@@ -415,6 +429,55 @@ describe('config.resolved and what the user made of the app', () => {
     expect(b.config).toEqual(a.config);
     expect(JSON.stringify([a.config, first.config])).not.toContain('personal');
     expect(JSON.stringify(b)).not.toContain(owner.userId);
+  });
+
+  it('load: over HTTP the parts of the product answer, and each of two of one role gets their own', async () => {
+    const { owner, colleague } = w;
+    const both = [owner, colleague];
+    for (const { userId } of both) await mark(w.a.db, userId, ALL_MARKS);
+    try {
+      await asProduct(filled().parts, async () => {
+        // The first is asked again after the second: neither answer is kept for the other.
+        for (const [me, other] of [both, [...both].reverse(), both] as [Person, Person][]) {
+          const answer = await answered(me);
+          expect(answer.personal?.pages.map(({ id }) => id)).toEqual([me.userId]);
+          expect(answer.personal?.fields.map(({ id }) => id)).toEqual([me.userId]);
+          expect(answer.personal?.layouts).toEqual({
+            navigation: { root: { order: [me.userId], hidden: [me.userId] } },
+          });
+          expect(JSON.stringify(answer)).not.toContain(other.userId);
+        }
+        const ctx = await w.contextOf(owner);
+        const who = await personalCaller(ctx, 'change', 'layout');
+        const own = await ctx.db.read((tx) => loadOwn(tx, who, ctx));
+        expect(own.pages).toEqual([{ id: owner.userId }]);
+      });
+    } finally {
+      await mark(w.a.db, colleague.userId, NO_MARKS);
+    }
+  });
+
+  it('load: a failure reaches the error reporting of the product without its text', async () => {
+    await mark(w.a.db, w.owner.userId, ALL_MARKS);
+    quiet();
+    const ctx = await w.contextOf(w.owner);
+    const sent = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+    vi.stubEnv('SENTRY_DSN', 'https://key@errors.example.test/7');
+    vi.setSystemTime(Date.now() + 30 * HOUR);
+    try {
+      const parts = spoiled('pages', () => Promise.reject(new RangeError('the value 4711')));
+      await asProduct(parts, async () => {
+        expect(Object.keys(await resolved(ctx))).toEqual(['version', 'config']);
+      });
+      expect(sent).toHaveBeenCalledTimes(1);
+      const body = String(sent.mock.calls[0]?.[1]?.body);
+      for (const text of ['RangeError', 'personal: load failed', ctx.requestId]) {
+        expect(body).toContain(text);
+      }
+      expect(body).not.toContain('4711');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it(
