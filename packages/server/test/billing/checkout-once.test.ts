@@ -18,7 +18,11 @@ import {
   priceOf,
   TenantCheckoutError,
 } from '../../src/billing/index.ts';
-import { EVENT_OVERDUE_SECONDS } from '../../src/billing/open-checkout.ts';
+import {
+  EVENT_OVERDUE_SECONDS,
+  PAGE_LIFE_SECONDS,
+  PAGE_STEP_SECONDS,
+} from '../../src/billing/open-checkout.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import {
   type BillingRig,
@@ -411,6 +415,57 @@ describe('one open session per workspace', () => {
     const third = await checkout(t);
     expect(third.id).not.toBe(second.id);
     expect(payable(t.tenantId)).toEqual([third.id]);
+  });
+
+  it('a payment page lives an hour, not a day: its address stays the same, and when it ran out the next click makes a new one', async () => {
+    const t = await tenant();
+    const now = () => Math.floor(Date.now() / 1000);
+    const asked = now();
+    const first = await checkout(t);
+    const end = Number(stored(first.id).expires_at);
+    expect(end).toBeGreaterThanOrEqual(asked + PAGE_LIFE_SECONDS);
+    expect(end).toBeLessThanOrEqual(now() + PAGE_LIFE_SECONDS + PAGE_STEP_SECONDS);
+    // Asked again while there is time to pay: the same page. With a few minutes left: a new one.
+    stored(first.id).expires_at = now() + 15 * 60;
+    expect((await checkout(t)).id).toBe(first.id);
+    stored(first.id).expires_at = now() + 5 * 60;
+    const second = await checkout(t);
+    expect(second.id).not.toBe(first.id);
+    expect(payable(t.tenantId)).toEqual([second.id]);
+    // It ran out by itself: Stripe says so on the page, nobody can pay it, and the way back works.
+    stored(second.id).expires_at = now() - 1;
+    const pageOf = (id: string, init?: RequestInit) =>
+      fetch(`${rig.mock.url}/checkout/${id}`, init);
+    expect(await (await pageOf(second.id)).text()).toContain('has expired');
+    expect((await pageOf(`${second.id}/pay`, { method: 'POST' })).status).toBe(400);
+    const third = await checkout(t);
+    expect(payable(t.tenantId)).toEqual([third.id]);
+    await pay(third.id, true);
+    expect(await refusal(checkout(t))).toBe('has_subscription');
+  });
+
+  it('a page that was made but never stored, asked for again when the end has moved on: a new one, no refusal of the key', async () => {
+    // Stripe refuses one key with two ends, so the end is part of the key.
+    const t = await tenant();
+    const step = PAGE_STEP_SECONDS * 1000;
+    const edge = Math.ceil(Date.now() / step) * step;
+    // The clock of this process, which the stand-in shares; the database keeps its own.
+    let at = edge - 1;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => at);
+    try {
+      const api = platformApi();
+      const platform = {
+        ...api,
+        billing_checkout_store: () => Promise.reject(new Error('the database is gone')),
+      };
+      await expect(checkout(t, 1, plans.one, { platform })).rejects.toThrow('the database is gone');
+      at = edge + 1000;
+      const { id } = await checkout(t);
+      expect(new Set(usedKeys).size).toBe(2);
+      expect((await checkout(t)).id).toBe(id);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('a subscription is attached while the session is made: a later purchase never gets that dead session', async () => {

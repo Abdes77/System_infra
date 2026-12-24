@@ -175,6 +175,14 @@ export const functions: PlatformInputs = {
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   plans_public: { args: [] },
+  // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
+  // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
+  tenant_own_plan: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // Take no id (ACROSS_TENANTS, migration 0644): each has its own case in platform-api.test.ts,
   // run in a transaction that is rolled back (they act on every tenant of the shared database).
   billing_advance: { args: [{ type: 'int', value: () => 0 }] },

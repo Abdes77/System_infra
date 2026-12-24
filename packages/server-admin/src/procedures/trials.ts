@@ -23,6 +23,11 @@ import { conflict, type Issue, PLAN_KEY, refuse } from './plans.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The pattern of a campaign code (design 3.3). */
 const CODE = /^[a-z0-9-]{4,40}$/;
+/**
+ * The shortest code staff may give an offer now (TUI08S14): four characters are guessed. A shorter one
+ * that is stored goes on working and may stay when its offer is edited; the column takes it as before.
+ */
+const NEW_CODE_MIN = 8;
 /** An address: one `@`, no spaces, a dot in the domain; the sign-in library checks the rest. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX = 254;
@@ -192,6 +197,9 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
         if (input.expectedVersion !== undefined && existing?.version !== input.expectedVersion) {
           conflict(errors, 'stale');
         }
+      }
+      if (code !== null && code.length < NEW_CODE_MIN && code !== existing?.code) {
+        refuse(errors, [{ path: 'code', code: 'invalid_code' }]);
       }
       const status = input.status ?? existing?.status ?? 'active';
       if (input.scope === 'plan' && status === 'active') {

@@ -7,6 +7,8 @@
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//        `expires_at` as at Stripe: 30 minutes to 24 hours from now, 24 hours when left out; a
+//        session past it is `expired`, as after the call below.
 //   POST /v1/checkout/sessions/:id/expire   an `open` session becomes `expired` and loses its
 //        `url`; one that is `complete` or `expired` answers 400 `invalid_request_error`, an unknown
 //        id 404 `resource_missing`. An expired session cannot be paid. The event
@@ -974,9 +976,18 @@ export async function startStripeMock(options = {}) {
     return invoice;
   }
 
+  /** A session by its id; one whose time is over is `expired` from then on. */
+  function sessionOf(id) {
+    const session = state.sessions.get(id);
+    if (session?.status === 'open' && session.expires_at <= now()) {
+      Object.assign(session, { status: 'expired', url: null });
+    }
+    return session;
+  }
+
   /** POST /v1/checkout/sessions/:id/expire: from now on nobody can pay the session. */
   function expireSession(id) {
-    const session = state.sessions.get(id);
+    const session = sessionOf(id);
     if (!session) throw missing(`No such checkout.session: '${id}'`, 'session');
     if (session.status !== 'open') {
       throw badRequest(
@@ -988,7 +999,7 @@ export async function startStripeMock(options = {}) {
 
   /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
   async function pay(sessionId) {
-    const session = state.sessions.get(sessionId);
+    const session = sessionOf(sessionId);
     if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status === 'complete') return session;
     if (session.status === 'expired') throw badRequest('This Checkout Session has expired.');
@@ -1187,6 +1198,14 @@ export async function startStripeMock(options = {}) {
         );
       }
     }
+    const expiresAt = params.expires_at === undefined ? now() + DAY : Number(params.expires_at);
+    // A few seconds of grace for the time between the caller's clock and this one.
+    if (!(expiresAt >= now() + 30 * 60 - 5 && expiresAt <= now() + DAY + 5)) {
+      throw badRequest(
+        'The `expires_at` timestamp must be between 30 minutes and 24 hours from Checkout Session creation.',
+        'expires_at',
+      );
+    }
     const session = clone(fixture('checkout.session.completed').data.object);
     const id = `cs_test_${randomBytes(12).toString('hex')}`;
     // With a trial nothing is due today.
@@ -1195,7 +1214,7 @@ export async function startStripeMock(options = {}) {
     Object.assign(session, {
       id,
       created: now(),
-      expires_at: now() + DAY,
+      expires_at: expiresAt,
       amount_subtotal: amount,
       amount_total: amount + amountTax,
       automatic_tax: {
@@ -1282,7 +1301,7 @@ export async function startStripeMock(options = {}) {
     }
     m = req.method === 'GET' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)$/) : null;
     if (m) {
-      const session = state.sessions.get(m[1]);
+      const session = sessionOf(m[1]);
       if (session) return json(res, 200, publicSession(session, params.expand ?? []));
     }
     m = req.method === 'POST' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/) : null;
@@ -1432,7 +1451,7 @@ export async function startStripeMock(options = {}) {
     let m;
     m = path.match(/^\/checkout\/([^/]+)(\/pay|\/fail)?$/);
     if (m) {
-      const session = state.sessions.get(m[1]);
+      const session = sessionOf(m[1]);
       if (!session) return html(res, 404, page('Not found', '<h1>No such Checkout session</h1>'));
       if (req.method === 'GET' && !m[2]) {
         if (session.status === 'complete') return redirect(res, successUrl(session));

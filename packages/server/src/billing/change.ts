@@ -2,18 +2,18 @@
 // subscription is always the tenant's own: the server finds it from the tenant's Stripe customer
 // and keeps only one whose row in `auth.subscription` belongs to that tenant, so no caller can name
 // another. The checks of a change, in the design's order: a current subscription, a public and
-// active plan, seats within the plan's bounds, seats not below the members in use. The preview and
-// the change are the Stripe calls of ./stripe.ts; the seats and the plan are then saved together. What
+// active plan or the workspace's own (./sale.ts), seats within the plan's bounds, seats not below the
+// members in use. The preview and the change are the Stripe calls of ./stripe.ts; the seats and the plan are then saved together. What
 // happens when something else changes the subscription at the same moment: `applyPlanChange`.
 import type { BillingChangeRefusal } from '@erp/api-contract';
-import { type PlatformApi, type PublicPlan, platformApi } from '@erp/db';
+import { type PlatformApi, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { priceObjectOf } from './checkout.ts';
 import { keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
-import { judgeSale } from './sale.ts';
+import { judgeSale, openedAsOwn } from './sale.ts';
 import { customerOfTenant, findSubscription, SEATED_STATUSES, subscriptionSeats } from './store.ts';
 import {
   type ChangePreview,
@@ -88,7 +88,7 @@ export async function currentSubscription(
 /** What a checked change will do: the subscription, the plan and its price in the same currency, the seats. */
 export interface CheckedChange {
   current: CurrentSubscription;
-  plan: PublicPlan;
+  plan: { key: string };
   price: Stripe.Price;
   seats: number;
 }
@@ -126,7 +126,9 @@ export async function checkPlanChange(
   }
   const api: PlatformApi = deps.platform ?? platformApi();
   const { planKey, seats } = request;
-  const judged = await judgeSale(api, { planKey, seats });
+  const runsOn = current.item.price.lookup_key;
+  const opened = openedAsOwn(api, request.tenantId, runsOn);
+  const judged = await judgeSale(api, { planKey, seats, opened });
   if ('refused' in judged) {
     const { path, code } = judged.refused;
     return refuse({ kind: 'validation', path, code });

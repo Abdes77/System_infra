@@ -10,8 +10,9 @@
 // One round: read the stored session and its version; ask Stripe what became of it; open and made
 // for the same terms: hand the same one back; open for other terms: expire it; complete: see below;
 // expired: go on. Then create, store from the version read, hand out. The races:
-//  1. Two requests at once, same terms: the idempotency key (tenant, version, terms) makes one
-//     session. Were there two, one is stored; the loser expires its own and starts again.
+//  1. Two requests at once, same terms: the idempotency key (tenant, version, end, terms) makes one
+//     session. Were there two (the end moved on between them), one is stored; the loser expires its own
+//     and starts again.
 //  2. Two at once, other terms: as 1; the later one expires the stored session. The last click wins.
 //  3. The customer pays while the session is expired: Stripe does one of the two. Expire then
 //     fails, the session is read again and is complete: refused.
@@ -26,11 +27,14 @@
 //  6. Stripe fails between expire and create: the version is raised, because Stripe answers a key's
 //     500 again for a day; the next try has a new key.
 //  7. The process dies, or the database fails, between create and store: that address was never
-//     given to anybody; the next try gets the same session by the same key, or one that has run
-//     out, which is not handed out (the version is raised, a new one is made).
+//     given to anybody; the next try gets the same session by the same key, or a new one when the end
+//     moved on; the one before runs out by itself.
 //  8. A subscription is attached meanwhile: the store refuses, the next round says so. The version
 //     is raised before the new session is expired: its key answers it, as it was, for a day.
 //  9. A session handed out before this step is not known here: the net (`attachTenantCheckout`).
+// 10. What was judged when the page was made (plan, seats, price, offer) changes while it is open: it
+//     can still be paid, so it is short-lived (`pageEnd`). Stripe shows a message that it has expired;
+//     the way back is our own page, which makes a new one, judged anew.
 //
 // The Checkout of a signup (step TUI08S12c) is the same with another owner (`signupOwner`): its session
 // is kept in `signup_checkouts` (migration 5981), and "has a subscription" is "is no longer
@@ -56,8 +60,15 @@ import type { BillingDeps } from './types.ts';
 
 /** How long after the payment its event is taken for lost (race 5), in seconds. */
 export const EVENT_OVERDUE_SECONDS = 600;
-/** A session with less time left is not handed out, in seconds. */
-const MIN_LEFT_SECONDS = 60;
+/**
+ * How long a payment page can be paid at least, in seconds. Stripe allows 30 minutes to 24 hours and
+ * takes 24 when nothing is said. An hour is enough to fetch a card or a VAT number.
+ */
+export const PAGE_LIFE_SECONDS = 60 * 60;
+/** The end of a page is rounded up to these seconds: at most `PAGE_LIFE_SECONDS` plus this. */
+export const PAGE_STEP_SECONDS = 10 * 60;
+/** A session with less time left is not handed out again but replaced, in seconds: time to pay. */
+const MIN_LEFT_SECONDS = 10 * 60;
 /** Requests that lose the store start again; so many times. */
 const ROUNDS = 5;
 
@@ -121,6 +132,13 @@ const signupOwner = (signupId: string, api: PlatformApi, deps: BillingDeps): Own
 };
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
+
+/**
+ * When a page made now runs out. The same for all requests of one step of time, because Stripe refuses
+ * one idempotency key with two ends.
+ */
+const pageEnd = (): number =>
+  Math.ceil(nowSeconds() / PAGE_STEP_SECONDS) * PAGE_STEP_SECONDS + PAGE_LIFE_SECONDS;
 
 const statusOf = (error: unknown): number | undefined =>
   (error as { statusCode?: number } | null)?.statusCode;
@@ -294,9 +312,12 @@ async function openOnce(
     await mayMake?.();
     let made: Stripe.Checkout.Session;
     try {
-      made = await stripe.checkout.sessions.create(params, {
-        idempotencyKey: `checkout:${owner.id}:${version}:${terms}`,
-      });
+      // The end is no part of the terms: the same terms later give the same page back.
+      const end = pageEnd();
+      made = await stripe.checkout.sessions.create(
+        { ...params, expires_at: end },
+        { idempotencyKey: `checkout:${owner.id}:${version}:${end}:${terms}` },
+      );
     } catch (error) {
       // 409: a request with the same key is still running; its session is there next round.
       if (statusOf(error) === 409) continue;

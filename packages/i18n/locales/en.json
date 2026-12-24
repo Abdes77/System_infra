@@ -2943,7 +2943,7 @@
         "maxUses": "Most uses",
         "validUntil": "Valid until"
       },
-      "codeHelp": "4 to 40 lowercase letters, digits and -.",
+      "codeHelp": "8 to 40 lowercase letters, digits and -. Choose one that nobody guesses. An older, shorter code may stay.",
       "emailHelp": "Only this address gets the offer.",
       "choosePlan": "Choose a plan",
       "plansFailed": "The plans could not be loaded.",
@@ -2960,7 +2960,7 @@
       "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
       "issue": {
         "nothing": "Nothing was saved: no field of this offer was changed.",
-        "invalid_code": "Use 4 to 40 lowercase letters, digits and -.",
+        "invalid_code": "Use 8 to 40 lowercase letters, digits and -.",
         "invalid_email": "This is no email address.",
         "unknown_plan": "Choose a plan.",
         "plan_retired": "This plan is retired: choose another one.",
