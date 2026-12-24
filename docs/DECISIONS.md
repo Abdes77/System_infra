@@ -8145,3 +8145,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TWS1S04: a site's free address cannot be removed; it goes with the site's tenant.
 - TWS1S04: each label tried for a free address is judged by `isReservedSubdomain`, the rule of workspace subdomains (so `paypal-2` passes where `paypal` does not); a label whose every ending is reserved too ends as `site-<random>`.
 - TWS1S04: `claimSiteSubdomain` and `releaseSiteSubdomain` write no audit row: they take no actor, and the step that creates or deletes a site records that.
+- TWS1S04: a free address is given only while `sitesDomainProblem()` is null, not merely while `SITES_DOMAIN` is a hostname: in production the domain of the workspaces or the portals set there by mistake would hand out their names, and the rows would stay taken after the setting is put right (review).

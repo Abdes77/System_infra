@@ -29,9 +29,9 @@ import {
   recheckPendingDomains,
   runDomainRules,
 } from '../custom-domains.ts';
-import { appDomain, isHostname, tenantDomain } from '../domain.ts';
+import { appDomain, tenantDomain } from '../domain.ts';
 import { portalDomain } from '../portal/domain.ts';
-import { dropSiteHost, sitesDomain } from './host.ts';
+import { dropSiteHost, sitesDomain, sitesDomainProblem } from './host.ts';
 import { SITES_DOMAINS_FEATURE } from './serve.ts';
 
 /** How many names of the tenant's own one site may have; `site_domain_request` enforces it. */
@@ -102,10 +102,13 @@ export const siteDomainsAvailable = (): boolean => hostingAvailable(PROJECT);
 
 // ---------- the free address ----------
 
-/** `SITES_DOMAIN` is unset or no hostname: there is no domain to give a free address under. */
+/**
+ * There is no domain to give a free address under: `SITES_DOMAIN` is unset, no hostname, or in
+ * production not a domain apart from the platform's other ones (`sitesDomainProblem`).
+ */
 export class SiteDomainMissingError extends Error {
-  constructor() {
-    super('sites: SITES_DOMAIN is not set');
+  constructor(problem = 'SITES_DOMAIN is not set') {
+    super(`sites: ${problem}`);
     this.name = 'SiteDomainMissingError';
   }
 }
@@ -158,15 +161,17 @@ async function freeAddressOf(tenantId: string, siteId: string): Promise<string |
  * Gives the site its free address `<label>.<SITES_DOMAIN>`, active at once, and returns the
  * hostname: the one it has already, else the first free one of `candidates`. Reserved names and
  * look-alikes (`isReservedSubdomain`) are skipped. The caller has checked that the site is the
- * tenant's. Throws `SiteDomainMissingError` without `SITES_DOMAIN`.
+ * tenant's. Throws `SiteDomainMissingError` without a fit `SITES_DOMAIN` (`sitesDomainProblem`): in
+ * production a domain of the workspaces or the portals set there would give their names away.
  */
 export async function claimSiteSubdomain(
   tenantId: string,
   siteId: string,
   wanted: string,
 ): Promise<string> {
+  const problem = sitesDomainProblem();
+  if (problem !== null) throw new SiteDomainMissingError(problem);
   const domain = sitesDomain();
-  if (!isHostname(domain)) throw new SiteDomainMissingError();
   const existing = await freeAddressOf(tenantId, siteId);
   if (existing) return existing;
   const api = platformApi();

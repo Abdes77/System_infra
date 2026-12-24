@@ -18,6 +18,7 @@ import {
 } from '../../src/adapters/hosting.ts';
 import { jobs, outboxHandlers } from '../../src/cron.ts';
 import {
+  DOMAINS_PER_CALL,
   type DomainJobHosting,
   type DomainSurface,
   domainRecheckJob,
@@ -332,6 +333,40 @@ describe('a name has one owner, and none of ours is given away', () => {
     }
   });
 
+  it('takes no other spelling of a held name, and a name let go leaves its old owner', async () => {
+    const [mine, theirs] = [newId(), newId()];
+    const n = name('kept');
+    await request(b, theirs, n);
+    // U+212A is the Kelvin sign: in lower case it is the letter k.
+    for (const spelling of [`${n}.`, ` ${n.toUpperCase()} `, n.replace('k', '\u212a')]) {
+      await expect(request(a, mine, spelling), spelling).rejects.toMatchObject({
+        code: 'HOSTNAME_TAKEN',
+      });
+      expect(await verify(a, mine, spelling)).toBeNull();
+      expect(await remove(a, mine, spelling)).toBe(false);
+    }
+    for (const spelling of [`${n}..`, n.replace('e', '\u0435'), n.replace('.', '\u3002')]) {
+      await expect(request(a, mine, spelling), spelling).rejects.toMatchObject({
+        code: 'INVALID_HOSTNAME',
+      });
+    }
+    expect(await rowOf(b, n)).toMatchObject({ status: 'pending', site_id: theirs });
+
+    // Its DNS still leads to us when B lets it go: B's site is gone from it at once, and once A has
+    // the name B reaches it no more.
+    vi.stubEnv('HOSTING_MOCK_VERIFIED', n);
+    expect(await verify(b, theirs, n)).toMatchObject({ status: 'active' });
+    expect((await resolveSiteHost(n))?.site).toMatchObject({ tenantId: b.tenantId });
+    expect(await remove(b, theirs, n)).toBe(true);
+    expect(await resolveSiteHost(n)).toBeNull();
+    expect(await request(a, mine, n)).toMatchObject({ status: 'pending' });
+    expect(await verify(b, theirs, n)).toBeNull();
+    expect(await remove(b, theirs, n)).toBe(false);
+    expect(await verify(a, mine, n)).toMatchObject({ status: 'active' });
+    expect((await resolveSiteHost(n))?.site).toMatchObject({ tenantId: a.tenantId, siteId: mine });
+    await unhost(n);
+  });
+
   it('reserves nothing while SITES_DOMAIN is empty', async () => {
     vi.stubEnv('SITES_DOMAIN', '');
     for (const [i, surface] of surfaces().entries()) {
@@ -442,6 +477,26 @@ describe('the free address', () => {
     vi.stubEnv('SITES_DOMAIN', '');
     await expect(claim(a, 'Nowhere')).rejects.toBeInstanceOf(SiteDomainMissingError);
     expect(await rowsOf(a)).toEqual([]);
+  });
+
+  it('is never given in production under a domain of the app, the workspaces or the portals', async () => {
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('APP_DOMAIN', `app-${run}.example`);
+    vi.stubEnv('TENANT_DOMAIN', `tenants-${run}.example`);
+    vi.stubEnv('PORTAL_DOMAIN', `portals.${run}.example`);
+    for (const domain of [
+      `app-${run}.example`,
+      `tenants-${run}.example`,
+      `portals.${run}.example`,
+      `sites.tenants-${run}.example`,
+      `${run}.example`,
+    ]) {
+      vi.stubEnv('SITES_DOMAIN', domain);
+      await expect(claim(a, 'Acme'), domain).rejects.toBeInstanceOf(SiteDomainMissingError);
+    }
+    expect(await rowsOf(a)).toEqual([]);
+    vi.stubEnv('SITES_DOMAIN', SITES);
+    expect(labelIn(await claim(a, 'Acme'))).toBe('acme');
   });
 });
 
@@ -617,6 +672,37 @@ describe("the job on websites' names", () => {
     await runJob(plain);
     expect(await rowOf(plain, failing)).toBeUndefined();
     expect(await rowOf(plain, young)).toMatchObject({ status: 'pending' });
+  });
+
+  it('never activates an expired name that waits for its turn, even when it verifies', async () => {
+    const [one, two] = [newId(), newId()];
+    const names: string[] = [];
+    for (let i = 0; i <= DOMAINS_PER_CALL; i += 1) {
+      names.push(await pendingName(a, name(`late${i}`), i < 3 ? one : two));
+    }
+    await advance(a, 8 * DAY);
+    vi.stubEnv('HOSTING_MOCK_VERIFIED', names.join(','));
+    await runJob(a);
+    const left = await rowsOf(a);
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ status: 'pending' });
+    await runJob(a);
+    expect(await rowsOf(a)).toEqual([]);
+    expect([...hosting.removed].sort()).toEqual(names);
+  });
+
+  it('counts the failures of every further path, and one of them keeps no other from its turn', async () => {
+    const n = await pendingName(a, name('turn'));
+    await advance(a, 8 * DAY);
+    const job = domainRecheckJob({
+      more: [
+        async () => [new Error('first'), new Error('second')],
+        ...siteDomainRules({ hosting: hosting.options }),
+        async () => [new Error('third')],
+      ],
+    });
+    await expect(job.run(a.tenantId, budget)).rejects.toThrow('3 domain(s)');
+    expect(await rowOf(a, n)).toBeUndefined();
   });
 
   it('is part of the scheduled domain-recheck job', async () => {
