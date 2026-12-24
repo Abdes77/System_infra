@@ -467,3 +467,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 05:43 UTC: batch 5, third round built (6368d4a4e: browser listings with a cache each, keep-alive, two slow tests); the Fable review of rounds 2 and 3 runs; database tests after batch 4.
 - 2026-12-24 05:48 UTC: T13B: leak check proven on its merge (c6a59dca8, local), browser suite 191, K3 to K7 met (K4 on its second run); it pushes at the pause. 182's re-run red again on the listing race (e2e-shards): 182's documents and the repair d5a67f576 go into 186, one landing.
 - 2026-12-24 05:50 UTC: 186 was red on GitHub by its own test (rebuild-grown over TCP): repaired; 186 now carries 182's documents and d5a67f576, head 5a8051df2; 182 left the lane.
+- 2026-12-24 05:53 UTC: TS10B 14 of 41: the restore gap is closed on its branch (3814, reviewed); `sites.core` waits for 3811 to 3814 in main.
