@@ -6,13 +6,15 @@
 // Every handler checks its ids and its cursor first (`VALIDATION`), before anything is looked up or
 // written. Staff see a tenant's own test only after `noteStaffRead` has written the record of the
 // look: when it throws, the answer is an error and nothing of the test. The list over all tenants is
-// read from `platform.experiment_index`, which holds codes only, so it needs no record.
+// read from `platform.experiment_index`, which holds codes only, so it needs no record. Every tenant
+// database is opened through `staffTenantDb`, which writes the tenant's log row of the request first
+// (`staff_access.tests_read`, `staff_access.tests_write`).
 //
 // A move of a platform test and its `platform.staff_audit` row are one transaction. A move of a
 // tenant's test is one change in the tenant, whose audit row names the staff member; the staff audit
 // row follows it. The content of a version is in neither, and the words of a test (name, subject, key)
 // are not in the staff audit (`REDACTED_INPUT`).
-import { type Actor, authDb, getTenantDb, platformApi, type Row, type SqlRunner } from '@erp/db';
+import { type Actor, authDb, platformApi, type Row, type SqlRunner, type TenantDb } from '@erp/db';
 import type { Goal, TestInput } from '@erp/experiments';
 import {
   type By,
@@ -34,6 +36,7 @@ import {
   startPlatformTest,
   stopPlatformTest,
 } from '../experiments/store.ts';
+import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 import { idIssues } from './fleet.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
@@ -104,12 +107,19 @@ const actorOf = ({ staff, requestId }: AdminContext): Actor => ({
   requestId,
 });
 
+/** The tenant's database on the process role, after the tenant's log row of this request. */
+const opened = (
+  context: AdminContext,
+  tenantId: string,
+  access: Extract<StaffTenantAccess, 'tests_read' | 'tests_write'>,
+): Promise<TenantDb> => staffTenantDb(context, tenantId, access, staffProcessRole());
+
 /** Opens a tenant's tests to staff: the tenant exists and the record of the look is written. */
 async function lookInto(errors: unknown, context: AdminContext, tenantId: string) {
   await featuresOf(errors, tenantId);
   const { staff, requestId } = context;
   await noteStaffRead(tenantId, { staffId: staff.staffId, requestId });
-  return getTenantDb(tenantId);
+  return opened(context, tenantId, 'tests_read');
 }
 
 /** One move of a platform test with its audit row, in one transaction. */
@@ -396,7 +406,7 @@ export const experimentsCreate = impl.experiments.create.handler(
           return { testId, rev: existing(await readPlatformTest(tx, testId)).rev };
         });
       }
-      const db = getTenantDb(tenantId);
+      const db = await opened(context, tenantId, 'tests_write');
       const { testId } = await createTenantTest(db, actorOf(context), test);
       await recordTenantMove(context, tenantId, testId);
       // A `key` that existed answers a test that may have moved since.
@@ -417,7 +427,8 @@ export const experimentsStart = impl.experiments.start.handler(
         });
       } else {
         await mustHaveFeature(errors, tenantId);
-        await startTenantTest(getTenantDb(tenantId), actorOf(context), testId, { rev });
+        const db = await opened(context, tenantId, 'tests_write');
+        await startTenantTest(db, actorOf(context), testId, { rev });
         await recordTenantMove(context, tenantId, testId);
       }
       // A start is made on the `rev` the caller saw, and a move adds one.
@@ -446,7 +457,7 @@ export const experimentsSetShares = impl.experiments.setShares.handler(
       }
       await featuresOf(errors, tenantId);
       const moved = await setTenantShares(
-        getTenantDb(tenantId),
+        await opened(context, tenantId, 'tests_write'),
         actorOf(context),
         testId,
         shares,
@@ -484,7 +495,7 @@ export const experimentsStop = impl.experiments.stop.handler(async ({ input, err
       );
     }
     await featuresOf(errors, tenantId);
-    const db = getTenantDb(tenantId);
+    const db = await opened(context, tenantId, 'tests_write');
     await stopTenantTest(db, actorOf(context), testId, STOPPED, rev === undefined ? {} : { rev });
     await recordTenantMove(context, tenantId, testId, { reason });
     // Nothing moves a test that has ended.

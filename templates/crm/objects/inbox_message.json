@@ -221,6 +221,62 @@
         },
         "order": 90
       }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036216",
+      "kind": "field",
+      "key": "template_name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "text",
+        "name": {
+          "en": "Template"
+        },
+        "order": 100
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036217",
+      "kind": "field",
+      "key": "template_language",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "text",
+        "name": {
+          "en": "Template language"
+        },
+        "order": 110
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036218",
+      "kind": "field",
+      "key": "template_params",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "longText",
+        "name": {
+          "en": "Template values"
+        },
+        "order": 120
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036215",
+      "kind": "field",
+      "key": "attachments",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "attachment",
+        "name": {
+          "en": "Attachments"
+        },
+        "order": 55
+      }
     }
   ]
 }

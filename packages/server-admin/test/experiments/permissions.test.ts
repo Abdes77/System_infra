@@ -183,6 +183,8 @@ async function auditOf(staffId: string): Promise<{ staff: string[]; tenant: stri
 }
 const NOTHING = { staff: [], tenant: [] };
 const LOOK = 'experiments.staff_read';
+/** The row every read of a staff member leaves in the tenant (`staffTenantDb`), one per request. */
+const OPENED = 'staff_access.tests_read';
 
 /** Every procedure of `names` is refused as FORBIDDEN, says nothing, and leaves nothing anywhere. */
 async function allRefused(role: string, names: readonly string[]): Promise<void> {
@@ -267,7 +269,7 @@ describe('attack 9, the staff', () => {
         if (name === 'get') expect(data).toMatchObject({ id: target.running, state: 'running' });
       }
       expect(await auditOf(who.staffId), home).toEqual(
-        home === 'tenant' ? { staff: [LOOK], tenant: [LOOK] } : NOTHING,
+        home === 'tenant' ? { staff: [LOOK], tenant: [LOOK, ...READS.map(() => OPENED)] } : NOTHING,
       );
       expect(await stored()).toBe(before);
     }
@@ -341,7 +343,7 @@ describe('attack 9, the staff', () => {
       faults[half] = false;
       const { status } = await who.call('get', inputs('tenant', target).get);
       expect(status).toBe(200);
-      expect(await auditOf(who.staffId)).toEqual({ staff: [LOOK], tenant: [LOOK] });
+      expect(await auditOf(who.staffId)).toEqual({ staff: [LOOK], tenant: [LOOK, OPENED] });
     },
   );
 

@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-tlfr",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFK",
@@ -19,7 +19,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tlfk",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFC",
@@ -30,7 +30,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tlfc",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFG",
@@ -42,7 +42,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tlfg",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFS",
@@ -53,7 +53,7 @@
    ],
    "steps_estimate": 18,
    "branch": "claude/final-build-tlfs",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFM",
@@ -66,7 +66,7 @@
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tlfm",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFW",
@@ -78,7 +78,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tlfw",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFP",
@@ -90,7 +90,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tlfp",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFE",
@@ -103,7 +103,7 @@
    ],
    "steps_estimate": 18,
    "branch": "claude/final-build-tlfe",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFL",
@@ -115,7 +115,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tlfl",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFN",
@@ -128,7 +128,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tlfn",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFV",
@@ -141,7 +141,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tlfv",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TLFZ",
@@ -155,7 +155,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tlfz",
-   "priority": 3
+   "priority": 2
   }
  ]
 }

@@ -32,7 +32,22 @@
     "email_recipient_invalid": "The customer has no valid email address.",
     "email_recipient_refused": "The mail server refused the customer's address.",
     "email_unsupported": "Email has no message templates.",
-    "email_media_unavailable": "The attachment cannot be sent by email here."
+    "email_media_unavailable": "The attachment cannot be sent by email here.",
+    "inbox_unverified": "This mailbox is not confirmed yet: the inbox reads it only after the confirmation message sent to its address was found in it.",
+    "rate_limited": "Too many confirmation messages were sent today. Try again tomorrow.",
+    "inbox_window_closed": "The customer last wrote more than 24 hours ago, so this channel accepts only an approved message template now. Send an approved template to start the conversation again.",
+    "inbox_template_not_approved": "This message template is not approved by the provider yet, so it cannot be sent.",
+    "inbox_template_params": "The message template needs {expected} values, and {given} were given.",
+    "inbox_template_unbound": "The inbox is not connected to the message fields that keep a template yet: bind the inbox again to send message templates.",
+    "inbox_template_channel": "Message templates can be sent on WhatsApp only.",
+    "inbox_window_closed_chat": "The customer last wrote too long ago, so this channel accepts no message in this conversation now. The conversation opens again when the customer writes.",
+    "template_invalid": "The message's template could not be read, so nothing was sent.",
+    "inbox_connection_invalid": "The connection of this channel is missing, belongs to another channel kind, or its access was revoked: connect the account again.",
+    "inbox_account_unproven": "The account could not be confirmed with the provider: check the account id and the access token.",
+    "inbox_media_refused": "The attachment was refused: its type is not one the inbox keeps.",
+    "inbox_media_too_large": "The attachment is larger than {max} MB, the most the inbox keeps.",
+    "inbox_widget_refused": "The chat is not available here.",
+    "inbox_widget_limited": "Too many messages were sent from here. Please wait a moment and try again."
   },
   "conversation": {
     "untitled": "Conversation without a subject"
@@ -42,7 +57,8 @@
   },
   "message": {
     "attachmentsLeftOut": "{count} attachments were left out.",
-    "attachmentLeftOut": "1 attachment was left out."
+    "attachmentLeftOut": "1 attachment was left out.",
+    "attachmentNotStored": "[An attachment of this message could not be stored.]"
   },
   "email": {
     "replySubjectDefault": "Re: Your message",
@@ -57,6 +73,45 @@
     "quote": {
       "when": "{date} at {time}",
       "header": "On {when}, {who} wrote:"
+    }
+  },
+  "verify": {
+    "subject": "Confirm this mailbox for your inbox [{token}]",
+    "text": "This message confirms that your workspace can read the mail of {address}.\n\nLeave it in the mailbox: your inbox looks for it there and connects the mailbox when it finds it. The code in the subject is valid for 24 hours.\n\nIf you did not add this mailbox to a workspace, you can ignore this message: nothing is connected without it."
+  },
+  "widget": {
+    "greeting": "Hi! How can we help you today?"
+  },
+  "whatsapp": {
+    "listButton": "Choose",
+    "listSection": "Options",
+    "contactUnnamed": "Contact",
+    "sharedContact": "Shared a contact: {list}",
+    "sharedContacts": "Shared contacts: {list}",
+    "notDelivered": "The message could not be delivered.",
+    "failure": {
+      "missing_credentials": "The WhatsApp number has no connection to send through.",
+      "media_unavailable": "Files cannot be sent on WhatsApp yet.",
+      "unsupported_message": "WhatsApp cannot send an email.",
+      "no_message_id": "WhatsApp took the message but named no message id.",
+      "connection_revoked": "WhatsApp refused the connection's token: connect the number again.",
+      "window_closed": "More than 24 hours have passed since the customer's last message: only an approved template may be sent.",
+      "passing": "WhatsApp could not take the message now; it is tried again.",
+      "lasting": "WhatsApp refused the message.",
+      "no_answer": "The message could not be sent through the number's connection."
+    }
+  },
+  "messenger": {
+    "failure": {
+      "missing_credentials": "The Page has no connection to send through.",
+      "media_unavailable": "Files cannot be sent on Messenger or Instagram yet.",
+      "unsupported_message": "Messenger and Instagram can send text only: no templates or emails.",
+      "no_message_id": "Meta took the message but named no message id.",
+      "connection_revoked": "Meta refused the Page's token: connect the Page again.",
+      "window_closed": "The customer's messaging window has closed: only a person's reply within seven days may be sent.",
+      "passing": "Meta could not take the message now; it is tried again.",
+      "lasting": "Meta refused the message.",
+      "no_answer": "The message could not be sent through the Page's connection."
     }
   },
   "ai": {

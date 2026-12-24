@@ -15,6 +15,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
   type AuthDeps,
   authRouter,
@@ -26,9 +27,12 @@ import {
 } from '../../src/auth/index.ts';
 import { survivesMethodCut } from '../../src/auth/signin-policy.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { features } from './passkey-support.ts';
 import { appHost, type IdpMock, Jar, socialSetup } from './social-support.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));
@@ -122,6 +126,7 @@ async function signInByPassword(
   const { router, box } = s;
   await findOrCreateUser(email, s.auth);
   const asked = await router.fetch(post(host, '/email-otp/request-password-reset', { email }));
+  await afterAnswerDone();
   expect(asked.status).toBe(200);
   const otp = box.codes.get(email);
   const set = await router.fetch(
@@ -136,12 +141,13 @@ async function signInByPassword(
 /** A `support` hand-off as `support.start` writes it (admin role), valid 60 s; its token. */
 async function supportTicket(userId: string, tenantId: string): Promise<string> {
   const token = randomBytes(32).toString('hex');
+  const staffId = await supportStaffMember();
   await withConn('admin', 'platform', (c) =>
     c.query(
       `insert into platform.handoffs
          (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
        values ($1, $2, 'support', $3, $4, $5, 'Test staff', now() + interval '60 seconds')`,
-      [newId(), sha256(token), userId, tenantId, newId()],
+      [newId(), sha256(token), userId, tenantId, staffId],
     ),
   );
   return token;
