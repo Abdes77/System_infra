@@ -396,6 +396,33 @@ describe('a write of the first that ends after the second is known', () => {
     expect(ended).toHaveBeenCalled();
     expect(states).toEqual([]);
   });
+
+  it('sends no change of a comment in the name of the second', async () => {
+    const fake = fakeApi(FIRST);
+    const fakes = fakeComments([comment('c1', '2026-01-01T00:00:00.000000Z', { mine: true })]);
+    Object.assign(fake.api, { comments: fakes.comments });
+    const features = ['core', 'records.comments'];
+    fake.me.mockImplementation(async () => ({ ...meOf(), features }));
+    let timeline: ReturnType<typeof useTimeline> | undefined;
+    function Timeline() {
+      timeline = useTimeline('task', 'a');
+      return null;
+    }
+    await mount(fake, <Timeline />);
+    const first = timeline as ReturnType<typeof useTimeline>;
+    await act(async () => {
+      client.setQueryData(['me'], { ...meOf({ user: 'u2' }), features });
+    });
+    const codes: string[] = [];
+    await act(async () => {
+      for (const change of [first.edit('c1', 'x'), first.remove('c1')]) {
+        await change.catch((error) => codes.push(error.code));
+      }
+    });
+    expect(codes).toEqual(['UNAUTHENTICATED', 'UNAUTHENTICATED']);
+    expect(fakes.edit).not.toHaveBeenCalled();
+    expect(fakes.remove).not.toHaveBeenCalled();
+  });
 });
 
 describe('a save without a connection', () => {

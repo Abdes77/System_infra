@@ -8,6 +8,8 @@ import { isPlatformDesignKey } from './design';
 
 let staffId: string | null = null;
 let changes = 0;
+/** One more with every change of the staff member and every sign-out. */
+let sessions = 0;
 const listeners = new Set<() => void>();
 
 /** Watches the `me` of `client` from now on. */
@@ -25,6 +27,7 @@ export function followStaff(client: QueryClient): void {
     }
     client.getMutationCache().clear();
     changes += 1;
+    sessions += 1;
     for (const listener of [...listeners]) listener();
   });
 }
@@ -32,8 +35,18 @@ export function followStaff(client: QueryClient): void {
 /** The session is over: only the platform default design, which needs none, stays. */
 export function forgetStaff(client: QueryClient): void {
   staffId = null;
+  sessions += 1;
   client.removeQueries({ predicate: (query) => !isPlatformDesignKey(query.queryKey) });
   client.getMutationCache().clear();
+}
+
+/**
+ * Asked before a save is sent, answers whether the session is still the same one: what a save
+ * answers after another staff member signed in does not go into their cache.
+ */
+export function sameSession(): () => boolean {
+  const mine = sessions;
+  return () => mine === sessions;
 }
 
 /** How often the staff member changed under this page; a store for `useSyncExternalStore`. */

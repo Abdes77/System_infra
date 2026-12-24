@@ -53,6 +53,24 @@ describe('another user in this page', () => {
     await vi.waitFor(() => expect(shown.getCurrentResult().data).toBe('of the second'));
   });
 
+  it('keeps no save of the one before, whose variables are theirs', async () => {
+    const { queryClient } = app;
+    queryClient.setQueryData(['me'], meOf('u1'));
+    const save = new MutationObserver(queryClient, { mutationFn: () => new Promise(() => {}) });
+    void save.mutate();
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+    queryClient.setQueryData(['me'], meOf('u2'));
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+  });
+
+  it('empties the client a page was read into before its own me came', async () => {
+    const { runtimeClient } = await import('../src/page-data.ts');
+    const client = runtimeClient(meOf('u1'));
+    client.setQueryData(['records', 't1'], 'read ahead for the first');
+    client.setQueryData(['me'], meOf('u2'));
+    expect(client.getQueryData(['records', 't1'])).toBeUndefined();
+  });
+
   it('keeps everything when me names the same user again', () => {
     const { queryClient } = app;
     queryClient.setQueryData(['me'], meOf('u1'));

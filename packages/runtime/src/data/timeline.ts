@@ -138,6 +138,10 @@ export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): P
   }
 }
 
+/** Sends `call` once, unless somebody else is signed in by now. */
+const sendOnce = <T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> =>
+  withRetry({ ...retry, shouldRetry: () => false }, call);
+
 type Saved = [QueryKey, TimelineData | undefined][];
 
 /** The cached timelines under `prefix` that hold an entry `id`, as they are now. */
@@ -257,7 +261,7 @@ export function createTimelineAccess({
         before.map(([key]) => key),
       );
       try {
-        const { entry } = await comments.edit({ id, body });
+        const { entry } = await sendOnce(retry, () => comments.edit({ id, body }));
         replaceEntry(client, prefix, id, entry);
         return entry;
       } catch (error) {
@@ -289,7 +293,7 @@ export function createTimelineAccess({
         before.map(([key]) => key),
       );
       try {
-        await comments.remove({ id });
+        await sendOnce(retry, () => comments.remove({ id }));
       } catch (error) {
         restore(client, before);
         throw toTimelineError(error);

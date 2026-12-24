@@ -18,11 +18,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fake = vi.hoisted(() => ({
-  api: { staff: { me: vi.fn() }, tenants: { get: vi.fn(), plans: vi.fn() } },
+  api: {
+    staff: { me: vi.fn() },
+    tenants: { get: vi.fn(), plans: vi.fn() },
+    plans: { get: vi.fn(), setFeature: vi.fn() },
+  },
 }));
 vi.mock('@orpc/client', () => ({ createORPCClient: () => fake.api }));
 
 const { forgetSession, plansQuery, queryClient, tenantQuery } = await import('../src/api');
+const { sameSession } = await import('../src/staff-session');
 const { Root: AppRoot } = await import('../src/views/root');
 const { useQuery } = await import('@tanstack/react-query');
 
@@ -108,6 +113,71 @@ describe('another staff member in this page', () => {
     expect(timers).toBe(0);
     expect(host.querySelector('button')).not.toBeNull();
     expect(host.textContent).toBe('');
+  });
+
+  it('a save under way knows that it is of the session before, also after a sign-out', async () => {
+    const mine = sameSession();
+    const save = new MutationObserver(queryClient, { mutationFn: () => new Promise(() => {}) });
+    void save.mutate();
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+    expect(mine()).toBe(true);
+    await act(async () => {
+      queryClient.setQueryData(['me'], { ...meOf('s1'), roleKey: 'support' });
+    });
+    expect(mine()).toBe(true);
+    await act(async () => {
+      queryClient.setQueryData(['me'], meOf('s2'));
+    });
+    expect(mine()).toBe(false);
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    const second = sameSession();
+    await act(async () => forgetSession());
+    expect(second()).toBe(false);
+  });
+
+  it('puts the answer to a save of the first into no cache of the second', async () => {
+    const { PlanPage } = await import('../src/routes/plans/page');
+    const { planQuery } = await import('../src/routes/plans/queries');
+    const plan = (name: string) => ({ key: 'basic', name, features: [], limits: {} }) as never;
+    let answer = (_plan: never) => {};
+    fake.api.plans.get.mockResolvedValue(plan('Plan'));
+    fake.api.plans.setFeature.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const box = document.createElement('div');
+    const page = createRoot(box);
+    const route = createRootRoute({ component: () => <PlanPage planKey="basic" /> });
+    const router = createRouter({
+      routeTree: route,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    await act(async () => {
+      queryClient.setQueryData(['me'], { ...meOf('s1'), permissions: ['plans.write'] });
+      page.render(
+        <QueryClientProvider client={queryClient}>
+          <I18nextProvider i18n={i18n}>
+            <RouterProvider router={router as never} />
+          </I18nextProvider>
+        </QueryClientProvider>,
+      );
+    });
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+      expect(box.querySelector('[role="switch"]')).not.toBeNull();
+    });
+    await act(async () => box.querySelector<HTMLElement>('[role="switch"]')?.click());
+    expect(fake.api.plans.setFeature).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      queryClient.setQueryData(['me'], meOf('s2'));
+    });
+    await act(async () => answer(plan('Answered to the first')));
+    expect(
+      JSON.stringify(queryClient.getQueryData(planQuery('basic').queryKey) ?? null),
+    ).not.toContain('Answered to the first');
+    await act(async () => page.unmount());
   });
 
   it('reads the page again for the second', async () => {

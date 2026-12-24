@@ -46,7 +46,7 @@ import { newId as freshId } from '@erp/db/id';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
-import { markFresh } from '../data/cache.ts';
+import { markFresh, ownerOf } from '../data/cache.ts';
 import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
 import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from '../data/feed.ts';
 import { ME_KEY, typeKey } from '../data/keys.ts';
@@ -366,7 +366,10 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** The `me` in `client` is another tenant or user than the queue's. */
   function namesSomebodyElse(client: QueryClient): boolean {
-    const me = client.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
+    // Whose the client is it knows also while its `me` is being read anew for the next user.
+    const me =
+      ownerOf(client) ??
+      client.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
     if (!me) return false;
     return me.tenant?.id !== tenantId || me.user?.id !== userId;
   }
