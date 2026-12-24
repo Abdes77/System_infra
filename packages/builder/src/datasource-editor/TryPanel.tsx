@@ -22,7 +22,7 @@ import { useBuilder } from '../context.tsx';
 import { selectClass } from '../forms/parts.tsx';
 import type { PreviewApi } from '../preview/Preview.tsx';
 import { Place } from './fields.tsx';
-import { type Reason, reasonOf } from './reasons.ts';
+import { GENERAL, type Reason, reasonOf } from './reasons.ts';
 
 /** The most rows the panel draws. */
 export const TRY_ROWS = 50;
@@ -55,6 +55,12 @@ export interface TryPanelProps {
 
 type Outcome = { tried: string } & ({ answer: Answer } | { reason: Reason });
 
+/** What was typed belongs to a parameter of one name and one type. */
+const fieldOf = (p: DataSourceParam): string => `${p.type}:${p.name}`;
+/** The own member of what is keyed by the names of parameters: `constructor` is such a name. */
+const ownOf = (of: Record<string, string> | undefined, name: string): string | undefined =>
+  of && Object.hasOwn(of, name) ? of[name] : undefined;
+
 const versionOf = (s: TrySource): string => canonicalJson([s.key, s.body]);
 
 export function TryPanel(props: TryPanelProps) {
@@ -86,6 +92,7 @@ function Trier({
   const { t, i18n } = useTranslation('datasources');
   const headingId = useId();
   const whyId = useId();
+  /** By `fieldOf`. */
   const [values, setValues] = useState<Record<string, string>>({});
   const [working, setWorking] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -93,6 +100,8 @@ function Trier({
   const [stopped, setStopped] = useState<string | null>(null);
   const [badFields, setBadFields] = useState<Record<string, string>>({});
   const running = useRef(false);
+  /** The values as they were at the click: a save lies between it and the call. */
+  const asked = useRef<ReturnType<typeof read>['given']>({});
 
   // What follows a save is done after the render that shows what the save did: the store and the
   // form in the closure of the click are those of before it.
@@ -113,8 +122,9 @@ function Trier({
   function read() {
     const given: Record<string, string | number | boolean> = {};
     const bad: Record<string, string> = {};
-    for (const { name, type } of params) {
-      const value = Object.hasOwn(values, name) ? (values[name] ?? '') : '';
+    for (const p of params) {
+      const { name, type } = p;
+      const value = values[fieldOf(p)] ?? '';
       if (value === '') continue;
       if (type === 'number') {
         const n = value.trim() === '' ? Number.NaN : Number(value);
@@ -136,10 +146,11 @@ function Trier({
 
   async function click() {
     if (running.current || busy || faulty) return;
-    const { bad } = read();
+    const { given, bad } = read();
     setBadFields(bad);
     setStopped(null);
     if (Object.keys(bad).length > 0) return;
+    asked.current = given;
     running.current = true;
     setWorking(true);
     try {
@@ -160,10 +171,9 @@ function Trier({
   async function call() {
     if (unsaved() || !stored) return stop('try.notSaved');
     const tried = versionOf(stored);
-    const { given } = read();
     let next: Outcome;
     try {
-      next = { tried, answer: await api.rows({ dataSourceId: id, params: given }) };
+      next = { tried, answer: await api.rows({ dataSourceId: id, params: asked.current }) };
     } catch (error) {
       next = { tried, reason: reasonOf(error) };
     }
@@ -182,6 +192,9 @@ function Trier({
   const changed = outcome !== null && (dirty || outcome.tried !== versionOf(now));
   const reason = outcome && 'reason' in outcome ? outcome.reason : null;
   const answer = outcome && 'answer' in outcome ? outcome.answer : null;
+  // A parameter the form does not have (any more) has no field to stand at.
+  const reasonText =
+    reason && (reason.text ?? (params.some((p) => ownOf(reason.params, p.name)) ? null : GENERAL));
   const off = working || busy || faulty;
 
   return (
@@ -202,7 +215,7 @@ function Trier({
         }}
       >
         {params.map((p) => {
-          const key = badFields[p.name] ?? reason?.params[p.name];
+          const key = ownOf(badFields, p.name) ?? ownOf(reason?.params, p.name);
           return (
             <Place
               key={p.name}
@@ -214,9 +227,9 @@ function Trier({
                 const common = {
                   ...control,
                   'aria-required': p.required || undefined,
-                  value: values[p.name] ?? '',
+                  value: values[fieldOf(p)] ?? '',
                 };
-                const set = (value: string) => setValues((v) => ({ ...v, [p.name]: value }));
+                const set = (value: string) => setValues((v) => ({ ...v, [fieldOf(p)]: value }));
                 return p.type === 'boolean' ? (
                   <select {...common} className={selectClass} onChange={(e) => set(e.target.value)}>
                     <option value="">{t('try.unset')}</option>
@@ -271,9 +284,9 @@ function Trier({
           {t('try.old')}
         </p>
       ) : null}
-      {reason?.text ? (
+      {reasonText ? (
         <Alert variant="destructive" data-slot="data-source-try-reason">
-          <AlertDescription>{t(reason.text)}</AlertDescription>
+          <AlertDescription>{t(reasonText)}</AlertDescription>
         </Alert>
       ) : null}
       {answer ? <Rows answer={answer} lang={i18n.language} labelledBy={headingId} /> : null}
@@ -284,6 +297,7 @@ function Trier({
 function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labelledBy: string }) {
   const { t } = useTranslation('datasources');
   const { t: records } = useTranslation('records');
+  const cameId = useId();
   const context = {
     lang,
     t: records,
@@ -292,35 +306,47 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
   const shown = answer.rows.slice(0, TRY_ROWS);
   return (
     <div data-slot="data-source-try-rows" className="flex min-w-0 flex-col gap-2">
-      <p role="status" className="m-0 text-sm">
+      <p id={cameId} role="status" className="m-0 text-sm">
         {answer.rows.length === 0 ? t('table.empty') : t('try.came', { count: answer.rows.length })}
       </p>
       {shown.length > 0 ? (
-        <Table aria-labelledby={labelledBy}>
-          <TableHeader>
-            <TableRow>
-              {columns.map((c) => (
-                <TableHead key={c.key}>{text(c.name, lang) || c.key}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((row, n) => (
-              // The rows of one answer have no ids and are never reordered.
-              <TableRow key={n}>
-                {columns.map((c, i) => (
-                  <TableCell key={c.key}>
-                    {printValue(
-                      { id: c.key, key: c.key, type: c.type === 'datetime' ? 'dateTime' : c.type },
-                      row[i],
-                      context,
-                    )}
-                  </TableCell>
+        // A region of its own that takes the focus, so that a wide table scrolls by keyboard.
+        <section
+          aria-labelledby={cameId}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
+          tabIndex={0}
+          className="overflow-x-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+        >
+          <Table aria-labelledby={labelledBy}>
+            <TableHeader>
+              <TableRow>
+                {columns.map((c) => (
+                  <TableHead key={c.key}>{text(c.name, lang) || c.key}</TableHead>
                 ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {shown.map((row, n) => (
+                // The rows of one answer have no ids and are never reordered.
+                <TableRow key={n}>
+                  {columns.map((c, i) => (
+                    <TableCell key={c.key}>
+                      {printValue(
+                        {
+                          id: c.key,
+                          key: c.key,
+                          type: c.type === 'datetime' ? 'dateTime' : c.type,
+                        },
+                        row[i],
+                        context,
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
       ) : null}
       {answer.rows.length > shown.length ? (
         <p className="m-0 text-sm text-muted-foreground">

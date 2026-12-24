@@ -147,6 +147,8 @@ describe('one click', () => {
       ],
     ]);
     expect(p.querySelector('table')?.textContent).toContain('CodeRate');
+    // A wide table is scrolled by keyboard: the box it scrolls in takes the focus.
+    expect(p.querySelector('table')?.closest<HTMLElement>('section')?.tabIndex).toBe(0);
     expect(bodyRows()).toBe(50);
     expect(p.textContent).toContain('60 rows came.');
     expect(p.textContent).toContain('Only the first 50 rows are shown here.');
@@ -194,7 +196,90 @@ describe('one click', () => {
   });
 });
 
+describe('the values of the parameters', () => {
+  const yearly = (params: DataSourceBody['params'], input = year.input) =>
+    object(ORDERS, 'data_source', 'x_year', { ...year, name: { en: 'Year' }, input, params });
+
+  it('one named as a member every object has is a field like the others', async () => {
+    const c = client();
+    b = await openBuilder({
+      own: [yearly([{ name: 'constructor', type: 'text' }], { method: 'GET', path: '/rates' })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Year');
+    expect(panel()?.querySelector('input')?.value).toBe('');
+    expect(panel()?.querySelector('[data-slot="field-errors"]')).toBeNull();
+    await tryIt();
+    await setValue(panel()?.querySelector('input') as HTMLElement, 'Oslo');
+    await tryIt();
+    expect(c.rows.mock.calls).toEqual([
+      [{ dataSourceId: ORDERS, params: {} }],
+      [{ dataSourceId: ORDERS, params: { constructor: 'Oslo' } }],
+    ]);
+  });
+
+  it('what was typed for another type is not sent', async () => {
+    const c = client();
+    b = await openBuilder({
+      own: [yearly([{ name: 'open', type: 'text' }], { method: 'GET', path: '/rates' })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Year');
+    await setValue(panel()?.querySelector('input') as HTMLElement, 'Oslo');
+    await setValue(control(form(b.host), 'params.type'), 'boolean');
+    expect(panel()?.querySelector('select')?.value).toBe('');
+    await tryIt();
+    expect(c.rows.mock.calls).toEqual([[{ dataSourceId: ORDERS, params: {} }]]);
+  });
+
+  it('those of the click are sent, not what was typed while the draft was saved', async () => {
+    const c = client();
+    b = await openBuilder({ own: [yearly(year.params)], previewApi: c.api });
+    await pressed('Edit Year');
+    const { source } = b;
+    const apply = source.apply;
+    let go: () => void = () => {};
+    const wait = new Promise<void>((r) => {
+      go = r;
+    });
+    source.apply = async (...args) => {
+      await wait;
+      return apply(...args);
+    };
+    const field = () => panel()?.querySelectorAll('input')[1] as HTMLElement;
+    await setValue(field(), '2026');
+    await fill(control(form(b.host), 'name'), 'Year by year');
+    await tryIt();
+    expect(c.rows).not.toHaveBeenCalled();
+    await setValue(field(), 'twelve');
+    await act(async () => go());
+    await settle();
+    expect(c.rows.mock.calls).toEqual([[{ dataSourceId: ORDERS, params: { year: 2026 } }]]);
+  });
+
+  it('a refused one that has no field here gives the general text', async () => {
+    const issues = [{ path: 'params.gone', code: 'invalid_param' }];
+    const c = client(vi.fn(async () => Promise.reject(refusal('VALIDATION', issues))));
+    await open({ previewApi: c.api });
+    await tryIt();
+    expect(slot('reason', panel() as HTMLElement)).toContain('could not be tried');
+  });
+});
+
 describe('the draft first', () => {
+  it('writes nothing for a source nobody changed', async () => {
+    const c = client();
+    b = await openBuilder({
+      own: [object(ORDERS, 'data_source', 'x_orders', ordersBody)],
+      previewApi: c.api,
+    });
+    await pressed('Edit Orders');
+    await tryIt();
+    expect(c.rows).toHaveBeenCalledTimes(1);
+    expect(b.source.calls).toEqual([]);
+    expect(slot('old', panel() as HTMLElement)).toBe('');
+  });
+
   it('saves what was changed, then calls', async () => {
     const log: string[] = [];
     const c = client(
@@ -246,9 +331,17 @@ describe('the draft first', () => {
   });
 
   /** The panel with a draft store whose `flush` sets the state the test names, as the real one. */
-  async function withStore(flush: (set: (state: object) => void) => void) {
+  async function withStore(
+    flush: (set: (state: object) => void) => void,
+    /** What the store becomes while the changed form is saved; absent: the form is unchanged. */
+    saving?: object,
+  ) {
     const c = client();
-    const save = vi.fn(async () => true);
+    let during: () => void = () => {};
+    const save = vi.fn(async () => {
+      during();
+      return true;
+    });
     const calls: string[] = [];
     function Harness() {
       const [own, setOwn] = useState<object>({
@@ -256,6 +349,7 @@ describe('the draft first', () => {
         dirty: false,
         invalid: new Set<string>(),
       });
+      during = () => setOwn((s) => ({ ...s, ...saving }));
       const store = {
         ...own,
         state: { grants: allGrants() },
@@ -272,7 +366,7 @@ describe('the draft first', () => {
               id={RATES}
               now={{ key: 'rates', body: ratesBody }}
               stored={{ key: 'rates', body: ratesBody }}
-              dirty={false}
+              dirty={saving !== undefined}
               faulty={false}
               busy={false}
               save={save}
@@ -285,7 +379,7 @@ describe('the draft first', () => {
     await loose.render(<Harness />);
     await click(button(loose.host));
     await settle();
-    return { c, calls, host: loose.host };
+    return { c, calls, save, host: loose.host };
   }
 
   it('flushes before the call', async () => {
@@ -304,6 +398,20 @@ describe('the draft first', () => {
     expect(c.rows).not.toHaveBeenCalled();
     expect(slot('why', host)).toContain('could not be saved');
     expect(host.textContent).not.toContain('config (path: code)');
+  });
+
+  it('a changed form is not saved after a refusal: its save would clear the refusal', async () => {
+    const { c, save, host } = await withStore((set) => set({ error: 'refused' }), {});
+    expect(save).not.toHaveBeenCalled();
+    expect(c.rows).not.toHaveBeenCalled();
+    expect(slot('why', host)).toContain('could not be saved');
+  });
+
+  it('no call when a page is held back while the form is saved', async () => {
+    const { c, save, host } = await withStore(() => {}, { dirty: true });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(c.rows).not.toHaveBeenCalled();
+    expect(slot('why', host)).toContain('could not be saved');
   });
 });
 
