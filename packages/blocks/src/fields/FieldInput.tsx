@@ -8,7 +8,7 @@ import {
   type ValueIssueCode,
 } from '@erp/records/model';
 import { useEffect, useId, useRef, useState } from 'react';
-import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
+import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { FieldValue } from './FieldValue.tsx';
 import {
   instantToLocalInput,
@@ -18,6 +18,7 @@ import {
   sameValue,
   type WidgetField,
 } from './format.ts';
+import { UnitOff, UnitPicker } from './UnitPicker.tsx';
 import { UserPicker } from './UserPicker.tsx';
 
 export interface FieldInputProps {
@@ -34,6 +35,10 @@ export interface FieldInputProps {
   disabled?: boolean;
   /** Id of the control, for a label's `htmlFor`. */
   id?: string;
+  /** `orgUnit`: the control's name where no `<label>` points at it. */
+  label?: string;
+  /** `orgUnit`: the id of a sentence about the value, for example a refusal. */
+  describedBy?: string;
 }
 
 export const DEFAULT_CURRENCY = 'USD';
@@ -324,6 +329,7 @@ function ReferenceControl(props: FieldInputProps) {
 export function FieldInput(props: FieldInputProps) {
   const { field, value } = props;
   const people = hasPeople();
+  const units = hasUnits();
   if (props.readOnly || field.readonly) return <FieldValue field={field} value={value} />;
   switch (field.type) {
     case 'text':
@@ -370,9 +376,8 @@ export function FieldInput(props: FieldInputProps) {
         <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />
       );
     case 'orgUnit':
-      // The unit picker comes later (part 12): the unit's id as plain text, like a user without
-      // the people lookup.
-      return <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />;
+      // Two components, so that the hook of the picker is never behind a branch.
+      return units ? <UnitPicker {...props} /> : <UnitOff {...props} />;
     case 'longText':
       return <DraftControl {...props} kind="textarea" format={asText} parse={identity} />;
     case 'number':

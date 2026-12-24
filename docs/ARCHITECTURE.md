@@ -8852,3 +8852,5 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 
 - One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
 - The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
+- The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
+- `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.

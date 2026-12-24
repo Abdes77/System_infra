@@ -1,7 +1,7 @@
 // The display of one stored value, whatever the field type.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
-import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
+import { hasPeople, hasUnits, useLabels, usePeopleNames } from '../hooks.ts';
 import {
   formatDate,
   formatDateTime,
@@ -9,6 +9,7 @@ import {
   formatNumber,
   type WidgetField,
 } from './format.ts';
+import { UnitValue } from './UnitPicker.tsx';
 
 export interface FieldValueProps {
   field: WidgetField;
@@ -37,6 +38,7 @@ export function FieldValue({ field, value }: FieldValueProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const people = hasPeople();
+  const units = hasUnits();
   const attrs = { 'data-slot': 'field-value', 'data-type': field.type };
   if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
     return (
@@ -126,11 +128,6 @@ export function FieldValue({ field, value }: FieldValueProps) {
         </span>
       );
     case 'orgUnit':
-      // The unit's name on screen comes later (part 12): its id, like a user without people.
-      return (
-        <span {...attrs} dir="ltr">
-          {String(value)}
-        </span>
-      );
+      return <span {...attrs}>{units ? <UnitValue id={String(value)} /> : t('unit.off')}</span>;
   }
 }

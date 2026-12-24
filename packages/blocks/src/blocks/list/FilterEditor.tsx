@@ -4,7 +4,16 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
+import {
+  type Field,
+  QueryBuilder,
+  type RuleGroupType,
+  ValueEditor,
+  type ValueEditorProps,
+  ValueSelector,
+  type ValueSelectorProps,
+} from 'react-querybuilder';
+import { FieldInput } from '../../fields/index.ts';
 import { type FilterField, type FilterOp, filterToExpr, operatorsOf } from './filter.ts';
 import type { ListField } from './query.ts';
 
@@ -30,6 +39,39 @@ function inputTypeOf(type: ListField['field']['type']): string {
       return 'text';
   }
 }
+
+/** The value of a unit rule is chosen from the tree of units; every other value as before. */
+function FilterValue(props: ValueEditorProps) {
+  const widget = (props.fieldData as { unitField?: ListField['field'] }).unitField;
+  if (!widget) return <ValueEditor {...props} />;
+  if (props.operator === 'empty' || props.operator === 'notEmpty') return null;
+  return (
+    <FieldInput
+      field={{ ...widget, readonly: false, required: false }}
+      value={typeof props.value === 'string' && props.value !== '' ? props.value : null}
+      onChange={(value) => props.handleOnChange(value ?? '')}
+      {...(props.title ? { label: props.title } : {})}
+    />
+  );
+}
+
+/** A select of a rule with a label of its own: a title alone does not name it well enough. */
+function LabelledSelector(props: ValueSelectorProps) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the select of `ValueSelector` is inside it
+    <label className="contents">
+      <span className="sr-only">{props.title}</span>
+      <ValueSelector {...props} />
+    </label>
+  );
+}
+
+const CONTROLS = {
+  valueEditor: FilterValue,
+  combinatorSelector: LabelledSelector,
+  fieldSelector: LabelledSelector,
+  operatorSelector: LabelledSelector,
+};
 
 export function FilterEditor({ fields, onChange }: FilterEditorProps) {
   const { t, i18n } = useTranslation('records');
@@ -71,6 +113,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         if (type === 'multiChoice') {
           return { ...base, valueEditorType: 'multiselect', values: options };
         }
+        if (type === 'orgUnit') return { ...base, unitField: f.field };
         return { ...base, inputType: inputTypeOf(type) };
       }),
     [fields, lang, t],
@@ -121,6 +164,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         onQueryChange={setQuery}
         combinators={combinators}
         translations={translations}
+        controlElements={CONTROLS}
       />
       {query.rules.length > 0 ? (
         <div>

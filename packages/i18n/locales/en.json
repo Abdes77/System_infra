@@ -372,6 +372,21 @@
       "loading": "Loading…",
       "unknown": "Former member"
     },
+    "unit": {
+      "search": "Search units…",
+      "clear": "Clear unit",
+      "list": "Units",
+      "loading": "Loading units…",
+      "none": "There are no units yet.",
+      "noMatches": "No units match",
+      "more": "Type to find more",
+      "failed": "Units could not be loaded",
+      "retry": "Try again",
+      "unknown": "A unit that no longer exists",
+      "archived": "{{name}} (archived)",
+      "off": "A unit (units are switched off)",
+      "switchedOff": "Units are switched off"
+    },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
       "invalid_format": "This value is not in the right format.",
