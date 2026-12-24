@@ -1,4 +1,12 @@
 {
   "getObject": ["parentId"],
-  "findByMarker": ["marker"]
+  "findByMarker": ["marker"],
+  "createCampaign": ["kind", "startDay", "endDay"],
+  "createAdGroup": ["campaignKind", "categories"],
+  "createAdGroup/build-start-today.json": ["startDay"],
+  "createAd": ["campaignId", "campaignKind", "businessName"],
+  "setStatus": ["kind", "parentId"],
+  "setBudget": ["kind"],
+  "setBid": ["kind"],
+  "setEndDay": ["campaignId"]
 }

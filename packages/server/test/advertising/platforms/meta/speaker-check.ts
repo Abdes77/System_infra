@@ -9,12 +9,210 @@ import type { Heard, Json, Look, Money, Speaker } from './speaker.ts';
 
 type Members = Readonly<Record<string, Json>>;
 
-/** What is sent in another form than the wire takes it: per operation, what can be heard of an input. */
+/** One thing that a request cannot tell, and what is heard of the input instead. */
 export interface HeardAs {
   reason: string;
   heard(input: Members, ctx: WireContext): Members;
 }
-export const HEARD_AS: Readonly<Record<string, HeardAs>> = {};
+export type AllHeardAs = Readonly<Record<string, readonly HeardAs[]>>;
+
+interface Bid {
+  strategy: string;
+  targetMinor: number | null;
+  maxClickMinor: number | null;
+}
+interface Named {
+  id: string;
+  label: string;
+}
+const listIn = (input: Members, member: string) => input[member] as readonly Members[];
+const targetingIn = (input: Members) => input.targeting as Members;
+/** Meta's own unit, in our minor units; written a second time, so that the speaker is not its own judge. */
+const unitOf = ({ currency, currencyDigits }: WireContext) =>
+  ['CRC', 'JPY', 'TWD'].includes(currency) ? 10 ** currencyDigits : 10 ** (currencyDigits - 2);
+const roundedDown = (minor: number, ctx: WireContext) => minor - (minor % unitOf(ctx));
+
+const SALES: HeardAs = {
+  reason: 'sales need a dataset of Meta, so they are asked for as visits are',
+  heard: (input) => (input.goal === 'sales' ? { ...input, goal: 'visits' } : input),
+};
+/** Only the one amount that belongs to the strategy: a wire that sends the other one must show. */
+const amountOf = ({ strategy, targetMinor, maxClickMinor }: Bid) =>
+  strategy === 'target_cost' ? targetMinor : maxClickMinor;
+
+/** Applied one after the other. Each must be needed by a fixture; a whole member that a line leaves out
+ *  must not stand in the request. */
+export const HEARD_AS: AllHeardAs = {
+  createCampaign: [
+    SALES,
+    {
+      reason: 'calls run under the objective for leads; the ad set asks for calls',
+      heard: (input) => (input.goal === 'calls' ? { ...input, goal: 'leads' } : input),
+    },
+    {
+      reason: 'most clicks and most conversions are one strategy, without a cap',
+      heard(input) {
+        const bid = input.bid as unknown as Bid;
+        if (bid.strategy !== 'max_conversions') return input;
+        return { ...input, bid: { ...bid, strategy: 'max_clicks' } };
+      },
+    },
+    {
+      // That there is an amount is heard: the strategy with a cap has no member for it, not null.
+      reason: 'the amount of a bid stands on the ad set',
+      heard(input) {
+        const bid = Object.entries(input.bid as Members);
+        const told = bid.filter(([, value]) => typeof value !== 'number');
+        return { ...input, bid: Object.fromEntries(told) };
+      },
+    },
+    {
+      reason: 'whom it is shown to stands on the ad set; a category names its countries alone',
+      heard({ targeting, ...input }, { timeZone }) {
+        if ((input.categories as readonly Json[]).length === 0) return input;
+        const { places } = targeting as { places: readonly Members[] };
+        const countries = places.map((one) =>
+          // A point on the map names no country, so that of the zone is sent.
+          one.kind === 'radius' ? COUNTRY_OF_ZONE[timeZone] : String(one.id).split(':')[1],
+        );
+        const named = [...new Set(countries)].map((one) => ({
+          kind: 'platform',
+          id: `country:${one}`,
+        }));
+        return { ...input, targeting: { places: named } };
+      },
+    },
+  ],
+  createAdGroup: [
+    SALES,
+    {
+      reason: 'the strategy stands on the campaign, and one field holds either amount',
+      heard: (input) => ({
+        ...input,
+        bid: { maxClickMinor: amountOf(input.bid as unknown as Bid) },
+      }),
+    },
+    {
+      reason: 'places and interests are sent without their labels',
+      heard(input) {
+        const bare = (list: Json | undefined) =>
+          (list as readonly Members[]).map(({ label: _label, ...one }) => one);
+        const { places, excludedPlaces, targets, ...rest } = targetingIn(input);
+        const targeting = {
+          ...rest,
+          places: bare(places),
+          excludedPlaces: bare(excludedPlaces),
+          targets: bare(targets),
+        };
+        return { ...input, targeting };
+      },
+    },
+    {
+      reason: 'the key of a region or a city does not name its country',
+      heard(input) {
+        const targeting = targetingIn(input);
+        const places = (targeting.places as unknown as readonly Named[]).map((one) =>
+          one.id ? { ...one, id: one.id.replace(/^(region|city):[A-Z]{2}:/, '$1:') } : one,
+        );
+        return { ...input, targeting: { ...targeting, places: places as unknown as Json } };
+      },
+    },
+    {
+      reason: 'no limit by language is sent when one has no number, as when there is none',
+      heard(input) {
+        const { languages, ...targeting } = targetingIn(input);
+        const list = languages as readonly string[];
+        const sent = list.length > 0 && list.every((one) => NUMBERED.includes(one));
+        return sent ? input : { ...input, targeting };
+      },
+    },
+  ],
+  createAd: [
+    {
+      reason: 'Meta does not take the ratio of a picture or a video',
+      heard(input) {
+        const bare = (member: string) =>
+          listIn(input, member).map(({ ratio: _ratio, ...one }) => one);
+        return { ...input, images: bare('images'), videos: bare('videos') };
+      },
+    },
+    {
+      reason: 'an ad with a form has a link that Meta fixes; ours is lost',
+      heard: (input) =>
+        input.leadFormId === null ? input : { ...input, finalUrl: 'https://fb.me/' },
+    },
+    {
+      reason: 'Meta takes few buttons with a form; for any other the wire sends LEARN_MORE',
+      heard(input) {
+        const taken = ['get_quote', 'learn_more', 'sign_up'].includes(String(input.callToAction));
+        return input.leadFormId === null || taken
+          ? input
+          : { ...input, callToAction: 'learn_more' };
+      },
+    },
+  ],
+  setBudget: [
+    {
+      reason: 'an amount is rounded down to the unit of Meta',
+      heard: (input, ctx) => ({
+        ...input,
+        dailyMinor: roundedDown(input.dailyMinor as number, ctx),
+      }),
+    },
+  ],
+  setBid: [
+    {
+      // On a campaign the same member stands for `max_conversions` too; no fixture has that, so no line.
+      reason: 'an ad set takes the amount alone; its strategy stands on the campaign',
+      heard(input) {
+        const maxClickMinor = amountOf(input.bid as unknown as Bid);
+        if (maxClickMinor === null) return input;
+        return { ...input, bid: { strategy: 'max_clicks', targetMinor: null, maxClickMinor } };
+      },
+    },
+    {
+      reason: 'an amount is rounded down to the unit of Meta',
+      heard(input, ctx) {
+        const { maxClickMinor, ...bid } = input.bid as unknown as Bid;
+        const most = maxClickMinor === null ? null : roundedDown(maxClickMinor, ctx);
+        return { ...input, bid: { ...bid, maxClickMinor: most } };
+      },
+    },
+  ],
+  setAccountCap: [
+    {
+      reason: 'only the sum is sent: what is spent and what may be spent from now on',
+      heard: ({ moreMinor, spentMinor }) => ({
+        moreMinor: (moreMinor as number) + (spentMinor as number),
+        spentMinor: 0,
+      }),
+    },
+    {
+      reason: 'an amount is rounded down to the unit of Meta',
+      heard: (input, ctx) => ({
+        ...input,
+        moreMinor: roundedDown(input.moreMinor as number, ctx),
+      }),
+    },
+    {
+      reason: '0 would mean no limit at all, so the smallest unit is sent',
+      heard: (input, ctx) => (input.moreMinor === 0 ? { ...input, moreMinor: unitOf(ctx) } : input),
+    },
+  ],
+  uploadImage: [
+    {
+      reason: 'the name of a file needs an ending, so the wire adds the one of its kind',
+      heard({ name, ...input }) {
+        const endings = input.mime === 'image/png' ? /\.png$/i : /\.jpe?g$/i;
+        const added = input.mime === 'image/png' ? '.png' : '.jpg';
+        return { ...input, name: endings.test(String(name)) ? String(name) : `${name}${added}` };
+      },
+    },
+  ],
+};
+const COUNTRY_OF_ZONE: Readonly<Record<string, string>> = { 'America/Toronto': 'CA' };
+/** The languages of the fixtures that have a number on a page of Meta. */
+const NUMBERED: readonly string[] = ['de', 'en-US'];
 
 /** Members the wire takes and never sends, by `<operation>` or `<operation>/<fixture file>`. */
 export type Unheard = Readonly<Record<string, readonly string[]>>;
@@ -24,7 +222,7 @@ export const UNHEARD = JSON.parse(
 
 export interface CheckedAgainst {
   unheard?: Unheard;
-  heardAs?: Readonly<Record<string, HeardAs>>;
+  heardAs?: AllHeardAs;
 }
 
 /** What a fixture's context says about its account, for a speaker that must look it up. */
@@ -182,7 +380,8 @@ export function checkSpeaker(
     const fixtures = wireFixtures.filter((one) => one.operation === name);
     const answers = fixtures.filter((one) => one.kind === 'answer');
     const needed = new Set<string>();
-    let otherForm = false;
+    const lines = heardAs[name] ?? [];
+    const used = new Set<HeardAs>();
 
     const say = (file: string, what: string) => found.add(`${file}: ${what}`);
     const hear = (fixture: WireFixture, request: WireRequest): Heard | null => {
@@ -210,18 +409,29 @@ export function checkSpeaker(
       if (heard.operation !== name) return void say(file, `is heard as ${heard.operation}`);
 
       const input = asJson(fixture.input) as Members;
-      const wanted: Record<string, Json> = { ...(heardAs[name]?.heard(input, ctx) ?? input) };
-      if (!isDeepStrictEqual(wanted, input)) otherForm = true;
       const there = valuesIn(request);
+      const isSent = (member: string): boolean => {
+        // A list is sent when each of its entries is. `true` alone could be any member's.
+        const parts = typeof input[member] === 'boolean' ? [] : leavesOf(input[member]);
+        return parts.length > 0 && parts.every((one) => one !== '' && there.has(one));
+      };
+      let wanted: Record<string, Json> = { ...input };
+      for (const line of lines) {
+        const next = { ...line.heard(wanted, ctx) };
+        if (!isDeepStrictEqual(next, wanted)) used.add(line);
+        for (const member of Object.keys(wanted)) {
+          if (!Object.hasOwn(next, member) && isSent(member)) {
+            say(file, `"${member}", which HEARD_AS leaves out, does stand in the request`);
+          }
+        }
+        wanted = next;
+      }
       for (const key of [name, `${name}/${file.split('/').at(-1)}`]) {
         for (const member of unheard[key] ?? []) {
           if (!Object.hasOwn(input, member)) continue;
           needed.add(`${key} ${member}`);
           delete wanted[member];
-          // A list is sent when each of its entries is. `true` alone could be any member's.
-          const parts = typeof input[member] === 'boolean' ? [] : leavesOf(input[member]);
-          const sent = parts.length > 0 && parts.every((one) => one !== '' && there.has(one));
-          if (Object.hasOwn(heard.input as Members, member) || sent) {
+          if (Object.hasOwn(heard.input as Members, member) || isSent(member)) {
             say(file, `"${member}" of ${key} in unheard.json does stand in the request`);
           }
         }
@@ -319,7 +529,9 @@ export function checkSpeaker(
         if (!needed.has(`${key} ${member}`)) say(key, `unheard.json names "${member}" for nothing`);
       }
     }
-    if (heardAs[name] && !otherForm) say(name, 'HEARD_AS changes no fixture of it');
+    for (const line of lines) {
+      if (!used.has(line)) say(name, `HEARD_AS changes no fixture of it: ${line.reason}`);
+    }
   }
 
   const all = new Set(wireFixtures.flatMap((one) => [one.operation, fileKey(one)]));

@@ -14,10 +14,8 @@ import {
 } from './speaker.ts';
 import { checkSpeaker, lookOf, UNHEARD } from './speaker-check.ts';
 
-/** Not built yet. S03b, S04a and S04b take their names out; the last one takes the list away. */
+/** Not built yet. S04a and S04b take their names out; the last one takes the list away. */
 const OPEN = [
-  ...['createCampaign', 'createAdGroup', 'createAd', 'uploadImage', 'uploadVideo', 'videoState'],
-  ...['setStatus', 'setBudget', 'setEndDay', 'setBid', 'setAccountCap'],
   ...['readFigures', 'listLeadForms', 'createLeadForm', 'subscribeLeads', 'listLeads', 'getLead'],
   ...['listConversions', 'createConversion', 'sendResults'],
   ...['manager.createAccount', 'manager.findAccounts'],
@@ -49,9 +47,9 @@ const jsonOf = ({ body }: WireResponse) => JSON.parse(new TextDecoder().decode(b
 describe('the speaker of Meta', () => {
   const built = [...allOperations.keys()].filter((name) => !OPEN.includes(name));
 
-  it('speaks seven operations; the others are exactly those that stand open', () => {
-    expect(built).toHaveLength(7);
-    expect(OPEN).toHaveLength(29);
+  it('speaks eighteen operations; the others are exactly those that stand open', () => {
+    expect(built).toHaveLength(18);
+    expect(OPEN).toHaveLength(18);
     expect([...built, ...OPEN].sort()).toEqual([...allOperations.keys()].sort());
   });
   it.each(built)('%s passes the check', (name) => {
@@ -181,11 +179,19 @@ describe('the check finds an entry of unheard.json', () => {
   });
   it('and a line of HEARD_AS that changes nothing', () => {
     const heardAs = {
-      getAccount: { reason: 'none', heard: (input: Record<string, Json>) => input },
+      getAccount: [{ reason: 'none', heard: (input: Readonly<Record<string, Json>>) => input }],
     };
     expect(checkSpeaker(metaSpeaker, only('getAccount'), { heardAs })).toEqual([
-      'getAccount: HEARD_AS changes no fixture of it',
+      'getAccount: HEARD_AS changes no fixture of it: none',
     ]);
+  });
+  it('and a line of HEARD_AS that leaves out what does stand in the request', () => {
+    const reason = 'the link is not sent';
+    const heard = ({ url: _url, ...input }: Readonly<Record<string, Json>>) => input;
+    const heardAs = { uploadVideo: [{ reason, heard }] };
+    expect(checkSpeaker(metaSpeaker, only('uploadVideo'), { heardAs }).join('\n')).toContain(
+      '"url", which HEARD_AS leaves out, does stand in the request',
+    );
   });
 });
 
@@ -405,6 +411,8 @@ describe('what is heard and said besides the fixtures', () => {
     ['America/New_York', '2027-01-31', '2027-01-31T23:59:59-0500'],
     ['America/New_York', '2027-03-14', '2027-03-14T23:59:59-0400'],
     ['Europe/Berlin', '2027-10-31', '2027-10-31T23:59:59+0100'],
+    // The clock goes back at midnight, so this second comes twice.
+    ['America/Santiago', '2027-04-03', '2027-04-03T23:59:59-0400'],
     ['Asia/Kolkata', '2027-02-28', '2027-02-28T23:59:59+0530'],
     ['UTC', '2027-02-28', '2027-02-28T23:59:59+0000'],
   ])('an end in %s on %s is %s, and the wire reads the same day', (timeZone, endDay, said) => {

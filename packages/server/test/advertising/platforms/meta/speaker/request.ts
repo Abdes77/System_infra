@@ -8,6 +8,8 @@ export const HOST = 'https://graph.facebook.com';
 export const VERSION = 'v27.0';
 const TOKEN = '{{secret:oauthAccessToken}}';
 const PROOF = '{{secret:appSecretProof}}';
+/** Q41.1550, 2: a picture stands in the body as text, a third longer than its bytes. */
+const MOST_BYTES = 6_291_456;
 
 export interface Parts {
   method: 'GET' | 'POST';
@@ -82,6 +84,8 @@ function bodyOf({ method, body }: WireRequest, headers: Map<string, string>): Pa
     refuse('the content type is not JSON');
   }
   headers.delete('content-type');
+  const { length } = typeof body === 'string' ? new TextEncoder().encode(body) : body;
+  if (length > MOST_BYTES) refuse(`a body of ${length} bytes`);
   let read: unknown;
   try {
     read = JSON.parse(typeof body === 'string' ? body : new TextDecoder().decode(body));
@@ -158,6 +162,39 @@ export function listOf(name: string, text: string): string[] {
   }
   if (new Set(read).size !== read.length) refuse(`${name} names something twice`);
   return read;
+}
+
+/** One object inside the body, with the members that may stand in it. */
+export function objectOf(
+  name: string,
+  value: Json | undefined,
+  known: { required?: readonly string[]; optional?: readonly string[] },
+): Readonly<Record<string, Json>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return refuse(`${name} is no object`);
+  }
+  members(Object.keys(value), known);
+  return value as Readonly<Record<string, Json>>;
+}
+
+export function entriesOf(name: string, value: Json | undefined): readonly Json[] {
+  return Array.isArray(value) && value.length > 0
+    ? value
+    : refuse(`${name} is no list of anything`);
+}
+
+export function textOf(name: string, value: Json | undefined): string {
+  return typeof value === 'string' && value.trim() !== '' ? value : refuse(`${name} is no text`);
+}
+
+/** The one meaning of a word of Meta's, from a small table; any other word is refused by its name. */
+export function meaningOf<T>(
+  name: string,
+  value: Json | undefined,
+  table: Readonly<Record<string, T>>,
+): T {
+  const word = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return Object.hasOwn(table, word) ? (table[word] as T) : refuse(`${name} is ${word}`);
 }
 
 /** The same names, each once, in any order. */

@@ -26,3 +26,9 @@ export type Understood = Omit<Heard, 'asPage'>;
 export type Hearer = (parts: Parts, look: Look) => Understood | null;
 /** The answer of one operation that went well. */
 export type Sayer = (heard: Heard, value: Json, look: Look) => WireResponse;
+
+/** Without the account an amount has no unit and a day no zone, so nothing can be heard at all. */
+export function known(money: Money | null, id: string): Money {
+  if (!money) throw new Error(`nobody knows the account of ${id}`);
+  return money;
+}

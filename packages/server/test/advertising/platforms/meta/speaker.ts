@@ -3,7 +3,10 @@
 // docs/research/advertising-wire-meta.md and Meta's pages and takes only types from the wire package: a
 // mistake of the wire must show here, not be made a second time. It remembers nothing.
 import { errorAnswer } from './speaker/answer.ts';
+import { changeAnswers, hearChange } from './speaker/changes.ts';
+import { createAnswers, hearCreate } from './speaker/creates.ts';
 import type { Hearer, Look, Sayer } from './speaker/look.ts';
+import { hearMedia, mediaAnswers } from './speaker/media.ts';
 import { hearRead, readAnswers } from './speaker/reads.ts';
 import { refuse, takeApart } from './speaker/request.ts';
 import type { Heard, Speaker } from './speaker/types.ts';
@@ -11,8 +14,10 @@ import type { Heard, Speaker } from './speaker/types.ts';
 export type { Look, Money } from './speaker/look.ts';
 export type { Heard, Json, Speaker } from './speaker/types.ts';
 
-const HEARERS: readonly Hearer[] = [hearRead];
-const SAYERS: ReadonlyMap<string, Sayer> = new Map(Object.entries({ ...readAnswers }));
+const HEARERS: readonly Hearer[] = [hearRead, hearCreate, hearChange, hearMedia];
+const SAYERS: ReadonlyMap<string, Sayer> = new Map(
+  Object.entries({ ...readAnswers, ...createAnswers, ...changeAnswers, ...mediaAnswers }),
+);
 
 /** The operations Meta answers to the token of one Page only, each with the Page its request acts on
  *  (null: nobody knows it). None of the operations heard so far is one; those of the lead forms are. */
@@ -35,10 +40,9 @@ export function metaSpeaker(look: Look): Speaker {
         const heard = hear(parts, look);
         if (heard) return { ...heard, asPage };
       }
-      const { method, path, query } = parts;
-      return refuse(
-        `nothing is known of ${method} /${path.join('/')} with fields "${query.get('fields') ?? ''}"`,
-      );
+      const { method, path, query, body } = parts;
+      const named = body ? Object.keys(body).join() : (query.get('fields') ?? '');
+      return refuse(`nothing is known of ${method} /${path.join('/')} with "${named}"`);
     },
     say(heard, result) {
       const say = SAYERS.get(heard.operation);
