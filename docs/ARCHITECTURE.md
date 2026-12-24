@@ -38,6 +38,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 | `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
 | `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
+| `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 
 ## 2. Dependency rules
@@ -60,6 +61,7 @@ ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 intake-files  -> (none)
+experiments   -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 intake        -> money             (track TIMPK, section 6j)
@@ -75,6 +77,7 @@ runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model)
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X)
+              + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
@@ -610,6 +613,8 @@ on `key where resolved_at is null` lets one open alert exist per key) and `platf
 the daily sweep). Migration `platform/1205_fleet_staff_permissions.sql` adds the staff permissions
 `fleet.read` and `alerts.manage` to the `owner` and `support` rows of `staff.roles` (idempotent,
 bumps `version`). Details in the section "The fleet tick, health and alerts (track T11D)" at the end.
+
+Track T11F (data lifecycle; section 13, "Data lifecycle") adds five platform tables (migration `1130_lifecycle_ops.sql`; nothing for `erp_client`, `select, insert, update` restated for `erp_admin`): `platform.tenant_operations` (one row per deletion or export of a tenant; at most one open row per tenant and kind), `platform.tenant_retention` (staff's `closed_keep_days`, at least 30, and `audit_keep_years`, at least 7; goes with its tenant), `platform.retained_archives` (one row per retained file; outlives the tenant), `platform.deletion_certificates` (one row per deleted tenant) and `platform.archive_runs` (one row per archived month part of one tenant database). The migration `1135_purge_batch.sql` adds two `SECURITY DEFINER` functions owned by `erp_migrator`, `execute` for `erp_admin` only (`docs/contracts/tenancy.md` §1.7, §2.5): `tenant_fn.purge_order()` lists the tables of schema `tenant` in an order that empties a table before the one it references, and `tenant_fn.purge_tenant_batch(tenant, table, limit)` deletes at most `limit` (1 to 10,000) rows of one tenant from one such table. `tenant_fn.purge_tenant` is unchanged.
 
 ### The registry of tenant databases and schema `hosting` (track TS6A)
 
@@ -2750,6 +2755,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
+| `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
 | `assistantFiles` (feature `assistant.files`) | `add`, `get`, `remove` (track TAS9: the caller's own upload that no record holds, handed to the assistant for 24 hours from its upload; everything else, a support session, a preview and a tenant without `files.attachments` answer `NOT_FOUND`; `add` and `get` read the file once it is `clean`, outside any transaction, and store its lines in `tenant.assistant_files`; at most 20 per user; `remove` deletes that row, the daily job `assistant.files.sweep` the expired ones) |
@@ -3324,7 +3330,13 @@ by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thir
   is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
   `.tar.gz` of every row of the tenant (tenant tables through `getTenantDb(id, 'admin')`,
   platform and sign-in rows), answered by `createAdminApp` on the procedure's path because an
-  oRPC answer cannot carry a stream. `delete` takes only a closed tenant and its typed subdomain,
+  oRPC answer cannot carry a stream. Since T11FS07 (design part 11, 2.13 to 2.15) `export` is an
+  operation of kind `export` of the lifecycle tick (`lifecycle/export.ts`): it answers
+  `{ operationId }`, writes a `.tar.gz` of format 2 to the ops store in slices (keyset pages of
+  1,000 rows, each its own read transaction; entries `tenant/<table>/<00001>.jsonl` of at most
+  10,000 rows), and the file is downloaded through `lifecycle.exportLink` (a link of 15 minutes,
+  audited) until `exportExpiry` removes it 7 days after it finished; the stream path is gone.
+  `delete` takes only a closed tenant and its typed subdomain,
   runs `purgeTenantData`, removes its platform and sign-in rows and records the Stripe ids in the
   audit row; cancelling at Stripe is a human action.
 - **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
@@ -3517,12 +3529,16 @@ one row in that tenant's own audit log: action `staff_access.<access>`, object t
 staff member (no user id), detail `{ procedure, staffName }` (the procedure's path and the staff
 member's display name, left out when there is none; never an email, record value or input). One row
 per request and tenant. It fails closed: when the row cannot be written the call throws and nothing
-was read.
+was read. While a deletion of the tenant is `running` it refuses with `CONFLICT` `deletion_running`
+(`deletionRunning`, one lookup on `tenant_operations_open_idx`): a row written after the deletion kept
+the log's tail would be purged unkept. It looks before it writes the row and again after the row
+committed, so a database is handed out only for a row that a deletion claimed later still finds.
+The runners open the tenant themselves (`getTenantDb`).
 
 | Access | Procedures |
 | --- | --- |
-| `export` | `tenants.export` |
-| `audit_read` | `audit.list` (staff) |
+| `export` | `tenants.export`; `lifecycle.exportLink`, each time a link is made |
+| `audit_read` | `audit.list` (staff); `lifecycle.archiveLink`, each time a link is made |
 | `config_read` | `tenantConfig.draftGet`, `versions` |
 | `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback` |
 | `upgrade` | `upgrades.plan`, `apply`, `rollback`; `rollouts.rollback` |
@@ -3531,6 +3547,8 @@ was read.
 | `storage_read` | `recordStorage.tenant` |
 | `totals_read` | `totalsRollups.tenant` |
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
+| `tests_read` | `experiments.list`, `get`, `events` with a tenant |
+| `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -3543,6 +3561,15 @@ that opens a tenant database. These write no such row, and why:
 - `isolation.run` checks grants and policies and reads no tenant's rows.
 - The rollout tick (track T11E) runs in the worker or the cron route with no staff request; each
   upgrade it writes is in the tenant's log with the staff id that started the rollout.
+- The part `experiments` of the fleet tick (track TAB1) has no staff request either: it ends open
+  tests, deletes old units and compares index rows; each change logs itself.
+- The operations of track T11F run without a staff request: an export after `tenants.export` wrote
+  its row, a deletion takes the log with it (`platform.staff_audit` keeps the record), and the
+  monthly archive copies the log itself into the tenant's retained files.
+
+The two links open no tenant database, but the file behind them is the tenant's data, so the row is
+written before the link is made (`logLink` of `procedures/lifecycle.ts`) and there is no link
+without it. The retained file of a deleted tenant is linked without a row: its log is gone.
 
 Track T12H takes the staff API's reach into tenant databases away.
 
@@ -3573,6 +3600,36 @@ Track T12H takes the staff API's reach into tenant databases away.
   settings, and of legal entities and manual rates only what every member reads elsewhere.
   The row of a raised number counter (`money.counter.raise`) gives `{}` to a reader who does not see
   that counter by the rule of `money.numbering.list` (`visibleCounterObjects`).
+
+### Data lifecycle (track T11F)
+
+What one tenant's deletion, export, audit archive and retention are built of (code: `packages/server-admin/src/lifecycle/`). The deletion itself is described in "## Deleting a tenant as an operation (track T11F)" at the end of this file, the export above in this section (`tenants.export`, operation of kind `export`); neither is repeated here.
+
+**The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
+
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest; each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+
+**Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
+
+**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion").
+
+**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment). Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+
+**The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
+
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. `pnpm rehearse:archive` rehearses it under load.
+
+**Automatic deletion.** Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once; without a billing user or a usable address the operation notes `no_billing_user` and goes on without a mail. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time. Without an ops store (production without `OPS_S3_BUCKET`) the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`.
+
+**Staff procedures** (eleven; `adminContract`, each with the feature `admin.core`):
+
+| Procedures | Permission |
+| --- | --- |
+| `lifecycle.retention`, `operations`, `certificate`, `archiveRuns` | `tenants.read` |
+| `lifecycle.archives` | `audit.read` |
+| `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
+
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report) and `deletion_due` (info, an automatic deletion within 7 days).
 
 ## 14. Client platform
 
@@ -3809,6 +3866,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
   (`tools/backup/args.mjs`).
 
 Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_counts.sql` and the online step `0250_records_split` (tenant by tenant, can be stopped and run again), rehearsed by `pnpm rehearse:split`; see section "Record storage and large lists (track T02B)", sub-sections 1 to 4, 7 and 11.
+
+Track T11F adds the migrations `1130_lifecycle_ops.sql` (platform) and `1135_purge_batch.sql` (tenant databases), both additive with no online step, and the rehearsal `pnpm rehearse:archive`: it archives and drops one month of 1,000 tenants under load and checks that no request fails and no save waits long (`docs/KPI_LOG.md`, KPI `T11F-KL5`); `pnpm kpi:lifecycle` measures `T11F-KL3` (deletion beside a large tenant), `KL4` (export) and `KL5`, with `--only <id>` for one.
 
 Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The three tables of stored totals (`tenant.totals_*`) are not copied either: they follow the change log, so a copy would answer without the last changes; after a switch every total is computed live until `totals.plan` makes them again. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
 
@@ -5303,6 +5362,8 @@ store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
 variables).
+
+Track T11F adds: `OPS_S3_BUCKET` and `OPS_S3_REGION` (default `eu-central-1`) select the S3 bucket of retained data and exports, with the owner's AWS key `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` (secret; empty uses the host's own credentials); `OPS_DIR` (default `.tmp/ops`) and `OPS_SIGNING_SECRET` serve the local stand-in; `LIFECYCLE_TICKS=off` stops a staff worker running the lifecycle tick. Exports from a branch read `NEON_API_KEY` (secret), `NEON_PROJECT_ID` (or `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database) and `NEON_API_URL` (empty: Neon's API). Each is explained in `.env.example`.
 
 ### 24.14 Online steps
 
@@ -10594,6 +10655,210 @@ because no header shows that budget. It is proven against a made-up vendor only;
   account is alive (`account` answered); the runner proves neither.
 - **TIMPVH** (hosts and clients that belong to a customer): the gate rule for a host and a client per connection,
   and `ConnectorOperation.sources`, so that a workflow step can no longer call an `import_*` operation.
+
+## Tests of everything (track TAB1)
+
+The engine for tests with real visitors, companies or cases (design part 43). No real kind of test
+uses it yet, there is no screen, and no page of the app asks it.
+
+**Words.** In code a test is an **experiment**. A **kind** is a sort of thing that can be tested,
+registered in code. A test is about one **subject**, and one test per kind and subject is open at a
+time. **Versions** `a` to `d` (`a` is what is in use at the start). A **unit** is who keeps a version.
+A **stage** is a stretch of time with fixed shares, in parts of 10,000. A **goal** is a figure with
+measure, direction and time; exactly one is `winner`.
+
+**Two homes, three places of code.** Tests about things of the platform are rows of schema `platform`;
+tests about a tenant's own things are rows of schema `tenant`. No SQL names tables of both.
+- `packages/experiments`: the deciding code, pure and without dependency.
+- `@erp/server/experiments` (`packages/server/src/experiments/`): kinds, gates, the moves, the tenant
+  home (every write through `commitChange`), units, reading open tests, the tenant's hourly job.
+- `packages/server-admin/src/experiments/` and `procedures/experiments.ts`: the platform home, the
+  fleet part `experiments`, the record of a look, the staff procedures `experiments.list`, `get`,
+  `events`, `create`, `start`, `setShares`, `stop` and `switch`.
+
+**States and moves.** `draft` -> `running` -> (`waits` ->) `watching` -> `ended`; `running` -> `ended`
+is always possible. Open means `running`, `waits` or `watching`. A move reads its row under a lock,
+writes by compare-and-set on `rev` and writes one event in the same transaction. A start needs the
+`rev` the caller saw; new shares and a stop take it optionally. Database guards fix what is tested
+after the start; events are only added; no app role deletes a test.
+
+**The draw** (`drawArm`): FNV-1a over the UTF-8 bytes of `<test id>:<stage>:<unit>`, then the
+MurmurHash3 finaliser, modulo 10,000; the versions take their parts in the order `a` to `d`. **It may
+never change**: another result would give the units of running tests another version, also between
+two processes during a deploy. Examples are pinned in `packages/experiments/test/draw-run.ts`.
+
+**Who got what.** The stored row wins over a later draw. `drawUnit` (platform, only the future guard
+`arm.ts` may import it) stores through `platform_api.experiment_unit_note`; the database's clock
+decides whether a test still takes units. When a visitor becomes a person, the person takes the
+visitor's row over and the visitor no longer counts. One gap: if both are noted at the very same
+moment, both can count, so a caller notes the visitor first and awaits it. `noteTenantUnits` notes a
+tenant's units inside the tenant's own change and answers what is stored.
+
+**Reading open tests.** `openTests` and `openTenantTests` keep a list for 10 seconds per process (for
+the platform and per tenant). Every list carries `readAt`, so a caller sees how old it is; a failed
+read answers the list before it. `fresh` answers a list whose read began after the call; callers share
+it and wait at most 1 second for another read.
+
+**Gates.** `startGate` and `stageGate` refuse every real kind (`no_guard`) until track TAB3 puts its
+limits there. Only a software test can open one.
+
+**Switches and feature key.** A tenant's own tests need `experiments.core` (starts off) to be created
+or started; staff can switch testing off for all, one kind or one tenant (`experiments.switch`,
+`platform_api.experiment_off`). Nothing asks the switch yet: the guard of TAB3 is to. A tenant that
+loses the feature, or is closed, has its open tests ended (`feature_off`) by the platform's tick.
+
+**Ticks.** Platform, fleet part `experiments`, under one lease: `closing`, `purge-units` (units of
+tests ended more than 30 days ago), `upkeep` (daily, tenants without the feature), `mend-index`
+(daily, index rows put right). Tenant, job `experiments.tenant-tick`, hourly: `resend-index`,
+`purge-units`. TAB2 adds due units and verdicts, TAB3 returns wanted and watch and confirm, each as a
+file and one line in `PLATFORM_TICK_STEPS` or `TENANT_TICK_STEPS`.
+
+**Staff looking at a tenant's test** leaves, before anything is shown, an audit row in the tenant
+(`experiments.staff_read`) with a notification `staff.read_tests` to its administrators (needs
+`notifications.inbox`), and a row in `platform.staff_audit`; once per staff member and UTC day. Before
+it, and before anything else of the tenant is read or written, every request, a look or a move,
+leaves the row of `staffTenantDb` (`staff_access.tests_read` or `staff_access.tests_write`, "Staff
+access to a tenant database"): when that row cannot be written, no record of a look is written and
+no notification sent; a move that is refused after the tenant was opened leaves its row. The tenant's
+log shows the staff member's display name beside both rows. The list over all tenants reads
+`platform.experiment_index`, which holds ids and codes only, so it leaves no such record. Nobody who decides trusts an index row: the tenant's own rows are the truth.
+
+**The import rule.** Check `experiments-imports` lists who may import `@erp/server/experiments`; a
+procedure of a page is never added. The rule `experiment-units-only-guard` keeps `units.ts` to
+`arm.ts`, tests and `tools/kpi`.
+
+**Tables** (migrations 4300 to 4305): `tenant.experiments`, `experiment_units`, `experiment_events`
+(restore `keep`); `platform.experiments`, `experiment_units`, `experiment_events`; and
+`platform.experiment_switches` and `experiment_index`, which name a tenant (`keep`; `deleteTenant`
+removes their rows). The client role reaches platform tables only through the four functions
+`experiments_open`, `experiment_unit_note`, `experiment_index_put` and `experiment_off`.
+
+**Measurements** (`tools/kpi/experiments.mjs`, rows in `docs/KPI_LOG.md`): KTB1 an even draw and no
+unit changed; KTB2 no unit lost, doubled or with two versions, with processes killed; KTB3 normal
+pages cost nothing; KTB4 asking takes at most 10 ms at 10 million units. KTB4 is met
+without a safe margin (8.68 ms, a day earlier 10.61 ms; `docs/BUILD_REPORT.md`). At 5,000 tenants the
+tick steps `closing` and `mend-index` take longer than 2 s (finding TAB1-F5, repaired in track TAB2).
+
+## 29. The assistant proposes, the person confirms (track T13B)
+
+With the feature `ai.actions` (off unless granted; needs `ai.history`, and so `ai.chat`) an answer
+of `ai.converse` can propose a create of a record, an update of a record or the start of a button
+workflow. A proposal writes nothing. The server keeps the command it checked and performs exactly
+that command, as the person, when the person confirms (decision 023; `docs/design/part-13.md`
+§2.27, §2.28, §4.5). No delete, and one record or one run per proposal. The threats are in
+`docs/THREAT_MODEL.md`; the card is deferred (`autobuild/UI_DEFERRED.md`).
+
+**Table** `tenant.ai_proposals` (migration `1330_ai_proposals.sql`, protected by
+`tenant_fn.protect`; staff may only read; restore kind `keep`). A row holds the conversation and
+`message_seq`, `user_id`, `kind`, the action (`type_id`, `record_id`, `expected_version`, `values`,
+or `workflow_id`, `workflow_record_id`), `command_id` (fixed at the proposal, unique in the
+tenant), `state`, `result`, `decided_at` and `expires_at` (now plus 60 minutes,
+`PROPOSAL_MINUTES`). It goes with its conversation (cascade). The two named checks are
+`ai_proposals_kind_check` (`create`, `update`, `workflow`) and `ai_proposals_state_check`
+(`proposed`, `confirmed`, `dismissed`, `failed`, `expired`); no check ties columns to a kind.
+`expired` is never written: it is worked out from `expires_at` by the database's clock when a row
+is read. `proposed` with `decided_at` set means that Confirm was pressed.
+
+**Tools** (`packages/server/src/ai/actions.ts`). `proposalTools({ workflows })` gives
+`propose_create` and `propose_update`, and with `workflows.core` also `list_workflows` and
+`propose_workflow`; `ai.converse` offers them only with `ai.actions`, `ai.ask` never.
+`runProposalTool` runs one call. The limit is a parameter of it (`so.max`), which `ai.converse`
+sets to `PROPOSALS_PER_ANSWER` (3); a further call gets `too_many_proposals`, and a call equal to a
+draft already made answers that draft's id. `list_workflows` only reads.
+
+**Checks** (`proposeChecks`; a failure is a tool error and makes no draft).
+
+- A record: `checkWrite` of `@erp/records` checks the create or update as the record store would,
+  without writing: the type, the person's right, hidden and read-only fields, the values. A
+  value of a `legalEntity` field is checked as the store checks it, and a `required` one sent
+  without a value holds the tenant's default entity of that moment, which the person is then shown. An update
+  also needs the record's current version (`version`, which `list_records` rows now carry:
+  `version_conflict`) and may not send back a text the model was given cut (`cut_value`). An issue
+  at a field the person may not read is not named.
+  A hidden field the call itself sent is `unknown_field`, as an unknown one.
+- A workflow: the feature `workflows.core`, then `checkButtonStart` of
+  `packages/server/src/procedures/workflows.ts` (the conditions of `workflows.start`, without
+  starting), then the month's run limit (`limit_runs`). Every other reason is `forbidden`.
+
+The checks, the tools and `performAction` take only the caller's `TenantContext` and know no
+conversation. So they need a signed-in member: `ai.actionConfirm` and `ai.actionDismiss` are not
+`publicApi`, a request with an API key reaches neither, the device's offline queue carries only
+writes of records, and no automatic turn (inbox replies, workflows, jobs) has a propose tool.
+The loop (`runAsk`) adds the bound of the grounds: a draft with values is refused
+(`too_many_records`) once the answer and its history drew on more records than the 200 the grounds
+hold, and after such a draft no read, total or workflow record that would pass that bound is given.
+A declined or `step_limit` answer keeps no proposal.
+
+**Stored with the answer.** The drafts are written to `tenant.ai_proposals` in the transaction
+that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
+values (permissions §5.5). `showParts` (`packages/server/src/ai/proposals.ts`) makes the part each
+time the answer is given out: from the caller's own row (no row, no part), with the state of now,
+and only values of fields the person may write now. A create's `recordId` appears once it is
+confirmed, and a confirmed record's values and id only while the person's store returns it. A
+workflow is named only while it is an enabled button workflow of the person's roles. A begun
+proposal whose action was carried out is shown `confirmed`; a proposal past its hour `expired`.
+The part also carries `expiresAt`, `workflowName`, `runId`, `code` (why it failed) and `begun`.
+
+**Confirm.** `ai.actionConfirm({ proposalId })` calls `confirmProposal(ctx, id)`, in this order:
+
+1. Refused before anything is read: `feature_off` (`ai.chat`, `ai.history`, `ai.actions`),
+   `support_session`, `preview`, `read_only` (billing stage `restricted` or `shut`). Then the
+   caller's own row (`not_found`).
+2. **Settle**: a `confirmed` proposal, or a begun one whose action was carried out (it is marked
+   now), answers what it gave, also past its hour; only `{}` when its conversation is closed.
+3. **Closed**: `conversation_closed` (the conversation is gone or closed, or the access digest is
+   not the caller's).
+4. **Grounds**: the grounds of the answer are checked again (`answer_withheld`). Grounds that
+   overflowed hold only for a proposal without `values`.
+5. **Open** (`not_open`), then the **hour** (`expired`).
+6. **Quota** `records.count`, for a create only (`quota`).
+7. **Begin** (`beginProposal`): locks the conversation, then the proposal, checks again, sets
+   `decided_at`.
+8. **Perform** (`performAction`), with no transaction of the proposal open: the check of the
+   proposal again (`checkWrite`), then `store.create` or `store.update` with the stored
+   `command_id`, or `startButton` with it. The store's merge rule applies to an update
+   (records.md §6.9): a change of other fields since the proposal merges, one of the same fields is
+   `conflict`.
+9. **Finish** (`finishProposal`): `confirmed` with what it gave, or `failed` with the code.
+
+Codes of the action itself are `forbidden`, `not_found`, `conflict`, `invalid`, `limit_runs` and
+`command_used`; they leave the proposal `failed`. `read_only` marks nothing. Any other error marks
+nothing either. The handler's mapping to HTTP errors is `refusalError` in `procedures/ai.ts` and is
+listed in the contract. Each mark is one `commitChange` with ids only; the audit actions are
+`ai.action_start`, `ai.action_confirm`, `ai.action_fail` and `ai.action_dismiss`, the events
+`ai.action_started`, `ai.action_confirmed`, `ai.action_failed` and `ai.action_dismissed`.
+After `read_only` from the action, or any other error, the proposal therefore stays begun. A
+workflow start without `workflows.core` is told as `forbidden` and keeps the code `feature_off`.
+
+**After a crash** between begin and finish the row is begun (`isBegun`). `carriedOut` asks the
+history of the record for the version written with the proposal's `command_id`, or the workflow
+runs for the run that command started for this person. Found: the proposal is shown `confirmed`,
+and the next confirm marks it. Not found: within its hour it can be confirmed again with the same
+`command_id`, so it is performed once; it cannot be dismissed.
+`isBegun` also holds for a `failed` row, because a call may have marked it while another, which then
+died, did the write: when the action is found it counts as `confirmed`, otherwise it stays `failed`
+(`not_open`).
+
+**Dismiss.** `ai.actionDismiss` calls `dismissProposal(ctx, id)`: the same first refusals; a
+dismissed one answers the same; then `conversation_closed`, `answer_withheld`, `not_open` (also a
+begun or confirmed one) and `expired`.
+
+**Browser side.** `AskRunner.confirm` and `dismiss` (`packages/blocks/src/hooks.ts`,
+`RuntimeDataProvider.tsx`) exist only with `ai.actions`, `ai.history` and `ai.chat` and outside a
+support session. The browser sends the proposal's id only. After a confirm with a `typeId` the
+lists, records and totals of that type are read again; on `CONFLICT` the current row goes into the
+cache. A confirm is not repeated by itself.
+
+**What TAS1 builds on:** `proposalTools`, `runProposalTool`, `performAction` (throws
+`ProposalRefusal` with `from: 'action'`), `confirmProposal(ctx, id)`, `dismissProposal(ctx, id)`
+(all in `actions.ts`); `scopeOf`, `isBegun`, `carriedOut`, `beginProposal`, `finishProposal` and
+the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
+`ai_proposals_kind_check` and `ai_proposals_state_check`, which an additive migration replaces
+(`docs/HOWTO.md`, "Add a proposal kind").
+
+## Deleting a tenant as an operation (track T11F)
+
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
 
 ## The AI's part in mapping a file (track TIMPA)
 

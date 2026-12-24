@@ -252,6 +252,13 @@ was promoted, the variable must be changed.
    - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
      (`docs/RUNBOOK.md`, "Reporting copy").
 
+2.T11F-1 (from T11FS17, track T11F) **A bucket for retained data and exports** (**owner**: the only new work of this track): an S3 bucket in Frankfurt (`eu-central-1`), private with "block all public access" on; the AWS account of part 3's file storage (item 2.11) may hold it. Set on the bucket:
+   - a lifecycle rule "abort incomplete multipart uploads after 1 day";
+   - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);
+   - for the access key: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects, and `s3:ListBucket` and `s3:ListBucketMultipartUploads` on the bucket (without `ListBucket`, S3 answers 403 for a missing file and the check of a file fails).
+   Then set `OPS_S3_BUCKET` and `OPS_S3_REGION` in the admin project (the staff worker takes the same variables, item 2.10). The access keys are `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` of `docs/ACCOUNTS.md` (not asked again). Without a bucket, deletions and exports fail `no_store` in production.
+   - Confirm: a staff export of tenant number one downloads (item 12.T11F-1), and the bucket shows "Bucket and objects not public".
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -474,6 +481,7 @@ itself.
 6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
+   - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
    - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
@@ -1161,6 +1169,8 @@ asks (decision 025).
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item

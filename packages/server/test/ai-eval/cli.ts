@@ -17,6 +17,7 @@ import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
 import {
   type EvalKind,
   intakeMapTables,
+  loadActionCases,
   loadCases,
   loadIntakeMapCases,
   loadStepCases,
@@ -259,7 +260,8 @@ function runnables(task: string): Runnable[] {
     }));
   }
   const app = testApp();
-  return loadCases(task).map((c) => ({
+  const cases = task === 'chat' ? [...loadCases('chat'), ...loadActionCases()] : loadCases(task);
+  return cases.map((c) => ({
     id: c.id,
     kind: c.kind,
     run: async (world, live) => {

@@ -375,6 +375,11 @@ export const FEATURES = [
     description: 'Country packs of the legal entities; off unless granted',
   },
   {
+    key: 'experiments.core',
+    description:
+      "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
+  },
+  {
     key: 'knowledge.playbooks',
     description:
       'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
@@ -403,6 +408,11 @@ export const FEATURES = [
     key: 'intake.pipedrive',
     description:
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'ai.actions',
+    description:
+      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
   },
   {
     key: 'intake.ai',
