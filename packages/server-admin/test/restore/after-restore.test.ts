@@ -327,7 +327,7 @@ describe('a client that remembers everything it read', () => {
         const began = performance.now();
         const late = await save<Failure>(edited.id, held.version, 'Waited too long');
         const ms = performance.now() - began;
-        expect([late.status, late.data.code]).toEqual([500, 'INTERNAL_SERVER_ERROR']);
+        expect([late.status, late.data.code]).toEqual([429, 'TENANT_BUSY']);
         expect(ms).toBeGreaterThan(1_400);
         expect((await get(edited.id)).version).toBe(held.version);
         // One whose limit is not reached is answered once the swap is done: a conflict.

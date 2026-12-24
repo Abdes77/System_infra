@@ -84,7 +84,14 @@ import { failureCode, RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
 import { stagedTables } from './stage.ts';
-import { LOCK_WRITERS, liveVersions, raiseVersions, versionedTables } from './versions.ts';
+import {
+  fixedKeys,
+  LOCK_WRITERS,
+  leaveEmptyForms,
+  liveVersions,
+  raiseVersions,
+  versionedTables,
+} from './versions.ts';
 
 /** The object kind of the tenant's entries about a run. */
 export const RUN_OBJECT = 'tenant_restore_run';
@@ -499,6 +506,7 @@ function swapChange(
         kind: RUN_OBJECT,
         action: APPLIED_ACTION,
       });
+      const keys = await fixedKeys(q, tx.tenantId, versioned);
       const hooks = restoreReplays();
       const hookContext = () => ({ runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
       const before: unknown[] = [];
@@ -523,6 +531,7 @@ function swapChange(
         throw new RestoreRefusal('changed_since:storage_state');
       }
       // 4. records.versions.raise, before any step that reads a version.
+      await leaveEmptyForms(q, tx.tenantId, keys);
       const versions = await raiseVersions(q, tx.tenantId, held);
       // 4. config.republish.
       const config = await republishConfig(q, tx.tenantId, live);

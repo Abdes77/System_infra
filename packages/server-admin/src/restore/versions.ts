@@ -8,6 +8,8 @@
 //   for one that had been deleted live (a deleted row keeps its version).
 // - A row deleted for good leaves no version in its table; the audit entry of the change that
 //   deleted it names the last one (`REMOVALS`).
+// - A row with a fixed key that the restore takes away could be made again at version 1: it stays
+//   in its empty form (`EMPTY_FORMS`).
 // - No history row is written for it: a save that is behind is merged only over a complete history
 //   (`mergePlan` of `@erp/records`), so one based on a version from before the swap is refused.
 // - The swap must hold the tenant's records lock exclusively (`LOCK_WRITERS`) from before
@@ -31,6 +33,34 @@ export const REMOVALS: Readonly<Record<string, string>> = {
   import_schedules: 'import_schedule.remove',
   knowledge_playbook_overrides: 'knowledge.playbook.reset',
   knowledge_sources: 'knowledge.source.remove',
+};
+
+/**
+ * The restored tables whose row has a fixed key (one per tenant, or per setting) and is saved with
+ * the version a client read. Such a row, made after the restore point, is gone after the restore,
+ * and one made again under the same key would begin at version 1: an old version with other
+ * content. So the swap leaves the row in its empty form, which every reader takes as no row, and
+ * it gets the table's new version with the rest. `key`: the key's columns beside `tenant_id`;
+ * `empty`: the columns the empty form sets, the others keep their defaults (`{}`: nothing bound,
+ * every setting at its default).
+ */
+export const EMPTY_FORMS: Readonly<
+  Record<string, { key: readonly string[]; empty: Readonly<Record<string, string>> }>
+> = {
+  // The tombstone of `resetTenantValue`.
+  module_settings: { key: ['module', 'key'], empty: { cleared_at: 'now()' } },
+  schedule_settings: { key: [], empty: {} },
+  inbox_settings: { key: [], empty: {} },
+};
+
+/**
+ * The other restored tables with a version and a fixed key, and why a stale version does no harm
+ * there: no save carries a person's content over one it did not see.
+ */
+export const HARMLESS_KEYS: Readonly<Record<string, string>> = {
+  country_pack_entities:
+    'an apply sends no content: it installs the shipped pack of the country, whatever was read',
+  knowledge_playbook_overrides: 'a save sends no version: the last one stands, by design',
 };
 
 /** The two tables of the records: a tenant moves from one to the other with its versions. */
@@ -90,6 +120,52 @@ async function greatest(
   return out;
 }
 
+/** Per table of `EMPTY_FORMS`, the keys of the tenant's live rows, before they are replaced. */
+export async function fixedKeys(
+  q: Query,
+  tenantId: string,
+  tables: readonly string[],
+): Promise<Map<string, Row[]>> {
+  const out = new Map<string, Row[]>();
+  for (const table of tables) {
+    const form = EMPTY_FORMS[table];
+    if (form === undefined) continue;
+    const columns = ['tenant_id', ...form.key].map(ident).join(', ');
+    out.set(
+      table,
+      await q(`select ${columns} from tenant.${ident(table)} where tenant_id = $1::uuid`, [
+        tenantId,
+      ]),
+    );
+  }
+  return out;
+}
+
+/** After the rows are replaced: the empty form of each row of `keys` the restore took away. */
+export async function leaveEmptyForms(
+  q: Query,
+  tenantId: string,
+  keys: ReadonlyMap<string, readonly Row[]>,
+): Promise<void> {
+  for (const [table, rows] of keys) {
+    const form = EMPTY_FORMS[table];
+    if (form === undefined || rows.length === 0) continue;
+    const into = ['tenant_id', ...form.key, ...Object.keys(form.empty)].map(ident).join(', ');
+    const from = [
+      '$1::uuid',
+      ...form.key.map((k) => `k.${ident(k)}`),
+      ...Object.values(form.empty),
+    ];
+    await q(
+      `insert into tenant.${ident(table)} (${into})
+       select ${from.join(', ')}
+         from jsonb_populate_recordset(null::tenant.${ident(table)}, $2::text::jsonb) k
+       on conflict do nothing`,
+      [tenantId, JSON.stringify(rows)],
+    );
+  }
+}
+
 /**
  * Before the rows are replaced, under `LOCK_WRITERS`: per table, the greatest version a client can
  * hold. That is the greatest live one, the one an earlier swap of the tenant gave (its rows may all
@@ -124,8 +200,26 @@ export async function liveVersions(
       group by a.action`,
     [tenantId, Object.values(REMOVALS)],
   );
+  // An entry from before the version was named: every change of such a row wrote one entry of its
+  // own, so it had at most as many versions as it has entries.
+  const unnamed = await q(
+    `with gone as (
+       select distinct a.action, a.object_kind, a.object_id from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.action = any($2::text[])
+          and jsonb_typeof(a.detail -> 'version') is distinct from 'number')
+     select n.action, max(n.entries)::int as v
+       from (select g.action, count(*) as entries from gone g
+               join ${AUDIT_LOG_SOURCE} a
+                 on a.object_kind = g.object_kind and a.object_id = g.object_id
+              where a.tenant_id = $1::uuid
+              group by g.action, g.object_id) n
+      group by n.action`,
+    [tenantId, Object.values(REMOVALS)],
+  );
   for (const [table, action] of Object.entries(REMOVALS)) {
-    const last = Number(removed.find((r) => r.action === action)?.v ?? 0);
+    const last = Math.max(
+      ...[removed, unnamed].map((rows) => Number(rows.find((r) => r.action === action)?.v ?? 0)),
+    );
     const before = out.get(table);
     if (before !== undefined) out.set(table, Math.max(before, last));
   }

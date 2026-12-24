@@ -18,6 +18,8 @@
 // - W: a write is under way when the swap begins; its version counts too;
 // - G: rows the product deletes for good (a schedule of imports, a section of the playbook, a
 //   website source), which leave no version in their table: they come back above it too.
+// - S: settings rows with a fixed key, made after the point, which the restore takes away and
+//   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,13 +40,26 @@ import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
 import {
+  readScheduleSettings,
+  ScheduleSettingsConflictError,
+  setScheduleSettings,
+} from '../../../server/src/schedule/settings.ts';
+import { SettingConflictError } from '../../../server/src/settings-module/errors.ts';
+import { readTenantValues, setTenantValue } from '../../../server/src/settings-module/store.ts';
+import {
   type AdvanceOptions,
   advanceRun,
   loadRestoreRun,
   type RestoreRun,
   requestRun,
 } from '../../src/restore/engine.ts';
-import { liveVersions, REMOVALS, versionedTables } from '../../src/restore/versions.ts';
+import {
+  EMPTY_FORMS,
+  HARMLESS_KEYS,
+  liveVersions,
+  REMOVALS,
+  versionedTables,
+} from '../../src/restore/versions.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -192,6 +207,8 @@ let e: Case;
 let f: Case;
 let w: Case;
 let g: RestoreTestTenant;
+let s: RestoreTestTenant;
+const oldSource = newId();
 const [scheduleId, sourceId] = [newId(), newId()];
 /** G's three rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
@@ -253,6 +270,27 @@ async function changeAndRemove(): Promise<void> {
   await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
 }
 
+/** One change of S's website source with its audit entry, as the product writes them. */
+const sourceEntry = (action: string, text: string) =>
+  commitChange(getTenantDb(s.tenantId), {
+    actor: { userId: s.ownerId, staffId: null, requestId: newId() },
+    action,
+    object: { kind: 'knowledge_source', id: oldSource },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(text, [s.tenantId, oldSource]);
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'test.source', payload: {} }],
+  });
+const settingsActor = () => ({ userId: s.ownerId, staffId: null, requestId: newId() });
+const DESKTOP = { module: 'shell', key: 'navigation.desktop' };
+const desktopRow = async () =>
+  (await readTenantValues(getTenantDb(s.tenantId), DESKTOP.module)).find(
+    (row) => row.key === DESKTOP.key,
+  );
+
 /** What each client read at version N+1, before any restore. */
 const kept = new Map<Case, Seen>();
 
@@ -269,14 +307,21 @@ beforeAll(async () => {
     seedRestoreTenant('vf'),
     seedRestoreTenant('vw'),
     seedRestoreTenant('vg'),
+    seedRestoreTenant('vs'),
   ]);
   staff = owner;
   const now = Date.now();
   emptyPoint = new Date(now - 210_000);
   await kit.capture(new Date(now - 240_000));
   const [tl, ...others] = tenants;
+  s = others.pop() as RestoreTestTenant;
   g = others.pop() as RestoreTestTenant;
   await seedRemovable();
+  await sourceEntry(
+    'knowledge.source.add',
+    `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status)
+     values ($1::uuid, $2::uuid, 'website', 'https://a.example/', 'a.example', 'ready')`,
+  );
   [a, b, u, d, e, f, w] = (await Promise.all(others.map(caseOf))) as [
     Case,
     Case,
@@ -306,6 +351,18 @@ beforeAll(async () => {
   await kit.capture(new Date(now - 120_000));
   await d.remove();
   await changeAndRemove();
+  // S: three more versions of the source, then its removal as it was written before KR3-18.
+  for (let n = 0; n < 3; n++) {
+    await sourceEntry(
+      'knowledge.source.crawled',
+      `update tenant.knowledge_sources set version = version + 1
+        where tenant_id = $1::uuid and id = $2::uuid`,
+    );
+  }
+  await sourceEntry(
+    'knowledge.source.remove',
+    'delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid',
+  );
 }, HOOK_MS);
 
 afterAll(async () => {
@@ -483,6 +540,86 @@ describe('a save with a version read before a tenant restore', () => {
     },
     RUN_CASE_MS,
   );
+
+  it(
+    'a settings row the restore takes away and somebody makes again refuses the version from before',
+    async () => {
+      const db = getTenantDb(s.tenantId);
+      const rules = (meetingMinutes: number, expected: number) =>
+        setScheduleSettings(db, settingsActor(), { meetingMinutes }, expected);
+      const desktop = (value: string, expectedVersion: number | null) =>
+        setTenantValue(db, settingsActor(), { ...DESKTOP, value, expectedVersion });
+      const inbox = () =>
+        onTenant(s.tenantId, (q) =>
+          q(
+            `select ai::text, bindings::text, version from tenant.inbox_settings
+              where tenant_id = $1::uuid`,
+            [s.tenantId],
+          ),
+        );
+      // Before any row: what a tenant without one reads.
+      const none = (await readScheduleSettings(db)).rules;
+      expect(await desktopRow()).toBeUndefined();
+      // Made after the point; the client reads version 1 of each and keeps it.
+      const held = await rules(45, 0);
+      expect(held.version).toBe(1);
+      expect((await desktop('bottom', null)).version).toBe(1);
+      await onTenant(s.tenantId, (q) =>
+        q(`insert into tenant.inbox_settings (tenant_id, ai) values ($1::uuid, '{"x":1}')`, [
+          s.tenantId,
+        ]),
+      );
+      const given = await restoreTo(s, point);
+      // The rows read as none, at a version above the one held.
+      const back = await readScheduleSettings(db);
+      expect(back).toEqual({ rules: none, version: 2 });
+      expect(await desktopRow()).toMatchObject({ value: null, cleared: true, version: 2 });
+      expect(await inbox()).toEqual([{ ai: '{}', bindings: '{}', version: 2 }]);
+      expect(given).toMatchObject({ schedule_settings: 2, module_settings: 2, inbox_settings: 2 });
+      // Somebody else sets them again; the client saves with the version it holds.
+      await rules(90, back.version);
+      await desktop('bottom', 2);
+      await expect(rules(30, held.version)).rejects.toBeInstanceOf(ScheduleSettingsConflictError);
+      await expect(desktop('side', 1)).rejects.toBeInstanceOf(SettingConflictError);
+      expect((await readScheduleSettings(db)).rules.meetingMinutes).toBe(90);
+      // The next restore to the point keeps counting.
+      expect(await restoreTo(s, point)).toMatchObject({ schedule_settings: 4, module_settings: 4 });
+      expect(await readScheduleSettings(db)).toEqual({ rules: none, version: 4 });
+    },
+    2 * RUN_CASE_MS,
+  );
+
+  it('a website source removed by an entry that names no version comes back above every version it had', async () => {
+    // It had versions 1 to 4; its five entries are the most it can have had.
+    const rows = await onTenant(s.tenantId, (q) =>
+      q(
+        `select version from tenant.knowledge_sources
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [s.tenantId, oldSource],
+      ),
+    );
+    // The first of S's two restores gave 6, the second 7.
+    expect(rows).toEqual([{ version: 7 }]);
+  });
+
+  it('every restored table with a version and a fixed key has an empty form or a reason why not', async () => {
+    const fixed = await onTenant(s.tenantId, async (q) =>
+      (
+        await q(
+          `select c.relname::text as name
+             from pg_catalog.pg_class c
+             join pg_catalog.pg_index i on i.indrelid = c.oid and i.indisprimary
+            where c.relnamespace = 'tenant'::regnamespace and c.relname::text = any($1::text[])
+              and not exists (select 1 from pg_catalog.pg_attribute a
+                               where a.attrelid = c.oid and a.attname = 'id'
+                                 and a.attnum = any(i.indkey::int2[]))
+            order by 1`,
+          [[...VERSIONED]],
+        )
+      ).map((r) => String(r.name)),
+    );
+    expect(fixed).toEqual([...Object.keys(EMPTY_FORMS), ...Object.keys(HARMLESS_KEYS)].sort());
+  });
 
   it('of the two record tables only the one in use is raised, above the number of either', async () => {
     const both = ['records', 'records_v2'];
