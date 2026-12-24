@@ -148,8 +148,7 @@ jobs:
   # repaired. Every part runs to its end, so one run names every failure.
   browser:
     runs-on: ubuntu-24.04
-    # The suite has a limit of its own, below: what the steps before it take is not taken from it.
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -188,26 +187,46 @@ jobs:
           cache: pnpm
       - name: Install packages
         run: pnpm install --frozen-lockfile
-      # A slow download of the browser once took 18 of the job's minutes. It is kept from run to run
-      # by the version of Playwright the lockfile names; the install then finds it and loads nothing.
+      # Preparing the browser once took 18 of the job's minutes. The browser is kept from run to run by
+      # the version of Playwright the lockfile names, and a try that hangs is cut and made again.
       - name: Read the version of Playwright
         id: playwright
         run: |
           version=$(node -p "require('@playwright/test/package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # v4 (v4.3.0)
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+      # As root from the start: `timeout` could not end the package manager Playwright starts by sudo.
       - name: Install the system packages of Chromium
-        run: pnpm exec playwright install-deps chromium
+        run: |
+          for try in 1 2 3; do
+            if sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium; then exit 0; fi
+            echo "::warning::System packages of Chromium: try $try of 3 failed or was cut after 4 minutes"
+          done
+          echo "::error::System packages of Chromium: failed three times"
+          exit 1
+      # Loads nothing when the browser was kept.
       - name: Install Chromium for Playwright
-        run: pnpm exec playwright install chromium
+        run: |
+          for try in 1 2 3; do
+            if timeout --kill-after=10 240 pnpm exec playwright install chromium; then exit 0; fi
+            echo "::warning::Download of Chromium: try $try of 3 failed or was cut after 4 minutes"
+          done
+          echo "::error::Download of Chromium: failed three times"
+          exit 1
+      # Before the suite, so that a red one keeps the browser too. When it is kept already, this only
+      # warns that it saved nothing.
+      # v4 (v4.3.0)
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
       - name: Create local roles and databases
         run: pnpm db:setup
       - name: Browser suite
-        timeout-minutes: 26
         run: node tools/e2e/shard.mjs ${{ matrix.shard }}/3
 
   # The name pull requests and `deploy` wait for; like `verify`, it always runs and is red unless

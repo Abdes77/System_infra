@@ -188,7 +188,8 @@ const ACTIONS = {
   checkout: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
   pnpm: 'pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1',
   node: 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
-  cache: 'actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830',
+  restore: 'actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830',
+  save: 'actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830',
 };
 /** The steps every job starts with: the commit, the tools, the packages. */
 const start = (checkout: Tree, more: Tree = {}): Tree[] => [
@@ -228,6 +229,19 @@ pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
 pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"`,
     { ...GATED, env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) } },
   );
+
+const BROWSER_CACHE = {
+  path: '~/.cache/ms-playwright',
+  key: 'playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}',
+};
+/** `command`, which ends itself after a time, up to three times; red after the third. */
+const threeTries = (command: string, what: string) => `|
+for try in 1 2 3; do
+  if ${command}; then exit 0; fi
+  echo "::warning::${what}: try $try of 3 failed or was cut after 4 minutes"
+done
+echo "::error::${what}: failed three times"
+exit 1`;
 
 /** Every key and value of ci.yml. A change of the workflow is a change here, for a reviewer to read. */
 const CI_REVIEWED: Tree = {
@@ -280,7 +294,7 @@ const CI_REVIEWED: Tree = {
     },
     browser: {
       ...MACHINE,
-      'timeout-minutes': '45',
+      'timeout-minutes': '30',
       strategy: { 'fail-fast': 'false', matrix: { shard: '[1, 2, 3]' } },
       concurrency: {
         group: 'e2e-${{ github.ref }}-${{ matrix.shard }}',
@@ -297,22 +311,24 @@ version=$(node -p "require('@playwright/test/package.json').version")
 echo "version=$version" >> "$GITHUB_OUTPUT"`,
           { id: 'playwright' },
         ),
-        {
-          uses: ACTIONS.cache,
-          with: {
-            path: '~/.cache/ms-playwright',
-            key: 'playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}',
-          },
-        },
+        { uses: ACTIONS.restore, with: BROWSER_CACHE },
         step(
           'Install the system packages of Chromium',
-          'pnpm exec playwright install-deps chromium',
+          threeTries(
+            'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
+            'System packages of Chromium',
+          ),
         ),
-        step('Install Chromium for Playwright', 'pnpm exec playwright install chromium'),
+        step(
+          'Install Chromium for Playwright',
+          threeTries(
+            'timeout --kill-after=10 240 pnpm exec playwright install chromium',
+            'Download of Chromium',
+          ),
+        ),
+        { uses: ACTIONS.save, with: BROWSER_CACHE },
         SETUP,
-        step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3', {
-          'timeout-minutes': '26',
-        }),
+        step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
       ],
     },
     e2e: {
@@ -469,10 +485,17 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
     runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
   'browser runs shard 1 to n of n': (ci) =>
     runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
-  // What the install takes must not cut the suite, and a suite that hangs must not take the job's.
-  'the browser suite has a limit of its own, within that of its job': (ci) => {
-    const { 'timeout-minutes': job, steps } = jobsOf(ci).browser as Job;
-    return Number(steps.at(-1)?.['timeout-minutes']) <= Number(job) - 15 && Number(job) <= 45;
+  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
+  'each step that prepares the browser bounds its tries': (ci) => {
+    const steps = (jobsOf(ci).browser as Job).steps.filter((s) =>
+      /playwright install/.test(String(s.run)),
+    );
+    return (
+      steps.length === 2 &&
+      steps.every((s) =>
+        /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
+      )
+    );
   },
   // A tag can be moved to other code, which would then run with the secrets of a release.
   'every action is pinned to a commit': (ci, hourly) =>
@@ -481,7 +504,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
         (j) =>
           !('uses' in j) &&
           j.steps.every(
-            (s) => !('uses' in s) || /^[\w-]+\/[\w-]+@[0-9a-f]{40}$/.test(String(s.uses)),
+            (s) => !('uses' in s) || /^[\w-]+(\/[\w-]+)+@[0-9a-f]{40}$/.test(String(s.uses)),
           ),
       ),
     ),
@@ -689,13 +712,11 @@ describe('the copies', () => {
     ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
     ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
     ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
-    ['the browser suite', 'browser:', '        timeout-minutes: 26\n', ''],
-    ['the browser suite', 'browser:', 'timeout-minutes: 26', 'timeout-minutes: 45'],
-    ['the browser suite', 'browser:', '    timeout-minutes: 45\n', ''],
-    ['the browser suite', 'browser:', 'timeout-minutes: 45', 'timeout-minutes: 360'],
     ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
     ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
-    ['every action', 'browser:', ACTIONS.cache, ACTIONS.cache.slice(0, -1)],
+    ['every action', 'browser:', ACTIONS.save, ACTIONS.save.slice(0, -1)],
+    ['each step', 'browser:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
+    ['each step', 'browser:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
     ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
     ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
@@ -740,6 +761,37 @@ describe('the copies', () => {
       }
     }
   });
+
+  it.each(['Install the system packages of Chromium', 'Install Chromium for Playwright'])(
+    'cut a hanging try of "%s", make it again, and fail after three',
+    (name) => {
+      const bin = mkdtempSync(join(tmpdir(), 'ci-tries-'));
+      roots.push(bin);
+      mkdirSync(join(bin, 'node_modules/.bin'), { recursive: true });
+      // Hangs until try number $GOOD, which passes. `sudo` only runs its command.
+      const tool = '#!/bin/sh\necho x >> tries\n[ "$(wc -l < tries)" -ge "$GOOD" ] || sleep 30\n';
+      for (const file of ['pnpm', 'node_modules/.bin/playwright'])
+        writeFileSync(join(bin, file), tool, { mode: 0o755 });
+      writeFileSync(join(bin, 'sudo'), '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
+      const found = jobsOf(parse(CI)).browser?.steps.find((s) => s.name === name);
+      const command = String(found?.run).replace(/^\|\n/, '').replace(' 240 ', ' 0.3 ');
+      for (const [good, status, tries] of [
+        [1, 0, 1],
+        [3, 0, 3],
+        [4, 1, 3],
+      ]) {
+        rmSync(join(bin, 'tries'), { force: true });
+        const r = spawnSync('bash', ['-e', '-c', command], {
+          cwd: bin,
+          env: { PATH: `${bin}:${process.env.PATH}`, GOOD: String(good) },
+          encoding: 'utf8',
+        });
+        expect(r.status, `good at try ${good}`).toBe(status);
+        expect(readFileSync(join(bin, 'tries'), 'utf8')).toBe('x\n'.repeat(Number(tries)));
+        expect(r.stdout.includes('::error::')).toBe(status === 1);
+      }
+    },
+  );
 
   it('let the step of e2e pass only when every part of the browser suite is a success', () => {
     const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);

@@ -657,7 +657,8 @@ the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the 
 one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
 `E2E_BROWSER=bundled`, as in job `browser` of `.github/workflows/ci.yml`, the one that
 `pnpm exec playwright install-deps chromium` and `pnpm exec playwright install chromium`
-installed (the job keeps the browser from run to run by the version of Playwright).
+installed (the job keeps the browser from run to run by the version of Playwright, and cuts and
+repeats an install that hangs).
 
 ## Add a named action
 
