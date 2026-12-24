@@ -308,13 +308,17 @@ function surface() {
     [/(^|\/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|biome\.json|vitest\.config\.ts|playwright[^/]*\.config\.ts)$/, 'no dependency and no test setting is changed'],
     [/^packages\/db\/online\//, 'the track has no online step'],
     [/^packages\/db\/migrations\/(?!tenant\/470\d_|platform\/470\d_)/, 'the migrations of the track are 4700 to 4709'],
-    [/^autobuild\/(RULES|PLANNING|ORCHESTRATOR|CHAIN|CHAIN_[A-Z]|COORDINATION|UI_DEFERRED)\.md$|^autobuild\/(ab|tracks|coord)\.mjs$|^autobuild\/tracks\.json$/, "the build tooling and the list of deferred screens are not the track's"],
+    [/^autobuild\/(RULES|PLANNING|ORCHESTRATOR|CHAIN|CHAIN_[A-Z]|COORDINATION)\.md$|^autobuild\/(ab|tracks|coord)\.mjs$|^autobuild\/tracks\.json$/, "the build tooling is not the track's"],
     [/^docs\/(REQUIREMENTS|SPEC|OPEN_QUESTIONS)\.md$|^docs\/(plan|design)\//, 'the owner documents, the plan and the designs do not change'],
   ];
   for (const path of paths) {
     if (!existsSync(join(root, path)) && !path.startsWith('autobuild/')) fail(`${path} was deleted`);
     for (const [re, why] of never) if (re.test(path)) fail(`${path}: ${why}`);
   }
+  // Of the list of deferred screens TUP5S10 corrects this track's own row, and nothing else.
+  const deferred = ownLines('autobuild/UI_DEFERRED.md');
+  for (const l of [...deferred.added, ...deferred.removed]) if (!l.startsWith('| TUP5 | ')) fail(`autobuild/UI_DEFERRED.md: only the row of TUP5 may change (TUP5S10): "${l.slice(0, 90)}"`);
+  if (paths.includes('autobuild/UI_DEFERRED.md') && read('autobuild/UI_DEFERRED.md').split('\n').filter((l) => l.startsWith('| TUP5 | ')).length !== 1) fail('autobuild/UI_DEFERRED.md: TUP5 has one row, corrected and not deleted');
   // The isolation suite gets entries, never a changed or removed assertion.
   const isolation = paths.filter((p) => p.startsWith('packages/server/test/isolation/'));
   const allowed = ['packages/server/test/isolation/world.ts', 'packages/server/test/isolation/client-functions.test.ts'];

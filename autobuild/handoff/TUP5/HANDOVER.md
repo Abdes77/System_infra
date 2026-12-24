@@ -1,0 +1,33 @@
+# TUP5, hand-over (written again at every closed step)
+
+Written: 24 December 2026, after TUP5S02. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm`, chain D (chain session `session_01Mqro95Ett8VU4D2ZEMwCTN`).
+
+## Where it stands
+- Closed and reviewed: S01 (e7d170c42), S02 (4b322514b). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
+- Next: merge of `main` (f7bb759b8 or later), then S03, S04, S05, S05a, S06, S07, S08, S08a, S10, S09, S09a, S09b, one after another.
+- Unreviewed: nothing.
+
+## Rulings, and where they are built
+- The switch screens are this track's: S10. Staff page: a route of its own in apps/admin wired like main's pages. "When TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)"; whichever track lands second does it. Also goes into the pull request.
+- S10's brief holds the form rule (an untouched save changes nothing; a missing member is not "none").
+- `docs/DECISIONS.md` records with the spec's line: `offFor` 400 ids, the sweep's 12 s, `MOVE_POLICIES` not in main (S03, S07; S09b checks).
+- KUP13's verdict rests on `interactive` and `automation`; the wait on `bulk` is reported as a number.
+- No agent on Fable. S09 writes the owed review into `autobuild/FABLE_OWED.md`.
+
+## Owed to others
+- Chain session: the reviewed commits of `markPersonal` (S02) and `forgetPersonal`, `forgetPersonalIn` (S07), for TUP1 to TUP4 and T12I.
+- `markPersonal` is the FIRST write of every change of a part, else it can deadlock with forgetting.
+
+## Not verified
+- `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and every KUP: first measured in S08a and S09a.
+
+## Traps
+- A full `pnpm verify` takes about 39 minutes here; nothing runs beside it.
+- Seen once: a connection of packages/server-admin/test/playbooks/work.test.ts hangs in sign-in and the cleanup of tools/backup/test/heartbeat.test.ts and packages/db/test/tenant/for-each-tenant.test.ts times out. Both pass alone. Told to the chain session.
+- A key planted in `STANDARD_PLAN` stays in `erp_test` after the code is restored (S02's report has the delete).
+- The gate issues the next step at once. To change the plan or merge `main`: `ab.mjs pause <reason>` BEFORE the review's gate, then the gate, the work, `ab.mjs replan`, `ab.mjs resume`.
+- S08's second try, if any, runs on opus, high.
+- Merge `main` between S09 and S09a too.
+
+## Go on
+`git checkout claude/final-build-tup5 && git pull`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `autobuild/ORCHESTRATOR.md`, "The loop".

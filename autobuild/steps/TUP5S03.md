@@ -15,7 +15,7 @@ Every test you add makes its own tenants and grants its own feature keys, and pa
 
 ## Outcome
 
-An admin can switch the parts of the personal layer off for the workspace or for single members through `settings.module.set`; there is no screen yet (the generic settings form is itself a deferred screen, autobuild/UI_DEFERRED.md, track TSET). The owner's staff can stop a part for every workspace, with a reason and an audit row; every process follows within 10 s. Nothing reads either yet.
+An admin can switch the parts of the personal layer off for the workspace or for single members through `settings.module.set`; the screens of both switches are built by TUP5S10. The owner's staff can stop a part for every workspace, with a reason and an audit row; every process follows within 10 s. Nothing reads either yet.
 
 ## Read
 
@@ -38,14 +38,14 @@ An admin can switch the parts of the personal layer off for the workspace or for
 
 ## Do not change
 
-The `protect` list. The spec says "no isolation test changes": no assertion does; the census of functions the client may call must name a new one, so it gets entries. autobuild/UI_DEFERRED.md gets **no** row (rule 16 of autobuild/RULES.md): two screens go under `For the chain session:` in the report: the tenant's settings of the module `personal` (no generic settings page exists; the row "Part 47" there says it does) and the staff screen of the switch.
+The `protect` list. The spec says "no isolation test changes": no assertion does; the census of functions the client may call must name a new one, so it gets entries. autobuild/UI_DEFERRED.md is not touched: TUP5S10 builds both screens (the tenant's settings of the module `personal`, the staff's switch) and corrects the row there.
 
 ## Interfaces
 
 Names are **final**: TUP1 to TUP4 read the settings, `personalSwitch` and `usePersonalSwitch`.
 
 - **Settings** (Q47.7): "module `personal`: `layout`, `fields`, `pages` (default true), `share` (`off`, `users`, `users_and_teams`; default `off` until the owner has answered C47-6), `keepVisible` (at most 200 ids), `offFor` (at most 500 member ids). Off means not answered, not changeable, kept."
-  `offFor` takes at most **400** (`PERSONAL_LIMITS`; decided in TUP5S02: 500 ids pass the registry's 16,384 bytes). Export `PERSONAL_MODULE`, `personalSettings` (the module) and the keys. All `tenantEditable`; `keepVisible` and `offFor` have scope `['tenant']` only (`f.list(f.text({ minLength: 36,
+  `offFor` takes at most **400** (`PERSONAL_LIMITS`; decided in TUP5S02: 500 ids pass the registry's 16,384 bytes). The registry takes lower-case keys only (`KEY_PATTERN`, packages/settings-registry/src/names.ts): the spec's `keepVisible` and `offFor` are stored under `keep_visible` and `off_for`. Export `PERSONAL_MODULE`, `personalSettings` (the module) and the keys. All `tenantEditable`; `keepVisible` and `offFor` have scope `['tenant']` only (`f.list(f.text({ minLength: 36,
   maxLength: 36 }), { maxItems, unique })`; look at how `unique` works for a list of texts in packages/settings-registry/src/fields.ts). settings.ts must stay loadable alone (`pnpm settings:docs`: no database, no environment). Labels and helps from the catalog, in the existing namespace `shell` (`shell:personal.…`; a new namespace would turn packages/i18n/test/i18n.test.ts red), plain words; the help of `offFor` says that nothing is deleted.
 - **4701** (Q47.8): "`platform.personal_switch` (4701; one row, `layout`, `fields`, `pages`, `share` boolean, `reason`, `set_by`, `set_at`; seeded all true), `platform_api.personal_switch()` as `security definer`, no row means all off; read at most every 5 s by a process, and an error keeps the last answer for 60 s, then
   off." The function returns one row of the four booleans always (four times false without a row), never the reason or the staff id; `search_path = pg_catalog, platform, pg_temp`; revoked from `public`, granted to `erp_client`, `erp_admin`; every privilege of the table stated as in 4601.
@@ -54,9 +54,11 @@ Names are **final**: TUP1 to TUP4 read the settings, `personalSwitch` and `usePe
 - **The row is one for the whole database and tests run side by side**: no Vitest test commits a change of it. Staff tests run `storePersonalSwitch(tx, input, audit)` in a transaction that is rolled back (as TAS8's test does); server tests use the seam `usePersonalSwitch(value | null)` of
   packages/server/src/testing.ts. Where a list needs a valid input for `personalSwitch.set`, give the seeded values.
 - **Staff procedures** `personalSwitch.get` and `personalSwitch.set({ layout, fields, pages, share, reason })`, right `jobs.manage`: the one TAS8's switch uses (owner only). `set` keeps the reason whole in `platform.staff_audit` with the previous values; `cleanReason` of `./overrides.ts`; a reason under 3 characters is `VALIDATION`.
-  An unchanged value set again still writes its audit row.
+  An unchanged value set again still writes its audit row. Both answer `{ layout, fields, pages, share, reason, setBy, setAt }`, the reason has 3 to 500 characters, as TAS8 has it (TUP5S10 draws them).
   The body of `personalSwitch.set` is an exported function that takes the transaction and the **raw input** of the contract (`storePersonalSwitch(tx, input, audit)`); the handler only calls it. Its test, rolled back, sets each of the four to false in turn and reads all four columns back: two swapped booleans go red.
 - **The seam does not leak.** Test files of one worker share their modules (`isolate: false` in vitest.config.ts). Every file that calls `usePersonalSwitch` has, at its top level, `afterEach(() => usePersonalSwitch(null))`; write this into the seam's comment, for the later tracks.
+
+- **docs/DECISIONS.md**, a `- TUP5S03:` line each, with the line of the spec it corrects: the two stored keys (Q47.7 names `keepVisible`, `offFor`); the staff right `jobs.manage` (Q47.8 left it open). And, when no `- TUP5S02:` line says it with the spec's line: `offFor` holds 400 ids, not the 500 of Q47.7; `MOVE_POLICIES` ("Rules that hold for every step", a new tenant table) is not in `main`, so `personal_users` has no entry there, and TS6D adds it as `whole`.
 
 **Tests.** `settings.test.ts` titles `personal settings` (defaults, 400 ids taken and 401 refused, 200 and 201, a double id, a preset cannot hold the lists, set and read back through `moduleSettingsFor`); `switch.test.ts` titles `personal switch` (cache, shared read, slow read, error inside and after 60 s, clock back, seam);
 `personal-switch.test.ts` of db titles `personal_switch` (seed, no row, roles); of server-admin titles `personalSwitch` (get, set with each boolean false in turn, audit row with previous, short reason, no right).
@@ -78,4 +80,4 @@ Faults to plant: `personal_switch()` answering true without a row; the 60 s fall
 
 ## Out of scope
 
-- Who asks the settings and the switch (TUP5S04), the event a changed setting sends and `me.get` (TUP5S05a), a staff screen.
+- Who asks the settings and the switch (TUP5S04), the event a changed setting sends and `me.get` (TUP5S05a), the two screens (TUP5S10).

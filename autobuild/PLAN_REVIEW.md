@@ -45,3 +45,7 @@ All rows were checked against the code and applied; none was wrong. Applied othe
 C2, decided by the track session: `pnpm kpi:jobs` sets waiting limits for `interactive` and `automation` only, so KUP13's verdict rests on those two. The wait of another tenant's `bulk` job is measured, stands in the reading with its number, and a long one is reported to the chain session as such, never as met.
 
 Found while applying: `tenant.restore.previewed` holds sums only (packages/server-admin/src/restore/engine.ts:614), S06 cuts it at the writer; `markPersonal` is the FIRST write of every change of a part (else the lock of A2 can deadlock), a rule TUP1 to TUP4 must keep; autobuild/UI_DEFERRED.md:381 names a settings page that does not exist (for the chain session).
+
+## Added on 24 December 2026: TUP5S10, the two switch screens (ruling of the chain session)
+
+Not seen by the critics of round 1. It stands in M4, before TUP5S09, which reviews it. `validate` warns that its protect list names paths that do not exist: two test files that TUP5S05a makes, and apps/admin/src/views/care, which no step here may create (track TUI19). It replaces the answer to D6 ("both screens go under `For the chain session:`").

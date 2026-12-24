@@ -95,7 +95,7 @@
     },
     {
       "id": "M4",
-      "title": "Independent review and acceptance"
+      "title": "The two switch screens, independent review and acceptance"
     }
   ],
   "steps": [
@@ -1102,6 +1102,110 @@
       "skip_verify": true
     },
     {
+      "id": "TUP5S10",
+      "title": "The two switch screens",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Screens in two apps over two APIs; a stale or half-sent request would lift a stop for every company, and a hint on the page would tell an admin about a colleague.",
+      "depends_on": [
+        "TUP5S03",
+        "TUP5S05a"
+      ],
+      "covers": [
+        "Q47.7",
+        "Q47.8"
+      ],
+      "checks": [
+        "node autobuild/steps/tup5-checks.mjs lines TUP5S10 'Rule 14:' 'keepVisible and offFor:' 'For the chain session:'",
+        "grep -q 'when TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)' autobuild/reports/TUP5S10.md || { echo 'the report lacks the sentence for TUI19'; exit 1; }",
+        "test \"$(grep -c '^| TUP5 | TUP5S10 | (Built on' autobuild/UI_DEFERRED.md)\" = 1 || { echo 'autobuild/UI_DEFERRED.md: the row of TUP5 is not corrected'; exit 1; }",
+        "node autobuild/steps/tup5-checks.mjs surface",
+        "node autobuild/steps/tup5-checks.mjs reviewed TUP5S10",
+        {
+          "cmd": "node autobuild/steps/tup5-checks.mjs verified TUP5S10",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/admin apps/client/test packages/i18n/test packages/server-admin/test/personal-switch.test.ts packages/server/test/procedures/settings-module.test.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tup5-checks.mjs cases apps/client/test/personal-settings.test.tsx 'personal settings page=14'",
+        "node autobuild/steps/tup5-checks.mjs cases apps/admin/test/personal-switch.test.tsx 'personal switch page=14'"
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/server/test",
+        "packages/server-admin/src",
+        "packages/server-admin/test",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/db",
+        "packages/config",
+        "packages/runtime/src",
+        "packages/ui/src",
+        "packages/settings-registry",
+        "apps/client/src/api.ts",
+        "apps/client/src/views/settings/navigation.tsx",
+        "apps/client/test/shell-feed.test.tsx",
+        "apps/client/test/shell-personal.test.tsx",
+        "apps/client/test/api-personal.test.ts",
+        "apps/admin/src/api.ts",
+        "apps/admin/src/views/care",
+        "docs/SETTINGS.md",
+        "docs/ARCHITECTURE.md",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUP5S09",
       "title": "The independent review of the whole track, and hardening",
       "milestone": "M4",
@@ -1111,7 +1215,8 @@
       "why": "The review of the whole wall by an agent that did not see the work, on opus at high as section 13 allows before the look on fable that is recorded as owed; apart from the readings, because a repair would make every one of them stale.",
       "depends_on": [
         "TUP5S08",
-        "TUP5S08a"
+        "TUP5S08a",
+        "TUP5S10"
       ],
       "covers": [
         "Q47.1",
@@ -1124,7 +1229,7 @@
       ],
       "checks": [
         "node autobuild/steps/tup5-checks.mjs lines TUP5S09 'Findings:' 'Existing case:' 'Callers:' 'Exports:' 'For the chain session:'",
-        "node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a",
+        "node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a TUP5S10",
         "node autobuild/steps/tup5-checks.mjs owed TUP5S09",
         "node autobuild/steps/tup5-checks.mjs surface",
         "node autobuild/steps/tup5-checks.mjs reviewed TUP5S09",

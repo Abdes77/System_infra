@@ -22,7 +22,7 @@ The spec's one step TUP5S09 is three here: TUP5S09a takes the readings when the 
 ## Read
 
 - autobuild/SPEC.md: "Independent review", Q47.1 to Q47.16, "Frozen clauses changed"; docs/design/part-47.md sections 3, 7 and 9
-- `git diff --stat 640ee88df9e6f59d4ac883bc0384b78a09e3f355...HEAD -- . ':!autobuild'`, then **line by line**: packages/server/src/personal/makers.ts, caller.ts, load.ts, sweep.ts, forget.ts, switch.ts, packages/db/src/personal.ts, the change of packages/db/src/logs.ts, tools/checks/personal-tables.mjs, both migrations 47xx
+- `git diff --stat 640ee88df9e6f59d4ac883bc0384b78a09e3f355...HEAD -- . ':!autobuild'`, then **line by line**: packages/server/src/personal/makers.ts, caller.ts, load.ts, sweep.ts, forget.ts, switch.ts, packages/db/src/personal.ts, the change of packages/db/src/logs.ts, tools/checks/personal-tables.mjs, both migrations 47xx, and the screens of TUP5S10 (apps/client/src/views/settings/personal.tsx and personal-access.ts, apps/admin/src/routes/personal-switch/)
 - **Only then**, when `Findings:` stands in your report: `grep -n "For the chain session:\|not repaired\|left open" autobuild/reports/TUP5S*.md`. Do not let the reports tell you where to look
 
 ## Owns
@@ -36,7 +36,7 @@ The `protect` list, no frozen test, no limit, no test weaker than it was. If the
 
 ## Interfaces
 
-- **Reads**, as the spec orders: "`makers.ts` line by line, `ownRows`, `ownColumns`, `personalCaller`, the check and what it cannot see, `hiddenFromTenant`, the sweep's deletions and counts." For each write in the report under `Findings:` what you looked for and what you found, also when it is nothing.
+- **Reads**, as the spec orders: "`makers.ts` line by line, `ownRows`, `ownColumns`, `personalCaller`, the check and what it cannot see, `hiddenFromTenant`, the sweep's deletions and counts." Of the two screens: whether an admin learns from the page that a colleague has a personal layer, and whether staff can stop or allow a part unasked. For each write in the report under `Findings:` what you looked for and what you found, also when it is nothing.
 - **Attacks** by the numbers of the table in design section 9 that this track carries. Four that no earlier step has are new cases of attacks.test.ts, titles starting `attack <n>` or `attack <name>`: `attack 14` (a statement that forgets the user), `attack 16` (the second user of the same role: `config.resolved` of both in turn, in one warm
   process, with rows of `personal_users` for each), `attack two companies` (a member of two tenants with a layer in one: the other shows nothing and its sweep leaves it), `attack leaver` (removed, 31 days, invited again on the day of the
   deletion). The others have cases already: 11 (a support session changes; a builder's preview reads, live, read-only and as roles), 17 (the admin reads the log, the export and a restore's row after a change written as TAS1 writes it, and after the sweep), the race (a write between the sweep's reading and its deletion, and at the final transaction of `forgetPersonal`) and
@@ -56,7 +56,7 @@ The `protect` list, no frozen test, no limit, no test weaker than it was. If the
 
 - `node autobuild/steps/tup5-checks.mjs cases packages/server/test/personal/attacks.test.ts 'attack 14=1' 'attack 16=2' 'attack two companies=1' 'attack leaver=2'` passes
 - `pnpm test packages/server/test/personal packages/db/test/personal.test.ts packages/db/test/logs packages/server-admin/test/logs tools/checks/test/personal-tables.test.ts` passes
-- `node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a` passes (never write into another step's review)
+- `node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a TUP5S10` passes (never write into another step's review)
 - `node autobuild/steps/tup5-checks.mjs owed TUP5S09` and `... surface` pass
 - the report has the lines `Findings:`, `Existing case:`, `Callers:`, `Exports:`, `For the chain session:` and `Verify:`
 
