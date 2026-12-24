@@ -4490,3 +4490,108 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TADK
+
+Track TADK added `packages/ads` (`@erp/ads`): the kernel of advertising, pure arithmetic and data. It holds the plan
+format and its checks, the difference between a plan and what runs, the spending guard, the watchdog, the budget
+functions and a simulated platform for tests; with it came the KPI command `tools/kpi/ads-kernel.mjs` (KAD1) and two
+development or small dependencies from the npm registry (`fast-check`, `get-east-asian-width`, both MIT). Nothing
+changes for people using the app: no app or package imports it, and there is no screen, table, migration, procedure,
+job, variable or feature key. The server core (TADS) is the first to use it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADKS01 | Package and types | done |
+| TADKS02 | Capability data | done |
+| TADKS03 | checkPlan, structure | done |
+| TADKS04 | checkPlan, rules | done |
+| TADKS05 | Changes, keys, markers, landing addresses | done |
+| TADKS06 | planChanges: creating | done |
+| TADKS07 | planChanges: changing | done |
+| TADKS07A | Two contract members, and the pause of a dropped account | done |
+| TADKS08 | Calendar | done |
+| TADKS09 | Fixed cases of what an item can cost | done |
+| TADKS09B | Fixed cases of the guard and the watchdog | done |
+| TADKS10 | Cost of an item | done |
+| TADKS11 | Up to the end day, funds, worstCase | done |
+| TADKS12 | guardChanges | done |
+| TADKS13 | watchSpend | done |
+| TADKS13A | The total by calendar month | done |
+| TADKS13B | Room in time | done |
+| TADKS13C | A later month is never dearer | done |
+| TADKS14 | Budgets and funded days | done |
+| TADKS15 | The simulated platform | done |
+| TADKS15B | The day of a raise | done |
+| TADKS15C | A change on its way | done |
+| TADKS16 | Histories and the stand-in of the server | done |
+| TADKS16B | The watchdog alone | done |
+| TADKS17 | What must hold | done |
+| TADKS17B | KAD1: the command and 100,000 histories | done |
+| TADKS18 | Independent proof and harden | done |
+| TADKS19 | Licences, acceptance, documents | this step |
+
+No step was replaced (no `<id>a`); TADKS07A, TADKS09B, TADKS13A, TADKS13B, TADKS13C, TADKS15B, TADKS15C, TADKS16B and
+TADKS17B were split off or added by the plan. One side task made the tests faster (`autobuild/reports/TADKS17-time.md`,
+which reports its own aim of 28 s as not reached while the limit of 30 s held).
+
+What the proofs found before the end, all mended and kept as tests: the total in the month after the next and a higher
+rate there (TADKS17, 100,000 histories); a cut passed where the month could be used up and a start allowed in a month
+others had left (TADKS18, independent proof); a value sent again often enough made an account unreadable (review of
+TADKS18); inputs that threw or took very long (TADKS17B, TADKS18).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 997 s, 63,591 tests passed, 48 skipped, none failed (TADKS19, 24 December 2026) |
+| `pnpm test packages/ads/` | exit 0, 29 test files and 4306 tests passed (24 December 2026) |
+| `ERP_SLOW_TESTS=1 pnpm test packages/ads/test/calendar.slow.test.ts` | exit 0, 36 passed (TADKS18) |
+| `node autobuild/steps/tadk-checks.mjs time 30` | exit 0, 22.6, 22.2 and 20.7 s, median 22.2 of 30 (TADKS18) |
+| `node tools/kpi/ads-kernel.mjs --histories 100000 --seed 18 --gate` | exit 0, 0 violations, 619 s on 4 processors (review of TADKS18, the last change of `packages/ads/src`) |
+| `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --seed 17 --gate` | exit 0, 11 of 11 planted faults found (TADKS17B); at the end of TADKS18 `once plants` found every planted fault again |
+| `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed 41` | exit 0, 0 violations, all six spoiled guards found (TADKS18) |
+| `node autobuild/steps/tadk-checks.mjs speed 5` | exit 0, `guardChanges` 0.51 ms, 0.49 ms at a month end (TADKS18) |
+| `pnpm check:licences` | exit 0 (TADKS19) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0 (TADKS19) |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 (TADKS19) |
+| `pnpm kpi:k6 --gate`, `pnpm check:selftest`, both KAD1 commands with seed 19 | run by the gate of TADKS19, not by its builder |
+| `pnpm test:e2e` | not run by this step; the track's closing runs it |
+
+| KPI | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD1 limits and funds hold | 0 violations in 100,000 histories with the shares of Q41.130; `guardChanges` <= 5 ms; at most 30 minutes | not applicable (the package is new) | 0 violations (seed 18; 0 without the watchdog); 941305 months and 55748763 moments checked; a raise allowed in 87.7 %, refused in 94.4 %; watchdog dead in 49.8 % of the histories; 0.46 ms, 0.47 ms at a month end; 619 s | met |
+| KAD1 is not blind | each of the 11 planted faults found within 20,000 histories | not applicable | 11 of 11; histories needed with seed 17: forget_in_flight 550, forget_open_days 38, no_next_month 2, no_total 2, no_funds 11, ignore_since 57, free_lowering 38, linkedin_as_tiktok 187, utc_days 317, half_rate 20, forget_left_month 181 | met |
+| Watchdog alone | 0 of 2,000 histories over a limit with a platform that keeps only its day rule | not applicable | 0 of 2,000 stories, 53,082 looks, pauses in 42.4 % of them (review of TADKS16B) | met |
+| K6 navigation and shell size | not worse than at the start | main's reading | not read by the builder of TADKS19; no app imports `@erp/ads`, so it is not in the client bundle | the gate measures it |
+| K1 tenant isolation | 0 leaks over >= 40 cases | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K2 permission matrix | 100 % of >= 500 cases | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K4 migration under load | 0 failed of >= 5000 | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K7 template fixtures | 100 % of fixtures | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+
+`pnpm accept:run --only verify` stops at its 1,000 s limit on this machine; the full `pnpm verify` of TADKS19 was run to
+its end instead, and no limit was raised. The track changes no frozen contract file and adds no security finding.
+
+Not verified:
+
+- The values that are still `confirmed: false` in `CAPABILITIES`: Google, the smallest budget of search and
+  performance_max and `settleHours`; Meta, the smallest budget, `effectMinutes` and the 30 seconds between two budget
+  changes; Microsoft, the smallest budget; TikTok, LinkedIn and Amazon, `figureDelayMinutes`, `settleHours` and
+  `effectMinutes`. Meta's page on daily budgets was not read at its source after 22 December 2026 (`docs/HUMAN_TODO.md`,
+  41-TADK-1). No call was ever made to an advertising platform.
+- A platform that breaks its own published rule. A person's campaign started after the last reading of a connected
+  account. A rate that rises by more than the margin of 10 %.
+- `pnpm test:e2e` and GitHub's checks of the pull request, which the closing of the track runs.
+- A cut in an account with broken data passes without being judged, as Q41.116 asks; no way was found for the kernel
+  itself to make such data.
+- The time of the package's tests (`time 30`) depends on the machine: 19 to 33 s on the same tree on 24 December 2026.
+  It is not much cheaper because the profiles of all 29 files are flat (the largest function has 4 %, collecting garbage
+  8 %, starting and loading the files 5 %). The one larger gain found, some 7 %, is to let 23 of the files share a
+  process in `vitest.config.ts`, a file of all tracks, which was not changed (second part of
+  `autobuild/reports/TADKS18.review.md`).
+- 3,000 changes on one campaign in one call take 2.9 s in `guardChanges` (and 3,000 accounts 1.1 s in `fundedUntil`);
+  left as they are.
+- Failures outside the track, all in `autobuild/FINDINGS.md`, each passing alone: TADK-F1
+  (`packages/server/test/isolation/access-scopes.test.ts`, set-up), TADK-F2
+  (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
+  120 s time-out on a grown test database).

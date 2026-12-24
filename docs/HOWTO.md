@@ -490,6 +490,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
 | `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
 | `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
+| `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>] [--plant <name>\|all] [--gate]` | KAD1: the spending guard of `@erp/ads` against the simulated platforms, 100,000 histories by default (seed 17; about 8 to 12 minutes on 4 processors), with `autobuild/kpi.json` and a row in `docs/KPI_LOG.md` (step from `KL_STEP`); `--plant` plays at most 20,000 histories and writes no reading; `--gate` exits 1 on a violation, a missed share or a fault not found ("Read a failing KAD1 history") |
 | `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
@@ -1611,3 +1612,89 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Change a platform's spending rule
+
+For `packages/ads` (`docs/ARCHITECTURE.md`, "The kernel of advertising"). A money rule that the guard uses may become
+stricter on a page's word. Making it milder lets more money be spent: take the reading with the higher worst case when
+pages disagree or say nothing.
+
+1. **Source page.** Read the vendor's own page (the list: `CAPABILITIES.<platform>.sources` in `src/capabilities.ts`,
+   and the pages named beside the constants of `src/spend.ts`). Note the address, the day and the sentence.
+2. **Table.** `CAPABILITIES` in `src/capabilities.ts`: `spend` (`dayPerMille`, `period`, `settleHours`,
+   `effectMinutes`), `figureDelayMinutes`, `edits`, `minDailyUsdCents`, and the platform's `sources` (`page`, `read`,
+   `confirmed`; `false` when the page does not confirm the value). Raise a number when the page allows more than
+   stands there; when it allows less, leave it. `test/capabilities.test.ts` holds the numbers of design 14.4: change
+   them there with the page. The type is fixed by design 14.4, so no member is added.
+3. **The two kinds of constants.** What the table cannot say stands in `src/spend.ts`, each with its page: what a change
+   starts anew (`AFTER_NEW_BUDGET`, `END_DAY_STARTS_ANEW`) and what only one platform has (`META_EXTRA`,
+   `NO_WEEK_WITH_END_DAY`). The dearest month of Q41.119 is worked out from the table and these; `FULL_WEEK` is the
+   7,000 of every weekly platform.
+4. **The other writings**, each from the page and never from `spend.ts`: the simulated platform (`RULES` in
+   `src/simulate/world.ts`), the independent proof (`PAGES` in `test/independent/pages.ts`, which has its own day
+   factor and delays) and, where the cost changes, `test/reference/spend.ts`.
+5. **Fixtures.** Write the case for the new rule first, with its arithmetic in `why`
+   (`test/fixtures/{spend,item,guard,watch}`), see it fail, then change the code. An old case that is now wrong is
+   corrected by hand, never removed, with a line `Fixture corrected: <kind>/<name>: <arithmetic>` in
+   `docs/DECISIONS.md`.
+6. **Run.** `pnpm test packages/ads/`; `node tools/kpi/ads-kernel.mjs --gate` and
+   `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate`; then
+   `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed <n>`; then `pnpm verify`. KAD1
+   cannot see a wrong day factor or delay (its simulator reads them from `CAPABILITIES`): the independent proof with
+   `PAGES` is what can.
+7. **Independent review** by a Claude that did not see the work, before real money is spent: it reads the page, works
+   results out by hand and plants a fault. Record the change, with page and day, in `docs/DECISIONS.md`, and look at
+   `docs/HUMAN_TODO.md`, TADK-1.
+
+## Read a failing KAD1 history
+
+`node tools/kpi/ads-kernel.mjs` prints each history in which something did not hold as one line of JSON:
+`{"chunk":…,"seed":…,"index":…,"violation":{"property":…,"at":…,"accountId":…,"month":…,"text":…},"isShrunk":…,"history":{…}}`.
+The first history of each property is made smaller first (`isShrunk: true`); of several lines with one property use that one.
+
+1. **What broke.** `property`: 1 an account's month over the limit of the last allowed raise; 2 the total of a month
+   over the tenant's budget; 3 managed spending over the money received; 4 spending after a stop; 5 spending from the
+   36th day after the last raise with our side dead; 6 another answer for the same input in another order, or an error
+   thrown; 7 two live campaigns of one path. A month above a limit that was lowered after the last raise is no
+   violation (the reading counts it apart).
+2. **The same history again.** `node --import tsx packages/ads/test/kad1/worker.ts --seed <the run's --seed, 17 by
+   default> --first <chunk> --chunks 1 --size 100` (100 histories; the `seed` in the line is the chunk's own, not the
+   one to give).
+3. **Keep it.** Write `packages/ads/test/kad1/cases/<what-was-wrong>.json` as
+   `{"name": "…", "wrong": "…", "history": <the history of the line>}`. `pnpm test packages/ads/test/kad1/kad1.test.ts`
+   plays it, red until it is mended and from then on for ever.
+4. **Look inside.** The history holds the accounts, the events (`events`), what becomes of each request (`fates`),
+   whether the watchdog lives (`hasWatchdog`), the limits and the rates. This script, saved as `.tmp/tadk/replay.ts`
+   (not committed), prints every answer of the guard, every request sent and the violations; run it with
+   `node --import tsx .tmp/tadk/replay.ts packages/ads/test/kad1/cases/<name>.json [planted fault]`:
+
+   ```ts
+   import { readFileSync } from 'node:fs';
+   import { checkHistory } from '../../packages/ads/test/kad1/checks.ts';
+   import { isFault, planted } from '../../packages/ads/test/kad1/plant.ts';
+
+   const [file = '', fault] = process.argv.slice(2);
+   const { history } = JSON.parse(readFileSync(file, 'utf8'));
+   const checked = checkHistory(history, {
+     ...(fault !== undefined && isFault(fault) ? planted(fault) : {}),
+     onGuard: (input, verdicts) => {
+       for (const [n, { verdict, reasons }] of verdicts.entries()) {
+         console.log(input.now, input.changes[n]?.action.kind, verdict, reasons.join(','));
+       }
+     },
+     onSend: (change, _, at) => console.log(new Date(at).toISOString(), 'sent', change.action.kind),
+   });
+   console.log(checked.violations);
+   ```
+
+5. **Whose fault.** Find the last allowed raise before `violation.at`: its limit is the one compared. Then ask, by hand
+   from the vendor's page, whether the platform may spend that (`src/simulate`), whether the stand-in gave the guard
+   something a real server could not know, or left out something it does know (`test/kad1/pipeline.ts`), whether the
+   check reads Q41.129 rightly (`test/kad1/checks.ts`), or whether the guard counted too little (`src`). A fault of the
+   stand-in is also a duty of the real server: write it in `docs/DECISIONS.md`. No check, share or planted fault is
+   loosened.
+6. **A planted fault that is not found** (`--plant <name>|all`, at most 20,000 histories) means that the generator
+   became weaker or the guard changed: make the histories stronger, never take the fault off the list.
+
+A failure of the independent proof is played again with
+`node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
