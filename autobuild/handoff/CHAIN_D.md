@@ -1,0 +1,127 @@
+# Chain D: hand-over (written 08:35 UTC, 24 December 2026; kept current by the chain session)
+
+Why: the third account (chains C and D) is near its weekly limit (board orders 288, 293). If it is
+reached, every session of chain D stops at once until Tuesday 29 December 21:00 UTC. Whoever takes a
+track over reads this file, the track's own `autobuild/handoff/<TRACK>/HANDOVER.md` on its branch
+(each track was told at 08:25 UTC to write one and keep it current), and the board. The chain
+session's working notes are not in the repository; what matters from them is here.
+
+A track is continued on a copy of its branch by its own session's rules
+(`node autobuild/ab.mjs takeover`, then carry on). Finished pull requests stay chain D's (order 293).
+
+## 1. Pull requests of chain D in the lane
+
+| PR | What | Branch, head | State | What is owed before it lands |
+| --- | --- | --- | --- | --- |
+| 154 | TIMPV1: source interface, test kit, Pipedrive | `claude/final-build-timpv1`, remote 9219d6805 | HEAD OF THE LANE. All newer work is LOCAL in its session (merge of main, repair TIMPVM-F1, a restored test of main): full verify exit 0 in 3,616 s on main 6eb2b25d1 (84,648 passed), e2e running since 07:43 UTC; push expected about 08:45 UTC | After its push: every CI job green on a head that holds current main, then merge. If the session is lost before the push, the merge of main must be done again from 9219d6805: 19 conflicts, both sides kept; `CODES_OF_CALLS` gets `invalid_answer` to `bad_answer` in `packages/server/src/intake/sources/run.ts`; main's test F-3731 in `packages/server/test/connectors/registry.test.ts` must survive word for word |
+| 163 | TIMPCO | `claude/final-build-timpco`, 03fa71fed | number 2; its session is archived | After 154: merge main locally (orders 250, 255), verify, push at the head |
+| 189 | TIMPL1: the shelf of learned profiles | `claude/final-build-timpl1`, 856c84368 | session archived | At the head: merge main; it ADDS four lines to `fingerprint` on purpose (platform.intake_profile_offers): take main's function whole and re-add them (order 267); verify, WHOLE e2e, `pnpm kpi:k1 --gate`; push once. Deploy: platform migrations 4030 to 4034 |
+| 190 | Design of part 50 (TPREP1 to TPREP7, 97 steps), documents only | `claude/part-50-design-b`, 6776adc49 | ready; five readings, the last says "may land as it is" | At the head: merge main, `pnpm check`. After it is in main: `node autobuild/coord.mjs unhold part:50 --chain d --order 61` |
+| 194 | Records: owner question D12 corrected, part 40 section 15 (document reader outside the server), documents only | `claude/chain-d-records-3`, d3cb7a554 | ready; three independent reviewers; the last repairs were not read again | At the head: merge main, count the open owner questions again, `pnpm check` |
+| 197 | TLFC: the shared catalogue of places | `claude/final-build-tlfc-d`, bf5b113da | may land as it is (reading on the stronger model, no must). Step TLFCS23 (its SHOULDs) is being built on top | At the head: merge main, K1 `--gate`, K2, K4 and the WHOLE e2e (not run since steps S21 and S22). Deploy: platform migrations 3900 to 3902 first; the four secrets as secrets of a GitHub environment limited to main; `docs/HUMAN_TODO.md` 39.TLFC-1 |
+
+Merge command: `gh api -X PUT repos/abdes77/system_infra/pulls/<n>/merge -f merge_method=merge -f sha=<full head>`;
+only when `static`, `tests (1..3)`, `verify`, `browser (1..3)` and `e2e` are all green on a head that
+holds current main, the pull request is at the head of the lane, and `mergeable_state` is clean. A
+job gets one re-run at most.
+
+## 2. Tracks being built
+
+| Track | Branch | What it is doing; what the chain session ruled or owes |
+| --- | --- | --- |
+| TIMPA | `claude/final-build-timpa` | S09, then closing. Its head cd799445b (S08E: `packages/intake/src/propose.ts`, `shapes.ts`) was passed to TIMPS1 and TIMPP |
+| TIMPS1 | `claude/final-build-timps1` | S07's review; then on |
+| TIMPP | `claude/final-build-timpp` | merges main and TIMPA's head, step 17, closing, then "ready" |
+| TIMPU1 | `claude/final-build-timpu1` | S15 (narrowing of the reading process), S17 (attack step by a builder who did not see S15), S16, S13, closing. READ SECTION 4 BELOW. At "ready": read every file it changed under `tools/checks`; its lines on D12, 12.TIMP-9 and 12.TIMP-10 give way to main's (pull request 194); it adds no question `C40-1` |
+| TIMPU2 | `claude/final-build-timpu2` | parked, waits for TIMPU1 |
+| TIMPVG | `claude/final-build-timpvg` | S06 built and reviewed but WITHOUT a green full verify (four red runs, only in tests outside the track, machine slow); S05a (repairs from the stronger-model reading) being built; S07 next. It merges TIMPV1's pushed head BEFORE the shared full run. Google features are granted to no workspace before TIMPVH |
+| TIMPVM | `claude/final-build-timpvm`, e20bbf722 | archived; waits for "TIMPV1 is in main". Findings M1 to M3 and L1 to L4 of the stronger-model reading are still to be sent to it (the report is not in the repository: read the track's range again) |
+| TWS1 | `claude/final-build-tws1` | 3 of 18; S06 to S12 need closed steps of chain A's TWS18 (chain A is away until 29 December 16:00 UTC): take only closed, reviewed steps from its head, or stop after S05. `sites.core` stays off until tenant migrations 3811 to 3814 are in main together (order 259) |
+| TWS11 | `claude/final-build-tws11` | 10 of 23; builds through S10b alone; S11a and S11b need TWS5 S12 to S16 and TWS18 S14 to S16 in main |
+| TUI05 | `claude/final-build-tui05` | 2 of 35; an early pull request (S00, S01, S04, S06) when it sends the range. S03 changes the offline queue's merge rule: a second independent review is the condition. S12 changes `packages/server/src/assistant` (chain A's): conditions in board order 296; post its reviewed commit on the board |
+| TUI08 | `claude/final-build-tui08` | Staff billing pages AND the repairs of signup and subscription payment: S12a, S12c, S12d (`alerts.resolve`), S13a, S13b (a state from Stripe is never written over a newer one; platform migration 5983), S13c (`billing.change` saves only over the state it read). READ SECTION 5 BELOW |
+| TUI09 | `claude/final-build-tui09` | 4 of 19. S05a (two faults of the calendar block, order 274), S05b (MONEY: the form's save, order 290: post its reviewed commit on the board, other screen tracks need it), the right-to-left dialog commit 651779442 before step 16, the print gap (`packages/print/src/walk.ts`) in step 17 |
+| TUI19 | `claude/final-build-tui19` | 5 of 20. S10b's "Close with a note" needs `alerts.resolve` of TUI08 in its base, else the button is left out and said so. The staff page of TLFC's removal list comes later (procedures in pull request 197) |
+| TUP5 | `claude/final-build-tup5` | started 07:48 UTC, plan reviewed, 13 steps. It builds the wall between users of one company: every review runs the tests and plants faults. TUP1 to TUP3, and chain A's TAS6 and TAS11 through them, wait for it |
+| TADA | `claude/final-build-tada-d`, 69cb1ecc7 | archived at 10 of 39; waits for TADK, TADS, TADW |
+
+Designs: part 54 (`claude/part-54-design-b`, bb6c14c09 and newer) is NOT ready: two readings on the
+stronger model; the second found five musts, four in erasure with restore. The chain session ruled
+a cut (comments emptied by the module's own eraser; an advisory lock so that an erasure and a
+restore's swap never overlap; `draft_open` out of the replay; need A12-54-2 in a shorter wording that
+offers chain A one list of redactions). After the repairs: one more independent read of sections
+4.5, 4.6, the `left_with` paragraph of 6.6 and A12-54-2; if it finds a must there again, take the
+one list and stop patching. Part 54 stays held; no pull request. Part 51's design is not started.
+
+## 3. Rules chain D gave its tracks (beyond the board's)
+
+- A review of sign-in, permissions, money or isolation RUNS the step's tests, plants faults, follows
+  each changed function to all callers and lists what it ran and read. One that ran nothing is done again.
+- After every merge of main: read the lines REMOVED from main's side in each conflict file (order
+  250: a merge once dropped a whole test of main without any red); `fingerprint` in
+  `packages/server/test/isolation/world.ts` is main's, whole (order 255).
+- Two tests red by chance (`packages/server/test/isolation/definer-temp-types.test.ts` and
+  `packages/db/test/feed-roles.test.ts`, a lock timeout around `feed.expire()`, cause in order 283):
+  when one is the only red of a full run, the file is run alone three times and recorded; any other
+  red means a new run.
+- Never land `claude/final-build-tadw-d` (started by mistake against order 48) nor any branch that
+  started from pull request 159's branch (order 81).
+
+## 4. Reading customers' documents: OFF, and why (orders 212, 220, 275; pull request 194)
+
+`intake.documents` is off for every customer and stays off. The reading process of
+`packages/intake-docs` (`src/process/host.ts`, on TIMPU1's branch, not in main) is started with
+Node's `--permission` and `--allow-addons`. If a harmful document takes it over it can, where a
+suitable native add-on lies on the disk, read any file the server's user may read, the server's own
+keys included, probably change or delete files, and use the network. This was tried with made-up
+files and keys only; nothing ever used the process outside tests, so nothing was exposed. The
+owner's "allow the one file" of 22 December rested on a description that was wrong and counts for
+nobody as a yes to switching it on. TIMPU1's S15 narrows it and S17 attacks the narrowing; neither
+makes it safe. The way forward is the reader OUTSIDE the server (`docs/design/part-40.md` section
+15 in pull request 194): nothing hosted is built for it before the owner's yes, and the allowance of
+`packages/intake-docs/src/process/doors.ts` or any wider change of `tools/checks` or
+`egress-allow.json` is the owner's decision only.
+
+## 5. Payment: what is known to be wrong in main, and TUI08's repairs
+
+In main today, as read by TUI08 and its reviewers: a signup or a subscribe can be charged twice;
+an event of Stripe can be lost when its apply fails; the plan-change preview can be wrong. TUI08
+repairs these (steps above), none is in main, nothing was tried against real Stripe. So: NO REAL
+CUSTOMER on subscribe or signup payment before these repairs are in main. Before TUI08's pull
+request lands, the chain session owes one reading on the stronger model of S12a, S12c, S12d, S13a,
+S13b and S13c. ROLLOUT RULE for its Deploy line: platform migrations 5980 to 5983 first, then the
+new code, and NO OLD SERVER LEFT RUNNING (an old server on the new schema can sell a session nobody
+knows, drop a second payment's event, keep two subscriptions for one signup or write an older state
+back); `docs/RUNBOOK.md` gets three queries for the day after. Platform migrations 5980 to 5989 are
+TUI08's (order 289). Chain C's pull request 200 brings the shared table of Stripe's decimals
+(`packages/server/src/adapters/stripe-decimals.ts`), byte for byte TUI08's.
+
+## 6. Faults in main that chain D found and posted for the keeper (not chain D's to repair)
+
+- Order 290: a new amount typed into an empty money field of a form is sent as USD
+  (`packages/blocks/src/fields/FieldInput.tsx` line 127; the form passes no currency). The form's
+  save is repaired by TUI09S05b; a server-side refusal would be the keeper's.
+- Order 294: `packages/server/src/knowledge/crawl-job.ts`: a text cut inside an emoji makes the
+  reading of a whole website fail (repair: function `whole`, commit 4ca1d7f2d on TWS11's branch).
+- Order 292: Stripe's own library does not go through the egress gate, and `egress-only` does not see it.
+- Order 283: the cause of the lock timeout around `feed.expire()` in whole test runs.
+- Repaired meanwhile by chain A: the queue's lag counted jobs scheduled ahead (order 268, pull request 193).
+
+## 7. For the owner (each is also in `docs/OPEN_QUESTIONS.md` or on the board)
+
+- D12 asked anew (pull request 194): may we build and try a reader on a separate small machine with
+  no keys and no network? Default: no; document reading stays off.
+- TLFC step S23 adds one question: when a business asks to be removed from the place catalogue, is
+  hiding it at once and leaving it out of later imports enough? Default: yes, with deletion of the
+  stored files at the next clean; saved leads are each company's own data.
+- C54-1 (part 54): figures about one person's working time; default no. Whoever approves time still
+  sees each entry; the stricter way costs five or six steps.
+- Nothing of chain D was tried against Google, Microsoft, Stripe, a real bucket or a real carrier.
+- Main has not been deployed since 19 December (order 71).
+
+## 8. Needs chain D posted and still waits for
+
+- A12-54-2 (T12I, chain A): to be asked again in its final wording (order 295 withdrew the wording of order 285).
+- A16-54-2, A16-54-3 (T16I, T16C), A57-54-1 (TFIG3), A15-54-1, A16-54-1, A49-54-1 and 2, A52-54-1 to 3,
+  A53-54-1 and 2 (chain C); A48-50-8 narrowed and A48-50-9 (order 241, chain A).
+- From chain A before TWS1 and TWS11 can finish: TWS5 and TWS18 in main (it is away until 29 December).
