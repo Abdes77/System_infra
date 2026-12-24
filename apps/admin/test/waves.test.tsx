@@ -415,8 +415,8 @@ describe('a new upgrade in waves', () => {
     );
     expect(region().value).toBe('');
     expect(staff.inputs('tenants.list')).toEqual([
-      { region: 'mars', limit: 1 },
-      { region: 'eu', limit: 1 },
+      { region: 'mars', status: 'active', limit: 1 },
+      { region: 'eu', status: 'active', limit: 1 },
     ]);
     await save();
     expect(staff.inputs('rollouts.create')).toEqual([
@@ -436,7 +436,7 @@ describe('a new upgrade in waves', () => {
     expect(document.activeElement).toBe(input('waves.form.chosenSearch'));
     await save();
     expect(staff.inputs('rollouts.create')[0]).toMatchObject({ selector: { tenantIds: ['c1'] } });
-    expect(staff.inputs('tenants.list')).toEqual([{ search: 'acm', limit: 20 }]);
+    expect(staff.inputs('tenants.list')).toEqual([{ search: 'acm', status: 'active', limit: 20 }]);
   });
 
   it('leaves customers out, and takes one back', async () => {
@@ -469,6 +469,13 @@ describe('a new upgrade in waves', () => {
     await until(() => expect(dialog().textContent).toContain(link));
     const problem = dialog().querySelector('[data-slot="form-problem"]');
     expect(problem?.textContent).toContain(tx('waves.issue.rollout_open'));
+    // With a key held the click is the browser's (a new tab), and the form stays.
+    const held = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    await act(async () => {
+      problem?.querySelector('a')?.dispatchEvent(held);
+    });
+    await settle();
+    expect(router.state.location.pathname).toBe('/upgrades/waves');
     await click(problem?.querySelector('a') as HTMLElement);
     await until(() => expect(router.state.location.pathname).toBe('/upgrades/waves/r7'));
   });
@@ -549,6 +556,67 @@ describe('a new upgrade in waves', () => {
     await until(() => expect(button(dialog(), 'Save').getAttribute('aria-busy')).toBe('false'));
     await save();
     expect(staff.count('rollouts.create')).toBe(1);
+  });
+
+  it('sends nothing after Cancel, while the form fades out', async () => {
+    // happy-dom animates nothing; a browser keeps the closing drawer on screen for its fade.
+    const drawn = window.getComputedStyle.bind(window);
+    const fading = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (el, pseudo) =>
+        new Proxy(drawn(el, pseudo), {
+          get: (of, key) =>
+            key === 'animationName'
+              ? el.getAttribute('data-state') === 'closed'
+                ? 'exit'
+                : 'enter'
+              : Reflect.get(of, key, of),
+        }),
+    );
+    try {
+      const { staff } = await filledForm();
+      await click(button(dialog(), 'Cancel'));
+      expect(dialogs()).toBe(1);
+      expect(dialog().dataset.state).toBe('closed');
+      await click(button(dialog(), 'Save'));
+      expect(staff.count('rollouts.create')).toBe(0);
+    } finally {
+      fading.mockRestore();
+    }
+  });
+
+  it('leaves a person alone who went to another page before the answer came', async () => {
+    const held = gate();
+    const { staff, router } = await filledForm({
+      'rollouts.create': after(held, rolloutOf('new-1')),
+    });
+    await save();
+    expect(staff.count('rollouts.create')).toBe(1);
+    await act(async () => router.history.push('/upgrades'));
+    await settle();
+    await held.open();
+    expect(router.state.location.pathname).toBe('/upgrades');
+  });
+
+  it('keeps the focus in the form when the button that was pressed goes away', async () => {
+    await filledForm();
+    const size = (number: number) => input('waves.form.sizeN', { number });
+    await click(button(dialog(), tx('waves.form.removeSizeN', { number: 3 })));
+    expect(document.activeElement).toBe(size(2));
+    await click(button(dialog(), tx('waves.form.removeSizeN', { number: 1 })));
+    expect(size(1).value).toBe('50');
+    expect(document.activeElement).toBe(size(1));
+    // The tenth size takes the button "Add a size" away.
+    for (let i = 2; i <= 10; i++) {
+      await click(button(dialog(), tx('waves.form.addSize')));
+      expect(document.activeElement).toBe(size(i));
+    }
+    await pick('regions');
+    await type(input('waves.form.region'), 'eu');
+    await click(button(dialog(), tx('waves.form.addRegion')));
+    const remove = tx('waves.form.removeNamed', { name: 'eu' });
+    await until(() => expect(buttonsIn(dialog(), remove)).toHaveLength(1));
+    await click(button(dialog(), remove));
+    expect(document.activeElement).toBe(input('waves.form.region'));
   });
 
   it('gives the focus back to the button, or to the title when the address opened it', async () => {

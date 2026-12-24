@@ -4,6 +4,7 @@
 // address; `waves-view.tsx` and `form.tsx` draw what they are handed. Creating only plans: nothing
 // changes at a customer, and an address alone creates nothing.
 import { useTranslation } from '@erp/i18n';
+import { inAppHref } from '@erp/ui';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import { templatesQuery, templateVersionsQuery } from '../templates/queries';
 import {
   checkWaves,
   serverErrors,
+  useAlive,
   type WaveErrors,
   type WaveValues,
   waveDefaults,
@@ -87,6 +89,7 @@ function Waves() {
   // Set from the first Save until it is refused: a second click sends nothing, also while the
   // drawer fades out.
   const sending = useRef(false);
+  const alive = useAlive();
 
   const published = (templates.data?.templates ?? []).filter((x) => x.latestVersion !== null);
   // A template of the address that does not exist is no choice.
@@ -111,6 +114,8 @@ function Waves() {
     mutationFn: (input: ReturnType<typeof waveInput>) => api.rollouts.create(input),
     onSuccess: async (rollout) => {
       void client.invalidateQueries({ queryKey: ROLLOUTS_KEY });
+      // Whoever went to another page in the meantime stays there.
+      if (!alive.current) return;
       // The address of the filled form leaves the history: Back does not open it again.
       await navigate({ to: '/upgrades/waves', search: state ? { state } : {}, replace: true });
       router.history.push(`/upgrades/waves/${encodeURIComponent(rollout.id)}`);
@@ -153,7 +158,8 @@ function Waves() {
   }, [wanted]);
 
   const submit = () => {
-    if (sending.current) return;
+    // After Cancel the drawer is still drawn while it fades: `wanted` holds a click there.
+    if (!wanted || sending.current) return;
     // What the role may not list cannot have been chosen.
     const sent = { ...values, templateId, who: mayTenants ? values.who : 'everybody' };
     const found = checkWaves(sent, version);
@@ -175,8 +181,10 @@ function Waves() {
           className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
           href={`/upgrades/waves/${encodeURIComponent(other.data.id)}`}
           onClick={(event) => {
+            const path = inAppHref(event);
+            if (path === null) return;
             event.preventDefault();
-            router.history.push(`/upgrades/waves/${encodeURIComponent(other.data?.id ?? '')}`);
+            router.history.push(path);
           }}
         >
           {t('waves.openOne', {

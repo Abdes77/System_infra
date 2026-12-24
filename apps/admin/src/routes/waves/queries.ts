@@ -42,13 +42,20 @@ export async function findOpenRollout(templateId: string): Promise<RolloutEntry 
   return null;
 }
 
-/** How many customers a region has. */
-export const countRegion = async (region: string): Promise<number> =>
-  (await api.tenants.list({ region, limit: 1 })).total;
+// Only active customers: an upgrade in waves passes over a closed one without a word, so a region
+// or a choice of closed ones alone would come to nothing.
 
-/** The customers whose name or subdomain fits, and how many fit in all. */
+/** How many active customers a region has. */
+export const countRegion = async (region: string): Promise<number> =>
+  (await api.tenants.list({ region, status: 'active', limit: 1 })).total;
+
+/** The active customers whose name or subdomain fits, and how many fit in all. */
 export async function searchCustomers(search: string) {
-  const { tenants, total } = await api.tenants.list({ search, limit: SEARCH_SHOWN });
+  const { tenants, total } = await api.tenants.list({
+    search,
+    status: 'active',
+    limit: SEARCH_SHOWN,
+  });
   return {
     customers: tenants.map(({ id, name, subdomain }) => ({ id, name, subdomain })),
     total,

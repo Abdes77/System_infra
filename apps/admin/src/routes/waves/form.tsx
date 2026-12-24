@@ -191,6 +191,8 @@ export interface WaveFormProps {
 const SELECT =
   'h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
 
+const focusSize = (i: number) => document.getElementById(`waves-size-${i}`)?.focus();
+
 export function WaveForm(props: WaveFormProps) {
   const { t } = useTranslation('admin');
   const { values, onChange, errors, templates, versions, noCustomers } = props;
@@ -214,6 +216,14 @@ export function WaveForm(props: WaveFormProps) {
       )}
     </Field>
   );
+  // A button that goes away with its row, or "Add a size" at the tenth, would lose the focus.
+  const added = useRef(false);
+  const count = values.sizes.length;
+  useEffect(() => {
+    if (!added.current) return;
+    added.current = false;
+    focusSize(count - 1);
+  }, [count]);
   return (
     <FormDrawer
       open={props.open}
@@ -334,13 +344,14 @@ export function WaveForm(props: WaveFormProps) {
                 variant="outline"
                 className="mt-5"
                 aria-label={t('waves.form.removeSizeN', { number: i + 1 })}
-                onClick={() =>
+                onClick={() => {
+                  focusSize(Math.min(i, count - 2));
                   onChange(
                     (now) => ({ sizes: now.sizes.filter((_, j) => j !== i) }),
                     'sizes',
                     ...values.sizes.map((_, j) => `size-${j}`),
-                  )
-                }
+                  );
+                }}
               >
                 {t('waves.form.remove')}
               </Button>
@@ -357,7 +368,10 @@ export function WaveForm(props: WaveFormProps) {
             type="button"
             variant="outline"
             className="self-start"
-            onClick={() => onChange((now) => ({ sizes: [...now.sizes, ''] }), 'sizes')}
+            onClick={() => {
+              added.current = true;
+              onChange((now) => ({ sizes: [...now.sizes, ''] }), 'sizes');
+            }}
           >
             {t('waves.form.addSize')}
           </Button>
@@ -526,7 +540,7 @@ function ForWhom(props: WaveFormProps & { say: (id: string) => string | undefine
 }
 
 /** False once the part is gone: an answer that comes late then changes nothing. */
-function useAlive() {
+export function useAlive() {
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -558,6 +572,7 @@ function Regions({
   } | null>(null);
   const alive = useAlive();
   const counting = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
   const add = async () => {
     const name = values.regionText.trim();
     if (name === '' || counting.current) return;
@@ -606,6 +621,7 @@ function Regions({
         {(control) => (
           <Input
             {...control}
+            ref={input}
             value={values.regionText}
             onChange={(e) => {
               setAsked((now) => (now?.state === 'counting' ? now : null));
@@ -631,12 +647,13 @@ function Regions({
               type="button"
               variant="outline"
               aria-label={t('waves.form.removeNamed', { name: region.name })}
-              onClick={() =>
+              onClick={() => {
+                input.current?.focus();
                 onChange(
                   (now) => ({ regions: now.regions.filter((r) => r.name !== region.name) }),
                   'regions',
-                )
-              }
+                );
+              }}
             >
               {t('waves.form.remove')}
             </Button>
