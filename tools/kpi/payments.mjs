@@ -428,6 +428,10 @@ const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const isLive = (refund) => refund.status !== 'failed' && refund.status !== 'canceled';
 /** Requests that ask whose an intent is; an event is all that led to them. */
 const LOOKUPS = new Set(['intents.read', 'sessions.list']);
+/** Events that come only after money did; so does the end of a page, unless its method pays later. */
+const AFTER_MONEY =
+  /^(checkout\.session\.async_payment_succeeded|charge\.refunded|charge\.dispute\..+|refund\..+)$/;
+const PAGE_DONE = 'checkout.session.completed';
 
 /**
  * The state a payment should have by the books (the table of Q45.905). `came`: money came in;
@@ -473,8 +477,8 @@ function disputeOfBooks(disputes) {
  * - `foreign`: what was sent in the name of another tenant: `events` (ids), `lookups`
  *   (`<account> <intent>` of the events that name an intent), `decoys` (ids of sessions and intents
  *   made to look like ours), `refunds` (`{ commandId, status }`);
- * - `rows`: `payments`, `refunds` (ours, with `reservedAt`), `events`, `effects` (with the time `at`),
- *   `audits`, `tries`, from the database.
+ * - `rows`: `payments`, `refunds` (ours, with `reservedAt`), `events` (with their `type`), `effects`
+ *   and `audits` (with the time `at`), `tries`, from the database.
  *
  * Answers `value` (the five counts), `found` (what was counted, by count), `shown` (what is told and
  * not judged) and `met` (how many payments of the kinds a recording run needs there were).
@@ -501,6 +505,8 @@ export function readingOf(run) {
 
   const refundRows = by(rows.refunds, (r) => r.paymentId);
   const effectRows = by(rows.effects, (e) => e.paymentId);
+  const auditRows = by(rows.audits, (a) => a.paymentId);
+  const typeOf = new Map(rows.events.map((e) => [e.eventId, e.type]));
   const tries = new Set(rows.tries);
   const decoys = new Set(foreign.decoys);
   const lookups = new Set(foreign.lookups);
@@ -588,6 +594,22 @@ export function readingOf(run) {
     const refusedBy = deciders.map((call) => reasonAgainst(call, paid[0].at, intent.id, sum));
     if (refusedBy.length > 0 && refusedBy.every((why) => why !== null)) {
       add('effectWithoutPayment', `accepted although it was ${refusedBy[0]}`, id);
+    }
+
+    // An event is worked off in one change with what it says (Q45.905). One that was noted before the
+    // money was told would be lost with a killed process; the daily job puts that right later, so
+    // the rows at the end do not show it. Both times are taken under the lock of the payment.
+    const moneyAt = Math.min(...[...paid, ...ofKind('differs')].map((e) => e.at));
+    const saysMoney = ({ eventId }) => {
+      const type = typeOf.get(eventId) ?? '';
+      return AFTER_MONEY.test(type) || (type === PAGE_DONE && !paysLater.has(intent?.id));
+    };
+    if (
+      came &&
+      Number.isFinite(moneyAt) &&
+      (auditRows.get(id) ?? []).some((a) => a.at < moneyAt && saysMoney(a))
+    ) {
+      add('paidWithoutEffect', 'an event was worked off before the money it tells of', id);
     }
 
     // ---- the other effects, each once ----
@@ -2503,13 +2525,13 @@ async function rowsOf() {
                command_id as "commandId", amount_minor::float8 as "amountMinor", state,
                provider_refund_id as "providerRefundId", error_code as "errorCode"
           from tenant.payment_refunds order by id`,
-    sql`select event_id as "eventId", payment_id as "paymentId" from tenant.payment_events`,
+    sql`select event_id as "eventId", payment_id as "paymentId", type from tenant.payment_events`,
     sql`select o.id, o.tenant_id as "tenantId", o.payload->>'paymentId' as "paymentId",
                o.payload->>'kind' as kind, (o.payload->>'amountMinor')::float8 as "amountMinor",
                (o.payload->>'receivedMinor')::float8 as "receivedMinor",
                o.payload->>'dispute' as dispute
           from ${sql.unsafe(OUTBOX_ALL)} o where o.topic = ${PURPOSE}`,
-    sql`select a.detail->>'eventId' as "eventId", a.object_id as "paymentId"
+    sql`select a.id, a.detail->>'eventId' as "eventId", a.object_id as "paymentId"
           from ${sql.unsafe(AUDIT_ALL)} a
          where a.action = 'payments.event' and a.detail->>'eventId' is not null`,
     // A job that will really run: its event is open, and a pointer or a queued run leads to it.
@@ -2525,7 +2547,7 @@ async function rowsOf() {
   // `newId` begins with the time in milliseconds, and it is made under the lock of the payment.
   const timeOf = (id) => Number.parseInt(id.replace('-', '').slice(0, 12), 16);
   for (const r of refunds) r.reservedAt = timeOf(r.id);
-  for (const e of effects) e.at = timeOf(e.id);
+  for (const e of [...effects, ...audits]) e.at = timeOf(e.id);
   return { payments, refunds, events, effects, audits, tries: tries.map((t) => t.id) };
 }
 

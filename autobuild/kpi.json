@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 19.7,
+    "value": 15.4,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 3.2 ms, search 19.7 ms, filtered next page 4.6 ms, health next page 7.4 ms; at 50,000 (no target): first page 5.7 ms, search 138 ms, filtered next page 10.2 ms, health next page 21.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 3.8 ms, search 15.4 ms, filtered next page 3.4 ms, health next page 4.9 ms; at 50,000 (no target): first page 4.7 ms, search 91.9 ms, filtered next page 10.2 ms, health next page 14.5 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 35 at 5,000; page 50"
   },
   "KJ1": {
     "value": {
@@ -139,10 +139,10 @@
     "detail": "1 computations for 500 equal records.totals requests sent over 9.48 s by 50 users of one role (one read rule), through the HTTP request path with real sessions; the user of another role (a hidden field) made 10 equal requests in the same window: 0 answered from a total of the first rule, 1 computed for its own rule; counted around the process's totals memory (setTotalsMemoryForTests), each request's key tied to its user"
   },
   "KF2": {
-    "value": 2,
+    "value": 1,
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
     "pass": true,
-    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
+    "detail": "4500 of 4500 active tenants refreshed in 1 ticks (1 simulated minutes); slowest tick 1 4794 ms of its 8000 ms budget (isolation+rules+credits+health+sweep); no tick over its budget; isolation check on tick 1: probe 142 ms (part 160.4 ms, 1 database(s)); pages per tick 45, rows per tick 4500; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version"
   },
   "KX1": {
     "value": 100,
@@ -186,7 +186,7 @@
     "value": 0,
     "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
     "pass": true,
-    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s"
+    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 2.7 s (1 tick), run 0.5 s (1 tick), resume 3.6 s (1 tick); rollout total 7.0 s; slowest tick 3 (resume) 3502.3 ms; command wall 22.4 s"
   },
   "KX7": {
     "value": 100,
@@ -199,5 +199,17 @@
     "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported",
     "pass": true,
     "detail": "200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2), same words twice 0 (0); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 95 of 10000 stored and not suspect (at most 100), 777 stored as suspect; answers: confirm 5065, proof_needed 8475, repeated 113, stored 872, too_many 5425; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 159 ms, 95th percentile 232 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 195 ms, 95th percentile 304 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; 51 s"
+  },
+  "KWS20": {
+    "value": {
+      "paidWithoutEffect": 0,
+      "effectWithoutPayment": 0,
+      "foreignAccount": 0,
+      "refundedBeyond": 0,
+      "wrongState": 0
+    },
+    "target": "1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state",
+    "pass": true,
+    "detail": "1000 histories (seed 524486), 190 kills with SIGKILL (29 session.received, 29 session.done, 21 refund.received, 21 refund.done, 29 handler, 29 committed, 32 random), 1206 lost events, 286 foreign ones, 245 races for refunds; 85 payments waited, 188 differed (73 accepted), 342 had a refund or dispute made in Stripe, 84 refunds failed later; not judged: 3 events our hook did not take in six deliveries, 18 payments given back beyond the amount by hand after our look, 167 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
   }
 }

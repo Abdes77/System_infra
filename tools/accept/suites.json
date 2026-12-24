@@ -149,14 +149,14 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 130,
+      "timeout": 60,
       "kpi": "KF1"
     },
     {
       "id": "kpi:rollout",
       "command": "pnpm kpi:rollout --gate",
       "step": "T11ES05b",
-      "timeout": 180,
+      "timeout": 60,
       "kpi": "KF3"
     },
     {
@@ -473,7 +473,7 @@
       "id": "records:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "workflow-permissions",
@@ -541,6 +541,13 @@
       "step": "T11AS10",
       "timeout": 370,
       "kpi": "KL1"
+    },
+    {
+      "id": "kpi:payments",
+      "command": "node tools/kpi/payments.mjs --only KWS20 --gate",
+      "step": "TWS9S08b",
+      "timeout": 280,
+      "kpi": "KWS20"
     },
     {
       "id": "logs:slow",

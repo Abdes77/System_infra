@@ -92,9 +92,9 @@ function paidRun(): Run {
         },
       ],
       refunds: [],
-      events: [{ eventId: 'evt_1', paymentId: 'p1' }],
+      events: [{ eventId: 'evt_1', paymentId: 'p1', type: 'checkout.session.completed' }],
       effects: [effect('e1', 'paid', 10_000)],
-      audits: [{ eventId: 'evt_1', paymentId: 'p1' }],
+      audits: [{ eventId: 'evt_1', paymentId: 'p1', at: 150 }],
       tries: [],
     },
   };
@@ -298,6 +298,38 @@ describe('paidWithoutEffect', () => {
     expect(countsOf(run)).toEqual({ paidWithoutEffect: 1 });
     paymentOf(run).state = 'started';
     expect(countsOf(run)).toEqual({ paidWithoutEffect: 2, wrongState: 1 });
+  });
+
+  it('an event that was worked off before the money it tells of', () => {
+    const run = paidRun();
+    const [event] = run.rows.events as [Row];
+    const [audit] = run.rows.audits as [Row];
+    audit.at = 149;
+    for (const type of [
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+      'charge.refunded',
+      'charge.dispute.created',
+      'refund.failed',
+    ]) {
+      event.type = type;
+      expect(countsOf(run), type).toEqual({ paidWithoutEffect: 1 });
+    }
+    // Several of one payment are one mistake.
+    run.rows.audits.push({ ...audit });
+    expect(countsOf(run)).toEqual({ paidWithoutEffect: 1 });
+    // These say nothing of money, and neither does the end of a page whose method pays later.
+    for (const type of ['checkout.session.expired', 'charge.updated']) {
+      event.type = type;
+      expect(countsOf(run), type).toEqual({});
+    }
+    event.type = 'checkout.session.completed';
+    run.later = ['pi_1'];
+    expect(countsOf(run)).toEqual({});
+    run.later = [];
+    // At the same moment or later is right.
+    for (const row of run.rows.audits) row.at = 150;
+    expect(countsOf(run)).toEqual({});
   });
 
   it('money in a page the row does not know', () => {
