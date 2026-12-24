@@ -266,36 +266,52 @@ export function addDurationToDateTime(dt: string, d: Duration, sign: 1 | -1): st
 // ---- Time zones ----------------------------------------------------------------------------
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
-/** Zone texts come from formulas, so the cache is bounded and keeps only zones there are: past this
- * many the one remembered first makes room, so no list of names keeps the zones in use out. */
-const FORMATTERS_MAX = 1000;
+/** Zone texts come from formulas, so what is remembered is bounded: past this many offsets
+ * (`+05:30`) a further one is still answered, only not remembered. None is ever thrown out: each
+ * formatter holds tens of kilobytes outside the heap, which are freed late. */
+const OFFSETS_MAX = 200;
+let offsets = 0;
+/** Texts `Intl` refused lately, so that a formula over many records asks once. */
+const refused = new Set<string>();
+const REFUSED_MAX = 1000;
+
+/** No zone name is longer, or has other characters. */
+const ZONE_NAME = /^[\w+\-/:]{1,64}$/;
 
 /** The formatter of a zone, or `undefined` for a zone `Intl` does not know. */
 function formatter(zone: string): Intl.DateTimeFormat | undefined {
-  let f = formatters.get(zone);
-  if (f === undefined) {
-    try {
-      f = new Intl.DateTimeFormat('en-US', {
-        timeZone: zone,
-        calendar: 'gregory',
-        numberingSystem: 'latn',
-        hourCycle: 'h23',
-        era: 'short',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-      });
-    } catch {
-      return undefined;
-    }
-    if (formatters.size >= FORMATTERS_MAX) {
-      formatters.delete(formatters.keys().next().value as string);
-    }
-    formatters.set(zone, f);
+  // `Intl` takes any mix of capitals: one zone is one entry, so the names there are (some 600) are
+  // all that can ever be remembered.
+  if (!ZONE_NAME.test(zone)) return undefined;
+  const key = zone.toLowerCase();
+  const known = formatters.get(key);
+  if (known !== undefined) return known;
+  if (refused.has(key)) return undefined;
+  let f: Intl.DateTimeFormat;
+  try {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      hourCycle: 'h23',
+      era: 'short',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+  } catch {
+    if (refused.size >= REFUSED_MAX) refused.clear();
+    refused.add(key);
+    return undefined;
   }
+  if (/^[+-]/.test(key)) {
+    if (offsets >= OFFSETS_MAX) return f;
+    offsets += 1;
+  }
+  formatters.set(key, f);
   return f;
 }
 

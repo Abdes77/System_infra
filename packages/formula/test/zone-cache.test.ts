@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { DateTimeFormat } = Intl;
 let made: string[] = [];
+let tried = 0;
 let isTimeZone: (zone: string) => boolean;
 
 beforeEach(async () => {
   made = [];
+  tried = 0;
   class Counted extends DateTimeFormat {
     constructor(lang?: string, options?: Intl.DateTimeFormatOptions) {
+      tried += 1;
       super(lang, options);
       made.push(options?.timeZone ?? '');
     }
@@ -33,23 +36,43 @@ const spellings = (count: number): string[] => {
 };
 
 describe('the remembered time zones', () => {
-  it('100,000 names of no zone take no place: a real zone is made once', () => {
-    for (let i = 0; i < 100_000; i++) if (isTimeZone(`Nowhere/${i}`)) throw new Error('a zone?');
-    for (let i = 0; i < 50; i++) expect(isTimeZone('Europe/Paris')).toBe(true);
-    expect(made).toEqual(['Europe/Paris']);
+  it('100,000 spellings of one zone are one formatter', () => {
+    for (const name of spellings(100_000)) if (!isTimeZone(name)) throw new Error('no zone?');
+    expect(made).toHaveLength(1);
   });
 
-  it('thousands of names of real zones: at most 1000 are kept, and the newest is among them', () => {
-    const names = spellings(3000);
+  it('every name there is keeps its place, whatever else was asked', () => {
+    const names = Intl.supportedValuesOf('timeZone');
+    for (let i = 0; i < 3000; i++) if (isTimeZone(`Nowhere/${i}`)) throw new Error('a zone?');
+    // 1440 offsets, more than are remembered.
+    for (let i = 0; i < 1440; i++) {
+      const two = (n: number) => String(n).padStart(2, '0');
+      expect(isTimeZone(`+${two(Math.floor(i / 60))}:${two(i % 60)}`)).toBe(true);
+    }
     for (const name of names) expect(isTimeZone(name)).toBe(true);
-    for (let i = 0; i < 50; i++) isTimeZone('Europe/Paris');
-    expect(made.filter((zone) => zone === 'Europe/Paris')).toHaveLength(1);
-    // Asked again from the newest on: what was kept needs no second formatter.
     made = [];
-    for (const name of names.toReversed().slice(0, 999)) isTimeZone(name);
+    for (const name of names) expect(isTimeZone(name)).toBe(true);
+    for (let i = 0; i < 200; i++)
+      isTimeZone(
+        `+${i < 60 ? '00' : i < 120 ? '01' : i < 180 ? '02' : '03'}:${String(i % 60).padStart(2, '0')}`,
+      );
     expect(made).toEqual([]);
-    // Of 1500 older ones at most the 1000 kept can be answered without one.
-    for (const name of names.slice(0, 1500).toReversed()) isTimeZone(name);
-    expect(made).toHaveLength(1500);
+    // A further offset is answered, and made anew each time.
+    isTimeZone('+23:59');
+    isTimeZone('+23:59');
+    expect(made).toEqual(['+23:59', '+23:59']);
+  });
+
+  it('a name of no zone is asked of Intl once', () => {
+    for (let i = 0; i < 50; i++) expect(isTimeZone('Nowhere/Else')).toBe(false);
+    expect(tried).toBe(1);
+  });
+
+  it('refuses what only looks like a zone, also when that zone is remembered', () => {
+    expect(isTimeZone('Asia/Tokyo')).toBe(true);
+    // The Kelvin sign, whose small letter is a plain k.
+    for (const name of ['Asia/To\u212ayo', ' Asia/Tokyo', 'Asia/Tokyo\n', '', 'a'.repeat(65)]) {
+      expect(isTimeZone(name)).toBe(false);
+    }
   });
 });
