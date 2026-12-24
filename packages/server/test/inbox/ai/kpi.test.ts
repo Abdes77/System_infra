@@ -7,11 +7,15 @@
 // answers `again` (the debounce). `runJobsUntilIdle` never waits for a delayed job, so the test
 // moves `replyHooks.now` past the wait and runs the handler again with the same event
 // (`jobContext`-style), as the queue would after `afterSeconds`. Reading per conversation: the
-// wall time from the stored message to its own first run's `again` (taken when that run of the
+// wall time from the stored message to the end of its own first run (taken when that run of the
 // registered `inbox.reply` returns; TINB3S10 review: the end of `runJobsUntilIdle` charged every
 // conversation with the harness's one-at-a-time run of the later reply runs and of the
 // `workflows.trigger` runs that follow), plus the second run's time to the queued reply, plus the
 // wait seconds.
+//
+// The harness runs one job after another. On a busy machine a message's first run can come after its
+// wait is over; the product then answers in that run and never says `again`. The reading of such a
+// conversation is the time to the end of that run, which queued the reply: it waited no longer.
 // `pnpm test` runs 20 conversations; `INBOX_KPI=1` runs 200 and fails over the target.
 import { performance } from 'node:perf_hooks';
 import { commitChange, type Json } from '@erp/db';
@@ -55,8 +59,8 @@ function p95(samples: readonly number[]): number {
 
 let t: InboxTenant;
 let channel: StageChannel;
-/** Stored event id -> wall time its first `inbox.reply` run returned `again` (the debounce). */
-const firstAgainAt = new Map<string, number>();
+/** Stored event id -> how and when its first `inbox.reply` run returned. */
+const firstRuns = new Map<string, { at: number; again: boolean }>();
 
 beforeAll(async () => {
   resetJobs();
@@ -66,8 +70,9 @@ beforeAll(async () => {
   const handler = reply.handler;
   reply.handler = async (ctx) => {
     const result = await handler(ctx);
-    if (result && 'again' in result && ctx.event && !firstAgainAt.has(ctx.event.id)) {
-      firstAgainAt.set(ctx.event.id, Date.now());
+    if (ctx.event && !firstRuns.has(ctx.event.id)) {
+      const again = result !== undefined && 'again' in result;
+      firstRuns.set(ctx.event.id, { at: Date.now(), again });
     }
     return result;
   };
@@ -144,30 +149,60 @@ function rerunContext(event: { id: string; payload: Json; created_at: Date }): J
   };
 }
 
+/** What the database holds of the messages without a reply, for the failure's message. */
+async function seen(messageIds: readonly string[]): Promise<string> {
+  if (messageIds.length === 0) return 'replies missing or sent twice';
+  const events = await rows<{ id: string; m: string }>(
+    t,
+    `select id::text as id, payload->>'messageId' as m from tenant.outbox
+      where tenant_id = $1::uuid and topic = 'inbox.message.stored'`,
+  );
+  const messages = await rows(
+    t,
+    `select message_id::text as id, state, direction, created_at from tenant.inbox_messages
+      where tenant_id = $1::uuid order by created_at`,
+  );
+  const due = await withConn('dispatch', 'tenant', (c) =>
+    c.query(
+      `select topic, run_at, tries, outbox_id::text as event from jobs.due
+        where tenant_id = $1::uuid order by run_at limit 50`,
+      [t.tenantId],
+    ),
+  );
+  const conversations = messageIds.map((id) => {
+    const event = events.find((e) => e.m === id)?.id;
+    return { message: id, event, firstRun: event ? firstRuns.get(event) : undefined };
+  });
+  return `without a reply: ${JSON.stringify({ conversations, messages, due }, null, 1)}`;
+}
+
 describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
   it('KINB9: stored to queued AI reply, debounce included: p95 at most 8 s, 0 missing, 0 double', async () => {
     const samples: number[] = [];
     let missing = 0;
+    const lost: string[] = [];
     let double = 0;
     for (let start = 0; start < CONVERSATIONS; start += BATCH) {
       replyHooks.now = () => new Date();
-      const staged: string[] = [];
+      const staged: { messageId: string; stagedAt: number }[] = [];
       for (let n = start; n < Math.min(start + BATCH, CONVERSATIONS); n += 1) {
+        const stagedAt = Date.now();
         const message = testMessage({ from: `kinb9-visitor-${n}`, text: `My roof leaks (${n}).` });
-        staged.push((await stageInbound(t.db, channel, message)).messageId);
+        const { messageId } = await stageInbound(t.db, channel, message);
+        staged.push({ messageId, stagedAt });
       }
       // Main's record-event jobs (`workflows.trigger`, `formula.recompute`) run for every record
       // an inbound message writes, so a batch takes more passes than the harness's default 200
       // (docs/DECISIONS.md, "TINB3 merge of main (KINB9 passes)"); the workflow suites use 500.
       const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId], maxPasses: 500 });
-      // Every first run of the reply job came by the event and waits for the debounce; a delayed
-      // run of an earlier batch that came due meanwhile finds its conversation answered.
+      // Every first run of the reply job came by the event and waits for the debounce, or answers
+      // when that is over (checked below); a delayed run that came due meanwhile answers too, or
+      // finds its conversation answered.
       const replies = ran.filter((r) => r.job === INBOX_REPLY_JOB);
-      expect(replies.filter((r) => r.outcome === 'again')).toHaveLength(staged.length);
       expect(replies.filter((r) => r.outcome !== 'again' && r.outcome !== 'done')).toEqual([]);
 
       replyHooks.now = () => new Date(Date.now() + WAIT_SECONDS * 1000);
-      for (const messageId of staged) {
+      for (const { messageId, stagedAt } of staged) {
         const [event] = await rows<{ id: string; payload: Json; created_at: Date }>(
           t,
           `select id, payload, created_at from tenant.outbox
@@ -175,28 +210,45 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
               and payload->>'messageId' = $2`,
           [messageId],
         );
-        const firstRunDone = event ? firstAgainAt.get(event.id) : undefined;
-        if (!event || firstRunDone === undefined) {
+        const first = event ? firstRuns.get(event.id) : undefined;
+        if (!event || first === undefined) {
           missing += 1;
+          lost.push(messageId);
           continue;
+        }
+        const conversationId = (event.payload as { conversationId: string }).conversationId;
+        const replied = () =>
+          rows<{ state: string; queued_at: Date | null }>(
+            t,
+            `select state, queued_at from tenant.inbox_messages
+              where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'`,
+            [conversationId],
+          );
+        if (!first.again) {
+          // Never before the customer had their time to write more, and the reply is there already:
+          // the run below must not make up for one that was lost.
+          expect(
+            first.at - stagedAt,
+            'the first run ended before the wait was over',
+          ).toBeGreaterThanOrEqual(WAIT_SECONDS * 1000);
+          if ((await replied()).length === 0) {
+            missing += 1;
+            lost.push(messageId);
+            continue;
+          }
         }
         const started = performance.now();
         expect(await runReply(rerunContext(event))).toBeUndefined();
-        const turn = performance.now() - started;
-        const conversationId = (event.payload as { conversationId: string }).conversationId;
-        const out = await rows<{ state: string; queued_at: Date | null }>(
-          t,
-          `select state, queued_at from tenant.inbox_messages
-            where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'`,
-          [conversationId],
-        );
+        const rest = first.again ? performance.now() - started + WAIT_SECONDS * 1000 : 0;
+        const out = await replied();
         if (out.length === 0 || out[0]?.queued_at === null) {
           missing += 1;
+          lost.push(messageId);
           continue;
         }
         if (out.length > 1) double += out.length - 1;
-        const toFirstRun = firstRunDone - new Date(event.created_at).getTime();
-        samples.push(toFirstRun + turn + WAIT_SECONDS * 1000);
+        const toFirstRun = first.at - new Date(event.created_at).getTime();
+        samples.push(toFirstRun + rest);
       }
     }
     // A second pass of every delayed run would change nothing: no conversation has two turns.
@@ -210,7 +262,7 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
     console.log(
       `KINB9 p95 ${p.toFixed(0)} ms (${CONVERSATIONS} conversations; missing ${missing}, double ${double})`,
     );
-    expect({ missing, double }).toEqual({ missing: 0, double: 0 });
+    expect({ missing, double }, await seen(lost)).toEqual({ missing: 0, double: 0 });
     expect(samples).toHaveLength(CONVERSATIONS);
     expect(p, 'KINB9 over its target').toBeLessThanOrEqual(KINB9_TARGET_MS);
   }, 900_000);

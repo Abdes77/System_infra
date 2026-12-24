@@ -48,3 +48,38 @@ runs is a machine that is slower for a while.
    what a customer waits (about 5.7 to 5.9 s) and a product that became slower by one second would show; today
    that second hides in, or is drowned by, the queue of the test. This changes what the KPI measures, so it is
    not a repair and needs the owner of KINB9.
+
+## The missing `again` outcomes (line 166): cause and repair
+
+`runReply` answers `again` only while less than 5 s have passed since the customer's message. The test stores ten
+messages, then `runJobsUntilIdle` works all their jobs one by one. If a first run of `inbox.reply` comes more than
+5 s after its message, the product answers at once: outcome `done`. The test counted that as missing.
+
+The old test, with every reply run written to a file (2026-12-24, 20:15 to 21:00 UTC, 4 CPUs):
+
+| Condition | `again` in the first batch | Replies |
+| --- | --- | --- |
+| alone; 3 and 5 busy processes | 10 of 10 | one each |
+| 8 busy processes | 10 of 10, red on time: 8,275 ms | one each |
+| 14, 20, 28 busy processes | 0 of 10 | one each |
+| queue started 1.8 s late | 6 of 10 | one each |
+| queue started 2.3, 3.0, 5.5 s late | 0 of 10 | one each |
+
+- **The guess about `runJobsUntilIdle`** (another file's pass claims this tenant's jobs, the helper returns too
+  early): not the cause here. In every red run above the helper ran all ten reply jobs and the ten sends itself.
+  By reading, every test that dispatches names its tenants, has its own database or does not dispatch. The helper is unchanged.
+- **Not done:** a miss caught inside a full verify with the new message. The cause is shown by load and by delay.
+- **Both reds have one root:** the test's serial queue on a slow machine. A little slower: p95 over 8 s; slower still: no `again`.
+
+The repair is in the test only. A first run without `again` counts only if the 5 s were over and the reply is queued
+already, checked before the test's second run, which could otherwise make up for a lost reply. For such a conversation
+the reading is the time to the end of that first run, because nothing more was waited for; for all others the formula is as before.
+So the time limit still applies, and a machine as slow as "8 busy processes" can still be red on time.
+
+| Test after the repair | Result |
+| --- | --- |
+| alone; 14 busy processes | green; green |
+| fault: the wait drops the reply | red, first run ended before the wait was over |
+| fault: no wait at all | red, the same |
+| fault: replies of some conversations lost, alone | red, 5 missing, named |
+| the same, 14 busy processes | red, 7 missing, named |
