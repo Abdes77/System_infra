@@ -1,20 +1,20 @@
 # Track TLFC (part 39, the catalogue of businesses): handover
 
-Written 24 December 2026, 08:25 UTC, after the review of TLFCS23. Branch `claude/final-build-tlfc-d`, pull request 197.
+Written 24 December 2026, 10:55 UTC, with TLFCS23 closed. Branch `claude/final-build-tlfc-d`, pull request 197.
 
 ## Where it stands
 
-- **`bf5b113da` may land as it is.** The run (TLFCS01 to 18) and the repairs TLFCS21 and 22 are built, reviewed and verified: `pnpm verify` exit 0 in 1466 s on a fresh `erp_test`; KLF13 378 ms, KLF13b 0 of 70 files differ. The reading on the stronger model of 9cde6b79..bf5b113da: no must.
-- **TLFCS23** is that reading's "should" list (`autobuild/archive/TLFC/steps/TLFCS23.md`). It is on the branch and its independent review passed (`TLFCS23.review.md`; reports `TLFCS23A.md`, `TLFCS23B.md`). The full verify on it: see `docs/BUILD_REPORT.md`, track TLFC; if no figure for TLFCS23 stands there, it has not run. Its points:
+- **The head of the branch may land; `bf5b113da` before it, too.** The run (TLFCS01 to 18) and the repairs TLFCS21 and 22 are built, reviewed and verified: `pnpm verify` exit 0 in 1466 s on a fresh `erp_test`; KLF13 378 ms, KLF13b 0 of 70 files differ. The reading on the stronger model of 9cde6b79..bf5b113da: no must.
+- **TLFCS23** is that reading's "should" list (`autobuild/archive/TLFC/steps/TLFCS23.md`). It is on the branch and its independent review passed (`TLFCS23.review.md`; reports `TLFCS23A.md`, `TLFCS23B.md`). The full verify on it: exit 0 in 1413 s; KLF13 412 ms, KLF13b 0 of 70 files differ. Its points:
   S1 a missing canary is told by the app and the hand check; S2, S3 the bucket key is also asked for write, delete and old versions under `t/`; S4 environment secrets; S5 the import refuses roles with powers and reads where the driver really connects; S6 bounds in `finder_catalogue_put`; S7 the grants function takes back before `not granted`; S8 the whole truth about a removal, and the owner's question; S9 a removal row can be completed; S10 activate also takes a value of the content; S11 wording of tenancy.md 1.10; S12 THREAT_MODEL (DuckDB beside the secrets); S13 the key is asked inside `runImport` and `cleanReleases`; S14 `site` of a place, into FINDINGS.
 
 ## What comes next
 
-1. If no figure for TLFCS23 stands in the build report: a full verify on a rebuilt `erp_test`, push, tell the chain session the head.
+1. TLFCS23 is closed; nothing is left to build.
 2. At "at the head, merge main": a real merge commit, no squash, no rebase. Lists to which both sides added keep both. Then, before any run: for every file that was in conflict read `git diff origin/main HEAD -- <file>` for lines REMOVED from main's side (order 250). `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole; TLFC never changed it (order 255).
    Seen in a trial merge: conflicts in THIRD_PARTY.md, FABLE_OWED.md, kpi.json, DECISIONS.md, HUMAN_TODO.md, KPI_LOG.md, THREAT_MODEL.md, suites.json, package.json, pnpm-lock.yaml.
    To look at after it: audit and schedule tests need the input `calendarBusy`; main's entries in the lists of limits, field types, restore kinds and connection uses; a fake that is closed gives the shared one back; the ids of the actions in `finder-catalogue.yml` against those of main's `ci.yml`; the number 3902 still free; the lint rule for promises nobody waits for.
-3. **Not run since TLFCS21 and 22, so run after the merge:** `pnpm kpi:k1 --gate` (without `--gate` it exits 0 even when red), K2, K4, the whole `pnpm test:e2e`, `node tools/kpi/finder-catalogue.mjs --gate`, and a full `pnpm verify`. Push once. The chain that lands it merges when every job is green.
+3. **Not run since TLFCS21, 22 and 23, so run after the merge:** `pnpm kpi:k1 --gate` (without `--gate` it exits 0 even when red), K2, K4, the whole `pnpm test:e2e`, `node tools/kpi/finder-catalogue.mjs --gate`, and a full `pnpm verify`. Push once. The chain that lands it merges when every job is green.
 
 ## Deploy line of pull request 197
 

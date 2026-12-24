@@ -4624,6 +4624,9 @@ TLFCS21 and TLFCS22 repair what a second reading of isolation and permissions fo
 above were measured; their reviews are `autobuild/archive/TLFC/reports/TLFCS21.review.md` and `TLFCS22.review.md`.
 After them, on a fresh test database: `pnpm verify` exit 0 in 1466 s (1,613 test files and 63,274 tests passed, 26 files
 and 48 tests skipped); KLF13 378 ms; KLF13b 0 of 70 files differ after 20 kills; both targets met.
+TLFCS23 (review `TLFCS23.review.md`): `pnpm verify` exit 0 in 1413 s on a fresh test database (1,616 files and 63,336
+tests passed, 26 files and 48 tests skipped); KLF13 412 ms; KLF13b 0 of 70 files differ. K1, K2, K4 and the browser
+suites have not run since TLFCS17; they run after the merge of `main`.
 Before the first import on the hosted database the role `erp_finder_import` is made (`docs/HUMAN_TODO.md`,
 39.TLFC-1). Nobody lists a removal while an instance of the app from before migration 3902 still runs: it does not
 know the list. Not verified besides: the role on the hosted database, what S3 answers to the four questions about
