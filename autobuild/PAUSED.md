@@ -32,3 +32,8 @@ The check-in is trig_01DHzjKz47Lsx5ZoVEHij217 (hourly); it is switched off for t
 switched on again.
 
 ## The review of the last merge
+
+2468564bf (T11F's final head) is approved: `autobuild/reports/TS6BmergeT11Ffinal.review.md`, no defect. The full
+`pnpm verify` ended on that commit with exit 0 in 1,794 s (76,465 tests passed); after it only files under
+`autobuild/` changed. Not run on the merged code yet: the browser suites, the acceptance suites, the KPI
+measurements other than K1 and K2 (step TS6BS15), and anything against real Neon or RDS.
