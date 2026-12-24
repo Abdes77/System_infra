@@ -1,4 +1,4 @@
-# TUI08: hand-over (24 December 2026, 14:45 UTC)
+# TUI08: hand-over (24 December 2026, 15:35 UTC)
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
@@ -17,10 +17,10 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Shared full verify on ed3991837 (S05 to S09, S11, S14): one red, main's own speed test; the chain session's ruling is in
   `autobuild/reports/TUI08S05.review.md`. It does not cover S06's repairs.
 - Reviews with real runs, by agents that did not build, their repairs in the patch, their reports in the patch's `autobuild/reports`:
-  DONE all but S10, S12b, S15, S16 (running). Reviews running when a session ended are lost: start them again by `review-rule.md`.
-- **Three server repairs are NOT in the patch yet:** 5984 trial limits (in review), 5985 fixed grace dates end with the debt (built), 5986
-  signup judges the plan as checkout does (being built); rulings in notes.md under S06, S07, S14. In the patch, still to be read by a
-  reviewer: `billing.status.subscribed` (an ended subscription can be paid again).
+  DONE all but S10, S12b, S16 (running). Reviews running when a session ended are lost: start them again by `review-rule.md`.
+- In the patch and reviewed: 5984 (trial limits, with `pnpm db:repair-5984`) and 5985 (fixed grace dates end with the debt).
+  NOT in the patch: 5986 (signup judges the plan as checkout does, being built) and a repair of `invoiceEvent` (an extra paid invoice must
+  not stop the overdue clock, being built); rulings in notes.md under S07 and S14. Still to be read by a reviewer: `billing.status.subscribed`.
 - **Repair of the trial limits (server, found by S06's review):** `trials.offers.save` and `plans.save` stored JSON as a string, so limits of an
   offer never held; now stored readably, missing guards filled by the server, migration 5984 repairs stored rows. It lands as a named change
   at a pause (S06's guard forbids server code). Running trials on a repaired offer get their limits at the migration.

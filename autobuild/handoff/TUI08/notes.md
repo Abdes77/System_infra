@@ -37,6 +37,9 @@ S10: 30 s for the staff journey may not hold on a cold start (S04's reading 0.44
 SERVER REPAIR (worktree tui08-t6, builder a204b4acd0250be3e): guards filled by the server on every save of an offer; limits had been stored as a JSON STRING since T06B, so none ever held in a trial; same in plans.save description; migration 5984 heals rows. Needs independent review; lands as named change at a pause (S06's protect forbids server code). Deploy line then 5980 to 5984. DB defaults in 0640.
 BUILT 24 Dec 13:12, commit eb4d85a1c in tui08-t6 (base 8c14632a2). Under review (worktree itself).
 ORDER 367 (14:21): 5984 must run AGAIN after the last old server stopped. After the review of tui08-t6: builder a204b4acd0250be3e adds a named command that runs 5984's repair again (tested; staff read-only queries in RUNBOOK). DEPLOY LINE now: "migrations 5980 to 5985; then the new code everywhere; stop every old server; then run 5984 once more with <command>; check with the two read-only queries that no row has jsonb_typeof = 'string'". Keeper repairs the pool's JSON types by cause later; ::text::jsonb stays right.
+REVIEWED 24 Dec 14:50, commit 6e9f9503d tui08-t6: right; 5984 lock order swapped (deadlock reproduced). Next: named command that runs 5984 again.
+COMMAND: pnpm db:repair-5984 --target ... (packages/db/src/repair-5984.ts), commit 31421e5e4; in review by ad667df1196324728.
+COMMAND REVIEWED 15:05, 6cf39d88b; joined.
 
 ## S07
 S07a early review: four faults repaired in /home/user/tui08-s07 (local commit), NOTHING RUN. Sticky result box needs a look at desktop and 390 px. Left: setPlan and single overrides take no version (server); /plans not guarded by the restore check; ?tab=plan asks overrides.get twice.
@@ -49,6 +52,8 @@ ORDER 358: tell the chain when 5984 and the two casts are REVIEWED (board waits 
 S07a FORMAL REVIEW done 24 Dec 13:45, commit f8bd41b1f tui08-r7a. Keep exports REFUSALS, useReadNow of stage-form.tsx. Open low: the plan question does not name the plan's setting preset (S09).
 JOINED TREE tui08-k: staff-page.tsx tabbable() faster (350/350 same answers), billing-policies pointer case split; both land with the named server change or S07a; reviewer to read. Speed to be measured on a quiet machine; page-data.test 'beforeAll' see output.
 5985 BUILT 14:22 (tui08-gr, uncommitted, builder ada5a127a0a4779b8): trigger tenant_billing_clock_stopped; now adding: dates before a new debt's start end at the clock's start. Known limits: trials.extend past a stored shut date; an extra paid invoice stops the clock.
+5985 BUILT, commit cc0286708 tui08-gr (base eb4d85a1c); under review 14:45.
+5985 REVIEWED 15:15, fc1c047b5, joined. OPEN SERVER REPAIR (S12c, serious): a paid one-off invoice without subscription, or any extra paid invoice, stops the overdue clock without asking Stripe; invoiceEvent in billing/events.ts must ask Stripe before stopping a running clock. Limit 1 (trials.extend past a stored shut date closes the workspace for good, 30 days early): staff dialog/ server should refuse or clear: decide.
 
 ## S08
 S08: early review repaired five faults (local commit in tui08-s08), nothing run. S09 is based on the commit BEFORE the review: join them. Small: usage range over 366 days gives 'Try again' that cannot help; db.concurrent may count twice (HUMAN_TODO 12.T06C-5).
@@ -166,6 +171,7 @@ Early review: six faults repaired (local commit), nothing run. Leaving with unsa
 SETTINGS: 'sensitive' declared settings are hidden only from the audit; settings.module answers their value to the page (no such setting exists today). Closing report + DECISIONS: a module must not declare a secret as a setting.
 CUSTOMER TREE: /home/user/tui08-s13 = v2 + S15 + S12 + S12-firstload + plan. S12 and S15 land from there.
 From S03's review: a reset by a new key does not call onShapeChange([]): the page must drop that field's held problems itself, else Save stays blocked. Check S09 (value-form.tsx) and S15 (form.tsx) with a test: type a wrong shape, reset, type a right value, Save works.
+FORMAL REVIEW done 24 Dec 14:55, commit e194bcd7a tui08-r15. Open: S09's form with an over-size value not looked at; settings 'custom' codes.
 
 ## S16
 S16 written in tui08-s16 (committed there), NOTHING RUN. Est. 29 s of 30 (at risk). Journey e2e/plan-and-settings.spec.ts.
