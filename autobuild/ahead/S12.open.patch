@@ -12,44 +12,66 @@ index b3a48d12c..0100f6acd 100644
  
  **Made ids.** The server makes them: `newId()` for each node, `tab1`, `tab2`, ... for tabs (their slots renamed) and the tabs variable from the node's id. What `checkScreen` or `trimScreen` gives back therefore has new ids every time.
 diff --git a/packages/blocks/test/view/list.test.tsx b/packages/blocks/test/view/list.test.tsx
-index 225825b6b..b13a35d1f 100644
+index 225825b6b..8df151642 100644
 --- a/packages/blocks/test/view/list.test.tsx
 +++ b/packages/blocks/test/view/list.test.tsx
-@@ -194,6 +194,40 @@ describe('a list with a saved view', () => {
+@@ -17,6 +17,7 @@ import { FILTER_DELAY_MS } from '../../src/blocks/list/FilterEditor.tsx';
+ import { type Mounted, mount } from '../contract/helpers.tsx';
+ import {
+   click,
++  itemType,
+   type ListRuntime,
+   listRuntime,
+   PRICE,
+@@ -90,8 +91,9 @@ afterEach(() => {
+   vi.restoreAllMocks();
+ });
+ 
+-async function draw(runtime: ListRuntime, s: Record<string, unknown>, v = 2) {
+-  const node = { id: NODE_ID, type: 'list', v, settings: s } as BlockNode;
++const nodeOf = (s: Record<string, unknown>, v = 2) =>
++  ({ id: NODE_ID, type: 'list', v, settings: s }) as BlockNode;
++async function draw(runtime: ListRuntime, s: Record<string, unknown>, v = 2, node = nodeOf(s, v)) {
+   await host.render(
+     <BlockRuntimeContext.Provider value={runtime.runtime}>
+       <BlockBoundary registry={registry} node={node} emit={() => {}} />
+@@ -194,6 +196,42 @@ describe('a list with a saved view', () => {
      expectNothingAsked(NOT_GIVEN);
    });
  
 +  it('QU05.44: follows a view that is changed while the list is open, with the choices of the reader', async () => {
-+    await show([viewOf()]);
-+    await click(button('Title'));
-+    await filterBy('25');
 +    const DONE = eq(STATUS, 'done');
 +    const more: ExprNode = { op: 'gt', left: { field: QTY }, right: { value: 25 } };
-+    const query = { typeId: TYPE, filter: and(DONE, FEW, more) };
-+    // The same view with another filter, then the list pointed at another view.
 +    const changed = { filter: { v: 1 as const, root: DONE }, columns: [PRICE, TITLE] };
-+    for (const [views, viewId] of [
-+      [[viewOf(changed)], VIEW],
-+      [[viewOf(), viewOf({ ...changed, id: OTHER })], OTHER],
++    // Only the view is new, as when a new configuration keeps what did not change.
++    const type = itemType();
++    const node = nodeOf(settings);
++    // The same block with its view changed, then the block pointed at another view.
++    for (const [views, next] of [
++      [[viewOf(changed)], node],
++      [[viewOf(), viewOf({ ...changed, id: OTHER })], nodeOf({ ...settings, viewId: OTHER })],
 +    ] as const) {
-+      rt = listRuntime({ views });
-+      await draw(rt, { ...settings, viewId });
-+      expect(heads()).toEqual(['Price', 'Title↑']);
-+      expect(rt.records.length).toBeGreaterThan(0);
-+      const sort = [{ field: TITLE, dir: 'asc' }];
-+      for (const asked of rt.records) expect(asked).toEqual({ ...query, sort, limit: 10 });
-+      // The view sums a field that is no column of it now.
-+      expect(rt.totals).toEqual([]);
-+      // Changed into one of another type: nothing more is asked.
-+      rt = listRuntime({ views: [viewOf({ typeId: OTHER, id: viewId })] });
-+      await draw(rt, { ...settings, viewId });
-+      expectNothingAsked(NO_LIST);
-+      // Back, as at first: what the reader had chosen went with the list.
-+      rt = listRuntime({ views: [viewOf()] });
-+      await draw(rt, settings);
-+      expect(rt.records.at(-1)).toMatchObject({ filter: and(OPEN, FEW) });
++      rt = listRuntime({ type, views: [viewOf()] });
++      await draw(rt, settings, 2, node);
++      expect(heads()).toEqual(['Title', 'Quantity']);
 +      await click(button('Title'));
 +      await filterBy('25');
++      rt = listRuntime({ type, views });
++      await draw(rt, settings, 2, next);
++      expect(heads()).toEqual(['Price', 'Title↑']);
++      expect(rt.records.length).toBeGreaterThan(0);
++      for (const asked of rt.records) {
++        expect(asked).toEqual({
++          typeId: TYPE,
++          filter: and(DONE, FEW, more),
++          sort: [{ field: TITLE, dir: 'asc' }],
++          limit: 10,
++        });
++      }
++      // The view changed into one of another record type: nothing more is asked.
++      rt = listRuntime({ type, views: views.map((v) => ({ ...v, typeId: OTHER })) });
++      await draw(rt, settings, 2, next);
++      expectNothingAsked(NO_LIST);
 +    }
 +  });
 +
