@@ -1,6 +1,7 @@
 // The plans of `/billing` as radio cards (TUI08, QU08.9, board 28): name, description in the
-// user's language, price per seat as the server sends it, seat range. A plan without a price and a
-// present plan that is not public cannot be chosen and say why. No amount is worked out here.
+// user's language, price per seat as the server sends it, seat range. A plan without a price, a
+// plan in another currency than the subscription and a present plan that is not public cannot be
+// chosen and say why. No amount is worked out here.
 import { formatMoney } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { cn } from '@erp/ui';
@@ -13,8 +14,13 @@ type Plan = Plans['plans'][number];
 export const planNameOf = (plans: Plans, key: string): string =>
   plans.plans.find((plan) => plan.key === key)?.name || key;
 
+const choosable = (plan: Plan | undefined): boolean =>
+  plan !== undefined && plan.price !== null && !plan.otherCurrency;
+
 export const mayChoose = (plans: Plans, key: string): boolean =>
-  plans.plans.some((plan) => plan.key === key && plan.price !== null);
+  choosable(plans.plans.find((plan) => plan.key === key));
+
+export const mayChooseAny = (plans: Plans): boolean => plans.plans.some(choosable);
 
 /**
  * The plan `key` does not include everything the workspace's plan has now (for a plan that is not
@@ -44,6 +50,7 @@ function Card({
   const { t, i18n } = useTranslation('billing');
   const id = `billing-plan-${planKey}`;
   const price = plan?.price;
+  const open = choosable(plan);
   const description = plan
     ? (plan.description[i18n.language] ?? plan.description.en ?? '')
     : undefined;
@@ -54,7 +61,7 @@ function Card({
       className={cn(
         'flex min-h-11 min-w-0 flex-[1_1_220px] items-start gap-2.5 rounded-xl bg-card p-3.5 text-card-foreground has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
         checked ? 'border-2 border-primary' : 'm-px border border-border',
-        price ? 'cursor-pointer' : '',
+        open ? 'cursor-pointer' : '',
       )}
     >
       <input
@@ -63,7 +70,7 @@ function Card({
         name="billing-plan"
         className="mt-0.5 size-4 shrink-0 accent-primary"
         checked={checked}
-        disabled={!price}
+        disabled={!open}
         aria-labelledby={`${id}-name`}
         aria-describedby={`${id}-detail`}
         onChange={onChoose}
@@ -89,6 +96,9 @@ function Card({
               {t(plan ? 'change.noPrice' : 'change.notAnew')}
             </span>
           )}
+          {price && !open ? (
+            <span className="text-muted-foreground">{t('change.otherCurrency')}</span>
+          ) : null}
           {plan ? (
             <span className="text-muted-foreground">
               {plan.seatMax === null

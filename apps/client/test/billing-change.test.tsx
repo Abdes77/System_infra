@@ -309,6 +309,29 @@ describe('plans that cannot be chosen, and seat ranges', () => {
     expect(accessProblems(host())).toEqual([]);
   });
 
+  it('a plan in another currency than the subscription says so and cannot be chosen', async () => {
+    const price = { unitAmount: 90000, currency: 'sek', interval: 'year' };
+    const list = [plan('standard'), plan('team', { price, otherCurrency: true })];
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', list));
+    await open();
+    expect(radio('standard')?.disabled).toBe(false);
+    expect(card('standard')).not.toContain(words.otherCurrency);
+    expect(radio('team')?.disabled).toBe(true);
+    expect(card('team')).toContain(money(90000, 'SEK'));
+    expect(card('team')).toContain(words.otherCurrency);
+    expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('only plans in another currency: nothing to choose, and no call', async () => {
+    const list = [plan('standard', { otherCurrency: true })];
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', list));
+    await open();
+    await type('7');
+    await click(see());
+    expect(statuses()).toContain(words.empty);
+    expect(calls('billing.preview')).toEqual([]);
+  });
+
   it('a private present plan is shown first by its key and cannot be chosen anew', async () => {
     stub['billing.plans'].mockResolvedValue(plansOf(5, 'partner-7'));
     await open();

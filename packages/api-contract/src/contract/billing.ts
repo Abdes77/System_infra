@@ -78,6 +78,7 @@ export type BillingCheckoutRefusal = (typeof BILLING_CHECKOUT_REFUSALS)[number];
  */
 export const BILLING_CHANGE_REFUSALS = [
   'no_subscription',
+  /** Not a public, active plan, or priced in another currency than the subscription. */
   'plan_not_available',
   'seats_out_of_range',
   'no_price',
@@ -109,6 +110,11 @@ export const billingPlanSchema = z.object({
       interval: z.enum(['month', 'year']),
     })
     .nullable(),
+  /**
+   * True when the workspace's subscription is in another currency than this plan: it cannot be
+   * chosen (`billing.preview` and `billing.change` answer `plan_not_available`). Left out otherwise.
+   */
+  otherCurrency: z.boolean().optional(),
   seatMin: z.number().int(),
   seatMax: z.number().int().nullable(),
   /** The feature keys of the plan, sorted. */

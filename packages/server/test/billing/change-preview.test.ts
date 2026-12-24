@@ -538,22 +538,73 @@ describe('billing.change with the amount the customer saw', () => {
   it('a preview Stripe refuses is preview_unavailable, and nothing is sent', async () => {
     arrange(shared.subscriptionId);
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-    // The subscription is in euros: Stripe takes no price in dollars.
-    const dollar = { planKey: plans.dollar, seats: 2 };
+    const { errors, invoices } = stripeClient();
+    const answer = vi.spyOn(invoices, 'createPreview').mockRejectedValue(
+      new errors.StripeInvalidRequestError({
+        type: 'invalid_request_error',
+        message: 'This subscription has no upcoming invoice.',
+      }),
+    );
     const before = done(shared);
-    const refused = await shared.call('billing.preview', dollar);
+    const refused = await shared.call('billing.preview', terms());
     const prorationDate = Math.floor(Date.now() / 1000);
     const change = await shared.call('billing.change', {
-      ...dollar,
+      ...terms(),
       prorationDate,
       dueNow: eur(0),
     });
+    expect(answer).toHaveBeenCalledTimes(2);
+    answer.mockRestore();
     quiet.mockRestore();
     for (const res of [refused, change]) {
       expect(res.status).toBe(422);
       expect(issuesOf(res.data)).toEqual([{ path: 'subscription', code: 'preview_unavailable' }]);
     }
     expect(done(shared)).toEqual(before);
+  });
+
+  it('a plan in another currency is plan_not_available, and Stripe is asked for nothing', async () => {
+    arrange(shared.subscriptionId);
+    const { invoices, subscriptions } = stripeClient();
+    const asked = vi.spyOn(invoices, 'createPreview');
+    const sent = vi.spyOn(subscriptions, 'update');
+    const dollar = { planKey: plans.dollar, seats: 2 };
+    const prorationDate = Math.floor(Date.now() / 1000);
+    const before = done(shared);
+    const answers = [
+      await shared.call('billing.preview', dollar),
+      // With and without the amount the customer saw: an older client sends none.
+      await shared.call('billing.change', { ...dollar, prorationDate, dueNow: eur(0) }),
+      await shared.call('billing.change', { ...dollar, prorationDate }),
+    ];
+    const calls = [asked.mock.calls.length, sent.mock.calls.length];
+    asked.mockRestore();
+    sent.mockRestore();
+    for (const res of answers) {
+      expect(res.status).toBe(422);
+      expect(issuesOf(res.data)).toEqual([{ path: 'planKey', code: 'plan_not_available' }]);
+    }
+    expect(calls).toEqual([0, 0]);
+    expect(done(shared)).toEqual(before);
+  });
+
+  it('the same currency in other letter case is the same currency', async () => {
+    const ws = await workspace();
+    const { subscriptions } = stripeClient();
+    const { customer } = rig.mock.state.subscriptions.get(ws.subscriptionId);
+    const listed = structuredClone({ data: (await subscriptions.list({ customer })).data });
+    for (const sub of listed.data) {
+      for (const item of sub.items.data) item.price.currency = 'EUR';
+    }
+    const spy = vi.spyOn(subscriptions, 'list').mockResolvedValue(listed as never);
+    const { dueNow, prorationDate } = await ask(ws, plans.dear);
+    const res = await ws.call('billing.change', { ...terms(), prorationDate, dueNow });
+    const offered = await ws.call('billing.plans');
+    spy.mockRestore();
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await planKeyOf(ws.tenantId)).toBe(plans.dear);
+    const listedPlans = (offered.data as { plans: { key: string }[] }).plans;
+    expect(listedPlans.find((plan) => plan.key === plans.dear)).not.toHaveProperty('otherCurrency');
   });
 
   it('sends Stripe what the preview asked, word for word', async () => {
@@ -636,6 +687,29 @@ describe('billing.change with the amount the customer saw', () => {
 });
 
 describe('billing.plans', () => {
+  it('marks a plan in another currency than the subscription, and no other', async () => {
+    const marks = async () => {
+      const res = await shared.call('billing.plans');
+      expect(res.status).toBe(200);
+      const listed = (res.data as { plans: { key: string; otherCurrency?: boolean }[] }).plans;
+      return [plans.dollar, plans.dear].map(
+        (key) => listed.find((plan) => plan.key === key)?.otherCurrency,
+      );
+    };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const said = await marks();
+    // Stripe does not answer: the plans are listed without the mark.
+    const { errors, subscriptions } = stripeClient();
+    const spy = vi
+      .spyOn(subscriptions, 'list')
+      .mockRejectedValue(new errors.StripeConnectionError({ type: 'api_error', message: 'down' }));
+    const down = await marks();
+    spy.mockRestore();
+    quiet.mockRestore();
+    expect(said).toEqual([true, undefined]);
+    expect(down).toEqual([undefined, undefined]);
+  });
+
   it('gives prices in the units of @erp/money, and none it cannot say, which is logged', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await shared.call('billing.plans');

@@ -25,6 +25,7 @@ export {
   previewPlanChange,
   prorationDateAllowed,
   prorationOf,
+  sameCurrency,
   yearlyAmount,
 } from './change.ts';
 export {

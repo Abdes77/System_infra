@@ -8,6 +8,7 @@
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
 
 import { commitChange, platformApi } from '@erp/db';
+import { scrubError } from '../adapters/scrub.ts';
 import { fromStripe, StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { countSeats, findMember } from '../auth/index.ts';
 import {
@@ -16,10 +17,12 @@ import {
   checkPlanChange,
   createPortalLink,
   createTenantCheckout,
+  currentSubscription,
   PlanChangeError,
   type PlanChangeRefusal,
   previewPlanChange,
   priceObjectOf,
+  sameCurrency,
   stripeClient,
   subscriptionSeats,
   TenantCheckoutError,
@@ -61,6 +64,21 @@ function priceView(
   } catch (error) {
     if (!(error instanceof StripeCurrencyError)) throw error;
     console.error(`billing: the plan ${planKey} is shown without a price: ${error.message}`);
+    return null;
+  }
+}
+
+/**
+ * The price the workspace pays now; null without a subscription. When Stripe does not answer, it is
+ * null too: the plans are still listed, and `checkPlanChange` refuses what cannot be chosen.
+ */
+async function presentPrice(tenantId: string) {
+  const stripe = stripeClient();
+  try {
+    return (await currentSubscription(tenantId, { stripe }))?.item.price ?? null;
+  } catch (error) {
+    if (!(error instanceof stripe.errors.StripeError)) throw error;
+    console.error('billing: the present price could not be read', scrubError(error));
     return null;
   }
 }
@@ -142,20 +160,25 @@ export const billing = {
     const t = tenantContext(context);
     billingUserOnly(t, () => errors.FORBIDDEN());
     const stripe = stripeClient();
-    const [seats, list] = await Promise.all([
+    const [seats, list, present] = await Promise.all([
       subscriptionSeats(t.tenant.id),
       platformApi().plans_public(),
+      presentPrice(t.tenant.id),
     ]);
     const plans = await Promise.all(
-      list.map(async (plan) => ({
-        key: plan.key,
-        name: plan.name,
-        description: plan.description,
-        price: priceView(plan.key, await priceObjectOf(stripe, plan.key)),
-        seatMin: plan.seatMin,
-        seatMax: plan.seatMax,
-        features: plan.features,
-      })),
+      list.map(async (plan) => {
+        const price = await priceObjectOf(stripe, plan.key);
+        return {
+          key: plan.key,
+          name: plan.name,
+          description: plan.description,
+          price: priceView(plan.key, price),
+          ...(price && present && !sameCurrency(price, present) ? { otherCurrency: true } : {}),
+          seatMin: plan.seatMin,
+          seatMax: plan.seatMax,
+          features: plan.features,
+        };
+      }),
     );
     return {
       current: { planKey: t.runtime.planKey, seats, state: t.runtime.billing.state },

@@ -12,7 +12,14 @@ import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'rea
 import { api, errorCode, meQuery, queryClient } from '../../api';
 import { billingStatusQuery } from './billing';
 import { ConfirmChange, type Preview, type Step, type Terms } from './confirm-change';
-import { lacksFeatures, mayChoose, PlanCards, type Plans, planNameOf } from './plan-cards';
+import {
+  lacksFeatures,
+  mayChoose,
+  mayChooseAny,
+  PlanCards,
+  type Plans,
+  planNameOf,
+} from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
 
 const askPlans = async (): Promise<Plans> => {
@@ -342,7 +349,7 @@ export function ChangePlan({
     setProblem(undefined);
     setNote(undefined);
     setOutcome(undefined);
-    if (!chosen) return setNote(data.plans.some((plan) => plan.price) ? 'choose' : 'empty');
+    if (!chosen) return setNote(mayChooseAny(data) ? 'choose' : 'empty');
     const count = Number(seats);
     if (!Number.isInteger(count) || count < 1 || count > SEATS_MAX) {
       setProblem({ key: 'problems.seatsOutOfRange' });

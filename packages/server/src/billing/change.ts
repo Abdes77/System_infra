@@ -89,7 +89,7 @@ export async function currentSubscription(
   return null;
 }
 
-/** What a checked change will do: the subscription, the plan and its price, the seats. */
+/** What a checked change will do: the subscription, the plan and its price in the same currency, the seats. */
 export interface CheckedChange {
   current: CurrentSubscription;
   plan: PublicPlan;
@@ -108,6 +108,16 @@ export interface PlanChangeRequest {
 const refuse = (refusal: PlanChangeRefusal): never => {
   throw new PlanChangeError(refusal);
 };
+
+/**
+ * True when two prices are in one currency (Stripe writes the codes in lower case; the case does
+ * not count). A subscription cannot change its currency: "You can't update the currencies of
+ * existing subscriptions by changing prices. Instead, you must cancel existing subscriptions before
+ * creating a new subscription with a new currency" (docs.stripe.com/invoicing/multi-currency-customers,
+ * read on 24 December 2026).
+ */
+export const sameCurrency = (a: Stripe.Price, b: Stripe.Price): boolean =>
+  a.currency.toLowerCase() === b.currency.toLowerCase();
 
 /** Runs the checks of a change in the design's order; throws `PlanChangeError` on the first refusal. */
 export async function checkPlanChange(
@@ -129,6 +139,10 @@ export async function checkPlanChange(
   if (seats < used) return refuse({ kind: 'seat_limit', used, limit: seats });
   const price = await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);
   if (!price) return refuse({ kind: 'validation', path: 'planKey', code: 'no_price' });
+  // For this subscription the plan cannot be chosen; amounts of two currencies are never compared.
+  if (!sameCurrency(price, current.item.price)) {
+    return refuse({ kind: 'validation', path: 'planKey', code: 'plan_not_available' });
+  }
   return { current, plan, price, seats };
 }
 

@@ -1605,6 +1605,7 @@
       "yourPlan": "Your plan",
       "notAnew": "This plan cannot be chosen anew.",
       "noPrice": "This plan has no price and cannot be chosen.",
+      "otherCurrency": "Your subscription is in another currency, so this plan cannot be chosen. Write to us.",
       "perMonth": "{{price}} per seat and month",
       "perYear": "{{price}} per seat and year",
       "seatRange": "Seats: {{min}} to {{max}}",
