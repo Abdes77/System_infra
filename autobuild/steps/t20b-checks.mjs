@@ -585,9 +585,9 @@ function k3() {
   if (!(now.list <= LIST_P95_MAX_MS)) { bad.push(`K3: list p95 ${now.list} ms misses its ${LIST_P95_MAX_MS} ms`); return ''; }
   const missed = now.total > TOTAL_MAX_MS;
   if (now.pass === missed) { bad.push(`K3: recorded as ${now.pass ? 'met' : 'missed'} with list p95 ${now.list} ms and grouped total ${now.total} ms`); return ''; }
-  if (!run('node', ['tools/kpi/k3-compare.mjs', '--base', from, '--rounds', '3'])) { bad.push('K3 is worse than at the start, or could not be compared (tools/kpi/k3-compare.mjs)'); return ''; }
+  if (!run('node', ['tools/kpi/k3-compare.mjs', '--base', from, '--rounds', '21'])) { bad.push('K3 is worse than at the start, or could not be compared (tools/kpi/k3-compare.mjs)'); return ''; }
   const r = JSON.parse(read(K3_FILE));
-  const medians = `grouped total, medians of 3 in turn on this machine: start ${r.base.medianTotalMs} ms, branch ${r.branch.medianTotalMs} ms, ${r.verdict}`;
+  const medians = `grouped total, medians of 21 in turn on this machine: start ${r.base.medianTotalMs} ms, branch ${r.branch.medianTotalMs} ms, ${r.verdict}`;
   if (!missed) return `K3 at target: list p95 ${now.list} ms, grouped total ${now.total} ms; ${medians}`;
   if (r.base.commit !== from || r.verdict !== 'not worse') bad.push(`${K3_FILE} is not this comparison`);
   if (!(r.branch.medianListP95Ms <= LIST_P95_MAX_MS)) bad.push(`K3: median list p95 ${r.branch.medianListP95Ms} ms misses its ${LIST_P95_MAX_MS} ms`);

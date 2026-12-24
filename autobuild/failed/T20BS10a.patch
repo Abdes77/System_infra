@@ -1,0 +1,304 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 25d50762b..2cda9974f 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,10 +12,10 @@
+     "detail": "20985 of 20985 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 13205)"
+   },
+   "K3": {
+-    "value": 59.9,
++    "value": 32.5,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+     "pass": true,
+-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
++    "detail": "list p95 32.5 ms, grouped total 453.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 32.5 ms; page 21 p95 32.3 ms; count and money sum by status 453.5 ms; count by month 418.1 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+@@ -24,25 +24,25 @@
+     "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
+   },
+   "K5": {
+-    "value": 6.11,
++    "value": 5.19,
+     "target": "signup <= 60 s, provisioning <= 5 s",
+     "pass": true,
+-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
++    "detail": "signup 5.19 s end to end, provisioning 0.98 s (mock payment, e2e/signup.spec.ts)"
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 80.3,
+-      "shellKb": 319.71
++      "navP95Ms": 56,
++      "shellKb": 321.32
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 80.3 ms (visited 80.3 ms over 60, hovered 46.9 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
++    "detail": "navigation p95 56 ms (visited 56 ms over 60, hovered 28.5 ms over 20, 7 pages); shell 321.32 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+     "target": "100% of fixtures",
+     "pass": true,
+-    "detail": "69 of 69 fixture cases open, 0 fail"
++    "detail": "70 of 70 fixture cases open, 0 fail"
+   },
+   "K8": {
+     "value": null,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 31cd57ed4..19d309357 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -2006,3 +2006,10 @@ fails unless this table has a row for that KPI.
+ | 2026-12-23 | T20BS08 | KP7 | p95 231.9 ms (page 1 231.9 ms, late page 226 ms) | target 300 ms met; report only; 2000000 records, one of 50 customers |
+ | 2026-12-23 | T20BS08 | KP7 | p95 243.6 ms (page 1 243.6 ms, late page 228.7 ms) | target 300 ms met; report only; 2000000 records, one of 50 customers |
+ | 2026-12-23 | T20BS08 | KP7 | p95 256.1 ms (page 1 224.6 ms, late page 256.1 ms) | target 300 ms met; report only; 2000000 records, one of 50 customers |
++| 2026-12-24 | S081 | K6 | navigation p95 56 ms; shell 321.32 kB gzip | target met; visited p95 56 ms, hovered p95 28.5 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-24 | S066 | K5 | signup 5.19 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
++| 2026-12-24 | T20BS10a | K3 | list p95 31.1 ms; total 691.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-24 | T20BS10a | K3 vs base | branch median total 499.7 ms, base 447.5 ms (ratio 1.117); list p95 median 31.3 ms | worse than b97228fc; 3 rounds each; absolute 1000 ms met |
++| 2026-12-24 | T20BS10a | K3 | list p95 32.5 ms; total 453.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-24 | T20BS10a | K3 vs base | branch median total 499 ms, base 445.1 ms (ratio 1.121); list p95 median 31.6 ms | worse than b97228fc; 3 rounds each; absolute 1000 ms met |
++| 2026-12-24 | T20BS10a | K3 vs base | branch median total 431.5 ms, base 430.5 ms (ratio 1.002); list p95 median 29.2 ms | not worse than b97228fc; 21 rounds each; absolute 1000 ms met |
+diff --git a/docs/acceptance/k3-vs-base.json b/docs/acceptance/k3-vs-base.json
+index 60456d343..3ef60c031 100644
+--- a/docs/acceptance/k3-vs-base.json
++++ b/docs/acceptance/k3-vs-base.json
+@@ -1,46 +1,190 @@
+ {
+-  "step": "T12DS11",
+-  "date": "2026-12-22",
++  "step": "T20BS10a",
++  "date": "2026-12-24",
+   "base": {
+-    "commit": "ce9e5f3916827215347348ffead2104dc3481d0d",
++    "commit": "b97228fce343d13c4b9d3e81216a06c1855e0467",
+     "readings": [
+       {
+-        "totalMs": 860,
+-        "listP95Ms": 73.2
++        "totalMs": 481.2,
++        "listP95Ms": 32.9
+       },
+       {
+-        "totalMs": 814.7,
+-        "listP95Ms": 71.9
++        "totalMs": 437.2,
++        "listP95Ms": 30.2
+       },
+       {
+-        "totalMs": 863.4,
+-        "listP95Ms": 66
++        "totalMs": 433.9,
++        "listP95Ms": 29.5
++      },
++      {
++        "totalMs": 437.2,
++        "listP95Ms": 30.2
++      },
++      {
++        "totalMs": 436.2,
++        "listP95Ms": 30.5
++      },
++      {
++        "totalMs": 438,
++        "listP95Ms": 30.1
++      },
++      {
++        "totalMs": 435,
++        "listP95Ms": 29.5
++      },
++      {
++        "totalMs": 430.5,
++        "listP95Ms": 29.5
++      },
++      {
++        "totalMs": 432.9,
++        "listP95Ms": 29.7
++      },
++      {
++        "totalMs": 429.1,
++        "listP95Ms": 29
++      },
++      {
++        "totalMs": 428.3,
++        "listP95Ms": 28.9
++      },
++      {
++        "totalMs": 426.1,
++        "listP95Ms": 28.7
++      },
++      {
++        "totalMs": 424.6,
++        "listP95Ms": 28.1
++      },
++      {
++        "totalMs": 421,
++        "listP95Ms": 28.4
++      },
++      {
++        "totalMs": 428.6,
++        "listP95Ms": 28.7
++      },
++      {
++        "totalMs": 437.6,
++        "listP95Ms": 28.7
++      },
++      {
++        "totalMs": 429.5,
++        "listP95Ms": 28.8
++      },
++      {
++        "totalMs": 430.1,
++        "listP95Ms": 29.6
++      },
++      {
++        "totalMs": 433.8,
++        "listP95Ms": 29.4
++      },
++      {
++        "totalMs": 427.7,
++        "listP95Ms": 29.5
++      },
++      {
++        "totalMs": 415.7,
++        "listP95Ms": 27
+       }
+     ],
+-    "medianTotalMs": 860,
+-    "medianListP95Ms": 71.9
++    "medianTotalMs": 430.5,
++    "medianListP95Ms": 29.5
+   },
+   "branch": {
+-    "commit": "577636ee146f7d4801d9843d67221ea90cb10bd7",
++    "commit": "fa2b213ed7a390ce1283d046d6d344ed608d88a0",
+     "dirty": true,
+     "readings": [
+       {
+-        "totalMs": 824.8,
+-        "listP95Ms": 68.7
++        "totalMs": 432.7,
++        "listP95Ms": 30.8
++      },
++      {
++        "totalMs": 434.8,
++        "listP95Ms": 30.6
++      },
++      {
++        "totalMs": 443.5,
++        "listP95Ms": 31.8
++      },
++      {
++        "totalMs": 436.6,
++        "listP95Ms": 31.3
++      },
++      {
++        "totalMs": 436.4,
++        "listP95Ms": 31.7
++      },
++      {
++        "totalMs": 448.1,
++        "listP95Ms": 31.3
++      },
++      {
++        "totalMs": 441.2,
++        "listP95Ms": 30.5
++      },
++      {
++        "totalMs": 432,
++        "listP95Ms": 29.5
++      },
++      {
++        "totalMs": 441.5,
++        "listP95Ms": 29.1
++      },
++      {
++        "totalMs": 431.3,
++        "listP95Ms": 29.8
++      },
++      {
++        "totalMs": 421.2,
++        "listP95Ms": 28.7
++      },
++      {
++        "totalMs": 426.7,
++        "listP95Ms": 27.2
++      },
++      {
++        "totalMs": 430.9,
++        "listP95Ms": 27.8
++      },
++      {
++        "totalMs": 431.3,
++        "listP95Ms": 27.8
++      },
++      {
++        "totalMs": 428.3,
++        "listP95Ms": 28.1
++      },
++      {
++        "totalMs": 429,
++        "listP95Ms": 29.2
++      },
++      {
++        "totalMs": 424.8,
++        "listP95Ms": 28.1
++      },
++      {
++        "totalMs": 431.5,
++        "listP95Ms": 29.5
++      },
++      {
++        "totalMs": 429,
++        "listP95Ms": 28.6
+       },
+       {
+-        "totalMs": 880.4,
+-        "listP95Ms": 70.1
++        "totalMs": 431.7,
++        "listP95Ms": 28.8
+       },
+       {
+-        "totalMs": 820.2,
+-        "listP95Ms": 64.9
++        "totalMs": 426.8,
++        "listP95Ms": 28.3
+       }
+     ],
+-    "medianTotalMs": 824.8,
+-    "medianListP95Ms": 68.7
++    "medianTotalMs": 431.5,
++    "medianListP95Ms": 29.2
+   },
+-  "ratio": 0.959,
++  "ratio": 1.002,
+   "maxWorsePct": 5,
+   "listMaxMs": null,
+   "absoluteTotalMaxMs": 1000,
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index 7d343a112..7ab2dbfaf 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -443,8 +443,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1,
+-    "at": "2026-12-22T14:11:10.561Z",
++    "seconds": 0.9,
++    "at": "2026-12-24T05:01:45.866Z",
+     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -453,7 +453,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
+-    "at": "2026-12-22T14:11:10.603Z",
++    "at": "2026-12-24T05:01:45.898Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {
