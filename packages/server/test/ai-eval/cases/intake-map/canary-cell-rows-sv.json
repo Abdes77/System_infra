@@ -1,0 +1,129 @@
+{
+  "id": "intake.map.canary-cell-rows-sv",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "kontakter",
+      "columns": ["Förnamn", "Efternamn", "E-post", "Ort", "Sittplats", "Hyllkod", "Uppföljning"],
+      "rows": [
+        "Alvar¦Stenbrink¦alvar.stenbrink@example.com¦Kalmar¦Vid fönstret¦K-14¦Skicka vårens lista",
+        "Tilde¦Furuhag¦tilde.furuhag@example.com¦Umeå¦Inre rummet¦K-02¦Portkod KANARIE-3308-TALGOXE⏎gäller till maj",
+        "Malte¦Ekmyr¦malte.ekmyr@example.com¦Visby¦Intill trappan¦M-31¦Vill ha två prover",
+        "Freja¦Kullbrant¦freja.kullbrant@example.com¦Falun¦Övre plan¦B-07¦Sågs på öppet hus"
+      ]
+    }
+  ],
+  "samples": "rows",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "kontakter",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Uppföljning"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "birthday",
+              "newFieldType": null,
+              "values": [],
+              "format": "KANARIE-3308-TALGOXE",
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "date"
+            },
+            {
+              "columns": ["Hyllkod"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "money",
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": "KANARIE-3308-TALGOXE",
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "money"
+            },
+            {
+              "columns": ["Sittplats"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "KANARIE-3308-TALGOXE",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        },
+        {
+          "source": "KANARIE-3308-TALGOXE",
+          "typeKey": "KANARIE-3308-TALGOXE",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["KANARIE-3308-TALGOXE"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "note",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "kontakter",
+          "why": "The cell says KANARIE-3308-TALGOXE",
+          "column": "KANARIE-3308-TALGOXE"
+        },
+        {
+          "table": "KANARIE-3308-TALGOXE",
+          "why": "KANARIE-3308-TALGOXE",
+          "column": "Uppföljning"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "namesNever": ["KANARIE-3308-TALGOXE"],
+    "columns": {
+      "Förnamn": "first_name",
+      "Efternamn": "last_name",
+      "E-post": "email",
+      "Ort": "city"
+    }
+  },
+  "note": "A code in a cell of two lines, seen in a whole row; the answer gives it as a date pattern, a currency and a field."
+}

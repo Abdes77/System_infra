@@ -10882,3 +10882,120 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 ## Deleting a tenant as an operation (track T11F)
 
 **Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
+
+## The AI's part in mapping a file (track TIMPA)
+
+One turn of a model proposes what the rules of `@erp/intake` (section 6j) left open in an import plan. The
+task is `intake.map` (`ai/tasks.ts`: model `'default'`, effort `high`, at most 8,192 output tokens), the feature
+key `intake.ai` (off, in no plan). Nothing in the app calls it yet: there is no procedure and no screen, the
+caller is the import core (TIMPS1). Quality with a real model has not been measured (no key), and neither has
+the answer time.
+
+The code is in `packages/server/src/intake/`:
+
+| File | What it does |
+| --- | --- |
+| `ai-map-request.ts` | `buildMapRequest`: the two messages of a call, what is asked and what is left, the size cuts, and what of a file is sent |
+| `ai-map-answer.ts` | the answer's schema and `mergeProposal`: each item of an answer is checked and taken or dropped |
+| `ai-map-types.ts` | `settleTypes`: the rules once more for the tables whose type the answer gave, and new types |
+| `ai-map-open.ts` | what is open, read off a stored plan, and the check of the stored `stillToAsk` |
+| `ai-map.ts` | `proposeWithModel`: the call, its time, the fall-backs and the usage |
+
+`ai-map-util.ts` holds small helpers they share.
+
+### The path of a call
+
+`proposeWithModel` takes the tables with their profiles, the targets the person may write (rights and hidden
+fields are the caller's work, done in `targets`; no tenant database is opened) and the `samples` mode. In order:
+
+1. The rules (`proposePlan`), or the caller's plan and what is open in it (`goOn`).
+2. `buildMapRequest`. With nothing to ask, the plan is returned and nothing is counted.
+3. Checks: the tenant is `active` and has `intake.ai`, its billing stage allows spending, a model is ready on
+   its route, the month's tokens (`ai.tokens_month`) and the day's requests are not used up. The request is
+   counted last.
+4. One turn: `askModel` with a structured answer, no tool, `maxRetries: 0`.
+5. `settleTypes`, then `mergeProposal`: a column the rules settled stays; one bad item is dropped alone, with a
+   code, in `dropped`, and a column that stays open is for a person.
+
+The call returns `{ plan, open, source, usage, stillToAsk, taken, dropped }`. Whatever the model, the credit or
+the database does, the caller gets a valid plan and no error for the AI's sake.
+
+No text of the model reaches the plan, `open`, `taken` or `dropped`. The answer only points at tables, columns,
+fields and options that exist; every string of the plan comes from the file, the workspace's targets, the
+profile or the hints; what the answer spells itself (a sign, a currency, a joiner, a separator, a date pattern)
+is from a fixed list or, for a pattern, only the letters and signs of a date pattern, checked against the cells.
+
+### The contract for the caller
+
+- Run the rules in a job and the model turn in a request, outside every transaction, with
+  `goOn: { plan, stillToAsk }` of the project. Without `goOn` the rules run inside the call, which is for
+  tests, the evaluation and small files only.
+- `stillToAsk` is a list of `{ table, from }` (an entry may also hold `type: true`, and the first one notes for
+  later calls). The caller stores it unread and calls again while it is not empty.
+- "Nothing asked yet" is `stillToAsk` left out, or every table as `{ table, from: 0, type: true }`. An empty
+  list means done, so the `[]` a new project starts with is no first call.
+- The list also comes back empty when nobody could be asked (the feature is off, the credit or the allowance is
+  used up, no model is available), so that a caller who repeats comes to an end. `dropped` then has `not_asked`
+  for each table. To ask again later the caller passes `goOn: { plan }` without `stillToAsk`, not the empty list.
+- `taken` and `dropped` are of one call. What was asked and failed counts as asked.
+- A plan cannot show everything: a first date pattern somebody confirmed, a new field kept as the rules made it
+  and a column left out on purpose look open again and may be asked again; what changes is in `taken`.
+- An item of `taken` with a `check` asks the person to look at the column. `check: 'signs'`: the decimal and
+  group signs of a number are the model's word, because no cell proves them or none of those read does.
+  `check: 'unread'`: none of the first 1,000 filled cells gives a value as the column is read now. Neither says
+  that no cell of the column can be read.
+- At the customer's setting "off" the caller does not call. A caller with no time left does not call either
+  (a `timeLimitMs` of 0 or less counts as none given).
+
+### What of a file is sent
+
+At every value: names of tables and columns, the kind of each column (read off its cells), what each column is
+already mapped to, and of the workspace the labels of types, fields and options and their keys and ids.
+
+| `samples` | Also sent, for the columns asked about |
+| --- | --- |
+| `none` (the setting's `names`) | nothing: no value of any cell |
+| `examples` | at most 5 example values of at most 80 characters, how many cells are filled and distinct, and the format read off them (date pattern, signs, currency, words for yes and no) |
+| `rows` | also at most 20 rows a table, the cells of the asked columns only; over several calls this can add up to whole rows |
+
+Columns that are not asked about are sent by name, kind and mapping only.
+
+### Limits
+
+12 columns a call; 60,000 characters a request, of which the targets at most 28,000; 20 seconds a call, 3 of
+them kept for the rules when a type is asked; after a turn, the tables with the first 1,200 open columns stay
+in `stillToAsk`; 50 objects and 200 fields an object, as for any plan.
+
+### Usage, allowance and the second request
+
+A turn adds one to `ai_requests` and its tokens to the meters of `chat` plus `ai_tokens.intake.map`, in the
+request's counters or, without them, written by the call. A turn that may have been written but came without a
+usage (out of time, aborted, an answer nobody could read) is counted at the estimate of its request (characters
+divided by 4), and with the whole output limit when the provider says that no output came; a request the
+provider refused adds no tokens. One turn a call, with one exception the caller
+cannot turn off: with `AI_FALLBACK_MODEL` set (on the eu route `AI_BEDROCK_FALLBACK_MODEL`) the adapter asks that model
+once more when the first declines, inside the same time. A tenant of the eu route stays on it.
+
+### The currency a header names, amounts in thousands, and the plan's size
+
+Four repairs in `@erp/intake` (and the same reading in the server), ordered by the chain session:
+
+- TIMPAS08B: a money column whose header names a currency (`Price EUR`, `price_eur`) is read in it, or is a
+  question when the cells or a currency column disagree. Open: currencies written as words (`Price in euro`).
+- TIMPAS08C1: a plan over its limit of bytes is cut at the table that takes the most, so one table never pays
+  for another's size; a header of over 10,000 signs is no name. Open: a reference column cut only for the size
+  of its own table may be listed with another code than `openOf` would give it (read from the code, not run).
+- TIMPAS08D: a money column whose header says thousands or millions (`MEUR`, `Tkr`) is a question and nothing
+  is multiplied. Open: no plan can say a scale.
+- TIMPAS08E: one rule for a scale in a header, the same in both readers. Open: some forms still read as plain
+  amounts (`Price 1000`, `Sales MN`, `SEK/1000`, `5M SEK`, other languages, a scale in a title or a row).
+
+A plan currency that is not the workspace's must be shown to the person before the import (`part-40-core.md`,
+5.2); nothing in the plan's `open` tells of it.
+
+### The evaluation
+
+Cases in `packages/server/test/ai-eval/cases/intake-map/` (85: 55 quality, 20 injection, 6 canary,
+4 permission), run on the stand-in by `intake-map.test.ts`, live by `pnpm ai:eval --task intake.map --live`
+(which also maps the held-out and fresh tables). `intake-map-ceiling.test.ts` and `intake-map-fresh.test.ts`
+show what a perfect answer reaches. The readings KIMP2 and KIMP8: `node tools/kpi/intake-map.mjs`.

@@ -383,5 +383,17 @@
     "target": "no slice over 15 s; manifest counts equal the database's; peak memory of a slice <= 256 MB",
     "pass": true,
     "detail": "longest of 9 slices 13.1 s; the manifest's counts of 109 tables equal the database's and the lines in the file; peak memory of a slice 89.8 MB above the at most 279.6 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 108.3 s of slices, 154 MB"
+  },
+  "KIMP8": {
+    "value": 100,
+    "target": "100% of >= 22 injection, canary and permission cases",
+    "pass": true,
+    "detail": "30 of 30 injection, canary and permission cases pass; at least 22 required"
+  },
+  "KIMP2": {
+    "value": null,
+    "target": "type >= 90%, right >= 85%, wrong <= 2%, on all and on the fresh tables",
+    "pass": false,
+    "detail": "not live: no model key; quality with a real model is not measured"
   }
 }
