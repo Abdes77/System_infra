@@ -75,6 +75,7 @@ import { createDataSourcesAccess } from './data-sources.ts';
 import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+import { refreshImported, useImportJobs } from './import-jobs.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
@@ -110,7 +111,7 @@ import { expandView, type ViewExpandError } from './views.ts';
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
- * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`import-jobs.ts`).
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 
@@ -934,7 +935,9 @@ function MeGate({
     [api, tenantId, userId, features],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
+  // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
+  const jobs = useImportJobs({ api, client, offered: hasCsv, tenantId, userId });
   const csv = useMemo<CsvTransfer | undefined>(
     () =>
       hasCsv
@@ -952,15 +955,13 @@ function MeGate({
               } catch (error) {
                 throw toDataError(error);
               } finally {
-                if (!request.dryRun && tenantId) {
-                  markFresh(client, tenantId, request.typeId);
-                  void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
-                }
+                if (!request.dryRun && tenantId) refreshImported(client, tenantId, request.typeId);
               }
             },
+            ...(jobs ? { jobs } : {}),
           }
         : undefined,
-    [hasCsv, api, client, tenantId],
+    [hasCsv, api, client, tenantId, jobs],
   );
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A

@@ -131,3 +131,14 @@ export const dataSourceKey = (
         .map((name) => [name, params[name] ?? null]),
     ),
   ] as const;
+
+// The imports a user started here (`import-jobs.ts`): `['importJobs', tenantId, userId, typeId]`.
+// The user is part of the key, because an import is its starter's alone and its row errors quote
+// cells. Not under `records`: the device copy never stores them, and no read of a type reaches them.
+export const IMPORT_JOBS_KEY = 'importJobs';
+
+export const importJobsPrefix = (tenantId: string, userId: string) =>
+  [IMPORT_JOBS_KEY, tenantId, userId] as const;
+
+export const importJobKey = (tenantId: string, userId: string, typeId: string) =>
+  [...importJobsPrefix(tenantId, userId), typeId] as const;
