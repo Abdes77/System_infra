@@ -374,11 +374,11 @@ async function shell() {
   return `first load ${shellKb} kB (${first} at the start)`;
 }
 
-/** S02 to S04 decide who sees what; S17 and S18 may have to while they repair. */
+/** S02 to S04 and S06a decide who sees what; S17 and S18 may have to while they repair. */
 function rights() {
   const owed = read('autobuild/FABLE_OWED.md');
   const onFable = (file) => /^Reviewed on: .*fable/im.test(read(file));
-  for (const id of ['TUI10S02', 'TUI10S03', 'TUI10S04']) {
+  for (const id of ['TUI10S02', 'TUI10S03', 'TUI10S04', 'TUI10S06a']) {
     if (!onFable(reportOf(id, true)) && !owed.includes(id)) stop(`${id}: no review on fable and no line in autobuild/FABLE_OWED.md`);
   }
   for (const id of ['TUI10S17', 'TUI10S18']) {

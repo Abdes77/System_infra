@@ -44,7 +44,7 @@
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
-      "how": "pnpm kpi:k2 --gate in TUI10S03 and S04; accept:run in TUI10S19",
+      "how": "pnpm kpi:k2 --gate in TUI10S03, S04 and S06a; accept:run in TUI10S19",
       "step": "TUI10S19"
     },
     {
@@ -79,7 +79,7 @@
       "id": "KU10d",
       "name": "Traces of a hidden field in answers, files and screens",
       "target": "0",
-      "how": "tests of TUI10S02 to S04, S12 to S15 and S18",
+      "how": "tests of TUI10S02 to S04, S06a, S12 to S15 and S18",
       "step": "TUI10S18"
     }
   ],
@@ -612,6 +612,92 @@
       "skip_verify": true
     },
     {
+      "id": "TUI10S06a",
+      "title": "A calendar, list, detail or form that lost its whole list to hidden fields goes",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Four rows of data and two small rules, but in a frozen contract and in what the browser learns about hidden fields: opus builds as in TUI10S03, and the review is the one section 13, item 1, asks for on fable at high (ceiling: SPEC, last section).",
+      "depends_on": [
+        "TUI10S03"
+      ],
+      "covers": [
+        "QU10.2"
+      ],
+      "checks": [
+        "node autobuild/steps/tui10-checks.mjs lines TUI10S06a 'Seen:' 'Hand over:' 'review:Reviewed on:'",
+        "node autobuild/steps/tui10-checks.mjs verified TUI10S06a",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm test packages/config/test/resolve-setting-ties.test.ts packages/print/test/setting-ties.test.ts packages/blocks/test/setting-ties.test.ts packages/permissions/test/matrix/part-ts10a-pages.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/config/test packages/print/test/setting-ties.test.ts packages/blocks/test/setting-ties.test.ts packages/blocks/test/hidden-settings.test.ts packages/permissions/test/matrix/part-ts10a-pages.test.ts packages/server/test/isolation/config-resolved-pages.test.ts packages/server/test/permissions packages/runtime/test/device",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "tools/contract-baseline.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/db/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "packages/ui/src/styles.css",
+        "templates/crm",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        "tools/accept",
+        "docs/acceptance",
+        "packages/blocks/src",
+        "packages/runtime",
+        "packages/builder",
+        "packages/print/src",
+        "packages/server/src",
+        "apps",
+        "e2e"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI10S07",
       "title": "E-mail block, and the inner print blocks for the builder",
       "milestone": "M2",
@@ -630,7 +716,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S07",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S07 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/email-document packages/blocks/test/template-parts packages/blocks/test/document packages/blocks/test/standard.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/email-document packages/blocks/test/template-parts packages/blocks/test/document packages/blocks/test/standard.test.ts packages/builder/test/forms/settings-form.test.tsx packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
           "timeout_s": 1200
         },
         {
@@ -691,7 +777,7 @@
         "autobuild/kpi.json",
         "packages/print/src",
         "packages/runtime/src",
-        "packages/builder",
+        "packages/builder/src",
         "apps",
         "e2e/a11y"
       ],
@@ -1144,9 +1230,9 @@
       "title": "Report parameters and report export",
       "milestone": "M4",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two small blocks in one package after the exemplar, tied by one rule (the file takes the period the bar shows), behaviour item by item in the brief, so sonnet at medium; opus review.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two small blocks in one package after the exemplar, tied by one rule (the file takes the period the bar shows), and one condition in one function of periods.ts with its tests named, behaviour item by item in the brief, so sonnet at medium; opus review. It also changes one file of packages/print, so it crosses packages: opus at high by COORDINATION.md section 13.",
       "depends_on": [
         "TUI10S08",
         "TUI10S12"
@@ -1160,7 +1246,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S13",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S13 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/use-reports.test.tsx packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/use-reports.test.tsx packages/print/test/report packages/runtime/test/render packages/server/test/reports packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
           "timeout_s": 1200
         },
         {
@@ -1219,7 +1305,32 @@
         "tools/accept",
         "docs/acceptance",
         "autobuild/kpi.json",
-        "packages/print/src",
+        "packages/print/src/blocks",
+        "packages/print/src/html",
+        "packages/print/src/svg",
+        "packages/print/src/email.ts",
+        "packages/print/src/format.ts",
+        "packages/print/src/index.ts",
+        "packages/print/src/model.ts",
+        "packages/print/src/nodes.ts",
+        "packages/print/src/walk.ts",
+        "packages/print/src/xlsx.ts",
+        "packages/print/src/report/settings",
+        "packages/print/src/report/calc.ts",
+        "packages/print/src/report/calc-eval.ts",
+        "packages/print/src/report/chart.ts",
+        "packages/print/src/report/common.ts",
+        "packages/print/src/report/compare.ts",
+        "packages/print/src/report/export.ts",
+        "packages/print/src/report/index.ts",
+        "packages/print/src/report/list.ts",
+        "packages/print/src/report/params.ts",
+        "packages/print/src/report/pivot.ts",
+        "packages/print/src/report/range.ts",
+        "packages/print/src/report/screen.ts",
+        "packages/print/src/report/shared.ts",
+        "packages/print/src/report/sheets.ts",
+        "packages/print/src/report/table.ts",
         "packages/runtime/src",
         "packages/builder/src",
         "packages/blocks/src/fields",
@@ -1610,15 +1721,15 @@
       ],
       "checks": [
         "node autobuild/steps/tui10-checks.mjs verified TUI10S18",
-        "node autobuild/steps/tui10-checks.mjs lines TUI10S18 'Attempts:' 'Holes:' 'Browser seconds:' 'Rights changed:' 'review:Independent review:'",
+        "node autobuild/steps/tui10-checks.mjs lines TUI10S18 'Attempts:' 'Holes:' 'Browser seconds:' 'Rights changed:' 'Notes:' 'review:Independent review:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/security packages/blocks/test/document packages/blocks/test/report packages/config/test/resolve-setting-ties.test.ts packages/server/test/print packages/server/test/reports packages/server/test/procedures/print.test.ts packages/server/test/procedures/reports.test.ts packages/server/test/isolation/print.test.ts packages/server/test/isolation/reports.test.ts apps/client/test/outputs",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/security packages/blocks/test/document packages/blocks/test/print-button packages/print/test packages/blocks/test/report packages/config/test/resolve-setting-ties.test.ts packages/server/test/print packages/server/test/reports packages/server/test/procedures/print.test.ts packages/server/test/procedures/reports.test.ts packages/server/test/isolation/print.test.ts packages/server/test/isolation/reports.test.ts apps/client/test/outputs",
           "timeout_s": 1200
         },
         "node autobuild/steps/tui10-checks.mjs suite TUI10S18 test:a11y",
         "node autobuild/steps/tui10-checks.mjs suite TUI10S18 test:e2e",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs journeys TUI10S18 60 e2e/a11y/documents-reports.spec.ts e2e/print/document-frame.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs journeys TUI10S18 60 e2e/a11y/documents-reports.spec.ts e2e/print/document-frame.spec.ts e2e/print/margins.spec.ts",
           "timeout_s": 900
         }
       ],
