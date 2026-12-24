@@ -193,5 +193,20 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KAD20": {
+    "value": {
+      "seed": 912286,
+      "events": 10000,
+      "kills": 100,
+      "missing": 0,
+      "double": 0,
+      "otherTenant": 0,
+      "wrongInput": 0,
+      "unnamed": 0
+    },
+    "target": "runs missing 0, double 0, in another tenant 0, with a wrong input 0, not named once by their event's audit rows 0: 10000 events of 100 tenants, 2 workers, 100 kills",
+    "pass": true,
+    "detail": "10000 events of 100 tenants (seed 912286), 6373 runs expected: 0 missing, 0 double (0 of them asked for by nothing), 0 in another tenant, 0 with a wrong input, 0 not named once by the audit rows of their event; 100 kills with SIGKILL, each of a worker that had written starts and was inside the event job (150 such jobs cut off), 47 more kills hit no such job; 500 events delivered again once done, 500 run twice at one moment (479 with both runs inside the job together); whole run 845 s"
   }
 }
