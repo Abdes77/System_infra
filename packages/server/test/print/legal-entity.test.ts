@@ -39,6 +39,7 @@ const SHEET = newId();
 const GROUPED = newId();
 const BOTH = newId();
 const THEN = newId();
+const EMPTIED = newId();
 
 const noEntityRole = {
   id: NO_ENTITY_ROLE,
@@ -79,8 +80,13 @@ const table = (groupBy: string, thenBy?: string) =>
     measures: [{ key: 'n', fn: 'count' }],
   });
 
-/** A report page whose screen container holds `blocks`. */
-const report = (id: string, key: string, blocks: ReturnType<typeof printBlock>[]) =>
+/** A report page whose root holds `blocks`: a screen container, or a `text` without words. */
+const report = (
+  id: string,
+  key: string,
+  blocks: ReturnType<typeof printBlock>[],
+  root: { type: string; settings: object } = { type: 'stack', settings: {} },
+) =>
   ({
     id,
     kind: 'page',
@@ -91,7 +97,7 @@ const report = (id: string, key: string, blocks: ReturnType<typeof printBlock>[]
       params: [],
       vars: [],
       feature: 'reports.pages',
-      root: { id: newId(), type: 'stack', v: 1, settings: {}, children: blocks },
+      root: { id: newId(), v: 1, ...root, children: blocks },
     },
   }) as ConfigObject;
 
@@ -162,6 +168,10 @@ beforeAll(async () => {
       }),
     ]),
     report(THEN, 'x_entity_then', [table(STAGE, ENTITY)]),
+    report(EMPTIED, 'x_entity_emptied', [table(ENTITY)], {
+      type: 'text',
+      settings: { text: { en: '' } },
+    }),
   ]);
   await grantFeatures(ws.tenantId, ['reports.pages', 'reports.export']);
   await setUserRoles(
@@ -302,6 +312,17 @@ describe('a report grouped by the company', () => {
       const stored = pagesAsStored(blind.access.config).find((p) => p.id === pageId);
       expect(stored?.root.children).toHaveLength(1);
     }
+    // In a layout of the product's own the emptied page itself is not there (TUI10S06b): the same
+    // answer for its file, while the print path still holds the page, and whoever sees the field
+    // gets the file.
+    await expect(htmlOf(blind, EMPTIED, { root: 'report' })).rejects.toMatchObject({
+      code: 'print_template_missing',
+    });
+    expect(JSON.stringify(blind.access.config)).not.toContain(EMPTIED);
+    const emptied = pagesAsStored(blind.access.config).find((p) => p.id === EMPTIED);
+    expect(emptied?.root.children).toHaveLength(1);
+    expect(await htmlOf(admin, EMPTIED, { root: 'report' })).toContain('Acme Holding');
+    vi.mocked(entityNames).mockClear();
     // The list beside the table stays, with the deals' names and without the company's column.
     const html = await htmlOf(blind, BOTH, { root: 'report' });
     expect(html).toContain('Grouped acme one');

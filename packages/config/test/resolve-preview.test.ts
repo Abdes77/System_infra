@@ -1,7 +1,8 @@
 // `resolvePreview` (configuration.md §8.3): of a draft, the configuration the server works with
 // (`config`) names no field only the draft has; what is drawn (`drawn`) has them, marked and bare,
 // with the views that name them, and never a published field that is hidden or was moved. The pages
-// of both name the drawn fields only the draft has, and no field the published policy hides.
+// of both name the drawn fields only the draft has, and no field the published policy hides. A page
+// left empty, and a way to a page these roles do not get, are gone as for them (TUI10S06b).
 import { describe, expect, it } from 'vitest';
 import {
   type ConfigInput,
@@ -333,5 +334,102 @@ describe('the pages of a preview', () => {
       });
       expect(JSON.stringify(answer)).not.toContain(SECRET);
     }
+  });
+});
+
+// §5.6, at its end (step TUI10S06b), in a preview: a page of which nothing to see is left and a
+// button to a page the drawn roles do not get are gone, a page only the draft has counts as there.
+describe('the pages left empty and the ways to them, in a preview', () => {
+  const VIEWED = id(21);
+  const [WAYS, EMPTIED, CLOSED, NEW_PAGE] = [id(70), id(71), id(72), id(73)];
+  const node = (n: number, type: string, settings: object, more: object = {}) => ({
+    id: id(n),
+    type,
+    v: 1,
+    settings,
+    ...more,
+  });
+  const list = (n: number, column: string, more: object = {}) =>
+    node(n, 'list', { typeId: ITEM, columns: [{ field: column }] }, more);
+  const blank = (n: number, children: object[]) =>
+    node(n, 'text', { text: { en: '' } }, { children });
+  const button = (n: number, pageId: string) =>
+    node(n, 'button', { label: { en: 'Go' } }, { on: { click: { do: 'openPage', pageId } } });
+  const pageOf = (objectId: string, key: string, root: object, more: object = {}) =>
+    ({
+      id: objectId,
+      kind: 'page',
+      key,
+      rev: 1,
+      body: { title: { en: key }, params: [], vars: [], root, ...more },
+    }) as unknown as ConfigObject;
+  const entry = (n: number, pageId: string) =>
+    ({
+      id: id(n),
+      kind: 'nav_item',
+      key: `x_entry_${n}`,
+      rev: 1,
+      body: { label: { en: 'Go' }, order: n, pageId },
+    }) as ConfigObject;
+  const viewed = (more: object = {}): ConfigObject => ({
+    id: VIEWED,
+    kind: 'role',
+    key: 'x_viewed',
+    rev: 1,
+    body: {
+      name: { en: 'Viewed' },
+      grants: {},
+      rules: { [ITEM]: { ...all, fields: { [NAME]: 'hidden' } } },
+      ...more,
+    } as never,
+  });
+  const ways = blank(80, [button(81, EMPTIED), button(82, CLOSED), button(83, NEW_PAGE)]);
+  const drafted = [
+    ...base,
+    role({}),
+    viewed({ homePageId: EMPTIED }),
+    pageOf(WAYS, 'x_ways', ways),
+    pageOf(EMPTIED, 'x_emptied', blank(84, [list(85, NAME)])),
+    pageOf(CLOSED, 'x_closed', list(86, 'id'), { roles: [ROLE] }),
+    // Only the draft has this page.
+    pageOf(NEW_PAGE, 'x_new_page', list(87, 'id')),
+    entry(90, EMPTIED),
+    entry(91, NEW_PAGE),
+  ];
+  const live = effectiveConfig(stack([...base, role({}), viewed()]));
+  const held = rolesOf(live, [ROLE]);
+  const keys = (r: { pages: { key: string }[] }) => r.pages.map((p) => p.key);
+
+  it('"View as" shows what the role gets: neither the page, its entry and home page, nor a button to it', () => {
+    const { config, drawn } = resolvePreview(stack(drafted), [VIEWED], user, {
+      effective: live,
+      held,
+      viewed: rolesOf(live, [VIEWED]),
+    });
+    for (const r of [config, drawn]) {
+      expect(keys(r)).toEqual(['x_new_page', 'x_ways']);
+      expect(r.pages.find((p) => p.id === WAYS)?.root.children).toEqual([button(83, NEW_PAGE)]);
+      expect(r.navigation.map((i) => i.key)).toEqual(['x_entry_91']);
+      expect(r.homePageId).toBeUndefined();
+      for (const gone of [EMPTIED, CLOSED]) expect(JSON.stringify(r)).not.toContain(gone);
+      expect(pagesAsStored(r).map((p) => p.key)).toEqual(['x_emptied', 'x_new_page', 'x_ways']);
+    }
+  });
+
+  it('the own preview keeps every page and button, one to a page only the draft has too', () => {
+    const { drawn } = resolvePreview(stack(drafted), [ROLE], user, { effective: live, held });
+    expect(keys(drawn)).toEqual(['x_closed', 'x_emptied', 'x_new_page', 'x_ways']);
+    expect(drawn.pages.find((p) => p.id === WAYS)?.root).toEqual(ways);
+  });
+
+  it('a draft that takes the target away takes the button with it, and the page left empty so', () => {
+    const only = pageOf(WAYS, 'x_ways', blank(80, [button(82, CLOSED)]));
+    const objects = drafted.map((o) => (o.id === WAYS ? only : o));
+    const asRole = resolvePreview(stack(objects), [VIEWED], user, {
+      effective: live,
+      held,
+      viewed: rolesOf(live, [VIEWED]),
+    });
+    expect(keys(asRole.drawn)).toEqual(['x_new_page']);
   });
 });

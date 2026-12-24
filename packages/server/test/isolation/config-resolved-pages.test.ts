@@ -18,6 +18,8 @@
 // keys included, and a block that lost its whole needed list goes.
 // A calendar, a list, a detail view and a form whose every source, column or section names the
 // amount (TUI10S06a) go too: at the root with the page and its menu entry, else alone.
+// A page of which the amount, or a block of the admins, left only layout (TUI10S06b) is not there, nor
+// a button to it: its id, key, title, menu label and the button's label are nowhere in the answer.
 import './faults.ts';
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
@@ -448,8 +450,76 @@ const reportPage = {
   body: { title: text('Report'), params: [], vars: [], root: reportRoot },
 } as unknown as ConfigObject;
 
+/** Pages of layout around one block, and the page with the ways to them (TUI10S06b). */
+const [WAYS_PAGE, PAY_PAGE, ADMIN_PAGE, CHAIN_PAGE] = [newId(), newId(), newId(), newId()];
+const [WAYS_LIST, WAYS_ROOT] = [newId(), newId()];
+const button = (label: string, pageId: string) =>
+  node(newId(), 'button', { label: text(label) }, { on: { click: { do: 'openPage', pageId } } });
+const openPay = { do: 'openDrawer', pageId: PAY_PAGE };
+const dealNames = { typeId: DEAL, columns: [{ field: NAME }] };
+const closingPages = [
+  {
+    pageId: PAY_PAGE,
+    key: 'x_tui10_closing_pay',
+    root: node(newId(), 'text', { text: text(' ') }, { children: [going[1]] }),
+  },
+  {
+    pageId: ADMIN_PAGE,
+    key: 'x_tui10_closing_admin',
+    root: node(
+      newId(),
+      'tabs',
+      { tabs: [{ id: 'one', label: text('Closing tab') }], variable: 'tab' },
+      { slots: { one: [node(newId(), 'list', dealNames, { roles: [ROLE_IDS.admin] })] } },
+    ),
+  },
+  {
+    pageId: CHAIN_PAGE,
+    key: 'x_tui10_closing_chain',
+    root: node(
+      newId(),
+      'text',
+      { text: text('') },
+      { children: [button('Closing button one', PAY_PAGE)] },
+    ),
+  },
+].map((p) => ({ ...p, navId: newId(), title: `Closing title ${p.key}`, menu: `Closing ${p.key}` }));
+const waysRoot = node(
+  WAYS_ROOT,
+  'text',
+  { text: text('Ways') },
+  {
+    children: [
+      button('Closing button two', CHAIN_PAGE),
+      button('Closing button three', ADMIN_PAGE),
+      node(WAYS_LIST, 'list', dealNames, { on: { rowClick: openPay } }),
+    ],
+  },
+);
+const closingObjects = [
+  object(WAYS_PAGE, 'page', 'x_tui10_ways', {
+    title: text('Ways'),
+    params: [],
+    vars: [],
+    root: waysRoot,
+  }),
+  ...closingPages.flatMap(({ pageId, key, root, navId, title, menu }) => [
+    object(pageId, 'page', key, {
+      title: text(title),
+      params: [],
+      vars: key.endsWith('admin') ? [{ name: 'tab', type: 'text' }] : [],
+      root,
+    }),
+    object(navId, 'nav_item', `${key}_nav`, { label: text(menu), order: 91, pageId }),
+  ]),
+];
+
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [page, reportPage, listsPage, ...rootObjects]);
+  ws = await crmWorkspace('standard', [
+    ...[page, reportPage, listsPage],
+    ...rootObjects,
+    ...closingObjects,
+  ]);
 }, 180_000);
 
 const resolvedAs = async (m: Member): Promise<Resolved> => {
@@ -576,6 +646,34 @@ describe('config.resolved pages name no hidden field', () => {
         expect(rootOf(answer, LISTS_PAGE)).toEqual(listsRoot(keepingSeen, []));
         const seen = JSON.stringify(answer);
         for (const word of words) expect(seen, word).not.toMatch(new RegExp(`\\b${word}\\b`));
+      }
+    }
+  });
+
+  it('TUI10 emptied pages: a page left with layout alone, its menu entry and every way to it are not in the answer', async () => {
+    const rootOf = (r: Resolved, id: string) => r.pages.find((p) => p.id === id)?.root;
+    const words = [
+      ...closingPages.flatMap((p) => [p.pageId, p.navId, p.root.id, p.key, p.title, p.menu]),
+      ...['Closing tab', 'Closing button one', 'Closing button two', 'Closing button three'],
+    ];
+    for (let round = 0; round < 2; round++) {
+      const admin = await resolvedAs(ws.members.admin);
+      expect(rootOf(admin, WAYS_PAGE)).toEqual(waysRoot);
+      const whole = JSON.stringify(admin);
+      for (const word of words) expect(whole).toContain(word);
+      // As stored; that a block is of a role is told to nobody.
+      for (const { pageId, root } of closingPages) {
+        const stored = JSON.parse(JSON.stringify(root, (k, v) => (k === 'roles' ? undefined : v)));
+        expect(rootOf(admin, pageId)).toEqual(stored);
+      }
+      for (const member of [ws.members.limited, ws.members.viewer]) {
+        const answer = await resolvedAs(member);
+        expect(rootOf(answer, WAYS_PAGE)).toStrictEqual({
+          ...waysRoot,
+          children: [node(WAYS_LIST, 'list', dealNames)],
+        });
+        const seen = JSON.stringify(answer);
+        for (const word of words) expect(seen, word).not.toContain(word);
       }
     }
   });

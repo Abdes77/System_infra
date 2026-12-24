@@ -13,6 +13,8 @@
 // (`hiddenInPreview`). Step TS10AS20: the optional settings listed in `solo-settings.ts` go alone
 // when their field is hidden, and the block stays. Step TUI10S03: what is made of a removed measure
 // or column (`setting-ties.ts`) goes with it, and a block that lost its whole needed list goes.
+// Step TUI10S06b: last, `closePages` (`page-rest.ts`) takes the actions that lead to a page that is
+// not left, the buttons that were only such a way, and the pages of which nothing to see is left.
 import {
   buildAccessPolicy,
   EXPORT_ACTION,
@@ -58,6 +60,7 @@ import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
 import { withinMember } from './member-policy.ts';
+import { closePages, type TrimmedPage } from './page-rest.ts';
 import { isPortalRole, type RoleAudience, VIEWS_FEATURE } from './portal.ts';
 import { portalPolicy } from './portal-policy.ts';
 import { pathSettingsOf, settingTiesOf } from './setting-ties.ts';
@@ -575,10 +578,14 @@ const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
  * (`withoutSolo`) and no array element (`prune`, a path of `pathsIn` being one part) can be removed
  * instead, or whose needed list lost every element so (`withoutTied`). Every kept node is a copy
  * without `roles`, its parts cleaned of hidden ids and, in its settings, of what is made of a
- * removed element. Null when the root itself is removed. No recursion, so the depth is of no
- * concern; the stored tree is not changed.
+ * removed element. `lost` says whether a node was left out. Null when the root itself is removed.
+ * No recursion, so the depth is of no concern; the stored tree is not changed.
  */
-function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
+function trimBlocks(
+  root: BlockNode,
+  held: ReadonlySet<string>,
+  hidden: Hidden,
+): { root: BlockNode; lost: boolean } | null {
   const copyOf = (node: BlockNode): BlockNode | null => {
     if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
     const { roles: _roles, ...rest } = node;
@@ -597,12 +604,16 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden):
   };
   const top = copyOf(root);
   if (top === null) return null;
+  let lost = false;
   const stack: [BlockNode, BlockNode][] = [[root, top]];
   const keep = (list: readonly BlockNode[]): BlockNode[] => {
     const out: BlockNode[] = [];
     for (const node of list) {
       const copy = copyOf(node);
-      if (copy === null) continue;
+      if (copy === null) {
+        lost = true;
+        continue;
+      }
       stack.push([node, copy]);
       out.push(copy);
     }
@@ -618,7 +629,7 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden):
       );
     }
   }
-  return top;
+  return { root: top, lost };
 }
 
 /**
@@ -819,6 +830,7 @@ const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>()
  * without what names an id of `hidden`. A page whose title, params or vars name one where nothing
  * else can go is dropped, and so is a page whose root is removed by its `roles` or by a hidden
  * field, like a page of another role. For the portal a page without `roles` is dropped (§5.13).
+ * Each with whether it lost a block: what follows from that for the pages is `closePages`.
  */
 function pagesFor(
   objects: readonly LiveObject[],
@@ -826,15 +838,16 @@ function pagesFor(
   held: ReadonlySet<string>,
   audience: RoleAudience,
   hidden: Hidden,
-): ResolvedPage[] {
-  const out: ResolvedPage[] = [];
+): TrimmedPage[] {
+  const out: TrimmedPage[] = [];
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
     if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
     if (!showsTo(p.body.roles, held, audience)) continue;
     const head = pageHead(p.body, hidden);
     if (head === null) continue;
-    const root = trimBlocks(p.body.root, held, hidden);
-    if (root !== null) out.push({ id: p.id, key: p.key, ...head, root });
+    const kept = trimBlocks(p.body.root, held, hidden);
+    if (kept === null) continue;
+    out.push({ page: { id: p.id, key: p.key, ...head, root: kept.root }, lost: kept.lost });
   }
   return out;
 }
@@ -1118,7 +1131,14 @@ function resolve(
 
   // §5.4, §5.6, §5.9
   const features = new Set(input.features);
-  const resolvedPages = pagesFor(objects, features, held, audience, hiddenFields);
+  const trimmed = pagesFor(objects, features, held, audience, hiddenFields);
+  const trimmedPages = trimmed.map(({ page }) => page);
+
+  // §5.6, at its end: before the home page and the navigation, which name only pages that are left
+  const closed = closePages(trimmed);
+  const untouched =
+    closed.length === trimmedPages.length && closed.every((page, i) => page === trimmedPages[i]);
+  const resolvedPages = untouched ? trimmedPages : closed;
 
   // §5.9: the home page, chosen from the pages that are left
   const keptPageIds = new Set(resolvedPages.map((page) => page.id));
@@ -1148,8 +1168,8 @@ function resolve(
   const pagesStored = (): readonly ResolvedPage[] => {
     stored ??=
       hiddenFields.ids.size === 0
-        ? resolvedPages
-        : pagesFor(objects, features, held, audience, NONE);
+        ? trimmedPages
+        : pagesFor(objects, features, held, audience, NONE).map(({ page }) => page);
     return stored;
   };
 
@@ -1192,7 +1212,8 @@ function resolve(
 
 /**
  * The pages of a result of `resolveConfig` as §5.4 and §5.6 keep them, before §5.9 removed the
- * parts that name a field hidden from the user. Server only, never sent to a browser: the print
+ * parts that name a field hidden from the user and before `closePages`: a page left empty and a
+ * button to a page the user does not get are in them. Server only, never sent to a browser: the print
  * path reads its templates here (design part 10, 2.14, 2.15), so a hidden field a template names
  * is still blanked, or refused in strict mode, rather than silently gone. The title a print
  * answer gives is not read here but from the result's `pages` (`titleOfPage` of `@erp/server`).

@@ -9,7 +9,11 @@
 // else the page; the three optional settings of `solo-settings.ts` go alone, TS10AS20), and what is made of a removed measure or
 // column goes with it, as does a block without its needed list (`setting-ties.ts`, TUI10S03,
 // TUI10S06a), its words with it; a path with a hidden step is never cut; the admin's page is the
-// stored page as before. Pure: no database, no stubs.
+// stored page as before. Then what is left of the pages (configuration.md §5.6 at its end, TUI10S06b):
+// a page of layout and one block that names the field × the ways to it (4: a button, a list's row, a
+// menu entry with the home page, a page that is only a button to it) × how the field is hidden (3) ×
+// the reader (2), 24 cases: the clerk's answer holds no id, key, title, menu label or button label of
+// the page that went. Pure: no database, no stubs.
 import { describe, expect, it } from 'vitest';
 import {
   type BlockNode,
@@ -823,5 +827,85 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
 
   it('TS10A pages: the size of the grid', () => {
     expect(CASES).toHaveLength(37 * 3 * 2);
+  });
+
+  // TUI10S06b: the ways to a page of layout and one list, whose only column is the hidden field.
+  const EMPTIED = id('601');
+  const FROM = id('602');
+  const CLOSING = 'Gone with its page';
+  const to = { do: 'openPage', pageId: EMPTIED };
+  const pageObject = (pageId: string, key: string, title: string, root: BlockNode): ConfigObject =>
+    ({
+      id: pageId,
+      kind: 'page',
+      key,
+      rev: 1,
+      body: { title: text(title), params: [], vars: [], root },
+    }) as ConfigObject;
+  const press = node('btn', 'button', { label: text(CLOSING) }, { on: { click: to } });
+  const rows = (more: object) =>
+    node('list', 'list', { typeId: DEAL, columns: [{ field: F.name }] }, more);
+  /** Per way: the root of the page it stands on, and what the clerk gets of that page (null: none). */
+  const WAYS: Record<string, { root: BlockNode; clerk: BlockNode | null }> = {
+    'a button': {
+      root: node('root', 'stack', {}, { children: [press, rows({})] }),
+      clerk: node('root', 'stack', {}, { children: [rows({})] }),
+    },
+    "a list's row": { root: rows({ on: { rowClick: to } }), clerk: rows({}) },
+    'a menu entry and the home page alone': { root: rows({}), clerk: rows({}) },
+    'a page that is only a button to it': {
+      root: node('tabs', 'tabs', { tabs: [] }, { slots: { one: [press] } }),
+      clerk: null,
+    },
+  };
+  const WAY_CASES = Object.entries(WAYS).flatMap(([way, place]) =>
+    HIDDEN_BY.flatMap(([how, h]) => READERS.map((r) => [way, how, r, h, place] as const)),
+  );
+  it.each(WAY_CASES)(
+    'TUI10 emptied page: the way %s, its field hidden by %s, read by the %s',
+    (_way, _how, reader, h, place) => {
+      const emptied = node(
+        'txt',
+        'text',
+        { text: { en: ' ', fr: '' } },
+        { children: [node('deep', 'list', { typeId: DEAL, columns: [{ field: h }] })] },
+      );
+      const objects = objectsOf(PLACES["a page variable's starting value"] as Place, h).map((o) =>
+        o.id === ROLE.clerk || o.id === ROLE.admin
+          ? ({ ...o, body: { ...(o.body as object), homePageId: EMPTIED } } as ConfigObject)
+          : o,
+      );
+      const input = inputOf([
+        ...objects,
+        pageObject(EMPTIED, 'x_emptied_page', `${CLOSING}, its title`, emptied),
+        pageObject(FROM, 'x_from', 'From here', place.root),
+        {
+          id: id('701'),
+          kind: 'nav_item',
+          key: 'x_emptied_entry',
+          rev: 1,
+          body: { label: text(`${CLOSING}, its entry`), order: 1, pageId: EMPTIED },
+        } as ConfigObject,
+      ]);
+      const r = resolveConfig(input, [ROLE[reader]], { id: USER });
+      const rootOfPage = (pageId: string) => r.pages.find((p) => p.id === pageId)?.root ?? null;
+      const answer = JSON.stringify(r);
+      if (reader === 'clerk') {
+        expect(rootOfPage(EMPTIED)).toBeNull();
+        expect(rootOfPage(FROM)).toStrictEqual(place.clerk);
+        expect(r.navigation).toEqual([]);
+        expect(r.homePageId).toBeUndefined();
+        for (const word of [EMPTIED, CLOSING, 'x_emptied', h]) expect(answer).not.toContain(word);
+      } else {
+        expect(rootOfPage(EMPTIED)).toEqual(emptied);
+        expect(rootOfPage(FROM)).toEqual(place.root);
+        expect(r.navigation.map((n) => n.pageId)).toEqual([EMPTIED]);
+        expect(r.homePageId).toBe(EMPTIED);
+      }
+    },
+  );
+
+  it('TUI10 emptied page: the size of the grid', () => {
+    expect(WAY_CASES).toHaveLength(4 * 3 * 2);
   });
 });

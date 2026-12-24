@@ -2,7 +2,7 @@
   "version": 1,
   "hash": "sha256",
   "files": {
-    "docs/contracts/configuration.md": "08b7cc11797b117f04effd0cfaa758e8f4827452a54b5a67c982f5ad7917ed69",
+    "docs/contracts/configuration.md": "c981627e42d22c543e6499ee7137255961b6c23f6301df3c0af8b8ab53a6b263",
     "docs/contracts/permissions.md": "b884ed2b7904710a84393b0cbf14e3327d2fd1c4e7806f0ed58aca04ac6767b0",
     "docs/contracts/records.md": "810278af88f706db10b9a8f016ce49732df8db5daa0684b4895843dc6b8f1205",
     "docs/contracts/tenancy.md": "aabc31b34018a271ef2bbb714dee5b3996f2b900683ff4e7fa1c122eb56108e1",
@@ -15,7 +15,7 @@
     "packages/config/test/contract/format.test.ts": "0cf049931d3aabefe88762736ffbe0422584a7f6cf67c12bca404795a7f63e7a",
     "packages/config/test/contract/helpers.ts": "7074fd87ec378d4393e5a54b576aea1150b39d796ff8e1f4c01d5fbc0158235b",
     "packages/config/test/contract/lifecycle.test.ts": "43f37112db016a08755dbe2db4a4aa58e56267f3f624e4b9072dd291f3caa30a",
-    "packages/config/test/contract/resolve-cases.json": "e3f9f42a93dfcf2bd62a797654856a31b73c8692beb54b8c89903093ab45cbb2",
+    "packages/config/test/contract/resolve-cases.json": "b94fcf0271e65b39bd1c1e3022bd79ee85f15de4220629688bb15a9fb4641fce",
     "packages/config/test/contract/resolve.test.ts": "73aa6eec700ad4b93a558fa0bc79ba70ece36d34717243b0b19c5f94fcd6b673",
     "packages/config/test/contract/upgrade-cases.json": "6da28cf84657cc1dab16e7540a55a096bb4626ff09b854afd3987a5ae3cb020f",
     "packages/config/test/contract/upgrade.test.ts": "a120b3ef4c5165207dfdc332afa9393c2f4f33db0542494fd926184cccfe83d8",
