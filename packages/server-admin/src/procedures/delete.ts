@@ -160,6 +160,10 @@ export async function deleteTenant(
         where tenant_id = $1::uuid`,
       [tenantId],
     );
+    // Its tasks about them, open and done (TADMS05a): they reference platform.tenants without a
+    // cascade. A task without a tenant stays. After the tenant's row, which the platform functions
+    // that write a task lock first too.
+    await tx.query('delete from platform.ads_tasks where tenant_id = $1::uuid', [tenantId]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

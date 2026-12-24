@@ -471,6 +471,42 @@ describe('the platform functions, as erp_client', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
+  // The three functions of migration 4122 without a tenant, which their entries cannot swap in: in a
+  // transaction that is rolled back, a put writes one task of no tenant and an end ends that one,
+  // though B has an open task with the same platform, code and subject; the list of nobody is empty.
+  it('platform functions ads_task_put, ads_task_end and ads_tasks_of: in a rolled-back transaction, a null tenant reaches only a task of no tenant', async () => {
+    const now = new Date().toISOString();
+    const subject = `k1-task-${w.b.ids.tenantId}`;
+    const calls = async (c: SqlRunner) => {
+      const end = () =>
+        c.query(
+          `select * from platform_api.ads_task_end('google', null, 'k1_task', null, $1::text,
+             $2::timestamptz)`,
+          [subject, now],
+        );
+      const was = await writesOf(c);
+      expect(await end()).toEqual([{ ads_task_end: false }]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      await c.query(
+        `select platform_api.ads_task_put('google', null, 'tenant', 'k1_task', null, $1::text,
+           $2::timestamptz)`,
+        [subject, now],
+      );
+      expect(written(was, await writesOf(c))).toEqual(['platform.ads_tasks insert']);
+      expect(await c.query('select * from platform_api.ads_tasks_of(null)')).toEqual([]);
+      expect(await end()).toEqual([{ ads_task_end: true }]);
+      expect(await end()).toEqual([{ ads_task_end: false }]);
+    };
+    await rolledBack('client', calls);
+    await rolledBack('migrator', async (c) => {
+      await calls(c);
+      const mine = Object.values(await rowsOf(c, 'ads_tasks', 'id')).filter((r) => r.mine);
+      expect(mine).toHaveLength(1);
+      expect(mine[0]?.row).toMatchObject({ tenant_id: null, subject, state: 'done', count: 1 });
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
   // The functions of track T06B (migrations 0641 to 0645) called as erp_client with tenant B's
   // own ids, each in a transaction that is rolled back: what the client role learns from each and
   // what it writes, written down and asserted (docs/design/part-06.md 5.3, K1). `plans_public`,

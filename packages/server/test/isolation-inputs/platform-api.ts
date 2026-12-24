@@ -1216,6 +1216,49 @@ export const functions: PlatformInputs = {
     ],
   },
   ads_managed_setting: { args: [{ type: 'text', value: () => 'opening' }] },
+  // The tasks of managed advertising (migration 4122). Each world tenant has one open task of its
+  // own at google, code `k1_task`, subject `k1-task-<tenant id>`. The tenant id is the one the
+  // server passes (tenancy.md §3): a put with B's writes a task of B and is the case in
+  // client-functions.test.ts (threat model CF-8 (TADMS05a)); B's ids of another kind name no
+  // tenant. B's subject under A's tenant id is a task of A; an end needs B's tenant id and B's
+  // subject both. A call without a tenant has its own case in platform-api.test.ts.
+  ads_task_put: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'tenant' },
+      { type: 'text', value: () => 'k1_task' },
+      { type: 'jsonb', value: () => null },
+      {
+        type: 'text',
+        value: (t) => `k1-task-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_task_end: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'k1_task' },
+      { type: 'text', value: () => null },
+      {
+        type: 'text',
+        value: (t) => `k1-task-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_tasks_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

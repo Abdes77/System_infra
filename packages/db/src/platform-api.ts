@@ -4,6 +4,7 @@
 import postgres from 'postgres';
 import type {
   AdsSlotAnswer,
+  AdsTask,
   BillingAdvance,
   BillingNotice,
   BillingNoticeKind,
@@ -902,6 +903,37 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async ads_managed_setting(key) {
       const r = await first('select platform_api.ads_managed_setting($1::text) as value', [key]);
       return ((r as Row).value as Json | null) ?? null;
+    },
+    async ads_task_put(platform, tenantId, forWhom, code, params, subject, now) {
+      await rows(
+        `select platform_api.ads_task_put($1::text, $2::uuid, $3::text, $4::text, $5::text::jsonb,
+           $6::text, $7::text::timestamptz)`,
+        [
+          platform,
+          tenantId,
+          forWhom,
+          code,
+          params === null ? null : jsonText(params),
+          subject,
+          now,
+        ],
+      );
+    },
+    async ads_task_end(platform, tenantId, code, how, subject, now) {
+      const r = await first(
+        `select platform_api.ads_task_end($1::text, $2::uuid, $3::text, $4::text, $5::text,
+           $6::text::timestamptz) as ended`,
+        [platform, tenantId, code, how, subject, now],
+      );
+      return (r as Row).ended as boolean;
+    },
+    async ads_tasks_of(tenantId) {
+      const found = await rows('select * from platform_api.ads_tasks_of($1::uuid)', [tenantId]);
+      return found.map((r) => ({
+        code: r.code as string,
+        platform: r.platform as string | null,
+        params: r.params as AdsTask['params'],
+      }));
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

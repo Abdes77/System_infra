@@ -656,10 +656,51 @@ export interface PlatformApi {
   ads_slots_waiting(platform: string, now: string): Promise<number>;
   /** One setting staff made for managed accounts; null when it is not set. No tenant's data. */
   ads_managed_setting(key: string): Promise<Json | null>;
+  /**
+   * Asks for a task (track TADM, Q41.1202): opens it, or counts the open one of the same tenant,
+   * platform, code and subject up. `params` (ids, codes and member names only) replace those that
+   * stand; null keeps them. `tenantId` and `platform` may be null. An open task keeps whom it is
+   * for: another `forWhom` is refused. `TENANT_NOT_FOUND` for an unknown tenant; a closed one can
+   * have tasks.
+   */
+  ads_task_put(
+    platform: string | null,
+    tenantId: string | null,
+    forWhom: AdsTaskFor,
+    code: string,
+    params: Record<string, Json> | null,
+    subject: string,
+    now: string,
+  ): Promise<void>;
+  /**
+   * Ends the open task of exactly this tenant, platform, code and subject; `how` is the answer of
+   * staff, null when it ended by itself. False, and nothing is written, when there is none.
+   */
+  ads_task_end(
+    platform: string | null,
+    tenantId: string | null,
+    code: string,
+    how: AdsTaskAnswer | null,
+    subject: string,
+    now: string,
+  ): Promise<boolean>;
+  /** The tenant's own open tasks, oldest first; never one for staff. */
+  ads_tasks_of(tenantId: string): Promise<AdsTask[]>;
 }
 
 /** What `ads_slot_take` answers. */
 export type AdsSlotAnswer = 'taken' | 'wait' | 'shut';
+
+/** Who has to do a task of managed advertising. */
+export type AdsTaskFor = 'staff' | 'tenant';
+/** What staff answer to a task. */
+export type AdsTaskAnswer = 'allow' | 'refuse' | 'again' | 'give_up';
+/** A task as its tenant sees it. */
+export interface AdsTask {
+  code: string;
+  platform: string | null;
+  params: Record<string, Json>;
+}
 
 /** A connection a script version may use, by key, with its host as of activation. */
 export interface ScriptConnection {

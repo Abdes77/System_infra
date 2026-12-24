@@ -979,4 +979,51 @@ describe('tenant export and deletion', () => {
       );
     }
   });
+
+  it('deletes the tasks of managed advertising of A, open and done (TADMS05a), and keeps those of B and those without a tenant', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const [now, subject] = ['2027-03-01T10:00:00.000Z', `task-${newId()}`];
+    const api = platformApi('client');
+    const put = (owner: string | null, forWhom: 'staff' | 'tenant', code: string) =>
+      api.ads_task_put('tiktok', owner, forWhom, code, null, subject, now);
+    const withSubject = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query<{ tenant_id: string | null; state: string; r: string }>(
+          `select x.tenant_id::text, x.state, x::text as r from platform.ads_tasks x
+            where x.subject = $1 order by 3`,
+          [subject],
+        ),
+      );
+    try {
+      for (const owner of [tenantId, b.tenantId, null]) {
+        await put(owner, 'staff', 'close_by_hand');
+        await put(owner, 'tenant', 'verification');
+        await put(owner, 'staff', 'refused');
+        expect(await api.ads_task_end('tiktok', owner, 'refused', 'again', subject, now)).toBe(
+          true,
+        );
+      }
+      const before = await withSubject();
+      expect(before).toHaveLength(9);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await platformCount('platform.ads_tasks where tenant_id = $1::uuid', tenantId)).toBe(
+        0,
+      );
+      expect(await withSubject()).toEqual(before.filter((x) => x.tenant_id !== tenantId));
+      // The deleted tenant's id reaches nothing afterwards.
+      await expect(put(tenantId, 'staff', 'refused')).rejects.toMatchObject({
+        code: 'TENANT_NOT_FOUND',
+      });
+      expect(await api.ads_tasks_of(tenantId)).toEqual([]);
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.ads_tasks where subject = $1', [subject]),
+      );
+    }
+  });
 });

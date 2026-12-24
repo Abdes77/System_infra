@@ -879,6 +879,19 @@ async function buildTenant(
        values ($1::uuid, 'google', $2::uuid, 'used', now(), now(), now(), $3)`,
       [newId(), seeded.tenantId, `k1-slot-${seeded.tenantId}`],
     );
+    // The open task of the tenant at Google (TADMS05a), its subject named after the tenant id, its
+    // params the sentinel. It is for the tenant: no staff task stays behind in the test database.
+    await c.query(
+      `insert into platform.ads_tasks
+         (id, platform, tenant_id, "for", code, params, subject, opened_at, last_at)
+       values ($1::uuid, 'google', $2::uuid, 'tenant', 'k1_task', $3::text::jsonb, $4, now(), now())`,
+      [
+        newId(),
+        seeded.tenantId,
+        JSON.stringify({ missing: sentinel }),
+        `k1-task-${seeded.tenantId}`,
+      ],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1783,6 +1796,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       `platform.ads_slots x
         where x.tenant_id = $1::uuid or x.external_id = 'k1-slot-' || $1::uuid::text`,
     ],
+    'platform.ads_tasks': ['x::text', 'platform.ads_tasks x where x.tenant_id = $1::uuid'],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

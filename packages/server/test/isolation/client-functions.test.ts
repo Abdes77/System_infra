@@ -217,6 +217,11 @@ const SURFACE: Record<string, Surface> = {
   ads_slot_free: at('CF-8'),
   ads_slots_waiting: at('CF-8'),
   ads_managed_setting: at('CF-8'),
+  // CF-8 too: the tasks of managed advertising of track TADM (migration 4122; pg_temp last), by the
+  // tenant id the server passes, which may be null for a task of no tenant.
+  ads_task_put: at('CF-8'),
+  ads_task_end: at('CF-8'),
+  ads_tasks_of: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -1134,6 +1139,45 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(await used(q, w.a.ids.tenantId)).toBe(false);
       expect((await q('select 1 from platform.ads_slots')).code).toBe('42501');
       expect((await q('select 1 from platform.ads_managed_settings')).code).toBe('42501');
+    });
+  });
+
+  it('CF-8 admitted (TADMS05a): with B’s tenant id its tenant tasks are read, and a task counted up, opened for staff unseen by B’s list, and ended (rolled back)', async () => {
+    const now = new Date().toISOString();
+    const subject = `k1-task-${w.b.ids.tenantId}`;
+    const put = (q: Query, forWhom: string, code: string) =>
+      rowsOf(
+        q,
+        'ads_task_put',
+        ['text', 'uuid', 'text', 'text', 'jsonb', 'text', 'timestamptz'],
+        ['google', w.b.ids.tenantId, forWhom, code, null, subject, now],
+      );
+    const end = (q: Query, tenantId: string | null, code: string) =>
+      rowsOf(
+        q,
+        'ads_task_end',
+        ['text', 'uuid', 'text', 'text', 'text', 'timestamptz'],
+        ['google', tenantId, code, null, subject, now],
+      ).then(([row]) => row?.ads_task_end);
+    const codes = async (q: Query, tenantId: string | null) =>
+      (await q('select * from platform_api.ads_tasks_of($1::uuid)', [tenantId])).rows;
+    const own = { code: 'k1_task', platform: 'google', params: { missing: w.b.sentinel } };
+    await rolledBack(async (q) => {
+      expect(await codes(q, w.b.ids.tenantId)).toEqual([own]);
+      await put(q, 'tenant', 'k1_task');
+      await put(q, 'staff', 'k1_staff');
+      expect(await codes(q, w.b.ids.tenantId)).toEqual([own]);
+      expect(JSON.stringify(await codes(q, w.a.ids.tenantId))).not.toContain(w.b.sentinel);
+      expect(await codes(q, null)).toEqual([]);
+      // B's task needs B's tenant id: not A's, and not none.
+      expect([await end(q, w.a.ids.tenantId, 'k1_task'), await end(q, null, 'k1_task')]).toEqual([
+        false,
+        false,
+      ]);
+      expect(await end(q, w.b.ids.tenantId, 'k1_task')).toBe(true);
+      expect(await end(q, w.b.ids.tenantId, 'k1_staff')).toBe(true);
+      expect(await codes(q, w.b.ids.tenantId)).toEqual([]);
+      expect((await q('select 1 from platform.ads_tasks')).code).toBe('42501');
     });
   });
 

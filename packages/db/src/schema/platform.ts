@@ -634,3 +634,61 @@ export const adsSlots = platformSchema.table(
     index('ads_slots_watch_idx').on(t.platform, t.watchDueAt).where(sql`${t.endedAt} is null`),
   ],
 );
+
+/**
+ * What a person must do for managed advertising accounts (track TADM, migration 4122): one open row
+ * per tenant, platform, code and subject; reached by erp_client only through
+ * `platform_api.ads_task*`.
+ */
+export const adsTasks = platformSchema.table(
+  'ads_tasks',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id),
+    platform: text('platform'),
+    for: text('for').notNull(),
+    code: text('code').notNull(),
+    params: jsonb('params').notNull().default({}),
+    subject: text('subject').notNull().default(''),
+    state: text('state').notNull().default('open'),
+    count: integer('count').notNull().default(1),
+    openedAt: at('opened_at').notNull(),
+    lastAt: at('last_at').notNull(),
+    doneAt: at('done_at'),
+    doneBy: uuid('done_by'),
+    answer: text('answer'),
+    note: text('note'),
+  },
+  (t) => [
+    check('ads_tasks_tenant_check', sql`${t.tenantId} <> '00000000-0000-0000-0000-000000000000'`),
+    check(
+      'ads_tasks_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')`,
+    ),
+    check('ads_tasks_for_check', sql`${t.for} in ('staff', 'tenant')`),
+    check('ads_tasks_code_check', sql`${t.code} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check(
+      'ads_tasks_params_check',
+      sql`jsonb_typeof(${t.params}) = 'object' and octet_length(${t.params}::text) <= 4096`,
+    ),
+    check('ads_tasks_subject_length', sql`char_length(${t.subject}) <= 200`),
+    check('ads_tasks_state_check', sql`${t.state} in ('open', 'done')`),
+    check('ads_tasks_count_check', sql`${t.count} >= 1`),
+    check(
+      'ads_tasks_done_check',
+      sql`(${t.state} = 'done') = (${t.doneAt} is not null) and (${t.state} = 'done' or num_nonnulls(${t.doneBy}, ${t.answer}, ${t.note}) = 0)`,
+    ),
+    check('ads_tasks_answer_check', sql`${t.answer} in ('allow', 'refuse', 'again', 'give_up')`),
+    check('ads_tasks_note_length', sql`char_length(${t.note}) <= 500`),
+    uniqueIndex('ads_tasks_open_key')
+      .on(
+        sql`coalesce(${t.tenantId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+        sql`coalesce(${t.platform}, '')`,
+        t.code,
+        t.subject,
+      )
+      .where(sql`${t.state} = 'open'`),
+    index('ads_tasks_state_idx').on(t.state, t.for, t.openedAt),
+    index('ads_tasks_tenant_idx').on(t.tenantId),
+  ],
+);
