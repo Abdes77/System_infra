@@ -65,6 +65,7 @@ import {
 import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
 import settingsRules from './fixtures/screens/settings-rules.json' with { type: 'json' };
 import {
+  BLOCK_VERSIONS,
   generateScreens,
   judge,
   MARKER_PLACES,
@@ -534,7 +535,7 @@ describe('screen world', () => {
     }
   });
 
-  it('settings-rules.json: the catalogue agrees with every case but the five cross-checks', () => {
+  it('settings-rules.json: the catalogue agrees with every case but the six cross-checks', () => {
     expect(settingsRules.length).toBeGreaterThanOrEqual(14);
     for (const { type, settings, ok, why } of settingsRules) {
       expect(SCREEN_BLOCKS, why).toContain(type);
@@ -554,6 +555,7 @@ describe('screen world', () => {
       'detail: a field in two sections',
       'detail: a field twice in one section',
       'tabs: a tab id used twice',
+      'list: no column',
     ]);
     expect(differs.every((c) => !c.ok)).toBe(true);
   });
@@ -730,6 +732,21 @@ describe('checkScreen', () => {
     expect(said(versioned(3))).toEqual([['root.v', 'settings']]);
     expect(accepted(versioned(2)).root.v).toBe(2);
     expect(accepted(versioned()).root.v).toBe(2);
+  });
+
+  it('takes no saved view: a list needs columns of its own, and a list with a view goes', async () => {
+    for (const viewId of [VIEW.openJobs, newId()]) {
+      expect(issues(list({ viewId }))).toEqual([['root.settings.viewId', 'settings']]);
+      expect(issues(draft('list', { typeId: TYPE.job, viewId }))).toEqual([
+        ['root.settings.columns', 'settings'],
+        ['root.settings.viewId', 'settings'],
+      ]);
+      const stored = { ...list({ viewId }), format: 1 } as unknown as ScreenDoc;
+      expect((await trimScreen(full, stored)).screen).toBeNull();
+    }
+    for (const settings of [{ typeId: TYPE.job }, { typeId: TYPE.job, columns: [] }]) {
+      expect(issues(draft('list', settings))).toEqual([['root.settings.columns', 'settings']]);
+    }
   });
 
   // ---------- 4. children and slots ----------
@@ -1939,6 +1956,8 @@ describe('generated screens', () => {
     expect(REFERENCE_PATHS.length).toBeGreaterThanOrEqual(26);
     expect(rare(REFERENCE_PATHS, (v) => v.paths)).toEqual([]);
     expect(rare([...MARKER_PLACES, 'variable name'], (v) => v.places)).toEqual([]);
+    expect(BLOCK_VERSIONS).toEqual(expect.arrayContaining(['list 1', 'list 2']));
+    expect(rare(BLOCK_VERSIONS, (v) => v.versions)).toEqual([]);
     expect(sum((v) => v.accepted)).toBeGreaterThanOrEqual(1000);
     expect(sum((v) => v.clean)).toBeGreaterThanOrEqual(1000);
   });
@@ -2560,13 +2579,15 @@ describe('screen tools', () => {
       const noise = [...names].filter((n) => n.startsWith('x-') || n === '$schema');
       expect(noise, type).toEqual([]);
       const left = leavesOf(settings as Schema).map((l) => l.path);
-      const untold = ['variable', 'recordId.var'];
+      const untold = ['variable', 'recordId.var', 'viewId'];
       const wanted = Object.keys(SCREEN_REFS[type]).filter((path) => !untold.includes(path));
       expect(new Set(left), type).toEqual(new Set(wanted));
     }
     const of = (type: string) => blocks.find((b) => b.type === type)?.settings as Schema;
     expect(of('tabs')).toMatchObject({ required: ['tabs'] });
     expect(of('list')).toMatchObject({ required: ['typeId', 'columns'] });
+    expect(of('list').properties?.columns).toMatchObject({ minItems: 1 });
+    expect(of('list').properties?.columns).not.toHaveProperty('default');
     expect(of('detail').properties?.recordId?.anyOf).toHaveLength(1);
     // A title that only repeats the name goes; the setting named `title` and a telling one stay.
     expect(of('list').properties?.columns).not.toHaveProperty('title');

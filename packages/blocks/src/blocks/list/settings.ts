@@ -37,24 +37,44 @@ export const listSort = z.object({
   dir: z.enum(['asc', 'desc']).meta(label('dir', 'Direction')),
 });
 
-export const listSettings = z.object({
-  typeId: z
-    .string()
-    .regex(UUID)
-    .meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
-  columns: z
-    .array(listColumn)
-    .min(1)
-    .max(30)
-    .refine((cols) => new Set(cols.map((c) => c.field)).size === cols.length, {
-      message: 'a field is shown in two columns',
-    })
-    .meta(label('columns', 'Columns')),
-  filter: expr.optional().meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
-  sort: z.array(listSort).max(3).default([]).meta(label('sort', 'Sort')),
-  pageSize: z.number().int().min(1).max(200).default(25).meta(label('pageSize', 'Rows per page')),
-  userFilter: z.boolean().default(true).meta(label('userFilter', 'Users may filter')),
-});
+/** `x-from-view` names the member of a view that takes the place of the setting. */
+export const listSettings = z
+  .object({
+    typeId: z
+      .string()
+      .regex(UUID)
+      .meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
+    columns: z
+      .array(listColumn)
+      .max(30)
+      .refine((cols) => new Set(cols.map((c) => c.field)).size === cols.length, {
+        message: 'a field is shown in two columns',
+      })
+      .default([])
+      .meta(label('columns', 'Columns', { 'x-from-view': 'columns' })),
+    filter: expr.optional().meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
+    sort: z
+      .array(listSort)
+      .max(3)
+      .default([])
+      .meta(label('sort', 'Sort', { 'x-from-view': 'sort' })),
+    pageSize: z.number().int().min(1).max(200).default(25).meta(label('pageSize', 'Rows per page')),
+    userFilter: z.boolean().default(true).meta(label('userFilter', 'Users may filter')),
+    viewId: z
+      .string()
+      .regex(UUID)
+      .optional()
+      .meta(label('viewId', 'Saved view', { 'x-widget': 'view' })),
+  })
+  .superRefine((s, ctx) => {
+    if (s.viewId === undefined && s.columns.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['columns'],
+        message: 'a list needs a column or a saved view',
+      });
+    }
+  });
 
 export type ListColumn = z.infer<typeof listColumn>;
 export type ListSettings = z.infer<typeof listSettings>;

@@ -1475,6 +1475,49 @@ describe('QU05.8: formula defaults in a new record’s form', () => {
   });
 });
 
+describe('a save that touches nothing', () => {
+  const w = world({
+    ...INVOICE,
+    // Conditions: one that holds on a new record, one that does not.
+    seen: { type: 'text', defaultValue: formula('"seen"'), showWhen: formula('ISBLANK(title)') },
+    unseen: { type: 'text', defaultValue: formula('"unseen"'), showWhen: formula('title = "x"') },
+    must: { type: 'number', required: true, defaultValue: formula('7') },
+    active: { type: 'boolean' },
+    entity: { type: 'legalEntity' },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a new record is the one the store makes by itself', async () => {
+    const rt = await show(w);
+    await rt.save();
+    // Only defaults the person saw are sent: nothing for the locked, the numbered, the computed
+    // and the empty fields, the unit and the company, and no `null`.
+    expect(rt.sent()).toStrictEqual({ note: ' by  ', day: '2026-03-04', seen: 'seen', must: 7 });
+    expect(stores(w, rt.rt.creates[0]?.values ?? {})).toStrictEqual(stores(w, {}));
+  });
+
+  it('an edit sends nothing, whatever the record holds beside the form', async () => {
+    const rt = await show(
+      w,
+      { editing: true, sections: [['title', 'quantity', 'note', 'net', 'region', 'unseen']] },
+      { title: ' as it was ', quantity: 0, fee: 3, unseen: 'kept', active: false, nr: 'I-1' },
+    );
+    await rt.save();
+    expect(rt.rt.creates).toEqual([]);
+    expect(rt.rt.updates.map((u) => u.values)).toEqual([{}]);
+    // One field changed: that field alone, no default over an empty one.
+    await rt.type('quantity', '4');
+    await rt.save();
+    expect(rt.sent()).toStrictEqual({ quantity: 4 });
+  });
+});
+
 describe('a field type this form does not know', () => {
   it('breaks neither the form nor the computed value', async () => {
     const w = world({

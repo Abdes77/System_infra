@@ -7,6 +7,7 @@ import type { ExprNode, Literal } from '@erp/records/expr';
 import type { FieldTypeKey } from '@erp/records/model';
 import { canon, deepFreeze, hashOf, Rng } from '../../../config/test/gen.ts';
 import { SCREEN_REFS } from '../../src/assistant/screen-refs.ts';
+import { SCREEN_OLDER_VERSIONS } from '../../src/assistant/screen-versions.ts';
 import type { checkScreen, ScreenContext, trimScreen } from '../../src/assistant/screens.ts';
 import {
   BIKE,
@@ -19,6 +20,8 @@ import {
   RIDER,
   SEEN,
   TYPE,
+  VIEW,
+  versionOf,
   WORLD_FEATURES,
   WORLD_ROLES,
   type WorldRole,
@@ -58,6 +61,11 @@ export const REFERENCE_PATHS = Object.entries(SCREEN_REFS).flatMap(([type, refs]
     .map(([path]) => `${type} ${path}`),
 );
 
+/** Every version a screen may hold of a block that has an older one: `list 1`, `list 2`. */
+export const BLOCK_VERSIONS = Object.entries(SCREEN_OLDER_VERSIONS).flatMap(([type, older]) =>
+  [...older, versionOf(type)].map((v) => `${type} ${v}`),
+);
+
 export interface GeneratedScreen {
   seed: number;
   number: number;
@@ -72,7 +80,7 @@ export interface GeneratedScreen {
     /** The reference paths something of `hidden` or `records` was put into, where it is judged. */
     paths: string[];
     markers: { place: MarkerPlace; value: string | number }[];
-    /** A block off the list, with its feature off or of another version, or a page variable. */
+    /** A block off the list, with its feature off, of another version, or with a page variable or a view. */
     refused: boolean;
   };
   /** The blocks nothing was planted in, by `signature`, which the cut without and with `dropText` has. */
@@ -304,7 +312,10 @@ function generateOne(rng: Rng, seed: number, number: number): GeneratedScreen {
     for (const type of [wanted, 'figure'] as const) {
       for (const view of order) {
         const settings = unitSettings(rng, type, view, caption());
-        if (settings) return Object.assign(node, { type, settings });
+        if (!settings) continue;
+        // Of today or of an older version the check still reads.
+        const v = rng.pick([versionOf(type), ...(SCREEN_OLDER_VERSIONS[type] ?? [])]);
+        return Object.assign(node, { type, v, settings });
       }
     }
   };
@@ -463,8 +474,9 @@ function generateOne(rng: Rng, seed: number, number: number): GeneratedScreen {
     if (rng.chance(0.5)) {
       node.type = rng.pick(['form', 'button', 'chat', 'invented']);
       mark.lost = true;
-    } else if (node.type !== 'tabs') node.v = 2;
-    else return;
+    } else if (node.type === 'tabs') return;
+    else if (node.type !== 'list' || rng.chance(0.5)) node.v = versionOf(node.type) + 1;
+    else node.settings.viewId = rng.pick([...Object.values(VIEW), rng.id()]);
     mark.refused = true;
   };
   const plantVariable = (node: Node) => {
@@ -675,11 +687,13 @@ export interface Verdict {
    * it never accepts, every screen that has one.
    */
   places: Map<string, number>;
+  /** The blocks of the screens `checkScreen` accepts, by type and version. */
+  versions: Map<string, number>;
   /** What is wrong, each with the seed and the number of its screen. */
   failures: string[];
 }
 
-type AnyNode = Pick<Node, 'type' | 'settings' | 'children' | 'slots'>;
+type AnyNode = Pick<Node, 'type' | 'v' | 'settings' | 'children' | 'slots'>;
 function nodesOf(node: AnyNode): AnyNode[] {
   return [node, ...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()].flatMap(
     (n, i) => (i === 0 ? [n] : nodesOf(n)),
@@ -688,14 +702,14 @@ function nodesOf(node: AnyNode): AnyNode[] {
 const rootOf = (screen: ScreenDoc) => screen.root as unknown as AnyNode;
 
 /** A block without what a cut may change of it though nothing in it was planted. */
-function signature({ type, settings }: AnyNode, bare: boolean): string {
+function signature({ type, v, settings }: AnyNode, bare: boolean): string {
   if (type === 'tabs') return 'tabs';
-  if (!bare) return canon({ type, settings });
+  if (!bare) return canon({ type, v, settings });
   const { label: _, ...rest } = settings;
   if (Array.isArray(rest.sections)) {
     rest.sections = rest.sections.map(({ title: _title, ...section }) => section);
   }
-  return canon({ type, settings: rest });
+  return canon({ type, v, settings: rest });
 }
 
 /** A screen without the ids that are made: of its nodes, of its tabs with their slots, variables. */
@@ -741,6 +755,7 @@ export async function judge(
     clean: 0,
     paths: new Map(),
     places: new Map(),
+    versions: new Map(),
     failures: [],
   };
   const add = (counts: Map<string, number>, key: string) =>
@@ -777,6 +792,7 @@ export async function judge(
     }
     if (accepted) {
       verdict.accepted++;
+      for (const { type, v } of nodesOf(rootOf(accepted))) add(verdict.versions, `${type} ${v}`);
       if (mustRefuse) fail('leaks', 'checkScreen accepts what it must refuse');
     } else if (!mustRefuse) fail('missing', 'checkScreen refuses a valid screen');
 

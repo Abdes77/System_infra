@@ -10001,7 +10001,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
 
 - A hidden column alone goes (a list column, a card field, a field of a detail section, a calendar entry's end, title or colour field) and counts one. A section left without fields goes and counts one in all.
 - Anything else that is hidden or unreadable (the type, a sort key, a group, a measure, a filter, a record) takes the block, which counts one. A calendar loses the one source at fault, not the block, until the last source goes.
-- A block the person is not offered, of another version than the catalogue's or otherwise refused by the check goes. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
+- A block the person is not offered, of a version that is neither the catalogue's nor named for it in `SCREEN_OLDER_VERSIONS` (`assistant/screen-versions.ts`), or otherwise refused by the check goes. One of a named older version is judged by today's rules and keeps its `v`; the client migrates it when it draws it. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
 - With nothing left the answer is `screen: null`. `removed` says how much went, never whether it was hidden, deleted or unknown.
 
 **Made ids.** The server makes them: `newId()` for each node, `tab1`, `tab2`, ... for tabs (their slots renamed) and the tabs variable from the node's id. What `checkScreen` or `trimScreen` gives back therefore has new ids every time.

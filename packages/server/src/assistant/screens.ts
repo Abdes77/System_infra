@@ -49,6 +49,7 @@ import type { z } from 'zod';
 import { blockTypesOn, type CatalogueEntry, settingsSchema } from '../ai/builder-help.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { type FilterLiteral, filterLiterals, SCREEN_REFS, type ScreenRef } from './screen-refs.ts';
+import { lacksColumns, readsVersion } from './screen-versions.ts';
 
 /** What the screens read of the context of a request. */
 export type ScreenContext = Pick<
@@ -366,7 +367,7 @@ function judgeBlock(
   issueOf: typeof referenceIssue = referenceIssue,
 ): void {
   const { entry, refs } = block;
-  if (node.v !== undefined && node.v !== entry.version) refuse(['v'], 'settings');
+  if (node.v !== undefined && !readsVersion(entry, node.v)) refuse(['v'], 'settings');
   if (node.children && entry.slots !== 'children') refuse(['children'], 'slots');
   if (node.slots) {
     const tabs = tabIds(node);
@@ -382,6 +383,7 @@ function judgeBlock(
     refuseAt(explained(tree, issue.path));
   }
   const leaves = leavesOf(tree, settings, refuseAt);
+  if (lacksColumns(node.type, settings)) refuseAt(['columns']);
   /** By unit: a field shown twice and a tab id used twice. */
   const used = new Map<Members, Set<unknown>>();
   for (const { ref, path: at, value, unit } of leaves) {

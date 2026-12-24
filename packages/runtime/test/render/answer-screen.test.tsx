@@ -394,6 +394,31 @@ describe('AnswerScreen', () => {
     },
   );
 
+  it('draws a list of version 1 as one of version 2, migrated once and here', async () => {
+    const list = standard().get('list') as AnyBlockDefinition;
+    const migrate = vi.fn(list.migrate);
+    const registry = standardWith({ ...list, migrate });
+    const { root } = sample('list');
+    expect(root.v).toBe(list.version);
+    const drawn: string[] = [];
+    const asked: string[][] = [];
+    for (const v of [list.version, 1]) {
+      expect(migrate).not.toHaveBeenCalled();
+      stand = standIn();
+      const host = await draw(screenOf({ ...root, v }), { registry });
+      expect(placeholders(host)).toEqual([]);
+      drawn.push(all(host, '[data-slot="list-block"]')[0]?.textContent ?? '');
+      // The calls of one moment are answered in any order.
+      asked.push(stand.calls.toSorted());
+      await app?.unmount();
+    }
+    app = undefined;
+    expect(migrate.mock.calls).toEqual([[root.settings, 1]]);
+    expect(drawn[0]).toContain('Fix the brake');
+    expect(drawn[1]).toBe(drawn[0]);
+    expect(asked[1]).toEqual(asked[0]);
+  });
+
   it('offers no way to change a record to a person who may do all of it on a page', async () => {
     const offers = (host: Element) => ({
       buttons: words(host, 'button').filter((w) => /New record|Import|Edit|PDF/.test(w ?? '')),

@@ -44,15 +44,17 @@ import {
   usePageScope,
   useRecords,
   useTotals,
+  useView,
 } from '../../hooks.ts';
+import { listWithView } from '../view.ts';
 import { CsvTools } from './CsvTools.tsx';
 import { FilterEditor } from './FilterEditor.tsx';
 import {
-  andExpr,
   bindScope,
   fieldOf,
   filterableFields,
   isSortable,
+  joinFilters,
   knownSort,
   type ListField,
   nextSort,
@@ -101,31 +103,89 @@ function Cell({ row, field, read }: { row: RecordRow; field: ListField; read: bo
   );
 }
 
+/** The list in place of its records: why it shows none. It is no error the reader can act on. */
+function Notice({ id, state, text }: { id: string; state?: string; text: string }) {
+  return (
+    <section
+      data-slot="list-block"
+      data-block-id={id}
+      data-view-state={state}
+      className="text-muted-foreground"
+    >
+      {text}
+    </section>
+  );
+}
+
+/**
+ * The list with its saved view, when it names one: the view's filter, sort and columns in the
+ * place of its own. Without the view nothing is asked, never the list without the view's filter.
+ */
 export default function ListBlock(props: BlockProps<ListSettings>) {
   const { t } = useTranslation('records');
   const { recordTypes } = usePageScope();
-  const type = recordTypes.find((x) => x.id === props.settings.typeId);
-  if (!type) {
-    return (
-      <section data-slot="list-block" data-block-id={props.id} className="text-muted-foreground">
-        {t('list.unavailable')}
-      </section>
+  const { id, settings } = props;
+  const view = useView(settings.viewId ?? '');
+  const type = recordTypes.find((x) => x.id === settings.typeId);
+  const shown = useMemo(
+    () => (view ? listWithView(settings, view, type) : { settings }),
+    [settings, view, type],
+  );
+  if (settings.viewId !== undefined && !view) {
+    return <Notice id={id} state="unavailable" text={t('view.unavailable')} />;
+  }
+  if (!type) return <Notice id={id} text={t('list.unavailable')} />;
+  if ('problem' in shown) {
+    return shown.problem === 'mismatch' ? (
+      <Notice id={id} text={t('list.unavailable')} />
+    ) : (
+      <Notice id={id} state="too-complex" text={t('view.tooComplex')} />
     );
   }
-  return <ListView {...props} type={type} />;
+  return <FilteredList {...props} settings={shown.settings} type={type} />;
 }
 
-function ListView({
-  id,
-  settings,
-  emit,
-  type,
-}: BlockProps<ListSettings> & { type: ResolvedRecordType }) {
+interface ListViewProps extends BlockProps<ListSettings> {
+  type: ResolvedRecordType;
+  /** The list's own filter and the reader's, joined. */
+  filter: Expr | undefined;
+  userFilter: Expr | undefined;
+  setUserFilter(filter: Expr | undefined): void;
+}
+
+/** The list with the reader's own filter; the two too large together are said and never sent. */
+function FilteredList(props: Omit<ListViewProps, 'filter' | 'userFilter' | 'setUserFilter'>) {
+  const { t } = useTranslation('records');
+  const { scope } = usePageScope();
+  const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
+  const filter = joinFilters(bindScope(props.settings.filter, scope), userFilter);
+  if (filter !== 'too_complex') {
+    return (
+      <ListView {...props} filter={filter} userFilter={userFilter} setUserFilter={setUserFilter} />
+    );
+  }
+  return (
+    <section data-slot="list-block" data-block-id={props.id}>
+      <p role="alert" className="text-destructive text-sm">
+        {t('list.filterTooLarge')}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ms-2"
+          onClick={() => setUserFilter(undefined)}
+        >
+          {t('computed.withoutFilter')}
+        </Button>
+      </p>
+    </section>
+  );
+}
+
+function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter }: ListViewProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
-  const { scope } = usePageScope();
   const [userSort, setUserSort] = useState<RecordSort | null>(null);
-  const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   // A new key starts the filter editor empty.
   const [filterKey, setFilterKey] = useState(0);
@@ -144,7 +204,6 @@ function ListView({
     () => (userSort ? [userSort] : knownSort(type, settings.sort, modes)),
     [userSort, settings.sort, type, modes],
   );
-  const filter = andExpr(bindScope(settings.filter, scope), userFilter);
   const records = useRecords({
     typeId: type.id,
     ...(filter ? { filter } : {}),

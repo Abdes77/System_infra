@@ -1,11 +1,20 @@
 // Pure helpers of the list block: what it asks the record store for, computed from its settings,
 // the page scope and what the user chose (sort, filter). No React here.
-import type { ResolvedField, ResolvedRecordType } from '@erp/config';
-import type { Expr, ExprNode, Operand, Scope, ScopeValue } from '@erp/records/expr';
+import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
+import {
+  type Expr,
+  ExprError,
+  type ExprNode,
+  type Operand,
+  parseExpr,
+  type Scope,
+  type ScopeValue,
+} from '@erp/records/expr';
 import { FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
 import type { DataNeed, RecordMeasure, RecordSort, TotalsQuery } from '../../contract.ts';
 import { type ComputedModes, queryable } from '../../fields/computed.ts';
 import type { WidgetField } from '../../fields/index.ts';
+import { listWithView } from '../view.ts';
 import type { ListColumn, ListSettings } from './settings.ts';
 
 type SystemName = keyof typeof SYSTEM_FIELDS;
@@ -123,6 +132,40 @@ export function andExpr(a: Expr | undefined, b: Expr | undefined): Expr | undefi
   return { v: 1, root: { op: 'and', args: [...args(a), ...args(b)] } };
 }
 
+/** Why the store would refuse `expr` (`parseExpr`, records.md §4.1, §4.8), or null when it takes it. */
+function refusal(expr: Expr): ExprError['reason'] | 'invalid' | null {
+  try {
+    parseExpr(expr);
+    return null;
+  } catch (error) {
+    return error instanceof ExprError ? error.reason : 'invalid';
+  }
+}
+
+/**
+ * Two filters joined by `and` (a view's and the block's, the list's and the reader's), or
+ * `too_complex`. `andExpr` joins `and` lists flat; when the flat list is one the store refuses
+ * although it would take the two filters (an `and` holds at most 100 arguments, records.md §4.1),
+ * the two are joined as the two arguments of one `and` instead, so two filters the store takes
+ * never become one it refuses. Only the size is judged here: a filter the store refuses for any
+ * other reason is sent, and the store's refusal is the block's error, as for a block's own filter.
+ */
+export function joinFilters(
+  a: Expr | undefined,
+  b: Expr | undefined,
+): Expr | undefined | 'too_complex' {
+  const flat = andExpr(a, b);
+  if (!flat) return flat;
+  const flatRefusal = refusal(flat);
+  if (flatRefusal === null) return flat;
+  if (flatRefusal === 'too_complex') return 'too_complex';
+  if (!a || !b) return flat;
+  const nested: Expr = { v: 1, root: { op: 'and', args: [a.root, b.root] } };
+  const nestedRefusal = refusal(nested);
+  if (nestedRefusal === null) return nested;
+  return nestedRefusal === 'too_complex' ? 'too_complex' : flat;
+}
+
 /** The measure of a column's total, or `undefined` when the column has none it can compute. */
 export function measureOf(
   column: ListColumn,
@@ -155,8 +198,25 @@ export function totalsQuery(
   return { query: { typeId, ...(filter ? { filter } : {}), measures }, index };
 }
 
-/** What the list reads before the user changes anything (`BlockDefinition.data`). */
-export function listNeeds(settings: ListSettings, scope: Scope): DataNeed[] {
+/**
+ * What the list reads before the user changes anything (`BlockDefinition.data`). A list that names
+ * a view reads nothing without it: when it is not among `views`, is of another record type, or its
+ * filter is too large with the list's own.
+ */
+export function listNeeds(
+  own: ListSettings,
+  scope: Scope,
+  recordTypes?: readonly ResolvedRecordType[],
+  views?: readonly ResolvedView[],
+): DataNeed[] {
+  let settings = own;
+  if (own.viewId !== undefined) {
+    const view = views?.find((v) => v.id === own.viewId);
+    const type = recordTypes?.find((t) => t.id === own.typeId);
+    const out = view && listWithView(own, view, type);
+    if (!out || 'problem' in out) return [];
+    settings = out.settings;
+  }
   const filter = bindScope(settings.filter, scope);
   const needs: DataNeed[] = [
     {

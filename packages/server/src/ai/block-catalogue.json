@@ -774,7 +774,7 @@
   {
     "type": "list",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "List",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -788,7 +788,10 @@
           "x-widget": "recordType"
         },
         "columns": {
-          "minItems": 1,
+          "default": [],
+          "title": "Columns",
+          "x-label": "records:list.settings.columns",
+          "x-from-view": "columns",
           "maxItems": 30,
           "type": "array",
           "items": {
@@ -816,9 +819,7 @@
             "required": [
               "field"
             ]
-          },
-          "title": "Columns",
-          "x-label": "records:list.settings.columns"
+          }
         },
         "filter": {
           "title": "Filter",
@@ -829,6 +830,7 @@
           "default": [],
           "title": "Sort",
           "x-label": "records:list.settings.sort",
+          "x-from-view": "sort",
           "maxItems": 3,
           "type": "array",
           "items": {
@@ -871,11 +873,17 @@
           "title": "Users may filter",
           "x-label": "records:list.settings.userFilter",
           "type": "boolean"
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:list.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
-        "typeId",
-        "columns"
+        "typeId"
       ]
     }
   },

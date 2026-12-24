@@ -1,0 +1,93 @@
+{
+  "type": "list",
+  "feature": "core",
+  "version": 1,
+  "title": "List",
+  "settings": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "typeId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "Record type",
+        "x-label": "records:list.settings.typeId",
+        "x-widget": "recordType"
+      },
+      "columns": {
+        "minItems": 1,
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:list.settings.field",
+              "x-widget": "field"
+            },
+            "total": {
+              "title": "Total",
+              "x-label": "records:list.settings.total",
+              "type": "string",
+              "enum": ["count", "sum", "avg"]
+            }
+          },
+          "required": ["field"]
+        },
+        "title": "Columns",
+        "x-label": "records:list.settings.columns"
+      },
+      "filter": {
+        "title": "Filter",
+        "x-label": "records:list.settings.filter",
+        "x-widget": "expression"
+      },
+      "sort": {
+        "default": [],
+        "title": "Sort",
+        "x-label": "records:list.settings.sort",
+        "maxItems": 3,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:list.settings.field",
+              "x-widget": "field"
+            },
+            "dir": {
+              "type": "string",
+              "enum": ["asc", "desc"],
+              "title": "Direction",
+              "x-label": "records:list.settings.dir"
+            }
+          },
+          "required": ["field", "dir"]
+        }
+      },
+      "pageSize": {
+        "default": 25,
+        "title": "Rows per page",
+        "x-label": "records:list.settings.pageSize",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "userFilter": {
+        "default": true,
+        "title": "Users may filter",
+        "x-label": "records:list.settings.userFilter",
+        "type": "boolean"
+      }
+    },
+    "required": ["typeId", "columns"]
+  }
+}

@@ -66,6 +66,8 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'sort[].dir': plain,
     pageSize: plain,
     userFilter: plain,
+    // A view changes what the list asks for, and `callsOf` and the cut judge only what stands here.
+    viewId: { is: 'refused' },
   },
   // The catalogue does not hold the field types of a board: `columnFieldId` and `sumFieldId`.
   board: {

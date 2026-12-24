@@ -3,6 +3,7 @@
 import { parseExpr } from '@erp/records/expr';
 import { describe, expect, it } from 'vitest';
 import {
+  type BlockNode,
   createRegistry,
   defineBlock,
   migrateNode,
@@ -82,6 +83,50 @@ describe('list block definition', () => {
   it('migrates a stored version 1 node by validating it', () => {
     const node = { id: TITLE, type: 'list', v: 1, settings: minimal };
     expect(migrateNode(listBlock, node).settings.pageSize).toBe(25);
+  });
+
+  it('is of version 2 and opens a full version 1 node with its settings as they are (QU05.40)', () => {
+    expect(listBlock.version).toBe(2);
+    const settings = {
+      typeId: TYPE,
+      columns: [{ field: TITLE, total: 'count' }, { field: QTY }],
+      filter: pageItem,
+      sort: [{ field: QTY, dir: 'desc' }],
+      pageSize: 10,
+      userFilter: false,
+    };
+    const node = (v: number) => ({ id: TITLE, type: 'list', v, settings }) as unknown as BlockNode;
+    const opened = migrateNode(listBlock, node(1));
+    expect(opened.settings).toEqual(settings);
+    expect(opened.v).toBe(2);
+    expect(() => migrateNode(listBlock, node(3))).toThrow();
+  });
+
+  it('takes a saved view in place of columns, and refuses a list with neither (QU05.40)', () => {
+    const ok = (s: unknown) => listBlock.settings.safeParse(s).success;
+    expect(ok({ typeId: TYPE, viewId: STATUS })).toBe(true);
+    expect(ok({ typeId: TYPE, viewId: STATUS, columns: [] })).toBe(true);
+    expect(ok({ ...minimal, viewId: STATUS })).toBe(true);
+    expect(ok({ typeId: TYPE })).toBe(false);
+    expect(ok({ ...minimal, viewId: 'open_items' })).toBe(false);
+    expect(ok({ ...minimal, viewId: '' })).toBe(false);
+    const issues = listBlock.settings.safeParse({ typeId: TYPE, columns: [] }).error?.issues;
+    expect(issues?.map((i) => i.path)).toEqual([['columns']]);
+  });
+
+  it('names for the settings form what a view supplies, with the view as the last setting', () => {
+    const { properties } = settingsJsonSchema(listBlock) as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    const from = Object.entries(properties).flatMap(([key, prop]) =>
+      prop['x-from-view'] === undefined ? [] : [[key, prop['x-from-view']]],
+    );
+    expect(from).toEqual([
+      ['columns', 'columns'],
+      ['sort', 'sort'],
+    ]);
+    expect(Object.keys(properties).at(-1)).toBe('viewId');
+    expect(properties.viewId?.['x-widget']).toBe('view');
   });
 
   it('declares the page it reads and the totals, with the page state bound', () => {

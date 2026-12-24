@@ -29,7 +29,7 @@ A screen of the assistant holds only the blocks of `SCREEN_BLOCKS` (`docs/BLOCKS
 8. Teach the generator of the 5,000 screens (`packages/server/test/assistant/screens-gen.ts`) to make it (`UNIT_BLOCKS` and `unitSettings` for a block over one record type); each reference path of `SCREEN_REFS` has to be planted at least 20 times.
 9. Run `pnpm test packages/server/test/assistant packages/blocks/test/screen-settings.test.ts packages/runtime/test/render/answer-screen.test.tsx`, then `pnpm verify`. Tests that list the eight block types of a screen need the new one.
 
-A new setting of a block already listed needs its line in `SCREEN_REFS` (step 3), then steps 4 to 9 as far as they concern it: a setting that changes the query also changes `callsOf`. A stored screen's block is accepted only with the catalogue's current version of the block: when a block's version rises, its blocks in stored screens are cut until somebody writes their migration on the server.
+A new setting of a block already listed needs its line in `SCREEN_REFS` (step 3), then steps 4 to 9 as far as they concern it: a setting that changes the query also changes `callsOf`. When a block's version rises, the older version whose settings the new one reads unchanged is entered in `SCREEN_OLDER_VERSIONS` (`packages/server/src/assistant/screen-versions.ts`), with its test (`packages/server/test/assistant/screen-versions.test.ts`); the server then judges it by today's rules and the client migrates it. Blocks of any other version are cut from stored screens until somebody writes their migration on the server.
 
 ## How to add a print block
 

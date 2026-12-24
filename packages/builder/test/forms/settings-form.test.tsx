@@ -212,6 +212,33 @@ describe('the settings form of every standard block', () => {
     });
   }
 
+  for (const def of registry.list()) {
+    it(`${def.type}: sends nothing by itself, and an edit keeps what the form does not show`, async () => {
+      const stored: Settings = { ...SAMPLES[def.type], later: { a: [] } };
+      const seen = await show(def, stored);
+      expect(seen).toEqual([]);
+      await (EDITS[def.type] as (h: HTMLElement) => Promise<unknown>)(view.host);
+      const value = seen.at(-1)?.value as Settings;
+      const changed = Object.keys({ ...stored, ...value }).filter(
+        (key) => JSON.stringify(stored[key]) !== JSON.stringify(value[key]),
+      );
+      expect(changed).toHaveLength(1);
+    });
+  }
+
+  it('list: an edit writes no default over a setting that is not there', async () => {
+    const stored: Settings = {
+      typeId: TYPE,
+      viewId: PAGE,
+      // A field the lookups do not know: the condition is shown as JSON.
+      filter: { v: 1, root: { op: 'empty', arg: { field: PAGE_2 } } },
+    };
+    const seen = await show(registry.get('list') as AnyBlockDefinition, stored);
+    expect(seen).toEqual([]);
+    await setValue(byLabel(view.host, 'Rows per page'), '50');
+    expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
+  });
+
   it('covers every block of registerStandardBlocks', () => {
     expect(registry.list().map((d) => d.type)).toEqual(Object.keys(SAMPLES).sort());
   });
@@ -366,8 +393,13 @@ describe('widgets', () => {
     expect(columns()).toEqual([QTY, TITLE]);
     await click(button(view.host, 'Remove item 2'));
     expect(columns()).toEqual([QTY]);
-    // At the least of one the last column stays.
-    expect((button(view.host, 'Remove item 1') as HTMLButtonElement).disabled).toBe(true);
+    expect((seen.at(-1) as Seen).valid).toBe(true);
+    // The last column may go (a list can take its columns from a saved view), but without a view
+    // the form says what is missing and the settings are not valid.
+    await click(button(view.host, 'Remove item 1'));
+    expect(columns()).toEqual([]);
+    expect((seen.at(-1) as Seen).valid).toBe(false);
+    expect(view.host.textContent).toContain('a list needs a column or a saved view');
   });
 
   it('an operand shows each branch of the union with its own label, and edits one at a time', async () => {

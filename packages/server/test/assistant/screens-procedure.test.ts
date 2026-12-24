@@ -31,7 +31,7 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
-import { OWN_JOBS } from './screens-support.ts';
+import { OWN_JOBS, versionOf } from './screens-support.ts';
 
 type Settings = Record<string, unknown>;
 type Node = ScreenDoc['root'];
@@ -73,7 +73,12 @@ const hold = (m: Member, roleId: string) =>
     [roleId],
   );
 
-const block = (type: string, settings: Settings): Node => ({ id: newId(), type, v: 1, settings });
+const block = (type: string, settings: Settings): Node => ({
+  id: newId(),
+  type,
+  v: versionOf(type),
+  settings,
+});
 const screenOf = (...children: Node[]): ScreenDoc => ({
   format: 1,
   title: 'My deals',
@@ -149,6 +154,44 @@ describe('screens.check', () => {
   it('gives a member who sees everything the whole screen', async () => {
     const screen = dealsBy(AMOUNT);
     expect(plain(await check(ws.members.admin, screen))).toEqual(whole(screen));
+  });
+
+  it('keeps a stored list of version 1 whole, alone and inside tabs, and cuts it as any other', async () => {
+    const old = { ...list([NAME, AMOUNT], { sort: [{ field: NAME, dir: 'asc' }] }), v: 1 };
+    const alone: ScreenDoc = { format: 1, title: 'Deals', root: old };
+    const tabs = block('tabs', {
+      tabs: [{ id: 'tab1', label: { en: 'Deals' } }],
+      variable: 'tab',
+    });
+    const inTabs: ScreenDoc = { ...alone, root: { ...tabs, slots: { tab1: [old] } } };
+    const listOf = ({ root }: ScreenDoc) => root.slots?.tab1?.[0] ?? root;
+    for (const screen of [alone, inTabs]) {
+      const { status, data } = await check(ws.members.admin, screen);
+      expect([status, data.removed]).toEqual([200, 0]);
+      expect(data.screen?.root.type).toBe(screen.root.type);
+      expect(bare(listOf(data.screen as ScreenDoc))).toEqual(bare(old));
+      // What the browser keeps is that answer, still of version 1: it stays as it is.
+      const again = await check(ws.members.admin, data.screen);
+      expect(again.data.removed).toBe(0);
+      expect(bare(listOf(again.data.screen as ScreenDoc))).toEqual(bare(old));
+
+      const cut = await check(ws.members.limited, screen);
+      expect(cut.data.removed).toBe(1);
+      expect(listOf(cut.data.screen as ScreenDoc).settings.columns).toEqual([{ field: NAME }]);
+      expect(JSON.stringify(cut)).not.toContain(AMOUNT);
+    }
+    const refused = [
+      { ...old, settings: { ...old.settings, viewId: newId() } },
+      { ...old, settings: { ...old.settings, columns: [] } },
+      { ...old, v: versionOf('list') + 1 },
+    ];
+    for (const root of refused) {
+      const got = await check(ws.members.admin, { ...alone, root });
+      expect(got).toEqual({ status: 200, data: { screen: null, removed: 1 } });
+    }
+    for (const v of [0, 1.5]) {
+      expect((await check(ws.members.admin, { ...alone, root: { ...old, v } })).status).toBe(400);
+    }
   });
 
   it('takes out what uses a hidden field: the column, the sum and the list in its order', async () => {

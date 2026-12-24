@@ -4,6 +4,8 @@
 // warms the cache: it never throws, and a failed read is simply read again by the block. A list
 // is read with the sort the list block reads it with (`knownSort`): a sort on a field the user's
 // record type does not have is refused by the record store, and would warm a key no block reads.
+// A block that names a view gets the user's views and declares the view's queries, or nothing when
+// the user is not given that view.
 // `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
 // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
 import { type BlockNode, type DataNeed, knownSort, loadBlock, migrateNode } from '@erp/blocks';
@@ -106,7 +108,7 @@ function startPage(
       work.push(loadBlock(def));
       try {
         const settings = migrateNode(def, node).settings;
-        for (const need of def.data?.(settings, scope) ?? []) {
+        for (const need of def.data?.(settings, scope, undefined, rt.config.views) ?? []) {
           const read = prefetchNeed(rt, client, me.tenant.id, need, me.features);
           if (read) work.push(read);
         }
