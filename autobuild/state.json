@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "01Mqro98ShsW5JcpgVULimLH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS1S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "9832739125ce901757fe5b8ae55c363c9f5f2e1d",
+    "issued": false,
+    "issued_at": "2026-12-24T18:12:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -58,7 +67,7 @@
     },
     "TWS1S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS1S07": {
       "status": "todo",
@@ -126,6 +135,5 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z",
-  "reason": "merge of main and of the head of TWS18 between S05 and S06, then the briefs are corrected"
+  "runner_started_at": "2026-12-23T16:48:29Z"
 }

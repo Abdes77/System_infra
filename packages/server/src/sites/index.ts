@@ -1,7 +1,8 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
-// hostname means, whether it may be shown, its names (`domains.ts`), and the seams other tracks use
-// (`outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts`, `erase.ts`), all set in `register.ts`. It
-// loads nothing of the member path (`auth/`, `billing/`, `procedures/`).
+// hostname means, whether it may be shown, its names (`domains.ts`), its pictures (`images.ts`),
+// and the seams other tracks use (`outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts`,
+// `erase.ts`), all set in `register.ts`. It loads nothing of the member path (`auth/`, `billing/`,
+// `procedures/`).
 export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
@@ -26,6 +27,19 @@ export {
   sitesDomain,
   sitesDomainProblem,
 } from './host.ts';
+export {
+  addSiteImage,
+  dropStoredPicture,
+  putSitePicture,
+  SITE_IMAGE_KIND,
+  type SiteImageSource,
+  SitePictureError,
+  type SitePictureErrorCode,
+  type StoredFile,
+  type StoredPicture,
+  siteImage,
+  siteImageIds,
+} from './images.ts';
 export {
   registerSiteLoader,
   type SiteLoader,

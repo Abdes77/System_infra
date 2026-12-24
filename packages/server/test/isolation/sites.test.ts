@@ -15,8 +15,16 @@ import {
   requestDomainOn,
   verifyDomainOn,
 } from '../../src/custom-domains.ts';
+import type { SafePicture } from '../../src/images/safe.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { hostnameOf, previewAllowed, previewTenantOf } from '../../src/middleware/host.ts';
+import {
+  addSiteImage,
+  dropStoredPicture,
+  putSitePicture,
+  siteImage,
+  siteImageIds,
+} from '../../src/sites/images.ts';
 import {
   changeSiteOutcome,
   claimSiteSubdomain,
@@ -34,6 +42,7 @@ import {
 } from '../../src/sites/index.ts';
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
+import { bytesOf, useLocalStore } from '../files/support.ts';
 import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
 import {
   decisionStatement,
@@ -378,5 +387,64 @@ describe("K1: what a visit led to is its own tenant's", () => {
     ).rejects.toMatchObject({ code: '23503' });
     expect(await outcomesOf(a.t)).toHaveLength(count);
     expect(await outcomesOf(b.t)).toEqual(before);
+  });
+});
+
+describe("K1: a site's pictures are its own", () => {
+  /** Stands in for what `safePicture` made: the store asks nothing of the bytes. */
+  const picture: SafePicture = {
+    sha256: 'c'.repeat(64),
+    width: 480,
+    height: 320,
+    files: [{ width: 480, bytes: bytesOf('a picture of Example Plumbing') }],
+  };
+  const ref = (s: Side, siteId = s.siteId) => ({ tenantId: s.t.tenantId, siteId, host: s.free });
+  const put = (s: Side, siteId = s.siteId) =>
+    putSitePicture(getTenantDb(s.t.tenantId), siteId, picture);
+  const add = async (s: Side, siteId = s.siteId) => {
+    const stored = await put(s, siteId);
+    const added = await inChange(s.t, (tx) =>
+      addSiteImage(tx, siteId, stored, { source: 'upload', url: null }),
+    );
+    return { ...added, stored };
+  };
+  const idsAt = (s: Side, siteId: string) =>
+    getTenantDb(s.t.tenantId).read((tx) => siteImageIds(tx, siteId));
+
+  it("B's picture, and that of another site of A, is nothing at A's site", async () => {
+    useLocalStore();
+    const other = await makeSite(a.t);
+    const theirs = await add(b);
+    const elsewhere = await add(a, other.siteId);
+    for (const id of [theirs.id, elsewhere.id]) {
+      expect(await siteImage(ref(a), id, 480)).toBeNull();
+    }
+    expect((await siteImage(ref(b), theirs.id, 480))?.width).toBe(480);
+    expect((await siteImage(ref(a, other.siteId), elsewhere.id, 480))?.width).toBe(480);
+    // A's tenant with B's site and picture, and the other way round.
+    expect(await siteImage(ref(a, b.siteId), theirs.id, 480)).toBeNull();
+    expect(await siteImage(ref(b, a.siteId), theirs.id, 480)).toBeNull();
+    expect(await idsAt(a, a.siteId)).toEqual(new Set());
+    expect(await idsAt(a, b.siteId)).toEqual(new Set());
+    expect(await idsAt(a, other.siteId)).toEqual(new Set([elsewhere.id]));
+
+    // The same content at another site is a picture of its own, never the other's id.
+    const mine = await add(a);
+    expect(mine.repeated).toBe(false);
+    expect([theirs.id, elsewhere.id]).not.toContain(mine.id);
+  });
+
+  it("A cannot add to B's site, take B's picture, or drop its files", async () => {
+    useLocalStore();
+    const only = await makeSite(b.t);
+    const theirs = await add(b, only.siteId);
+    await expect(add(a, only.siteId)).rejects.toMatchObject({ code: '23503' });
+    const known = await put(b, only.siteId);
+    expect(known.existing).toBe(theirs.id);
+    await expect(
+      inChange(a.t, (tx) => addSiteImage(tx, only.siteId, known, { source: 'upload', url: null })),
+    ).rejects.toMatchObject({ code: 'gone' });
+    await dropStoredPicture(a.t.tenantId, theirs.stored);
+    expect((await siteImage(ref(b, only.siteId), theirs.id, 480))?.width).toBe(480);
   });
 });
