@@ -2,10 +2,13 @@
 // tab when it holds nothing valid). Choosing a tab sets the variable and writes it to the address,
 // so a reload or a shared link opens the same tab; the address is read once, when the block shows.
 // A tab that names a feature the company does not have is not offered.
+// On a surface that only shows (`ShowOnlyContext`) the address is neither read nor written, and a
+// tab whose label was cut away is named by its number.
 import { text as pickText, useTranslation } from '@erp/i18n';
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { type KeyboardEvent, useContext, useEffect, useRef } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { useBlockRuntime, usePageScope } from '../../hooks.ts';
+import { ShowOnlyContext } from '../../show-only.ts';
 import type { TabsSettings } from './settings.ts';
 
 function writeAddress(name: string, value: string): void {
@@ -15,17 +18,21 @@ function writeAddress(name: string, value: string): void {
 }
 
 export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettings>) {
-  const { i18n } = useTranslation('records');
+  const { t, i18n } = useTranslation('records');
+  const showOnly = useContext(ShowOnlyContext);
   const { scope, setVariable } = usePageScope();
   const { features } = useBlockRuntime();
   const { variable } = settings;
-  const tabs = settings.tabs.filter((t) => !t.feature || features.includes(t.feature));
-  const ids = tabs.map((t) => t.id);
+  const tabs = settings.tabs.filter(
+    (tab) => !tab.feature || features.includes(tab.feature),
+  );
+  const ids = tabs.map((tab) => tab.id);
   const held = scope.vars?.[variable];
   const active = typeof held === 'string' && ids.includes(held) ? held : (ids[0] as string);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
+    if (showOnly) return;
     const fromAddress = new URL(window.location.href).searchParams.get(variable);
     if (fromAddress && ids.includes(fromAddress)) setVariable(variable, fromAddress);
   }, []);
@@ -43,7 +50,11 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
 
   const choose = (tab: string) => {
     setVariable(variable, tab);
-    writeAddress(variable, tab);
+    if (!showOnly) writeAddress(variable, tab);
+  };
+  const labelOf = (tab: TabsSettings['tabs'][number], index: number) => {
+    const label = pickText(tab.label, i18n.language);
+    return showOnly && label.trim() === '' ? t('screen.part', { number: index + 1 }) : label;
   };
   // Arrow keys follow the reading direction: in an RTL page ArrowLeft goes to the next
   // tab. Home and End go to the first and the last tab.
@@ -86,7 +97,7 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
               onClick={() => choose(tab.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
-              {pickText(tab.label, i18n.language)}
+              {labelOf(tab, i)}
             </button>
           ))}
         </div>

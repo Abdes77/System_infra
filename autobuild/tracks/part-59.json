@@ -4,12 +4,12 @@
   {
    "id": "TUI01",
    "part": 59,
-   "name": "Signing in with every method and looking after one's own account, for every user of the app",
+   "name": "The shared shell first (frame, navigation, Today page, locked modules), landed by itself; then signing in with every method and looking after one's own account, for every user of the app",
    "needs": [
     "T05",
     "TDEP"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tui01",
    "priority": 1
   },

@@ -200,3 +200,35 @@ A block reads rows of an outside system through a data source of the configurati
 - `useDataSourceRows(dataSourceId, params)` gives `status`, `columns`, `rows` (one list of cells per row, in the order of `columns`), `truncated`, `fetchedAt`, `error` and `refetch`. It does not poll. A block that calls it names the feature `datasources.core`.
 
 The block `datasource.table` is not built (`autobuild/UI_DEFERRED.md`).
+
+## Blocks in the portal (track T20B)
+
+A block definition may name `audiences`: a list of `members` and `portal`. Without it a block is for members only
+(`blockAudiences`, `packages/blocks/src/contract.ts`), and `defineBlock` refuses an empty list or another name.
+Nine blocks name both: `text`, `list`, `detail`, `form`, `board`, `tabs`, `figure`, `chart` and `button`. The
+features of those blocks are `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`, now `core`): the portal
+reads no other block feature, so a page that needs one is not a page of the portal.
+`packages/blocks/test/audiences.test.ts` compares the two.
+
+The portal has no registry yet: which blocks it draws is built with its screens (`autobuild/UI_DEFERRED.md`).
+
+## What a screen may hold
+
+A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds only these eight blocks, each only while its feature is on. Which settings it takes is the block's own schema; `SCREEN_REFS` adds what each refers to.
+
+| Block | May be set | Never |
+| --- | --- | --- |
+| `figure` | record type, filter, measure (count, or sum or average of a field), label, number format; holds children | a sum or average without a field |
+| `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label | a sum or average without a field |
+| `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter | a field in two columns |
+| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice among the card fields |
+| `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
+| `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
+| `text` | Markdown per language; holds children | a link, picture or HTML that works |
+| `tabs` | 1 to 20 tabs with labels and the blocks behind each | a tab id or variable of the writer's own that stays (the server makes them) |
+
+- A node has no event, condition or role, and there is no `form`, `button` or `chat` block.
+- `recordId` is `{ "value": <a record's id> }` and nothing else. A filter may name only the variables `user.id`, `now` and `today`.
+- At most 12 blocks in all, depth 4 (the root is depth 1), 32 kB of JSON (32,768 bytes), a title of at most 120 characters.
+
+Inside `AnswerScreen` a block behaves as for a person who may read and change nothing: it offers no new record, import, edit, move or print, and nothing it emits runs. Reading stays: loading more rows, sorting, the filter and, with the feature `records.csv`, the export. A text shows links, italic and code as plain words. Tabs neither read nor write the browser's address, and an empty tab label shows as "Part 1", "Part 2".

@@ -9,6 +9,7 @@ export const detailBlock = defineBlock<DetailSettings>({
   type: 'detail',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: detailSettings,
   migrate: (settings) => detailSettings.parse(settings),
   data: (settings, scope) => recordNeeds(settings.typeId, settings.recordId, scope),

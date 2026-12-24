@@ -96,6 +96,7 @@ function fitted(field: ResolvedField, value: ScopeValue | undefined): StoredValu
     case 'reference':
     case 'user':
     case 'orgUnit':
+    case 'legalEntity':
       return typeof value === 'string' && UUID.test(value) ? value : undefined;
     default:
       return undefined;
@@ -217,17 +218,21 @@ export function isEmpty(value: StoredValue | null | undefined): boolean {
 
 /**
  * Ids of the required fields that have no value; a boolean always has one. A numbered field
- * (`autoNumber`) is never asked for: the record store gives its value (records.md §6.8).
+ * (`autoNumber`) is never asked for: the record store gives its value (records.md §6.8). Nor is
+ * a company (`legalEntity`) when the form creates: the store fills the default one. An update
+ * never fills, so on edit it stays required.
  */
 export function missingRequired(
   fields: readonly ListField[],
   valueOfField: (id: string) => StoredValue | null | undefined,
+  creating = false,
 ): string[] {
   return fields
     .filter(
       (f) =>
         f.field.required && !f.field.readonly && f.field.type !== 'boolean' && !f.field.autoNumber,
     )
+    .filter((f) => !(creating && f.field.type === 'legalEntity'))
     .filter((f) => isEmpty(valueOfField(f.ref)))
     .map((f) => f.ref);
 }

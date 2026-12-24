@@ -142,7 +142,9 @@ function FormBody({
   const valueFor = (field: string) => (field in entered ? entered[field] : base?.values[field]);
   const patch = editing && base ? changedPatch(base.values, draft) : {};
   const changed = Object.keys(patch).length > 0;
-  const missing = submitted ? new Set(missingRequired(fields, valueFor)) : new Set<string>();
+  const missing = submitted
+    ? new Set(missingRequired(fields, valueFor, !editing))
+    : new Set<string>();
   const differs = useMemo(
     () =>
       status.kind === 'conflict'
@@ -195,7 +197,7 @@ function FormBody({
       return;
     setSubmitted(true);
     if (Object.keys(invalid).length > 0 || money.again.size > 0) return;
-    if (missingRequired(fields, valueFor).length > 0) return;
+    if (missingRequired(fields, valueFor, !editing).length > 0) return;
     if (editing && (!base || !changed)) return;
     if (holds.some((hold) => hold.needed)) {
       const open = holds.some((hold) => hold.needed && hold.open);

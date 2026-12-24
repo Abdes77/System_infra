@@ -9,6 +9,7 @@ import {
   STAFF_PERMISSIONS,
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
+import { withConn } from '@erp/db/testing';
 import { adminTestApp } from '@erp/server-admin/testing';
 import { oc } from '@orpc/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -67,10 +68,30 @@ const rolesAround = (permission: string) => ({
 
 // `isolation.run` passes the gate below: it runs through the seam, never the real probe.
 const isolation = fakeIsolationSeam('gate');
-beforeAll(() => setIsolationCheckForTests(isolation.options));
+// `staff.playbooks.publish` has no malformed id to refuse: version 1 of segment `x` is valid input.
+// So that version exists, already retired: past the gate it is refused as no draft, and a 404 still
+// means a procedure nobody serves.
+const PLAYBOOK = ['x', 1];
+beforeAll(async () => {
+  setIsolationCheckForTests(isolation.options);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.knowledge_playbooks
+         (segment, version, status, origin, document, published_at)
+       values ($1, $2, 'retired', 'edited', '{}', now()) on conflict do nothing`,
+      PLAYBOOK,
+    ),
+  );
+});
 afterAll(async () => {
   setIsolationCheckForTests(null);
   await isolation.cleanup();
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      'delete from platform.knowledge_playbooks where segment = $1 and version = $2',
+      PLAYBOOK,
+    ),
+  );
 });
 
 describe('the gate', () => {
@@ -157,6 +178,14 @@ describe('the gate', () => {
       'emailOps.pause',
       'emailOps.paused',
       'emailOps.resume',
+      'experiments.create',
+      'experiments.events',
+      'experiments.get',
+      'experiments.list',
+      'experiments.setShares',
+      'experiments.start',
+      'experiments.stop',
+      'experiments.switch',
       'fleet.health',
       'fleet.overview',
       'isolation.checks',
@@ -165,6 +194,15 @@ describe('the gate', () => {
       'jobs.failures',
       'jobs.overview',
       'jobs.retry',
+      'lifecycle.archiveLink',
+      'lifecycle.archiveRuns',
+      'lifecycle.archives',
+      'lifecycle.cancel',
+      'lifecycle.certificate',
+      'lifecycle.exportLink',
+      'lifecycle.operations',
+      'lifecycle.retention',
+      'lifecycle.setRetention',
       'limits.report',
       'overrides.get',
       'overrides.setFeature',
@@ -189,6 +227,10 @@ describe('the gate', () => {
       'rollouts.targets',
       'signin.authenticatorRemove',
       'staff.me',
+      'staff.playbooks.edit',
+      'staff.playbooks.generate',
+      'staff.playbooks.list',
+      'staff.playbooks.publish',
       'staff.settingPresets.assign',
       'staff.settingPresets.list',
       'staff.settingPresets.remove',
@@ -227,6 +269,10 @@ describe('the gate', () => {
       'tenants.get',
       'tenants.list',
       'tenants.plans',
+      'totalsRollups.create',
+      'totalsRollups.rebuild',
+      'totalsRollups.setEnabled',
+      'totalsRollups.tenant',
       'trials.extend',
       'trials.offers.end',
       'trials.offers.list',

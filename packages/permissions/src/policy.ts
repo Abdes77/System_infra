@@ -16,8 +16,13 @@ import {
   type TypeRule,
   VIA_BRANCHES_MAX,
 } from './contract.ts';
-import type { UserAttributes } from './org.ts';
-import { expandRoleVars, expandRoleVarsChecked, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
+import {
+  expandRoleVars,
+  expandRoleVarsChecked,
+  ROLE_VARIABLES,
+  type RoleAttributes,
+  usesRoleVars,
+} from './vars.ts';
 
 const DENY: AccessRule = { allow: false };
 /** The most arguments of one `or` node (records.md §4.1). */
@@ -50,12 +55,12 @@ const isIdList = (x: unknown): x is string[] => {
 
 /**
  * The attributes of `user` that the role variables name (§1.5, §2.1; design part 12, 2.7): its own
- * members only, an absent (or null) list empty and an absent `primaryOrgUnit` null. Nothing else is
- * read. `null` when a member is present but not of its type (a list that is not an array of
- * strings, a `primaryOrgUnit` that is neither a string nor null): counting such a value as empty
- * would allow every record under a `not`, so no condition with a role variable is then accepted.
+ * members only, an absent (or null) list empty and an absent `primaryOrgUnit` or `portalRecord`
+ * null. Nothing else is read. `null` when a member is present but not of its type (a list that is not an array of
+ * strings, a `primaryOrgUnit` or `portalRecord` that is neither a string nor null): counting such
+ * a value as empty would allow every record under a `not`, so no condition with a role variable is then accepted.
  */
-function attributesOf(user: PolicyUser): UserAttributes | null {
+function attributesOf(user: PolicyUser): RoleAttributes | null {
   const attrs: Record<string, unknown> = {};
   for (const v of ROLE_VARIABLES) {
     const given: unknown = Object.hasOwn(user, v.attribute) ? user[v.attribute] : undefined;
@@ -65,7 +70,7 @@ function attributesOf(user: PolicyUser): UserAttributes | null {
     if (!usable) return null;
     attrs[v.attribute] = value;
   }
-  return attrs as unknown as UserAttributes;
+  return attrs as unknown as RoleAttributes;
 }
 
 /**
@@ -97,7 +102,7 @@ function viaFields(r: Record<string, unknown>): string[] | null | undefined {
  * condition that the expansion or `parseExpr` refuses never allows (§2.6), nor does one with a
  * role variable when the attributes are unusable (`attrs` null, §2.1).
  */
-function conditionOf(r: Record<string, unknown>, attrs: UserAttributes | null): Plain | null {
+function conditionOf(r: Record<string, unknown>, attrs: RoleAttributes | null): Plain | null {
   if (r.when === undefined) return 'all';
   try {
     if (attrs === null) {
@@ -118,12 +123,12 @@ function conditionOf(r: Record<string, unknown>, attrs: UserAttributes | null): 
  * condition, or, for an action with `via`, one branch per entry with that condition as `when`
  * (absent for an unconditional action). A refused condition or a malformed `via` allows nothing.
  */
-function effect(rule: TypeRule, action: RuleAction, attrs: UserAttributes | null): Effect {
+function effect(rule: TypeRule, action: RuleAction, attrs: RoleAttributes | null): Effect {
   return effectOf(Object.hasOwn(rule, action) ? rule[action] : undefined, attrs);
 }
 
 /** What one role's action rule `r` (one of the four, or a named action) allows; see `effect`. */
-function effectOf(r: unknown, attrs: UserAttributes | null): Effect {
+function effectOf(r: unknown, attrs: RoleAttributes | null): Effect {
   if (!isObject(r) || r.allow !== true) return null;
   const via = viaFields(r);
   if (via === null) return null;
@@ -225,7 +230,7 @@ export function actionMap(rule: TypeRule): Record<string, unknown> | null | unde
  */
 function namedActions(
   rows: readonly { rule: TypeRule; of: Record<RuleAction, Effect> }[],
-  attrs: UserAttributes | null,
+  attrs: RoleAttributes | null,
 ): Record<string, AccessRule> | undefined {
   const maps = rows.map((row) => actionMap(row.rule));
   if (maps.every((map) => map === undefined)) return undefined;

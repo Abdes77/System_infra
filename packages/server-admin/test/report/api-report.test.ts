@@ -142,6 +142,8 @@ describe('the staff API: the cron route', () => {
     const app = createAdminApp({
       getStaffSession: () => session(),
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       rolloutTick: false,
       cronDrainSeams: { databaseIds: ['no-such-database'] },
     });

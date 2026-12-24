@@ -167,7 +167,7 @@ describe('public-api check', () => {
   it('passes the repository and fails it with a changed copy of v1.json', () => {
     const ok = run();
     expect(ok.status, ok.stderr).toBe(0);
-    expect(ok.stdout).toContain(`8 paths in ${DOCUMENT}`);
+    expect(ok.stdout).toContain(`10 paths in ${DOCUMENT}`);
 
     const changed = JSON.parse(readFileSync(join(repo, DOCUMENT), 'utf8'));
     changed.info.title = 'Another API';
