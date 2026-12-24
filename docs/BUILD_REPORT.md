@@ -5527,3 +5527,58 @@ Not verified:
 - The live check `TAX_PROVIDER=stripe pnpm test:live tax-provider` was skipped: no key and no connected account (item 9.T15P-2; it needs item 9.T15P-1 first).
 - The full `pnpm verify` did not finish inside its 1,000 s limit on this container (time only); it runs again at the track's closing.
 - Steps not reviewed independently: T15PS07a (the acceptance step) and T15PS08 (this document step). T15PS01 was re-applied as T15PS01a, whose review covers it; T15PS02 to T15PS06 each have a `.review.md`.
+
+## Final build, track TIMPR
+
+`@erp/intake-files` was built: `readSource` turns a CSV file, an Excel workbook, an address book (vCard), a
+JSON file or a zip of them into tables of text cells inside fixed limits, and never throws for bad input
+(`docs/ARCHITECTURE.md` section 6k; how to add a format: `docs/HOWTO.md`). Nothing changes for people using
+the app: no app or package imports it, and there is no table, procedure, job, feature key or screen. TIMPS is
+the first to use it. No file was copied; the packages it uses are MIT, ISC or BSD-3-Clause.
+
+Deploy: nothing (no migration, no procedure, no online step, no app imports the package, no variable).
+
+| Step | What | State | Full `pnpm verify` of the step (build; review) |
+| --- | --- | --- | --- |
+| TIMPRS01 | Package skeleton, the packages chosen | done, reviewed | exit 0, 1236 s; 1162 s |
+| TIMPRS02a, 02b | Fixtures first | done, reviewed | see their reports |
+| TIMPRS03a | The budget and the safe archive reader | done, reviewed | exit 0, 1619 s |
+| TIMPRS03b, 03ba | The kind of a file, and CSV (03b replanned as 03ba) | done, reviewed | exit 0, 1748 s; 1670 s |
+| TIMPRS04 | Excel | done, reviewed | exit 0, 1557 s; 1587 s |
+| TIMPRS05 | vCard and JSON | done, reviewed | exit 0, 1118 s; 1048 s |
+| TIMPRS06 | Zip bundles | done, reviewed | exit 0, 1059 s; 1163 s |
+| TIMPRS07 | Limits and errors | done, reviewed | exit 0, 1290 s; 1076 s |
+| TIMPRS08 | Harden: independent review | done, reviewed | not run by the build step; review exit 0, 1188 s |
+| TIMPRS09 | Acceptance and documents | this section | in `autobuild/archive/TIMPR/reports/TIMPRS09.md` |
+| TIMPRS10 | Attribute cases that prove their protection (test input only) | done, reviewed | the closing run: exit 0, 1210 s |
+| TIMPRS13a | After the review on the stronger model: long integers in JSON, text in a zip | built, reviewed with 13b (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+| TIMPRS13b | Its other findings | built, reviewed with 13a (TIMPRS13r) | in `autobuild/archive/TIMPR/reports/TIMPRS13.review.md` |
+
+The review on the stronger model (23 December 2026, `autobuild/archive/TIMPR/reports/TIMPR.fable-review.md`) had 2
+MUST and 7 SHOULD findings. TIMPRS13a and TIMPRS13b repaired or documented all nine. What a user of the package can notice: the CSV, JSON and
+vCard files of a zip may unpack to `maxBytes` together, 52,428,800 by default (200,000,000 before, whatever `maxBytes` was); a read ends at 5,000,000 data
+rows of text files and at 10,000,000 CSV fields behind the header; a vCard property that names a charset
+outside a fixed list, such as `UTF-7`, is guessed; the `\:` of old Apple files is read as `:`; CSV files, vCard files and workbooks that are only stored no longer hold up the process while they are read. The limits a server passes and
+what is left to the caller are in section 6k. The tables below are the readings of TIMPRS09; the package has
+1,174 tests in 25 files since.
+
+| Command (TIMPRS09) | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/intake-files` | exit 0: 1,075 tests in 22 files |
+| `pnpm kpi:k6 --gate` | exit 0 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP10 fixed files that give the expected bundle | 100 % | 144 of 144 | target met |
+| KIMP10 hostile files that give the expected code or bundle | 100 % | 200 of 200, 0 over their time or memory | target met |
+| KIMP10 damaged copies: exceptions, runs over 5 s or 512 MB | 0 | 0 of 2,000 (slowest 37 ms, peak 118 MB) | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 80.3 ms, shell 319.71 kB gzip; end: 46.4 ms, 319.71 kB | target met |
+| K1, K2 | not moved (no tenant data is touched) | not run, main's reading stands | - |
+
+Known limits: a full valid workbook at the default limits takes more than 512 MB and 5 s (section 6k, "Near
+the limits"); the slowest zip of text files found takes some 4 to 5 s with the limits recommended for a server too, and JSON does not give
+way while it is parsed (section 6k, "Limits for a server"); and nine accepted deviations from design 14.2 refuse some files the design would read (the last
+section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
+exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
+

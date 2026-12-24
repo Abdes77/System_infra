@@ -31,6 +31,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
+| `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -57,6 +58,7 @@ ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
+intake-files  -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 intake        -> money             (track TIMPK, section 6j)
@@ -156,6 +158,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
   loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
   relative paths and those four.
+- `packages/intake-files` imports no workspace package, and no package or app may import it yet, not even
+  `server`, `apps/client` or `apps/admin` (`.dependency-cruiser.cjs`, track TIMPR, section 6k); TIMPS adds
+  the rule that lets `server` import it. It is Node only. `packages/intake-files/test/imports.test.ts`
+  keeps `src` to its own files, `node:` modules and the packages of its own `package.json`.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1909,6 +1915,195 @@ Tests (`pnpm test packages/intake`): fixed cases per part, 61 fixture tables (a 
 and 21 fresh tables made without sight of the code, generated rows and tables that must never throw, and hostile
 inputs (`test/edge.test.ts`). KPIs: KIMP2a (column kinds), KIMP2b (mapping by rules) and KIMP9 (never throws),
 computed by `pnpm exec tsx tools/kpi/intake.ts`.
+
+## 6k. File readers of intake (track TIMPR)
+
+The sources are `docs/design/part-40.md` 14.1 and 14.2, the track's spec `autobuild/archive/TIMPR/SPEC.md` (Q40.20 to
+Q40.31) and `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`. `packages/intake-files` (`@erp/intake-files`, Node only,
+one entry `src/index.ts`) turns a file a customer has into tables of text cells. No app and no package
+uses it yet; TIMPS will. No migration, table, procedure, job, feature key or screen.
+
+`readSource({ bytes, fileName?, limits? })` answers a `ReadResult`:
+
+- `{ ok: true, bundle, notices }`. The bundle has a `kind` (`csv`, `xlsx`, `vcard`, `json`, `zip`) and
+  `tables`; each table has a `name`, unique `columns` and `rows` of exactly that width, each cell a text or
+  `null`. Notices say what was guessed, renamed, cut or skipped (`ReadNoticeCode`); of one code the first
+  100 are given and one more carries the count of the rest.
+- `{ ok: false, code, detail? }` with a `ReadErrorCode`. `detail` is a limit's name or one fixed word,
+  never text from the file.
+
+It never throws for bad input. The file is read in memory, nothing is written to disk, no path of an
+archive entry is followed, and no formula is evaluated.
+
+The files of `src`: `read.ts` (`readSource`); `detect.ts` and `kind.ts` (the kind, from the bytes);
+`text.ts` (encoding); `csv.ts`, `xlsx.ts` with `xlsx-sheet.ts`, `xlsx-formats.ts` and `xml.ts`, `vcard.ts`,
+`json.ts` with `json-scan.ts` and `long-integers.ts`, `zip.ts` with `archive.ts`; `readers.ts` (kind to
+reader); `limits.ts` (the one budget of a read); `stretch.ts` (when a reader gives way); `cells.ts`,
+`names.ts`, `notices.ts`, `pieces.ts`; `table.ts` and `result.ts` (the types of the design, word for word).
+
+A property of a vCard may name its own charset. Only those of a fixed list are used (`vcard.ts`: UTF-8, UTF-16,
+every charset of one byte a character that `iconv-lite` knows and that keeps ASCII as it is, such as ISO-8859-1 to
+-16, Windows-874 and -1250 to -1258, KOI8-R, Macintosh and the IBM code pages, then Shift_JIS, EUC-JP, GB2312, GBK,
+GB18030, Big5 and EUC-KR, with their other names). Any other name, `UTF-7`, `UTF-32` and `hex` among them, counts as
+no name: the text is taken as UTF-8 when it is that, and is guessed with the notice `encoding_guessed` when it is not.
+
+### Limits a caller may lower
+
+A caller's `limits` may only lower a default: each member is the smaller of the default and a whole number
+of at least 0. Exactly at a limit is allowed. A `Budget` (`src/limits.ts`) is asked before the memory a
+limit protects is used; a broken limit refuses the whole file, except the last, which cuts.
+
+| Member | Default | Passing it | Where it is enforced |
+| --- | --- | --- | --- |
+| `maxBytes` | 52,428,800 | `too_large` | `read.ts`, before anything looks at the bytes. The CSV, JSON and vCard files of a zip may unpack to as much together; more is `unpacked_too_large` with the `detail` `text` (`zip.ts` by the declared size, `text.ts`) |
+| `maxUnpackedBytes` | 524,288,000 | `unpacked_too_large` | `archive.ts`: the declared sizes before unpacking, the real bytes while unpacking. Also the characters that the cells of workbooks (`xlsx-sheet.ts`) and JSON (`json.ts`) give out |
+| `maxEntries` | 2,000 | `too_many_entries` | `archive.ts`, while each archive's directory is listed |
+| `maxTables` | 200 | `too_many_tables` | before each table (`csv.ts`, `xlsx-sheet.ts`, `vcard.ts`, `json.ts`); `json-scan.ts` also refuses more than 50 times as many top-level keys |
+| `maxRows` | 250,000 | `too_many_rows` | data rows of one table, as each is taken; for JSON already by `json-scan.ts`, before `JSON.parse` |
+| `maxColumns` | 500 | `too_many_columns` | the columns of one table, as it grows; in CSV the fields of a row |
+| `maxCells` | 5,000,000 | `too_many_cells` | rows times columns over the whole read, before padded rows are built; for JSON the values are counted before `JSON.parse`, for a workbook the shared texts too |
+| `maxCellChars` | 100,000 | cut, notice `cell_cut` | where each cell and name is made (`cells.ts`, used by every reader) |
+
+### Fixed limits
+
+A small file could stay inside every limit above and still keep a read busy for many seconds or take
+gigabytes. These numbers count over the whole read (all entries of a zip and all workbooks in it) and a
+caller cannot lower them (`src/limits.ts`; the reasons and readings are in the TIMPR section of
+`docs/DECISIONS.md`).
+
+| Rule | What is counted | Number | Code and `detail` |
+| --- | --- | --- | --- |
+| G8 | `<c>` and `<row>` elements of workbooks, empty ones and the header's included | 5,000,000 each | `too_many_cells`, `too_many_rows`; `elements` |
+| G9 | different keys of JSON | 200,000 | `too_many_cells`; `keys` |
+| G11 | archive entries, the zip's own and those of each workbook opened; the values and keys of JSON add up over the entries too | 20,000 | `too_many_entries`; `entries` |
+| G12 | start elements of any name in workbooks | 40,000,000 | `too_many_cells`; `elements` |
+| G13 | steps of XML work besides (attributes, escapes, comments, `\r` line ends) | 80,000,000 | `too_many_cells`; `steps` |
+| G13 | lines of CSV and vCard, empty ones too | 10,000,000 | `too_many_rows`; `lines` |
+| G13 | data rows of CSV, JSON and vCard files, those of which nothing is kept too; a file of kept rows meets `maxCells` first | 5,000,000 | `too_many_rows`; `rows` |
+| G13 | fields of CSV rows behind the last column of the header | 10,000,000 | `too_many_cells`; `fields` |
+| G13 | vCard values decoded one by one | 4,000,000 | `too_many_cells`; `values` |
+| G13 | different JSON keys of over 10,000 characters | 50 | `too_many_cells`; `keys` |
+| G13 | characters of column and sheet names | 10,000,000 | `unpacked_too_large`; `names` |
+| G13 | bytes of archive directories | 50,000,000 | `too_many_entries`; `entries` |
+
+Also under G13: of a workbook's number formats the first 100,000 are read, and the more bytes a read has
+spent on guessing encodings, the fewer bytes of each further file are looked at (nothing is refused).
+
+### Packages
+
+| Package | Used for | Why |
+| --- | --- | --- |
+| `file-type` | the kind of bytes that are no text; binary entries of a zip | installed before this track |
+| `csv-parse` | rows of CSV | takes several kinds of row end in one file |
+| `papaparse` | the separator of CSV only | `csv-parse` does not find it |
+| `chardet`, `iconv-lite` | guessing and decoding an encoding | UTF-16 is looked for before `chardet` is asked |
+| `yauzl` | reading zip archives | streams and can be stopped; `fflate` returned a short result for a lying size without an error |
+| `fflate` | writing the small archive that is handed to `read-excel-file` | installed before this track |
+| `saxen` | the guarded scan of a workbook's XML | `read-excel-file` has no limits, so our scan runs first |
+| `read-excel-file` | the grid of a sheet | gets only the rows the scan accepted and wrote down again |
+| `numfmt` | which number formats show a date or elapsed time | `read-excel-file` does not export that test |
+
+vCard is read by the package's own property-line reader: `vcard4` reads version 4.0 only, and `vcf`,
+chosen first, took quadratic time or lost data on hostile parameters.
+
+### Near the limits
+
+A valid file at the default limits is not promised to stay under 512 MB or 5 s. Measured in TIMPRS07, one
+read in a process of its own (not gated, heap not capped, the higher of two runs):
+
+| File | Time | Peak |
+| --- | --- | --- |
+| xlsx, 250,000 rows of 20 cells with the header among them, 20.3 MB | 12.0 s | 699 MB |
+| xlsx, 5,200 different texts of 100,000 characters, 0.8 MB | 2.3 s | 666 MB |
+| csv, 243,362 rows of 20 columns, 52.4 MB | 2.2 s | 470 MB |
+| json, 250,000 rows of 10 keys, 52.1 MB | 1.1 s | 367 MB |
+
+Measured in TIMPRS08: 250,000 rows of 20 mixed cells (xlsx, 27.6 MB) 13.5 s; 4.6 million ISO dates 12.7 s
+and +555 MB; 1.7 million cells of `1e300` (146 kB) +1,126 MB. A caller with less memory or time passes
+lower `limits` (next part), or reads in a child process.
+
+### Limits for a server
+
+Pass these four together; the other members may stay at their defaults:
+
+| Member | Value |
+| --- | --- |
+| `maxBytes` | 26,214,400 (25 MB) |
+| `maxUnpackedBytes` | 104,857,600 (100 MB) |
+| `maxCells` | 500,000 |
+| `maxRows` | 100,000 |
+
+Lowering `maxCells` alone is not enough. None of the numbers under "Fixed limits" gets smaller with
+`limits`. A workbook that holds nothing but empty elements, a text file of nothing but empty lines, or
+rows whose values lie behind the header have no cells to count, and cost time all the same. What bounds
+all of these is how many bytes there are to read, so only `maxBytes` and, for a zip or a workbook,
+`maxUnpackedBytes` make them smaller. With `maxCells` 500,000 alone, a workbook of 39.9 million empty
+elements still took 4 to 5 s; with the four limits it is refused in 4 ms.
+
+Measured with the four limits (TIMPRS13b and its review, Node 22, 4 CPUs, one read in a process of its own, the higher of
+two runs; the peak is what the read added; the longest stretch is the longest time in which nothing else of
+the process ran):
+
+| File | Time | Peak | Longest stretch |
+| --- | --- | --- | --- |
+| xlsx, 24 million empty elements, 0.8 MB | 2.7 s | +24 MB | 13 ms |
+| xlsx, 4.9 million empty cell elements, 0.2 MB | 1.6 s | +28 MB | 22 ms |
+| xlsx, 499,000 cells: numbers; shared texts; dates; own texts; dates with a time | 1.5; 1.7; 2.0; 2.4; 2.6 s | +47 to +91 MB | 53 ms |
+| json, one long integer beside 499,000 empty objects, 1.5 MB | 0.1 s | +48 MB | all of it |
+| json, 498,000 integers of over 40 digits, 23 MB | 0.7 s | +227 MB | all of it |
+| json, 199,000 different keys, 22 MB | 0.9 s | +135 MB | all of it |
+| csv, quoted fields behind the header, 25 MB | 3.7 s | +12 MB | 0.3 s |
+| vCard, one card of phones with 40 types each, 25 MB | 1.9 s | +13 MB | 0.3 s |
+| xlsx, 499,000 numbers in parts that are stored, not compressed, 16 MB | 1.7 s | +48 MB | 70 ms |
+| zip of 16 CSV files of three such fields a row, 25 MB of text, 0.5 MB | 3.6 s | +60 MB | 0.1 s |
+| zip of 44 CSV files of one such field a row, 25 MB of text, 0.8 MB | 4.6 s | +50 MB | 60 ms |
+
+- A workbook costs 3 to 6 µs a cell.
+- The text files of a zip may be `maxBytes` together once they are unpacked, so a caller who lowers it for a plain file
+  lowers it for them too: a zip of 1 MB with a CSV file of 30 MB is refused with the 25 MB above. The slowest such zip
+  takes somewhat longer than the slowest plain file, since many short rows cost more a byte.
+- The memory figures are for text within Latin-1. One character beyond it, such as `中` or `€`, makes the
+  whole text take 2 bytes a character while it is read: the same 24 MB of CSV took +63 MB without and
+  +108 MB with one in each cell, and a single JSON text of 25 MB +26 and +76 MB.
+
+**Other requests while a file is read.** CSV and vCard give way to the rest of the process every 10,000
+lines, or after 1,048,576 characters when the lines are long, and a zip before each entry. What comes before
+the first line, decoding the file and telling its kind, is one stretch of 0.2 to 0.3 s for 25 MB. JSON does not
+give way: the scan, `JSON.parse` and the tables made of it are one stretch, so the caller's `maxBytes` and
+`maxCells` are what bound it (0.9 s at most in the table above). A workbook gives way after each piece of its
+parts, at most 65,536 bytes, whether they are compressed or only stored. A server that cannot wait as long as JSON
+takes reads such files in a worker or a child process.
+
+### What the caller must do
+
+The bytes given to `readSource` are not copied: leave them as they are until it has answered. A zip or a workbook
+changed while it is read is `corrupt`.
+
+The reader hands on what a file says. These are left to whoever shows, stores or sends a bundle:
+
+- **Names.** The names of tables and columns, and the `detail` of a notice, come from the file: entry paths,
+  sheet names, headers, JSON keys. Only this is done to them: `\` in an entry path becomes `/`, the extension is
+  dropped, a long name is cut, an empty or repeated one is changed. So a table may be called
+  `../../etc/passwd` or `__proto__`, and a name may hold NUL, an escape character for a terminal or 10,000 characters. Never use one
+  as a path, as a key of a plain object (use a `Map`) or as a name in SQL, and never print one unescaped, in a page or in a log.
+- **Text that a spreadsheet would run.** A cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return is kept as it is.
+  Whoever writes it to a file for a spreadsheet makes it harmless there, as `neutralise` of
+  `packages/server/src/procedures/csv-import.ts` does for all six.
+- **NUL.** It stays in cells of a workbook, of JSON (`\u0000`) and of a vCard value in quoted-printable or
+  base64. PostgreSQL text refuses it. A CSV, JSON or vCard file with a NUL character as such is `unknown_format`.
+- **Half a surrogate pair.** CSV gives U+FFFD for it. JSON keeps it, in names too. A workbook gives U+FFFD in a text of up
+  to 1,000 characters and keeps it in a longer one. A vCard gives U+FFFD, but keeps it in a value that names UTF-16 as its charset. Use
+  `toWellFormed()` before such a text is stored or encoded.
+- **Hidden rows and columns** of a workbook, and hidden sheets, are read like any other, without a notice. Say so to
+  the person who sends the file, who may not know they are there.
+- **Numbers.** A number of a workbook passes through a double, as in Excel: `12345678901234567890` comes out as
+  `12345678901234567000`. JSON keeps all digits of an integer; a decimal passes through a double there too. CSV and vCard are text and keep everything.
+
+### Tests
+
+`pnpm test packages/intake-files`: the fixed files of `test/fixtures` (made by `test/make-fixtures.ts`)
+and the hostile cases of `test/cases`, the tests of each reader, the limits, the attack files of
+`test/attack`, and KIMP10 over 2,000 damaged copies, which prints three figures.
 
 ## 7. Permissions
 
