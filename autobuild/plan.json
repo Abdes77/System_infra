@@ -794,6 +794,195 @@
       "skip_verify": true
     },
     {
+      "id": "TUI10S06b",
+      "title": "A page left empty goes, and so does a way to a page the person does not get",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One small pure function, but in a frozen contract and in what a member or a customer of the portal is told of pages: opus builds as in TUI10S06a, and the review is the one section 13, item 1, asks for on fable at high. It is the sixth fable run of this track: the ceiling in the SPEC's last section must say six.",
+      "depends_on": [
+        "TUI10S06a",
+        "TUI10S07"
+      ],
+      "covers": [
+        "QU10.2"
+      ],
+      "checks": [
+        "node autobuild/steps/tui10-checks.mjs lines TUI10S06b 'Seen:' 'Hand over:' 'review:Reviewed on:'",
+        "node autobuild/steps/tui10-checks.mjs verified TUI10S06b",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm test packages/config/test/resolve-emptied-pages.test.ts packages/config/test/contract/resolve.test.ts packages/blocks/test/page-rest.test.ts packages/permissions/test/matrix/part-ts10a-pages.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/config/test packages/blocks/test/page-rest.test.ts packages/blocks/test/setting-ties.test.ts packages/permissions/test/matrix/part-ts10a-pages.test.ts packages/server/test/isolation/config-resolved-pages.test.ts packages/server/test/permissions packages/server/test/print/legal-entity.test.ts packages/runtime/test/device",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "tools/contract-baseline.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/db/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "packages/ui/src/styles.css",
+        "templates/crm",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        "tools/accept",
+        "docs/acceptance",
+        "packages/blocks/src",
+        "packages/runtime",
+        "packages/builder",
+        "packages/print/src",
+        "packages/server/src",
+        "apps",
+        "e2e",
+        "packages/config/test/contract/fixtures.test.ts",
+        "packages/config/test/contract/format.test.ts",
+        "packages/config/test/contract/helpers.ts",
+        "packages/config/test/contract/lifecycle.test.ts",
+        "packages/config/test/contract/resolve.test.ts",
+        "packages/config/test/contract/upgrade-cases.json",
+        "packages/config/test/contract/upgrade.test.ts",
+        "packages/config/src/setting-ties.ts",
+        "packages/config/src/solo-settings.ts",
+        "packages/config/test/golden",
+        "packages/config/test/access-rules.test.ts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI10S06c",
+      "title": "A control that leads nowhere is not drawn",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides which controls a member sees in four blocks, with the keyboard of the board and the calendar beside it: opus builds. It decides no right (S06b has, on the server), so an opus review.",
+      "depends_on": [
+        "TUI10S06b"
+      ],
+      "covers": [
+        "QU10.2"
+      ],
+      "checks": [
+        "node autobuild/steps/tui10-checks.mjs verified TUI10S06c",
+        "node autobuild/steps/tui10-checks.mjs lines TUI10S06c 'Shell:' 'Seen:' 'review:Reviewed on:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/list packages/blocks/test/board packages/blocks/test/calendar packages/blocks/test/form packages/blocks/test/leads.test.tsx packages/blocks/test/standard.test.ts packages/runtime/test/render packages/runtime/test/nav",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui10-checks.mjs shell TUI10S06c",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/permissions/test/matrix",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/db/src",
+        "packages/blocks/src/blocks/form",
+        "packages/ui/src/styles.css",
+        "templates/crm",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        "packages/server/src/print",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs",
+        "packages/server/src/reports",
+        "packages/api-contract/src",
+        "tools/accept",
+        "docs/acceptance",
+        "autobuild/kpi.json",
+        "packages/print/src",
+        "packages/builder/src",
+        "apps",
+        "e2e",
+        "packages/i18n",
+        "packages/server",
+        "packages/runtime/src/nav",
+        "packages/blocks/src/blocks/button",
+        "packages/blocks/src/blocks/detail/settings.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI10S08",
       "title": "My files: the person's own files, download, attach to a record",
       "milestone": "M3",
@@ -898,7 +1087,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S09",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S09 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/builder/test/starters packages/builder/test/print packages/builder/test/page-editor packages/builder/test/puck packages/builder/test/preview packages/builder/test/schema-editor packages/config/test/templates packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/builder/test/starters packages/builder/test/print packages/builder/test/page-editor packages/builder/test/puck packages/builder/test/preview packages/builder/test/schema-editor packages/server/test/print packages/config/test/templates packages/i18n/test",
           "timeout_s": 1200
         },
         {
@@ -949,7 +1138,6 @@
         "autobuild/SPEC.md",
         "autobuild/UI_DEFERRED.md",
         ".claude",
-        "packages/server/src/print",
         "packages/server/src/procedures",
         "packages/server/src/jobs",
         "packages/server/src/reports",
@@ -961,7 +1149,11 @@
         "packages/runtime/src",
         "packages/print/src",
         "apps",
-        "e2e"
+        "e2e",
+        "packages/server/src/print/load.ts",
+        "packages/server/src/print/outputs.ts",
+        "packages/server/src/print/render.ts",
+        "packages/server/src/print/template.ts"
       ],
       "review": {
         "model": "opus",
@@ -1631,7 +1823,8 @@
         "TUI10S10",
         "TUI10S14",
         "TUI10S15",
-        "TUI10S16"
+        "TUI10S16",
+        "TUI10S06c"
       ],
       "covers": [
         "QU10.15",
