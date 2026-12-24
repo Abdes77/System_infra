@@ -572,7 +572,8 @@ function editRows(asked: Asked, sheets: Sheet[], change: (row: JsonObject) => Js
       target.effectiveValue = { stringValue: after.text as Json };
       target.formattedValue = after.text as Json;
     }
-    if (after.rowNumber !== rowNumber) block.startRow = after.rowNumber as Json;
+    // A number that is gone is written as `null`: left out, the block would start at row 1.
+    if (after.rowNumber !== rowNumber) block.startRow = (after.rowNumber ?? null) as Json;
   });
 }
 

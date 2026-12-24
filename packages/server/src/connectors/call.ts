@@ -203,25 +203,26 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 }
 
 /**
- * What `body.read` made of an answer, cleaned with `cleanJson`. All its texts are searched at once,
- * joined by a mark no answer can foresee: a cleaning builds its search anew for every text, which
- * for the cells of thousands of rows would hold the one thread for minutes. A number that holds a
- * value (a secret of digits, echoed in escapes and converted) becomes null.
+ * What `read` made of an answer, its texts and names cleaned. All are searched at once, joined by a
+ * mark no answer can foresee: a cleaning builds its search anew for every text, which for the cells
+ * of thousands of rows would hold the one thread for seconds. Numbers stay as they are unless
+ * `numbers` is given: then one that holds a value (a secret of digits, echoed in escapes and
+ * converted, as `body.read` can make it) becomes null.
  */
-function cleanData(data: Json, clean: Clean): Json {
+function cleanData(data: Json, clean: Clean, { numbers = false } = {}): Json {
   const texts: string[] = [];
   const note = (text: string): string => {
     texts.push(text);
     return text;
   };
-  cleanJson(data, note, (n) => note(String(n)));
+  cleanJson(data, note, numbers ? (n) => note(String(n)) : undefined);
   // Private-use characters: no form of a value that is not made of them can reach into the mark.
   const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
   const cleaned = clean(texts.join(mark)).split(mark);
   if (cleaned.length !== Math.max(1, texts.length)) throw new Error('the cleaned texts do not fit');
   let at = 0;
   const next = (): string => cleaned[at++] as string;
-  return cleanJson(data, next, (n) => (next() === String(n) ? n : null));
+  return cleanJson(data, next, numbers ? (n) => (next() === String(n) ? n : null) : undefined);
 }
 
 /** An answer with the named values cleaned from its headers, its body and its record. */
@@ -254,7 +255,7 @@ function errorDetail(
   try {
     const read = op.readError(res);
     if (read === null || typeof read !== 'object' || Array.isArray(read)) return undefined;
-    const detail = cleanData(read, clean) as JsonObject;
+    const detail = cleanData(read, clean, { numbers: true }) as JsonObject;
     return JSON.stringify(detail).length > MAX_DETAIL_CHARS ? undefined : detail;
   } catch {
     // An answer the operation cannot read has no detail; the failure itself is still answered.
@@ -659,7 +660,13 @@ export async function callConnector(
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(answer, clean) as Record<string, Json>;
+  let output: Record<string, Json>;
+  try {
+    output = cleanData(answer, clean) as Record<string, Json>;
+  } catch {
+    // An answer nested too deep, or texts that do not fit: nothing of it is given or logged.
+    return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
+  }
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
@@ -675,7 +682,9 @@ export async function callConnector(
   const { read } = c.body;
   if (read === undefined) return { ...done, contentType, body: res.body };
   try {
-    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)));
+    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)), {
+      numbers: true,
+    });
     return { ...done, contentType, data };
   } catch {
     // Whatever the answer made of the reader (a `RangeError` of deep nesting too).

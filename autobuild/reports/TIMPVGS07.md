@@ -1,112 +1,114 @@
 STATUS: BLOCKED
 
-Reason: `packages/server/src/connectors/call.ts` and `packages/server/test/connectors/call.test.ts`, both changed by this
-step, are on its protect list. By the chain session's ruling the change is allowed and the orchestrator changes the plan.
-Second: the one full run ended with exit 1 (two timing tests, below), so there is no green run and no
-`.tmp/google-verify-TIMPVGS07.json`.
+Every item under "Done when" holds and the step's own gate commands pass. One protected test contradicts the brief, and I may
+not change it: `packages/server/test/intake/sources/run.test.ts`, "ctx.call > V2: an operation that fails on an answer with
+nested without end is bad_answer", is **red** (`expected [] to have a length of 1`, line 442).
 
-## Built
+**What is wrong with it.** It wants one line in the log, "a call threw RangeError", which `run.ts` writes because the
+cleaning throws out of `callConnector`. The brief wants that very error caught in `callConnector`, answered `invalid_answer`,
+with nothing in a log. The answer to the caller is the same (`bad_answer`); only the log line is gone. Both cannot hold. Shown by one
+run without the `catch`: then `run.test.ts` passes and the brief's own test in `output cleaned at once` fails (RangeError).
+The step's gate does not run this file, but the full run of TIMPVGS08 does and would be red.
 
-- `packages/server/src/intake/sources/google_sheets.ts`, its line in `sources/index.ts`, its line in `registry.test.ts`.
-- `packages/server/test/intake/sources/google-sheets.test.ts` (83 tests: the 40 of the kit and 43 others).
-- Fake changes: `fakes/google-sheets.ts` `edit` writes a `rowNumber` that is gone as `startRow: null`; proved by the kit case
-  `[row-without-id]`.
-- Connector changes (`connectors/types/google.ts`): none. No change in `google-sheets-cells.ts`.
-- `connectors/call.ts` (outside the step's paths): see "The change of call.ts".
-- `- TIMPVGS07:` lines at the end of `docs/DECISIONS.md`.
+**The correction** (tried on a copy of the file, since deleted: all its tests pass): name the first argument `name` in place of `_name`, and
+for the lines 442 and 443 write
+```ts
+// `callConnector` cleans what was read and answers `invalid_answer` itself for this one.
+expect(logged).toHaveLength(name === 'nested without end' ? 0 : 1);
+for (const line of logged) {
+  expect(line).toMatch(/^intake source sample: a call threw [A-Za-z]+Error$|threw Error$/);
+}
+```
+Nothing else is open. The other way out is a ruling that the error may leave `callConnector`; then the `catch` and its test go.
 
 ## Done when
 
-1. `sourceCases(googleSheets, googleSheetsFake)`: all 38 + 2 cases passed in the full run
-   (`google-sheets.test.ts` passed, 83 of 83). `.tmp/intake-sources/google_sheets.json`:
+1. `sourceCases(googleSheets, googleSheetsFake)`: 40 of 40 (38 + 2). `.tmp/intake-sources/google_sheets.json`:
    - KIMP20: rows 3321, missing 0, repeated 0 (pages 12, stops 12).
    - KIMP21: requests 828, badRequests 0, badBuilds 0.
    - KIMP22: planted 2, found 0.
-2. Own describes `objects`, `header search`, `changed meanwhile`, `too large`, `end of a tab`, `wide`, `hostile cursor`,
-   `empty answers` (and `registered`): passed, alone and in the full run.
+2. Own describes, passed: `objects` 8, `header search` 10, `changed meanwhile` 18, `too large` 2, `end of a tab` 3, `wide` 1,
+   `hostile cursor` 2, `empty answers` 2; also `registered` 1 and `many notices` 1. The file has 88 tests.
 3. The label of the parameter is asserted against `packages/i18n/locales/en.json` (`registered`).
-4. Three phases: `verify --only typecheck` 0, `--only lint` 0, `--only check` 0 before the full run; typecheck, lint and check
-   were ok again inside it.
-5. Full `pnpm verify`: **exit 1 after 3743 s**. Test files 2 failed, 2191 passed, 34 skipped; tests 2 failed, 89429 passed,
-   63 skipped. `google-connectors.test.ts` (TIMPVGS05a) passed, 55 of 55. `google-sheets-cells.test.ts` (TIMPVGS06) did NOT:
-   182 of 183.
+4. Phases: `verify --only typecheck` 0, `--only lint` 0, `--only check` 0.
+5. The gate's test command (these files and all of `packages/server/test/connectors`): 701 passed, 0 failed, 0 skipped. The other
+   gate commands before the phases: 0. After it only types in `call.test.ts` changed; that file and lint were run again, passed.
+6. All of `test/connectors` and `test/intake/sources` together: 1553 passed, 1 failed (the test above).
+7. Type check of the four changed test files: 0. `call.test.ts` had an older error (TS2322, `readError` of `calltest_bytes`);
+   its return type is now written out.
 
-Type check of the changed test files (`tsc -p .tmp/google-ts-TIMPVGS07.json`): 0 for `google-sheets.test.ts`,
-`registry.test.ts` and the fake. With `call.test.ts` added it fails at line 140 (TS2322: the return type of the `readError` of
-the test connector `calltest_bytes`). That line is not part of this step's edit, which only adds one test further down. The
-gate's command would still report it if it lists that file.
+No full `pnpm verify` was run (gate note).
 
-## The red tests
+## Review: the change of `connectors/call.ts`
 
-- `packages/server/test/intake/sources/google-sheets-cells.test.ts` > currency > never throws and is quick on long text:
-  `expected 92.3 to be less than 50` (ms, line 478). **A file of this track** (TIMPVGS06), which this run must hold passed.
-  A wall-clock bound under the load of the full run; this step changed neither the test nor `google-sheets-cells.ts`.
-- `packages/server/test/inbox/ai/kpi.test.ts` > KINB9 (p95 at most 8 s): outside the track, red after 29 s of running.
+Measured by the orchestrator on 24 December (quiet machine, 1,000 rows of 20 cells, 1.07 million characters, three secrets, same result):
+old 3,918, 4,480 and 3,980 ms; new 64, 50 and 48 ms (two more processes: 3,911 and 3,994 against 51 and 58).
 
-Each run alone three times after the full run: cells 183 of 183 each time; kpi 1 of 1 each time (38 to 40 s). No second full
-run was started.
+(a) Old against new. Both versions cut out of the two files and run side by side, throwaway, deleted.
+- Generated: 16,500 answers over 11 secrets (3,966 changed by the cleaning): the output equal to the old one each time, also as JSON
+  text, so in the order of members too. With `numbers: true`, equal to the old `cleanData` each time.
+- By hand: all 8 forms of `cleanFormsOf` for a secret with quote, slash, backslash and `é`, each as a key, as a whole text, twice in
+  one text, at its start and end, in two neighbouring texts: equal, and no form is left.
+- `{}`, answers of only numbers, empty texts, names like `__proto__`: equal.
+- Numbers, secret `1050`: `{ t: '1050', n: 1050 }` gives `[secret]` and 1050, as before at this place.
+- The two other callers, `errorDetail` (`readError`) and `body.read`, pass `numbers: true`: a number holding a secret becomes
+  null, as before (1050 and 9910509 both null, old and new).
 
-## Before the full run:
- 11:30:51 up 45 min,  0 user,  load average: 1.77, 2.75, 2.92
-               total        used        free      shared  buff/cache   available
-Mem:           16087         702       13938         158        1915       15384
-Swap:              0           0           0
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/vda        252G   12G   58G  17% /
-databases: 12
-tenants in erp_test: 173
-other processes using CPU:
-  PID STAT %CPU COMMAND
-10788 Sl    0.4 claude
-    1 SLl   0.4 process_api
-10882 Ss    0.3 postgres
-   15 I     0.1 rcu_preempt
-10883 Ss    0.0 postgres
+(b) Attacks.
+- A secret of private-use characters: 10,000 runs each. One such character: 11 calls failed closed; two characters: 3; eight alike: 3;
+  a text ending in one: 0. Never a wrong text. Written in DECISIONS as accepted.
+- A text that holds such characters stays (test).
+- Size: neither `redactSecrets` nor `replacer` has a cap or a short cut. 1.4 million empty texts took 1.7 s, 24 million characters 0.3 s.
+  At 600 million characters the join throws `Invalid string length`, which is now caught.
+- A secret cut in two by the join: the mark stands between, so no secret is made, as before (test).
+- Texts that do not fit, or an answer nested too deep: `{ ok: false, code: 'invalid_answer', ms, transient: false }`, no part of the
+  answer, nothing on the console, the call recorded as made (test with 100,000 levels). The first attempt let this error out.
 
-## The change of call.ts
+(c) Callers. `cleanData`: `errorDetail`, the output path and `body.read` in `callConnector`. `cleanJson`: only `cleanData` and
+itself. No other file uses either.
+Callers of `callConnector`, read for what they do with `invalid_answer`: `workflows/steps/callConnector.ts` (the step fails, usage given
+back), `datasources/rows.ts` (code passed on), `schedule/calendly-sync.ts` and `calendly.ts` (lasting refusal),
+`schedule/calendars/provider.ts` (`CalendarCallError`, lasting), `inbox/channels/store.ts` (not proven),
+`inbox/channels/connector-transport.ts` with its adapters (failed, not transient), `procedures/connections.ts` (test
+fails with the code), `intake/sources/run.ts` (`bad_answer`). None lets it through as a success.
 
-Why: the output path of `callConnector` cleaned each text of what an operation read with a search built anew each time. A page
-of this source has tens of thousands of texts, and the kit's cases ran past their 5 s. It now uses `cleanData`, the existing
-function that searches all texts at once, which `body.read` and `readError` already used. `cleanData` got an option
-`numbers` (default off).
+## Review: the source, found and repaired (each with a test)
 
-Callers of `cleanData` (all in `call.ts`; no other file names `cleanData` or `cleanJson`):
+- **Silent loss in `objects`**: with more than 20 tabs, a tab moved, added or removed between two pages was left out or given twice. The
+  cursor now holds a hash of the tabs' ids; a difference is `cursor_expired`.
+- One tab whose name the connector refuses (line break, empty) ended the whole list as `refused`: now the notice `tab_name_not_read`.
+- A search in small pieces that found no header was `cursor_expired`, which a caller would read anew without end: now `not_found`.
+- A row kept as the header and empty when asked again gave made-up columns in `fields`: now `cursor_expired`.
+- More than 1,000 different notices on a page made the runner refuse the page: now one for each code.
+- A tab of more than 10,000,000 rows gave a cursor we refuse ourselves: now `bad_answer`.
+- The limit of 6,000 characters did not count the `&` between two ranges.
 
-| Caller | `numbers` | Numbers |
-|---|---|---|
-| `errorDetail` (`readError`) | `true` | one that holds a cleaned value becomes null, as before |
-| `body.read` path | `true` | the same, as before |
-| output path (`op.read`), new caller | off | stay as they are, as with `cleanJson` before |
+Known limit of the brief's rule, not changed: a volatile formula (`NOW()`, `RAND()`) in the last row handed on has another value at each
+request, so such a tab with more than one page is `cursor_expired` each time.
 
-`cleanJson` is now called by `cleanData` only (besides its own recursion), twice: to collect the texts and to rebuild. Its
-`number` argument is passed only when `numbers` is on; otherwise its default, identity, applies. `cleanResponse` and
-`cleanCall` clean single strings and are unchanged.
+`Connector changes:` `isTab` of `connectors/types/google.ts` is exported (test: "a tab whose name cannot be asked for").
+`Fake changes:` `edit` writes a `rowNumber` that is gone as `startRow: null` (test: kit case `[row-without-id]`).
 
-Difference on the output path: `cleanData` throws `the cleaned texts do not fit` if the split does not give as many texts as
-went in; the mark is eight random private-use characters. The new test in `call.test.ts` shows that a number holding a
-cleaned value stays.
+## The timing test
 
-My measurement: a Node inspector CPU profile inside a throwaway vitest test (deleted), around `drive` of the fake's `Kunder`
-object. Before: about 1 s per page of 769 rows (1.1 to 1.2 MB answer), about 4.8 s for the drive, of which about 3.5 s in
-the function of `egress/src/replace.ts`. After: 1.1 s for the drive. Under an instrumented run, not a benchmark.
+`took` is the shortest of five runs, the limit of 50 ms unchanged. Throwaway try, deleted: `/x+y/` on 33,334 characters is red
+(940 ms); one pause of 92 ms in the first run passes.
 
-## Deviations
+## From the first attempt
 
-- `call.ts` and `call.test.ts`, as above.
-- The search cursor holds an extra number `s` (filled rows passed) besides `v, a, k, o`, so that `rows_above_header` is right
-  when small sizes spread the search over pages. It is no customer text.
-- `google-sheets.test.ts` sets `vi.setConfig({ testTimeout: 60_000 })` for its own file, as other heavy test files do: a kit
-  case takes up to about 5 s alone. No limit of another file is changed.
-- Choices where the brief was silent are in `docs/DECISIONS.md` (`- TIMPVGS07:`): counting of the 20 links, 403 and 404 of
-  `import_heads`, blank rows, a tab with fewer columns than the cursor asks.
-- No package or file was searched for or copied: the step is the platform's own source code on the existing connector.
+Its full run was red, exit 1 after 3743 s: 2 failed, 89429 passed, 63 skipped. Red: the timing test above (92.3 ms), and
+`packages/server/test/inbox/ai/kpi.test.ts` KINB9 (p95 at most 8 s), outside the track. Alone, each passed three times.
 
-## Skipped
+## Deviations:
 
-- No live check against Google: no app or account exists, as noted at the head of the connector. The brief asks for none.
+- The cursor of `objects` has `h` beside `i, t, good, last` (above). The cursor of a search has `s`, the filled rows passed, for a right
+  `rows_above_header` at small sizes. Neither is customer text.
+- The notice `tab_name_not_read` is new.
+- `google-sheets.test.ts` sets a test timeout of 60 s for its own file.
+- The first attempt's test for numbers in `call.test.ts` moved into `output cleaned at once`.
+- Choices where the brief was silent are in `docs/DECISIONS.md` (`- TIMPVGS07:`).
+- No package was searched for: the step is the platform's own source on its existing connector.
 
-## For UI_DEFERRED.md
+## Skipped:
 
-- TIMPVG, TIMPVGS07: a screen where a person pastes 1 to 20 links of Google Sheets (parameter `spreadsheets`), sees the tabs
-  found and, per link or tab, the notices (`link_<n>`, `sheet_not_found`, `tab_without_header` and so on). There is no API
-  procedure for it yet; it would ask the source through `askSource` (`objects`, `fields`).
+- No live check against Google: no app or account exists. The brief asks for none.

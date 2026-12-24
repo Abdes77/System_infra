@@ -5,7 +5,8 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 ## Where it stands
 
 - Steps 01 to 06 and 05a (7 of 12): built, each reviewed by an agent that did not see the build, gate passed, pushed. Nothing is unreviewed; no agent is running when this is written.
-- TIMPVGS07 is issued and half built; its first builder was stopped by the account's limit. What it left is on the branch only once its gate passes.
+- TIMPVGS07 is built but NOT gated and NOT reviewed: the commit "TIMPVGS07 (unfinished)" holds it, with its report. Open: `run.test.ts` "nested without end" is red until the chain rules
+  (asked 24 December: change that one expectation, or let the error leave `callConnector`). Never run the gate on a BLOCKED report again: S07 has used its rescue. Its review reads from 06cb95d67.
 - Merged on 24 December: TIMPV1 8858454a1 (`f90d80f1b`), then main 42dad6d6b, which holds TIMPV1 (pull request 154). After it: typecheck, lint, check 0; 4,116 tests of
   connectors, intake, contract, config and i18n pass; K1 with `--gate` 0 leaks, 3,490 cases.
 

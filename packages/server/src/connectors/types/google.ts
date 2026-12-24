@@ -217,7 +217,8 @@ function pathOf(input: JsonObject): string {
   return `/v4/spreadsheets/${id}`;
 }
 
-const isTab = (value: Json | undefined): value is string =>
+/** Whether a tab of this name can be asked for. */
+export const isTab = (value: Json | undefined): value is string =>
   typeof value === 'string' && TAB.test(value);
 
 function headRangesOf(input: JsonObject) {

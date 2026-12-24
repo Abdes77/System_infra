@@ -4,6 +4,7 @@
 // or secret, the idempotency key, the platform's own hosts, and no transaction open while the
 // gate runs. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
 // the bytes of a `raw` operation, both cleaned and neither in the call record.
+import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -14,7 +15,7 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
@@ -88,6 +89,30 @@ defineConnector({
   ],
 });
 
+/** What the operation of `calltest_output` reads, set by each test. */
+let outputRead: Json = {};
+
+// A connector of this test only: its operation reads what the test says.
+defineConnector({
+  key: 'calltest_output',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [{ name: 'token', labelKey: 'connectors:calltest.token' }],
+  operations: [
+    {
+      key: 'get',
+      labelKey: 'connectors:calltest.get',
+      input: [],
+      output: [],
+      build: () => ({ method: 'GET', url: `https://${API}/v1/ping` }),
+      read: () => outputRead as Record<string, Json>,
+    },
+  ],
+  cleanSecrets: (values) => (values.token ? [values.token] : []),
+});
+
 // A connector of this test only: its path holds a secret placeholder and a query.
 defineConnector({
   key: 'calltest_hook',
@@ -137,7 +162,7 @@ defineConnector({
         headers: { authorization: 'Bearer {{secret:token}}' },
       }),
       read: () => ({}),
-      readError: (res) => {
+      readError: (res): JsonObject | null => {
         const how = res.call.path.split('/').at(-1);
         if (how === 'throws') throw new Error('unreadable');
         if (how === 'null') return null;
@@ -849,6 +874,80 @@ describe('callConnector: the values a connector names are cleaned', () => {
     expect(http?.cleanSecrets?.({ password: 'pw' })).toEqual(['pw']);
     expect(http?.cleanSecrets?.({ username: 'api' })).toEqual([]);
     expect(http?.cleanSecrets?.({ token: 't' })).toEqual([]);
+  });
+});
+
+describe('output cleaned at once', () => {
+  const read = async (output: Json, token = TOKEN) => {
+    outputRead = output;
+    const id = await addConnection({ connector: 'calltest_output', host: API, secrets: { token } });
+    return { id, res: await call(id, { operation: 'get', input: {} }) };
+  };
+
+  it('a secret is cleaned as a key, a value, nested, in two texts in a row and as a whole text', async () => {
+    const { res } = await read({
+      [TOKEN]: 'as a key',
+      value: `before ${TOKEN} after`,
+      nested: { list: [[`${TOKEN} first`], { [`x${TOKEN}`]: `last ${TOKEN}` }] },
+      row: [TOKEN, TOKEN, `${TOKEN}${TOKEN}`, 'kept', ''],
+    });
+    expect(res).toMatchObject({ ok: true });
+    expect(res.ok && res.output).toEqual({
+      '[secret]': 'as a key',
+      value: 'before [secret] after',
+      nested: { list: [['[secret] first'], { 'x[secret]': 'last [secret]' }] },
+      row: ['[secret]', '[secret]', '[secret][secret]', 'kept', ''],
+    });
+  });
+
+  it('a secret cut in two by the edge of a text is not made one, and an empty answer stays', async () => {
+    const halves = [TOKEN.slice(0, 9), TOKEN.slice(9)];
+    expect((await read({ halves })).res).toMatchObject({ ok: true, output: { halves } });
+    const { res } = await read({});
+    expect(res.ok && res.output).toEqual({});
+  });
+
+  it('numbers stay, also one of the digits of the secret beside its text', async () => {
+    const { res } = await read(
+      { size: 1050, more: [1050, 210503, true, null], text: '1050' },
+      '1050',
+    );
+    expect(res.ok && res.output).toEqual({
+      size: 1050,
+      more: [1050, 210503, true, null],
+      text: '[secret]',
+    });
+  });
+
+  it('private-use characters in a text stay', async () => {
+    const texts = ['\ue000', '\uf8ff'.repeat(20), `\ue123${TOKEN}\uf000`, '\ue000\ue001'];
+    const { res } = await read({ texts });
+    expect(res.ok && res.output).toEqual({
+      texts: [texts[0], texts[1], '\ue123[secret]\uf000', texts[3]],
+    });
+  });
+
+  it('an answer that cannot be cleaned is a failure without anything of it, never an exception', async () => {
+    let deep: Json = 'deep-planted-6f2a';
+    for (let i = 0; i < 100_000; i += 1) deep = [deep];
+    const logged: unknown[] = [];
+    const spies = (['error', 'warn', 'log', 'info'] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation((...all) => void logged.push(all)),
+    );
+    try {
+      const { id, res } = await read({ deep, token: TOKEN });
+      expect(res).toEqual({
+        ok: false,
+        code: 'invalid_answer',
+        ms: expect.any(Number),
+        transient: false,
+      });
+      // The call itself was made, and is recorded like any other.
+      expect(await callRows(id)).toMatchObject([{ status: 200, error_code: null }]);
+      expect(logged).toEqual([]);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 });
 

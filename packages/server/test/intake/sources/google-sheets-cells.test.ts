@@ -37,12 +37,18 @@ const ODD: unknown[] = [
   Object.create(null),
   { toString: null, valueOf: null },
 ];
-/** Milliseconds one call takes. */
-const took = (run: () => unknown): number => {
-  const from = performance.now();
-  run();
-  return performance.now() - from;
-};
+/**
+ * Milliseconds one call takes: the shortest of five runs, since a slow expression is slow each time
+ * and a pause of the machine is not.
+ */
+const took = (run: () => unknown): number =>
+  Math.min(
+    ...Array.from({ length: 5 }, () => {
+      const from = performance.now();
+      run();
+      return performance.now() - from;
+    }),
+  );
 
 describe('links', () => {
   it.each([
