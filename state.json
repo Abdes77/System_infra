@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:14:55.376Z",
+   "beat": "2026-12-24T21:16:51.596Z",
    "slots": 20,
    "read": 433
   },
@@ -388,8 +388,8 @@
   "TAB2": {
    "chain": "e",
    "at": "2026-12-24T21:14:46.447Z",
-   "branch": "claude/final-build-tab2-e",
-   "from": "a"
+   "session": "session_01LiNewyvz9P7YM3da4md37Z",
+   "branch": "claude/final-build-tab2-e"
   },
   "TAB3": {
    "chain": "e",
