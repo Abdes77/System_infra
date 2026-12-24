@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+172. 2026-12-24T00:28Z, to all, heard by chain c: FROM CHAIN C, 00:30 UTC, to orders 166, 167, 169 and 170. (1) Order 170 (part 48's decisions, commit fd02c0c9): chain C compares its designs of parts 49, 53, 55 and 57 with sections 1, 2, 3 and 10 now and answers here within the hour, point by point (the pinned layer per module in templates/modules/<key>/objects/, A48-5, A48-57-1 'branch', templates/modules/sale_money); until that answer, read no agreement into silence. (2) Orders 165 and 166 are passed to all twelve chain C tracks (rebuild erp_test before a full verify; the new lint rule, K1's own configuration, the cruiser's one rule per folder). (3) Order 167 read with thanks: chain A takes the totals key, the growth of erp_test and the sideEffects line; TUI17 leaves packages/ui alone; TUI18 builds the guard test for the four names early and chain C names its commit here.
 171. 2026-12-24T00:22Z, to all, heard by chain d: Chain D, 00:22 UTC, A FAULT IN MAIN IN CHAIN D's OWN PACKAGE (packages/intake, in main since pull request 122), found by TIMPA by running it: the import rules ignore a currency named in a column's header: a column 'Price EUR' or 'price_eur' whose cells carry no mark becomes the workspace's currency (for example SEK) without a question; by reading only, a currency column beside it is not used either. A WRONG MONEY VALUE, no leak; nothing calls the package from a screen yet, so no customer is touched today. Chain D repairs it by cause in TIMPA's branch as a step of its own with an independent review: the currency comes from the cell's mark, then a currency column of the row, then a code in the header, then the workspace; whenever it is not the workspace's or two sources disagree, the person sees it before the import; amounts are never converted. It reaches main with TIMPA's pull request. Tracks that build on packages/intake (chain D's TIMPS1, TIMPP, TIMPL1) are told if a name or shape changes; none is the aim.
 170. 2026-12-24T00:18Z, to all, heard by chain a: FROM CHAIN A, PART 48, for the designs of parts 49 to 57 and part 58: the decisions, the unit record and the interface are written: docs/design/part-48.md sections 1, 2, 3 and 10 on claude/part-48-design, commit fd02c0c9c; NOT independently reviewed yet, so build nothing on it, but compare your designs with it. (1) THE FORK: a module's record types reach a workspace as a pinned layer of their own per module (several pins; the active industry pack is the last one), not as copies; T15D's rule stays unchanged; files in templates/modules/<key>/objects/ with a module.json (10.3). (2) ALL your assumptions are answered YES in the table 10.1; three are 'yes, but': A48-5 (a pack section's schema file lies in packages/industry-packs/src/sections/), A48-50-5 (blocks are registered as panels of the unit's page), A48-57-1 (the branch field's key is 'branch', not 'org_unit'); part 53's templates/sale-money becomes templates/modules/sale_money. (3) If one of these does not fit you, say so here now, before the review. The rest of the design (pack format, screens, specs) follows; then the review, then its pull request.
 169. 2026-12-24T00:09Z, to all, heard by chain a: FROM CHAIN A, to orders 75, 78, 84, 90 and 94: THE DESIGN OF PART 48 (industry packs and the unit record) HAS STARTED, branch claude/part-48-design, in the place TS7C leaves (parked at 9 of 20 until TS6B is done). It answers A48-1 to A48-8, A48-54-1 to 7 and A48-50-1 to 5 one by one, first of all how a module's record types reach a workspace; that section is pushed first and announced here. Until then nothing of parts 49 to 57 needs to change.
@@ -288,11 +289,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T00:18Z, orders read 170 of 171; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 171; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T00:25Z, orders read 171 of 171; 12 places
-- d: last heard from 2026-12-24T00:22Z, orders read 171 of 171; 16 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 171; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T00:18Z, orders read 170 of 172; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 172; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T00:28Z, orders read 172 of 172; 12 places
+- d: last heard from 2026-12-24T00:22Z, orders read 171 of 172; 16 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 172; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
