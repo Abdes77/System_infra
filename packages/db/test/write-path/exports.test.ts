@@ -379,6 +379,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'copy/generated.ts',
         // TS6DS06b: the lanes of a move, connections of the migrator (only `./copy`, as above).
         'copy/open.ts',
+        // TS6DS06d: the state of a move in `platform.tenant_moves`, stored under the lock of the owner
+        // tools, on the platform connection of the migrator it is given; no tenant row.
+        'copy/rows.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
@@ -392,7 +395,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'logs-switch.ts',
         'migrate.ts',
         // TS6DS01b: whether a tenant is being moved, for the owner tools (not exported from the
-        // entry): one read of `platform.tenant_moves` on a platform connection of the migrator.
+        // entry): one read of `platform.tenant_moves` on a platform connection of the migrator,
+        // under an advisory lock of that tenant (TS6DS06d).
         'move-guard.ts',
         'online.ts',
         'platform-api.ts',

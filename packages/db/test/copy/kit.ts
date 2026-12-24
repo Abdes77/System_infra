@@ -148,6 +148,21 @@ export async function plantMove(
   return { moveId, tenantId };
 }
 
+/** The backends of this connection's database that hold the tool lock of a tenant, with its mode. */
+export const toolLocks = (
+  platform: SqlRunner,
+  tenantId: string,
+): Promise<{ pid: number; mode: string }[]> =>
+  platform.query<{ pid: number; mode: string }>(
+    `select l.pid, l.mode from pg_locks l
+       join pg_database d on d.oid = l.database and d.datname = current_database()
+      where l.locktype = 'advisory' and l.objsubid = 1 and l.granted
+        and (l.classid::bigint << 32) | l.objid::bigint
+            = hashtextextended('erp:tenant-tools:' || $1::text, 0)
+      order by l.pid`,
+    [tenantId],
+  );
+
 /**
  * The side with a catalog that is read once, for a case that starts a copy or a round again and
  * again; with `tables`, that catalog has only those.

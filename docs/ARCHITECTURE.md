@@ -627,7 +627,11 @@ the rows of its tenant. The migrator passes `hosting.enter`, so its tools look f
 themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
 between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
 db:storage revert` refuses that tenant, `pnpm db:logs switch` leaves it out and exits 1, and
-`pnpm feed:reset` does so in `read_only`, `verifying` and `switching` only.
+`pnpm feed:reset` does so in `read_only`, `verifying` and `switching` only. The last three write each
+tenant under the advisory lock `erp:tenant-tools:<tenant id>` of the platform database, shared, and
+a move takes it exclusively while it stores `copying` or `read_only` (`setState` in
+`packages/db/src/copy/rows.ts`, up to 10 s, then `tool_running`), so neither begins while the other
+is at it.
 
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's

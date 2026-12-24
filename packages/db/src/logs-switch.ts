@@ -29,7 +29,7 @@ import { DatedPartsError, formatDatedPartAction, maintainDatedParts } from './da
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { AUDIT_LOG_SOURCE, LOG_FLAG_CACHE_MS, type LogFlag, resetLogFlagCache } from './logs.ts';
 import { connect } from './migrate.ts';
-import { type MoveInProgress, movingReason, withMoveLookup } from './move-guard.ts';
+import { withToolLocks } from './move-guard.ts';
 import { platformApi } from './platform-api.ts';
 import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
@@ -675,31 +675,36 @@ export function stepLogsSwitchOptions(ctx: OnlineStepContext): LogsSwitchOptions
 /**
  * The engine's options for `pnpm db:logs switch`: every active tenant of the platform in id
  * order, its state kept in memory (each run starts over; every write is safe to repeat), and a
- * database whose flag changed less than the wait ago waits the rest. A tenant that is being moved
- * is left out with a line and given to `onMoving`: the run is then not complete.
+ * database whose flag changed less than the wait ago waits the rest. Each tenant is switched under
+ * its lock against a move (`move-guard.ts`), which is looked at after every batch, so before the
+ * next one: a run whose lock was lost stops there. A tenant that is being moved is left out with a
+ * line and given to `onMoving`: the run is then not complete. `lockMs`: how long to try for a lock.
  */
 export function commandLogsSwitchOptions(
   env: Env,
   log?: (line: string) => void,
-  onMoving?: (move: MoveInProgress) => void,
+  onMoving?: (tenantId: string) => void,
+  lockMs?: number,
 ): LogsSwitchOptions {
   const api = platformApi('migrator', env);
+  let assertHeld: (() => Promise<void>) | undefined;
   return {
     env,
     databases: databasesOf(env),
     walk: (fn) =>
-      withMoveLookup(env, async (moveOf) => {
+      withToolLocks(env, { lockMs }, async (guarded) => {
         let after: string | null = null;
         for (;;) {
           const ids = await api.sweep_tenants(after, 100);
           if (ids.length === 0) return;
           for (const id of ids) {
-            const move = await moveOf(id);
-            if (move) {
-              (log ?? console.log)(`tenant ${id}: skipped: ${movingReason(move)}`);
-              onMoving?.(move);
-            } else {
-              await fn(id);
+            const { refused } = await guarded(id, (held) => {
+              assertHeld = held;
+              return fn(id);
+            });
+            if (refused) {
+              (log ?? console.log)(`tenant ${id}: skipped: ${refused.reason}`);
+              onMoving?.(id);
             }
             after = id;
           }
@@ -712,6 +717,9 @@ export function commandLogsSwitchOptions(
     state: null,
     saveState: async () => {},
     waitForRecentFlag: true,
+    at: async (_point, { tenantId }) => {
+      if (tenantId !== null) await assertHeld?.();
+    },
     ...(log ? { log } : {}),
   };
 }

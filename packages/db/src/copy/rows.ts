@@ -1,8 +1,10 @@
 // The row of a tenant move in `platform.tenant_moves` (docs/design/part-30.md 2.17, 3.5), read and
 // written on a platform connection of the migrator. Staff write the same row meanwhile: they
 // reschedule a move and store `abort_requested` in its cursor. So each update writes only its own
-// columns and keys, and a change of state only happens from the state the caller expects.
+// columns and keys, and a change of state only happens from the state the caller expects. The states
+// the owner tools must not write beside are stored under the lock of those tools (`move-guard.ts`).
 import type { MoveState, Row, SqlRunner } from '../contract.ts';
+import { TOOL_LOCK_MS, toolLockKey, tryFor } from '../move-guard.ts';
 
 /** The key staff set in `cursor` to stop a move before its switch. */
 const ABORT = 'abort_requested';
@@ -49,6 +51,9 @@ const FIELDS: Record<keyof MoveFields, { column: string; type: string }> = {
 /** The tenant's people are kept out, or sent elsewhere, from these states on. */
 const NOT_ONCE_ABORTED: readonly MoveState[] = ['read_only', 'switching'];
 
+/** From these states on an owner tool that is writing the tenant would harm the move. */
+const WITHOUT_TOOLS: readonly MoveState[] = ['copying', 'read_only'];
+
 /** The row was not as the caller expected, and nothing was written. */
 export class MoveStateError extends Error {
   readonly code: 'move_state_changed' | 'abort_requested';
@@ -59,6 +64,15 @@ export class MoveStateError extends Error {
     this.name = 'MoveStateError';
     this.code = code;
     this.found = found;
+  }
+}
+
+/** An owner tool was writing the tenant for the whole limit; nothing was written: try again later. */
+export class MoveBusyError extends Error {
+  readonly code = 'tool_running';
+  constructor(moveId: string) {
+    super(`the move ${moveId} was not changed (tool_running): an owner tool is writing its tenant`);
+    this.name = 'MoveBusyError';
   }
 }
 
@@ -83,6 +97,10 @@ export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow
  * may be the same. Throws `MoveStateError` when the move is in another state by now, and for
  * `read_only` and `switching` when staff asked to stop it. After a lost connection the update may
  * have been written: the caller loads the move again, and never repeats the call unseen.
+ *
+ * Into `copying` and `read_only` it waits up to `lockMs` for the owner tools that are writing the
+ * tenant, then throws `MoveBusyError`. That change is a transaction of its own on `platform`, which
+ * is therefore a connection without an open one that the driver does not replace (`sql.reserve()`).
  */
 export async function setState(
   platform: SqlRunner,
@@ -90,8 +108,43 @@ export async function setState(
   from: MoveState,
   to: MoveState,
   fields: MoveFields = {},
+  lockMs = TOOL_LOCK_MS,
 ): Promise<void> {
-  const params: unknown[] = [id, from, to];
+  if (!WITHOUT_TOOLS.includes(to)) return writeState(platform, id, from, to, fields, null);
+  const stored = await tryFor(lockMs, async () => {
+    // Read committed, so the update sees what was committed before the lock was taken.
+    await platform.query('begin isolation level read committed');
+    try {
+      const [lock] = await platform.query<{ free: boolean; backend: number }>(
+        `select pg_try_advisory_xact_lock(${toolLockKey('m.tenant_id::text')}) as free,
+                pg_backend_pid() as backend
+           from platform.tenant_moves m where m.id = $1::uuid`,
+        [id],
+      );
+      if (lock?.free !== false) {
+        await writeState(platform, id, from, to, fields, lock?.backend ?? null);
+      }
+      await platform.query('commit');
+      return lock?.free !== false;
+    } catch (error) {
+      // A rollback that fails means the connection is gone, and the transaction with it.
+      await platform.query('rollback').catch(() => {});
+      throw error;
+    }
+  });
+  if (!stored) throw new MoveBusyError(id);
+}
+
+/** The update of `setState`; with `backend` only there, where the lock was taken. */
+async function writeState(
+  platform: SqlRunner,
+  id: string,
+  from: MoveState,
+  to: MoveState,
+  fields: MoveFields,
+  backend: number | null,
+): Promise<void> {
+  const params: unknown[] = [id, from, to, backend];
   const sets = ['state = $3', 'updated_at = now()'];
   for (const key of Object.keys(FIELDS) as (keyof MoveFields)[]) {
     if (fields[key] === undefined) continue;
@@ -102,6 +155,7 @@ export async function setState(
   const changed = await platform.query(
     `update platform.tenant_moves set ${sets.join(', ')}
       where id = $1::uuid and state = $2 ${unlessAborted}
+        and ($4::int is null or pg_backend_pid() = $4)
       returning id`,
     params,
   );

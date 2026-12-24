@@ -1,7 +1,7 @@
 // The row of a move (`copy/rows.ts`, TS6DS06b): each update writes its own keys only, and a change
 // of state only happens from the expected state. On target `multi`.
 import type postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { MoveState, Row, SqlRunner } from '../../src/contract.ts';
 import { loadMove, saveCursor, saveStats, setState } from '../../src/copy/rows.ts';
 import { type Env, loadDbEnv } from '../../src/env.ts';
@@ -10,7 +10,7 @@ import { connect } from '../../src/migrate.ts';
 import { platformRunner } from '../../src/move-guard.ts';
 import { withConn } from '../../src/testing.ts';
 import { multiEnv } from '../multi.ts';
-import { plantMove } from './kit.ts';
+import { plantMove, toolLocks } from './kit.ts';
 
 let env: Env;
 let sql: postgres.Sql;
@@ -130,6 +130,70 @@ describe('setState', () => {
     expect((await load(moveId)).error).toBeNull();
     const none = setState(platform, newId(), 'copying', 'ready');
     await expect(none).rejects.toMatchObject({ code: 'move_state_changed', found: null });
+  });
+
+  /** Holds the tenant's lock as an owner tool does while it writes; the answer lets go. */
+  async function holdAsTool(tenantId: string): Promise<() => Promise<void>> {
+    const tool = connect(loadDbEnv('migrator', env).platformUrl);
+    const end = () => tool.end({ timeout: 5 });
+    onTestFinished(end);
+    await tool.unsafe(
+      `select pg_advisory_lock_shared(hashtextextended('erp:tenant-tools:' || $1::text, 0))`,
+      [tenantId],
+    );
+    return end;
+  }
+
+  it.each<MoveState>(['copying', 'read_only'])(
+    'into %s waits for a tool that writes the tenant; tool_running leaves the row and no transaction',
+    async (to) => {
+      const { moveId, tenantId } = await plantMove(env, 'ready');
+      const before = await load(moveId);
+      const letGo = await holdAsTool(tenantId);
+      const busy = setState(platform, moveId, 'ready', to, { error: 'late' }, 150);
+      await expect(busy).rejects.toMatchObject({ name: 'MoveBusyError', code: 'tool_running' });
+      expect(await load(moveId)).toEqual(before);
+      // Outside a transaction each statement has a time of its own.
+      const now = async () => (await platform.query('select now()::text as now'))[0]?.now;
+      expect(await now()).not.toBe(await now());
+      await letGo();
+      await setState(platform, moveId, 'ready', to);
+      expect((await load(moveId)).state).toBe(to);
+      expect(await toolLocks(platform, tenantId)).toEqual([]);
+    },
+  );
+
+  it('into every other state does not ask for the lock of the tools', async () => {
+    const { moveId, tenantId } = await plantMove(env, 'read_only');
+    await holdAsTool(tenantId);
+    let from: MoveState = 'read_only';
+    const others: MoveState[] = ['verifying', 'switching', 'switched', 'cleaning', 'done'];
+    for (const to of [...others, 'scheduled', 'ready', 'failed', 'aborted'] as MoveState[]) {
+      await setState(platform, moveId, from, to, {}, 0);
+      from = to;
+    }
+    expect((await load(moveId)).state).toBe('aborted');
+  });
+
+  it('writes nothing when the connection that took the lock was replaced before the update', async () => {
+    const { moveId } = await plantMove(env);
+    const pooled = connect(loadDbEnv('migrator', env).platformUrl);
+    onTestFinished(() => pooled.end({ timeout: 5 }));
+    const { query } = platformRunner(pooled);
+    const cut: SqlRunner = {
+      async query<R extends Row = Row>(text: string, params?: readonly unknown[]) {
+        const rows = await query<R>(text, params);
+        const backend = (rows[0] as Row | undefined)?.backend;
+        if (text.includes('pg_try_advisory_xact_lock')) {
+          await platform.query('select pg_terminate_backend($1::int, 5000)', [backend]);
+          // The driver sees the end of the connection at its next statement or before it.
+          await query('select 1').catch(() => {});
+        }
+        return rows;
+      },
+    };
+    await expect(setState(cut, moveId, 'scheduled', 'copying')).rejects.toThrow();
+    expect((await load(moveId)).state).toBe('scheduled');
   });
 
   it.each<[MoveState, MoveState]>([

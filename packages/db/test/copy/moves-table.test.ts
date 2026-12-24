@@ -15,7 +15,7 @@ import {
   MOVING_STATES,
   movesInProgress,
   WINDOW_STATES,
-  withMoveLookup,
+  withToolLocks,
 } from '../../src/move-guard.ts';
 import { platformApi } from '../../src/platform-api.ts';
 import { withConn } from '../../src/testing.ts';
@@ -424,13 +424,13 @@ describe('the owner tools wait for a move (move-guard.ts)', () => {
     expect(older).toEqual([]);
   });
 
-  it('withMoveLookup answers the move of one tenant or null', async () => {
+  it('withToolLocks answers the move that refuses one tenant or null', async () => {
     const [a, b] = [await newTenant(), await newTenant()];
     const { id } = await plant(a, { state: 'ready' });
-    const found = await withMoveLookup(db.env, async (moveOf) => [
-      await moveOf(a),
-      await moveOf(b),
-    ]);
+    const found = await withToolLocks(db.env, {}, async (guarded) => {
+      const moveOf = async (t: string) => (await guarded(t, async () => {})).refused?.move ?? null;
+      return [await moveOf(a), await moveOf(b)];
+    });
     expect(found).toEqual([{ id, tenantId: a, state: 'ready' }, null]);
   });
 

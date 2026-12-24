@@ -7,8 +7,9 @@
 // (`mismatched`) and those left. `switch` runs the engine of the online step `1150_logs_switch`
 // (packages/db/src/logs-switch.ts) on every active tenant, as the migrator; it keeps no state, so
 // a stopped run is simply started again. Every statement lives in that file; this one names no
-// table of the log. `switch` leaves out a tenant that is being moved to another database, with a line
-// (packages/db/src/move-guard.ts). Exits 0 on success, 1 with the reason on a bad command line, any
+// table of the log. `switch` leaves out a tenant that is being moved to another database, with a line,
+// and holds the tenant's lock against a move while it writes it (packages/db/src/move-guard.ts); a
+// run whose lock was lost with its connection stops before the next batch. Exits 0 on success, 1 with the reason on a bad command line, any
 // error or a tenant left out (the others are still switched).
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -83,7 +84,10 @@ export function formatSwitch(r) {
   ];
 }
 
-/** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
+/**
+ * Runs the command; resolves to its exit code. `io` takes the lines, and in `lockMs` how long to try
+ * for a tenant's lock (tests); `env` the process env.
+ */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
   const err = io.err ?? ((line) => console.error(line));
@@ -99,7 +103,7 @@ export async function main(argv, io = {}, env = process.env) {
       }
       lines = formatLogsStatus(await logsSwitchStatus(tenants, vars));
     } else {
-      const options = commandLogsSwitchOptions(vars, out, (move) => moving.push(move));
+      const options = commandLogsSwitchOptions(vars, out, (id) => moving.push(id), io.lockMs);
       lines = formatSwitch(await switchLogs(options));
     }
     for (const line of lines) out(line);
