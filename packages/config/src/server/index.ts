@@ -3,6 +3,8 @@
 // functions come from the dispatcher (`store.ts`), which calls the store of the tenant's form.
 
 export { portalConfigFeatures, portalFeaturesOf } from '../portal.ts';
+// What the store calculates as the system, for the portal: asked again by the check of a rule.
+export { readsAllOf } from '../portal-policy.ts';
 // Server only: the pages of a resolved configuration before §5.9 (the print path's templates).
 export { pagesAsStored } from '../resolve.ts';
 export type {

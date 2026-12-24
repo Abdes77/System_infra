@@ -3,14 +3,15 @@
 // their write starts in the workspace (a workflow, a notification, a comment) never acts as them, for
 // they are no member; a record out of their reach answers as one that never was (with the same
 // statements: access.test.ts), and no write names it; a tenant without a configuration. Tenants of
-// this file only.
+// this file only. T20BS09b: a rule of a record type tells nothing its writer does not read, and nobody
+// of the portal names a member or a unit.
 import type { ConfigObject, DraftOp } from '@erp/config';
 import { applyDraftOps, commitVersion, publish } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { saveOrgUnit, setUserRoles } from '@erp/permissions/server';
 import { call, type Router } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -74,9 +75,61 @@ const own = {
   allow: true,
   when: { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } },
 };
+const reference = { type: 'reference', targetTypeId: ACCOUNT, indexed: true };
+/** The credit limit of an account, hidden from the role `CUSTOMER`. */
+const CREDIT = newId();
+/** A type like the order with a rule of its own: its number, its account and a second one. */
+const ruled = (key: string, check: string) => {
+  const [typeId, no, of, second, ruleId] = [newId(), newId(), newId(), newId(), newId()];
+  const rule = { id: ruleId, check, message: en('No'), fieldId: no };
+  const { id, kind, body } = type(typeId, `x_${key}`, no);
+  return {
+    typeId,
+    no,
+    of,
+    second,
+    ruleId,
+    objects: [
+      entry(id, kind, `x_${key}`, { ...(body as unknown as Body), rules: [rule] }),
+      field(no, typeId, 'x_no'),
+      field(of, typeId, 'x_of', reference),
+      field(second, typeId, 'x_second', reference),
+    ],
+  };
+};
+type Ruled = ReturnType<typeof ruled>;
+/** A rule over the second account, over the hidden limit of the writer's own, over their own name. */
+const OVER_SECOND = ruled('a', 'ISBLANK(x_second) OR LEN(x_no) <= LEN(x_second.x_name)');
+const OVER_LIMIT = ruled('b', 'LEN(x_no) <= x_of.x_credit');
+const OVER_OWN = ruled('e', 'LEN(x_no) <= LEN(x_of.x_name)');
+/** Over a stored field that takes the second account's name, and over a total of claims. */
+const OVER_STORED = ruled('c', 'ISBLANK(x_taken) OR LEN(x_no) <= LEN(x_taken)');
+const OVER_TOTAL = ruled('d', 'LEN(x_no) <= SUM(x_claim.x_amount)');
+const RULED = [OVER_SECOND, OVER_LIMIT, OVER_OWN, OVER_STORED, OVER_TOTAL];
+const [CLAIM, CLAIM_NO, CLAIM_FOR, CLAIM_OF, CLAIM_AMOUNT] = [
+  newId(),
+  newId(),
+  newId(),
+  newId(),
+  newId(),
+];
+/** A member and a unit named in a record. */
+const [PERSON, UNIT] = [newId(), newId()];
 const base = [
   type(ACCOUNT, 'x_account', NAME),
   field(NAME, ACCOUNT, 'x_name'),
+  field(CREDIT, ACCOUNT, 'x_credit', { type: 'number' }),
+  ...RULED.flatMap((r) => r.objects),
+  field(newId(), OVER_STORED.typeId, 'x_taken', {
+    computed: { formula: 'x_second.x_name', stored: true },
+  }),
+  type(CLAIM, 'x_claim', CLAIM_NO),
+  field(CLAIM_NO, CLAIM, 'x_claim_no'),
+  field(CLAIM_FOR, CLAIM, 'x_claim_for', { ...reference, targetTypeId: OVER_TOTAL.typeId }),
+  field(CLAIM_OF, CLAIM, 'x_claim_of', reference),
+  field(CLAIM_AMOUNT, CLAIM, 'x_amount', { type: 'number' }),
+  field(PERSON, OVER_OWN.typeId, 'x_person', { type: 'user' }),
+  field(UNIT, OVER_OWN.typeId, 'x_unit', { type: 'orgUnit' }),
   type(ORDER, 'x_order', NO),
   field(NO, ORDER, 'x_no'),
   field(CUSTOMER_REF, ORDER, 'x_customer', { type: 'reference', targetTypeId: ACCOUNT }),
@@ -105,14 +158,23 @@ const base = [
     audience: 'portal',
     grants: {},
     rules: {
-      [ACCOUNT]: { read: linked },
+      [ACCOUNT]: { read: linked, fields: { [CREDIT]: 'hidden' } },
       [ORDER]: { read: through, create: through, update: through, delete: own },
+      [CLAIM]: { read: { allow: true, via: [{ field: CLAIM_OF }] } },
+      ...Object.fromEntries(
+        RULED.map((r) => {
+          const mine = { allow: true, via: [{ field: r.of }] };
+          return [r.typeId, { read: mine, create: mine, update: mine }];
+        }),
+      ),
     },
   }),
   entry(CLERK, 'role', 'x_clerk', {
     name: en('Clerk'),
     grants: {},
-    rules: { [ACCOUNT]: everything, [ORDER]: everything },
+    rules: Object.fromEntries(
+      [ACCOUNT, ORDER, CLAIM, ...RULED.map((r) => r.typeId)].map((id) => [id, everything]),
+    ),
   }),
   entry(BOT, 'role', 'x_bot', {
     name: en('Bot'),
@@ -484,6 +546,126 @@ describe('a write that would take a record to another company', () => {
         expect(codeOf(res), account).toEqual([404, 'NOT_FOUND']);
       }
     }
+  });
+});
+
+describe('a rule of a record type at the write of a portal user', () => {
+  /** A record of Ann's company, whose second account is company two's, made by the office. */
+  const made = async (r: Ruled, no = 'x') => {
+    const values = { [r.no]: no, [r.of]: ann.account, [r.second]: ben.account };
+    return (await byClerk<Row>('records.create', { typeId: r.typeId, values })).id;
+  };
+  const rename = (r: Ruled, id: string, expectedVersion: number, length: number) => ({
+    typeId: r.typeId,
+    id,
+    expectedVersion,
+    values: { [r.no]: 'x'.repeat(length) },
+  });
+  const issuesOf = (res: Answer) => (res.data as { data?: { issues?: unknown } }).data?.issues;
+  const refused = (r: Ruled) => [{ path: r.no, code: 'rule_error', ruleId: r.ruleId }];
+  beforeAll(async () => {
+    // Both limits are 11, as long as the name `Company two`.
+    for (const id of [ann.account, ben.account]) {
+      const input = { typeId: ACCOUNT, id, expectedVersion: 1, values: { [CREDIT]: 11 } };
+      await byClerk('records.update', input);
+    }
+  });
+
+  it.each([
+    ['the name of another company', OVER_SECOND],
+    ['a hidden limit of their own account', OVER_LIMIT],
+    ['a hidden field the store calculated from another company', OVER_STORED],
+  ] as const)('over %s: one answer, whatever they try', async (_, r) => {
+    const id = await made(r);
+    for (const length of [20, 12, 11, 10]) {
+      const res = await as(ann, 'records.update', rename(r, id, 1, length));
+      expect([res.status, issuesOf(res)], String(length)).toEqual([422, refused(r)]);
+    }
+    expect((await ok<Row>(as(ann, 'records.get', { typeId: r.typeId, id }))).version).toBe(1);
+  });
+
+  it('over a total of records they do not all read: one answer, at a create too', async () => {
+    const r = OVER_TOTAL;
+    const claim = (forId: string) => ({
+      typeId: CLAIM,
+      values: { [CLAIM_FOR]: forId, [CLAIM_OF]: ben.account, [CLAIM_AMOUNT]: 11 },
+    });
+    // The rule does not hold before there is a claim, so the record is made as the setup.
+    const values = { [r.no]: null, [r.of]: ann.account };
+    const { id } = await byClerk<Row>('records.create', { typeId: r.typeId, values });
+    await byClerk('records.create', claim(id));
+    for (const length of [20, 12, 11, 10]) {
+      const res = await as(ann, 'records.update', rename(r, id, 1, length));
+      expect([res.status, issuesOf(res)], String(length)).toEqual([422, refused(r)]);
+    }
+    const create = { typeId: r.typeId, values: { [r.no]: 'x', [r.of]: ann.account } };
+    expect(issuesOf(await as(ann, 'records.create', create))).toEqual(refused(r));
+    // The control: the office is judged by the rule itself.
+    const office = (length: number) =>
+      callAs(
+        members,
+        { host: t.host, cookie: clerk.cookie },
+        'records.update',
+        rename(r, id, 1, length),
+      );
+    expect(issuesOf(await office(12))).toMatchObject([{ code: 'rule_failed' }]);
+    expect((await office(11)).status).toBe(200);
+  });
+
+  it('over what they read is judged as ever, and a reference may leave the other company', async () => {
+    // Their own name has 11 characters.
+    const own = await made(OVER_OWN);
+    const long = await as(ann, 'records.update', rename(OVER_OWN, own, 1, 12));
+    expect(issuesOf(long)).toMatchObject([{ code: 'rule_failed', ruleId: OVER_OWN.ruleId }]);
+    await ok(as(ann, 'records.update', rename(OVER_OWN, own, 1, 11)));
+
+    const r = OVER_SECOND;
+    const second = (length: number, account: string | null) => ({
+      typeId: r.typeId,
+      values: { [r.no]: 'x'.repeat(length), [r.of]: ann.account, [r.second]: account },
+    });
+    await ok(as(ann, 'records.create', second(20, null)));
+    await ok(as(ann, 'records.create', second(11, ann.account)));
+    expect(issuesOf(await as(ann, 'records.create', second(12, ann.account)))).toMatchObject([
+      { code: 'rule_failed' },
+    ]);
+    const id = await made(r);
+    const change = rename(r, id, 1, 5);
+    const back = { ...change, values: { ...change.values, [r.second]: ann.account } };
+    expect((await ok<Row>(as(ann, 'records.update', back))).version).toBe(2);
+  });
+
+  it('a member or a unit they name is refused as one that never was; themselves they may name', async () => {
+    const unit = await saveOrgUnit(db, seedActor, {
+      parentId: null,
+      kind: 'branch',
+      code: 'one',
+      name: en('Branch'),
+    });
+    const r = OVER_OWN;
+    const create = (more: Body) =>
+      as(ann, 'records.create', {
+        typeId: r.typeId,
+        values: { [r.no]: 'x', [r.of]: ann.account, ...more },
+      });
+    for (const [fieldId, id] of [
+      [PERSON, clerk.userId],
+      [PERSON, ben.portalUserId],
+      [UNIT, unit.id],
+    ] as const) {
+      const res = await create({ [fieldId]: id });
+      expect([res.status, (res.data as { code?: string }).code]).toEqual([403, 'FORBIDDEN']);
+      expect(res).toEqual(await create({ [fieldId]: newId() }));
+    }
+    const mine = await ok<Row>(create({ [PERSON]: ann.portalUserId, [UNIT]: null }));
+    // What the office wrote may be sent back, and not be changed.
+    const office = { [PERSON]: clerk.userId, [UNIT]: unit.id };
+    const target = { typeId: r.typeId, id: mine.id };
+    await byClerk('records.update', { ...target, expectedVersion: 1, values: office });
+    const send = (expectedVersion: number, values: Body) =>
+      as(ann, 'records.update', { ...target, expectedVersion, values });
+    expect((await send(2, { [UNIT]: newId() })).status).toBe(403);
+    expect((await ok<Row>(send(2, office))).version).toBe(3);
   });
 });
 

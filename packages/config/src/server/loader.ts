@@ -39,6 +39,7 @@ import {
   toSchemaView,
 } from '../index.ts';
 import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
+import { portalPolicy } from '../portal-policy.ts';
 import { copyStoredPages, type LiveSide, resolvePreview } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
@@ -455,10 +456,12 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
     // Their rules as published: a role only the draft has is not among them and allows nothing.
     const theirs = heldRolesOf(live, viewed, audience);
     const viewer: PolicyUser = audience === 'portal' ? { id: user.id, portalRecord: null } : member;
+    const built = buildAccessPolicy(theirs, viewer);
+    const seen = audience === 'portal' ? portalPolicy(built, schema) : built;
     return {
       ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }, { audience }),
       schema,
-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(theirs, viewer))),
+      policy: readOnlyPolicy(intersectPolicies(policy, seen)),
       attributes,
     };
   }

@@ -72,9 +72,15 @@ export const portalContract = {
     profileSet: portalProcedure(write)
       .input(portalProfileSetInputSchema)
       .output(z.object({ name: z.string() })),
-    /** The published configuration as the caller's portal roles show it (configuration.md §5.13). */
+    /**
+     * The published configuration as the caller's portal roles show it (configuration.md §5.13), without
+     * the text of what the office wrote for itself: formulas, checks, defaults, conditions and tags.
+     */
     config: portalProcedure(read).output(resolvedConfigSchema),
-    /** Each one call of the record store under the caller's own policy, as `records.*`. */
+    /**
+     * Each one call of the record store under the caller's own policy, as `records.*`. A record type
+     * the caller's roles allow nothing on is `NOT_FOUND` here and in `files`, as an id that is no type.
+     */
     records: {
       list: portalProcedure(read).input(listQuerySchema).output(listResultSchema),
       /** `null` when no record the caller may read has the id. */
@@ -86,7 +92,9 @@ export const portalContract = {
       computed: portalProcedure(read).input(recordComputedInputSchema).output(recordComputedSchema),
       /**
        * As `records.create`, `commandId` included. A reference must name a record the caller reads,
-       * else `FORBIDDEN`, one answer for a hidden record and for none. At the tenant's limit of
+       * else `FORBIDDEN`, one answer for a hidden record and for none; a `user` field takes the caller
+       * alone, an `orgUnit` field no unit. A rule of the type that takes something the caller does not
+       * read refuses the write with `rule_error`, whatever they send. At the tenant's limit of
        * records: `402 QUOTA_EXCEEDED` without data, and only for who may create at all; a portal user
        * learns no number. It carries no `meta.quota`: the handler asks, after the right.
        */

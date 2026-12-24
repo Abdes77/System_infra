@@ -266,13 +266,13 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
     expect(after).not.toHaveProperty(MARGIN);
     expect(after).not.toHaveProperty(STATE);
 
-    // No create of an account, nothing at all of a memo; a type that never was is not found.
+    // No create of an account; a memo, of which they may do nothing, is as a type that never was.
     const account = await call(w.ann, 'create', { typeId: ACCOUNT, values: { [NAME]: 'New' } });
     expect([account.status, account.code]).toEqual([403, 'FORBIDDEN']);
     const memo = await call(w.ann, 'create', { typeId: MEMO, values: { [SUBJECT]: 'New' } });
-    expect([memo.status, memo.code]).toEqual([403, 'FORBIDDEN']);
     const nothing = await call(w.ann, 'create', { typeId: newId(), values: {} });
     expect([nothing.status, nothing.code]).toEqual([404, 'NOT_FOUND']);
+    expect(memo).toEqual(nothing);
     expect(await all(w, ACCOUNT)).toHaveLength(2);
     expect(await all(w, MEMO)).toEqual([]);
   });

@@ -214,6 +214,46 @@ describe('the customer role of design 2.11', () => {
   });
 });
 
+describe('a stored computed field over records the role reads by a condition', () => {
+  it('is hidden in the policy and the configuration alike, and in a preview as that role', async () => {
+    const [NOW, KEPT] = [newId(), newId()];
+    const over = (id: string, key: string, more: Record<string, unknown>) =>
+      entry(id, 'field', key, {
+        typeId: TICKET,
+        name: en(key),
+        order: 3,
+        type: 'text',
+        computed: { formula: 'x_for.x_name', ...more },
+      });
+    const objects = [
+      ...baseObjects.map((o) =>
+        o.id === TICKET_FOR ? { ...o, body: { ...o.body, indexed: true } } : o,
+      ),
+      over(NOW, 'x_now', {}),
+      over(KEPT, 'x_kept', { stored: true }),
+    ];
+    const { tenantId } = await tenantWith(docOf(...objects), []);
+    const shown = (config: PortalAccess['config']) =>
+      config.recordTypes.find((x) => x.id === TICKET)?.fields.map((f) => f.id);
+    // Twice: what is kept of the version gives the same.
+    for (let i = 0; i < 2; i += 1) {
+      const { config, policy } = await load(ANN, one, [CUSTOMER], { tenantId });
+      expect(policy.types[TICKET]?.hidden).toEqual([KEPT]);
+      expect(shown(config)).toContain(NOW);
+      expect(shown(config)).not.toContain(KEPT);
+    }
+    const asClerk = { tenantId, user: { id: clerkId }, features: FEATURES };
+    const roles = heldBy({ [clerkId]: [CLERK] });
+    const own = await loadAccess({ ...asClerk, roles });
+    expect(own.policy.types[TICKET]?.hidden).toEqual([]);
+    expect(shown(own.config)).toContain(KEPT);
+    const preview = { stack: 'full' as const, readOnly: false, asRoles: [CUSTOMER] };
+    const drawn = await loadAccess({ ...asClerk, roles, preview });
+    expect(drawn.policy.types[TICKET]?.hidden).toEqual([KEPT]);
+    expect(shown(drawn.config)).not.toContain(KEPT);
+  });
+});
+
 describe('ids that are no portal role of the tenant', () => {
   it("a member role's id, an unknown id and a role of another tenant give nothing", async () => {
     const none = await load(ANN, one, []);

@@ -7,7 +7,15 @@ import { buildAccessPolicy } from '@erp/permissions';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import type { ResolvedConfig } from '../index.ts';
 import { portalConfigFeatures } from '../portal.ts';
-import { effectiveOf, heldRolesOf, loadPublished, requestSchemaOf, resolvedFor } from './loader.ts';
+import { portalPolicy, type StoredRead, storedReads } from '../portal-policy.ts';
+import {
+  effectiveOf,
+  heldRolesOf,
+  type LoadedConfig,
+  loadPublished,
+  requestSchemaOf,
+  resolvedFor,
+} from './loader.ts';
 
 export interface LoadPortalAccessInput {
   tenantId: string;
@@ -28,11 +36,17 @@ export interface PortalAccess {
   config: ResolvedConfig;
   /** Every record type and field, hidden ones included, as the record store takes them. */
   schema: SchemaView;
-  /** What this portal user may do, by record type. */
+  /**
+   * What this portal user may do, by record type; the stored fields made of records their roles are
+   * not known to read are hidden in it (`portalPolicy`), as they are in `config`.
+   */
   policy: AccessPolicy;
   /** The published version all three come from. */
   version: number;
 }
+
+/** The stored computed fields of a published stack, read once per loaded version. */
+const storedOf = new WeakMap<LoadedConfig, StoredRead[]>();
 
 /**
  * The configuration, the schema and the access policy of one portal user of one tenant, from the
@@ -42,6 +56,10 @@ export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<Po
   const { tenantId, portalUser, features } = input;
   const live = await loadPublished(getTenantDb(tenantId));
   const held = heldRolesOf(live, portalUser.roleIds, 'portal');
+  const schema = requestSchemaOf(live, effectiveOf(live));
+  const stored = storedOf.get(live) ?? storedReads(schema);
+  storedOf.set(live, stored);
+  const built = buildAccessPolicy(held, { id: portalUser.id, portalRecord: portalUser.recordId });
   return {
     config: resolvedFor(
       tenantId,
@@ -51,8 +69,8 @@ export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<Po
       portalConfigFeatures(features),
       'portal',
     ),
-    schema: requestSchemaOf(live, effectiveOf(live)),
-    policy: buildAccessPolicy(held, { id: portalUser.id, portalRecord: portalUser.recordId }),
+    schema,
+    policy: portalPolicy(built, schema, stored),
     version: live.version,
   };
 }

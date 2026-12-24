@@ -590,12 +590,13 @@ describe('the portal user', () => {
       ((await ask('portal.me')).data as { permissionsVersion: unknown }).permissionsVersion;
     const list = async () => (await ask('portal.records.list', { typeId: COMPANY })).status;
     const before = await versionOf();
-    expect(await list()).toBe(403);
+    // Without a role that names it the type is none for them (T20BS09b, MUST-3).
+    expect(await list()).toBe(404);
     const version = (await stored(id))?.version as number;
     await done('company', 'portalUsers.update', { id, version, roleIds: [COMPANIES.id] });
     expect(await versionOf()).not.toEqual(before);
     expect(await list()).toBe(200);
     await done('company', 'portalUsers.update', { id, version: version + 1, roleIds: [] });
-    expect(await list()).toBe(403);
+    expect(await list()).toBe(404);
   });
 });

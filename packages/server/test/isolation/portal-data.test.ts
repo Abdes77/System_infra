@@ -6,23 +6,28 @@
 // those records show them, and a grant stored in their role past every check opens and writes nothing.
 // T20BS06a: who gives a portal role gives no more than they read themselves, and an id that is no
 // portal role of the tenant gives a portal user nothing. T20BS09, the pass over all of it: cursors and
-// references into another company, files of another tenant, a portal user at a workflow button.
+// references into another company, files of another tenant, a portal user at a workflow button. T20BS09b:
+// what the store calculates as the system from another company's record is in no answer of the portal.
 //
 // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
 // members) and are purged at the end; the isolation world is never made here.
-import type { ConfigObject, DraftOp } from '@erp/config';
+import { type ConfigObject, type DraftOp, effectiveConfig, toSchemaView } from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
   getDraft,
+  loadConfigInput,
   publish,
   resetLoaderCaches,
 } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { GRANT_KEYS } from '@erp/permissions';
 import { createRoleCache, saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
+import { createRecordStore, recalcComputed, reconcileComputed } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import {
@@ -686,7 +691,8 @@ describe('what a portal user reads', () => {
     await seedPortalUser({ tenantId: t.tenantId, email, record });
     const bare: Person = { ...ben, cookie: (await portalSignIn(email, host)).cookie };
     expect(await read(bare, 'portal.me')).toMatchObject({ record: { ...record, label: null } });
-    expect(await labels(bare, TICKET, ids)).toEqual({});
+    const none = { typeId: TICKET, ids };
+    expect((await as(bare, 'portal.records.labels', none)).status).toBe(404);
     // The control: who stands for the ticket and may read it gets its label.
     expect(await labels(ben, TICKET, ids)).toEqual({ [ben.ticket]: ben.title });
     expect(await read(ben, 'portal.me')).toMatchObject({ record: { ...record, label: ben.title } });
@@ -942,15 +948,21 @@ describe('what a portal user must not take or write', () => {
     const { rows: before } = await asWriter<{ rows: unknown[] }>('records.list', {
       typeId: TICKET,
     });
-    for (const [procedure, input] of [
-      ['portal.records.create', { typeId: TICKET, values }],
-      ['portal.records.create', { typeId: NOTE, values: { [SUBJECT]: 'By eve' } }],
-      ['portal.records.update', { ...target, values }],
-      ['portal.records.remove', target],
+    const forbidden = [403, 'FORBIDDEN'];
+    for (const [procedure, input, refused] of [
+      ['portal.records.create', { typeId: TICKET, values }, forbidden],
+      // A type the role allows nothing on is no type (T20BS09b, MUST-3).
+      [
+        'portal.records.create',
+        { typeId: NOTE, values: { [SUBJECT]: 'By eve' } },
+        [404, 'NOT_FOUND'],
+      ],
+      ['portal.records.update', { ...target, values }, forbidden],
+      ['portal.records.remove', target, forbidden],
     ] as const) {
       const res = await as(eve, procedure, input);
       const { code } = res.data as { code?: string };
-      expect([res.status, code], procedure).toEqual([403, 'FORBIDDEN']);
+      expect([res.status, code], procedure).toEqual(refused);
     }
     const { rows } = await asWriter<{ rows: unknown[] }>('records.list', { typeId: TICKET });
     expect(rows).toEqual(before);
@@ -1143,7 +1155,7 @@ describe('who gives a portal role', () => {
     expect(outcome(await as('nullRule', 'portalUsers.update', takeOver))).toEqual(exceeds(later));
 
     // The control: who reads both types gives both roles, and they open the account to its user.
-    expect(await idsRead(customer, NOTE)).toBe(403);
+    expect(await idsRead(customer, NOTE)).toBe(404);
     expect((await update('boss', { roleIds: [own, linkedNotes] })).status).toBe(200);
     expect(await idsRead(customer, TICKET)).toEqual([account]);
     expect(await idsRead(customer, NOTE)).toEqual([accountNote]);
@@ -1161,7 +1173,7 @@ describe('who gives a portal role', () => {
         roleIds: [otherUnits],
       });
     expect(outcome(await give('unitRule'))).toEqual(exceeds(otherUnits));
-    expect(await idsRead(customer, TICKET)).toBe(403);
+    expect(await idsRead(customer, TICKET)).toBe(404);
     // The control: who reads every ticket gives it, and the user reads what `unitRule` does not.
     expect((await give('boss')).status).toBe(200);
     expect(await idsRead(customer, TICKET)).toEqual([account, theirUnits].sort());
@@ -1170,9 +1182,9 @@ describe('who gives a portal role', () => {
   /** An id that is no portal role of A: nothing in the row, one refusal through the procedures. */
   const givesNothing = async (roleId: string) => {
     const holder = await person([roleId]);
-    expect(await idsRead(holder, TICKET)).toBe(403);
+    expect(await idsRead(holder, TICKET)).toBe(404);
     expect((await holder.ask('portal.records.get', { typeId: TICKET, id: account })).status).toBe(
-      403,
+      404,
     );
     const config = (await holder.ask('portal.config')).data as { recordTypes: unknown[] };
     expect(config.recordTypes).toEqual([]);
@@ -1215,3 +1227,192 @@ describe('who gives a portal role', () => {
     await givesNothing(TWIN);
   });
 });
+
+describe.each(['legacy', 'split'] as const)(
+  'what is calculated as the system, %s layout',
+  (layout) => {
+    const [ACCOUNT, NAME, ORDER, NO, OF, SECOND] = Array.from({ length: 6 }, () => newId()) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    const [LINE, LINE_ORDER, LINE_ACCOUNT, AMOUNT] = [newId(), newId(), newId(), newId()];
+    const [LINE_NO, CLAIM_NO] = [newId(), newId()];
+    /** Stored: over the second account, over that field, a total over the lines, one over the claims. */
+    const [TAKEN, TAKEN_AGAIN, TOTAL, CLAIMED] = [newId(), newId(), newId(), newId()];
+    const [CLAIM, CLAIM_ORDER, CLAIM_ACCOUNT, CLAIM_AMOUNT] = [newId(), newId(), newId(), newId()];
+    const HIDDEN = [TAKEN, TAKEN_AGAIN, CLAIMED];
+    const reference = (targetTypeId: string) => ({
+      type: 'reference',
+      targetTypeId,
+      indexed: true,
+    });
+    const stored = (formula: string, more: Body = {}) => ({
+      computed: { formula, stored: true },
+      ...more,
+    });
+    const number = { type: 'number' };
+    const objects = [
+      type(ACCOUNT, 'x_account', NAME),
+      field(NAME, ACCOUNT, 'x_name', {}),
+      type(ORDER, 'x_order', NO),
+      field(NO, ORDER, 'x_no', {}),
+      field(OF, ORDER, 'x_of', reference(ACCOUNT)),
+      field(SECOND, ORDER, 'x_second', reference(ACCOUNT)),
+      field(TAKEN, ORDER, 'x_taken', stored('x_second.x_name')),
+      field(TAKEN_AGAIN, ORDER, 'x_taken_again', { computed: { formula: 'UPPER(x_taken)' } }),
+      field(TOTAL, ORDER, 'x_total', stored('SUM(x_line.x_amount)', number)),
+      field(CLAIMED, ORDER, 'x_claimed', stored('SUM(x_claim.x_claim_amount)', number)),
+      type(LINE, 'x_line', LINE_NO),
+      field(LINE_NO, LINE, 'x_line_no', {}),
+      field(LINE_ORDER, LINE, 'x_line_order', reference(ORDER)),
+      field(LINE_ACCOUNT, LINE, 'x_line_account', reference(ACCOUNT)),
+      field(AMOUNT, LINE, 'x_amount', number),
+      type(CLAIM, 'x_claim', CLAIM_NO),
+      field(CLAIM_NO, CLAIM, 'x_claim_no', {}),
+      field(CLAIM_ORDER, CLAIM, 'x_claim_order', reference(ORDER)),
+      field(CLAIM_ACCOUNT, CLAIM, 'x_claim_account', reference(ACCOUNT)),
+      field(CLAIM_AMOUNT, CLAIM, 'x_claim_amount', number),
+      entry(WRITER, 'role', 'x_writer', {
+        name: en('Writer'),
+        grants: {},
+        rules: { [ACCOUNT]: everything, [ORDER]: everything },
+      }),
+    ];
+    const mine = (left: string) => ({
+      allow: true,
+      when: {
+        v: 1,
+        root: { op: 'eq', left: { field: left }, right: { var: 'user.portalRecord' } },
+      },
+    });
+    /** Lines are read through their order; claims through the account each names, not the order. */
+    const customerRules = {
+      [ACCOUNT]: { read: mine('id') },
+      [ORDER]: { read: mine(OF) },
+      [LINE]: { read: { allow: true, via: [{ field: LINE_ORDER }] } },
+      [CLAIM]: { read: { allow: true, via: [{ field: CLAIM_ACCOUNT }] } },
+    };
+    /** Reads every account and every claim. */
+    const openRules = {
+      ...customerRules,
+      [ACCOUNT]: { read: { allow: true } },
+      [CLAIM]: { read: { allow: true } },
+    };
+    let t: DataTenant;
+    let host: string;
+    let order: string;
+    const cookies: Record<string, string> = {};
+    const portal = portalApp();
+    const as = (who: string, procedure: string, input?: unknown) =>
+      callAs(portal, { host, cookie: cookies[who] ?? null }, `portal.${procedure}`, input);
+
+    beforeAll(async () => {
+      t = await dataTenant(objects, ['writer']);
+      await setRecordStorage(t.tenantId, layout);
+      host = portalHostFor(t.host.split('.')[0] as string);
+      await setUserRoles(t.db, seedActor, t.members.writer?.userId as string, [WRITER]);
+      const roles = {
+        customer: await publishPortalRole(t, 'x_customer', customerRules),
+        open: await publishPortalRole(t, 'x_open', openRules),
+      };
+      const schema = toSchemaView(effectiveConfig(await loadConfigInput(t.tenantId)));
+      const system = createRecordStore({
+        db: t.db,
+        schema,
+        policy: systemPolicy(),
+        actor: seedActor,
+      });
+      const create = async (typeId: string, values: Body) =>
+        (await system.create(typeId, { values: values as never })).id;
+      const one = await create(ACCOUNT, { [NAME]: 'Company one' });
+      const two = await create(ACCOUNT, { [NAME]: 'Company two' });
+      order = await create(ORDER, { [NO]: 'One', [OF]: one, [SECOND]: two });
+      for (const amount of [7, 8]) await create(LINE, { [LINE_ORDER]: order, [AMOUNT]: amount });
+      const claim = { [CLAIM_ORDER]: order, [CLAIM_AMOUNT]: 90_017 };
+      await create(CLAIM, { ...claim, [CLAIM_ACCOUNT]: two });
+      // Every stored field gets its value and is ready, as the background job leaves it.
+      await reconcileComputed({ db: t.db, schema });
+      while ((await recalcComputed({ db: t.db, schema }, { typeId: ORDER, limit: 100 })).more);
+      for (const [who, roleId] of Object.entries(roles)) {
+        const email = `${unique(who)}@example.test`;
+        const record = { typeId: ACCOUNT, id: one };
+        await seedPortalUser({ tenantId: t.tenantId, email, record, roleIds: [roleId] });
+        cookies[who] = (await portalSignIn(email, host)).cookie;
+      }
+    }, 60_000);
+
+    it('T20B attack: a stored computed field over a record of another company is in no answer', async () => {
+      const calls: [string, unknown][] = [
+        ['records.get', { typeId: ORDER, id: order }],
+        ['records.list', { typeId: ORDER }],
+        ['records.computed', { typeId: ORDER, ids: [order] }],
+        ['config', undefined],
+      ];
+      for (const [procedure, input] of calls) {
+        const { status, data } = await as('customer', procedure, input);
+        expect(status, procedure).toBe(200);
+        const text = JSON.stringify(data);
+        for (const id of HIDDEN) expect(text, procedure).not.toContain(id);
+        expect(text, procedure).not.toMatch(/company two|90017/i);
+        // The total over the order's own lines, each read through the order, is theirs to see.
+        if (procedure !== 'records.computed') expect(text, procedure).toContain(TOTAL);
+        // The control: a role that reads every account and claim is shown all of it.
+        const open = JSON.stringify((await as('open', procedure, input)).data);
+        if (procedure !== 'records.computed') {
+          for (const id of [...HIDDEN, TOTAL]) expect(open, procedure).toContain(id);
+        }
+      }
+      const values = (await as('customer', 'records.get', { typeId: ORDER, id: order })).data;
+      expect(values).toMatchObject({ values: { [TOTAL]: 15 } });
+      const open = (await as('open', 'records.get', { typeId: ORDER, id: order })).data;
+      expect(open).toMatchObject({ values: { [TAKEN]: 'Company two', [CLAIMED]: 90_017 } });
+      // A member's own rules are what they were.
+      const res = await callAs(
+        app,
+        { host: t.host, cookie: t.members.writer?.cookie ?? null },
+        'records.list',
+        { typeId: ORDER },
+      );
+      expect(JSON.stringify(res.data)).toContain('Company two');
+    });
+
+    it('T20B attack: a stored computed field is no field in a filter, a sort, a group or a measure', async () => {
+      const count = [{ fn: 'count' }];
+      const uses: [string, (fieldId: string) => Body][] = [
+        [
+          'list',
+          (id) => ({
+            filter: { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: id } } } },
+          }),
+        ],
+        ['list', (id) => ({ sort: [{ field: id, dir: 'asc' }] })],
+        ['totals', (id) => ({ measures: count, groupBy: { field: id } })],
+        ['totals', (id) => ({ measures: [{ fn: 'sum', field: id }] })],
+      ];
+      for (const [procedure, use] of uses) {
+        const ask = async (fieldId: string) => {
+          const answer = await as('customer', `records.${procedure}`, {
+            typeId: ORDER,
+            ...use(fieldId),
+          });
+          return {
+            status: answer.status,
+            text: JSON.stringify(answer.data).replaceAll(fieldId, ''),
+          };
+        };
+        const never = await ask(newId());
+        expect(never.text).toContain('unknown_field');
+        for (const id of HIDDEN) expect(await ask(id), procedure).toEqual(never);
+      }
+      // The control: the total they see sorts.
+      const sort = [{ field: TOTAL, dir: 'asc' }];
+      expect(await as('customer', 'records.list', { typeId: ORDER, sort })).toMatchObject({
+        status: 200,
+      });
+    });
+  },
+);

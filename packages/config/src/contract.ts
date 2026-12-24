@@ -655,7 +655,8 @@ export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaq
 /**
  * Assignable to `FieldDef` of `@erp/records/model`. `unpublished`: only in the configuration a
  * preview draws, a field only the draft has (configuration.md §8.3): the record store does not
- * know it, so it is drawn empty and never named in a record call.
+ * know it, so it is drawn empty and never named in a record call. In the configuration of the portal
+ * (§5.13) `computed.formula`, like the `check` of a rule, is the empty text.
  */
 export type ResolvedField = FieldBody & {
   id: string;

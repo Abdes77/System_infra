@@ -320,7 +320,9 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
         ids: [...one.invoices, ...two.invoices],
       }),
     ).toEqual({ [one.invoices[0] as string]: 'One A', [one.invoices[1] as string]: 'One B' });
-    expect(await ok(one.cookie, 'records.labels', { typeId: MEMO, ids: [memo] })).toEqual({});
+    // A type their roles do not read is no type for them (T20BS09b, MUST-3).
+    const labels = { typeId: MEMO, ids: [memo] };
+    expect((await call(one.cookie, 'records.labels', labels)).status).toBe(404);
   });
 
   it('computed: their own records, no field over a hidden one, and nothing of an unreadable input', async () => {
@@ -387,12 +389,13 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
     }
   });
 
-  it('a type their roles do not read is refused, whatever it holds', async () => {
+  it('a type their roles do not read is no type, whatever it holds', async () => {
     const { one, memo } = world();
     const refused = async (procedure: string, input: Body) => {
       const { status, data } = await call(one.cookie, procedure, { typeId: MEMO, ...input });
-      expect(status, procedure).toBe(403);
+      expect(status, procedure).toBe(404);
       expect(JSON.stringify(data)).not.toContain('Internal memo');
+      expect(data).toEqual((await call(one.cookie, procedure, { typeId: newId(), ...input })).data);
       return data;
     };
     await refused('records.list', {});
@@ -400,7 +403,7 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
     expect(await refused('records.get', { id: memo })).toEqual(
       await refused('records.get', { id: newId() }),
     );
-    expect(await ok(one.cookie, 'records.computed', { typeId: MEMO, ids: [memo] })).toEqual({});
+    await refused('records.computed', { ids: [memo] });
   });
 
   it('variables and page values that name user.portalRecord change nothing', async () => {

@@ -39,6 +39,7 @@ import {
   testApp,
 } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 
 /** What the tenant database was sent while `on`; `busyAt` refuses a statement with this text. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[], busyAt: null as string | null }));
@@ -412,6 +413,72 @@ describe('the context of a signed-in portal user', () => {
     await expect(context.store?.list({ typeId: ACCOUNT })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+  });
+});
+
+describe('a record type the roles allow nothing on', () => {
+  it('is answered as an id that is no type, by every procedure that takes one', async () => {
+    const own = await createTestTenant();
+    purge.push(own.tenantId);
+    await overrideFeatures(own.tenantId, { 'files.attachments': true });
+    // One type no role of theirs names, one that is named and allowed nothing on.
+    const [other, shut, name, otherName] = [newId(), newId(), newId(), newId()];
+    const typed = (id: string, key: string, labelFieldId: string) => [
+      entry(id, 'record_type', key, {
+        name: en(key),
+        pluralName: en(key),
+        storage: 'json',
+        labelFieldId,
+      }),
+      entry(labelFieldId, 'field', `${key}_name`, {
+        typeId: id,
+        name: en(key),
+        order: 1,
+        type: 'text',
+      }),
+    ];
+    await provision(getTenantDb(own.tenantId), [
+      ...base,
+      ...typed(other, 'x_other', otherName),
+      ...typed(shut, 'x_shut', name),
+      portalRole(CUSTOMER, 'x_customer', {
+        [ACCOUNT]: everything,
+        [shut]: { read: { allow: false } },
+      }),
+    ]);
+    const at = portalHostFor(own.subdomain);
+    await seedPortalUser({ tenantId: own.tenantId, email: mail('typ'), roleIds: [CUSTOMER] });
+    const { cookie } = await portalSignIn(mail('typ'), at);
+    const mine = appWith();
+    const id = newId();
+    const procedures: [string, Record<string, unknown>][] = [
+      ['records.list', {}],
+      ['records.get', { id }],
+      ['records.totals', { measures: [{ fn: 'count' }] }],
+      ['records.labels', { ids: [id] }],
+      ['records.computed', { ids: [id] }],
+      ['records.create', { values: {} }],
+      ['records.update', { id, expectedVersion: 1, values: {} }],
+      ['records.remove', { id, expectedVersion: 1 }],
+      ['files.info', { recordId: id, fieldId: id }],
+      ['files.download', { recordId: id, fieldId: id, fileId: id }],
+    ];
+    for (const [procedure, input] of procedures) {
+      const call = (typeId: string) =>
+        callAs(mine, { host: at, cookie }, `portal.${procedure}`, { typeId, ...input });
+      const never = await call(newId());
+      expect([never.status, (never.data as { code?: string }).code], procedure).toEqual([
+        404,
+        'NOT_FOUND',
+      ]);
+      expect(await call(other), procedure).toEqual(never);
+      expect(await call(shut), procedure).toEqual(never);
+    }
+    // The control: a type of theirs is listed.
+    const listed = await callAs(mine, { host: at, cookie }, 'portal.records.list', {
+      typeId: ACCOUNT,
+    });
+    expect(listed).toMatchObject({ status: 200, data: { rows: [] } });
   });
 });
 

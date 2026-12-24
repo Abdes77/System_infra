@@ -384,6 +384,155 @@ describe('the portal audience, rule by rule', () => {
   });
 });
 
+describe('what the office wrote for itself, and what the store calculates as the system', () => {
+  // An order of an account; its lines are read through it, its claims through no link at all.
+  const [ACCOUNT, ORDER, LINE, CLAIM] = [id(500), id(501), id(502), id(503)];
+  const [NAME, NO, OF, SECOND, PRICE, KIND] = [510, 511, 512, 513, 514, 515].map(id) as string[];
+  const [TAKEN, AGAIN, TOTAL, CLAIMED, NOW, OPAQUE] = [520, 521, 522, 523, 524, 525].map(id);
+  const [ROLE, WHOLE, OFFICE] = [id(530), id(531), id(532)];
+  const recordType = (n: string, key: string, more: Body = {}) =>
+    object('record_type', n, key, { name: en(key), pluralName: en(key), storage: 'json', ...more });
+  const field = (n: string | undefined, typeId: string, key: string, more: Body = {}) =>
+    object('field', n as string, key, { typeId, name: en(key), order: 1, type: 'text', ...more });
+  const reference = (targetTypeId: string) => ({ type: 'reference', targetTypeId, indexed: true });
+  const stored = (formula: string, type = 'text') => ({
+    type,
+    computed: { formula, stored: true },
+  });
+  const mine = (left: string) => ({
+    allow: true,
+    when: { v: 1, root: { op: 'eq', left: { field: left }, right: { var: 'user.portalRecord' } } },
+  });
+  const notSecret = {
+    allow: true,
+    when: { v: 1, root: { op: 'ne', left: { field: 'id' }, right: { value: id(599) } } },
+  };
+  const rules = {
+    [ACCOUNT]: { read: mine('id') },
+    [ORDER]: { read: mine(OF as string), delete: notSecret, actions: { export: notSecret } },
+    [LINE]: { read: { allow: true, via: [{ field: id(540) }] } },
+    [CLAIM]: { read: mine(id(543)) },
+  };
+  const portalRole = (n: string, key: string, of: Body) =>
+    object('role', n, key, { name: en(key), audience: 'portal', grants: {}, rules: of });
+  const objects = [
+    recordType(ACCOUNT, 'account'),
+    field(NAME, ACCOUNT, 'name'),
+    recordType(ORDER, 'order', {
+      rules: [{ id: id(550), check: 'x_no <> "RULE LITERAL"', message: en('Shown'), fieldId: NO }],
+    }),
+    field(NO, ORDER, 'no', { tags: ['officetag'], showWhen: { formula: 'x_kind <> "SHOWN"' } }),
+    field(KIND, ORDER, 'kind', { defaultValue: { formula: '"DEFAULT LITERAL"' } }),
+    field(OF, ORDER, 'of', reference(ACCOUNT)),
+    field(SECOND, ORDER, 'second', reference(ACCOUNT)),
+    field(PRICE, ORDER, 'price', { type: 'number', computed: { formula: 'LEN("MARKUP") * 2' } }),
+    field(TAKEN, ORDER, 'taken', stored('x_second.x_name')),
+    field(AGAIN, ORDER, 'again', { computed: { formula: 'UPPER(x_taken)' } }),
+    field(TOTAL, ORDER, 'total', stored('SUM(x_line.x_amount)', 'number')),
+    field(CLAIMED, ORDER, 'claimed', stored('SUM(x_claim.x_claim_amount)', 'number')),
+    field(NOW, ORDER, 'now', { computed: { formula: 'x_second.x_name' } }),
+    recordType(LINE, 'line'),
+    field(id(540), LINE, 'line_order', reference(ORDER)),
+    field(id(541), LINE, 'amount', { type: 'number' }),
+    recordType(CLAIM, 'claim'),
+    field(id(542), CLAIM, 'claim_order', reference(ORDER)),
+    field(id(543), CLAIM, 'claim_of', reference(ACCOUNT)),
+    field(id(544), CLAIM, 'claim_amount', { type: 'number' }),
+    portalRole(ROLE, 'narrow', rules),
+    portalRole(WHOLE, 'whole', { ...rules, [ACCOUNT]: READ, [CLAIM]: READ }),
+    object('role', OFFICE, 'office', {
+      name: en('Office'),
+      grants: {},
+      rules: { [ORDER]: { ...ALL, delete: notSecret }, [ACCOUNT]: { read: mine('id') } },
+    }),
+    page(560, 'orders', text(5600, undefined, { columns: [NO, TAKEN] }), [ROLE, WHOLE]),
+    view(561, 'taken', [ROLE, WHOLE], { typeId: ORDER, columns: [NO, TAKEN] }),
+  ];
+  const input = inputOf(objects);
+  const orderOf = (r: ResolvedConfig) => r.recordTypes.find((x) => x.id === ORDER);
+  const fieldsOf = (r: ResolvedConfig) => orderOf(r)?.fields.map((f) => f.id);
+  const member = resolveConfig(input, [OFFICE], { id: USER });
+
+  it('the stack is sound', () => {
+    expect(stackIssues({ layers: [], doc: input.doc })).toEqual([]);
+  });
+
+  it('a stored field over records the role is not known to read is hidden, with what reads it', () => {
+    const shown = fieldsOf(ask([ROLE], input));
+    for (const gone of [TAKEN, AGAIN, CLAIMED]) expect(shown).not.toContain(gone);
+    // Calculated when read, by the reader's own rules; and a total over the order's own lines.
+    expect(shown).toEqual(expect.arrayContaining([NOW, TOTAL, PRICE]));
+    const drawn = ask([ROLE], input);
+    expect(drawn.views).toBeUndefined();
+    expect(JSON.stringify(drawn)).not.toContain(TAKEN);
+    // Who reads every account and every claim is shown all of it, and so is a member.
+    expect(fieldsOf(ask([WHOLE], input))).toEqual(
+      expect.arrayContaining([TAKEN, AGAIN, TOTAL, CLAIMED]),
+    );
+    expect(ask([WHOLE], input).views).toHaveLength(1);
+    expect(fieldsOf(member)).toEqual(expect.arrayContaining([TAKEN, AGAIN]));
+  });
+
+  it('a total over lines is hidden once the order is itself read through a link', () => {
+    // A link rule follows one step, so the lines of such an order are not read through it.
+    const through = { ...rules, [ORDER]: { read: { allow: true, via: [{ field: OF }] } } };
+    const other = objects.map((o) => (o.id === ROLE ? portalRole(ROLE, 'narrow', through) : o));
+    const shown = fieldsOf(ask([ROLE], inputOf(other)));
+    expect(shown).toContain(NO);
+    expect(shown).not.toContain(TOTAL);
+  });
+
+  it('a stored field whose formula cannot be read is hidden', () => {
+    const broken = field(OPAQUE, ORDER, 'broken', stored('x_gone.x_name +'));
+    const shown = fieldsOf(ask([WHOLE], inputOf([...objects, broken])));
+    expect(shown).toContain(TAKEN);
+    expect(shown).not.toContain(OPAQUE);
+  });
+
+  it('no formula, check, default, condition or tag leaves the server; what draws a form does', () => {
+    const drawn = ask([WHOLE], input);
+    const type = orderOf(drawn);
+    const of = (n: string | undefined) => type?.fields.find((f) => f.id === n);
+    const written = /RULE LITERAL|DEFAULT LITERAL|MARKUP|officetag|x_second\.|SUM\(|UPPER/;
+    expect(JSON.stringify(drawn)).not.toMatch(written);
+    expect(JSON.stringify(drawn)).not.toContain(id(599));
+    expect(of(PRICE)).toMatchObject({ readonly: true, computed: { formula: '' } });
+    expect(of(TAKEN)?.computed).toEqual({ formula: '', stored: true });
+    expect(of(KIND)).not.toHaveProperty('defaultValue');
+    expect(of(NO)).not.toHaveProperty('tags');
+    expect(of(NO)?.showWhen).toEqual({ formula: 'x_kind <> "SHOWN"' });
+    expect(type?.rules).toEqual([{ id: id(550), check: '', message: en('Shown'), fieldId: NO }]);
+    expect(type?.access.delete).toEqual({ allow: true, opaque: true });
+    expect(type?.access.export).toEqual({ allow: true, opaque: true });
+    // A member is given them as before.
+    const office = JSON.stringify(member);
+    for (const word of ['RULE LITERAL', 'DEFAULT LITERAL', 'MARKUP', 'officetag', id(599)]) {
+      expect(office).toContain(word);
+    }
+  });
+
+  it('a preview as portal roles leaves out the same, whatever the previewer reads', () => {
+    const all = Object.fromEntries([ACCOUNT, ORDER, LINE, CLAIM].map((n) => [n, ALL]));
+    const boss = object('role', id(533), 'boss', { name: en('Boss'), grants: {}, rules: all });
+    const stack = inputOf([...objects, boss]);
+    const effective = effectiveConfig(stack);
+    const drawnAs = (role: string) => {
+      const live = {
+        effective,
+        held: rolesOf(effective, [boss.id]),
+        viewed: rolesOf(effective, [role], undefined, 'portal'),
+      };
+      return resolvePreview(stack, [role], { id: USER }, live, PORTAL);
+    };
+    for (const drawn of Object.values(drawnAs(ROLE))) {
+      expect(fieldsOf(drawn)).toContain(TOTAL);
+      expect(JSON.stringify(drawn)).not.toContain(TAKEN);
+      expect(JSON.stringify(drawn)).not.toMatch(/RULE LITERAL|DEFAULT LITERAL|MARKUP|officetag/);
+    }
+    expect(fieldsOf(drawnAs(WHOLE).config)).toContain(TAKEN);
+  });
+});
+
 describe('a member', () => {
   const member = (roles: string[], input = INPUT) => resolveConfig(input, roles, { id: USER });
 
