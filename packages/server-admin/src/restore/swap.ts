@@ -1,7 +1,8 @@
 // The swap of a real tenant restore (docs/design/part-38.md §2.1, §2.2, §2.6, §2.10, §2.14, §3.2,
 // §4.4; TRST1S06): one `commitChange` on the tenant's database as the admin role, the requesting
 // staff member as actor, action `tenant.restore.applied`, object the run. Its `apply`, in order:
-// 1. takes a lock of the run for the transaction and looks for the run's `tenant.restore.applied`
+// 1. takes a lock of the run for the transaction (a second worker that finds it taken stops, and the
+//    run is resumed: `swap_running`) and looks for the run's `tenant.restore.applied`
 //    entry: when there is one, the swap committed before a stop, nothing is done again and the
 //    run goes on from that entry (a swap never runs twice);
 // 2. takes the tenant's records lock, which every write of an app role holds shared, exclusively:
@@ -435,10 +436,13 @@ function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOut
                 to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as swapped_at`,
       );
       const swappedAt = String(clock?.swapped_at);
-      // One swap of a run at a time; the second finds the first one's entry below.
-      await q(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+      // One swap of a run at a time. The second never waits here: it holds the tenant's records
+      // lock shared, as every write, and the first may be about to take that one exclusively
+      // (step 2), so each would wait for the other. It stops, is resumed and finds the entry below.
+      const [own] = await q(`select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as mine`, [
         `tenant_restore:${run.id}`,
       ]);
+      if (own?.mine !== true) throw new SwapUnsettled('swap_running');
       // 1. The applied-row check: a swap that committed before a stop is never run again.
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);

@@ -9,7 +9,8 @@
 // - T: a cancel during staging, then a swap over a tiny transaction limit (`needs_command`) and its
 //   resume without a limit;
 // - R: a run stopped after every step (between staging pages, after the swap's commit before the
-//   run row was written, at the start of `finishing`, after its pointers);
+//   run row was written, at the start of `finishing`, after its pointers); then a second worker in
+//   the swap of another run of it;
 // - Q: Q38.16, a source failing with a URL and the reason; then its records moving to the split
 //   table after the check (`records_copying` at the swap);
 // - U: its record layout changed to another settled one after the check (`changed_since:
@@ -62,6 +63,7 @@ import {
 } from '../../src/restore/engine.ts';
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { type RestoreSource, RestoreSourceError } from '../../src/restore/source.ts';
+import { LOCK_WRITERS } from '../../src/restore/versions.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -1509,6 +1511,63 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
       expect(swapped.state).toBe('finishing');
       await expectScheduleRestored();
       await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('two workers in the swap of one run', () => {
+  it(
+    'the second stops while the first is about to take the records lock: no deadlock, the run not failed',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      // The first worker, stopped between the two locks of the swap: it holds the run's and, as
+      // every write, the tenant's records lock shared.
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let ready = () => {};
+      const holding = new Promise<void>((resolve) => {
+        ready = resolve;
+      });
+      const first = commitChange(getTenantDb(r.tenantId, 'admin'), {
+        actor: actorOf(r),
+        action: 'swaptest.first',
+        object: { kind: 'test', id: runId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+            `tenant_restore:${runId}`,
+          ]);
+          ready();
+          await released;
+          // Granted only because the second worker has gone.
+          await tx.query(LOCK_WRITERS, [r.tenantId]);
+          return null;
+        },
+        audit: () => ({}),
+        events: () => [{ topic: 'swaptest.first', payload: {} }],
+      });
+      first.catch(() => {});
+      try {
+        await Promise.race([holding, first]);
+        await expect(step(runId)).rejects.toMatchObject({ code: 'swap_running' });
+      } finally {
+        release();
+      }
+      await first;
+      const waiting = (await loadRestoreRun(runId)) as RestoreRun;
+      expect([waiting.state, waiting.errorCode, waiting.swappedAt]).toEqual([
+        'swapping',
+        null,
+        null,
+      ]);
+      const done = await runToEnd(runId);
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+      expect(await appliedEntries(r.tenantId, runId)).toHaveLength(1);
     },
     RUN_CASE_MS,
   );

@@ -1,0 +1,64 @@
+# Keeper repairs 3: two faults of the tenant restore
+
+Branch `claude/keeper-repairs-3-c`, from main 615c860cc. Design: `docs/DECISIONS.md` KR3-1 to
+KR3-12. Causes: `autobuild/FINDINGS.md`. No migration.
+
+## Fault 1: a version came back (need A12-54-3; orders 319 and 350)
+
+- **Reproduced** on main's code (`packages/server-admin/src` of 615c860cc under the new test
+  `packages/server-admin/test/restore/record-version.test.ts`): 6 of 8 cases red. After a restore:
+  `held {"version":3,"text":"changed once"}, restored {"version":2}, changed by somebody else
+  {"version":3}`, save `accepted`. After the undo: `held {"version":4,"text":"after the restore,
+  again"}, undone {"version":4,"text":"changed twice"}`, save `accepted`. Green on main too: the
+  control without a restore, and the save of another field (it guards KR3-4).
+- **Cause**: the swap copied the snapshot's rows with their old `version`.
+- **Repair**: under the tenant's exclusive records lock the swap reads the greatest version per
+  table (live, and given by earlier swaps, from their audit entries) and gives every row put back
+  one above it and above the greatest restored. The undo is the same swap. The entry
+  `tenant.restore.applied` names the number per table (`versions`); no history row is written.
+- **One version is used per restore, no range**: the eraser's step of 1,048,576 (order 310) is not
+  needed for a restore.
+
+## Fault 2: begin time taken for commit order (order 334; TWS11-S05d-1)
+
+- The code the finding names (`packages/server/src/knowledge/restore.ts`) is not in main, only on
+  `claude/final-build-tws11`. Main had the same mistake in two other places, repaired here; the
+  hook of that track gets the step it needs and must be moved to it there (`FINDINGS.md`).
+- **Reproduced** on main's code with `commit-order.test.ts`: 5 of 7 cases red. A change that began
+  before the restore point and committed after it is undone, but its pending event stayed pending
+  (its mail would go out) and its invitation went on working; preview and restore both. The three
+  hook cases are red because main has no step in which a hook can read what was in force; they
+  show that audit rows by time name `open` as last where `strict` was committed last.
+- **Repair**: the restore point is the snapshot: what had committed by then. An event or invitation
+  is after it when its time is after it **or** the snapshot does not hold it (`point.ts`, used by
+  the swap, the preview and the sign-in plan). A replay hook has a step `before`, run under the lock
+  before a row is replaced: the live rows are the outcome of the true commit order.
+- **A change that straddles the point is undone whole.**
+
+## Existing tests that changed, and why
+
+- `swap.test.ts`, `other-tenants.test.ts`, `import-schedules.test.ts`,
+  `tools/rehearse/tenant-restore.ts`: the column `version` of the raised tables is no longer the
+  snapshot's; every other column still is, and the exact new number is asserted instead.
+- `swap.test.ts`, `imports.test.ts`, `totals-lifecycle.test.ts`: the list of built-in steps begins
+  with `records.versions.raise`.
+- `swap.test.ts`, TSCH2S07b and TSCH2S08b: a booking begun during the swap now waits before it reads
+  anything and is answered `schedule_slot_taken`; it was ended by `schedule_not_bound` (KR3-6).
+- `totals-lifecycle.test.ts`, the job that holds its own event: the job begins before the swap (one
+  that begins later now waits before it holds anything; that order is run too).
+- `packages/server-admin/test/logs/restore-both.test.ts`: its events "before the point" were written
+  after the capture with an early time, which is what a straddling change looks like; they are now
+  written before the capture. The assertions are unchanged.
+- `packages/server/test/isolation/tenant-restore.test.ts`: `applyTenantAccess` lost its parameter
+  `at` (two calls). The assertions are unchanged.
+- No frozen contract test changed.
+
+## Cost and what remains
+
+- Rehearsal with 20,000 records on this machine (one run each): swap 825 ms on main's code,
+  1,440 ms with the repair (limit 10,000 ms). The rows are written a second time.
+- The tenant's saves wait while the swap runs (before: some went through or failed).
+- A row with a fixed key in a settings table (`module_settings`, `knowledge_playbook_overrides`,
+  `schedule_settings`, `inbox_settings`) that a restore removed and a user makes again starts at
+  version 1; its old versions can be met again. Records cannot: their ids are new.
+- Nothing was restored in a hosted database.
