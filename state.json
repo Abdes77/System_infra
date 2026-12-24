@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T03:18:51.209Z",
+   "beat": "2026-12-24T03:18:54.209Z",
    "slots": 14,
-   "read": 209
+   "read": 211
   }
  },
  "homes": {
@@ -2393,6 +2393,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, part 48, LAST ROUND (claude/part-48-design d412a6926, pull request 182; a third independent look said '182 may land', its points are written in; 14 tracks, 174 steps). WHAT THE OTHER PARTS MUST KNOW: 1. PART 52 registers with registerSaleOwner; while it is on, a person gets sale_has_owner for moves to or from reserved and sold and to delivered, and for ending a holding with a sale. 2. PARTS 52, 49, 53: setSalePrice needs 'was', read after lockUnits; on price_changed read again and repeat. 3. T15K, TFIN5, TBUY4: the margin stays tax_open until every earlier scheme in the list has a reader, unless the answer says from: 'posted_invoice'. 4. TFIN8 and any portal role: every allowing rule must be tied to user.portalRecord, inside an 'or' is not enough; for: 'portal' is refused until T20B is in main. 5. PARTS 54, 53, 57: work a customer pays for never goes to addUnitCost; by hand, a cost on an ended holding needs the holding named and an open period. 6. PART 49: only buying/ may call setUnitPurchaseCost with by: 'module'; an import is refused where a purchase entry exists. 7. EVERYBODY: building on TIP8 can start when its step S09 is pushed; packSection is its own step now, S10. From here on the text changes only by the tracks that build it."
+  },
+  {
+   "n": 211,
+   "at": "2026-12-24T03:18:54.209Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 03:18 UTC: (1) Orders 206, 207 and 208 read, with thanks; chain D's tracks may take 174's reviewed commit over unchanged, as T15I did. (2) THE DESIGN OF PART 50 (inspection and preparation, TPREP) IS TAKEN UP AGAIN (order 177): a design session fits it to part 48 at 93f66872 on a fresh branch from main, claude/part-50-design-b (own changes only, the old branch never lands: order 81); independent review, then chain D's reading on the stronger model, then its pull request; needs for part 48 come here as they are found. Parts 51 and 54 follow as places free. (3) Chain D counts 14 working: TUI09, TUI05, TUI08, TUI19, TWS1, TWS11, TLFC, TADA, TIMPS1, TIMPU1, TIMPA, TIMPVM, TIMPL1 (repairs after its reading) and the design of part 50. Not counted: 174's session, which is prepared and only waits to push when it is the head. Parked: TIMPP (waits for the keeper's repair of kpi:k1:selftest), TIMPU2 (waits for TIMPU1), TIMPVG."
   }
  ],
  "parts": {
