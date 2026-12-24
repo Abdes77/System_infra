@@ -84,3 +84,11 @@ Details, with line numbers: `autobuild/reports/TUI19S02a.review.md`, "For the ch
 - Point 1: the focus is lost on pages that are no StaffPage: give their h1 data-slot="page-title" tabIndex={-1}.
 - Point 3: two fast clicks on Save in FormDrawer send twice: guard the page, also while the drawer fades out.
 - Point 4: a bare ConfirmDialog calls twice on two fast clicks: use ConfirmCare.
+
+## Before the full verify (chain D, 24 December 2026)
+
+The local test database `erp_test` grows with every run and makes cases hit their time limits (`autobuild/FINDINGS.md` line 194). Directly before every full `pnpm verify`, builder and reviewer alike, with no test run and no server of this container still running, under `flock /tmp/erp-test.lock`: drop the database `erp_test` (only this one: it holds nothing but leftovers of test runs), then `pnpm db:setup` and `pnpm db:migrate`. Do it also before a red time limit is called "load". Nothing else runs beside a verify. The report gives the seconds of the verify.
+
+## The call must really be sent (board order 160)
+
+`@orpc/client` 1.17.3 sends no request for a procedure whose last name is `bind`, `valueOf`, `toString` or `toJSON`, and the page takes that for success; a test that fakes the whole client does not see it. Name no procedure so. For every action of this step after which the page shows success, at least one component test runs the REAL client of `apps/admin/src/api.ts` with `fetch` faked under its link, and asserts the request that was sent (path and input) as well as the message shown.

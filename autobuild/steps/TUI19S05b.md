@@ -81,3 +81,7 @@ Details, with line numbers: `autobuild/reports/TUI19S02a.review.md`, "For the ch
 
 - Point 4: a bare ConfirmDialog calls twice on two fast clicks: use ConfirmCare.
 - Point 5: a failed refresh with old data on screen is silent in PageState: the page says it itself.
+
+## Before the full verify (chain D, 24 December 2026)
+
+The local test database `erp_test` grows with every run and makes cases hit their time limits (`autobuild/FINDINGS.md` line 194). Directly before every full `pnpm verify`, builder and reviewer alike, with no test run and no server of this container still running, under `flock /tmp/erp-test.lock`: drop the database `erp_test` (only this one: it holds nothing but leftovers of test runs), then `pnpm db:setup` and `pnpm db:migrate`. Do it also before a red time limit is called "load". Nothing else runs beside a verify. The report gives the seconds of the verify.
