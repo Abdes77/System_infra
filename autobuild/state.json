@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
-  "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
-  "lean": true,
+  "runner": "01LiNex3EsVvLAZkACQMyLDh",
+  "lean": false,
   "current": null,
   "steps": {
     "TS10BS01": {
@@ -290,7 +290,8 @@
     "TS10BS35",
     "TS10BS36"
   ],
-  "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "reason": "account pause until 29 Dec 16:00 UTC (chain A, 24 Dec 07:12); before TS10BS14: merge main, and correct TS10BS13/15 because an index on left() is never used under row security (reports/TS10BS13.md)"
+  "reason": "account pause until 29 Dec 16:00 UTC (chain A, 24 Dec 07:12); before TS10BS14: merge main, and correct TS10BS13/15 because an index on left() is never used under row security (reports/TS10BS13.md)",
+  "taken_over_at": "2026-12-24T21:52:56Z"
 }
