@@ -83,6 +83,7 @@ import { replyOptions } from '../inbox/reply-options.ts';
 import { assertReplyWindow } from '../inbox/send/window.ts';
 import { stageInbound } from '../inbox/stage.ts';
 import { rotateWidgetKey } from '../inbox/widget/connection.ts';
+import { takeHourlySlot } from '../limits/hourly-slots.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import { mapped as storeMapped } from './records.ts';
@@ -179,35 +180,6 @@ const toBindings = (
       { typeId: value.typeId, fields: { ...(value.fields as Record<string, string>) } },
     ]),
   );
-
-const HOUR_MS = 3_600_000;
-
-/**
- * The channel tests this process started in the last hour, by tenant and channel. The limit
- * counts the larger of these and the recorded tests, and a test takes its place here in the same
- * synchronous turn as its check, so tests of one channel sent at the same moment cannot all pass
- * a count none of them has added to yet (as `procedures/connections.ts`). Recorded tests decide
- * across processes; the record is written after the test.
- */
-const startedTests = new Map<string, number[]>();
-
-/** Takes a test slot of the channel, or answers false when the hour's limit is reached. */
-function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean {
-  const recent = (startedTests.get(slot) ?? []).filter((at) => now - at < HOUR_MS);
-  if (Math.max(recorded, recent.length) >= MAX_CHANNEL_TESTS_PER_HOUR) {
-    if (recent.length === 0) startedTests.delete(slot);
-    else startedTests.set(slot, recent);
-    return false;
-  }
-  recent.push(now);
-  startedTests.set(slot, recent);
-  if (startedTests.size > 10_000) {
-    for (const [key, times] of startedTests) {
-      if (times.every((at) => now - at >= HOUR_MS)) startedTests.delete(key);
-    }
-  }
-  return true;
-}
 
 // ---------- the AI settings (TINB3S08) ----------
 
@@ -394,7 +366,8 @@ export const inbox = {
         const row = await managedChannel(t, input.id);
         const recorded = await recentChannelTestCount(t.db, row.id);
         // No await between the count and taking the slot.
-        if (!takeTestSlot(`${t.db.tenantId}:${row.id}`, recorded)) {
+        const slot = `${t.db.tenantId}:${row.id}`;
+        if (!takeHourlySlot(slot, recorded, MAX_CHANNEL_TESTS_PER_HOUR)) {
           throw new ValidationError([{ path: 'id', code: 'rate_limited' }]);
         }
         // A Meta channel proves its account again through its connection (TINB2S10).

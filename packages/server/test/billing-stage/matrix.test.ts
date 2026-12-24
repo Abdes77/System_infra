@@ -141,14 +141,18 @@ describe('the classification of the contract', () => {
       inbox.leads.list inbox.leads.timeline inbox.whatsapp.templates.list
       records.importStatus limits.status billing.plans
       billing.preview records.computed formulas.check formulas.functions formulas.plans
-      formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
+      formulas.status offline.policy offline.devices offline.devicesAll offline.check settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
+      schedule.calendars.list
       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
-      signin.devices signin.networkGet money.context money.entities.list money.currencies.list
+      signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
+      signin.directoryMapGet money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table access.explain audit.list ai.conversationList
       ai.conversationGet money.packs.list
-      money.packs.status money.packs.defaults`.split(/\s+/);
+      money.packs.status money.packs.defaults knowledge.playbook.get
+      publicApi.self publicApi.schema apiKeys.list apiKeys.usage
+      screens.check webhooks.events webhooks.list webhooks.deliveries`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [
