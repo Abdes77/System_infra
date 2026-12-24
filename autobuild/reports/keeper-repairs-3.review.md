@@ -343,3 +343,74 @@ final checks were running on the checkout.
 - The new line in `autobuild/FINDINGS.md` about two test processes agrees with N11. I cannot
   confirm its detail that a third process closed 10 tenants in the failing run; in my outputs that
   count belongs to a later run that passed.
+
+## Closing 2: d4e1ee35b..8b5bfea86 (deadlocks)
+
+Verdict: **approved at 8b5bfea86.** No finding marked must or should. Four notes.
+
+The change: `swapOnce` (`packages/server-admin/src/restore/swap.ts` line 598) also tries the swap
+again when PostgreSQL ended it to break a deadlock (40P01), whether or not it held the records lock.
+
+What I judged, and how:
+
+- "Every write of an app role takes the records lock before a row": true, by reading
+  `packages/db/src/tenant-db.ts`. A transaction on a tenant is `read only` or goes through
+  `runWriteTransaction`, whose only callers are `commitChange` and the outbox functions of
+  `write-path.ts`. For every role but the migrator (`client`, `admin`, `dispatch`) its second
+  statement takes the hosting lock and the shared records lock, before `fn` runs. I searched for
+  other ways: statements sent outside a transaction (`tenantStatement`) are the purge of a tenant
+  (refused while a restore run is open, and a restore is refused while a deletion is open), the
+  change feed's `feed.expire()` (it empties parts of schema `feed_part`, no tenant row) and reads.
+  No SQL function of the tenant migrations writes tenant rows for an app role outside these.
+- So a save of two records cannot meet the swap in a deadlock, in either order: the swap waits for
+  the lock with no row touched. The two new cases show it (the swap's backend holds no row lock on
+  a tenant table while it waits). With the exclusive lock taken out (plant X2) both go red on that
+  assertion.
+- Can the retry run a swap twice? No. A deadlock ends the transaction before it commits, so
+  everything is rolled back, also when it is found at commit. Each try begins with the check for
+  the run's `tenant.restore.applied` entry. The new case ends with exactly one entry.
+- Can it repeat an effect of a hook? Inside the transaction no (rolled back). A hook is called
+  again in the next try (the new case counts two calls of `before`), so an effect outside the
+  transaction would be repeated (note 2).
+- Can it hide an error or loop? One call tries 20 times at most, then `swap_busy`, and the run is
+  resumed. See note 1.
+- Do the tests go red without what they guard? Yes: plants X1 and X2 below.
+
+Notes:
+
+- 1: every error with the code 40P01 is tried again, wherever it came from. The run row keeps no
+  trace of it: after 20 tries it reads `swapping` with "busy". A tool that keeps colliding keeps
+  the run there. Each try that ends in a deadlock holds the tenant's saves from the lock until
+  PostgreSQL finds the deadlock (one second at least). This is bounded per call and nothing is
+  lost; a log line with the true code would help whoever looks at a stuck run. By reading.
+- 2: `packages/server-admin/src/restore/replay.ts` does not say that a hook may be called more
+  than once for one run and must keep its effects inside `tx`. That was already so after
+  `needs_command`; it is more likely now.
+- 3: the case with the migrator needs PostgreSQL to end the swap, not the tool. That holds while
+  the tool's second statement comes within the deadlock timeout (1 s) after the swap began to
+  wait. Under heavy load the tool could be ended instead and the case would fail. Not seen.
+- 4: the list of KR3-20 names examples, not all: the upkeep of the log parts (`pnpm db:parts`),
+  the tools that write the storage state and any online step also work as the migrator. The text
+  in `docs/ARCHITECTURE.md` says it in general, and the repair does not depend on the list.
+
+Planted faults (one at a time, `swap.ts` put back with `git checkout` each time):
+
+| # | Fault | Caught by |
+|---|---|---|
+| X1 | a deadlock is not tried again | `swap.test.ts`: "a tool of the migrator, which takes no records lock: a deadlock ends one try of the swap, not the run" |
+| X2 | the swap takes no exclusive records lock | `swap.test.ts`: "a save, in the order of their ids ..." and "a save, in the opposite order ..." (run alone with `-t`, on the assertion that nothing was written); in the whole file eight cases fail |
+
+What I could not check: that every tool ended by a deadlock is run again (KR3-20 says so; I read
+only that `records-split.ts` and `logs-switch.ts` try again). A deadlock found at commit was not
+produced. Note 1 was not run.
+
+What I ran: `npx vitest run packages/server-admin/test/restore/swap.test.ts`, 28 passed; the same
+file with X1 (1 failed) and X2 (8 failed); the three new cases alone with X2 (2 failed, 1 passed).
+One process at a time. Nothing else.
+
+What I read: the diff `d4e1ee35b..8b5bfea86` whole; `packages/db/src/tenant-db.ts` (the start of a
+transaction, `runWriteTransaction`, `tenantStatement` and its callers), `write-path.ts` (the outbox
+transactions), `change-feed.ts`, `purge.ts`, the function `feed.expire()`, the head of
+`restore/replay.ts`, `lifecycle/delete.ts` (the open-run check), `waiterOf` of `swap-support.ts`;
+by search: every file that works as the migrator, and every write of a tenant table next to a
+connection of its own.

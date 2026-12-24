@@ -1,7 +1,7 @@
 # Keeper repairs 3: two faults of the tenant restore
 
 Branch `claude/keeper-repairs-3-c`, from main 615c860cc. Design: `docs/DECISIONS.md` KR3-1 to
-KR3-19. Causes: `autobuild/FINDINGS.md`. No migration.
+KR3-20. Causes: `autobuild/FINDINGS.md`. No migration.
 
 ## Fault 1: a version came back (need A12-54-3; orders 319 and 350)
 
@@ -82,6 +82,26 @@ Review: `autobuild/reports/keeper-repairs-3.review.md` (findings, plants, what w
 - S2, repaired: point (e) above. S3: tests added, except for `undoAt` (a try of the swap begins at
   most 500 ms before it has the lock, so the two clocks no longer differ in a way a test can see).
 - S4, repaired: only the record table in use is raised (KR3-19). S5: KR3-2 says it now.
+
+Later rounds:
+
+- Second round, S2, repaired: only the wait for the records lock is tried again, not any 55P03.
+- The whole suite found what neither the review nor I had run: the source guard
+  `tenant-access/logged.test.ts` was red from dd74233f3 to 8b08eda1b, because `swap.ts` named the
+  opener in a type. Repaired in d4e1ee35b; the guard is unchanged.
+
+## The hook lines TWS5 and TWS11 must change
+
+`FINDINGS.md`, the entry of order 334, names the lines, the step `before` that replaces them and a
+test they can run. Their branches were not touched.
+
+## Deadlocks (the keeper's question from T15D; KR3-20)
+
+- A save, a job or an import cannot meet the swap in a deadlock: it takes the records lock before
+  its first row. Run in both orders of two records (`swap.test.ts`).
+- A tool of the migrator takes no such lock. Reproduced: the run ended `failed`, `internal`; nothing
+  was lost. Now the swap is rolled back and tried again. Red without the repair.
+- The lock order to cite: `docs/ARCHITECTURE.md`, "Restore one tenant".
 
 ## Cost and what remains
 

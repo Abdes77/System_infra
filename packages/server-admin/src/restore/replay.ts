@@ -66,6 +66,8 @@ export interface RestoreReplayHook<Before = unknown> {
   /**
    * Runs after the rows are replaced, given the answer of `before`; a throw rolls the whole swap
    * back. It writes through `tx` only: another write of the tenant would wait for the swap.
+   * Both steps may be called again for one run (a swap rolled back is tried again), so neither has
+   * an effect outside `tx`.
    */
   run(tx: TenantWriteTx, ctx: RestoreReplayContext, before: Before): Promise<void>;
 }
