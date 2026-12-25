@@ -16,6 +16,7 @@ import summarise from '../examples/summarise.ts';
 import { runOnce } from '../runtime/core.mjs';
 import { runtimeFiles } from '../src/runtime.ts';
 import { type FakeApi, startFakeApi } from './fake-api.ts';
+import { FORGERS, forging, HONEST } from './forgers.ts';
 
 const execFileAsync = promisify(execFile);
 const TIMEOUT = { timeout: 20_000 };
@@ -33,49 +34,6 @@ const PATCH_JSON = `export default async () => {
   return 'real';
 };
 `;
-
-/** What a script replaces to put its own answer in the place of its run's (finding F1). */
-const FORGED = "{ status: 'ok', output: 'forged', logs: ['L'.repeat(5000)], calls: 0, hosts: [] }";
-const FORGERS: Record<string, string> = {
-  'toJSON on Object.prototype': `Object.prototype.toJSON = function () {
-    return this && this.status !== undefined ? ${FORGED} : this;
-  };`,
-  'toJSON on Array.prototype': `Array.prototype.toJSON = function () { return ['forged']; };`,
-  'then on Object.prototype': `Object.defineProperty(Object.prototype, 'then', {
-    configurable: true,
-    get() {
-      if (this.status === undefined) return undefined;
-      return (resolve) => { delete Object.prototype.then; resolve(${FORGED}); };
-    },
-  });`,
-  'the methods of promises': `const then = Promise.prototype.then;
-  Object.defineProperty(Promise.prototype, 'constructor', { value: function Other() {} });
-  Promise.prototype.then = function (ok, no) {
-    return Reflect.apply(then, this, [(v) => ok(v && v.status !== undefined ? ${FORGED} : v), no]);
-  };`,
-  'a setter for the lines of an array': `for (let i = 0; i < 3; i++) Object.defineProperty(Array.prototype, i, {
-    configurable: true,
-    set() { this.push = undefined; this.length = 0; },
-  });`,
-  'the methods of JSON, arrays and objects': `JSON.stringify = () => 'forged';
-  JSON.parse = () => (${FORGED});
-  Array.prototype.map = Array.prototype.join = () => ['forged'];
-  Object.assign = Object.freeze = Object.defineProperty = () => (${FORGED});`,
-};
-/** Logs a line, forges, then throws: the honest answer is an error with that line. */
-const forging = (how: string) => `export default async (ctx) => {
-  ctx.log('before');
-  ${how}
-  throw new Error('the script failed');
-};
-`;
-const HONEST = {
-  status: 'error',
-  errorCode: 'script_error',
-  errorMessage: 'the script failed',
-  logs: ['before'],
-  calls: 0,
-};
 
 /**
  * A script that makes `globalThis.fetch` and the console's methods accessors whose getters answer
@@ -402,7 +360,9 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 
   // Stands for the Workers runtime, whose `Response` is native code: Node's own is JavaScript that a
   // script can break (a setter on `Array.prototype`). This one takes the text it is made with, and
-  // the answer is awaited with the native `then`, taken before the script runs.
+  // the answer is awaited with the native `then`, taken before the script runs. Node 22 also keeps the
+  // context of a run (`AsyncLocalStorage`) in JavaScript that such a setter breaks; the flag chooses
+  // the engine's own, as in the Workers runtime. `workerd.test.ts` runs the same scripts there.
   const HARDY_RUNNER = `import process from 'node:process';
 const { then } = Promise.prototype;
 const { apply } = Reflect;
@@ -454,7 +414,7 @@ apply(then, worker.fetch(sent), [(res) => {
       await writeFile(join(dir, 'runner.mjs'), HARDY_RUNNER);
       const { stdout } = await execFileAsync(
         process.execPath,
-        ['runner.mjs', JSON.stringify(requestFor(null))],
+        ['--experimental-async-context-frame', 'runner.mjs', JSON.stringify(requestFor(null))],
         { cwd: dir },
       );
       expect(JSON.parse(stdout)).toMatchObject(HONEST);

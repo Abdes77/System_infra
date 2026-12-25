@@ -35,8 +35,12 @@ export declare function failureText(errorCode: string, errorMessage?: string): s
 export declare function runText(
   request: unknown,
   deliver: (text: string) => void,
-  opts?: { load?: () => Promise<{ default?: unknown }> },
+  opts?: { load?: () => Promise<{ default?: unknown }>; started?: (end: () => void) => void },
 ): Promise<void>;
+/** `promise`, safe to `await` whatever a script did to `Promise.prototype`. */
+export declare function own<T>(promise: Promise<T>): Promise<T>;
+/** The text of a request, read with nothing a script could have replaced. */
+export declare function textOfRequest(request: Request): Promise<string>;
 export declare function runOnce(
   request: unknown,
   opts?: { load?: () => Promise<{ default?: unknown }> },

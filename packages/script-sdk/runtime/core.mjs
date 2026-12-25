@@ -1,14 +1,16 @@
 // The code around every script run (design part 19, 2.6 and 4.1), the same file in the
-// Cloudflare sandbox and in the local stand-in. Plain JavaScript that imports nothing (it is
-// uploaded alone beside `worker.mjs` or `node.mjs` and `script.mjs`) and reads no environment:
-// everything it knows comes from the run request.
+// Cloudflare sandbox and in the local stand-in. Plain JavaScript that imports one thing, the
+// platform's `AsyncLocalStorage` (it is uploaded alone beside `worker.mjs` or `node.mjs` and
+// `script.mjs`), and reads no environment: everything it knows comes from the run request.
 //
 // `runOnce(request, opts?)` guards `fetch` so only the run's API origin is reachable and every
 // call is counted, builds `ctx` (the SDK of `@erp/script-sdk`), captures the console, loads the
 // script, calls its default export and checks the output. `opts.load` replaces the literal
 // import of the script in tests only; the entries never pass it.
-// When the run ends the guard and the capture are closed and stay in place: the platform's own
-// `fetch` and console are never written back where a script could take them (finding R2-2).
+// Every run has its own state, and whatever a run starts (timers, promises) stays tied to it: when
+// it ends, or when the next run takes its place, its guard refuses, its lines are dropped and its
+// timers are stopped, whichever run is live by then. The platform's own `fetch` and console are
+// never written back where a script could take them (finding R2-2).
 //
 // `runText(request, deliver)` is what the entries use: it hands over the answer as finished JSON
 // text. A script may replace any built-in, so the way from its end to that text asks none of them:
@@ -16,6 +18,8 @@
 // no `toJSON`), on objects without a prototype, and is handed over by a call and not by a promise,
 // which would look for a `then` on whatever it is given. What the text says of a run is still the
 // word of the script's process: `@erp/script-sandbox` and the dispatch Worker hold it to the limits.
+
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 // ---------- native pieces, taken before any script code runs ----------
 // A script runs in the same global scope and could patch `URL`, `Request` or their getters to
@@ -51,6 +55,71 @@ const stringify = JSON.stringify;
 const parse = JSON.parse;
 const isArray = Array.isArray;
 const isInteger = Number.isInteger;
+const requestTextOf = Request.prototype.text;
+const responseTextOf = Response.prototype.text;
+const execRegExp = RegExp.prototype.exec;
+const freeze = Object.freeze;
+const defineProperty = Object.defineProperty;
+const NativePromise = Promise;
+const setOn = Reflect.set;
+const now = Date.now;
+const nativeCrypto = crypto;
+const { getRandomValues } = nativeCrypto;
+const TIMERS = [
+  ['setTimeout', setTimeout, clearTimeout, false],
+  ['setInterval', setInterval, clearInterval, true],
+  ['setImmediate', setImmediate, clearImmediate, false],
+];
+
+/**
+ * A promise of the platform or of this file, safe to `await`: without a `constructor` of its own
+ * the `await` would ask `Promise.prototype`, where a script could have put one that hands the
+ * value to its own `then`.
+ */
+export const own = (promise) =>
+  defineProperty(promise, 'constructor', { __proto__: null, value: NativePromise });
+
+/** The text of a request, read with nothing a script could have replaced. */
+export const textOfRequest = (request) => own(apply(requestTextOf, request, []));
+
+// ---------- the run something belongs to ----------
+
+// Timers and promise callbacks carry the run they were made in, so code a run left behind is told
+// from the run that is live when it wakes up.
+const runs = new AsyncLocalStorage();
+const { getStore, run: runWithin } = runs;
+const currentRun = () => apply(getStore, runs, []);
+
+/** Ends a run for good: nothing it left behind can call, log or wake up again. */
+function closeRun(run) {
+  run.closed = true;
+  for (const n in run.timers) {
+    const { stop, id } = run.timers[n];
+    apply(stop, globalThis, [id]);
+  }
+  run.timers = { __proto__: null };
+}
+
+/** `start` for scripts: the timer belongs to the run that made it and ends with it. */
+function ownTimer(start, stop, repeats) {
+  return function timer(...args) {
+    const callback = args[0];
+    const run = currentRun();
+    if (run === undefined || typeof callback !== 'function') {
+      return apply(start, globalThis, args);
+    }
+    if (run.closed) return undefined;
+    run.lastTimer += 1;
+    const n = run.lastTimer;
+    args[0] = function fire(...given) {
+      if (!repeats) delete run.timers[n];
+      if (!run.closed) apply(callback, this, given);
+    };
+    const id = apply(start, globalThis, args);
+    run.timers[n] = { __proto__: null, stop, id };
+    return id;
+  };
+}
 
 // ---------- what a script sees ----------
 
@@ -128,6 +197,8 @@ export function closeGlobals(keep = []) {
   // The platform's own `fetch` and console go too, wherever they are.
   listed.fetch = false;
   listed.console = false;
+  // And the timers, which are replaced by ones that end with their run.
+  for (const [name] of TIMERS) listed[name] = false;
   for (const name of keep) listed[name] = true;
   const end = [Object.prototype, EventTarget.prototype];
   for (let at = globalThis; at !== null && !end.includes(at); at = Object.getPrototypeOf(at)) {
@@ -140,6 +211,9 @@ export function closeGlobals(keep = []) {
   const silent = {};
   for (const name of [...CONSOLE_LINES, 'assert', ...CONSOLE_SILENT]) silent[name] = () => {};
   globalThis.console = silent;
+  for (const [name, start, stop, repeats] of TIMERS) {
+    globalThis[name] = ownTimer(start, stop, repeats);
+  }
 }
 
 // ---------- limits that every version has (design 2.9) ----------
@@ -265,10 +339,10 @@ const hex = (n, width) => n.toString(16).padStart(width, '0');
 
 export function newId() {
   const random = new Uint8Array(10);
-  crypto.getRandomValues(random);
+  apply(getRandomValues, nativeCrypto, [random]);
   const rnd = (i) => random[i] ?? 0;
 
-  let ms = Date.now();
+  let ms = now();
   if (ms > lastMs) {
     lastMs = ms;
     // Start below the middle of the counter range so a burst has room to count up.
@@ -297,10 +371,10 @@ export function newId() {
 const TOKEN = /^erps1_([0-9a-f]{32})_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/;
 
 export function tenantIdFromToken(token) {
-  const m = typeof token === 'string' ? TOKEN.exec(token) : null;
+  const m = typeof token === 'string' ? apply(execRegExp, TOKEN, [token]) : null;
   if (!m) return '';
-  const h = m[1];
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  const part = (from, to) => apply(sliceText, m[1], [from, to]);
+  return `${part(0, 8)}-${part(8, 12)}-${part(12, 16)}-${part(16, 20)}-${part(20, 32)}`;
 }
 
 // ---------- logs ----------
@@ -418,9 +492,11 @@ function createGuard(realFetch, apiOrigin, maxCalls, state) {
     state.calls += 1;
     // Never follow a redirect: it could leave the API origin. workerd accepts only `follow` or
     // `manual`, so the answer of a redirect comes back here and is refused.
-    const response = await apply(realFetch, globalThis, [
-      new NativeRequest(request, { redirect: 'manual' }),
-    ]);
+    const response = await own(
+      apply(realFetch, globalThis, [
+        new NativeRequest(request, { __proto__: null, redirect: 'manual' }),
+      ]),
+    );
     const status = apply(responseStatusOf, response, []);
     const redirected =
       apply(responseTypeOf, response, []) === 'opaqueredirect' || (status >= 300 && status < 400);
@@ -461,20 +537,31 @@ function apiErrorOf(httpStatus, data) {
 const PROCEDURE = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)+$/;
 
 function createCtx(request, guard, log) {
-  const base = String(request.apiBase ?? '').replace(/\/+$/, '');
-  const token = String(request.token ?? '');
+  let base = NativeString(request.apiBase ?? '');
+  while (base.length > 0 && base[base.length - 1] === '/') {
+    base = apply(sliceText, base, [0, base.length - 1]);
+  }
+  const token = NativeString(request.token ?? '');
 
   async function call(path, body) {
-    const response = await guard(`${base}${path}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(body ?? null),
-    });
-    const text = await response.text();
+    // Objects without a prototype: a getter on `Object.prototype` would be asked with the token.
+    const response = await own(
+      guard(`${base}${path}`, {
+        __proto__: null,
+        method: 'POST',
+        headers: {
+          __proto__: null,
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
+        body: stringify(body ?? null),
+      }),
+    );
+    const text = await own(apply(responseTextOf, response, []));
     let data;
     let parsed = true;
     try {
-      data = text === '' ? null : JSON.parse(text);
+      data = text === '' ? null : parse(text);
     } catch {
       parsed = false;
     }
@@ -491,15 +578,15 @@ function createCtx(request, guard, log) {
   const run = request.run ?? {};
   return {
     input: request.input === undefined ? null : request.input,
-    tenant: Object.freeze({ id: tenantIdFromToken(request.token) }),
-    run: Object.freeze({
+    tenant: freeze({ id: tenantIdFromToken(request.token) }),
+    run: freeze({
       id: run.id,
       key: run.key,
       attempt: run.attempt,
       trigger: run.trigger,
       readOnly: run.readOnly === true,
     }),
-    records: Object.freeze({
+    records: freeze({
       list: (typeId, query) => record('list', withType(query, typeId)),
       async get(typeId, id) {
         try {
@@ -524,7 +611,7 @@ function createCtx(request, guard, log) {
       search: (text, opts) => record('search', { ...(isPlainObject(opts) ? opts : {}), text }),
       totals: (typeId, query) => record('totals', withType(query, typeId)),
     }),
-    connectors: Object.freeze({
+    connectors: freeze({
       call: (connection, operation, input) =>
         call('/scriptApi/connector', { connection, operation, input }),
     }),
@@ -610,49 +697,70 @@ export async function runOnce(request, opts) {
   return parse(text);
 }
 
-/** Runs the script once and calls `deliver(text)` with the answer of `runOnce` as JSON text. */
+/**
+ * Runs the script once and calls `deliver(text)` with the answer of `runOnce` as JSON text.
+ * `opts.started(end)` gets the function that ends the run from outside (`worker.mjs`, when the next
+ * run takes the place of one that never settled).
+ */
 export async function runText(request, deliver, opts) {
   const req = isPlainObject(request) ? request : {};
   const limits = isPlainObject(req.limits) ? req.limits : {};
   const maxCalls = isInteger(limits.calls) && limits.calls >= 0 ? limits.calls : DEFAULT_CALLS;
-  const state = { closed: false, calls: 0, limitHit: false };
   const log = createLog();
-  const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
-  // A line written once the run is over is dropped: the capture stays in place (see below).
+  const run = {
+    __proto__: null,
+    closed: false,
+    calls: 0,
+    limitHit: false,
+    timers: { __proto__: null },
+    lastTimer: 0,
+    guard: undefined,
+    log,
+  };
+  const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, run);
+  run.guard = guard;
+  opts?.started?.(() => closeRun(run));
+  // The globals act for the run that calls them, which code left behind by an earlier run never
+  // is: it meets the closed state of its own. A line of a run that is over is dropped.
+  const globalFetch = function fetch(input, init) {
+    return (currentRun() ?? run).guard(input, init);
+  };
   const capture = (...values) => {
-    if (!state.closed) log.write(values);
+    const at = currentRun() ?? run;
+    if (!at.closed) at.log.write(values);
   };
   let answer;
   try {
-    globalThis.fetch = guard;
-    for (let i = 0; i < CONSOLE_LINES.length; i++) console[CONSOLE_LINES[i]] = capture;
-    console.assert = (holds, ...values) => {
-      if (!holds) capture(...values);
-    };
-    const ctx = createCtx(req, guard, log);
-    try {
-      const mod = opts?.load ? await opts.load() : await import('./script.mjs');
-      const main = mod?.default;
-      if (typeof main !== 'function') {
-        answer = scriptError('the script has no default export function');
-      } else {
-        answer = outputAnswer(await main(ctx));
+    const execute = async () => {
+      try {
+        // `Reflect.set` does not throw where a script froze a global of ours: that one goes on
+        // working, because it acts for the run that calls it.
+        setOn(globalThis, 'fetch', globalFetch);
+        for (let i = 0; i < CONSOLE_LINES.length; i++) setOn(console, CONSOLE_LINES[i], capture);
+        setOn(console, 'assert', (holds, ...values) => {
+          if (!holds) capture(...values);
+        });
+        const ctx = createCtx(req, guard, log);
+        const mod = opts?.load ? await opts.load() : await import('./script.mjs');
+        const main = mod?.default;
+        if (typeof main !== 'function')
+          return scriptError('the script has no default export function');
+        return outputAnswer(await main(ctx));
+      } catch (err) {
+        return scriptError(messageOf(err));
       }
-    } catch (err) {
-      answer = scriptError(messageOf(err));
-    }
-    if (state.limitHit) {
+    };
+    answer = await own(apply(runWithin, runs, [run, execute]));
+    if (run.limitHit) {
       answer = failure('limit', 'limit_calls', `more than ${maxCalls} calls`);
     }
   } finally {
-    // Nothing is put back, and no global is read again (finding R2-2): the closed guard and the
-    // closed capture stay where they are. Writing the platform's own `fetch` or the real console
-    // back would hand them to the script: to a setter it put on `globalThis.fetch` or on a console
-    // method, to a `console` it replaced, or to code it left behind (a timer) that reads the
-    // global after the run. The guard then refuses every call and the capture drops every line;
-    // the next run of the isolate puts its own in their place. A caller that trusts the script
-    // and shares its globals with it (the tests in process) puts its own back itself.
-    state.closed = true;
+    // Nothing is put back, and no global is read again (finding R2-2): our `fetch` and console
+    // methods stay where they are. Writing the platform's own back would hand them to the script:
+    // to a setter it put there, to a `console` it replaced, or to code it left behind that reads
+    // the global after the run. A caller that trusts the script and shares its globals with it
+    // (the tests in process) puts its own back itself.
+    closeRun(run);
   }
-  deliver(answerText(answer, log.text(), state.calls));
+  deliver(answerText(answer, log.text(), run.calls));
 }

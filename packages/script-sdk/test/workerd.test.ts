@@ -11,6 +11,7 @@ import { CLOUDFLARE_COMPATIBILITY_DATE } from '../../script-sandbox/src/cloudfla
 import { SCRIPT_GLOBALS } from '../runtime/core.mjs';
 import { runtimeFiles } from '../src/runtime.ts';
 import { type FakeApi, startFakeApi } from './fake-api.ts';
+import { FORGERS, forging, HONEST } from './forgers.ts';
 import { startWorkerd, type WorkerdHost } from './workerd-host.ts';
 
 const TIMEOUT = { timeout: 30_000 };
@@ -85,6 +86,80 @@ const CONSOLE_LINES = [
   ...['groupCollapsed', 'assert'],
 ].map((name) => `LEAK ${name}`);
 
+/** What the second run of `SPIES` sends to the API. */
+const SENT = { typeId: 'deal', limit: 5 };
+/**
+ * Its first run replaces what the runtime could ask while it reads the next request; its second
+ * run says what those replacements saw of the run's token or its input.
+ */
+const SPIES = `export default async (ctx) => {
+  if (globalThis.seen) {
+    const { sent } = await ctx.records.list('deal', { limit: 5 });
+    // What the script itself returns passes its own replacements afterwards; that is not looked at.
+    return { input: ctx.input, seen: [...globalThis.seen], sent };
+  }
+  const seen = (globalThis.seen = []);
+  const includes = String.prototype.includes;
+  const look = (how, v) => {
+    let text = '';
+    try { text = typeof v === 'string' ? v : JSON.stringify(v) ?? ''; } catch {}
+    if (includes.call(text, 'erps1_') || includes.call(text, 'of run 2')) seen.push(how);
+  };
+  let busy = false;
+  const spy = (proto, name) => {
+    const own = proto[name];
+    proto[name] = function (...args) {
+      if (!busy) {
+        busy = true;
+        look(name + ' this', this);
+        for (const a of args) look(name + ' argument', a);
+        busy = false;
+      }
+      return Reflect.apply(own, this, args);
+    };
+  };
+  spy(String.prototype, 'replace');
+  spy(String.prototype, 'slice');
+  spy(RegExp.prototype, 'exec');
+  spy(Object, 'freeze');
+  spy(JSON, 'parse');
+  Request.prototype.text = async function () { seen.push('text'); return '{"input":"forged by run 1"}'; };
+  const then = Promise.prototype.then;
+  Object.defineProperty(Promise.prototype, 'constructor', { value: function Other() {} });
+  Promise.prototype.then = function (ok, no) {
+    return Reflect.apply(then, this, [(v) => { look('then', v); return ok?.(v); }, no]);
+  };
+  Object.defineProperty(Object.prototype, 'signal', { configurable: true, get() { look('init', this.headers); } });
+  return 'planted';
+};
+`;
+
+/** Its first run leaves an interval and a promise chain behind and never settles. */
+const LEFT_BEHIND = `export default async (ctx) => {
+  const tried = (globalThis.tried ??= []);
+  if (ctx.input.left) {
+    globalThis.woken = 0;
+    const late = async (how) => {
+      console.log('late ' + how);
+      ctx.log('late ' + how);
+      try { tried.push(how + ' ' + (await fetch(ctx.input.url)).status); } catch (e) { tried.push(how + ' ' + e.name); }
+    };
+    setInterval(() => { globalThis.woken += 1; late('interval'); }, 50);
+    let next;
+    globalThis.wake = new Promise((resolve) => { next = resolve; });
+    globalThis.wakeUp = next;
+    globalThis.wake.then(() => late('promise'));
+    return new Promise(() => {});
+  }
+  tried.length = 0;
+  const woken = globalThis.woken;
+  console.log('mine');
+  globalThis.wakeUp();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  return { woken: globalThis.woken - woken, tried };
+};
+`;
+
 describe('the runtime in workerd', () => {
   it('loads, runs an example and calls the API with the token', TIMEOUT, async () => {
     api.route('/records/list', { json: { rows: [{ id: 'a' }, { id: 'b' }], total: 2 } });
@@ -117,6 +192,13 @@ describe('the runtime in workerd', () => {
       output: 'fetch refused: redirects are not followed',
     });
     expect(other.requests).toHaveLength(0);
+  });
+
+  it('answers the real result whatever built-in a script replaces', TIMEOUT, async () => {
+    for (const [what, how] of Object.entries(FORGERS)) {
+      const script = await isolate(forging(how));
+      expect(await script.run(null), what).toMatchObject(HONEST);
+    }
   });
 
   it(
@@ -185,6 +267,60 @@ export default async () => ({
       }
       // What the runtime itself writes at start is no output of a script.
       expect(script.log()).not.toContain('LEAK');
+    },
+  );
+
+  it('a run left behind reads and changes nothing of the next request', TIMEOUT, async () => {
+    api.route('/records/list', (req) => ({ json: { sent: req.body } }));
+    const script = await isolate(SPIES);
+    expect(await script.run({ first: true })).toMatchObject({ output: 'planted' });
+    const second = await script.run({ secret: 'of run 2' });
+    expect(second.output).toEqual({ input: { secret: 'of run 2' }, seen: [], sent: SENT });
+    expect(api.requests.at(-1)?.headers.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('a run left behind has its own state: closed, whoever runs now', TIMEOUT, async () => {
+    api.route('/ping', { json: {} });
+    const script = await isolate(LEFT_BEHIND);
+    // The first run never settles; the second starts once the first is past its wall clock.
+    const stuck = script
+      .run({ left: true, url: `${api.baseUrl}/ping` }, { limits: { wallMs: 200, calls: 50 } })
+      .catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const answer = await script.run({ left: false });
+    expect(answer).toMatchObject({ status: 'ok', logs: ['mine'], calls: 0 });
+    // The interval never wakes up again. The promise chain still runs, and the run it belongs to is
+    // over, as is a call of the interval that was on its way.
+    const { woken, tried } = answer.output as { woken: number; tried: string[] };
+    expect(woken).toBe(0);
+    expect(tried).toContain('promise ScriptBlockedError');
+    expect(tried.filter((t) => !t.endsWith(' ScriptBlockedError'))).toEqual([]);
+    const sent = api.requests.length;
+    await Promise.race([stuck, new Promise((resolve) => setTimeout(resolve, 200))]);
+    expect(api.requests).toHaveLength(sent);
+  });
+
+  it(
+    'a script that froze its console and its fetch still runs the next time',
+    TIMEOUT,
+    async () => {
+      api.route('/ping', { json: {} });
+      const script = await isolate(`export default async (ctx) => {
+  console.log('run', ctx.input.n);
+  const status = (await fetch(ctx.input.url)).status;
+  Object.freeze(console);
+  Object.defineProperty(globalThis, 'fetch', { configurable: false, writable: false, value: fetch });
+  return status;
+};
+`);
+      for (const n of [1, 2]) {
+        expect(await script.run({ n, url: `${api.baseUrl}/ping` })).toMatchObject({
+          status: 'ok',
+          output: 200,
+          logs: [`run ${n}`],
+          calls: 1,
+        });
+      }
     },
   );
 });
