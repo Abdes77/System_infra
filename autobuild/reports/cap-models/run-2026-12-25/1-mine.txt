@@ -1,0 +1,78 @@
+the rule   538576 days from 2000001 60001 ms {"above the money by more than the counters lost, no refund":{"n":1,"max":2137},"above the money 16 minutes after a reading":{"n":1,"max":795}} raises beside a counter that fell unseen: 94, at most 5719
+
+## above the money by more than the counters lost, no refund 
+  70m start
+  70m A0 read: counter 0 limit null figures 0 base 0 -> spent 0
+  111m pay
+  111m A0 raise 4065 (left 4500, may 0, leaves 0)
+  111m A0 applied limit 4000
+  159m start
+  159m A0 read: counter 0 limit 4000 figures 0 base 0 -> spent 0
+  159m A0 starts
+  194m spend
+  194m A0 spends 2947, truth 2947
+  194m A0 read: counter 2947 limit 4000 figures 0 base 0 -> spent 2947
+  194m A0 raise 1402 (left 1553, may 1053, leaves 1053)
+  194m A0 spends 967, truth 3914
+  194m A0 applied limit 4300
+  264m stop
+  350m split
+  436m doubt
+  491m restart
+  491m A0 counter 0
+  554m spend
+  554m A0 read: counter 0 limit 4300 figures 3914 base 3914 -> spent 3914
+  567m start
+  640m spend
+  640m A0 read: counter 0 limit 4300 figures 3914 base 3914 -> spent 3914
+  676m go
+  676m A0 lower 529 (left 586, may 4300, leaves 4300)
+  676m A0 spends 2370, truth 6284
+  676m A0 applied limit 500
+
+## above the money 16 minutes after a reading 
+  71m pay
+  71m A0 read: counter 0 limit null figures 0 base 0 -> spent 0
+  71m A1 read: counter 0 limit null figures 0 base 0 -> spent 0
+  72m A0 raise 1904 (left 2500, may 0, leaves 0)
+  72m A1 raise 451 (left 2500, may 0, leaves 0)
+  72m A0 applied limit 1900
+  72m A1 applied limit 400
+  104m start
+  104m A1 starts
+  144m pay
+  144m A0 read: counter 0 limit 1900 figures 0 base 0 -> spent 0
+  144m A1 read: counter 0 limit 400 figures 0 base 0 -> spent 0
+  145m A0 raise 7238 (left 9500, may 1900, leaves 1900)
+  145m A1 raise 1716 (left 9500, may 400, leaves 400)
+  145m A0 applied limit 7200
+  145m A1 applied limit 1700
+  177m start
+  177m A0 starts
+  190m spend
+  190m A1 spends 1700, truth 1700
+  190m A1 read: counter 1700 limit 1700 figures 0 base 0 -> spent 1700
+  190m A0 lower 5942 (left 7800, may 7200, leaves 7200)
+  190m A0 applied limit 5900
+  241m refund
+  241m A0 read: counter 0 limit 5900 figures 0 base 0 -> spent 0
+  242m A0 lower 3481 (left 4571, may 5900, leaves 5900)
+  242m A0 spends 580, truth 580
+  242m A0 applied limit 3400
+  291m fact
+  291m A1 not confirmed any more (one of ours is 10 there)
+  291m A0 read: counter 580 limit 3400 figures 580 base 0 -> spent 580
+  292m A0 raise 3040 (left 3991, may 2820, leaves 2820)
+  292m A0 spends 1712, truth 2292
+  292m A0 applied limit 3600
+  371m newid
+  371m A1 counter 0
+  382m late
+  382m A1 spends 1700, truth 3400
+  382m A1 confirmed again
+  382m A0 read: counter 2292 limit 3600 figures 2292 base 0 -> spent 2292
+  382m A1 sign of a counter that began anew: id
+  382m A1 read: counter 1700 limit 1700 figures 1700 base 0 -> spent 1700
+  382m A1 paused: its counter began anew
+  399m A0 read: counter 2292 limit 3600 figures 2292 base 0 -> spent 2292
+  399m A1 read: counter 1700 limit 1700 figures 1700 base 0 -> spent 1700

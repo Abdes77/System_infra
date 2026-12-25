@@ -1,0 +1,75 @@
+the rule   633204 days from 5000001 60001 ms {"shut with money":{"n":2,"max":3551}} raises beside a counter that fell unseen: 125, at most 5154
+
+## shut with money 
+  82m doubt
+  82m A0 read: counter 0 limit null figures 0 base 0 -> spent 0
+  82m A1 read: counter 3405 limit null figures 0 base -3405 -> spent 0
+  82m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  82m A0 raise 3010 (left 5000, may 0, leaves 0)
+  82m A1 raise 833 (left 5000, may 0, leaves 0)
+  82m A2 raise 833 (left 5000, may 0, leaves 0)
+  82m A0 applied limit 3000
+  82m A1 applied limit 4200
+  82m A2 not confirmed any more (one of ours is 0.1 there)
+  82m A2 cap 833 back to waiting: not confirmed any more
+  126m start
+  126m A0 starts
+  184m pay
+  184m A0 read: counter 0 limit 3000 figures 0 base 0 -> spent 0
+  184m A1 read: counter 3405 limit 4200 figures 0 base -3405 -> spent 0
+  185m A0 raise 6021 (left 10000, may 3000, leaves 3000)
+  185m A1 raise 1666 (left 10000, may 795, leaves 795)
+  185m A0 spends 897, truth 897
+  185m A0 applied limit 6000
+  185m A1 applied limit 5000
+  257m split
+  257m A0 lower 5420 (left 10000, may 6000, leaves 6000)
+  257m A1 read: counter 3405 limit 5000 figures 0 base -3405 -> spent 0
+  257m A0 applied limit 5400
+  258m A1 raise 2000 (left 10000, may 1595, leaves 1595)
+  258m A1 applied limit 5400
+  298m restartafter
+  298m A0 read: counter 897 limit 5400 figures 897 base 0 -> spent 897
+  298m A1 lower 1820 (left 9103, may 1995, leaves 1995)
+  298m A1 applied limit 5200
+  298m A1 the counter begins anew after the cap
+  298m A1 not confirmed any more (one of ours is 10 there)
+  298m A1 second step held: the change is half done
+  298m A0 raise 4933 (left 9103, may 4503, leaves 4503)
+  298m A0 spends 855, truth 1752
+  298m A0 applied limit 5800
+  318m fact
+  318m A1 confirmed again
+  378m newid
+  378m A1 counter 0
+  423m start
+  423m A2 read, not confirmed: figures alone 0
+  433m fact
+  433m A0 not confirmed any more (one of ours is 1 there)
+  433m A0 confirmed again
+  433m A2 confirmed again
+  433m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  433m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  433m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  433m A1 paused, in doubt
+  450m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  450m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  450m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  527m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  527m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  527m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  588m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  588m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  588m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  649m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  649m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  649m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  710m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  710m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  710m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  771m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  771m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  771m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
+  832m A0 read: counter 1752 limit 5800 figures 1752 base 0 -> spent 1752
+  832m A1 read: counter 0 limit 5200 figures 0 base 0 -> spent 0
+  832m A2 read: counter 0 limit null figures 0 base 0 -> spent 0
