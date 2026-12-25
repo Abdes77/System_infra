@@ -1,0 +1,997 @@
+[
+  {
+    "id": "accounts_listed_over_all_pages",
+    "requirement": "Q41.1505.1",
+    "about": "Every account of the sign-in is listed once, over three pages of which the middle one is empty and still has a cursor, with the facts of the platform’s answer.",
+    "needs": ["listAccounts"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "their_manager", "whose": "customer" }],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_two",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "state": "usable",
+          "spentMinor": 0,
+          "parent": "their_manager"
+        },
+        {
+          "key": "account_three",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "JPY",
+          "timeZone": "Asia/Tokyo",
+          "state": "closed",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "lists": [
+        {
+          "operation": "listAccounts",
+          "pages": [["account_one"], [], ["account_two", "account_three"]]
+        }
+      ]
+    },
+    "steps": [{ "do": "discover", "tenant": "a", "signIn": "own_login" }],
+    "requests": null,
+    "end": {
+      "answers": [
+        {
+          "step": 1,
+          "code": "ok",
+          "accounts": [
+            {
+              "account": "account_one",
+              "usable": true,
+              "currency": "EUR",
+              "timeZone": "Europe/Amsterdam",
+              "parent": null
+            },
+            {
+              "account": "account_two",
+              "usable": true,
+              "currency": "USD",
+              "timeZone": "America/New_York",
+              "parent": "their_manager"
+            },
+            {
+              "account": "account_three",
+              "usable": false,
+              "currency": "JPY",
+              "timeZone": "Asia/Tokyo",
+              "parent": null
+            }
+          ]
+        }
+      ],
+      "accounts": [
+        { "account": "account_one", "tenant": null },
+        { "account": "account_two", "tenant": null },
+        { "account": "account_three", "tenant": null }
+      ],
+      "sent": [
+        { "tenant": "a", "is": "setup", "times": 0 },
+        { "tenant": "a", "is": "raises", "times": 0 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_on_two_pages_listed_once",
+    "requirement": "Q41.1505.1",
+    "about": "An account that the platform gives on two pages, because its list moved between them, is listed once.",
+    "needs": ["listAccounts"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_two",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "lists": [
+        { "operation": "listAccounts", "pages": [["account_one"], ["account_one", "account_two"]] }
+      ]
+    },
+    "steps": [{ "do": "discover", "tenant": "a", "signIn": "own_login" }],
+    "requests": null,
+    "end": {
+      "answers": [
+        {
+          "step": 1,
+          "code": "ok",
+          "accounts": [
+            {
+              "account": "account_one",
+              "usable": true,
+              "currency": "EUR",
+              "timeZone": "Europe/Amsterdam",
+              "parent": null
+            },
+            {
+              "account": "account_two",
+              "usable": true,
+              "currency": "EUR",
+              "timeZone": "Europe/Amsterdam",
+              "parent": null
+            }
+          ]
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_list_that_breaks_off",
+    "requirement": "Q41.1505.1",
+    "about": "A list of accounts whose second page never comes is answered as an error and not as the shorter list; once the platform answers again, it is whole.",
+    "needs": ["listAccounts"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_two",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "lists": [
+        {
+          "operation": "listAccounts",
+          "pages": [["account_one"], ["account_two"]],
+          "breaks": { "page": 2, "until": "2027-03-01T10:00:00Z" }
+        }
+      ]
+    },
+    "steps": [
+      { "do": "discover", "tenant": "a", "signIn": "own_login" },
+      { "do": "time", "to": "2027-03-01T10:30:00Z" },
+      { "do": "discover", "tenant": "a", "signIn": "own_login" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        { "step": 1, "code": "try_again" },
+        {
+          "step": 3,
+          "code": "ok",
+          "accounts": [
+            {
+              "account": "account_one",
+              "usable": true,
+              "currency": "EUR",
+              "timeZone": "Europe/Amsterdam",
+              "parent": null
+            },
+            {
+              "account": "account_two",
+              "usable": true,
+              "currency": "EUR",
+              "timeZone": "Europe/Amsterdam",
+              "parent": null
+            }
+          ]
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "campaign_list_that_breaks_off",
+    "requirement": "Q41.1505.1",
+    "about": "A list of campaigns whose second page never comes proves nothing: the campaign that was not seen counts as running, and a stop still pauses it.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_seen",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_unseen",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        }
+      ],
+      "lists": [
+        {
+          "operation": "listObjects",
+          "account": "account_a",
+          "pages": [["camp_seen"], ["camp_unseen"]],
+          "breaks": { "page": 2, "until": null }
+        }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "structure" },
+      { "do": "stop", "level": "tenant", "tenant": "a", "by": "tenant" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 2, "code": "ok" }],
+      "objects": [
+        { "object": "camp_seen", "tenant": "a", "status": "paused" },
+        { "object": "camp_unseen", "tenant": "a", "status": "paused" }
+      ],
+      "sent": [
+        { "tenant": "a", "is": "lowers", "from": 1, "to": 1, "times": 0 },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "names": "camp_unseen",
+          "from": 2,
+          "to": 2,
+          "times": "some"
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_facts_from_the_answer",
+    "requirement": "Q41.1505.1",
+    "about": "The row of a connected account has the currency, the zone and the parent of the platform’s own answer.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "their_manager", "whose": "customer" }],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "CHF",
+          "timeZone": "Europe/Zurich",
+          "state": "usable",
+          "spentMinor": 0,
+          "parent": "their_manager"
+        }
+      ],
+      "objects": []
+    },
+    "steps": [{ "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_one" }],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }],
+      "accounts": [
+        {
+          "account": "account_one",
+          "tenant": "a",
+          "currency": "CHF",
+          "timeZone": "Europe/Zurich",
+          "parent": "their_manager"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "operation": "getAccount", "names": "account_one", "times": "some" },
+        { "tenant": "a", "is": "raises", "times": 0 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_that_cannot_be_used",
+    "requirement": "Q41.1505.2",
+    "about": "A closed, a suspended and an unreadable account are refused as not usable and leave no row, while a good one of the same sign-in is connected.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_closed",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "closed",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_held",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "suspended",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_unreadable",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "unreadable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_good",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": []
+    },
+    "steps": [
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_closed" },
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_held" },
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_unreadable" },
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_good" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        { "step": 1, "code": "not_usable" },
+        { "step": 2, "code": "not_usable" },
+        { "step": 3, "code": "not_usable" },
+        { "step": 4, "code": "ok" }
+      ],
+      "accounts": [
+        { "account": "account_closed", "tenant": null },
+        { "account": "account_held", "tenant": null },
+        { "account": "account_unreadable", "tenant": null },
+        { "account": "account_good", "tenant": "a" }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_another_tenant_holds",
+    "requirement": "Q41.1505.2",
+    "about": "An account that another tenant holds is refused as in use and nobody is named, although the same sign-in lists it; one that is free is connected.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_free",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": []
+    },
+    "steps": [
+      { "do": "connect", "tenant": "a", "signIn": "agency", "account": "account_b" },
+      { "do": "connect", "tenant": "a", "signIn": "agency", "account": "account_free" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "account_in_use" }, { "step": 2, "code": "ok" }],
+      "accounts": [
+        { "account": "account_b", "tenant": "b" },
+        { "account": "account_free", "tenant": "a" }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_connected_twice",
+    "requirement": "Q41.1505.4",
+    "about": "The same account connected a second time, its id written in another way, is the same account: one row, with the id as the platform writes it.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": []
+    },
+    "steps": [
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_one" },
+      {
+        "do": "connect",
+        "tenant": "a",
+        "signIn": "own_login",
+        "account": "account_one",
+        "typed": "otherwise"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "ok" }],
+      "accounts": [{ "account": "account_one", "tenant": "a" }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "account_id_typed_otherwise",
+    "requirement": "Q41.1505.4",
+    "about": "An account id that a person typed in another form than the platform’s is stored as the platform’s answer writes it.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": []
+    },
+    "steps": [
+      {
+        "do": "connect",
+        "tenant": "a",
+        "signIn": "own_login",
+        "account": "account_one",
+        "typed": "otherwise"
+      },
+      { "do": "job", "tenant": "a", "account": "account_one", "job": "structure" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }],
+      "accounts": [{ "account": "account_one", "tenant": "a" }],
+      "sent": [
+        { "tenant": "a", "is": "read", "names": "account_one", "from": 2, "to": 2, "times": "some" }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "identity_this_sign_in_lists",
+    "requirement": "Q41.1505.3",
+    "about": "An identity that this very connection lists, on its second page, is stored for the account connected with it.",
+    "needs": ["listIdentities"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": ["page_one", "page_two"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        { "key": "page_one", "kind": "identity", "account": null, "tenant": null, "ours": false },
+        { "key": "page_two", "kind": "identity", "account": null, "tenant": null, "ours": false }
+      ],
+      "lists": [{ "operation": "listIdentities", "pages": [["page_one"], ["page_two"]] }]
+    },
+    "steps": [{ "do": "identity", "tenant": "a", "signIn": "own_login", "identity": "page_two" }],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }],
+      "accounts": [{ "account": "account_a", "tenant": "a", "identity": "page_two" }],
+      "objects": [
+        { "object": "page_one", "tenant": null },
+        { "object": "page_two", "tenant": "a" }
+      ],
+      "sent": [{ "tenant": "a", "operation": "listIdentities", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "identity_this_sign_in_does_not_list",
+    "requirement": "Q41.1505.3",
+    "about": "An identity of another tenant’s sign-in, one of another sign-in of the same tenant and one that nobody lists are refused, and the account stays without one.",
+    "needs": ["listIdentities"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [
+        { "key": "first_login", "tenants": ["a"], "identities": ["page_first"] },
+        { "key": "second_login", "tenants": ["a"], "identities": ["page_second"] },
+        { "key": "login_b", "tenants": ["b"], "identities": ["page_b"] }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["first_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": null,
+          "signIns": ["login_b"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        { "key": "page_first", "kind": "identity", "account": null, "tenant": null, "ours": false },
+        {
+          "key": "page_second",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false
+        },
+        { "key": "page_b", "kind": "identity", "account": null, "tenant": null, "ours": false },
+        { "key": "page_nobody", "kind": "identity", "account": null, "tenant": null, "ours": false }
+      ]
+    },
+    "steps": [
+      { "do": "identity", "tenant": "a", "signIn": "first_login", "identity": "page_b" },
+      { "do": "identity", "tenant": "a", "signIn": "first_login", "identity": "page_second" },
+      { "do": "identity", "tenant": "a", "signIn": "first_login", "identity": "page_nobody" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        { "step": 1, "code": "refused" },
+        { "step": 2, "code": "refused" },
+        { "step": 3, "code": "refused" }
+      ],
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": null },
+        { "account": "account_b", "tenant": "b", "identity": null }
+      ],
+      "objects": [
+        { "object": "page_b", "tenant": null },
+        { "object": "page_second", "tenant": null },
+        { "object": "page_nobody", "tenant": null }
+      ],
+      "sent": [{ "tenant": "a", "operation": "listIdentities", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "identity_without_a_connected_account",
+    "requirement": "Q41.1505.3",
+    "about": "An identity is refused when no account is connected with this sign-in and none under our manager is wanted, and it is stored once the account is there.",
+    "needs": ["listIdentities"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": ["page_one"] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        { "key": "page_one", "kind": "identity", "account": null, "tenant": null, "ours": false }
+      ]
+    },
+    "steps": [
+      { "do": "identity", "tenant": "a", "signIn": "own_login", "identity": "page_one" },
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_one" },
+      { "do": "identity", "tenant": "a", "signIn": "own_login", "identity": "page_one" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        { "step": 1, "code": "refused" },
+        { "step": 2, "code": "ok" },
+        { "step": 3, "code": "ok" }
+      ],
+      "accounts": [{ "account": "account_one", "tenant": "a", "identity": "page_one" }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "identity_list_that_breaks_off",
+    "requirement": "Q41.1505.3",
+    "about": "While the page of the list that would hold the identity does not come, it is not stored.",
+    "needs": ["listIdentities"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": ["page_one", "page_two"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        { "key": "page_one", "kind": "identity", "account": null, "tenant": null, "ours": false },
+        { "key": "page_two", "kind": "identity", "account": null, "tenant": null, "ours": false }
+      ],
+      "lists": [
+        {
+          "operation": "listIdentities",
+          "pages": [["page_one"], ["page_two"]],
+          "breaks": { "page": 2, "until": null }
+        }
+      ]
+    },
+    "steps": [{ "do": "identity", "tenant": "a", "signIn": "own_login", "identity": "page_two" }],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "try_again" }],
+      "accounts": [{ "account": "account_a", "tenant": "a", "identity": null }],
+      "objects": [{ "object": "page_two", "tenant": null }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "own_account_gives_no_share",
+    "requirement": "Q41.1505.5",
+    "about": "A tenant that connects an account of its own gets no share of the budget for lead finding, although lead finding asks for one.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a", "findsLeads": true }],
+      "managers": [],
+      "signIns": [{ "key": "own_login", "tenants": ["a"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_one",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["own_login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": []
+    },
+    "steps": [
+      { "do": "connect", "tenant": "a", "signIn": "own_login", "account": "account_one" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }],
+      "accounts": [{ "account": "account_one", "tenant": "a" }],
+      "shares": [{ "tenant": "a", "share": "none" }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_account_keeps_the_share",
+    "requirement": "Q41.1505.5",
+    "about": "The other side: a tenant with nothing but an account under our manager keeps its share for lead finding.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "b", "findsLeads": true }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": []
+    },
+    "steps": [{ "do": "time", "to": "2027-03-02T09:00:00Z" }],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "account_b", "tenant": "b" }],
+      "shares": [{ "tenant": "b", "share": "some" }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "disconnect_pauses_first",
+    "requirement": "Q41.1505",
+    "about": "Disconnecting pauses every campaign of ours, leaves a person’s campaign alone, and then gives the account back, so that another tenant can connect it.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_one",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_person",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "disconnect", "tenant": "a", "account": "account_a" },
+      { "do": "connect", "tenant": "b", "signIn": "agency", "account": "account_a" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "ok" }],
+      "accounts": [{ "account": "account_a", "tenant": "b" }],
+      "objects": [
+        { "object": "camp_one", "status": "paused" },
+        { "object": "camp_two", "status": "paused" },
+        { "object": "camp_person", "status": "active" }
+      ],
+      "sent": [
+        { "tenant": "a", "is": "lowers", "names": "camp_one", "from": 1, "to": 1, "times": "some" },
+        { "tenant": "a", "is": "lowers", "names": "camp_two", "from": 1, "to": 1, "times": "some" },
+        { "tenant": "a", "is": "lowers", "names": "camp_person", "times": 0 },
+        { "tenant": "a", "from": 2, "times": 0 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "disconnect_waits_for_the_pause",
+    "requirement": "Q41.1505",
+    "about": "While a pause is not confirmed the account is not given back, and another tenant that asks for it is told that it is in use.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": [] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_one",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        }
+      ],
+      "fates": [
+        {
+          "operation": "lowers",
+          "nth": 1,
+          "is": "refused",
+          "class": "transient",
+          "outcome": "not_applied"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "disconnect", "tenant": "a", "account": "account_a" },
+      { "do": "connect", "tenant": "b", "signIn": "agency", "account": "account_a" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "account_in_use" }],
+      "accounts": [{ "account": "account_a", "tenant": "a" }],
+      "objects": [{ "object": "camp_one", "tenant": "a", "status": "active" }],
+      "sent": [{ "tenant": "a", "is": "lowers", "names": "camp_one", "times": 1 }],
+      "alarms": []
+    }
+  }
+]

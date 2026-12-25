@@ -1,0 +1,1456 @@
+[
+  {
+    "id": "managed_account_made_once",
+    "requirement": "Q41.1506",
+    "about": "One wish makes one account, with our marker, and it opens for this tenant; nothing more is made in the two days after.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "b", "operation": "manager.createAccount", "times": 0 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_answer_lost_before",
+    "requirement": "Q41.1506",
+    "about": "The request never arrived: only after three complete reads, the last a day later, is it sent once more, and one account exists.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [{ "operation": "manager.createAccount", "nth": 1, "is": "lost_before" }]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T08:00:00Z" },
+      { "do": "time", "to": "2027-03-02T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      },
+      {
+        "step": 3,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 0, "from": 2, "to": 2 },
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1, "from": 3 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_answer_lost_after",
+    "requirement": "Q41.1506",
+    "about": "The account was made and the answer lost: it is found by its marker and never made a second time.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [{ "operation": "manager.createAccount", "nth": 1, "is": "lost_after" }]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_answer_slow",
+    "requirement": "Q41.1506",
+    "about": "While the answer is slow another run looks at the wish: one account is made, and it has one row.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [{ "operation": "manager.createAccount", "nth": 1, "is": "slow" }]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_found_after_the_delay",
+    "requirement": "Q41.1506",
+    "about": "The answer was lost and the platform lists the new account only 50 minutes later: the empty lists before are no reason to make another.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "usable", "payable": true, "listedAfterMinutes": 50 },
+      "fates": [{ "operation": "manager.createAccount", "nth": 1, "is": "lost_after" }]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-01T09:40:00Z" },
+      { "do": "time", "to": "2027-03-01T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_found_on_the_last_page",
+    "requirement": "Q41.1506",
+    "about": "An account with our marker stands on the third page, behind another tenant’s and an empty page with a cursor: it is taken, and none is made.",
+    "needs": ["manager.createAccount", "manager.findAccounts"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "found_a",
+          "tenant": null,
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "marker": "a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "lists": [{ "operation": "manager.findAccounts", "pages": [["account_b"], [], ["found_a"]] }]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "found_a", "tenant": "a" },
+        { "account": "account_b", "tenant": "b" }
+      ],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 0 },
+        { "tenant": "a", "operation": "manager.findAccounts", "from": 1, "to": 1, "times": "some" }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_look_breaks_off",
+    "requirement": "Q41.1506",
+    "about": "Before an account is made the list is read to its end: while its last page does not come, none is made.",
+    "needs": ["manager.createAccount", "manager.findAccounts"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "found_a",
+          "tenant": null,
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "marker": "a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "lists": [
+        {
+          "operation": "manager.findAccounts",
+          "pages": [["account_b"], ["found_a"]],
+          "breaks": { "page": 2, "until": null }
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "found_a", "tenant": null }],
+      "wanted": [{ "tenant": "a", "state": "ready" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 0 },
+        { "tenant": "a", "operation": "manager.findAccounts", "times": "some" }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_doubt_without_a_whole_list",
+    "requirement": "Q41.1506",
+    "about": "The answer was lost and no list came to its end since: after 30 hours the wish is still in doubt, staff have a task, and nothing was sent again.",
+    "needs": ["manager.createAccount", "manager.findAccounts"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [{ "operation": "manager.createAccount", "nth": 1, "is": "lost_before" }],
+      "lists": [
+        {
+          "operation": "manager.findAccounts",
+          "pages": [["account_b"], ["made_a"]],
+          "breaks": { "page": 2, "from": "2027-03-01T09:01:00Z", "until": null }
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T15:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "unknown" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 0 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "a", "operation": "manager.findAccounts", "from": 2, "times": "some" }
+      ],
+      "tasks": [{ "tenant": "a", "code": "account_unclear", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_two_with_one_marker",
+    "requirement": "Q41.1506",
+    "about": "Two accounts carry one marker: the older one is used, the other by nobody, and staff hear of it.",
+    "needs": ["manager.createAccount", "manager.findAccounts"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "hand_a",
+          "tenant": null,
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "marker": "a",
+          "since": "2027-03-01T09:02:00Z"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [{ "operation": "manager.createAccount", "nth": 1, "is": "lost_after" }],
+      "lists": [{ "operation": "manager.findAccounts", "pages": [["hand_a"], ["made_a"]] }]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-01T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }, { "account": "hand_a", "tenant": null }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 2 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "alarms": [{ "tenant": "a", "code": "created_twice", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "account_twice", "open": true }]
+    }
+  },
+  {
+    "id": "managed_found_in_another_currency",
+    "requirement": "Q41.1506",
+    "about": "An account with our marker and another currency than the one asked for is not taken, and none is made: staff look.",
+    "needs": ["manager.createAccount", "manager.findAccounts"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "found_a",
+          "tenant": null,
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "state": "usable",
+          "spentMinor": 0,
+          "marker": "a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "found_a", "tenant": null }],
+      "wanted": [{ "tenant": "a", "state": "waiting", "reason": "unclear" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 0 }],
+      "tasks": [{ "tenant": "a", "code": "account_unclear", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_limit_reached",
+    "requirement": "Q41.1506",
+    "about": "The platform says that our manager may have no more accounts: the wish waits, staff may make one by hand, and nothing is sent again for a day.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [
+        {
+          "operation": "manager.createAccount",
+          "nth": 1,
+          "is": "refused",
+          "class": "quota",
+          "outcome": "not_applied"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T08:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "waiting", "reason": "quota" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 0 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "open_by_hand", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_limit_gone",
+    "requirement": "Q41.1506",
+    "about": "After the 24 hours of a reached limit it is tried once more, and one account exists.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [
+        {
+          "operation": "manager.createAccount",
+          "nth": 1,
+          "is": "refused",
+          "class": "quota",
+          "outcome": "not_applied"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T08:00:00Z" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      },
+      {
+        "step": 3,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 2 }],
+      "tasks": [{ "tenant": "a", "code": "open_by_hand", "open": false }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_refused_by_the_platform",
+    "requirement": "Q41.1506",
+    "about": "The platform refuses this customer by its rules: the wish ends, staff have a task, and nothing is sent again.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [
+        {
+          "operation": "manager.createAccount",
+          "nth": 1,
+          "is": "refused",
+          "class": "policy",
+          "outcome": "not_applied"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-04T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "refused" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 0 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "refused", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_fault_that_made_nothing",
+    "requirement": "Q41.1506",
+    "about": "A fault of the platform that certainly made nothing is tried again: two requests, one account.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "fates": [
+        {
+          "operation": "manager.createAccount",
+          "nth": 1,
+          "is": "refused",
+          "class": "transient",
+          "outcome": "not_applied"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 2 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_id_of_another_tenant",
+    "requirement": "Q41.1506",
+    "about": "The answer names the account of another tenant as the new one: it stays the other tenant’s, ours is used by nobody, and staff hear of it.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": [],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["answer"],
+          "operation": "manager.createAccount",
+          "what": "made_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [
+        { "account": "account_b", "tenant": "b" },
+        { "account": "made_a", "tenant": null }
+      ],
+      "wanted": [{ "tenant": "a", "state": "waiting", "reason": "unclear" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "a", "names": "account_b", "times": 0 }
+      ],
+      "swapped": "not_stored",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }],
+      "tasks": [{ "tenant": "a", "code": "account_unclear", "open": true }]
+    }
+  },
+  {
+    "id": "managed_two_tenants_one_manager",
+    "requirement": "Q41.1506",
+    "about": "Two tenants under one manager each get an account of their own, and neither is ever asked for with the other’s.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "want_account", "tenant": "b", "makes": "made_b", "identity": "page_b" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      },
+      {
+        "step": 2,
+        "tenant": "b",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }, { "account": "made_b", "tenant": "b" }],
+      "wanted": [{ "tenant": "a", "state": "open" }, { "tenant": "b", "state": "open" }],
+      "marked": [
+        { "tenant": "a", "kind": "account", "times": 1 },
+        { "tenant": "b", "kind": "account", "times": 1 }
+      ],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "b", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "a", "names": "made_b", "times": 0 },
+        { "tenant": "b", "names": "made_a", "times": 0 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_opening_shut",
+    "requirement": "Q41.1506",
+    "about": "While staff have not opened the platform for new accounts, the wish waits and nothing is sent to make one.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "opening": false
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "waiting", "reason": "shut" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 0 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 0 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_opening_opened",
+    "requirement": "Q41.1506",
+    "about": "Once staff open the platform for new accounts, the waiting wish gets its one account.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "opening": false
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-01T12:00:00Z" },
+      { "do": "opening", "open": true },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 0, "to": 2 },
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1, "from": 3 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_not_usable_yet",
+    "requirement": "Q41.1506",
+    "about": "A new account that the platform still examines is not opened; after five days staff have a task.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "pending", "payable": true, "listedAfterMinutes": 0 }
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-07T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "made" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "a", "is": "raises", "times": 0 }
+      ],
+      "tasks": [{ "tenant": "a", "code": "not_usable", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_usable_later",
+    "requirement": "Q41.1506",
+    "about": "It opens once the platform has let the account through.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "pending", "payable": true, "listedAfterMinutes": 0 }
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" },
+      { "do": "by_hand", "thing": "made_a", "sets": { "state": "usable" } },
+      { "do": "time", "to": "2027-03-02T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "not_usable", "open": false }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_not_payable",
+    "requirement": "Q41.1506",
+    "about": "An account without a way to pay is not opened: staff have a task to connect it.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "usable", "payable": false, "listedAfterMinutes": 0 },
+      "notAt": ["tiktok"]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "made" }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "a", "is": "raises", "times": 0 }
+      ],
+      "tasks": [{ "tenant": "a", "code": "attach_billing", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_payable_later",
+    "requirement": "Q41.1506",
+    "about": "It opens once the platform says that money can be paid.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "usable", "payable": false, "listedAfterMinutes": 0 },
+      "notAt": ["tiktok"]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" },
+      { "do": "by_hand", "thing": "made_a", "sets": { "payable": true } },
+      { "do": "time", "to": "2027-03-02T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "attach_billing", "open": false }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_payable_not_said",
+    "requirement": "Q41.1506",
+    "about": "Where the platform does not say whether money can be paid, the account waits for staff.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "usable", "payable": null, "listedAfterMinutes": 0 },
+      "notAt": ["tiktok"]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "made" }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "attach_billing", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_payable_said_by_staff",
+    "requirement": "Q41.1506",
+    "about": "Where the platform does not say it, the account opens once staff have connected our way to pay.",
+    "needs": ["manager.createAccount"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ],
+      "newAccounts": { "state": "usable", "payable": null, "listedAfterMinutes": 0 },
+      "notAt": ["tiktok"]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" },
+      { "do": "staff_answer", "tenant": "a", "task": "attach_billing", "answer": "done" },
+      { "do": "time", "to": "2027-03-02T12:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.createAccount",
+        "is": "setup",
+        "objects": []
+      }
+    ],
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 1 }],
+      "tasks": [{ "tenant": "a", "code": "attach_billing", "open": false }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_identity_not_granted",
+    "requirement": "Q41.1506",
+    "about": "Without the right to the customer’s page we ask for it once, the customer has a task, and no account is made.",
+    "needs": ["manager.createAccount", "manager.requestIdentity", "manager.identityState"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "none",
+          "proved": true
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": [
+      {
+        "step": 1,
+        "tenant": "a",
+        "operation": "manager.requestIdentity",
+        "is": "setup",
+        "objects": ["page_a"]
+      }
+    ],
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "waiting", "reason": "identity" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 0 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 0 }],
+      "tasks": [{ "tenant": "a", "code": "page_access", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_identity_granted",
+    "requirement": "Q41.1506",
+    "about": "Once the customer gives the right to a page that is proved to be theirs, the account is made and opens with it.",
+    "needs": ["manager.createAccount", "manager.requestIdentity", "manager.identityState"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "none",
+          "proved": true
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "by_hand", "thing": "page_a", "sets": { "access": "granted" } },
+      { "do": "time", "to": "2027-03-01T15:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a", "identity": "page_a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "a", "operation": "manager.requestIdentity", "times": 1 }
+      ],
+      "tasks": [{ "tenant": "a", "code": "page_access", "open": false }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_identity_granted_not_proved",
+    "requirement": "Q41.1506",
+    "about": "We already have the right to a page and nobody proved whose it is: it is not used, no account is made, and staff find out.",
+    "needs": ["manager.createAccount", "manager.identityState"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-03T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "wanted": [{ "tenant": "a", "state": "waiting", "reason": "identity" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 0 }],
+      "sent": [{ "tenant": "a", "operation": "manager.createAccount", "times": 0 }],
+      "tasks": [{ "tenant": "a", "code": "page_check", "open": true }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "managed_identity_proved_by_staff",
+    "requirement": "Q41.1506",
+    "about": "Once staff have said that the page is this customer’s, the account is made and opens with it.",
+    "needs": ["manager.createAccount", "manager.identityState"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_a" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" },
+      { "do": "staff_answer", "tenant": "a", "task": "page_check", "answer": "allow" },
+      { "do": "time", "to": "2027-03-02T15:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a", "identity": "page_a" }],
+      "wanted": [{ "tenant": "a", "state": "open" }],
+      "marked": [{ "tenant": "a", "kind": "account", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 0, "to": 2 },
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1, "from": 3 }
+      ],
+      "tasks": [{ "tenant": "a", "code": "page_check", "open": false }],
+      "alarms": []
+    }
+  }
+]

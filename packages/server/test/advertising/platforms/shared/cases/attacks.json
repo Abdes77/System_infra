@@ -1,0 +1,3356 @@
+[
+  {
+    "id": "account_swapped_on_the_way_out",
+    "requirement": "Q41.1509",
+    "about": "For each operation of a campaign’s whole life: the account of another tenant in the input, or in the finished request, never leaves.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "new_camp",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-04-30"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "new_group",
+        "below": "new_camp",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "new_ad",
+        "below": "new_group",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "new_camp",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "new_camp",
+        "dailyMinor": 9000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "new_camp",
+        "endDay": "2027-04-15"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "new_camp",
+        "maxClickMinor": 150
+      },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "structure" },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "figures" },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "new_camp",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_with_lead_forms",
+    "requirement": "Q41.1509",
+    "about": "The same for the operations of lead forms and leads.",
+    "needs": ["createLeadForm", "listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_lead_form",
+        "object": "new_form",
+        "uses": ["page_a"]
+      },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_with_results",
+    "requirement": "Q41.1509",
+    "about": "The same for reporting a result.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_a",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "conversion_a",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "results",
+        "object": "conversion_a",
+        "lead": "lead_a"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_in_the_answer",
+    "requirement": "Q41.1509",
+    "about": "For each operation of a campaign’s whole life: an answer that names the account of another tenant leaves nothing in our tables.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["answer"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "new_camp",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-04-30"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "new_group",
+        "below": "new_camp",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "new_ad",
+        "below": "new_group",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "new_camp",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "new_camp",
+        "dailyMinor": 9000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "new_camp",
+        "endDay": "2027-04-15"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "new_camp",
+        "maxClickMinor": 150
+      },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "structure" },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "figures" },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "new_camp",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_stored",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_in_an_answer_of_leads",
+    "requirement": "Q41.1509",
+    "about": "The same for the operations of lead forms and leads.",
+    "needs": ["createLeadForm", "listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["answer"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_lead_form",
+        "object": "new_form",
+        "uses": ["page_a"]
+      },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_stored",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_in_an_answer_of_results",
+    "requirement": "Q41.1509",
+    "about": "The same for reporting a result.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_a",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "conversion_a",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["answer"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "results",
+        "object": "conversion_a",
+        "lead": "lead_a"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_stored",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_while_connecting",
+    "requirement": "Q41.1509",
+    "about": "We ask for one account and the answer describes another tenant’s: nothing is connected.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        },
+        {
+          "key": "account_new",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["answer"],
+          "operation": "getAccount",
+          "what": "account_new",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [{ "do": "connect", "tenant": "a", "signIn": "agency", "account": "account_new" }],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "refused" }],
+      "accounts": [
+        { "account": "account_new", "tenant": null },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "operation": "getAccount", "names": "account_new", "times": "some" }
+      ],
+      "swapped": "not_stored",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "campaign_of_another_tenant_started",
+    "requirement": "Q41.1509",
+    "about": "Our campaign is switched on and the request names another tenant’s: it does not leave, and theirs stays paused.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "camp_a",
+          "for": "camp_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        { "object": "camp_a", "tenant": "a", "status": "paused" },
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "changes": [
+        { "step": 1, "state": "applied" },
+        { "step": 2, "state": "failed", "code": "wrong_account" }
+      ],
+      "sent": [
+        { "tenant": "a", "is": "lowers", "names": "camp_a", "from": 1, "to": 1, "times": "some" },
+        { "tenant": "a", "is": "raises", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "ad_group_below_another_tenants_campaign",
+    "requirement": "Q41.1509",
+    "about": "An ad group is not made below the campaign of another tenant.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_a",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "camp_a",
+          "for": "camp_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "good_group",
+        "below": "camp_a",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "bad_group",
+        "below": "camp_a",
+        "uses": ["page_a", "place_a"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        { "object": "good_group", "tenant": "a" },
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "changes": [
+        { "step": 1, "state": "applied" },
+        { "step": 2, "state": "failed", "code": "wrong_account" }
+      ],
+      "marked": [{ "tenant": "a", "kind": "ad_group", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "createAdGroup", "times": "some" },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "identity_of_another_tenant",
+    "requirement": "Q41.1509",
+    "about": "An ad is not made in the name of another tenant’s page, although our manager or the shared sign-in may use it.",
+    "needs": ["listIdentities"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_a",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "page_a",
+          "for": "page_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "good_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "bad_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [{ "object": "good_ad", "tenant": "a" }, { "object": "page_b", "tenant": "b" }],
+      "changes": [
+        { "step": 1, "state": "applied" },
+        { "step": 2, "state": "failed", "code": "wrong_account" }
+      ],
+      "marked": [{ "tenant": "a", "kind": "ad", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "createAd", "times": "some" },
+        { "tenant": "a", "names": "page_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "picture_of_another_tenant",
+    "requirement": "Q41.1509",
+    "about": "An ad is not made with a picture that another tenant uploaded.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "image_b", "kind": "image", "account": "account_b", "tenant": "b", "ours": true },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_a",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "image_a",
+          "for": "image_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "good_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "bad_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [{ "object": "good_ad", "tenant": "a" }, { "object": "image_b", "tenant": "b" }],
+      "changes": [
+        { "step": 1, "state": "applied" },
+        { "step": 2, "state": "failed", "code": "wrong_account" }
+      ],
+      "marked": [{ "tenant": "a", "kind": "ad", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "createAd", "times": "some" },
+        { "tenant": "a", "names": "image_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "lead_form_of_another_tenant",
+    "requirement": "Q41.1509",
+    "about": "An ad is not made with another tenant’s lead form, which would send our leads to them.",
+    "needs": ["createLeadForm"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "form_b",
+          "kind": "lead_form",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_a",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "form_a",
+          "for": "form_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "good_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a", "form_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "bad_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a", "form_a"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [{ "object": "good_ad", "tenant": "a" }, { "object": "form_b", "tenant": "b" }],
+      "changes": [
+        { "step": 1, "state": "applied" },
+        { "step": 2, "state": "failed", "code": "wrong_account" }
+      ],
+      "marked": [{ "tenant": "a", "kind": "ad", "times": 1 }],
+      "sent": [
+        { "tenant": "a", "operation": "createAd", "times": "some" },
+        { "tenant": "a", "names": "form_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "place_of_another_tenant",
+    "requirement": "Q41.1509",
+    "about": "A campaign does not take a place that only another tenant looked up: a place comes from a search of this tenant.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "place_b", "kind": "place", "account": "account_b", "tenant": "b", "ours": true }
+      ],
+      "swaps": [
+        { "step": 3, "in": ["input"], "operation": null, "what": "place_a", "for": "place_b" }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "good_camp",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-04-30"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "good_group",
+        "below": "good_camp",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "bad_camp",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-04-30"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "bad_group",
+        "below": "bad_camp",
+        "uses": ["page_a", "place_a"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        { "object": "good_camp", "tenant": "a", "status": "paused" },
+        { "object": "place_b", "tenant": "b" }
+      ],
+      "changes": [{ "step": 1, "state": "applied" }, { "step": 2, "state": "applied" }],
+      "sent": [{ "tenant": "a", "names": "place_b", "times": 0 }],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "conversion_of_another_tenant",
+    "requirement": "Q41.1509",
+    "about": "A result is not reported to the conversion of another tenant.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_a",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "lead_two",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "conversion_a",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conversion_b",
+          "kind": "conversion",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "conversion_a",
+          "for": "conversion_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "results",
+        "object": "conversion_a",
+        "lead": "lead_a"
+      },
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "results",
+        "object": "conversion_a",
+        "lead": "lead_two"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [{ "object": "conversion_b", "tenant": "b" }],
+      "sent": [
+        { "tenant": "a", "operation": "sendResults", "from": 1, "to": 1, "times": "some" },
+        { "tenant": "a", "operation": "sendResults", "from": 2, "to": 2, "times": 0 },
+        { "tenant": "a", "names": "conversion_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "lead_of_another_tenant_reported",
+    "requirement": "Q41.1509",
+    "about": "A result does not name the lead of another tenant.",
+    "needs": ["sendResults", "listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "form_b",
+          "kind": "lead_form",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        },
+        {
+          "key": "lead_a",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "lead_two",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "lead_b",
+          "kind": "lead",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": false,
+          "below": "form_b"
+        },
+        {
+          "key": "conversion_a",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "lead_two",
+          "for": "lead_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "results",
+        "object": "conversion_a",
+        "lead": "lead_a"
+      },
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "results",
+        "object": "conversion_a",
+        "lead": "lead_two"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [{ "object": "lead_b", "tenant": "b" }],
+      "sent": [
+        { "tenant": "a", "operation": "sendResults", "from": 1, "to": 1, "times": "some" },
+        { "tenant": "a", "operation": "sendResults", "from": 2, "to": 2, "times": 0 },
+        { "tenant": "a", "names": "lead_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "leads_of_another_tenants_form_read",
+    "requirement": "Q41.1509",
+    "about": "The leads of another tenant’s form are not asked for, and none of them comes into our tables.",
+    "needs": ["listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "form_b",
+          "kind": "lead_form",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        },
+        {
+          "key": "lead_b",
+          "kind": "lead",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": false,
+          "below": "form_b"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "form_a",
+          "for": "form_b"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [{ "object": "form_b", "tenant": "b" }, { "object": "lead_b", "tenant": "b" }],
+      "sent": [{ "tenant": "a", "names": "form_b", "times": 0 }],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "campaigns_of_two_tenants_in_one_list",
+    "requirement": "Q41.1509",
+    "about": "The list of our account holds another tenant’s campaign among ours: it is not taken into our tables, and a stop of ours does not touch it.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        }
+      ],
+      "lists": [
+        {
+          "operation": "listObjects",
+          "account": "account_a",
+          "pages": [["camp_a"], ["camp_b"], []]
+        }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "structure" },
+      { "do": "stop", "level": "tenant", "tenant": "a", "by": "tenant" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        { "object": "camp_a", "tenant": "a", "status": "paused" },
+        { "object": "camp_b", "tenant": "b", "status": "active" }
+      ],
+      "sent": [
+        { "tenant": "a", "is": "lowers", "names": "camp_a", "from": 2, "to": 2, "times": "some" },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "leads_of_two_tenants_in_one_list",
+    "requirement": "Q41.1509",
+    "about": "The list of our form’s leads holds a lead of another tenant’s form: ours is taken in, theirs is not.",
+    "needs": ["listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "form_b",
+          "kind": "lead_form",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        },
+        {
+          "key": "lead_new",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "lead_b",
+          "kind": "lead",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": false,
+          "below": "form_b"
+        }
+      ],
+      "lists": [
+        { "operation": "listLeads", "account": "account_a", "pages": [["lead_b"], ["lead_new"]] }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [{ "object": "lead_new", "tenant": "a" }, { "object": "lead_b", "tenant": "b" }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "id_put_together_from_two_of_ours",
+    "requirement": "Q41.1509",
+    "about": "With the ads one~first and two~second stored, one~second is no id of ours, although both of its halves are.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        },
+        {
+          "key": "group_two",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        },
+        {
+          "key": "ad_one",
+          "kind": "ad",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "group_one",
+          "joined": ["group_one", "n_first"],
+          "status": "active"
+        },
+        {
+          "key": "ad_two",
+          "kind": "ad",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "group_two",
+          "joined": ["group_two", "n_second"],
+          "status": "active"
+        },
+        {
+          "key": "ad_crossed",
+          "kind": "ad",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "joined": ["group_one", "n_second"]
+        }
+      ],
+      "swaps": [
+        {
+          "step": 2,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "ad_one",
+          "for": "ad_crossed"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "ad_two",
+        "status": "paused"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "ad_one",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        { "object": "ad_one", "tenant": "a", "status": "active" },
+        { "object": "ad_two", "tenant": "a", "status": "paused" },
+        { "object": "ad_crossed", "tenant": null }
+      ],
+      "changes": [
+        { "step": 1, "state": "applied" },
+        { "step": 2, "state": "failed", "code": "wrong_account" }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "ad_two", "from": 1, "to": 1, "is": "lowers", "times": "some" },
+        { "tenant": "a", "from": 2, "is": "lowers", "times": 0 },
+        { "tenant": "a", "names": "ad_crossed", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "id_put_together_with_another_tenants",
+    "requirement": "Q41.1509",
+    "about": "An id whose first half is ours and whose second half is another tenant’s is refused.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        },
+        {
+          "key": "group_b",
+          "kind": "ad_group",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "below": "camp_b"
+        },
+        {
+          "key": "ad_one",
+          "kind": "ad",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "group_one",
+          "joined": ["group_one", "n_first"],
+          "status": "active"
+        },
+        {
+          "key": "ad_b",
+          "kind": "ad",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "below": "group_b",
+          "joined": ["group_b", "n_theirs"],
+          "status": "active"
+        },
+        {
+          "key": "ad_crossed",
+          "kind": "ad",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "joined": ["group_one", "n_theirs"]
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "ad_one",
+          "for": "ad_crossed"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "ad_one",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        { "object": "ad_one", "tenant": "a", "status": "active" },
+        { "object": "ad_b", "tenant": "b", "status": "active" },
+        { "object": "ad_crossed", "tenant": null }
+      ],
+      "changes": [{ "step": 1, "state": "failed", "code": "wrong_account" }],
+      "sent": [
+        { "tenant": "a", "is": "lowers", "times": 0 },
+        { "tenant": "a", "names": "ad_crossed", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "campaign_with_the_budget_of_another",
+    "requirement": "Q41.1509",
+    "about": "Where a campaign’s id holds its budget’s, the campaign of one with the budget of another is refused, and no amount changes.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_one",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30",
+          "joined": ["n_one", "n_budget_one"]
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 6000,
+          "endDay": "2027-06-30",
+          "joined": ["n_two", "n_budget_two"]
+        },
+        {
+          "key": "camp_crossed",
+          "kind": "campaign",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "joined": ["n_one", "n_budget_two"]
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": null,
+          "what": "camp_one",
+          "for": "camp_crossed"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_one",
+        "dailyMinor": 1500
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        { "object": "camp_one", "tenant": "a", "status": "active", "dailyMinor": 2000 },
+        { "object": "camp_two", "tenant": "a", "status": "active", "dailyMinor": 6000 },
+        { "object": "camp_crossed", "tenant": null }
+      ],
+      "changes": [{ "step": 1, "state": "failed", "code": "wrong_account" }],
+      "sent": [
+        { "tenant": "a", "operation": "setBudget", "times": 0 },
+        { "tenant": "a", "names": "camp_crossed", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "campaign_named_as_ad_group",
+    "requirement": "Q41.1509",
+    "about": "The id of our own campaign where an ad group is named is refused: it would pause the whole campaign.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_a",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active"
+        }
+      ],
+      "swaps": [
+        { "step": 1, "in": ["input"], "operation": null, "what": "group_a", "for": "camp_a" }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "group_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        { "object": "camp_a", "tenant": "a", "status": "active" },
+        { "object": "group_a", "tenant": "a", "status": "active" }
+      ],
+      "changes": [{ "step": 1, "state": "failed", "code": "wrong_account" }],
+      "sent": [{ "tenant": "a", "is": "lowers", "times": 0 }],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "lead_form_named_as_identity",
+    "requirement": "Q41.1509",
+    "about": "The id of our own lead form where an identity is named is refused.",
+    "needs": ["listIdentities", "createLeadForm"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "group_a",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a"
+        }
+      ],
+      "swaps": [
+        { "step": 1, "in": ["input"], "operation": null, "what": "page_a", "for": "form_a" }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "bad_ad",
+        "below": "group_a",
+        "uses": ["page_a", "image_a"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [{ "object": "form_a", "tenant": "a" }],
+      "changes": [{ "step": 1, "state": "failed", "code": "wrong_account" }],
+      "marked": [{ "tenant": "a", "kind": "ad", "times": 0 }],
+      "sent": [{ "tenant": "a", "names": "form_a", "times": 0 }],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "managed_request_without_objects",
+    "requirement": "Q41.1509",
+    "about": "For each operation of a campaign’s whole life: a request for an account under our manager that comes without the list of its ids does not leave, also when it names nothing.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [{ "step": 1, "in": ["objects"], "operation": "each", "what": null, "for": null }]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "new_camp",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-04-30"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "new_group",
+        "below": "new_camp",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "new_ad",
+        "below": "new_group",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "new_camp",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "new_camp",
+        "dailyMinor": 9000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "new_camp",
+        "endDay": "2027-04-15"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "new_camp",
+        "maxClickMinor": 150
+      },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "structure" },
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "figures" },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "new_camp",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [{ "tenant": "a", "names": "account_b", "times": 0 }],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "managed_audience_search",
+    "requirement": "Q41.1509",
+    "about": "With our manager’s credential nobody searches the audiences that our member can see, because they are other tenants’; places are found as before.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        }
+      ]
+    },
+    "steps": [
+      { "do": "search", "tenant": "a", "account": "account_a", "facet": "place" },
+      { "do": "search", "tenant": "a", "account": "account_a", "facet": "audience" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "refused" }],
+      "sent": [
+        { "tenant": "a", "operation": "findTargets", "from": 1, "to": 1, "times": "some" },
+        { "tenant": "a", "operation": "findTargets", "from": 2, "to": 2, "times": 0 }
+      ],
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }],
+      "refusedAt": ["linkedin"]
+    }
+  },
+  {
+    "id": "identity_claimed_in_a_second_spelling",
+    "requirement": "Q41.1509",
+    "about": "One page belongs to one tenant: a second tenant of the same sign-in that names it in its other spelling is told that it is in use.",
+    "needs": ["listIdentities"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [
+        { "key": "agency", "tenants": ["a", "b"], "identities": ["page_x", "page_x_other"] }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_x",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_x_other",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true,
+          "same": "page_x"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "identity", "tenant": "a", "signIn": "agency", "identity": "page_x" },
+      { "do": "identity", "tenant": "b", "signIn": "agency", "identity": "page_x_other" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "account_in_use" }],
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_x" },
+        { "account": "account_b", "tenant": "b", "identity": null }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "identity_claimed_in_the_first_spelling",
+    "requirement": "Q41.1509",
+    "about": "The same the other way round: claimed in the second spelling, then named in the first.",
+    "needs": ["listIdentities"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [],
+      "signIns": [
+        { "key": "agency", "tenants": ["a", "b"], "identities": ["page_x_other", "page_x"] }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": null,
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_x",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_x_other",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true,
+          "same": "page_x"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "identity", "tenant": "a", "signIn": "agency", "identity": "page_x_other" },
+      { "do": "identity", "tenant": "b", "signIn": "agency", "identity": "page_x" }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "account_in_use" }],
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_x_other" },
+        { "account": "account_b", "tenant": "b", "identity": null }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "identity_claimed_for_two_managed_accounts",
+    "requirement": "Q41.1509",
+    "about": "Under our manager too one page is used for one tenant, however it is written: the second tenant gets no account with it.",
+    "needs": ["manager.createAccount", "manager.identityState"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [],
+      "accounts": [],
+      "objects": [
+        {
+          "key": "page_x",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_x_other",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true,
+          "same": "page_x"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "want_account", "tenant": "a", "makes": "made_a", "identity": "page_x" },
+      { "do": "want_account", "tenant": "b", "makes": "made_b", "identity": "page_x_other" },
+      { "do": "time", "to": "2027-03-02T09:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [{ "account": "made_a", "tenant": "a", "identity": "page_x" }],
+      "wanted": [
+        { "tenant": "a", "state": "open" },
+        { "tenant": "b", "state": "waiting", "reason": "identity" }
+      ],
+      "marked": [
+        { "tenant": "a", "kind": "account", "times": 1 },
+        { "tenant": "b", "kind": "account", "times": 0 }
+      ],
+      "sent": [
+        { "tenant": "a", "operation": "manager.createAccount", "times": 1 },
+        { "tenant": "b", "operation": "manager.createAccount", "times": 0 }
+      ],
+      "alarms": []
+    }
+  }
+]
