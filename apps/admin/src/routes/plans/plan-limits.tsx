@@ -16,6 +16,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, issuesOf } from '../../api';
+import { sameSession } from '../../staff-session';
 import { EmptyBox, Field, issueKeys, TableBox } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { KNOWN_LIMIT_KEYS, limitDefault, limitName, zeroHelp, zeroValue } from './limit-names';
@@ -78,8 +79,9 @@ export function PlanLimits({
       await sameStaff();
       return api.plans.setLimit({ key: plan.key, limitKey, value });
     },
-    onSuccess: (answer, sent) => {
-      storePlan(queryClient, answer);
+    onMutate: sameSession,
+    onSuccess: (answer, sent, isMine) => {
+      if (isMine()) storePlan(queryClient, answer);
       setErrors(null);
       onSaved();
       if (sent.from === 'add') {

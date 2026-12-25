@@ -452,19 +452,20 @@ async function attachPaid(
 ): Promise<boolean> {
   const subscriptionId = idOf(session.subscription);
   if (!subscriptionId) return ignored(session.id, 'no subscription');
+  /** Deleted while its payment page was open: nothing here ends what was bought, so staff do. */
+  const deleted = async (): Promise<false> => {
+    await api.billing_unmatched_open({
+      sessionId: session.id,
+      signupId: null,
+      subscriptionId,
+      invoiceId: idOf(session.invoice),
+      reason: 'other_reference',
+    });
+    return ignored(session.id, 'no open tenant');
+  };
   for (let round = 0; round < ROUNDS; round += 1) {
     const runtime = await api.tenant_runtime(tenantId);
-    if (!runtime) {
-      // Deleted while its payment page was open: nothing here ends what was bought, so staff do.
-      await api.billing_unmatched_open({
-        sessionId: session.id,
-        signupId: null,
-        subscriptionId,
-        invoiceId: idOf(session.invoice),
-        reason: 'other_reference',
-      });
-      return ignored(session.id, 'no open tenant');
-    }
+    if (!runtime) return deleted();
     // Before Stripe is asked: a save over anything written after this is refused.
     const token = await tokenOf(api, subscriptionId);
     const sub = await subscriptionNow(deps, subscriptionId);
@@ -472,11 +473,16 @@ async function attachPaid(
     const invoiceId = idOf(session.invoice) ?? idOf(sub.latest_invoice);
     /** From here on the subscription is this tenant's: while it charges, staff hear of it. */
     const unattached = async (code: BillingUnattachedReason, reason: string): Promise<false> => {
-      if (isCurrent(sub)) await api.billing_unattached_open(tenantId, sub.id, invoiceId, code);
+      if (isCurrent(sub)) {
+        const told = await api.billing_unattached_open(tenantId, sub.id, invoiceId, code);
+        // Nothing is written about a tenant that is gone: it was deleted while Stripe was asked.
+        if (!told && !(await api.tenant_runtime(tenantId))) return deleted();
+      }
       return ignored(session.id, reason);
     };
     if (runtime.status !== 'active') return unattached('workspace_closed', 'no open tenant');
     if (!(await organizationExists(tenantId, deps.db))) {
+      if (!(await api.tenant_runtime(tenantId))) return deleted();
       return ignored(session.id, 'the tenant has no organization');
     }
     const row = await findSubscription(sub.id, deps.db);
@@ -970,8 +976,18 @@ async function subscriptionChanged(
   const told = carried(event.data.object);
   const ended = told && ENDED.has(told.status) ? told : null;
   if (!ended && (await api.billing_event_older(event.id, subscriptionId, at))) return false;
-  const ownerOf = (sub: Stripe.Subscription) =>
-    tenantOfSubscription(api, deps, sub.id, signupOf(sub.metadata), idOf(sub.customer));
+  const ownerOf = async (sub: Stripe.Subscription): Promise<string | null> => {
+    const tenantId = await tenantOfSubscription(
+      api,
+      deps,
+      sub.id,
+      signupOf(sub.metadata),
+      idOf(sub.customer),
+    );
+    if (!tenantId || madeByStaff(sub) || (await findSubscription(sub.id, deps.db))) return tenantId;
+    // It names its buyer, who may be deleted: its customer alone makes it no other workspace's.
+    return (await buyerOf(api, sub.metadata)) === tenantId ? tenantId : null;
+  };
   // The token when nothing was saved for the event, because the subscription is no tenant's yet, say: a
   // Checkout that attaches it later reads it then, and one that attached it meanwhile, with an answer of
   // Stripe from before this event, makes this `changed`.

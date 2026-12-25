@@ -1,6 +1,7 @@
 // `pnpm db:repair-5984` (TUI08S06): the statements of migration 5984 once more, for the rows a server
-// of the version before it stores after the migration. The rows are written by that code's statements
-// on the platform pool (`authDb`), whose driver makes the fault, in a database of this file's own.
+// of the version before it stores after the migration. The rows are written by that code's statements,
+// with `to_jsonb` in place of the fault its driver makes (this code's has one JSON encoding,
+// ../../src/json-types.ts), in a database of this file's own.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -23,14 +24,14 @@ const run = (text: string, params: unknown[] = []) =>
   authDb('migrator', db.env).query(text, params);
 /** `plans.save` and `trials.offers.save` before the repair. */
 const oldPlan = (key: string, json: string) =>
-  run('insert into platform.plans (key, name, description) values ($1, $1, $2::jsonb)', [
+  run('insert into platform.plans (key, name, description) values ($1, $1, to_jsonb($2::text))', [
     key,
     json,
   ]);
 const oldOffer = (code: string, json: string) =>
   run(
     `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by, limits)
-     values ($1::uuid, 'campaign', $2, 'standard', 14, false, $1::uuid, $3::jsonb)`,
+     values ($1::uuid, 'campaign', $2, 'standard', 14, false, $1::uuid, to_jsonb($3::text))`,
     [uuid(), code, json],
   );
 const typeOf = async () =>
