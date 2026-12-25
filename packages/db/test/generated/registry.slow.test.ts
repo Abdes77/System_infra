@@ -508,8 +508,12 @@ describe('a database that is not reached', () => {
       expect((await phase()).result).toEqual({ applied: [], failed: [] });
       await add('off', { url: nowhere });
       const there = await move('off');
-      // A trigger refuses `disabled` and `retired` while a tenant lives there.
-      await setState('off', 'preparing');
+      // A trigger refuses all three states while a tenant lives there: a row set before it did.
+      await on(first).begin(async (tx) => {
+        await tx.unsafe('alter table platform.databases disable trigger databases_state_guard');
+        await tx.unsafe(`update platform.databases set state = 'preparing' where id = 'off'`);
+        await tx.unsafe('alter table platform.databases enable trigger databases_state_guard');
+      });
       const { result, lines } = await phase();
       expect(result).toEqual({ applied: [], failed: [{ name: there.item, error: NOT_REACHED }] });
       expect(lines[0]).toBe(

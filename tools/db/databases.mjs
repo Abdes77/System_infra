@@ -21,11 +21,12 @@ import { connect } from '../../packages/db/src/migrate.ts';
 import { CONTROL_PLANE_REGION } from '../../packages/db/src/regions.ts';
 import {
   addDatabase,
+  credentialUrlProblem,
   DatabasesError,
   listDatabaseRows,
   openRegionsWithoutDatabase,
+  replaceCredential,
   resealCredentials,
-  setCredential,
   setDatabase,
 } from '../../packages/db/src/registry-write.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
@@ -292,7 +293,8 @@ export async function readStdin(stdin) {
 
 /**
  * Checks the text read from standard input: a `postgres(ql)://` URL with a host and a database
- * name, whose user is `erp_<role>`. Returns it; throws a fixed sentence (never the text).
+ * name, whose user is `erp_<role>`, and which the driver reads as it stands (`credentialUrlProblem`).
+ * Returns it; throws a fixed sentence (never the text).
  */
 export function checkCredentialUrl(text, role) {
   if (text.trim() === '') throw new DatabasesError('standard input is empty; pipe the URL in');
@@ -317,6 +319,8 @@ export function checkCredentialUrl(text, role) {
   if (user !== `erp_${role}`) {
     throw new DatabasesError(`the user of the URL is not erp_${role}`);
   }
+  const problem = credentialUrlProblem(text);
+  if (problem !== null) throw new DatabasesError(`the URL ${problem}`);
   return text;
 }
 
@@ -433,7 +437,7 @@ export async function main(argv, io = {}, env = process.env) {
         if (!before.includes(region)) writeTo(stderr, noDatabaseWarning(region));
       }
     } else if (args.command === 'set-credential') {
-      const kid = await setCredential(sql, args, url, keys);
+      const kid = await replaceCredential(sql, args, url, { vars, keys, secrets });
       writeTo(stdout, `credential of ${args.id} for role ${args.role} sealed with key ${kid}`);
     } else if (args.command === 'sleep') {
       for (const line of formatSleep(args, await setSleep(sql, args))) writeTo(stdout, line);

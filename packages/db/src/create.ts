@@ -536,16 +536,14 @@ export async function createDatabase(
         throw new CreateDatabaseError(`database ${id} has no ${role} credential`);
       }
     }
-    await requireMigrated(sql, id, env, keys);
-    await requireSafeRoles(sql, id, keys);
+    const gate = { vars: env, keys, secrets: [] };
+    await requireMigrated(sql, id, gate);
+    await requireSafeRoles(sql, id, gate);
     await done('safe');
 
     run.doing = `database ${id} could not be opened`;
     await holdsLock();
-    if ((await readRow(sql, id))?.state !== 'preparing') {
-      throw new CreateDatabaseError(`the state of database ${id} was changed during the run`);
-    }
-    await setDatabase(sql, { id, state: 'active' }, { vars: env, keys, secrets: [] });
+    await setDatabase(sql, { id, state: 'active' }, gate, 'preparing');
     await done('active');
     const skipped = roles.filter((role) => !credentials.has(role.credential));
     return { id, already: false, skippedRoles: skipped.map((role) => role.name) };

@@ -11,6 +11,7 @@
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
+import { DATABASE_ROLES } from '../src/hosts/database-roles.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
 import { endTenantPools } from '../src/tenant-db.ts';
@@ -33,6 +34,7 @@ const scratch = {
   group: `${PREFIX}group`,
   owner: `${PREFIX}owner`,
   client: `${PREFIX}client`,
+  backup: `${PREFIX}backup`,
 };
 /** The app roles `pnpm db:setup` makes (tools/db/lib.mjs): the ones the snapshot compares. */
 const SETUP_ROLES = ['erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator'];
@@ -348,6 +350,110 @@ describe('probeIsolation reports each planted defect', () => {
         [`role_attribute - ${scratch.bypass}`, `role_attribute - ${scratch.member}`].sort(),
       );
     }
+  });
+
+  it('compares a role that has a line of its own, as the backup role has, with exactly that line', async () => {
+    const line = DATABASE_ROLES.find((role) => role.bypassRls);
+    if (!line) throw new Error('no role with a line of its own');
+    expect(line).toMatchObject({ name: 'erp_backup', memberOf: ['pg_read_all_data'] });
+    // Under a scratch name: a real one would be seen by every other test of the cluster.
+    const name = scratch.backup;
+    await asSuperuser(planted.id, [
+      `create role ${name} login bypassrls`,
+      `grant pg_read_all_data to ${name}`,
+    ]);
+    before = await snapshot();
+    const defects = async (more: Partial<IsolationProbeOptions> = {}) => {
+      const report = await probe({
+        role: 'migrator',
+        databaseIds: [planted.id],
+        schemas: [],
+        appRoles: [name],
+        roleLines: [{ ...line, name }],
+        ...more,
+      });
+      expect(report.ok).toBe(report.databases.every((d) => d.defects.length === 0));
+      return (report.databases[0]?.defects ?? []).map((d) => [d.code, d.role, d.detail]);
+    };
+    expect(await defects()).toEqual([]);
+    // Without its line it is judged as every other role.
+    const strict = [
+      ['role_attribute', name, `Role ${name} has BYPASSRLS (§1.1).`],
+      [
+        'role_attribute',
+        name,
+        `Role ${name} is a member of role pg_read_all_data, and an app role is a member of no role (§1.1).`,
+      ],
+    ];
+    expect(await defects({ roleLines: [] })).toEqual(strict);
+    expect(await defects({ roleLines: [{ ...line, name: scratch.group }] })).toEqual(strict);
+
+    // One thing more, or one less, than the line says.
+    for (const [change, undo, code, detail] of [
+      [
+        `alter role ${name} createrole`,
+        `alter role ${name} nocreaterole`,
+        'role_attribute',
+        'has CREATEROLE',
+      ],
+      [
+        `alter role ${name} createdb`,
+        `alter role ${name} nocreatedb`,
+        'role_attribute',
+        'has CREATEDB',
+      ],
+      [
+        `alter role ${name} replication`,
+        `alter role ${name} noreplication`,
+        'role_attribute',
+        'has REPLICATION',
+      ],
+      [
+        `alter role ${name} superuser`,
+        `alter role ${name} nosuperuser`,
+        'role_attribute',
+        'is a superuser',
+      ],
+      [
+        `alter role ${name} nobypassrls`,
+        `alter role ${name} bypassrls`,
+        'role_attribute',
+        'lacks BYPASSRLS',
+      ],
+      [
+        `grant ${scratch.group} to ${name}`,
+        `revoke ${scratch.group} from ${name}`,
+        'role_attribute',
+        `is a member of role ${scratch.group}`,
+      ],
+      [
+        `revoke pg_read_all_data from ${name}`,
+        `grant pg_read_all_data to ${name}`,
+        'role_attribute',
+        'is no member of role pg_read_all_data',
+      ],
+      [
+        `alter table ${SCHEMA}.owned owner to ${name}`,
+        `alter table ${SCHEMA}.owned owner to ${scratch.owner}`,
+        'role_owns',
+        'owns 2 objects',
+      ],
+    ] as const) {
+      await asSuperuser(planted.id, [change]);
+      before = await snapshot();
+      const found = await defects();
+      expect(
+        found.map(([c, role]) => [c, role]),
+        change,
+      ).toContainEqual([code, name]);
+      expect(found.map((d) => d[2]).join(' '), change).toContain(detail);
+      await asSuperuser(planted.id, [undo]);
+      before = await snapshot();
+    }
+    expect(await defects()).toEqual([]);
+    // By default the one line is that of `erp_backup`; the owner role of a hosted project has none.
+    await asSuperuser(planted.id, [`drop owned by ${name}`, `drop role ${name}`]);
+    before = await snapshot();
   });
 
   it('finds no defect in schema tenant with the default roles (scratch roles are not app roles)', async () => {

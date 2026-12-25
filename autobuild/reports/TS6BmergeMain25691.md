@@ -124,3 +124,26 @@ Review: `autobuild/reports/TS6BmergeMain25691.review.md`, changes needed. Nothin
 - F4: left. It is no single line of this merge: it needs a new function in `@erp/db/queue`, a rule in the check `region-sweeps` and a fixture of its self-test. Both calls read only the environment and open nothing. For FINDINGS, low: `localDispatchIds(undefined, 'admin')` in `packages/jobs/src/worker.ts` and `lane.ts` passes the check `region-sweeps`, and so would a loop over every region spelled the same way.
 
 `'TS6C'` is still in `OPENING_WAITS_FOR`.
+
+## The join with TS6BS14 (bbb79621e)
+
+`git merge --no-ff bbb79621e` on top of 9a00ea71c. **No test ran, nothing touched Postgres** (the reviewer of TS6BS14 had the machine). Ran: typecheck 53 of 53, `biome check .` without an error, 24 static checks each exit 0, `contract:record` ("nothing to record"), `frozen --reviewed` ok. Migrations 3011 to 3013 are the builder's bytes, and so are `registry-write.ts`, `create.ts`, `fleet/databases.ts`, `fleet/alerts.ts` and `procedures/databases.ts`.
+
+| Conflict | Kept |
+| --- | --- |
+| `docs/DECISIONS.md` | both: this branch's lines, then those of TS6BS14, then a line on the join |
+| `autobuild/kpi.json` | main's K1 (3979 cases). The builder's 3874 were counted without main's code. K1 has to be read again on the joined tree in any case |
+| `packages/server-admin/src/fleet/alert-rules.ts` | main's form. From TS6BS14: `jobs_failing` throws below its threshold when a served database could not be asked, so no open alert ends; `worker_down` calls `notReached` for such a database, so an open alert about its staff worker stays. The line `alerts.database_unavailable` now names the rule |
+
+Changed beside the conflicts:
+
+- `registry-rows.slow.test.ts`: the case "worker_down and jobs_failing still open for main, …" keeps its strength. It expects exactly one line for each rule, in main's form, and `worker_down` for `nourl` as well. An open alert about the staff worker of the unreachable database was added; it must stay.
+- `packages/server-admin/test/databases/capacity.test.ts`, setup only: rows are written as the migrator, and the tenants of earlier cases are deleted before their databases go to `preparing`.
+- `packages/jobs/test/fixtures/registry-databases.ts`, setup only: `forget` sets the state the way `setState` did already, because `Y` keeps its tenants.
+- `packages/db/test/registry/dispatch.test.ts`, setup only and **not foreseen above**: the rename of `main` would fail on the foreign key of the new table `platform.database_checks`; the row goes with it.
+
+`askEach` is still used by `lifecycle/alert-rules.ts`. A database without any usable `dispatch` access does not count as "not asked" in `jobs_failing`: main's case `alert-no-credential` says so, and `worker_down` reports it.
+
+F29 is unchanged: TS6BS14 does not touch what `create.ts` stores, C23 is TS6BS14b's. New for TS6BS14d: the gate in `registry-write.ts` opens every stored credential, `dispatch` too, so it needs the second ring.
+
+**Where red is most likely**: `capacity.test.ts`, the users of the fixture (`registry-databases`, `sleep`, `sleep-others`, `registry-worker`), `region-databases.test.ts` (two new cases), `registry-rows.slow.test.ts` and `dispatch.test.ts`, because their changes never ran. Known beforehand: `packages/server-admin/test/fleet/stack.slow.test.ts` in the last week of a month (TS6B-F9), the time of the suite `registry`, and `ts6b-checks.mjs suites` until TS6BS15.

@@ -59,6 +59,8 @@ interface RegistryRow {
   id: string;
   kind: DatabaseKind;
   state: DatabaseState;
+  /** Whether a tenant row, of any status, points at it. */
+  serves: boolean;
 }
 
 /** The keys of `env`; none when they are missing or malformed, so that no credential opens. */
@@ -91,16 +93,27 @@ async function readTargets(
         where attrelid = to_regclass('platform.databases') and attname in ('kind', 'state')`,
     );
     if (Number(columns?.n) === 2) {
-      for (const r of await sql.unsafe('select id, kind, state from platform.databases')) {
+      const found = await sql.unsafe(
+        `select d.id, d.kind, d.state,
+                exists (select 1 from platform.tenants t where t.database_id = d.id) as serves
+           from platform.databases d`,
+      );
+      for (const r of found) {
         const id = String(r.id);
-        rows.set(id, { id, kind: r.kind as DatabaseKind, state: r.state as DatabaseState });
+        rows.set(id, {
+          id,
+          kind: r.kind as DatabaseKind,
+          state: r.state as DatabaseState,
+          serves: r.serves === true,
+        });
       }
     }
     // Sorted here, not in SQL: the order does not depend on the collation of the server.
     for (const id of [...rows.keys()].sort()) {
       const row = rows.get(id) as RegistryRow;
       if (Object.hasOwn(tenantUrls, id) || !wanted(row)) continue;
-      const target: MigrationTarget = { ...row, url: null, registered: true };
+      const { kind, state } = row;
+      const target: MigrationTarget = { id, kind, state, url: null, registered: true };
       try {
         target.url = await openCredential(sql, { id, role: 'migrator' }, keys);
         if (target.url === null) target.problem = 'no_credential';
@@ -140,18 +153,20 @@ const IN_USE: readonly DatabaseState[] = ['active', 'draining'];
  * Every database a release migrates, in order: the platform database (id `platform`), the tenant
  * databases of the environment, then the registry's own by id. A `preparing` row without a
  * migrator credential is not a database yet: it is left out, with one log line
- * `db.migrate_skipped`. Any other row without a URL stays, with its `problem`. `env` is what
- * `registryEnv` answers, as by default.
+ * `db.migrate_skipped`, unless a tenant points at it, who is served whatever the state says. Any
+ * other row without a URL stays, with its `problem`. `env` is what `registryEnv` answers, as by
+ * default.
  */
 export async function migrationTargets(
   env: Env = registryEnv(undefined),
 ): Promise<MigrationTarget[]> {
-  const { platformUrl, named, others } = await readTargets(
-    env,
-    (row) => MIGRATED_STATES.includes(row.state) && MIGRATED_KINDS.includes(row.kind),
-  );
+  const serving = new Set<string>();
+  const { platformUrl, named, others } = await readTargets(env, (row) => {
+    if (row.serves) serving.add(row.id);
+    return MIGRATED_STATES.includes(row.state) && MIGRATED_KINDS.includes(row.kind);
+  });
   const unmade = (t: MigrationTarget): boolean =>
-    t.state === 'preparing' && t.problem === 'no_credential';
+    t.state === 'preparing' && t.problem === 'no_credential' && !serving.has(t.id);
   const skipped = others.filter(unmade).map((t) => t.id);
   if (skipped.length > 0) {
     console.warn(`db.migrate_skipped ${JSON.stringify({ ids: skipped })}`);

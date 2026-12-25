@@ -180,9 +180,9 @@ function noteStillCounts(
   return now - firstTouchSince(`${kind}:${entry.id}`, note, touchedAt) < grace;
 }
 
-function unavailable(databaseId: string, error: unknown): void {
+function unavailable(rule: string, databaseId: string, error: unknown): void {
   const code = (error as { code?: unknown } | null)?.code;
-  const fields = { databaseId, code: typeof code === 'string' ? code : 'internal' };
+  const fields = { rule, databaseId, code: typeof code === 'string' ? code : 'internal' };
   console.warn(`alerts.database_unavailable ${JSON.stringify(fields)}`);
   closeRefusedQueue(databaseId, error);
 }
@@ -288,7 +288,9 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
       try {
         return await answersWithin(DATABASE_WAIT_MS, ask());
       } catch (error) {
-        unavailable(databaseId, error);
+        unavailable('worker_down', databaseId, error);
+        // Nothing is known of the staff worker: an open alert about it stays.
+        ctx.notReached?.(databaseId);
         return [down('worker')];
       }
     };
@@ -305,6 +307,7 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     const queueOf = queueOpener(ctx);
     if (!queueOf) return [];
+    let all = true;
     /** The open failures of one database. */
     const count = async (database: Watched): Promise<number> => {
       const { id, entry } = database;
@@ -319,15 +322,19 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
       try {
         return (await answersWithin(DATABASE_WAIT_MS, ask())).total;
       } catch (error) {
-        unavailable(id, error);
+        unavailable('jobs_failing', id, error);
+        all = false;
         return 0;
       }
     };
     const counts = await mapLimit(await databasesOf(ctx), DATABASES_AT_ONCE, count);
     const open = counts.reduce((sum, n) => sum + n, 0);
-    return open >= JOBS_FAILING_OPEN
-      ? [{ key: 'jobs_failing', subjectId: null, params: { open } }]
-      : [];
+    if (open >= JOBS_FAILING_OPEN) {
+      return [{ key: 'jobs_failing', subjectId: null, params: { open } }];
+    }
+    // Too few in a part of the databases do not say that there are too few in all: no open alert ends.
+    if (!all) throw new Error('jobs_failing: not every database could be asked');
+    return [];
   },
 });
 

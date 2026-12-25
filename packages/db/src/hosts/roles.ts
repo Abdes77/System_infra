@@ -9,54 +9,9 @@ import { randomBytes } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { quoteIdent } from '../migrate.ts';
 import { isPostgresError } from '../pg-error.ts';
+import { DATABASE_ROLES, type DatabaseRole } from './database-roles.ts';
 
-export interface DatabaseRole {
-  /** The login role, as `erp_client`. */
-  name: string;
-  /** `role` of its row in `platform.database_credentials`: the name without `erp_`. */
-  credential: string;
-  /** Which host its URL names, where the host has a pooler. */
-  connection: 'direct' | 'pooled';
-  /** The role that owns the database and everything in it (`erp_migrator` only). */
-  ownsDatabase: boolean;
-  /** Sees past row security (`erp_backup` only). */
-  bypassRls: boolean;
-  /** Every role it is a member of. */
-  memberOf: readonly string[];
-  /** False when a database may do without it. */
-  required: boolean;
-}
-
-const APP_ROLE = { ownsDatabase: false, bypassRls: false, memberOf: [], required: true } as const;
-
-/**
- * Every login role a tenant database needs; a later role is one more line here. Not
- * `erp_finder_import`, which has nothing on a tenant database (docs/contracts/tenancy.md §1.10).
- */
-export const DATABASE_ROLES: readonly DatabaseRole[] = [
-  {
-    ...APP_ROLE,
-    name: 'erp_migrator',
-    credential: 'migrator',
-    connection: 'direct',
-    ownsDatabase: true,
-  },
-  { ...APP_ROLE, name: 'erp_client', credential: 'client', connection: 'pooled' },
-  { ...APP_ROLE, name: 'erp_admin', credential: 'admin', connection: 'pooled' },
-  // Direct, not pooled: the job workers get their direct address (docs/RUNBOOK.md, "Run the job
-  // workers"), and only they read this credential.
-  { ...APP_ROLE, name: 'erp_dispatch', credential: 'dispatch', connection: 'direct' },
-  // The nightly copy (docs/RUNBOOK.md, "Restore a backup or a point in time").
-  {
-    name: 'erp_backup',
-    credential: 'backup',
-    connection: 'direct',
-    ownsDatabase: false,
-    bypassRls: true,
-    memberOf: ['pg_read_all_data'],
-    required: false,
-  },
-];
+export { DATABASE_ROLES, type DatabaseRole } from './database-roles.ts';
 
 /** A new random password of 32 bytes (43 characters, all allowed by `PASSWORD_RULE`). */
 export function newRolePassword(): string {
@@ -151,6 +106,49 @@ async function checkExisting(tx: TransactionSql, role: DatabaseRole): Promise<bo
     throw new DatabaseRolesError('role_member', role.name);
   }
   return true;
+}
+
+/** What a connection says about the role it logged in as. */
+export interface LoginFacts {
+  /** `current_user` and `session_user`: the driver sends a `user` in a URL's query, and it wins. */
+  user: string;
+  sessionUser: string;
+  superuser: boolean;
+  bypassRls: boolean;
+  createRole: boolean;
+  createDb: boolean;
+  replication: boolean;
+  /** The roles it is a direct member of. */
+  memberOf: string[];
+}
+
+/** Asks the connection `sql` whom it logged in as, from the catalog of its server. */
+export async function readLogin(sql: Sql): Promise<LoginFacts> {
+  const [row] = await sql.unsafe(
+    `select current_user::text as "user", session_user::text as "sessionUser",
+            r.rolsuper as superuser, r.rolbypassrls as "bypassRls",
+            r.rolcreaterole as "createRole", r.rolcreatedb as "createDb",
+            r.rolreplication as replication,
+            array(select g.rolname::text from pg_catalog.pg_auth_members m
+                    join pg_catalog.pg_roles g on g.oid = m.roleid
+                   where m.member = r.oid order by 1) as "memberOf"
+       from pg_catalog.pg_roles r where r.rolname = current_user`,
+  );
+  return row as unknown as LoginFacts;
+}
+
+/**
+ * How a login differs from its line, as `checkExisting` judges a role that exists: an attribute it
+ * must not have (or lacks), or a role it must not be a member of. Null when it does not.
+ */
+export function loginProblem(
+  login: LoginFacts,
+  line: Pick<DatabaseRole, 'bypassRls' | 'memberOf'>,
+): 'attribute' | 'member' | null {
+  const { superuser, createRole, createDb, replication } = login;
+  if (superuser || createRole || createDb || replication) return 'attribute';
+  if (login.bypassRls !== line.bypassRls) return 'attribute';
+  return login.memberOf.some((group) => !line.memberOf.includes(group)) ? 'member' : null;
 }
 
 async function createRole(tx: TransactionSql, { role, ident }: Planned, password: string) {

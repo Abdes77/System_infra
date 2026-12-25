@@ -281,12 +281,20 @@ describe('which databases a queue runs on', () => {
     now += 60_000;
     expect(await idsOf(e)).toEqual(['main', retired]);
     // `main` needs no row, but a row may forbid it.
-    // Nobody may rename a row (3114), so the guard is off while this one is out of the way.
+    // Nobody may rename a row (3114), so the guard is off while this one is out of the way. Its
+    // mark of a passed gate (3011) names the row and goes with it.
     const rename = (from: string, to: string) =>
       owner.begin(async (sql) => {
         const guard = 'trigger databases_id_fixed';
         await sql.unsafe(`alter table platform.databases disable ${guard}`);
+        const checked = await sql.unsafe(
+          'delete from platform.database_checks where database_id = $1 returning database_id',
+          [from],
+        );
         await sql.unsafe('update platform.databases set id = $2 where id = $1', [from, to]);
+        if (checked.length > 0) {
+          await sql.unsafe('insert into platform.database_checks (database_id) values ($1)', [to]);
+        }
         await sql.unsafe(`alter table platform.databases enable ${guard}`);
       });
     await rename('main', 'x');

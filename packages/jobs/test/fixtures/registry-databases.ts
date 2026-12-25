@@ -123,6 +123,14 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
     });
   const right = (verb: string) =>
     onPlatform([[verb.replace('$', 'execute on function platform_api.databases_list()'), []]]);
+  /** Sets the state as the superuser, with no trigger. */
+  const setState = (id: string, state: string): void => {
+    psql(
+      `set session_replication_role = replica;
+       update platform.databases set state = '${state}' where id = '${id}'`,
+      names.main,
+    );
+  };
   const traps: Trap[] = [];
   const closers: (() => Promise<void>)[] = [];
 
@@ -153,22 +161,20 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
         ]),
       ]),
     async setState(id, state) {
-      psql(
-        `set session_replication_role = replica;
-         update platform.databases set state = '${state}' where id = '${id}'`,
-        names.main,
-      );
+      setState(id, state);
     },
-    forget: (id) =>
-      onPlatform([
+    async forget(id) {
+      // Out of service first, past the guard that refuses it while a tenant is there (3012).
+      setState(id, 'preparing');
+      await onPlatform([
         ['delete from platform.database_credentials where database_id = $1', [id]],
-        [`update platform.databases set state = 'preparing' where id = $1`, [id]],
         [
           `delete from platform.databases d where id = $1
              and not exists (select 1 from platform.tenants t where t.database_id = d.id)`,
           [id],
         ],
-      ]),
+      ]);
+    },
     nameInEnvironment(id, to) {
       const url = to === null || typeof to === 'string' ? to : urlOf('dispatch', to);
       vi.stubEnv(urlKey('dispatch', id), url ?? undefined);

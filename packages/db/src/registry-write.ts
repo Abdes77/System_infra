@@ -8,7 +8,8 @@
 // Every refusal is a `DatabasesError`: a fixed sentence that names ids, role names and an error
 // code at most, never a URL, a password, a sealed value or a key, and it has no `cause`. Any other error
 // (of the driver) passes through; the caller scrubs it before it is shown.
-import type postgres from 'postgres';
+import { randomInt } from 'node:crypto';
+import postgres from 'postgres';
 import {
   type DatabaseHost,
   type DatabaseKind,
@@ -16,7 +17,22 @@ import {
   UnsafeDbRoleError,
 } from './contract.ts';
 import { type Env, loadDbEnv } from './env.ts';
-import { connect, type DatabaseIdentity, readDatabaseIdentity } from './migrate.ts';
+import { LOOPBACK_HOSTS, plainHost } from './hosts/index.ts';
+import {
+  DATABASE_ROLES,
+  type DatabaseRole,
+  type LoginFacts,
+  loginProblem,
+  readLogin,
+} from './hosts/roles.ts';
+import { JSON_TYPES } from './json-types.ts';
+import {
+  connect,
+  defaultMigrationsDir,
+  filesDigest,
+  readDatabaseIdentity,
+  readMigrationFiles,
+} from './migrate.ts';
 import { assertSafeDbRoleAt } from './role-safety.ts';
 import { credentialAad, openSecret, type RingKey, sealSecret } from './seal.ts';
 import { passwordsOf } from './url-scrub.ts';
@@ -139,6 +155,15 @@ export async function addDatabase(
   return args.id;
 }
 
+/** What the gate needs beside the connection; `secrets` collects the passwords it met. */
+export interface GateContext {
+  vars: Env;
+  keys: RingKey[];
+  secrets: string[];
+  /** Tests only: other lines than `DATABASE_ROLES` to compare the logins with. */
+  roles?: readonly DatabaseRole[];
+}
+
 /** The URL the environment names for `id` as the migrator, else undefined. */
 function environmentUrlOf(id: string, vars: Env): string | undefined {
   const { tenantUrls } = loadDbEnv('migrator', vars);
@@ -152,9 +177,7 @@ function environmentUrlOf(id: string, vars: Env): string | undefined {
 async function migratorUrl(
   sql: Queryable,
   id: string,
-  vars: Env,
-  keys: RingKey[],
-  secrets: string[],
+  { vars, keys, secrets }: GateContext,
 ): Promise<string> {
   let url = environmentUrlOf(id, vars);
   if (url === undefined) {
@@ -171,6 +194,7 @@ async function migratorUrl(
         `database ${id} has no environment URL and no migrator credential, so it cannot be checked`,
       );
     }
+    refuseUrl(stored, `the migrator credential of ${id}`);
     url = stored;
   }
   rememberPasswords(url, secrets);
@@ -182,99 +206,312 @@ function rememberPasswords(url: string, secrets: string[]): void {
   secrets.push(...passwordsOf(url));
 }
 
+/** What a credential's URL may carry in its query. */
+const URL_PARAMETERS = ['sslmode', 'channel_binding', 'connect_timeout'];
+const NOT_VERIFIED = 'must have sslmode=verify-full, because its server is not this machine';
+
 /**
- * The gate of `--state active` and `--accepts-new true` (design 2.11): the database, reached as
- * the migrator, must hold `hosting.settings.database_id` equal to `id` and no pending tenant
- * migration of this build. Throws `DatabasesError` with the reason otherwise.
+ * Why `url` is no URL of a credential, as the end of a sentence, or null. The driver sends every
+ * parameter it does not know to the server, where a `user` wins over the one before the `@`, and of
+ * two `sslmode` it takes the last; with any mode but `verify-full` it takes every certificate.
  */
-export async function requireMigrated(
-  sql: Queryable,
+export function credentialUrlProblem(url: string): string | null {
+  const parsed = new URL(url);
+  const mode = parsed.searchParams.getAll('sslmode').at(-1);
+  if (mode !== 'verify-full' && !LOOPBACK_HOSTS.has(plainHost(parsed))) return NOT_VERIFIED;
+  const names = [...parsed.searchParams.keys()];
+  if (names.some((n) => !URL_PARAMETERS.includes(n)) || new Set(names).size < names.length) {
+    return 'may have no parameter but sslmode, channel_binding and connect_timeout, each once';
+  }
+  return null;
+}
+
+/** `credentialUrlProblem` as a refusal; a text that is no URL is left to who connects with it. */
+function refuseUrl(url: string, credential: string): void {
+  if (!URL.canParse(url)) return;
+  const problem = credentialUrlProblem(url);
+  if (problem !== null) throw new DatabasesError(`${credential} ${problem}`);
+}
+
+/** Runs `look` on a connection to `url` as the migrator of `id`; an error is one fixed sentence. */
+async function asMigrator<T>(
   id: string,
-  vars: Env,
-  keys: RingKey[],
-  secrets: string[] = [],
-): Promise<void> {
-  const url = await migratorUrl(sql, id, vars, keys, secrets);
-  let identity: DatabaseIdentity;
+  url: string,
+  look: (tenantSql: postgres.Sql) => Promise<T>,
+): Promise<T> {
   const tenantSql = connect(url);
   try {
-    identity = await readDatabaseIdentity(tenantSql);
+    return await look(tenantSql);
   } catch (e) {
+    if (e instanceof DatabasesError) throw e;
     const given = (e as { code?: unknown } | null)?.code;
     const code = typeof given === 'string' ? ` (${given})` : '';
     throw new DatabasesError(`database ${id} cannot be read as the migrator${code}`);
   } finally {
     await tenantSql.end({ timeout: 5 });
   }
-  if (identity.databaseId === null) {
+}
+
+/** Throws unless a database that was reached for `id` says so itself. */
+function requireOwnId(id: string, databaseId: string | null): void {
+  if (databaseId === null) {
     throw new DatabasesError(
       `database ${id} holds no id of its own yet; migrate it with its environment URL first`,
     );
   }
-  if (identity.databaseId !== id) {
+  if (databaseId !== id) {
     throw new DatabasesError(
-      `the database reached for ${id} says it is ${identity.databaseId}; migrate it under its own id first`,
+      `the database reached for ${id} says it is ${databaseId}; migrate it under its own id first`,
     );
-  }
-  if (identity.pendingTenantMigrations.length > 0) {
-    throw new DatabasesError(
-      `database ${id} has ${identity.pendingTenantMigrations.length} pending tenant migration(s); migrate it with its environment URL first`,
-    );
-  }
-}
-
-/** The roles whose stored credential must log in as a safe role before a database is opened. */
-const CHECKED_ROLES = ['client', 'admin'] as const;
-
-/** Whether `url` logs in as `erp_<role>`, the user `pnpm db:databases set-credential` asks for. */
-function logsInAs(role: string, url: string): boolean {
-  try {
-    return decodeURIComponent(new URL(url).username) === `erp_${role}`;
-  } catch {
-    return false;
   }
 }
 
 /**
- * The other half of the gate (finding TS6A-F1): the stored `client` and `admin` credentials of
- * `id` log in, as roles that pass `assertSafeDbRoleAt`. The start-up check reads the environment's
- * URLs only, so nothing else looks at a role that only a sealed credential names. A role without a
- * stored credential is not looked at: no process reaches the database through the registry with it.
- *
- * The user must also be `erp_<role>`: `assertSafeDbRoleAt` tells `erp_admin` from `erp_client` by
- * its rights on `platform` and `staff`, which a database that holds tenant data only does not have.
+ * One half of the gate of a database that comes into service (design 2.11): the database, reached
+ * as the migrator, must hold `hosting.settings.database_id` equal to `id` and every tenant
+ * migration of this build, with the text it has here; and this build must be the platform's
+ * (`requireRunningRelease`). Throws `DatabasesError` with the reason otherwise.
  */
-export async function requireSafeRoles(
+export async function requireMigrated(sql: Queryable, id: string, ctx: GateContext): Promise<void> {
+  const files = readMigrationFiles(defaultMigrationsDir, 'tenant');
+  const url = await migratorUrl(sql, id, ctx);
+  const changed = await asMigrator(id, url, async (tenantSql) => {
+    const { databaseId, pendingTenantMigrations: pending } = await readDatabaseIdentity(tenantSql);
+    requireOwnId(id, databaseId);
+    if (pending.length > 0) {
+      throw new DatabasesError(
+        `database ${id} has ${pending.length} pending tenant migration(s); migrate it with its environment URL first`,
+      );
+    }
+    const rows = await tenantSql.unsafe(
+      `select name, checksum from meta.schema_migrations where kind = 'tenant'`,
+    );
+    const applied = new Map(rows.map((r) => [String(r.name), String(r.checksum)]));
+    return files.filter((f) => applied.get(f.name) !== f.checksum).length;
+  });
+  if (changed > 0) {
+    throw new DatabasesError(
+      `database ${id} has ${changed} tenant migration(s) with another text than this checkout`,
+    );
+  }
+  await requireRunningRelease(sql, id, files);
+}
+
+/**
+ * Refuses a checkout older than the running release, which would open a database that is behind it:
+ * a release leaves a `disabled` database out, and its own gate has run by then. The registry knows
+ * how many files each database has, the last name and a digest (`platform.database_versions`): a
+ * database that a release migrates must have no more of them than this checkout, and with as many
+ * the same.
+ */
+async function requireRunningRelease(
   sql: Queryable,
   id: string,
-  keys: RingKey[],
-  secrets: string[] = [],
+  files: ReturnType<typeof readMigrationFiles>,
 ): Promise<void> {
-  for (const role of CHECKED_ROLES) {
-    const url = await openCredential(sql, { id, role }, keys);
-    if (url === null) continue;
-    rememberPasswords(url, secrets);
+  const [other] = await sql.unsafe(
+    `select v.database_id as id
+       from platform.database_versions v join platform.databases d on d.id = v.database_id
+      where d.state in ('active', 'draining', 'preparing') and v.database_id <> $1
+        and (v.applied > $2::int or (v.applied = $2::int and v.files_sha256 <> $3))
+      order by v.applied desc, v.database_id limit 1`,
+    [id, files.length, filesDigest(files)],
+  );
+  if (!other) return;
+  throw new DatabasesError(
+    `database ${other.id} has more or other tenant migrations than this checkout; use the checkout of the running release`,
+  );
+}
+
+/** The roles that `assertSafeDbRoleAt` knows; they are looked at first, in this order. */
+const APP_ROLES = ['client', 'admin'] as const;
+const isAppRole = (role: string): role is (typeof APP_ROLES)[number] =>
+  (APP_ROLES as readonly string[]).includes(role);
+
+/** Two random numbers for an advisory lock no one else takes. */
+type LockKey = [number, number];
+
+/** Runs `look` while the migrator's connection holds a lock in the database it reaches. */
+async function besideMigrator<T>(
+  id: string,
+  url: string,
+  look: (key: LockKey) => Promise<T>,
+): Promise<T> {
+  return await asMigrator(id, url, async (tenantSql) => {
+    const key: LockKey = [randomInt(2 ** 31), randomInt(2 ** 31)];
+    await tenantSql.unsafe('select pg_catalog.pg_advisory_lock($1::int, $2::int)', key);
+    return await look(key);
+  });
+}
+
+/**
+ * Logs in with the credential `url` of `(id, role)`. Refuses a role that is not safe, one that is
+ * not `erp_<role>` for the server itself (the URL's text does not decide it), and one that differs
+ * from its line in `DATABASE_ROLES`. Answers whether it reached the database in which `key` is locked:
+ * an own id does not tell that, because the same id can be another platform's.
+ */
+async function checkLogin(
+  { id, role }: CredentialRef,
+  url: string,
+  key: LockKey | null,
+  lines: readonly DatabaseRole[] = DATABASE_ROLES,
+): Promise<boolean> {
+  const credential = `the ${role} credential of ${id}`;
+  const unchecked = `${credential} could not be checked`;
+  // Before anything is sent to a server whose certificate nobody would check.
+  if (URL.canParse(url) && credentialUrlProblem(url) === NOT_VERIFIED) refuseUrl(url, credential);
+  if (isAppRole(role)) {
     try {
       await assertSafeDbRoleAt(role, [url]);
     } catch (e) {
       throw new DatabasesError(
         e instanceof UnsafeDbRoleError
-          ? `the ${role} credential of ${id} logs in as a role that is not safe (${e.reason})`
-          : `the ${role} credential of ${id} could not be checked`,
-      );
-    }
-    if (!logsInAs(role, url)) {
-      throw new DatabasesError(
-        `the ${role} credential of ${id} logs in as a role that is not safe (not erp_${role})`,
+          ? `${credential} logs in as a role that is not safe (${e.reason})`
+          : unchecked,
       );
     }
   }
+  let sql: postgres.Sql | undefined;
+  let login: LoginFacts;
+  let here = true;
+  try {
+    // Not `connect`, which refuses a pooler: the app roles come through one.
+    sql = postgres(url, { max: 1, connect_timeout: 30, onnotice: () => {}, types: JSON_TYPES });
+    login = await readLogin(sql);
+    if (key) {
+      const [held] = await sql.unsafe(
+        `select exists (
+           select 1 from pg_catalog.pg_locks l
+             join pg_catalog.pg_database d on d.oid = l.database
+            where l.locktype = 'advisory' and l.objsubid = 2 and l.granted
+              and l.classid::bigint = $1::bigint and l.objid::bigint = $2::bigint
+              and d.datname = pg_catalog.current_database()) as here`,
+        key,
+      );
+      here = held?.here === true;
+    }
+  } catch {
+    throw new DatabasesError(unchecked);
+  } finally {
+    await sql?.end({ timeout: 5 });
+  }
+  if (login.user !== `erp_${role}` || login.sessionUser !== `erp_${role}`) {
+    throw new DatabasesError(`${credential} logs in as a role that is not safe (not erp_${role})`);
+  }
+  refuseUrl(url, credential);
+  const problem = loginProblem(
+    login,
+    lines.find((line) => line.credential === role) ?? { bypassRls: false, memberOf: [] },
+  );
+  if (problem !== null) {
+    throw new DatabasesError(
+      `${credential} logs in as a role ${
+        problem === 'member'
+          ? 'that is a member of a role it must not be in'
+          : 'with an attribute it must not have'
+      }`,
+    );
+  }
+  return here;
 }
 
+const elsewhere = ({ id, role }: CredentialRef): DatabasesError =>
+  new DatabasesError(
+    `the ${role} credential of ${id} reaches another database than its migrator credential`,
+  );
+
 /**
- * Changes the given columns of one row (`updated_at` set). `--state active` and `--accepts-new
- * true` first pass `requireMigrated` and `requireSafeRoles`. `DATABASE_IN_USE` of the state guard
- * is a plain sentence. `ctx` is `{ vars, keys, secrets }` for the gate.
+ * The other half of the gate (finding TS6A-F1): every stored credential of `id` but the migrator's
+ * logs in as its own role, one that is safe (`checkLogin`), and reaches the database the migrator
+ * reaches. The start-up check reads the environment's URLs only, so nothing else looks at a role
+ * that only a sealed credential names. A role without a stored credential is not looked at: no
+ * process reaches the database through the registry with it.
+ */
+export async function requireSafeRoles(
+  sql: Queryable,
+  id: string,
+  ctx: GateContext,
+): Promise<void> {
+  const rows = await sql.unsafe(
+    `select role from platform.database_credentials
+      where database_id = $1 and role <> 'migrator' order by role`,
+    [id],
+  );
+  const stored = rows.map((r) => String(r.role));
+  if (stored.length === 0) return;
+  const roles = [
+    ...APP_ROLES.filter((role) => stored.includes(role)),
+    ...stored.filter((role) => !isAppRole(role)),
+  ];
+  await besideMigrator(id, await migratorUrl(sql, id, ctx), async (key) => {
+    const astray: string[] = [];
+    for (const role of roles) {
+      const url = await openCredential(sql, { id, role }, ctx.keys);
+      if (url === null) continue;
+      rememberPasswords(url, ctx.secrets);
+      if (!(await checkLogin({ id, role }, url, key, ctx.roles))) astray.push(role);
+    }
+    // After all of them: which role a credential logs in as is said before where it leads.
+    if (astray[0] !== undefined) throw elsewhere({ id, role: astray[0] });
+  });
+}
+
+/** The states whose databases serve tenants. */
+const inUse = (state: string): boolean => state === 'active' || state === 'draining';
+
+/** Whether `changes` bring a database in `state` into service, so that it has to pass the gate. */
+function comesIntoService(state: string, changes: DatabaseChanges): boolean {
+  if (changes.acceptsNew === true || changes.state === 'active') return true;
+  return changes.state === 'draining' && !inUse(state);
+}
+
+/** What the gate judges of the registry: the row's state and its credentials, sealed. */
+interface Subject {
+  state: string;
+  removing: boolean;
+  credentials: string;
+}
+
+/** Reads the row of `id`; with `lock`, which needs a transaction, nobody changes it until the end. */
+async function readSubject(sql: Queryable, id: string, lock = false): Promise<Subject | null> {
+  if (lock) {
+    // A statement of its own: the next one sees what was committed while this one waited.
+    await sql.unsafe('select 1 from platform.databases where id = $1 for no key update', [id]);
+  }
+  const [row] = await sql.unsafe(
+    `select d.state, d.provider_ref ? 'removing' as removing,
+            coalesce((select string_agg(c.role || ' ' || c.sealed, ',' order by c.role)
+                        from platform.database_credentials c where c.database_id = d.id), '')
+              as credentials
+       from platform.databases d where d.id = $1`,
+    [id],
+  );
+  return row ? (row as unknown as Subject) : null;
+}
+
+/** Runs `work` in a transaction of its own, or in the caller's when `sql` is one. */
+async function within<T>(sql: Queryable, work: (tx: Queryable) => Promise<T>): Promise<T> {
+  return 'begin' in sql ? ((await (sql as postgres.Sql).begin(work)) as T) : await work(sql);
+}
+
+const unknownDatabase = (id: string): DatabasesError =>
+  new DatabasesError(`no database ${id} in the registry`);
+const stateChanged = (id: string): DatabasesError =>
+  new DatabasesError(`the state of database ${id} was changed during the run`);
+const credentialChanged = (id: string): DatabasesError =>
+  new DatabasesError(`a credential of database ${id} was changed during the run`);
+
+/**
+ * Changes the given columns of one row (`updated_at` set). A change that brings the database into
+ * service (`comesIntoService`) first passes `requireMigrated` and `requireSafeRoles`; any other one,
+ * so every way out of service, asks nothing of the database or its credentials. `ctx` is for the
+ * gate. `DATABASE_IN_USE` of the state guard is a plain sentence. With `expected` the row must be in
+ * that state.
+ *
+ * The gate logs in to another server while a sign-up may wait for the row (`platform.tenants_place`),
+ * so it looks first and holds no lock. The update then holds only for what was looked at: the same
+ * state and the same credentials. In its transaction it leaves in `platform.database_checks` that the
+ * gate was passed, which is what lets staff open the database again.
  *
  * The mark `removing` in `provider_ref` lets `removeDatabase` (create.ts) drop the database without
  * looking into it again, so it holds only for the row it was set on: it is never written here, and
@@ -283,19 +520,24 @@ export async function requireSafeRoles(
 export async function setDatabase(
   sql: Queryable,
   args: DatabaseChanges,
-  ctx: { vars: Env; keys: RingKey[]; secrets: string[] } = { vars: {}, keys: [], secrets: [] },
+  ctx: GateContext = { vars: {}, keys: [], secrets: [] },
+  expected?: DatabaseState,
 ): Promise<void> {
-  const [row] = await sql.unsafe(`select id from platform.databases where id = $1`, [args.id]);
-  if (!row) throw new DatabasesError(`no database ${args.id} in the registry`);
+  const { id } = args;
+  const before = await readSubject(sql, id);
+  if (!before) throw unknownDatabase(id);
   if (args.providerRef && Object.hasOwn(args.providerRef, 'removing')) {
     throw new DatabasesError('the mark removing is set only by the removal of a database');
   }
-  if (args.state === 'active' || args.acceptsNew === true) {
-    await requireMigrated(sql, args.id, ctx.vars, ctx.keys, ctx.secrets);
-    await requireSafeRoles(sql, args.id, ctx.keys, ctx.secrets);
+  if (expected !== undefined && before.state !== expected) throw stateChanged(id);
+  const looked = comesIntoService(before.state, args);
+  if (looked) {
+    await requireMigrated(sql, id, ctx);
+    await requireSafeRoles(sql, id, ctx);
   }
+
   const sets: string[] = [];
-  const params: postgres.ParameterOrJSON<never>[] = [args.id];
+  const params: postgres.ParameterOrJSON<never>[] = [id];
   const put = (column: string, value: postgres.ParameterOrJSON<never>, cast = ''): void => {
     params.push(value);
     sets.push(`${column} = $${params.length}${cast}`);
@@ -313,33 +555,50 @@ export async function setDatabase(
     (args.state === undefined || args.state === 'retired') &&
     args.host === undefined &&
     args.providerRef === undefined;
-  // In the update itself: a mark that another run commits meanwhile is seen after the row lock.
-  const unmarked = keepsMark ? '' : ` and not (provider_ref ? 'removing')`;
-  let changed: number;
+
   try {
-    const result = await sql.unsafe(
-      `update platform.databases set ${sets.join(', ')} where id = $1${unmarked}`,
-      params,
-    );
-    changed = result.count;
+    await within(sql, async (tx) => {
+      const now = await readSubject(tx, id, true);
+      if (!now) throw unknownDatabase(id);
+      if (now.removing && !keepsMark) {
+        throw new DatabasesError(
+          `the removal of database ${id} has begun, so its state, host and reference stay; finish the removal`,
+        );
+      }
+      // What only closes a database is never refused for a change beside it.
+      if (comesIntoService(now.state, args) || expected !== undefined) {
+        if (now.state !== before.state) throw stateChanged(id);
+        if (now.credentials !== before.credentials) throw credentialChanged(id);
+      }
+      await tx.unsafe(`update platform.databases set ${sets.join(', ')} where id = $1`, params);
+      // A row that stays `preparing` can still be given up: it is not checked before it is opened.
+      const state = args.state ?? now.state;
+      if (looked && state !== 'preparing' && state !== 'retired') {
+        await tx.unsafe(
+          `insert into platform.database_checks (database_id) values ($1)
+           on conflict (database_id) do update set checked_at = now()`,
+          [id],
+        );
+      }
+    });
   } catch (e) {
     if ((e as { message?: unknown } | null)?.message === 'DATABASE_IN_USE') {
       throw new DatabasesError(
-        `database ${args.id} still serves tenants, so it cannot be disabled or retired`,
+        args.state === 'preparing'
+          ? `database ${id} still serves tenants, so it cannot be set to preparing; ` +
+              'if a release cannot reach it, store its migrator credential again with set-credential'
+          : `database ${id} still serves tenants, so it cannot be disabled or retired`,
       );
     }
     throw e;
-  }
-  if (changed === 0) {
-    throw new DatabasesError(
-      `the removal of database ${args.id} has begun, so its state, host and reference stay; finish the removal`,
-    );
   }
 }
 
 /**
  * Seals `url` (already checked) under the first key and stores it for `(id, role)`. Returns the
- * key id used. The database must be in the registry.
+ * key id used. The database must be in the registry. The gate looked at the credential before, so
+ * with another one of `client`, `admin` or `migrator` staff may not open the database until it has
+ * passed again; one that is open goes on serving.
  */
 export async function setCredential(
   sql: Queryable,
@@ -349,17 +608,60 @@ export async function setCredential(
 ): Promise<string> {
   const first = keys[0];
   if (!first) throw new DatabasesError(NO_KEYS);
-  const [row] = await sql.unsafe(`select id from platform.databases where id = $1`, [id]);
-  if (!row) throw new DatabasesError(`no database ${id} in the registry`);
   const sealed = sealSecret(url, credentialAad(id, role), keys);
-  await sql.unsafe(
-    `insert into platform.database_credentials (database_id, role, sealed, key_id)
-     values ($1, $2, $3, $4)
-     on conflict (database_id, role)
-     do update set sealed = excluded.sealed, key_id = excluded.key_id, updated_at = now()`,
-    [id, role, sealed, first.kid],
-  );
+  await within(sql, async (tx) => {
+    // The lock is the one an update of the row takes, by staff too: one of the two comes first.
+    if (!(await readSubject(tx, id, true))) throw unknownDatabase(id);
+    await tx.unsafe(
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ($1, $2, $3, $4)
+       on conflict (database_id, role)
+       do update set sealed = excluded.sealed, key_id = excluded.key_id, updated_at = now()`,
+      [id, role, sealed, first.kid],
+    );
+    if (role === 'migrator' || isAppRole(role)) {
+      await tx.unsafe('delete from platform.database_checks where database_id = $1', [id]);
+    }
+  });
   return first.kid;
+}
+
+/**
+ * `setCredential` for the operator's command, which looks at a credential of a database in use
+ * before it is stored: from then on processes log in with it, and no gate follows. The migrator's
+ * must reach a database that says it is `id`; every other one what the migrator reaches. So of a
+ * database that moved to another server the migrator's is replaced first.
+ */
+export async function replaceCredential(
+  sql: Queryable,
+  ref: CredentialRef,
+  url: string,
+  ctx: GateContext,
+): Promise<string> {
+  const { id, role } = ref;
+  const before = await readSubject(sql, id);
+  if (!before) throw unknownDatabase(id);
+  const looked = inUse(before.state);
+  if (looked && role === 'migrator') {
+    await checkLogin(ref, url, null, ctx.roles);
+    const { databaseId } = await asMigrator(id, url, (tenantSql) =>
+      readDatabaseIdentity(tenantSql),
+    );
+    requireOwnId(id, databaseId);
+  } else if (looked) {
+    const here = await besideMigrator(id, await migratorUrl(sql, id, ctx), (key) =>
+      checkLogin(ref, url, key, ctx.roles),
+    );
+    if (!here) throw elsewhere(ref);
+  }
+  return await within(sql, async (tx) => {
+    const now = await readSubject(tx, id, true);
+    if (now && inUse(now.state)) {
+      if (!looked) throw stateChanged(id);
+      if (now.credentials !== before.credentials) throw credentialChanged(id);
+    }
+    return await setCredential(tx, ref, url, ctx.keys);
+  });
 }
 
 /**

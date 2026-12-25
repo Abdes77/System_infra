@@ -362,6 +362,8 @@ describe('add, list and set', () => {
   });
 
   it('changes limits, host and provider reference and sets updated_at', async () => {
+    // In use already: closing it to new tenants needs no gate, while coming into service does.
+    await sql().unsafe(`update platform.databases set state = 'active' where id = $1`, [A]);
     const before = (
       await sql().unsafe(
         `select extract(epoch from updated_at)::float8 as t from platform.databases where id = $1`,
@@ -612,6 +614,18 @@ describe('set-credential', () => {
         `postgres://erp_client:${marker}@db.example.test/x extra`,
         'standard input does not hold a postgres:// or postgresql:// URL',
       ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x`,
+        'the URL must have sslmode=verify-full, because its server is not this machine',
+      ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x?sslmode=verify-full&sslmode=require`,
+        'the URL must have sslmode=verify-full, because its server is not this machine',
+      ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x?sslmode=verify-full&user=erp_admin`,
+        'the URL may have no parameter but sslmode, channel_binding and connect_timeout, each once',
+      ],
       [`${marker}`, 'standard input does not hold a postgres:// or postgresql:// URL'],
       ['  \n', 'standard input is empty; pipe the URL in'],
     ] as const) {
@@ -621,7 +635,7 @@ describe('set-credential', () => {
     }
     const missing = await cmd(
       ['set-credential', '--id', id('nope'), '--role', 'client'],
-      `postgres://erp_client:${marker}@db.example.test/x`,
+      `postgres://erp_client:${marker}@db.example.test/x?sslmode=verify-full`,
     );
     expect(missing.err).toEqual([`db:databases: no database ${id('nope')} in the registry`]);
     const noKeys = await cmd(['set-credential', '--id', C, '--role', 'client'], clientUrl(), '');

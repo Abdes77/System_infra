@@ -18,6 +18,7 @@ import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
 import { maintainDatedParts } from '../../../db/src/dated-parts.ts';
+import { loadDbEnv } from '../../../db/src/env.ts';
 import { connect } from '../../../db/src/migrate.ts';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { setCredential } from '../../../db/src/registry-write.ts';
@@ -254,6 +255,137 @@ describe('the rules and the hourly parts beside rows that serve nobody', () => {
     );
     expect(rows).toEqual([{ database_id: 'main' }]);
   });
+});
+
+describe('the rules beside a served database that cannot be asked', () => {
+  /** A closed port: every connection of `down` is refused. */
+  const closed = (url: string): string => {
+    const to = new URL(url);
+    to.port = '1';
+    return to.toString();
+  };
+  const dispatchVar = 'DISPATCH_TENANT_DATABASE_URL_DOWN';
+  /** An alert of `down` that was opened while it could still be asked. */
+  const openedBefore = (rule: string, key: string) =>
+    sql(
+      `insert into platform.alerts (id, key, rule, severity, code, subject_kind, subject_id)
+       values ($1::uuid, $2, $3, 'warning', $3, 'database', 'down')`,
+      [newId(), key, rule],
+    );
+  /** The alerts of `main` are closed, so that a rule which still sees `main` opens them again. */
+  const closeThoseOfMain = () =>
+    sql(`update platform.alerts set resolved_at = now() where subject_id is distinct from 'down'`);
+
+  beforeAll(async () => {
+    await register(owner, 'down', { state: 'active' });
+    await setCredential(
+      owner,
+      { id: 'down', role: 'admin' },
+      closed(platform.urls.admin),
+      RING.keys,
+    );
+    vi.stubEnv(dispatchVar, closed(loadDbEnv('dispatch').tenantUrls.main as string));
+    resetRegistryCaches();
+    await openedBefore('worker_down', 'worker_down:down:staff');
+    await openedBefore('worker_down', 'worker_down:down:worker');
+    await openedBefore('partitions_short', 'partitions_short:down:outbox_v2');
+  });
+  afterAll(async () => {
+    vi.stubEnv(dispatchVar, '');
+    await sql(`delete from platform.alerts where subject_id = 'down'`);
+    await owner.unsafe(`delete from platform.database_credentials where database_id = 'down'`);
+    await owner.unsafe(`delete from platform.databases where id = 'down'`);
+    resetRegistryCaches();
+  });
+
+  const notReached = (rule: string) =>
+    logged.filter((l) => l.startsWith(`fleet: ${rule}.database_not_reached`));
+  /** The same of the two queue rules, which ask in a way of their own (track TS6C). */
+  const unavailable = (rule: string) =>
+    logged.filter((l) => l.startsWith(`alerts.database_unavailable {"rule":"${rule}"`));
+
+  it(
+    'worker_down and jobs_failing still open for main, and what is open for the other one stays open',
+    async () => {
+      await closeThoseOfMain();
+      await allRules();
+      expect(failedRules()).toEqual([]);
+      expect(await openAlerts('worker_down')).toEqual([
+        'worker_down:down:staff',
+        'worker_down:down:worker',
+        'worker_down:main:worker',
+        'worker_down:nourl:worker',
+      ]);
+      expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
+      for (const rule of ['worker_down', 'jobs_failing']) {
+        expect(unavailable(rule)).toEqual([
+          expect.stringContaining(`{"rule":"${rule}","databaseId":"down"`),
+        ]);
+      }
+      // Too few failures in the databases that answer say nothing about all of them.
+      const failures = await sql<{ n: number }>('select count(*)::int as n from jobs.failures');
+      expect(failures[0]?.n).toBe(20);
+      await sql(`delete from jobs.failures where id = (select id from jobs.failures limit 1)`);
+      await allRules();
+      expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
+      expect(logged.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'the hourly isolation check raises an alert of its own for the one that cannot be asked',
+    async () => {
+      await runIsolationCheck({ now: new Date(NOW.getTime() + DAY) });
+      expect(await openAlerts('isolation_defect')).toContain('isolation_defect:down');
+    },
+    RUN_MS,
+  );
+
+  it.each([
+    ['refuses the connection', 'down'],
+    ['has a credential that does not open', 'sealed'],
+    ['has no admin connection', 'unset'],
+  ])(
+    'partitions_short still opens for main when a database %s',
+    async (_, id) => {
+      if (id !== 'down') await register(owner, id, { state: 'active' });
+      if (id === 'sealed') {
+        const url = platform.urls.admin;
+        await setCredential(owner, { id, role: 'admin' }, url, newRing('k2').keys);
+      }
+      resetRegistryCaches();
+      await closeThoseOfMain();
+      const later = new Date(NOW.getTime() + 40 * DAY);
+      try {
+        await evaluateRules({ rules: [PARTITIONS_SHORT_RULE], now: later });
+      } finally {
+        if (id !== 'down') {
+          await owner.unsafe('delete from platform.database_credentials where database_id = $1', [
+            id,
+          ]);
+          await owner.unsafe('delete from platform.databases where id = $1', [id]);
+        }
+      }
+      expect(failedRules()).toEqual([]);
+      expect(await openAlerts('partitions_short')).toEqual([
+        'partitions_short:down:outbox_v2',
+        'partitions_short:main:outbox_v2',
+      ]);
+      expect(notReached('partitions_short').join('\n')).toContain(`{"database":"${id}"`);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'the hourly isolation check raises the alert of the database that cannot be asked',
+    async () => {
+      const check = await runIsolationCheck({ now: new Date(NOW.getTime() + 3 * 3_600_000) });
+      expect(check.databases.find((d) => d.id === 'down')?.error).toBeDefined();
+      expect(await openAlerts('isolation_defect')).toContain('isolation_defect:down');
+    },
+    RUN_MS,
+  );
 });
 
 describe('the export of a tenant whose database has no Neon branch to read', () => {

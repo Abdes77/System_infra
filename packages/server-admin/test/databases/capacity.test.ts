@@ -97,8 +97,9 @@ beforeEach(async () => {
   for (const level of ['info', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args.join(' ')));
   }
-  // The rows of earlier tests leave the look (`preparing` passes the guard of a used database).
-  await scratch.admin.query(`update platform.databases set state = 'preparing'`);
+  // The rows of earlier tests leave the look: `preparing` is refused while a tenant is there (3012).
+  await asOperator(`delete from platform.tenants where database_id like $1`, [`c${run}%`]);
+  await asOperator(`update platform.databases set state = 'preparing'`);
   await setCursor('');
 });
 
@@ -108,6 +109,10 @@ afterEach(() => {
   drain.run = null;
   tickSpy.stub = false;
 });
+
+/** What only the operator's commands write: erp_admin brings no database into service (3012, 3013). */
+const asOperator = (sql: string, params: unknown[] = []) =>
+  authDb('migrator', scratch.env).query(sql, params);
 
 const setCursor = (value: string) =>
   scratch.admin.query('select platform_api.job_cursor_set($1::text, $2::text)', [
@@ -143,7 +148,7 @@ async function database(
 ): Promise<string> {
   const databaseId = id(name);
   const where = opts.region ?? region;
-  await scratch.admin.query(
+  await asOperator(
     `insert into platform.databases (id, region, kind, max_tenants, max_bytes)
      values ($1, $2, $3, $4, $5::bigint)`,
     [databaseId, where, opts.kind ?? 'shared', opts.maxTenants ?? 100, opts.maxBytes ?? 1e12],
