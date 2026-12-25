@@ -40,6 +40,7 @@ are added there later and cannot be forgotten.
   nothing, stops when `ctx.left()` is under a second, starts over at the end; a tenant that is gone or fails is counted and passed over. It heals a failed second call and a run that wrote late.
 - The export of a tenant is kept for 7 days, so facts of day 27 would live to day 34: `ads_business_profiles` joins `DERIVED_TABLES` with that reason, and the list in the export's test grows.
 - `readFresh(db, now)` in `store.ts`: facts and candidates only while they are younger than 28 days and not older than the sign-in (C5). TADQS08 and TADQS09 use it.
+- The checks of migration 4195 (TADQS04): `ready` needs facts, `choose` candidates without a cursor, `closed` a location, `lost` none; facts stand only with a location, candidates only without one. So a state and what belongs to it change in one `update`, or the write is refused.
 
 ## Done when
 

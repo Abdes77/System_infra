@@ -39,6 +39,7 @@ moment or run twice leaves the old row or the new one, never half of either.
 - Accounts and locations are listed with the row's own connection only. The audit row and the event hold `state`, and a code where there is one. No text of a profile is in an audit row, event, payload, error or log line; an error of PostgreSQL that quotes
   the row (a check that refuses) is caught and thrown anew with its code alone.
 - From TADQS03b: `get_location` does not compare the id in the answer with the one asked for. The job does: another id counts as `invalid_answer` (R7), its facts are never stored, and a test shows it. A page token of more than 1,000 characters is refused only when it is used (`invalid_input`): a listing that meets one ends as L5, never in a loop. After a renewal the fake answers with `person` unless the new token has an entry in `people`.
+- The checks of migration 4195 (TADQS04): `ready` needs facts, `choose` candidates without a cursor, `closed` a location, `lost` none; facts stand only with a location, candidates only without one. So a state and what belongs to it change in one `update`, or the write is refused.
 
 ## Done when
 
