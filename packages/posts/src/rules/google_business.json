@@ -1,0 +1,282 @@
+{
+  "network": "google_business",
+  "rev": 1,
+  "text": {
+    "max": 1500,
+    "count": "utf16",
+    "advised": null,
+    "hashtags": null,
+    "mentions": null,
+    "refused": []
+  },
+  "title": null,
+  "link": {
+    "text": "field",
+    "picture": "field",
+    "pictures": "field",
+    "video": "field"
+  },
+  "linkTitle": null,
+  "pictures": {
+    "max": 1,
+    "formats": ["jpeg"],
+    "bytes": null,
+    "minBytes": 10240,
+    "minWidth": 250,
+    "minHeight": 250,
+    "maxWidth": null,
+    "maxPixels": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "oneRatio": false,
+    "altMax": null,
+    "by": "address"
+  },
+  "video": null,
+  "mediaNeeded": false,
+  "aiMark": {
+    "picture": "file",
+    "video": "file"
+  },
+  "automatic": "allowed",
+  "planAhead": true,
+  "once": {
+    "text": "look",
+    "picture": "look",
+    "pictures": "look",
+    "video": "look"
+  },
+  "edit": "text",
+  "remove": "api",
+  "comments": "none",
+  "commentTextHours": null,
+  "commentNameHours": null,
+  "figures": [],
+  "figureDays": null,
+  "perDay": {
+    "text": null,
+    "picture": null,
+    "pictures": null,
+    "video": null
+  },
+  "perDayOf": "account",
+  "phoneInText": false,
+  "price": null,
+  "choices": [
+    {
+      "key": "topic",
+      "type": "one",
+      "of": ["standard", "offer", "event"],
+      "max": null,
+      "required": false,
+      "when": null,
+      "link": {
+        "needs": [],
+        "bars": ["offer"]
+      }
+    },
+    {
+      "key": "button",
+      "type": "one",
+      "of": ["learn_more", "book", "call"],
+      "max": null,
+      "required": false,
+      "when": null,
+      "unless": {
+        "key": "topic",
+        "is": ["offer"]
+      },
+      "link": {
+        "needs": ["learn_more", "book"],
+        "bars": ["call"]
+      }
+    },
+    {
+      "key": "heading",
+      "type": "text",
+      "of": [],
+      "max": null,
+      "required": true,
+      "when": {
+        "key": "topic",
+        "is": ["offer", "event"]
+      }
+    },
+    {
+      "key": "from",
+      "type": "date",
+      "of": [],
+      "max": null,
+      "required": true,
+      "when": {
+        "key": "topic",
+        "is": ["offer", "event"]
+      }
+    },
+    {
+      "key": "to",
+      "type": "date",
+      "of": [],
+      "max": null,
+      "required": true,
+      "when": {
+        "key": "topic",
+        "is": ["offer", "event"]
+      }
+    },
+    {
+      "key": "code",
+      "type": "text",
+      "of": [],
+      "max": null,
+      "required": false,
+      "when": {
+        "key": "topic",
+        "is": ["offer"]
+      }
+    },
+    {
+      "key": "terms",
+      "type": "text",
+      "of": [],
+      "max": null,
+      "required": false,
+      "when": {
+        "key": "topic",
+        "is": ["offer"]
+      }
+    },
+    {
+      "key": "redeem_at",
+      "type": "address",
+      "of": [],
+      "max": null,
+      "required": false,
+      "when": {
+        "key": "topic",
+        "is": ["offer"]
+      }
+    }
+  ],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the pages name no number; 1,500 is built"
+    },
+    {
+      "what": "text.count",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page names no way of counting; UTF-16 never counts less than characters"
+    },
+    {
+      "what": "link",
+      "page": "https://developers.google.com/my-business/content/posts-data",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "edit",
+      "page": "https://developers.google.com/my-business/content/posts-data",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "remove",
+      "page": "https://developers.google.com/my-business/content/posts-data",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "choices",
+      "page": "https://developers.google.com/my-business/content/posts-data",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "choices.0.link",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "the field callToAction is ignored for an offer; an example of posts-data shows one there all the same, so none is built"
+    },
+    {
+      "what": "choices.1.unless",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "as choices.0.link: an offer has no button of ours"
+    },
+    {
+      "what": "choices.1.link",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.max",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": "one picture for a post is built"
+    },
+    {
+      "what": "pictures.minBytes",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.minWidth",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.minHeight",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.by",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "comments",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "phoneInText",
+      "page": "https://support.google.com/business/answer/7213077",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    }
+  ]
+}

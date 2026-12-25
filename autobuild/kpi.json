@@ -460,5 +460,11 @@
     "target": "0 violations of Q41.129 in 100,000 histories with the shares of Q41.130; guardChanges <= 5 ms at the median; at most 30 minutes",
     "pass": true,
     "detail": "100000 histories, seed 19: 0 violations (0 without the watchdog); 941729 months and 55716071 moments checked, 233839 guard calls asked again in another order; a raise allowed in 87345 (87.3 %), refused in 94311 (94.3 %), held back in two months in 18231 (18.2 %); an account month of 95 % of its limit in 8979 (9.0 %); rarest crash point after_recording 21459 (21.5 %), platform linkedin 28879 (28.9 %), reason not_lowering 1831 (1.8 %); 6018 months above the limit in force at their end (no_raise 955, limit_lowered 4986, account_joined 77, not_explained 0); with the watchdog 50306 (50.3 %), paused in 24144 (24.1 %), resumed in 36524 (36.5 %); without the watchdog 49694 (49.7 %); guardChanges 0.58 ms at the median, 0.62 ms at a month end; 746 s on 4 processors"
+  },
+  "KPO3": {
+    "value": 0,
+    "target": "0 of >= 5000 documents accepted and refused, 0 exceptions, under 60 s",
+    "pass": true,
+    "detail": "5,000 documents, seed 5803; 0 exceptions; 4,071 accepted, 10,732 pairs; at 45 of 45 numbers; 16.6 s"
   }
 }

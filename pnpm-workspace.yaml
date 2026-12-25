@@ -128,6 +128,9 @@ catalog:
   "officeparser": 8.9.1
   # Draws PDF pages and pictures in @erp/intake-docs (TIMPU1S01; MIT).
   "@napi-rs/canvas": 1.2.1
+  # What counts as one emoji and which last labels of a host exist, @erp/posts (TPO9S03a; both MIT).
+  emoji-regex: 11.0.0
+  tlds: 1.261.0
   # Company sign-on (T12ES01, design part 12 2.16; MIT): the OIDC relying party, the SAML
   # service provider, and the XML signer of the SAML stand-in tools/idp-mock/saml.mjs (development only).
   "openid-client": 6.9.1

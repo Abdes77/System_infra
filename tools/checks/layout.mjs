@@ -53,6 +53,7 @@ const expected = {
     'ads-wire-meta',
     'ads-wire-tiktok',
     'inbox-widget-client',
+    'posts',
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',

@@ -1,0 +1,242 @@
+{
+  "network": "linkedin",
+  "rev": 2,
+  "text": {
+    "max": 3000,
+    "count": "utf16",
+    "advised": null,
+    "hashtags": null,
+    "mentions": null,
+    "refused": []
+  },
+  "title": null,
+  "link": {
+    "text": "field",
+    "picture": "field",
+    "pictures": "in_text",
+    "video": "in_text"
+  },
+  "linkTitle": {
+    "max": 399,
+    "required": true
+  },
+  "pictures": {
+    "max": 10,
+    "formats": ["jpeg"],
+    "bytes": null,
+    "minBytes": null,
+    "minWidth": null,
+    "minHeight": null,
+    "maxWidth": null,
+    "maxPixels": 36152319,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "oneRatio": false,
+    "altMax": 4085,
+    "by": "bytes"
+  },
+  "video": {
+    "formats": ["mp4"],
+    "codecs": null,
+    "bytes": null,
+    "secondsFrom": 3,
+    "secondsTo": 1800,
+    "minWidth": null,
+    "minHeight": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "parts": {
+      "least": 1,
+      "most": 4194304,
+      "step": 1,
+      "rest": "own"
+    },
+    "by": "bytes"
+  },
+  "mediaNeeded": false,
+  "aiMark": {
+    "picture": "file",
+    "video": "file"
+  },
+  "automatic": "needs_yes",
+  "planAhead": false,
+  "once": {
+    "text": "look",
+    "picture": "look",
+    "pictures": "look",
+    "video": "look"
+  },
+  "edit": "text",
+  "remove": "api",
+  "comments": "live",
+  "commentTextHours": 48,
+  "commentNameHours": 24,
+  "figures": ["shown", "reached", "clicks", "reactions", "comments", "shares"],
+  "figureDays": 365,
+  "perDay": {
+    "text": null,
+    "picture": null,
+    "pictures": null,
+    "video": null
+  },
+  "perDayOf": "account",
+  "phoneInText": true,
+  "price": null,
+  "choices": [],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://www.linkedin.com/help/linkedin/answer/a528176",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.count",
+      "page": "https://www.linkedin.com/help/linkedin/answer/a528176",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page names no way of counting; UTF-16 never counts less than characters"
+    },
+    {
+      "what": "link",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "linkTitle",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "linkTitle.max",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/version/article-ads-integrations",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.max",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page says several; 10 is built"
+    },
+    {
+      "what": "pictures.maxPixels",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.altMax",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/version/article-ads-integrations",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "one number for every alternative text: under 4,086 for an article's picture (this page), so 4085; a single picture and a picture among several may have 4,086 (the Images and MultiImage API pages)"
+    },
+    {
+      "what": "pictures.by",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.secondsFrom",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.secondsTo",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.by",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.parts.most",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "automatic",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "planAhead",
+      "page": "https://www.linkedin.com/legal/l/api-terms-of-use",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "edit",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "remove",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "comments",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "commentTextHours",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "commentNameHours",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "figureDays",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    }
+  ]
+}

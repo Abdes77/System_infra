@@ -6221,6 +6221,63 @@ section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, be
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
 
 
+## Final build, track TPO9
+
+`@erp/posts` was built: everything of posting on a company's channels that needs no database and no network.
+The rules of seven networks as data with their sources, the kinds of post, counting and fitting a text and its
+pictures, the check, the states of posts and targets, the slots of a plan, the contract of a wire (`PostWire`)
+and a pretended network for each, with the cases every wire has to pass (`docs/ARCHITECTURE.md`, "Posts on
+channels"; how to add a network: `docs/HOWTO.md`). Nothing changes for people using the app: no app or package
+imports it, and there is no table, procedure, job, feature key or screen. TPO1 and the wire tracks TPO10 to
+TPO12 are the first to use it. No file was copied; its run-time packages are `emoji-regex` and `tlds` (both
+new, MIT) and `zod` and `@date-fns/tz`.
+
+Deploy: nothing (no migration, variable, procedure or page; nothing imports the package yet).
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TPO9S01 | Types and the package | done, reviewed | not run (the plan) |
+| TPO9S02 | Rules with sources | done, reviewed | exit 0, 1921 s |
+| TPO9S03a, 03b | Counting and fitting a text, pictures and videos | done, reviewed | 03b review: exit 0, 2035 s |
+| TPO9S04 | States, and time | done, reviewed | not run (the plan) |
+| TPO9S05 | Kinds | done, reviewed | not run (the plan) |
+| TPO9S06a, 06b | Reading any document, the check | done, reviewed | 06a review: exit 0, 2094 s |
+| TPO9S07 | Slots | done, reviewed | not run (the plan) |
+| TPO9S08a, 08b | Pretended networks | done, reviewed | reviews stopped at their own limit of 30 minutes, no failed test up to there |
+| TPO9S08c | Two additions for the wire tracks (`otherIds`) | done, reviewed | not run (the plan) |
+| TPO9S09 | Measuring (KPO3) | done, reviewed | review: exit 0, 2160 s |
+| TPO9S09b | The slots test in smaller sets | done, reviewed | not run (the plan) |
+| TPO9S09c | Findings of the first wire track | done, reviewed | review: exit 0, 2226 s |
+| TPO9S09d | LinkedIn's lengths read at the source | done, reviewed | exit 0, 2099 s |
+| TPO9S10 | Acceptance and documents | this section | in `autobuild/archive/TPO9/reports/TPO9S10.md` |
+
+| Requirement | Status | Proof (`packages/posts/test/`) |
+| --- | --- | --- |
+| Q58.901 Types | met (in five files, not `types.ts`) | `walk/walk.test.ts`, `surface.test.ts` |
+| Q58.902 Rules as data | met | `rules.test.ts` |
+| Q58.903 Kinds | met | `kinds.test.ts` |
+| Q58.904 Counting and fitting | met | `text.test.ts`, `finders.test.ts`, `files.test.ts` |
+| Q58.905 The check | met | `check.test.ts`, `read-doc.test.ts`, `signs.test.ts` |
+| Q58.906 States | met | `target.test.ts`, `time.test.ts` |
+| Q58.907 Slots | met | `slots.test.ts` |
+| Q58.908 Pretended networks | met | `stand-in/sending.test.ts`, `judge.test.ts`, `beside.test.ts`, `contract.test.ts` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KPO3 documents accepted by `checkPost` and refused by the pretended network; exceptions | 0; 0 | 0; 0, on 5,000 documents (4,071 accepted, 10,732 pairs, seed 5803), 45 of 45 numbers of the rule files | target met |
+| KPO3 planted faults found | all | 63 of 63 | target met |
+| K1 to K7 | not moved (no tenant data, no screen) | not run by this track | - |
+
+Not verified:
+
+- No call to any network was made; every value rests on the pages read on 23 to 25 December 2026, and some are
+  marked `confirmed: false` or carry a note in their rule file.
+- That a Google offer takes no button (the reference says it is ignored; an example page shows one): needs a
+  live account (TPO12).
+- Whether YouTube counts the 5,000 of a description in bytes: it is built in UTF-16, and `text.count` of
+  `youtube.json` is marked not confirmed. Needs a live account (TPO16).
+- `pnpm test:e2e` was not run by any step: the package has no screen; the session runs it at the closing.
+
 ## Final build, track TAB1
 
 The engine for tests with real visitors, companies or cases was built (design part 43; in code an

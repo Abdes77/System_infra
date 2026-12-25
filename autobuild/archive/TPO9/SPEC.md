@@ -69,13 +69,16 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TPO9S01 | Types and the package | design | types, exports, dependency rules | Opus, high | Opus, high | Q58.901 |
-| TPO9S02 | Rules with sources | build | seven files, the schema | Sonnet, medium | Opus, high | Q58.902 |
-| TPO9S03 | Counting and fitting | build | `count`, `fitText`, `shapesFor` | Sonnet, medium | Opus, high | Q58.904 |
-| TPO9S04 | States | build | `nextTarget`, `postState`, all pairs tested | Sonnet, medium | Opus, high | Q58.906 |
+| TPO9S01 | Types and the package | design | types, exports, dependency rules; the reviewer walks the seven networks through them | Sonnet, medium | Opus, high | Q58.901 |
+| TPO9S02 | Rules with sources | build | seven files, the schema; one full `pnpm verify` | Sonnet, medium | Opus, high | Q58.902 |
+| TPO9S03a | Counting and fitting a text | build | `countText`, `fitText`, `normalText`, `formOf`, the finders | Sonnet, medium | Opus, high | Q58.904 |
+| TPO9S03b | Fitting pictures and videos | build | `shapesFor`, `partsOf` | Sonnet, medium | Opus, high | Q58.904 |
+| TPO9S04 | States, and time | build | `nextTarget`, `postState`, all pairs tested; `src/time.ts` | Sonnet, medium | Opus, high | Q58.906 |
 | TPO9S05 | Kinds | build | eight kinds, `checkPostKind` | Sonnet, medium | Opus, high | Q58.903 |
-| TPO9S06 | The check | build | `checkPost`, every code with a case | Opus, high | Opus, high | Q58.905 |
+| TPO9S06a | Reading any document | build | the reader of hostile documents, hidden signs, phone numbers, mail addresses | Sonnet, medium | Opus, high | Q58.905 |
+| TPO9S06b | The check | build | `checkPost`, every code with a case | Opus, high | Opus, high | Q58.905 |
 | TPO9S07 | Slots | build | `slotsBetween`, clock changes, 10,000 plans | Sonnet, medium | Opus, high | Q58.907 |
-| TPO9S08 | Pretended networks | build | the seven, with faults | Opus, high | Opus, high | Q58.908 |
-| TPO9S09 | Measuring | test | KPO3 | Sonnet, medium | Opus, high | Q58.902, Q58.905 |
-| TPO9S10 | Acceptance | accept | `pnpm verify`, `docs/HOWTO.md` "Add a network for posts", decisions | Sonnet, medium | Opus, high | all |
+| TPO9S08a | Pretended networks: sending | build | the seven, with faults, the judge, the cases for any wire | Opus, high | Opus, high | Q58.908 |
+| TPO9S08b | Pretended networks: the rest | build | accounts, changes, comments, figures | Sonnet, medium | Opus, high | Q58.908 |
+| TPO9S09 | Measuring | test | KPO3, planted faults, repairs | Opus, high | Opus, high | Q58.902, Q58.905 |
+| TPO9S10 | Acceptance | accept | full `pnpm verify`, `docs/HOWTO.md` "Add a network for posts", decisions | Sonnet, medium | Opus, high | all |
