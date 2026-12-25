@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S06b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b6d82121f9cb17c9728381c418a9868e7b807400",
+    "issued": true,
+    "issued_at": "2026-12-25T07:18:38Z"
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -173,6 +180,10 @@
     "TWS11S10f": {
       "status": "todo",
       "attempts": 0
+    },
+    "TWS11S06b": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
