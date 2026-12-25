@@ -5,7 +5,8 @@
 //   * `billing_advance` runs while a migrator transaction holds every other tenant's billing and
 //     tenant row (`for no key update ... skip locked`, which foreign-key checks do not wait for):
 //     the function skips rows another transaction holds, so it moves only the file's tenants and
-//     never closes or restores a tenant of another file. The rows are let go right after;
+//     never closes or restores a tenant of another file. A hold that had to skip a row is tried
+//     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` answers only the file's tenants' claims (a claim of another tenant
 //     is made in the database, as it would be by any sweep, but neither mailed nor asserted).
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
@@ -40,22 +41,59 @@ export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => f
 export const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
-/** The sweep's platform, narrowed to `own` (see the top of this file). */
-export function narrowedPlatform(own: readonly string[]): PlatformApi {
+/** How long the hold looks for a moment in which no other file writes one of its tenants. */
+const HOLD_WAIT_MS = 15_000;
+
+/**
+ * Begins a transaction on `c` that holds the billing and tenant row of every tenant but `own`. A
+ * row another transaction is writing is skipped, and would be free for the sweep as soon as that
+ * one commits; so a hold that is not whole is let go and tried again (never waited for while
+ * holding: two holds would block each other).
+ */
+async function holdOthers(
+  c: { query(text: string, params?: unknown[]): Promise<Record<string, unknown>[]> },
+  own: readonly string[],
+): Promise<void> {
+  const until = Date.now() + HOLD_WAIT_MS;
+  for (;;) {
+    await c.query('begin');
+    const rows = await c.query(
+      `select 1 from platform.tenant_billing b join platform.tenants t on t.id = b.tenant_id
+        where b.tenant_id <> all($1::uuid[])
+          for no key update of b, t skip locked`,
+      [own],
+    );
+    const [all] = await c.query(
+      `select count(*)::int as n from platform.tenant_billing b
+         join platform.tenants t on t.id = b.tenant_id where b.tenant_id <> all($1::uuid[])`,
+      [own],
+    );
+    if (rows.length >= Number(all?.n)) return;
+    await c.query('rollback');
+    if (Date.now() > until) {
+      throw new Error('advance-support: another file kept a tenant row locked; nothing was swept');
+    }
+    await new Promise((done) => setTimeout(done, 10 + Math.random() * 40));
+  }
+}
+
+/**
+ * The sweep's platform, narrowed to `own` (see the top of this file). `held` runs between the hold
+ * and the sweep (a test of the hold itself).
+ */
+export function narrowedPlatform(
+  own: readonly string[],
+  held: () => Promise<void> = async () => {},
+): PlatformApi {
   const real = platformApi();
   const mine = (tenantId: string) => own.includes(tenantId);
   return {
     ...real,
     billing_advance: (limit) =>
       withConn('migrator', 'platform', async (c) => {
-        await c.query('begin');
+        await holdOthers(c, own);
         try {
-          await c.query(
-            `select 1 from platform.tenant_billing b join platform.tenants t on t.id = b.tenant_id
-              where b.tenant_id <> all($1::uuid[])
-                for no key update of b, t skip locked`,
-            [own],
-          );
+          await held();
           return (await real.billing_advance(limit)).filter((m) => mine(m.tenantId));
         } finally {
           await c.query('rollback');

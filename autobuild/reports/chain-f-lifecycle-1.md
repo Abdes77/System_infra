@@ -257,3 +257,16 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   `deletion_untold` opens on the first possible day, not on `not_before`, which moves on each hour.
 - **Next:** draft pull request; GitHub's whole run on this commit is S1's second verify. The reviewer reads the
   repairs. S2's builder starts.
+- 02:42 UTC. **The six failures of `billing-stage/states.test.ts` are explained; not S1's, the gap is in main.**
+  Trace in the test database: that file's tenant had the stored state `closed` since the day its 40-day-old
+  trial was over; only `platform_api.billing_advance` writes that, and `billing/advance-notices.test.ts` ran it in
+  the same four seconds. Its helper `narrowedPlatform` holds all other tenants with `skip locked`: a row being
+  written at that moment is skipped, and after its commit the sweep takes it. Reproduced by a test that puts the
+  commit there (red: `closed`; green after). Repair: a hold that is not whole is let go and tried again
+  (`holdOthers`); a commit of its own. The three files beside each other 4 times: 105 of 105 each time.
+  *The product:* the sweep closes only a card-less trial whose read-only days are over, by the database's clock,
+  which is its rule; no other account was closed, and nothing was deleted. S1's own tests run no billing sweep.
+- **S1's review, second round: accepted, no MUST.** SHOULD 1 (`no_mail`/`no_store` say nothing aloud) and 2
+  (match the audit row by `input.tenantId`, not `target`) go to S2's builder. SHOULD 3 (an index on
+  `staff_audit`) needs a migration: with S4, its number asked first. SHOULD 4 (`plans.setFeature` refuses the
+  key) after TUI08, whose file it is: with S4.
