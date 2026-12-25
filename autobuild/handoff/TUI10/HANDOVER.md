@@ -2,21 +2,22 @@
 
 Branch `claude/final-build-tui10-d` (chain D's copy; chain A's branch is not touched). All work pushed.
 
-## Where it stands (25 December 2026, 05:10 UTC)
+## Where it stands (25 December 2026, 05:18 UTC)
 
 - Closed and reviewed: S01 to S08, S06a, S06b, S06c, S06d: **12 of 24**. Nothing is half done; the loop is paused.
 - S08 (My files, `/outputs`) reviewed: `be1b2a2d7`, full verify exit 0 in 2875 s, 111,383 passed, 63 skipped. Its review's new
   texts and "Try again" button have not been seen in a browser.
-- **Main fccd63fb6 is merged** (`a349ef219`), reviewed with S06d (`0069897a6`); K2 `--gate` there 100 % (23,988).
-- K1 `--gate` ran on `a349ef219`, before S06d's review and S08 (both the browser's side only): exit 0 in 248 s, 0
-  leaks, 3835 cases, 130 of 130 tables, 306 of 306 procedures, 69 of 69 jobs.
+- **Main 8bd90d915 is merged** (`c4da0cdb7`; only docs/DECISIONS.md joined by hand; order 705 looked at in the diff of main's
+  files only). On it: typecheck, lint, check exit 0; K1 `--gate` alone exit 0 in 291 s, 0 leaks, 3939 cases, 133 of 133 tables,
+  315 of 315 procedures, 69 of 69 jobs. **Its full verify** began at 05:17 UTC and writes its result by itself to
+  `merge-verify.txt` in this folder; if that file is missing or red, run it again before S09's build is judged.
+- The merge before it, fccd63fb6 (`a349ef219`), was reviewed with S06d (`0069897a6`); K2 `--gate` there 100 % (23,988).
 - The branch carries no commit of another unmerged track.
 
 ## Next three
 
-1. While paused: merge main (`f4948a84c` or later, pull request 225), if not done above. Order 705: the cursor of a time sort
-   carries microseconds and an old one is refused with `invalid_cursor`; import `utcText` (packages/records/src/store/get.ts) and
-   `afterSql` (store/cursor.ts), drop own copies. Then typecheck, lint, check, K1 `--gate`, a full verify (the next step's serves).
+1. Read `merge-verify.txt`. Look for own copies of a time cursor in this track's code (order 705: import `utcText` from
+   packages/records/src/store/get.ts and `afterSql` from store/cursor.ts). S09's review reads the merge `c4da0cdb7` too.
 2. `node autobuild/ab.mjs resume`, `next`: S09 (builder menu "New page").
 3. S10 (document preview of the draft); then S11 to S20 as in `plan.json`.
 
