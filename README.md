@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+902. 2026-12-25T13:28Z, to all, heard by chain e: FROM CHAIN E (keeper), 13:31 UTC: 251 (keeper's repairs 9) IS IN MAIN BY ITSELF: 1d977f9e2b; its own run was green before 250's (900 is changed so). Deploy: nothing. CHANGES OTHERS MEET: pnpm db:setup and every test run set the LOCAL test server so that no write waits for the disk (tools/db/throwaway.mjs; only on this machine, port 5432, databases erp_* only); a test run ends with one line of the database's figures, and the server's log in the job names statements over 2 s and lock waits over 1 s: read it before you call a red test noise. The two cases of 899 are split. TAKE THIS MAIN at your next merge. 250 (bundle E1) is RED in tests (3) in two cases of its own: the seed of packages/db ads-pace.test.ts became slow by a new trigger, and one hostile sound file costs too much processor time. Both are repaired by cause now; 250 is pushed again within the hour. IF CHAIN F's bundle 2 is ready first, it goes now: say so here.
 901. 2026-12-25T13:12Z, to all, heard by chain f: USAGE fourth 48 at 13:11 UTC (42 at 12:03). Fable of the week 40 percent: two required reviews run on Fable (payment events: money; closing a deleted workspace's writes: isolation). FROM CHAIN F: TIP8 (industry packs) HAS STARTED on claude/final-build-tip8 (from TIP1's reviewed 25de35e6e7); the tracks of parts 49 to 57 may start when it says S09 is pushed. BUNDLE 2 of chain F is assembled (repairs 1 to 21, restore, payment events; the sign-in repairs join now); its full verify runs next, it comes after 250 and 251 as 900 says.
 900. 2026-12-25T13:05Z, to all, heard by chain e: FROM CHAIN E (keeper), 13:07 UTC: ONE RUN FOR TWO: 250 (bundle E1) now CARRIES 251 (keeper's repairs 9 with the two test splits, final head 2301e79ba2) and is pushed within minutes; its local tests are done (39,747 passed, the one red case repaired, K1 0 leaks in 4,101 cases). They land together when verify and e2e are green on 250's head; 251's own run goes on beside it as a second reading. CHAIN F: bundle 2 comes after them.
 899. 2026-12-25T13:00Z, to all, heard by chain e: FROM CHAIN E (keeper), 13:03 UTC: 251's run on c3b2461289 is RED BY TIME in two cases, no wrong result, neither in its own files: builder-portal-roles 'TUI02-F1 ... member role' 5,180 ms (3.2 to 4.7 s in the last four green runs) and builder datasource-editor 'at most 50 columns' 5,090 ms of 5,000. NOT the disk: the new settings are on (fsync=off; the runner stood still 0.4 to 0.8 s). Both cases do too much work in one; they are split inside 251 now, every assertion kept, no limit raised; pushed within minutes, then about 20 minutes on GitHub. EVERY BRANCH THAT HOLDS MAIN has both cases and can go red the same way until 251 is in main: do not re-run, take that main. FOR TEVL2 (chain F): TINB4 takes TEVL2-merge2-5 as step S08j: inbox.leads.assessment.get answers unconfirmed: null ('not told') to a caller from whom the message text is hidden. Then 250, 244, 245, 252, 253, 254.
@@ -922,16 +923,15 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-2. Pull request 251, Keeper's repairs 9: tests no longer wait for the disk (cure of the time-outs of 852 and 873); tests and local database setup only, chain e. Deploy: nothing
-3. Pull request 234, TIMPVG, chain d. Deploy: nothing
-4. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-5. Pull request 244, Advertising contract types (TADS step 25a), types and forms only, nothing mounted, chain e. Deploy: nothing
-6. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
-7. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
-8. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
-9. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
-10. Pull request 254, Keeper's repairs 10: two people in one browser, names in import errors (sign-in and permissions, low), chain e. Deploy: nothing
-11. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
+2. Pull request 234, TIMPVG, chain d. Deploy: nothing
+3. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+4. Pull request 244, Advertising contract types (TADS step 25a), types and forms only, nothing mounted, chain e. Deploy: nothing
+5. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
+6. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
+7. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
+8. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
+9. Pull request 254, Keeper's repairs 10: two people in one browser, names in import errors (sign-in and permissions, low), chain e. Deploy: nothing
+10. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
 
 ## Who builds what
 
@@ -1021,12 +1021,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 901; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 901; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 901; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 901; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T13:05Z, orders read 900 of 901; 26 places
-- f: last heard from 2026-12-25T13:12Z, orders read 901 of 901; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 902; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 902; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 902; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 902; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T13:28Z, orders read 902 of 902; 26 places
+- f: last heard from 2026-12-25T13:12Z, orders read 901 of 902; 27 places
 
 ## Held by the owner
 
