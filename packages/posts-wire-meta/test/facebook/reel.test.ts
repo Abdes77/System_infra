@@ -653,6 +653,14 @@ const ROWS: [string, Seen, State, Then, State][] = [
     'unclear',
     'unseen',
   ],
+  // As `working` it would be ready, and a second finish would follow one that may stand there.
+  [
+    'processing, though publishing is complete without publish_status',
+    ['processing', 'complete', 'in_progress', 'complete'],
+    null,
+    'unclear',
+    'working',
+  ],
   ['nothing about publishing', ['ready', 'complete', 'complete'], null, 'unclear', 'unseen'],
 ];
 const next = (then: Then, done: Prepared) =>
