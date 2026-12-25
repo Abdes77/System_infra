@@ -333,6 +333,31 @@ describe('coming in', () => {
     expect(await codeOf(long)).toBe('identifier_too_long');
   });
 
+  it('keeps every identifier of one call; a new one takes the place of the main one it releases', async () => {
+    const t = setUp();
+    const two = [
+      { kind: 'serial', value: 'A1' },
+      { kind: 'serial', value: 'A2' },
+    ];
+    await t.order('u1', { identifiers: two });
+    const released = async (identifier: string) =>
+      (await t.units.findUnits(t.ctx, { identifier })).map((u) => u.released);
+    expect([await released('A1'), await released('A2')]).toEqual([[false], [false]]);
+    expect(t.units.fields('u1')?.identifier).toBe('A1');
+    await t.take('u1', {
+      identifiers: [
+        { kind: 'serial', value: 'A2' },
+        { kind: 'serial', value: 'A3' },
+      ],
+    });
+    expect([await released('A1'), await released('A2'), await released('A3')]).toEqual([
+      [true],
+      [false],
+      [false],
+    ]);
+    expect(t.units.fields('u1')?.identifier).toBe('A3');
+  });
+
   it('an ordered unit arrives: state, holding, costs and sale stay', async () => {
     const t = setUp();
     const ordered = await t.order('u1', { expectedOn: D(9) });
@@ -671,6 +696,31 @@ describe('a change of holder', () => {
     });
   });
 
+  it('an order called off is undone while no cost stands on it; one taken back does not stand', async () => {
+    for (const stands of [true, false]) {
+      const t = setUp();
+      await t.take('u1', { holder: { kind: 'customer', party: ANNA } });
+      await t.move('u1', 'archived');
+      await t.order('u1', { onDate: D(6) });
+      const { id } = await t.cost('u1', eur(5), { date: D(6), expected: true });
+      if (!stands) await t.units.reverseUnitCost(t.c, { costId: id, key: 'back' });
+      await t.to('u1', null, D(8));
+      const rows = await t.units.unitHoldings(t.ctx, ['u1']);
+      expect(rows.map((h) => [h.kind, h.from, h.to, h.undone])).toEqual(
+        stands
+          ? [
+              ['customer', D(1), D(6), false],
+              ['own', D(6), D(8), false],
+              ['customer', D(8), null, false],
+            ]
+          : [
+              ['customer', D(1), null, false],
+              ['own', D(6), null, true],
+            ],
+      );
+    }
+  });
+
   it('a unit sold before it came and passed to nobody keeps the sold state and ends our holding', async () => {
     const t = setUp();
     await t.order('u1');
@@ -785,6 +835,40 @@ describe('moves', () => {
     await t.move('u1', 'received');
     expect(t.names('unit.received').at(-1)).toMatchObject({ how: 'return' });
     expect((await t.units.unitHoldings(t.ctx, ['u1']))[0]?.receivedOn).toBe(D(15));
+  });
+
+  it('a move to received brings a delivered or an archived unit back with the day of today', async () => {
+    const t = setUp();
+    await t.take('u1');
+    await t.sell('u1', eur(100));
+    await t.move('u1', 'delivered');
+    await t.move('u1', 'received');
+    expect(t.view('u1')).toEqual({
+      state: 'received',
+      holding: 'own',
+      received_on: D(15),
+      in_stock_since: D(15),
+      acquired_on: D(1),
+      disposed_on: null,
+      days_held: null,
+      cost_total: eur(0),
+    });
+    await t.take('u2', { holder: { kind: 'customer', party: ANNA } });
+    await t.move('u2', 'archived');
+    await t.move('u2', 'received');
+    expect(t.view('u2')).toEqual({
+      state: 'received',
+      holding: 'customer',
+      received_on: D(15),
+      in_stock_since: null,
+      ...nothingOfOurs,
+    });
+    expect(t.names('unit.received').map((e) => e.how)).toEqual([
+      'intake',
+      'return',
+      'intake',
+      'return',
+    ]);
   });
 
   it.each(['own', 'consigned'] as const)(
@@ -937,6 +1021,51 @@ describe('sold, and the order of the two calls', () => {
     expect(periods).toHaveLength(1);
     expect(periods[0]).toMatchObject({ internal: true, salePrice: price, soldOn: D(20) });
     expect(t.units.fields('u1')?.sold_internally).toBe(true);
+  });
+
+  it('an internal sale is written also when the unit was delivered before it went to the sister', async () => {
+    const t = setUp();
+    const { holdingId } = await t.take('u1');
+    await t.move('u1', 'sold');
+    await t.move('u1', 'delivered');
+    await t.to('u1', 'own', D(20), 'e2');
+    const i = { unitId: 'u1', onDate: D(20), reason: 'sold' as const, price, internal: true };
+    expect(await t.units.closeSalePeriod(t.c, { ...i, source, key: 'i' })).toEqual({
+      closed: true,
+    });
+    const periods = await t.units.unitSales(t.ctx, ['u1']);
+    expect(periods).toHaveLength(1);
+    expect(periods[0]).toMatchObject({ holdingId, internal: true, salePrice: price });
+  });
+
+  it('an internal sale is never written into an earlier sale to a customer', async () => {
+    const t = setUp();
+    await t.take('u1');
+    await t.move('u1', 'sold');
+    await t.move('u1', 'delivered');
+    await t.to('u1', ANNA, D(20));
+    const { holdingId } = await t.take('u1', { onDate: D(22) });
+    const i = { unitId: 'u1', onDate: D(23), reason: 'sold' as const, price, internal: true };
+    await t.units.closeSalePeriod(t.c, { ...i, source, key: 'i' });
+    const periods = await t.units.unitSales(t.ctx, ['u1']);
+    expect(periods.map((p) => [p.internal, p.salePrice])).toEqual([
+      [false, null],
+      [true, price],
+    ]);
+    expect(periods[1]?.holdingId).toBe(holdingId);
+  });
+
+  it('a sale is waiting only while its period is the last one of the holding', async () => {
+    const t = setUp();
+    await t.take('u1');
+    await t.close('u1', D(5), price);
+    await t.units.openSalePeriod(t.c, { unitId: 'u1', onDate: D(6), source, key: 'o' });
+    const withdrawn = { unitId: 'u1', onDate: D(7), reason: 'withdrawn' as const, source };
+    await t.units.closeSalePeriod(t.c, { ...withdrawn, key: 'w' });
+    await t.move('u1', 'ready');
+    expect((await t.units.unitSales(t.ctx, ['u1'])).map((p) => p.undone)).toEqual([false, false]);
+    await t.move('u1', 'sold');
+    expect(await t.units.unitSales(t.ctx, ['u1'])).toHaveLength(3);
   });
 
   it('a sale that did not happen is undone by any other allowed move, not by a refused one', async () => {

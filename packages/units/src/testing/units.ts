@@ -1,6 +1,7 @@
 // The writing functions of the stand-in that concern a unit itself: coming in, ordered, changing hands, its
 // state, branch, readings and holds. Every rule is asked of the rule files.
 import type { UnitMoved, UnitsApi } from '../api.ts';
+import { stands } from '../costs.ts';
 import { isDay } from '../days.ts';
 import {
   applyHolding,
@@ -76,7 +77,7 @@ function endHolding(s: Store, u: Unit, day: string, state: UnitState): void {
   if (open && u.f.received_on === null && state !== 'sold' && state !== 'delivered') {
     const off = callOffOrder(u.holdings, {
       onDate: day,
-      hasCosts: u.costs.some((c) => c.holdingId === open.id),
+      hasCosts: u.costs.some((c) => c.holdingId === open.id && stands(c)),
       newId: s.newId(),
     });
     if (off.ok) {
@@ -94,19 +95,26 @@ export type GivenIdentifier = { kind: string; value: string; main?: boolean };
 
 /** `UnitRefusal`: `identifier_too_long`, `identifier_taken` with the unit that has it. */
 export function addIdentifiers(s: Store, u: Unit, given: readonly GivenIdentifier[]): void {
-  for (const { kind, value, main } of given) {
-    const norm = normaliseIdentifier(value);
+  const named = given.map((g) => ({ ...g, norm: normaliseIdentifier(g.value) }));
+  // A unit has the identifiers of one kind that came in one call; the earlier ones are free for another.
+  const earlier = u.identifiers.filter(
+    (i) => !i.released && !named.some((n) => n.kind === i.kind && n.norm === i.norm),
+  );
+  for (const { kind, value, main, norm } of named) {
     if (norm === '') continue;
     const same = (i: Identifier) => !i.released && i.kind === kind && i.norm === norm;
     const other = [...s.data.units.values()].find((o) => o !== u && o.identifiers.some(same));
     if (other) throw new UnitRefusal('identifier_taken', other.id);
-    const had = u.identifiers.some(same);
-    if (!had) {
-      // A unit has one identifier of a kind in use; the earlier one is free for another.
-      for (const i of u.identifiers) if (i.kind === kind) i.released = true;
+    let mainLeft = u.f.identifier === null;
+    if (!u.identifiers.some(same)) {
+      for (const i of earlier) {
+        if (i.kind !== kind || i.released) continue;
+        i.released = true;
+        if (i.value === u.f.identifier) mainLeft = true;
+      }
       u.identifiers.push({ kind, value, norm, released: false });
     }
-    if (main || u.f.identifier === null) u.f.identifier = value;
+    if (main || mainLeft) u.f.identifier = value;
   }
 }
 

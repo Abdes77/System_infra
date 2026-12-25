@@ -132,10 +132,13 @@ export function openSale(s: Store, i: Parameters<UnitsApi['openSalePeriod']>[1])
 function periodOfSale(u: Unit, internal: boolean): Period | null {
   if (saleNow(u) === 'sold_waiting') return lastSaleOf(u, openHolding(u)?.id);
   const ours = lastOwnHolding(u.holdings);
-  if (u.f.state === 'sold' || u.f.state === 'delivered') return lastSaleOf(u, ours?.id);
-  if (!internal || !ours) return null;
-  const before = lastOwnHolding(u.holdings.slice(0, u.holdings.indexOf(ours)));
-  const sale = lastSaleOf(u, before?.id);
+  const handed = u.f.state === 'sold' || u.f.state === 'delivered';
+  const here = handed ? lastSaleOf(u, ours?.id) : null;
+  if (here || !internal || !ours) return here;
+  // Only the holding right before: with a customer in between, its sale was another one.
+  const before = u.holdings.slice(0, u.holdings.indexOf(ours)).findLast((h) => !h.undone);
+  if (!before || !isOurs(before.kind) || before.legalEntityId === ours.legalEntityId) return null;
+  const sale = lastSaleOf(u, before.id);
   return sale && !sale.salePrice ? sale : null;
 }
 

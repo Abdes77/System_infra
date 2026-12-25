@@ -109,8 +109,10 @@ export const lastSaleOf = (u: Unit, holdingId: string | undefined): Period | nul
 /** What `src/states.ts` calls `SaleNow`. */
 export function saleNow(u: Unit): SaleNow {
   if (openPeriod(u)) return 'open';
-  const last = lastSaleOf(u, openHolding(u)?.id);
-  return last && last.closedSeq > u.leftSoldSeq ? 'sold_waiting' : 'none';
+  const holding = openHolding(u);
+  const last = holding && u.sales.findLast((s) => s.holdingId === holding.id);
+  const waiting = last?.endReason === 'sold' && !last.undone && last.closedSeq > u.leftSoldSeq;
+  return waiting ? 'sold_waiting' : 'none';
 }
 
 export class Store<H extends UnitsHandles = UnitsHandles> {
