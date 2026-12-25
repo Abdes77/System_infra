@@ -85,7 +85,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
-| test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
+| test:e2e | `pnpm test:e2e` | pass | 2144.3 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
@@ -95,19 +95,19 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
-| check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
+| check:selftest | `pnpm check:selftest` | pass | 17.6 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T12:41:19Z, the closing of TKNW2 (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | reading of `docs/acceptance/suites.json` of 2026-12-23T12:41:19Z, the closing of TKNW2 (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
-| kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
-| kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
-| kpi:k4 | `pnpm kpi:k4` | pass | 92.9 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 87.2 | K2 |
+| kpi:k3 | `pnpm kpi:k3` | pass | 28.7 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
+| kpi:k4 | `pnpm kpi:k4` | pass | 208.6 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 312.2 | KJ1 to KJ3 (track T02A, repeated in track TK4): 0 lost and 0 twice of 2000 events with 5 kills, p95 commit to handler start 1.28 s, p95 wait 1.23 s |
-| kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
-| kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
-| kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
+| kpi:k5 | `pnpm kpi:k5` | pass | 34.7 | K5 |
+| kpi:k6 | `pnpm kpi:k6` | pass | 148.6 | K6 |
+| kpi:k7 | `pnpm kpi:k7` | pass | 18 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
@@ -116,9 +116,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
-| kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
-| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 1.2 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A): the save is not slower on the dated logs (p95 11.6 ms against 12.1 ms on the old table); reading of `docs/acceptance/suites.json` |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the dated-log slow tests: 4 files, 19 tests (track T11A) |
@@ -173,6 +173,11 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
+| kpi:payments | `node tools/kpi/payments.mjs --only KWS20 --gate` | pass | 222.5 | KWS20, money (track TWS9): reading of 25 December 2026 |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 13.8 | a sign-in cannot take over another account; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 6.5 | the sign-in routes; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 6.7 | sessions that exist keep working; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 6.5 | what the sign-in library does; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
 
 ## Requirements
 
@@ -6247,3 +6252,54 @@ Deploy: nothing
 
 Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
 recorded run here, and none on `main` either.
+
+## Final build, track TWS9
+
+A tenant can take money from its own customers through its own Stripe account (`docs/ARCHITECTURE.md`, "Tenant
+payments (track TWS9)"; how to use it: `docs/HOWTO.md`, "Take a payment for a module"; how to run it:
+`docs/RUNBOOK.md`). Nothing changes for people using the app: `payments.tenant` is off, no module takes a payment
+yet, and no payment can start until TWS1 fills the seam `isActiveSiteAddress`. **Nothing was compared with the real
+Stripe**: there is no account and no key.
+
+| Step | What | State |
+| --- | --- | --- |
+| TWS9S01, S01b | The names of the track, the stand-in, the adapter | done, reviewed |
+| TWS9S02, S02b | The account of a tenant (4530), the payment tables (4531 to 4533) | done, reviewed |
+| TWS9S03 to S07 | Connecting, starting a payment, events, looking again, refunds | done, reviewed |
+| TWS9S08, S08b | The measurement KWS20 and proof that it can fail | done, reviewed |
+| TWS9S09 | Independent attacks on the whole track | done, reviewed; no attack got through |
+| TWS9S11 to S15 | Changes by the repaired spec: account and tax, pay address, states, refunds and accepting, KWS20 | done, reviewed |
+| TWS9S16, S17 | Strangers at the pay address counted over all processes; an older refund list never wins | done, reviewed |
+| TWS9S18 | The track on the `main` of 24 December (`d156b873f`) | done, reviewed; its checks were run by the track session (`autobuild/reports/TWS9S18.gate.md`) |
+| TWS9S10 | The full runs and readings | done; no reviewer of its own |
+| TWS9S10b | These documents | this section; `autobuild/reports/TWS9S10b.md` |
+
+Readings of TWS9S10 (25 December 2026, the tree with `main` at `d156b873f`):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KWS20: paid without effect, effect without payment, another tenant's account, refunded beyond, wrong state | 0 | 0, 0, 0, 0, 0 in 1000 histories (seed 639931), 193 kills | met |
+| K1: tenant isolation leaks | 0 over at least 40 cases | 0 leaks, 3469 cases, run directly (245.8 s) | **missed on time, complete run passed**: stopped at the suite's 240 s |
+| K2 | 100 % of at least 500 cases | 19895 of 19895 | met |
+| K3 | list p95 300 ms, total 1000 ms | 53.3 ms, 686.6 ms | met (second run; the first was stopped while building its data) |
+| K4 | 0 failed of at least 5000 | 0 of 5112; 0 jobs lost or run twice | met |
+| K5 | signup 60 s, provisioning 5 s | 6.9 s, 1.26 s | met |
+| K6 | p95 150 ms, shell 350 kB | 97.5 ms, 331.55 kB | met; the shell is 10.78 kB above the `main` of that day (320.77 kB) |
+| K7 | 100 % | 70 of 70 | met |
+| Browser suite | all pass | 191 passed, 0 failed | met |
+
+In the table of suites above, the result and seconds of the suites named there are those of
+`docs/acceptance/suites.json`; the last column of a row may describe an older reading. The `kpi:k1:selftest` row
+says fail: that reading is of 23 December (main's), and this track did not run it.
+
+Not verified: everything of `docs/HUMAN_TODO.md`, 12.TWS9-1 (the real Stripe, the two runs of
+`pnpm test:live payments`), and the lookup of a site's address, which does not exist. A full `pnpm verify` of the
+closing is still to run.
+
+Not built: screens (`autobuild/UI_DEFERRED.md`, "Track TWS9"), a procedure that lists payments, a procedure that
+accepts a sum that differs (TWS10 offers it).
+
+Deploy: variables `STRIPE_CONNECT_SECRET_KEY` (client and worker), `STRIPE_CONNECT_WEBHOOK_SECRET` (client),
+`RESEND_API_KEY` and `EMAIL_FROM` (worker, for the notices), `SITES_SIGNING_KEY` (the project `site` alone, when
+TWS1 makes it). None is needed to start and there is no start-up check. Migrations 4530 to 4533 and, through the
+merged part of track TWS18, 4578.

@@ -8987,9 +8987,9 @@ added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creat
 
 ## Tenant payments (track TWS9)
 
-A tenant takes money from its own customers through **its own Stripe account**, connected to the platform's (part 45, section 8): direct charges on Stripe's own Checkout page. The tenant is the seller, Stripe carries the losses, no card number reaches us, and the owner's company takes no fee: `application_fee_amount`, `application_fee_percent`, `transfer_data` and `on_behalf_of` are never sent. Feature key `payments.tenant`, off. Keys: `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET`; without them a local environment uses the stand-in and a hosted one has the feature switched off.
+A tenant takes money from its own customers through **its own Stripe account**, connected to the platform's (part 45, section 8): direct charges on Stripe's own Checkout page. The tenant is the seller, Stripe carries the losses, no card number reaches us, and the owner's company takes no fee: `application_fee_amount`, `application_fee_percent`, `transfer_data` and `on_behalf_of` are never sent. Every line goes to Stripe with `tax_behavior: 'inclusive'`, with Stripe Tax on or off, so tax is always inside the price. Feature key `payments.tenant`, off. The code is `packages/server/src/tenant-payments/`. No module of the product takes a payment yet: the one purpose that exists is the test's.
 
-**What exists already and is used.** Nothing in this table is written a second time.
+**What existed already and is used.** Nothing in this table is written a second time.
 
 | Need | Existing code |
 | --- | --- |
@@ -8997,30 +8997,64 @@ A tenant takes money from its own customers through **its own Stripe account**, 
 | Outgoing calls | `egress()` of `packages/server/src/adapters/egress.ts` |
 | Stand-in for Stripe | `tools/stripe-mock`; connected accounts in `connect.mjs` |
 | Open route for the provider's events | the pattern of `packages/server/src/routes/inbox-hooks.ts` |
-| Route with a one-time token in its address | the pattern of `packages/server/src/routes/handoff.ts` |
 | From the account to the tenant | the pattern of `platform_api.schedule_route_claim`, `_release` and `_find` |
 | The tenant's own address | `tenantOrigin` of `packages/server/src/domain.ts` |
-| Fresh sign-in | `assertFreshSignIn` of `packages/server/src/auth/signin-session.ts` |
+| Fresh sign-in | `assertFreshSignIn` of `packages/server/src/auth` |
+| Counting strangers over all processes | `countDoor` of `packages/server/src/sites/door` (track TWS18) |
 | Jobs | `defineJob`, `defineSchedule`, `enqueueJob` of `@erp/jobs` |
-| Digits of a currency | `currencyDigits` of `@erp/money` |
-| Alarm | `reportError` of `packages/server/src/middleware/report.ts` |
-| Errors in logs | `scrubError` of `packages/server/src/adapters/scrub.ts` |
+| Telling a tenant's admins | `notify` of the notification centre, else a platform mail |
+| Alarm and logs | `reportError`, `scrubError` |
 | Measuring | the pattern of `tools/kpi/billing.mjs` |
 
-**Names** (`packages/server/src/tenant-payments/types.ts`, types only, without the provider's SDK).
+**The way of a payment.**
 
-| Name | What it is |
+1. A module calls `preparePayment(tx, input)` inside its own change. The row `tenant.payments` (state `started`) is written with its first look, and nobody is called. The answer is the pay address, `https://<workspace host>/api/pay/<token>`.
+2. The payer opens it (`GET /api/pay/:token`, the client app). The sender is counted (60 in 60 seconds for one sender at one tenant, over all processes; 10 at once in one process). The row is found by the hash of the token among the payments of the tenant of the host. A payment without a page gets one from the stored row alone, the page is stored under the payment's lock, and only then is the browser sent on. After `pay_until` (one hour) or in another state than `started`, and for a payment without a page also when the tenant takes no payments now, a sentence is shown with the way back (`cancel_url`).
+3. Something happens at Stripe. `POST /api/hooks/payments` checks the signature, takes the tenant from our own table for the event's account, and finds the payment among that tenant's. Or a job looks by itself.
+4. `readLook` asks Stripe for the present state, `applySnapshot` merges it into the locked row (`mergeFacts`), and the handlers of the module's purpose run in the same transaction as the state, the event's id and the notice to the admins. Any failure stores nothing, and the hook answers 500 so that Stripe sends the event again.
+
+**An event only says where to look.** Nothing of the signed event's object is believed. So a late, repeated or swapped event takes nothing back, a lost one is found by the next look, and a leaked webhook secret alone can only cause a look. An event of a type that causes no look is noted when our rows name its payment, and changes nothing.
+
+**Facts and states.** The row holds facts, and the state follows from them (`stateOf` in `facts.ts`): what came in (`received_minor`, `received_currency`, set once), `paid_at`, `waiting_at`, `expired_at` and what was given back (`refunded_minor`).
+
+| State | When |
 | --- | --- |
-| `PaymentPurpose`, `DefinePaymentPurpose` | what a module does when its payment is paid, expired or refunded, in the transaction that stores the event |
-| `PreparePayment`, `PreparePaymentInput` | starting a payment inside the caller's own change; calls nobody |
-| `RefundPayment`, `RefundPaymentInput` | giving money back, never more than was paid |
-| `PaymentRow`, `PaymentState` | a payment as callers see it: `started`, `paid`, `expired`, `refunded`, `partly_refunded`, `disputed` |
-| `AccountState` | the tenant's account as we store it: `open`, `ready`, `limited`, `closed` |
-| `ProviderAccount` | the account as the provider answers it; `revoked`: the platform may no longer act on it |
-| `PaymentSnapshot`, `ProviderRefund`, `ProviderDispute` | all the provider knows of one payment at one moment |
-| `ProviderEvent` | a verified event: ids and type, never its payload |
+| `started` | nothing else is known |
+| `waiting` | the payer chose a method that pays later |
+| `expired` | over, and no money came |
+| `differs` | money came, not our sum or not our currency, and nobody has accepted it (`acceptPayment`) |
+| `paid` | our sum came, or another one was accepted |
+| `partly_refunded`, `refunded` | part or all of what came in was given back |
 
-Our payment id travels as `client_reference_id` and as `metadata.erp_payment` of the session and its intent (`paymentRef`); our refund id as `metadata.erp_refund` (`refundRef`, null for a refund made by hand at Stripe).
+Money wins: after money came in a payment is never `expired` or `waiting`, and `paid` after `expired` is `paid`. A dispute (`open`, `won`, `lost`) stands beside the state and does not change it.
+
+**The order of looks.** Two looks can be stored in the other order than they were made. A dispute counts only from a look that began later than the last merged one (`merged_look_at`, the database's clock). For refunds the lists decide: the row keeps how many refunds the list had and how many of them had failed (`refunds_listed`, `refunds_failed`), and a list with fewer of either is the older one and is not used. With equal numbers the look that began last counts. A look about something else (`mismatch`) stores no fact and raises an alarm.
+
+**The pay address and its key.** The token is an HMAC over the tenant and the payment's id, with a key derived (HKDF, label `erp.site_pay/v1`) from `SITES_SIGNING_KEY` (at least 32 characters). Only its hash is stored. So the same command gets the same address again, and the client app, which opens addresses, needs no key. The token is in the path: `privatePathStage` gives every answer under `/api/pay/*` `no-store` and `no-referrer`, and logs and error reports name `/api/pay/:token`. The hosting company's own request log does see the path.
+
+**Refunds and accepting.** `refundPayment` looks at Stripe first, reserves the refund under the payment's lock (`tenant.payment_refunds`, `asked`, with a job), sends it, looks again and stores what the look shows. Never more than what came in less what was given back and what is `asked`. A refund stays `asked` until it is known what became of it. Stripe forgets an idempotency key after about a day, so everybody but the first sender looks for the refund in Stripe's list before sending. What was given back is Stripe's own list, refunds made in its dashboard included. `acceptPayment` turns `differs` into `paid`, after a look, and never for another currency. Neither asks the feature key or the billing stage. The procedure is `payments.refund` (feature `core`, lock-exempt); accepting has no procedure of its own.
+
+**Who is told.** The job `payments.tell` tells the tenant's admins of a sum that differs, a dispute opened, won or lost, and a refund that failed or cannot be checked: a notice (`payments.differs`, `payments.dispute`, `payments.dispute_closed`, `payments.refund_failed`) with `notifications.inbox`, else a platform mail to each. The platform's operators get alarms with ids and a code only (`docs/RUNBOOK.md`).
+
+**The two seams** (`seams.ts`). `countStranger` holds TWS18's `countDoor`. `isActiveSiteAddress` answers no until TWS1 puts its lookup there: until then no payment starts on any deployment that has not replaced it (a test does with `setPaymentSeamsForTests`).
+
+**Keys of idempotency.** At Stripe: a new account `acct_<tenant>_<number of accounts>_<hour>_<hash of email, name, country>`; the Checkout page, the payment's id; a refund, the refund row's own id. In our tables: `command_id` of a payment and of a refund (unique in the tenant), the claimed command of an acceptance, and the event id (`tenant.payment_events`).
+
+**Lock order.** The payment's row first, then what hangs on it. Always `for no key update`, never `for update`: an event or refund row references the payment and must not wait for it. No transaction stays open while Stripe is asked.
+
+**Jobs.** `payments.look` (the first 31 minutes after the start; a payment nobody opened ends 65 minutes after it; then by what the look found, until 14 days), `payments.refund.send` (a minute after the reservation, then every hour, after 7 days once a day), `payments.tell`, and the schedule `payments.daily` (the account, overdue looks and refunds, and a comparison of the payments of the last three days and of those whose refunds may still change, once a day each, 25 a run). Their feature is `core`, not `payments.tenant`: a job whose feature is off is counted as done, and running payments of a tenant that was switched off would never be looked at again.
+
+**Tables and platform functions.** Platform: `platform.payment_accounts` (4530), reached only through `platform_api.payment_account_get`, `_find`, `_put` and `_set`; one account a tenant that is not `closed`, and a closed one stays so that late events find their tenant. Tenant: `tenant.payments` (4531), `tenant.payment_events` (4532), `tenant.payment_refunds` (4533), with guard triggers. The pay route counts in the table of the public sites' door (4578, track TWS18).
+
+**What each process needs.** A purpose has to be defined (`definePaymentPurpose`) in every process that starts payments or works them off.
+
+| Process | Does | Needs |
+| --- | --- | --- |
+| client app | the two open routes, `payments.*` | `STRIPE_CONNECT_SECRET_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET`, the purposes |
+| worker | the four jobs | `STRIPE_CONNECT_SECRET_KEY`, `RESEND_API_KEY` and `EMAIL_FROM` for the mails, the purposes |
+| public sites (`site`, made by TWS1) | `preparePayment` | `SITES_SIGNING_KEY`, the purposes; never a Stripe key |
+
+Without the keys a local environment (`APP_ENV` `development` or `test`) uses the stand-in and a hosted one has the feature switched off; nothing fails to start.
 
 **The stand-in** (`startStripeMock({ connect: { secret, deliver | webhookUrl, webhookHost, enforceRefundLimit } })`, command line `--connect-webhook-url`). Its operations, pages and controls are described at the head of `tools/stripe-mock/connect.mjs`. It refuses every parameter the adapter has no reason to send, the fee fields among them, finds an object only under its own account, and keeps idempotency keys as Stripe does. Its objects come from `fixtures/connect/*.json`; each names its source, and `"confirmed": false` means that no real answer was compared with it yet.
 

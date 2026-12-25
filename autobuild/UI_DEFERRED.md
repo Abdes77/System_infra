@@ -417,3 +417,14 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rul
 | TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
 
 The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).
+
+### Track TWS9 (tenant payments), added by TWS9S10b
+
+The `UI deferred:` lines of the track's reports. No procedure lists payments or refunds yet: the screens for them need one.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWS9 | TWS9S03 | Settings, payments: the state in words; "Connect" (asks for the country, then opens the answered address); "Continue at Stripe" (state `open` or `limited`: `connect` again); "Disconnect"; a sentence when the deployment has no key (`configured` false); a note for test mode; the landing after Stripe's page (`/?payments=returned`, `/?payments=again`) | `payments.account.get`, `payments.account.connect`, `payments.account.disconnect` |
+| TWS9 | TWS9S07 | A payment's page with "Refund": the whole or a part, a confirmation, a new sign-in on `SIGNIN_REQUIRED` reason `fresh`; one `commandId` for one confirmation, also when the call is repeated; say "being made" while the answer does not count it yet | `payments.refund` |
+| TWS9 | TWS9S13 | A list of the payments that need the tenant (state `differs`, `dispute` `open`) with the last day to answer and the way to Stripe; the three notices link to it | none lists payments yet; `payments.refund` |
+| TWS9 | TWS9S14 | At a payment: our refunds with their state (`asked`, `done`, `failed`, and `account_closed` as "look in Stripe") and the total given back; accepting a sum that differs; the notice `payments.refund_failed` links to it | `payments.refund`; accepting is `acceptPayment`, to be offered by `sites.orders.accept` (TWS10) |

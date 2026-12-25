@@ -2525,3 +2525,106 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+## Take a payment for a module
+
+A module that sells something defines a **purpose** once and calls `preparePayment` inside its own change. The rest (the page at Stripe, events, looking again) is done for it (`docs/ARCHITECTURE.md`, "Tenant payments (track TWS9)").
+
+The example sells tickets. `orderOfCommand`, `insertOrder` and `markOrder` stand for the module's own code.
+
+```ts
+// packages/server/src/tickets/pay.ts
+import { type Actor, commitChange, type TenantDb } from '@erp/db';
+import { preparePayment } from '../tenant-payments/prepare.ts';
+import { definePaymentPurpose } from '../tenant-payments/purposes.ts';
+import type { PreparePaymentRefusal } from '../tenant-payments/types.ts';
+
+export const TICKET_SALE = definePaymentPurpose({
+  key: 'tickets.sale', // stored with each payment: never change it
+  paid: (tx, p) => markOrder(tx, p.referenceId, 'paid'),
+  waiting: (tx, p) => markOrder(tx, p.referenceId, 'waiting'),
+  expired: (tx, p) => markOrder(tx, p.referenceId, 'expired'),
+  refunded: (tx, p, amountMinor) => markOrder(tx, p.referenceId, 'refunded', amountMinor),
+  disputed: (tx, p) => markOrder(tx, p.referenceId, `dispute_${p.dispute}`),
+  differs: (tx, p) => markOrder(tx, p.referenceId, 'check_the_sum'), // deliver nothing
+});
+
+class NotStarted extends Error {
+  constructor(readonly code: PreparePaymentRefusal) {
+    super(code);
+  }
+}
+
+export async function buyTicket(
+  db: TenantDb,
+  actor: Actor,
+  input: { commandId: string; email: string; site: string },
+) {
+  try {
+    return await commitChange(db, {
+      actor,
+      action: 'tickets.order',
+      object: { kind: 'ticket_order', id: input.commandId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        // The same command must find the same order, with the same id and the same price.
+        const order =
+          (await orderOfCommand(tx, input.commandId)) ?? (await insertOrder(tx, input.commandId));
+        const made = await preparePayment(tx, {
+          purpose: TICKET_SALE.key,
+          referenceId: order.id,
+          commandId: input.commandId,
+          currency: 'SEK',
+          lines: [{ name: 'Ticket', quantity: 1, unitMinor: order.priceMinor, kind: 'item' }],
+          email: input.email,
+          automaticTax: false,
+          successUrl: `https://${input.site}/thanks`,
+          cancelUrl: `https://${input.site}/tickets`,
+        });
+        if (!made.ok) throw new NotStarted(made.code); // takes the order back too
+        return { orderId: order.id, paymentId: made.paymentId, payUrl: made.payUrl };
+      },
+      audit: ({ orderId }) => ({ orderId }),
+      events: ({ orderId }) => [{ topic: 'tickets.ordered', payload: { orderId } }],
+    });
+  } catch (error) {
+    if (!(error instanceof NotStarted)) throw error;
+    return { refused: error.code };
+  }
+}
+```
+
+**`preparePayment`** writes the payment in your change and calls nobody. Rules:
+
+- Prices include tax. `unitMinor` and the sum are whole minor units, `currency` is in upper case and is one of `MINIMUM_MINOR` (`amounts.ts`). A line has `kind` `item` or `delivery`.
+- `referenceId` is an id (letters, digits, `.`, `_`, `:`, `-`, at most 100), never a name or an address: it is kept in audit rows.
+- `successUrl` and `cancelUrl` are https addresses of the tenant's own sites, else it throws `not_own_address`.
+- A refusal (`ok: false`) has written nothing of the payment: `account_not_ready`, `tenant_restricted`, `pay_key_missing`. Show a sentence, and take your own writes back as above.
+- The same `commandId` with the same purpose, reference, amount and currency gives the **same `payUrl`**, before anything about the tenant is asked. With other values it throws `key_reused`.
+- A process of the public sites imports `prepare.ts` and `purposes.ts`, not `index.ts`, which brings the code that talks to Stripe.
+
+**The six handlers** (`paid`, `waiting`, `expired`, `refunded`, `disputed`, `differs`):
+
+- They run in the transaction that stores the fact. Keep them short and call nothing outside; queue a job (`enqueueJob`) for a mail or a call. If one throws, nothing is stored and the whole event comes again.
+- The purpose's file must be imported in the client app and the worker, or payments of it cannot be worked off.
+- `paid` can come after `expired`: money wins. Be ready to deliver, or to give back.
+- `refunded` gets the change of the total in `receivedCurrency`. It is **negative** when a bank returned a refund.
+- `differs`: money came that is not our sum (`p.receivedMinor`, `p.receivedCurrency`). Deliver nothing.
+- `disputed`: read `p.dispute` (`open`, `won`, `lost`).
+
+**A person is erased:** call `forgetPayer(tx, { purpose: 'tickets.sale', referenceId })` (`prepare.ts`) for each order of the person, in the same change. It empties the payer's e-mail address.
+
+**Giving back and accepting.** The procedure `payments.refund` exists already. To offer either from your own procedure, give it the grant `customize`, call `assertMoneyActor(tenantContext(context))` first (no support session, a sign-in of the last 15 minutes), then `refundPayment(db, actor, { paymentId, amountMinor, commandId })` or `acceptPayment(db, actor, { paymentId, commandId })` (from `differs` to `paid`, with your `paid`). Both are in `tenant-payments/index.ts`. Both work while the feature is off. A sum in another currency cannot be accepted, only given back.
+
+**A test** uses `packages/server/test/tenant-payments/payments-rig.ts`: the stand-in for Stripe and the whole client app. Define your purpose by importing its file, and make the order row your handlers expect.
+
+```ts
+const rig = await startPaymentsRig(); // in beforeAll; then rig.use(), and rig.close() in afterAll
+const shop = await payingTenant(rig); // from ./support.ts
+const p = await rig.start(shop, { referenceId: orderId }, 'tickets.sale');
+const sessionId = await rig.open(p); // the payer opens the pay address
+for (const event of await rig.during(() => rig.connect.paySession(sessionId))) {
+  expect(await rig.send(event)).toBe(200);
+}
+expect((await storedPayment(p)).state).toBe('paid');
+```
