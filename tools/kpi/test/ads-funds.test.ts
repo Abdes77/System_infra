@@ -2,11 +2,16 @@
 // on made-up data, and the runs that say nothing. `ads-funds sample`: three tenants through three
 // months with the real product, database and stand-in, in this process; an error at a point takes the
 // place of the kill. The run with real processes is `--sample` of the command.
+//
+// Tests of `--only KAD16` (TADYS14c), the ledger against the invoices, refunds and disputes of the
+// stand-in: `ads-funds ledger` the comparison on made-up data, `ads-funds ledger sample` a tenant for
+// each plot, with the real product, database and stand-in.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
+import { withConn } from '../../../packages/db/src/testing.ts';
 import type { FundsPoint } from '../../../packages/server/src/advertising/funds/deps.ts';
 import { setFundsAlarm } from '../../../packages/server/src/advertising/funds/index.ts';
 import { startStripeMock } from '../../stripe-mock/server.mjs';
@@ -35,6 +40,21 @@ import {
   summed,
   TENANTS,
 } from '../ads-funds.mjs';
+import {
+  judgeLedger,
+  judgeLedgerLane,
+  kad16Reading,
+  LEDGER_KIND_MIN,
+  LEDGER_KINDS,
+  LEDGER_TENANTS,
+  ledgerHistoryOf,
+  ledgerHistoryText,
+  ledgerRowsQuery,
+  PLOTS,
+  partsLeft,
+  runLedgerLane,
+  summedLedger,
+} from '../ads-funds-ledger.mjs';
 import { createFundsWorker } from '../ads-funds-worker.ts';
 import { repoRoot } from '../lib.mjs';
 
@@ -663,4 +683,334 @@ describe('ads-funds sample', () => {
       expect(run.kills).toHaveLength(kills);
     },
   );
+});
+
+// ---- KAD16 ----
+
+type Parts = [media: number, fee: number, tax: number];
+const partsOf = ([mediaMinor, feeMinor, taxMinor]: Parts) => ({ mediaMinor, feeMinor, taxMinor });
+/** 1,150.00 with tax: 800.00 of media, 120.00 fee and 230.00 tax. */
+const WHOLE: Parts = [80_000, 12_000, 23_000];
+const REFUND_ID = '01a2aa6b-b565-774d-9262-b51d8352ae08';
+
+const ledgerInvoice = (more: object = {}) => ({
+  id: 'in_1',
+  chargeId: 'charge-1',
+  status: 'paid',
+  ...partsOf(WHOLE),
+  paidMinor: 115_000,
+  creditUsedMinor: 0,
+  refundedMinor: 0,
+  disputedMinor: 0,
+  ...more,
+});
+const row = (kind: string, key: string, parts: Parts, chargeId: string | null = 'charge-1') => ({
+  kind,
+  key,
+  chargeId,
+  ...partsOf(parts),
+});
+const RECEIVED = row('received', 'paid:in_1', WHOLE);
+
+/** What the comparison takes, of a tenant with one paid invoice and whole amounts. */
+const facts = (more: object = {}) => ({
+  invoices: [ledgerInvoice()],
+  rows: [RECEIVED],
+  charges: [],
+  refunds: [],
+  moves: new Map(),
+  did: new Set<string>(),
+  isWhole: true,
+  balanceMinor: 0,
+  givenMinor: 0,
+  usedMinor: 0,
+  sharedMinor: 0,
+  ...more,
+});
+const ledgerFaultsOf = (more: object = {}) =>
+  judgeLedger(facts(more)).faults.map(({ kind, minor }: { kind: string; minor: number }) => [
+    kind,
+    minor,
+  ]);
+
+describe('ads-funds ledger', () => {
+  const refunded = ledgerInvoice({ refundedMinor: 46_000 });
+  const OURS = row('refunded', `refund:${REFUND_ID}`, [-32_000, -4_800, -9_200]);
+
+  it('finds nothing where both say the same', () => {
+    expect(ledgerFaultsOf()).toEqual([]);
+    expect(ledgerFaultsOf({ invoices: [refunded], rows: [RECEIVED, OURS] })).toEqual([]);
+    expect(
+      ledgerFaultsOf({ invoices: [ledgerInvoice({ status: 'void', paidMinor: 0 })], rows: [] }),
+    ).toEqual([]);
+  });
+
+  it('finds a row that was changed by hand, by one minor unit in any part, also moved between parts', () => {
+    const changed = (parts: Parts) =>
+      ledgerFaultsOf({ invoices: [refunded], rows: [RECEIVED, { ...OURS, ...partsOf(parts) }] });
+    expect(changed([-31_999, -4_800, -9_200])).toEqual([['ledger', 1]]);
+    expect(changed([-32_000, -4_801, -9_200])).toEqual([['ledger', 1]]);
+    expect(changed([-32_000, -4_800, -9_199])).toEqual([['ledger', 1]]);
+    expect(changed([-32_001, -4_800, -9_199])).toEqual([['ledger', 2]]);
+  });
+
+  it('finds a row that is missing, one twice, and money that never came', () => {
+    expect(ledgerFaultsOf({ rows: [] })).toEqual([['ledger', 115_000]]);
+    expect(ledgerFaultsOf({ invoices: [refunded] })).toEqual([['ledger', 46_000]]);
+    expect(ledgerFaultsOf({ rows: [RECEIVED, RECEIVED] })).toEqual([['ledger', 115_000]]);
+    expect(ledgerFaultsOf({ invoices: [ledgerInvoice({ paidMinor: 0 })] })).toEqual([
+      ['ledger', 115_000],
+    ]);
+    expect(ledgerFaultsOf({ invoices: [] })).toEqual([['ledger', 115_000]]);
+  });
+
+  it('refunded and disputed above what was paid is no difference: only what was paid can be gone', () => {
+    const invoices = [ledgerInvoice({ refundedMinor: 46_000, disputedMinor: 115_000 })];
+    const rest = row('disputed', 'dispute:du_1:1', [-48_000, -7_200, -13_800]);
+    expect(ledgerFaultsOf({ invoices, rows: [RECEIVED, OURS, rest] })).toEqual([]);
+    // Taken from the ledger twice, it is one.
+    const all = row('disputed', 'dispute:du_1:1', [-80_000, -12_000, -23_000]);
+    expect(ledgerFaultsOf({ invoices, rows: [RECEIVED, OURS, all] })).toContainEqual([
+      'ledger',
+      46_000,
+    ]);
+  });
+
+  it('finds a customer balance that is not where it began', () => {
+    expect(ledgerFaultsOf({ balanceMinor: 1 })).toEqual([['balance', 1]]);
+    expect(ledgerFaultsOf({ givenMinor: 500, balanceMinor: 500 })).toEqual([]);
+    // Credit pays an invoice, and comes back with what went back of it above the card's part.
+    const byCredit = { paidMinor: 65_000, creditUsedMinor: 50_000 };
+    const invoices = [ledgerInvoice(byCredit)];
+    expect(ledgerFaultsOf({ invoices, givenMinor: 50_000, balanceMinor: 0 })).toEqual([]);
+    expect(ledgerFaultsOf({ invoices, givenMinor: 50_000, balanceMinor: 50_000 })).toEqual([
+      ['balance', 50_000],
+    ]);
+  });
+
+  it('finds spending and shared money that differ, and less than nothing left', () => {
+    const spent = row('spent', 'spent:act_1:2027-01-01:1', [-1_000, 0, 0], null);
+    const shared = row('shared', 'finder:2027-01-01:1', [-2_000, 0, 0], null);
+    const rows = [RECEIVED, spent, shared];
+    expect(ledgerFaultsOf({ rows, usedMinor: 1_000, sharedMinor: 2_000 })).toEqual([]);
+    expect(ledgerFaultsOf({ rows, usedMinor: 1_001, sharedMinor: 2_000 })).toEqual([['used', 1]]);
+    expect(ledgerFaultsOf({ rows, usedMinor: 1_000, sharedMinor: 0 })).toEqual([['shared', 2_000]]);
+    const more = row('spent', 'spent:act_1:2027-01-02:1', [-90_000, 0, 0], null);
+    expect(ledgerFaultsOf({ rows: [RECEIVED, more], usedMinor: 90_000 })).toEqual([
+      ['left below 0', 10_000],
+    ]);
+    // What we bear is carried by a row of its own; a refund of ours may never need one.
+    const borne = row('absorbed', `absorbed:${more.key}`, [10_000, 0, 0], null);
+    expect(ledgerFaultsOf({ rows: [RECEIVED, more, borne], usedMinor: 90_000 })).toEqual([]);
+    const used = [
+      row('spent', 'spent:act_1:2027-01-01:1', [-60_000, 0, 0], null),
+      OURS,
+      row('absorbed', `absorbed:${OURS.key}`, [12_000, 0, 0], null),
+    ];
+    const told = { invoices: [refunded], rows: [RECEIVED, ...used], usedMinor: 60_000 };
+    expect(ledgerFaultsOf(told)).toEqual([['used money refunded', 12_000]]);
+  });
+
+  it('rounds the parts by the rule of the contract, in the order in which the ledger can have learned', () => {
+    // 1,001.00: media 696.35, fee 104.45, tax 200.20.
+    const invoice = partsOf([69_635, 10_445, 20_020]);
+    const dispute = (targetMinor: number) => ({
+      oursMinor: 0,
+      outside: [{ id: 'du_1', targetMinor }],
+    });
+    const lost = (part: number) => {
+      const media = Math.ceil((69_635 * part) / 100_100);
+      const fee = Math.ceil((10_445 * part) / 100_100);
+      return partsOf([69_635 - media, 10_445 - fee, 20_020 - (part - media - fee)]);
+    };
+    expect(partsLeft(invoice, [dispute(33_333)])).toEqual({
+      inOrder: [lost(33_333)],
+      parts: [lost(33_333)],
+    });
+    // All of it disputed and a part back: that both were learned of at once is the other course.
+    const both = partsLeft(invoice, [dispute(100_100), dispute(33_333)]);
+    expect(both.inOrder).toHaveLength(1);
+    expect(both.parts).toEqual(expect.arrayContaining([both.inOrder[0], lost(33_333)]));
+    expect(both.parts.length).toBeLessThanOrEqual(2);
+    for (const { mediaMinor, feeMinor, taxMinor } of both.parts) {
+      expect(mediaMinor + feeMinor + taxMinor).toBe(100_100 - 33_333);
+    }
+    // Any other parts are a fault, though the sum is right.
+    const { mediaMinor, feeMinor, taxMinor } = lost(33_333);
+    const judged = (more: Parts) =>
+      ledgerFaultsOf({
+        isWhole: false,
+        invoices: [ledgerInvoice({ ...invoice, paidMinor: 100_100, disputedMinor: 33_333 })],
+        moves: new Map([['in_1', [dispute(33_333)]]]),
+        rows: [
+          row('received', 'paid:in_1', [
+            mediaMinor + more[0],
+            feeMinor + more[1],
+            taxMinor + more[2],
+          ]),
+        ],
+      });
+    expect(judged([0, 0, 0])).toEqual([]);
+    expect(judged([1, 0, -1])).toEqual([['ledger', 2]]);
+    expect(judged([0, 0, 1])).toEqual([['ledger', 1]]);
+  });
+
+  const goodRun = () => ({
+    tenants: LEDGER_TENANTS,
+    seed: SEED,
+    kinds: Object.fromEntries(LEDGER_KINDS.map((kind) => [kind, LEDGER_KIND_MIN])),
+    events: { made: 10, delivered: 9 },
+    invoices: 4_000,
+    partial: 800,
+    learnedLater: 3,
+    faults: [] as { minor: number; tenant: number }[],
+  });
+
+  it('the reading is the sum of the differences, and passes only at 0', () => {
+    expect(kad16Reading(goodRun())).toMatchObject({ value: 0, pass: true });
+    const faults = [
+      { minor: 1, tenant: 4 },
+      { minor: 2, tenant: 4 },
+    ];
+    const reading = kad16Reading({ ...goodRun(), faults });
+    expect(reading).toMatchObject({ value: 3, pass: false });
+    expect(reading.detail).toContain('in 1 of 1000 tenants');
+  });
+
+  it('no reading below 1,000 tenants or with a kind of history fewer than 50 times', () => {
+    expect(() => kad16Reading({ ...goodRun(), tenants: 999 })).toThrow('999 tenants');
+    for (const kind of LEDGER_KINDS) {
+      const kinds = { ...goodRun().kinds, [kind]: 49 };
+      expect(() => kad16Reading({ ...goodRun(), kinds })).toThrow(`${kind} 49`);
+    }
+  });
+
+  it('the command refuses 999 tenants and writes nothing', () => {
+    const files = ['autobuild/kpi.json', 'docs/KPI_LOG.md'].map((file) => join(repoRoot, file));
+    const before = files.map((file) => readFileSync(file, 'utf8'));
+    const command = join(repoRoot, 'tools', 'kpi', 'ads-funds.mjs');
+    const args = [command, '--only', 'KAD16', '--tenants', '999'];
+    const run = spawnSync(process.execPath, args);
+    expect(run.status).toBe(1);
+    expect(String(run.stderr)).toContain('there is no reading');
+    expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before);
+  });
+
+  it('a history is made of the seed and the number alone, and every plot is dealt often', () => {
+    expect(ledgerHistoryOf(SEED, 12)).toEqual(ledgerHistoryOf(SEED, 12));
+    expect(ledgerHistoryText(ledgerHistoryOf(SEED, 12))).toContain(`seed ${SEED}, tenant 12 (`);
+    const histories = Array.from({ length: LEDGER_TENANTS }, (_, i) => ledgerHistoryOf(SEED, i));
+    for (const plot of PLOTS) {
+      const mine = histories.filter(({ plots }: { plots: string[] }) => plots.includes(plot));
+      expect(mine.length, plot).toBeGreaterThanOrEqual(LEDGER_KIND_MIN + 25);
+      for (const { steps } of mine.slice(0, 5)) {
+        const days = steps.map(({ day }: { day: number }) => day);
+        expect(days).toEqual(days.toSorted((a: number, b: number) => a - b));
+      }
+    }
+  });
+});
+
+/** These tenants through their histories, and what the comparison says of them. */
+async function ledgerSampleOf(
+  histories: ReturnType<typeof ledgerHistoryOf>[],
+  beforeJudging = async (_: { tenantId: string }[]) => {},
+) {
+  let listener = (_: string) => {};
+  const mock = await startStripeMock({
+    port: 0,
+    deliver: async (payload: string) => {
+      listener(payload);
+      return { status: 200 };
+    },
+  });
+  setFundsAlarm(() => {});
+  try {
+    const worker = createFundsWorker({ stripeUrl: mock.url, leadFinding: true });
+    const lane = await runLedgerLane({
+      histories,
+      standIn: {
+        url: mock.url,
+        onEvent(given: typeof listener) {
+          listener = given;
+        },
+      },
+      worker: { call: (command: Command) => worker.run(command), async stop() {} },
+    });
+    await beforeJudging(lane.members);
+    const verdicts = await judgeLedgerLane(lane, {
+      url: mock.url,
+      readRows: (ids: string[]) =>
+        Promise.all(
+          ids.map(async (id) => {
+            const query = ledgerRowsQuery([`'${id}'`]);
+            const [found] = await getTenantDb(id).read((tx) => tx.query(query));
+            return found?.row;
+          }),
+        ),
+    });
+    return summedLedger([{ ...lane, verdicts }], { seed: SEED });
+  } finally {
+    setFundsAlarm(null);
+    await mock.close();
+  }
+}
+
+// One tenant and one plot each, about a second.
+describe('ads-funds ledger sample', () => {
+  beforeAll(async () => {
+    await ledgerSampleOf([ledgerHistoryOf(SEED, 3, ['plain'])]);
+  });
+
+  it.each([
+    { plot: 'plain', i: 3, wanted: ['first charge', 'renewal', 'stop', 'dashboard refund'] },
+    { plot: 'waits', i: 61, wanted: ['refund that waited'] },
+    { plot: 'fails', i: 62, wanted: ['refund that failed', 'refund tried again'] },
+    { plot: 'refused', i: 62, wanted: ['refund refused', 'lost events'] },
+    { plot: 'dashboard while pending', i: 3, wanted: ['dashboard refund while ours was pending'] },
+    {
+      plot: 'dispute while pending',
+      i: 0,
+      wanted: ['dispute while our refund was pending', 'dispute won', 'raise'],
+    },
+    { plot: 'answer lost', i: 61, wanted: ['refund whose answer was lost', 'rounded amounts'] },
+    { plot: 'dispute', i: 2, wanted: ['dispute', 'lowering', 'declined card'] },
+    {
+      plot: 'part back',
+      i: 62,
+      wanted: ['dispute lost with a part back', 'dispute of what was refunded'],
+    },
+    { plot: 'void paid', i: 3, wanted: ['void charge paid, then disputed'] },
+    { plot: 'credit', i: 3, wanted: ['paid by credit without money'] },
+    { plot: 'credit', i: 61, wanted: ['paid by credit in full'] },
+    { plot: 'next month', i: 5, wanted: ['budget raised for next month'] },
+    { plot: 'key away', i: 3, wanted: ['key away for over 7 days, collection ended'] },
+    { plot: 'lead finding', i: 62, wanted: ['lead finding used money before the refund'] },
+    { plot: 'late spending', i: 5, wanted: ['late spending', 'spending after the refund'] },
+    { plot: 'one line', i: 62, wanted: ['dashboard credit note on one line'] },
+  ])('$plot ($i): the ledger is what Stripe has, to the unit', async ({ plot, i, wanted }) => {
+    const { faults, kinds } = await ledgerSampleOf([ledgerHistoryOf(SEED, i, [plot])]);
+    expect(faults.map(({ kind, text }: Record<string, string>) => `${kind}: ${text}`)).toEqual([]);
+    for (const kind of wanted) expect(kinds[kind], kind).toBe(1);
+  });
+
+  it('one row of the ledger changed by hand in the database is found', async () => {
+    const run = await ledgerSampleOf([ledgerHistoryOf(SEED, 3, ['plain'])], async ([member]) => {
+      await withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query("select set_config('app.tenant_id', $1, true)", [member?.tenantId]);
+        const changed = await c.query(
+          `update tenant.ads_funds set tax_minor = tax_minor - 1
+            where tenant_id = $1::uuid and kind = 'received' and id = (
+              select id from tenant.ads_funds
+               where tenant_id = $1::uuid and kind = 'received' order by id limit 1)
+          returning id`,
+          [member?.tenantId],
+        );
+        expect(changed).toHaveLength(1);
+        await c.query('commit');
+      });
+    });
+    expect(run.faults).toMatchObject([{ kind: 'ledger', minor: 1 }]);
+  });
 });

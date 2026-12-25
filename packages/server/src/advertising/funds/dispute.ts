@@ -77,21 +77,45 @@ export async function readLossFacts(
 const sum = (amounts: readonly number[]): number => amounts.reduce((all, one) => all + one, 0);
 
 /**
+ * What a transaction moved, in the currency of the dispute: by the rate that Stripe used for it
+ * (https://docs.stripe.com/api/balance_transactions/object, `exchange_rate`: the source amount times
+ * the rate is the transaction's amount). Null when it names no rate and is in another currency.
+ */
+function movedBy(
+  { amount, currency, exchange_rate }: Stripe.BalanceTransaction,
+  disputed: string,
+): number | null {
+  if (exchange_rate) return Math.round(amount / exchange_rate);
+  return exchange_rate === null && currency === disputed ? amount : null;
+}
+
+/**
  * What a dispute has withdrawn less what came back; an inquiry has moved nothing. A lost one can
  * return a part (https://docs.stripe.com/disputes/best-practices, "Disputes on partially refunded
- * payments"), so its state says nothing, except that a won one gives all back. The transactions are
- * in the currency of our Stripe account, so they only give the proportion.
+ * payments"), so its state says nothing, except that a won one gives all back.
+ *
+ * The first withdrawal is the amount of the dispute. What moved after it is in the currency of our
+ * Stripe account and rounded there, each at its own rate, so the proportion of the two sums can be a
+ * unit off; it is used only when a transaction does not say its rate.
  */
-function withdrawnBy({ amount, status, balance_transactions }: Stripe.Dispute): number {
+function withdrawnBy({ amount, currency, status, balance_transactions }: Stripe.Dispute): number {
   if (status === 'won') return 0;
   const moved = balance_transactions
     .filter(({ type }) => type !== 'stripe_fee')
-    .toSorted((a, b) => a.created - b.created)
-    .map((one) => one.amount);
-  const first = 0 - (moved.find((one) => one < 0) ?? 0);
-  const goneMinor = Math.min(first, 0 - sum(moved));
-  return goneMinor <= 0 ? 0 : shareUp(amount, goneMinor, first);
+    .toSorted((a, b) => a.created - b.created || a.amount - b.amount);
+  const out = moved.find((one) => one.amount < 0);
+  if (!out) return 0;
+  let goneMinor = amount;
+  for (const one of moved) {
+    const minor = one === out ? 0 : movedBy(one, currency);
+    if (minor === null) return proportionOf(amount, -out.amount, -sum(moved.map((m) => m.amount)));
+    goneMinor -= minor;
+  }
+  return Math.min(amount, Math.max(0, goneMinor));
 }
+
+const proportionOf = (amount: number, firstMinor: number, goneMinor: number): number =>
+  goneMinor <= 0 ? 0 : shareUp(amount, Math.min(firstMinor, goneMinor), firstMinor);
 
 /** The part of a credit note that went to the customer's credit balance; its refund counts by itself. */
 function creditedBy(note: Stripe.CreditNote): number {

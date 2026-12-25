@@ -259,6 +259,53 @@ describe('dispute: withdrawn, won, lost', () => {
     expect(targetOf('lost', out, move(1_100, 2), move(-1_120, 3))).toBe(1_000);
     expect(targetOf('won', out)).toBe(0);
   });
+
+  // Found by KAD16 (TADYS14c): the proportion of the rounded dollars was a unit off.
+  it('what came back is read at the rate of its own transaction, to the unit', () => {
+    const targetOf = (amount: number, ...moved: [amount: number, rate: number | null][]) =>
+      lossesOf(
+        {
+          notes: [],
+          refunds: [],
+          disputes: [
+            {
+              id: 'du_1',
+              created: 1,
+              amount,
+              currency: 'eur',
+              status: 'lost',
+              balance_transactions: moved.map(([of, exchange_rate]) => ({
+                amount: of,
+                created: 1,
+                currency: exchange_rate === null ? 'eur' : 'usd',
+                exchange_rate,
+                type: 'adjustment',
+              })),
+            },
+          ] as unknown as Stripe.Dispute[],
+        },
+        [],
+      )[0]?.targetMinor;
+    // 416,530 of 1,041,555 came back: 458,183 of 1,145,711 dollars.
+    expect(targetOf(1_041_555, [-1_145_711, 1.1], [458_183, 1.1])).toBe(625_025);
+    // The rate has moved in between: half came back, and all of it.
+    expect(targetOf(1_000, [-1_100, 1.1], [600, 1.2])).toBe(500);
+    expect(targetOf(1_000, [-1_100, 1.1], [1_050, 1.05])).toBe(0);
+    expect(targetOf(1_000, [-1_100, 1.1], [1_100, 1.1], [-1_200, 1.2])).toBe(1_000);
+    // An account in the currency of the payment has no rate.
+    expect(targetOf(1_000, [-1_000, null], [333, null])).toBe(667);
+  });
+
+  it('a lost dispute of an odd amount with a part back takes what Stripe took, to the unit', async () => {
+    const tenant = await collecting();
+    const { id } = await dispute(tenant.invoiceId, { amount: 104_155 });
+    await decide(id, 'lose');
+    for (const amount of [41_653, 1, 7_777]) {
+      await giveBack(id, amount);
+      await sync(tenant.invoiceId);
+      await expectAgreed(tenant);
+    }
+  });
 });
 
 describe('dispute: lost, and a part comes back', () => {

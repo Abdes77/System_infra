@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADYS14c",
+    "phase": "build",
+    "attempt": 1,
+    "base": "cf18b1d7dcf7193108d42d9308adad3df712fa40",
+    "issued": true,
+    "issued_at": "2026-12-24T23:27:40Z"
+  },
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -172,7 +179,7 @@
     },
     "TADYS14c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADYS15": {
       "status": "todo",
@@ -260,6 +267,5 @@
   ],
   "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "taken_over_at": "2026-12-23T16:37:04Z",
-  "reason": "Before the review gate of TADYS14b: plan corrections for 14c, 15, 16, 17 and the contract"
+  "taken_over_at": "2026-12-23T16:37:04Z"
 }

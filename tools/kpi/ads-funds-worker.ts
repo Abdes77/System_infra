@@ -1,5 +1,6 @@
 // TADYS14a: the worker process of `node tools/kpi/ads-funds.mjs`, always started as
 //   node --import tsx tools/kpi/ads-funds-worker.ts <stand-in url> [--die-at <point> --after <n> --from <ms>]
+//     [--lead-finding]
 // with the connection URLs of the measure's own database (never through the `tsx` command, whose
 // wrapper would take the SIGKILL). It runs the product's own functions and decides nothing.
 //
@@ -14,6 +15,10 @@
 // The point is taken from the command line and given to the product as `deps.at`; no product code
 // knows of it. The sample in the tests runs `createFundsWorker` in its own process, with an error
 // in the place of the kill.
+//
+// `--lead-finding` (KAD16) registers a share port of the measure's own in the place of part 39: what
+// `share` was told is used is booked through `bookEntry`, and `settle` answers `open` once before
+// `settled` when the history says so. KAD15 has no port.
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import type Stripe from 'stripe';
@@ -23,23 +28,33 @@ import {
   getTenantDb,
   setTransactionLimitMs,
   type TenantDb,
+  type TenantWriteTx,
 } from '../../packages/db/src/index.ts';
 import { createTestTenant, grantTenantFeature } from '../../packages/db/src/testing.ts';
-import { lockFunding, saveFunding } from '../../packages/server/src/advertising/funds/book.ts';
+import {
+  bookEntry,
+  ledgerOf,
+  lockFunding,
+  readFunding,
+  saveFunding,
+} from '../../packages/server/src/advertising/funds/book.ts';
 import { unpaidCharges } from '../../packages/server/src/advertising/funds/charges.ts';
 import {
   FUNDS_FEATURE,
   type FundsDeps,
+  FundsError,
   type FundsPoint,
 } from '../../packages/server/src/advertising/funds/deps.ts';
 import {
   setBudget,
   setFeeOverride,
   setFundsAlarm,
+  staffRefund,
   stopFunds,
 } from '../../packages/server/src/advertising/funds/index.ts';
-import { runFunds } from '../../packages/server/src/advertising/funds/job.ts';
+import { runCloseout, runFunds } from '../../packages/server/src/advertising/funds/job.ts';
 import { bookSpend } from '../../packages/server/src/advertising/funds/spend.ts';
+import { registerBudgetShare } from '../../packages/server/src/advertising/share-port.ts';
 import {
   createAuth,
   findOrCreateUser,
@@ -49,9 +64,12 @@ import { createStripeClient } from '../../packages/server/src/billing/index.ts';
 import { testApp } from '../../packages/server/src/testing.ts';
 import {
   change,
+  type FundsTenant,
   jobContext,
   SWEDEN,
   setCustomer,
+  switchOff,
+  withCall,
 } from '../../packages/server/test/advertising/funds/support.ts';
 import { APP_HOST, seedPlan, unique } from '../../packages/server/test/request-path/support.ts';
 
@@ -101,6 +119,18 @@ export interface Arm {
   from: number;
 }
 
+/** What lead finding used of a tenant's budget and has not booked, and what it booked. */
+interface Shared {
+  waiting: { day: string; minor: number }[];
+  /** It says `open` once more when it is asked to settle. */
+  isOpen: boolean;
+  bookedMinor: number;
+  rows: number;
+}
+
+/** `after`: Stripe made it and nobody heard; `before`: the request never reached Stripe. */
+export type LostAnswer = 'after' | 'before';
+
 export interface FundsWorkerOptions {
   stripeUrl: string;
   webhookSecret?: string;
@@ -109,6 +139,8 @@ export interface FundsWorkerOptions {
   onPoint?(at: { point: FundsPoint; id: number; tenantId: string }): Promise<never>;
   /** Called before a line of somebody else is added to a draft. */
   onForeignLine?(invoiceId: string): void;
+  /** Registers the share port of the measure (KAD16). */
+  leadFinding?: boolean;
   /** In the sample nothing kills the process: whatever still runs ends at its next point. */
   isDead?(): boolean;
 }
@@ -149,9 +181,30 @@ export function createFundsWorker({
   arm = null,
   onPoint = noPoint,
   onForeignLine = () => {},
+  leadFinding = false,
   isDead = () => false,
 }: FundsWorkerOptions) {
-  const stripe = createStripeClient({ mockUrl: stripeUrl });
+  /** The tenants whose next refund gets no answer, and how many were lost so far. */
+  const losing = new Map<string, LostAnswer>();
+  const lost = new Map<string, number>();
+  const client = createStripeClient({ mockUrl: stripeUrl });
+  const stripe = withCall(
+    withCall(client, 'creditNotes.create', loseAnswer),
+    'refunds.create',
+    loseAnswer,
+  );
+
+  /** A refund of ours whose answer is lost, when the history says so. */
+  async function loseAnswer(ask: (...args: unknown[]) => Promise<unknown>, args: unknown[]) {
+    const { metadata } = args[0] as { metadata?: { tenantId?: string; refundId?: string } };
+    const tenantId = metadata?.refundId ? (metadata.tenantId ?? '') : '';
+    const when = losing.get(tenantId);
+    if (!when) return ask(...args);
+    losing.delete(tenantId);
+    lost.set(tenantId, (lost.get(tenantId) ?? 0) + 1);
+    if (when === 'after') await ask(...args);
+    throw new client.errors.StripeConnectionError({ message: 'the answer was lost' } as never);
+  }
   let clock = Date.now();
   let passed = 0;
   let isArmed = arm !== null;
@@ -293,11 +346,24 @@ export function createFundsWorker({
     return answer;
   }
 
+  /** One run of a job. It fails when the answer of a refund was lost, and only then it may. */
+  async function runOnce(tenantId: string, run: () => Promise<unknown>): Promise<boolean> {
+    const before = lost.get(tenantId) ?? 0;
+    try {
+      return Boolean(await run());
+    } catch (error) {
+      const isLost = String(error).endsWith('an item failed (StripeConnectionError)');
+      if (isLost && (lost.get(tenantId) ?? 0) > before) return false;
+      throw error;
+    }
+  }
+
   /** The job for the tenant, with its continuations, as the runner starts them. */
   async function job(id: number, { tenantId }: Member): Promise<{ runs: number }> {
     const db = getTenantDb(tenantId);
     for (let runs = 1; runs <= 50; runs += 1) {
-      if (!(await runFunds(jobContext(db), depsOf(id, tenantId)))) return { runs };
+      const deps = () => depsOf(id, tenantId);
+      if (!(await runOnce(tenantId, () => runFunds(jobContext(db), deps())))) return { runs };
     }
     throw new Error('the job never ends');
   }
@@ -316,6 +382,132 @@ export function createFundsWorker({
       return minor;
     });
     return { spendMinor };
+  }
+
+  // ---- What only KAD16 asks for ----
+
+  /**
+   * Books more spending of a day: this share of what is left, in whole `unit`s, and `plusMinor`, which
+   * may be more than there is. The first booking of a day is `spent`, a later one `corrected`.
+   */
+  async function use({
+    tenantId,
+    day,
+    share,
+    unit,
+    plusMinor,
+  }: Member & { day: string; share: number; unit: number; plusMinor: number }) {
+    return change(getTenantDb(tenantId), async (tx) => {
+      const { leftMinor } = await ledgerOf(tx);
+      const usedMinor = Math.floor((leftMinor * share) / unit) * unit + plusMinor;
+      const [row] = await tx.query<{ booked: string }>(
+        `select (-coalesce(sum(media_minor), 0))::text as "booked" from tenant.ads_funds
+          where tenant_id = $1::uuid and day = $2::date and kind in ('spent', 'corrected')`,
+        [tenantId, day],
+      );
+      const spendMinor = Number(row?.booked) + usedMinor;
+      await bookSpend(tx, { accountId: ACCOUNT, day, spendMinor, currency: CURRENCY });
+      return { usedMinor };
+    });
+  }
+
+  const sharedOf = new Map<string, Shared>();
+  const NOT_SHARED: Shared = { waiting: [], isOpen: false, bookedMinor: 0, rows: 0 };
+  async function bookShared(tx: TenantWriteTx, shared: Shared): Promise<void> {
+    for (const { day, minor } of shared.waiting.splice(0)) {
+      shared.rows += 1;
+      shared.bookedMinor += minor;
+      await bookEntry(tx, {
+        sourceKey: `finder:${day}:${shared.rows}`,
+        kind: 'shared',
+        mediaMinor: -minor,
+        feeMinor: 0,
+        taxMinor: 0,
+        currency: CURRENCY,
+        accountId: null,
+        day,
+        chargeId: null,
+        note: null,
+      });
+    }
+  }
+  if (leadFinding) {
+    registerBudgetShare({
+      async view(tx) {
+        const { waiting } = sharedOf.get(tx.tenantId) ?? NOT_SHARED;
+        const openMinor = waiting.reduce((all, { minor }) => all + minor, 0);
+        return { claimedMinor: openMinor, openMinor };
+      },
+      async settle(tx) {
+        const shared = sharedOf.get(tx.tenantId);
+        if (!shared) return 'settled';
+        await bookShared(tx, shared);
+        if (!shared.isOpen) return 'settled';
+        shared.isOpen = false;
+        return 'open';
+      },
+    });
+  }
+
+  /** Lead finding uses this share of what is left; half of it is booked only when it settles. */
+  async function share({
+    tenantId,
+    day,
+    share: part,
+    unit,
+    isOpen,
+  }: Member & { day: string; share: number; unit: number; isOpen: boolean }) {
+    const shared = sharedOf.get(tenantId) ?? { ...NOT_SHARED, waiting: [] };
+    sharedOf.set(tenantId, shared);
+    await change(getTenantDb(tenantId), async (tx) => {
+      await lockFunding(tx);
+      const { leftMinor } = await ledgerOf(tx);
+      const minor = Math.floor((leftMinor * part) / 2 / unit) * unit;
+      if (minor === 0) return;
+      shared.waiting.push({ day, minor });
+      await bookShared(tx, shared);
+      shared.waiting.push({ day, minor });
+      shared.isOpen = isOpen;
+    });
+    return null;
+  }
+
+  const refund = async (id: number, { tenantId }: Member) => {
+    const staff: Actor = { userId: null, staffId: newId(), requestId: newId() };
+    try {
+      const { refundMinor } = await staffRefund(getTenantDb(tenantId), staff, depsOf(id, tenantId));
+      return { refundMinor };
+    } catch (error) {
+      if (error instanceof FundsError && error.code === 'spend_open') return { refundMinor: null };
+      throw error;
+    }
+  };
+
+  /** The closing job, which works without the key; `hasEnded`: it ended collection now. */
+  async function closeout(id: number, { tenantId }: Member): Promise<{ hasEnded: boolean }> {
+    const db = getTenantDb(tenantId);
+    const isRunning = async () => (await db.read(readFunding))?.renew ?? false;
+    const before = await isRunning();
+    const run = () => runCloseout(jobContext(db), depsOf(id, tenantId));
+    for (let runs = 1; await runOnce(tenantId, run); runs += 1) {
+      if (runs > 50) throw new Error('the closing job never ends');
+    }
+    return { hasEnded: before && !(await isRunning()) };
+  }
+
+  const setKey = ({ tenantId }: Member, isOn: boolean): Promise<void> =>
+    isOn ? grantTenantFeature(tenantId, FUNDS_FEATURE) : switchOff({ tenantId } as FundsTenant);
+
+  /** The invoices that a charge held which was replaced, and whose money came all the same. */
+  async function paidVoids({ tenantId }: Member): Promise<string[]> {
+    const rows = await getTenantDb(tenantId).read((tx) =>
+      tx.query<{ invoice: string }>(
+        `select stripe_invoice_id as "invoice" from tenant.ads_charges
+          where tenant_id = $1::uuid and state = 'void' and paid_at is not null order by id`,
+        [tenantId],
+      ),
+    );
+    return rows.map(({ invoice }) => invoice);
   }
 
   async function deliver({ payload, headers }: { payload: string; headers: HeadersInit }) {
@@ -346,6 +538,25 @@ export function createFundsWorker({
           );
         case 'spend':
           return spend(command as never);
+        case 'use':
+          return use(command as never);
+        case 'share':
+          return share(command as never);
+        case 'refund':
+          return refund(id, input);
+        case 'closeout':
+          return closeout(id, input);
+        case 'key':
+          return setKey(input, command.isOn === true);
+        case 'paidVoids':
+          return paidVoids(input);
+        case 'lose':
+          losing.set(input.tenantId, command.when as LostAnswer);
+          return null;
+        case 'told': {
+          const { bookedMinor } = sharedOf.get(input.tenantId) ?? NOT_SHARED;
+          return { sharedMinor: bookedMinor, lostAnswers: lost.get(input.tenantId) ?? 0 };
+        }
         case 'event':
           return deliver(command as never);
         default:
@@ -368,6 +579,7 @@ async function main(): Promise<void> {
   const say = (line: string) => process.stdout.write(`${line}\n`);
   const worker = createFundsWorker({
     stripeUrl,
+    leadFinding: process.argv.includes('--lead-finding'),
     arm: point
       ? { point, after: Number(argOf('--after') ?? 0), from: Number(argOf('--from') ?? 0) }
       : null,

@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2997 cases, 0 failed; tenant tables covered 106 of 106; tenant procedures covered 250 of 250; tenant jobs covered 54 of 54"
+    "detail": "3073 cases, 0 failed; tenant tables covered 110 of 110; tenant procedures covered 250 of 250; tenant jobs covered 56 of 56"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "19019 of 19019 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 11239)"
+    "detail": "19063 of 19063 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 11283)"
   },
   "K3": {
     "value": 57.2,
@@ -258,5 +258,11 @@
     "target": "0 of 10,000 tenant months charged twice, credited without a payment, not credited or with a wrong fee (1,000 tenants, 10 periods, events repeated, reordered and dropped, kills at every point)",
     "pass": true,
     "detail": "0 of 10000 tenant months (1000 tenants, 10 periods, seed 20261224): 0 charged twice, 0 credited without a payment, 0 paid and not credited, 0 with a wrong fee; kills with SIGKILL by point: claimed 8, draft 8, stored 8, line_advertising 8, line_fee 8, finalized 8, opened 9, paid 8, void_marked 8, voided 8, credit_restored 8, refund_booked 8, credit_note 9; events: repeated 5328, reordered 1695, dropped 2672; tenants by history: first 1000, raise 976, lowering 804, renewal 1000, declined 783, void 584, stop 640, refund 385, asked twice while paying 507, asked three times while paying 373, lowered after an early renewal 429, draft made anew 372, credit short of the minimum 260; 17810 events made, 20466 delivered; 12106 of 12191 sums are to the unit what was due, the others less; the job ran beside 1390 tries under way; alarms: {\"paid_without_money\":312,\"invoice_mismatch\":9}, by invoice: {\"paid_without_money\":{\"invoices\":312,\"most\":1,\"caused\":312},\"invoice_mismatch\":{\"invoices\":9,\"most\":1,\"caused\":9}}; 1067 s"
+  },
+  "KAD16": {
+    "value": 0,
+    "target": "0 minor units between the ledger and the invoices, refunds and disputes of the stand-in, by tenant and part (1,000 tenants, every kind of history at least 50 times)",
+    "pass": true,
+    "detail": "0 minor units of difference in 0 of 1000 tenants (seed 20261224), 5170 invoices, 2175 of them lost in part (0 rounded in the order in which the ledger learned of it); events: made 17972, delivered 19060, repeated 3645, late 4524, lost 2557; tenants by history: first charge 1000, raise 713, lowering 806, renewal 975, declined card 595, stop 1000, refund that waited 497, refund that failed 338, refund refused 221, refund tried again 252, dashboard refund 490, dashboard credit note on one line 96, dispute 644, dispute won 339, dispute lost with a part back 181, dispute while our refund was pending 163, dispute of what was refunded 442, refund whose answer was lost 99, dashboard refund while ours was pending 73, void charge paid, then disputed 96, paid by credit without money 122, paid by credit in full 82, budget raised for next month 405, key away for over 7 days, collection ended 100, lead finding used money before the refund 100, late spending 544, spending after the refund 100, lost events 914, rounded amounts 240; 446 s"
   }
 }

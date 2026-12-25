@@ -1,4 +1,5 @@
-// `node tools/kpi/ads-funds.mjs --only KAD15 [--gate] [--sample] [--seed n] [--tenants n] [--periods n]`:
+// `node tools/kpi/ads-funds.mjs --only KAD15 [--gate] [--sample] [--seed n] [--tenants n] [--periods n]`
+// (`--only KAD16` is in ads-funds-ledger.mjs; the database, the lanes and the processes here are for both):
 // the measure of track TADY (autobuild/SPEC.md "KPIs of this track"): tenants charged twice for one
 // period, or credited without a paid invoice, while events are repeated, reordered and dropped and
 // the worker is killed. Built on the pattern of `pnpm kpi:billing` (billing.mjs).
@@ -43,21 +44,53 @@ import { createInterface } from 'node:readline';
 import { parseEnv } from 'node:util';
 import { literal, psql } from '../db/lib.mjs';
 import { DEFAULT_WEBHOOK_SECRET, signature } from '../stripe-mock/server.mjs';
+import {
+  addDays,
+  DAY_MS,
+  Died,
+  dayOf,
+  daysBetween,
+  daysIn,
+  daysLeft,
+  each,
+  FEE_BP,
+  FIRST_MONTH,
+  feeOn,
+  isCovered,
+  isShort,
+  MINUTE_MS,
+  monthAfter,
+  monthOf,
+  PARALLEL,
+  rngOf,
+  SEED,
+  shareUp,
+  startOf,
+  sum,
+} from './ads-funds-base.mjs';
+import {
+  judgeLedgerLane,
+  kad16Reading,
+  LEDGER_SAMPLE,
+  LEDGER_TENANTS,
+  ledgerHistoryOf,
+  ledgerHistoryText,
+  ledgerRowsQuery,
+  runLedgerLane,
+  summedLedger,
+} from './ads-funds-ledger.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, record, repoRoot } from './lib.mjs';
 
+export { Died, FEE_BP, rngOf, SEED };
+
 export const DATABASE = 'erp_ads_funds_kpi';
-export const SEED = 20_261_224;
 export const TENANTS = 1_000;
 export const PERIODS = 10;
 /** So many tenants have each history of `NAMED`. */
 export const NAMED_MIN = 50;
 export const SAMPLE = { tenants: 40, periods: 4 };
-/** The fee of every tenant, in hundredths of a per cent: 15%. */
-export const FEE_BP = 1_500;
 const LANES = 4;
-/** Commands a worker does at the same time. */
-const PARALLEL = 8;
 
 /** Every `FundsPoint` of packages/server/src/advertising/funds/deps.ts (a test compares them). */
 export const POINTS = [
@@ -98,50 +131,12 @@ export const NAMED = [
 export const TARGETS = {
   KAD15:
     '0 of 10,000 tenant months charged twice, credited without a payment, not credited or with a wrong fee (1,000 tenants, 10 periods, events repeated, reordered and dropped, kills at every point)',
+  KAD16:
+    '0 minor units between the ledger and the invoices, refunds and disputes of the stand-in, by tenant and part (1,000 tenants, every kind of history at least 50 times)',
 };
-
-// ---------------------------------------------------------------------------------------------
-// Days and amounts, written from contract section 8; nothing of the product is imported.
-
-const DAY_MS = 86_400_000;
-const MINUTE_MS = 60_000;
-const FIRST_MONTH = '2027-01';
-
-const monthOf = (at) => new Date(at).toISOString().slice(0, 7);
-const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
-const startOf = (month, ahead = 0) => {
-  const [year, number] = month.split('-').map(Number);
-  return Date.UTC(year, number - 1 + ahead, 1);
-};
-const monthAfter = (month, ahead = 1) => monthOf(startOf(month, ahead));
-const daysIn = (month) => (startOf(month, 1) - startOf(month)) / DAY_MS;
-/** The days left of the month of `at`, that day included. */
-const daysLeft = (at) => daysIn(monthOf(at)) - new Date(at).getUTCDate() + 1;
-const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
-const addDays = (day, days) => dayOf(Date.parse(day) + days * DAY_MS);
-/** `minor` for `part` of `whole` days, rounded up; exact, since both numbers are small. */
-const shareUp = (minor, part, whole) => Math.ceil((minor * part) / whole);
-/** The fee on this media, rounded half away from zero; exact, since both numbers are small. */
-const feeOn = (mediaMinor, feeBp) => Math.floor((mediaMinor * feeBp + 5_000) / 10_000);
-const sum = (items, of) => items.reduce((total, item) => total + of(item), 0);
 
 // ---------------------------------------------------------------------------------------------
 // The histories: made of the seed and the number of the tenant alone.
-
-/** A generator of numbers from 0 to 1 (mulberry32) for these parts. */
-export function rngOf(...parts) {
-  let state = 0x9e3779b9;
-  for (const part of parts) {
-    state = Math.imul(state ^ (Number(part) + 0x7f4a7c15), 0x85ebca6b);
-    state ^= state >>> 13;
-  }
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 /** A budget of so many of these is a whole amount for any number of days of 28, 30 or 31. */
 const EXACT_UNIT = 28 * 15 * 31;
@@ -296,16 +291,6 @@ export function historyText({ seed, tenant, months }) {
 
 // ---------------------------------------------------------------------------------------------
 // The verdict (pure).
-
-const billed = ({ mediaMinor, feeMinor, taxMinor }) => mediaMinor + feeMinor + taxMinor;
-/** Whether money came for an invoice of the stand-in's ledger: by card, or from customer credit. */
-const isCovered = (invoice) =>
-  invoice.status === 'paid' && invoice.paidMinor + invoice.creditUsedMinor >= billed(invoice);
-/** Stripe marked it paid and left the rest, too small to charge, as a debt on the balance. */
-const isShort = (invoice) => {
-  const gap = billed(invoice) - invoice.creditUsedMinor;
-  return invoice.status === 'paid' && invoice.paidMinor === 0 && gap > 0 && gap < 50;
-};
 
 const isRenewal = (charge) => charge.purpose === 'renewal';
 /** Whether a renewal, or a first charge, that was not replaced is for this month. */
@@ -722,20 +707,9 @@ export function kad15Reading({ tenants, periods, seed, kills, events, kinds, fau
 // ---------------------------------------------------------------------------------------------
 // One lane: a stand-in, a worker, a clock and some tenants.
 
-/** The command was under way when its worker died. */
-export class Died extends Error {}
-
 const POINTS_OF_A_TRY = POINTS.slice(0, POINTS.indexOf('void_marked'));
 /** The lease of a try (10 minutes) is over after this time, and a synced invoice is read again. */
 const LATER_MS = 20 * MINUTE_MS;
-
-async function each(items, limit, work) {
-  const waiting = [...items];
-  const run = async () => {
-    for (let item = waiting.shift(); item !== undefined; item = waiting.shift()) await work(item);
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, waiting.length) }, run));
-}
 
 const isRace = ({ budgets }) => budgets.length > 1;
 
@@ -1314,13 +1288,17 @@ async function startStandIn() {
 }
 
 /** One worker process. It is killed as soon as it says that it stands at its point. */
-function startWorkerProcess(url, { arm, onDeath, onAlarm, onForeignLine }) {
+function startWorkerProcess(
+  url,
+  { arm = null, args = [], onDeath = () => {}, onAlarm = () => {}, onForeignLine = () => {} } = {},
+) {
   const { child, exited } = startChild([
     '--import',
     'tsx',
     WORKER_FILE,
     url,
     ...(arm ? ['--die-at', arm.point, '--after', arm.after, '--from', arm.from].map(String) : []),
+    ...args,
   ]);
   const calls = new Map();
   let stands = null;
@@ -1391,38 +1369,65 @@ async function cleanUp() {
   if (folder) rmSync(folder, { recursive: true, force: true });
 }
 
-const readRows = async (ids) =>
-  psql(rowsQuery(ids.map(literal)), { db: DATABASE })
+const readerOf = (query) => async (ids) =>
+  psql(query(ids.map(literal)), { db: DATABASE })
     .split('\n')
     .map((line) => JSON.parse(line));
 
-/** Runs the tenants in lanes and answers what `kad15Reading` takes, and the verdicts. */
-async function measure({ tenants, periods, seed }) {
+/**
+ * Makes the database and does `work` in each lane, given its number, its tenants and its stand-in;
+ * answers what the lanes answered.
+ */
+async function inLanes(tenants, work) {
   await command('tools/db/ensure.mjs', process.execPath, [join(repoRoot, 'tools/db/ensure.mjs')]);
   dropDatabase();
   psql(`create database ${DATABASE} owner erp_migrator`);
   await command(`the migration of ${DATABASE}`, 'pnpm', ['--silent', 'db:migrate']);
   say(`${DATABASE} is ready`);
   const lanes = Math.min(LANES, Math.ceil(tenants / 10));
-  const results = await Promise.all(
-    Array.from({ length: lanes }, async (_, lane) => {
-      const histories = Array.from({ length: tenants }, (__, i) => i)
-        .filter((i) => i % lanes === lane)
-        .map((i) => historyOf(seed, i, periods));
-      const standIn = await startStandIn();
-      const result = await runLane({
-        histories,
-        periods,
-        seed,
+  return Promise.all(
+    Array.from({ length: lanes }, async (_, lane) =>
+      work({
         lane,
-        standIn,
-        startWorker: (options) => startWorkerProcess(standIn.url, options),
+        mine: Array.from({ length: tenants }, (__, i) => i).filter((i) => i % lanes === lane),
+        standIn: await startStandIn(),
         log: (line) => say(`lane ${lane}: ${line}`),
-      });
-      return { ...result, verdicts: await judgeLane(result, { url: standIn.url, readRows }) };
-    }),
+      }),
+    ),
   );
+}
+
+/** Runs the tenants of KAD15 and answers what `kad15Reading` takes, and the verdicts. */
+async function measure({ tenants, periods, seed }) {
+  const results = await inLanes(tenants, async ({ lane, mine, standIn, log }) => {
+    const result = await runLane({
+      histories: mine.map((i) => historyOf(seed, i, periods)),
+      periods,
+      seed,
+      lane,
+      standIn,
+      startWorker: (options) => startWorkerProcess(standIn.url, options),
+      log,
+    });
+    const reader = { url: standIn.url, readRows: readerOf(rowsQuery) };
+    return { ...result, verdicts: await judgeLane(result, reader) };
+  });
   return summed(results, { tenants, periods, seed });
+}
+
+/** The same for KAD16. */
+async function measureLedger({ tenants, seed }) {
+  const results = await inLanes(tenants, async ({ mine, standIn, log }) => {
+    const result = await runLedgerLane({
+      histories: mine.map((i) => ledgerHistoryOf(seed, i)),
+      standIn,
+      worker: startWorkerProcess(standIn.url, { args: ['--lead-finding'] }),
+      log,
+    });
+    const reader = { url: standIn.url, readRows: readerOf(ledgerRowsQuery) };
+    return { ...result, verdicts: await judgeLedgerLane(result, reader) };
+  });
+  return summedLedger(results, { seed });
 }
 
 /** What the lanes found, as `kad15Reading` takes it. */
@@ -1481,25 +1486,65 @@ function numberOf(name, fallback) {
   return value;
 }
 
+/** Maps and sets as JSON shows them. */
+const plain = (_, value) =>
+  value instanceof Map ? [...value] : value instanceof Set ? [...value] : value;
+
+/** Prints what was found of a sample and ends the process. */
+function endSample({ faults, kills, kinds, events }, extra) {
+  const at = Object.entries(Object.groupBy(kills, (kill) => kill.point));
+  console.log(`kills: ${at.map(([point, list]) => `${point} ${list.length}`).join(', ')}`);
+  console.log(`histories: ${JSON.stringify(kinds)}`);
+  console.log(`events: ${JSON.stringify(events)}`);
+  console.log(`sample: ${faults.length} faults, no reading recorded${extra}`);
+  process.exit(faults.length > 0 ? 1 : 0);
+}
+
+/** What differs from measure to measure; `read` answers the reading, or throws when there is none. */
+const MEASURES = {
+  KAD15: {
+    least: { tenants: TENANTS, periods: PERIODS },
+    sample: SAMPLE,
+    run: measure,
+    textOf: historyText,
+    read: kad15Reading,
+    extraOf({ events: sent, sums, alarms, alarmed, besides }) {
+      return (
+        `; ${sent.made} events made, ${sent.delivered} delivered; ${sums.exact} of ${sums.all} sums ` +
+        `are to the unit what was due, the others less; the job ran beside ${besides} tries under way; alarms: ${JSON.stringify(alarms)}, by invoice: ${JSON.stringify(alarmed)}; ${since()}`
+      );
+    },
+    of: ({ value }, { tenants, periods }) => `${value} of ${tenants * periods} tenant months`,
+  },
+  KAD16: {
+    least: { tenants: LEDGER_TENANTS },
+    sample: { tenants: LEDGER_SAMPLE },
+    run: measureLedger,
+    textOf: ledgerHistoryText,
+    read: kad16Reading,
+    extraOf: () => `; ${since()}`,
+    of: ({ value }) => `${value} minor units`,
+  },
+};
+
 async function main() {
-  const only = process.argv[process.argv.indexOf('--only') + 1];
-  if (!process.argv.includes('--only') || only !== 'KAD15') {
+  const kpi = process.argv[process.argv.indexOf('--only') + 1];
+  const chosen = process.argv.includes('--only') && Object.hasOwn(MEASURES, kpi);
+  if (!chosen) {
     console.error(
-      'usage: node tools/kpi/ads-funds.mjs --only KAD15 [--gate] [--sample] [--seed n]',
+      'usage: node tools/kpi/ads-funds.mjs --only KAD15|KAD16 [--gate] [--sample] [--seed n]',
     );
     process.exit(2);
   }
+  const { least, sample, run, textOf, read, extraOf, of } = MEASURES[kpi];
   const isSample = process.argv.includes('--sample');
-  const size = {
-    tenants: numberOf('--tenants', isSample ? SAMPLE.tenants : TENANTS),
-    periods: numberOf('--periods', isSample ? SAMPLE.periods : PERIODS),
-    seed: numberOf('--seed', SEED),
-  };
-  if (!isSample && (size.tenants < TENANTS || size.periods < PERIODS)) {
-    console.error(
-      `kpi:ads-funds: below ${TENANTS} tenants or ${PERIODS} periods there is no reading; use --sample`,
-    );
-    process.exit(1);
+  const size = { seed: numberOf('--seed', SEED) };
+  for (const [name, minimum] of Object.entries(least)) {
+    size[name] = numberOf(`--${name}`, isSample ? sample[name] : minimum);
+    if (!isSample && size[name] < minimum) {
+      console.error(`kpi:ads-funds: below ${minimum} ${name} there is no reading; use --sample`);
+      process.exit(1);
+    }
   }
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
@@ -1508,10 +1553,14 @@ async function main() {
     });
   }
   folder = mkdtempSync(join(tmpdir(), 'kpi-ads-funds-'));
-  say(`KAD15, seed ${size.seed}, ${size.tenants} tenants, ${size.periods} periods`);
+  say(
+    `${kpi}, ${Object.entries(size)
+      .map(([name, n]) => `${name} ${n}`)
+      .join(', ')}`,
+  );
   let found;
   try {
-    found = await measure(size);
+    found = await run(size);
   } catch (error) {
     console.error(`kpi:ads-funds: ${error?.stack ?? error}; no reading recorded`);
     await cleanUp();
@@ -1522,38 +1571,27 @@ async function main() {
   for (const { tenant, kind, month, text, member, facts } of found.faults) {
     console.log(`FAULT ${kind} ${month}, tenant ${tenant}: ${text}`);
     if (!told.has(tenant)) {
-      console.log(`  ${historyText(member.history)}`);
-      console.log(`  what happened: ${JSON.stringify(facts)}`);
+      console.log(`  ${textOf(member.history)}`);
+      console.log(`  what happened: ${JSON.stringify(facts, plain)}`);
     }
     told.add(tenant);
   }
-  const { events: sent, sums, alarms, alarmed, besides } = found;
-  const extra =
-    `; ${sent.made} events made, ${sent.delivered} delivered; ${sums.exact} of ${sums.all} sums ` +
-    `are to the unit what was due, the others less; the job ran beside ${besides} tries under way; alarms: ${JSON.stringify(alarms)}, by invoice: ${JSON.stringify(alarmed)}; ${since()}`;
-  if (isSample) {
-    const { faults, kills, kinds, events } = found;
-    const at = Object.entries(Object.groupBy(kills, (kill) => kill.point));
-    console.log(`kills: ${at.map(([point, list]) => `${point} ${list.length}`).join(', ')}`);
-    console.log(`histories: ${JSON.stringify(kinds)}`);
-    console.log(`events: ${JSON.stringify(events)}`);
-    console.log(`sample: ${faults.length} faults, no reading recorded${extra}`);
-    process.exit(faults.length > 0 ? 1 : 0);
-  }
+  const extra = extraOf(found);
+  if (isSample) endSample(found, extra);
   let reading;
   try {
-    reading = kad15Reading({ ...found, extra });
+    reading = read({ ...found, extra });
   } catch (error) {
     console.error(`kpi:ads-funds: ${error.message}; no reading recorded`);
     process.exit(1);
   }
-  const { exitCode } = record('KAD15', { ...reading, target: TARGETS.KAD15 });
+  const { exitCode } = record(kpi, { ...reading, target: TARGETS[kpi] });
   const date = new Date().toISOString().slice(0, 10);
   const verdict = reading.pass ? 'target met' : 'target missed';
-  console.log(`KAD15: ${reading.value}; ${reading.detail}; ${verdict}`);
+  console.log(`${kpi}: ${reading.value}; ${reading.detail}; ${verdict}`);
   logRow(
     repoRoot,
-    `| ${date} | ${process.env.KAD_STEP || 'TADYS14b'} | KAD15 | ${reading.value} of ${size.tenants * size.periods} tenant months | ${verdict}; ${reading.detail} |`,
+    `| ${date} | ${process.env.KAD_STEP || 'TADYS14c'} | ${kpi} | ${of(reading, size)} | ${verdict}; ${reading.detail} |`,
   );
   process.exit(exitCode);
 }
