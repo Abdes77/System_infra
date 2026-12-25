@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "016RdqYhduYntMCdrbUhsskp",
   "lean": true,
-  "current": {
-    "id": "TUI18S22",
-    "phase": "review",
-    "attempt": 1,
-    "base": "52ebf9840bb8bf287d521451960fadb17ead24a4",
-    "issued": false,
-    "issued_at": "2026-12-25T15:21:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -187,8 +178,12 @@
       "review": "applied"
     },
     "TUI18S22": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:52:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI18S23": {
       "status": "todo",
@@ -250,5 +245,6 @@
   ],
   "watchdog": "trig_01M6a7hqjhwgr1aTc7qDPR6f",
   "runner_started_at": "2026-12-23T21:47:10Z",
-  "taken_over_at": "2026-12-25T09:28:31Z"
+  "taken_over_at": "2026-12-25T09:28:31Z",
+  "reason": "second merge of main: the new shell"
 }

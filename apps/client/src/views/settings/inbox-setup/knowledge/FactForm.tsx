@@ -83,6 +83,12 @@ const KEYS = ['category', 'title', 'content'] as const;
 
 const listed = (): Fact[] => queryClient.getQueryData<{ items: Fact[] }>(FACTS_KEY)?.items ?? [];
 
+/** Reads the list again and rejects when it could not be read, also for want of a connection. */
+async function readFacts(): Promise<void> {
+  if (await readAgain(FACTS_KEY)) return;
+  throw queryClient.getQueryState(FACTS_KEY)?.error ?? new Error('the facts could not be read');
+}
+
 /** Whether the server holds what was sent; it tidies the white space of a text. */
 const holds = (fact: Fact, sent: Values): boolean => {
   const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -141,8 +147,10 @@ export function FactForm({
         listed().find((f) => !known.has(f.id) && f.pinned === pinned && holds(f, values));
       // The fact sent before may stand in the list by now: it is not added a second time.
       if (fact === undefined && lost.length > 0) {
-        await queryClient.refetchQueries({ queryKey: FACTS_KEY }, { throwOnError: true });
-        const there = cache.mine() ? added() : undefined;
+        await readFacts();
+        // Nor is it to be sent under the session of somebody who signed in meanwhile.
+        if (!cache.mine()) throw new Error('somebody else signed in');
+        const there = added();
         if (there) return there;
       }
       try {
@@ -175,7 +183,7 @@ export function FactForm({
     },
   });
   const conflict = useConflict(save.error, async () => {
-    await queryClient.refetchQueries({ queryKey: FACTS_KEY }, { throwOnError: true });
+    await readFacts();
     const now = listed().find((f) => f.id === fact?.id);
     if (now !== undefined) rebase(now, lost);
   });

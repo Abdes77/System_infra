@@ -402,6 +402,9 @@ describe('an answer that comes after somebody else signed in', () => {
     ['archiving a fact', 'knowledge.items.list'],
     ['moving a fact', 'knowledge.items.list'],
     ['adding a fact', 'knowledge.items.list'],
+    ['adding the website', 'knowledge.sources.list'],
+    ['reading the website again', 'knowledge.sources.list'],
+    ['removing the website', 'knowledge.sources.list'],
   ])('reads nothing for the second person when it is an error: %s', async (what, list) => {
     const place = PLACES.find((p) => p.what === what) as Place;
     fake.answers[place.name] = async () => {
@@ -419,6 +422,27 @@ describe('an answer that comes after somebody else signed in', () => {
     await settle();
     expect(reading).toHaveBeenCalledTimes(1);
     expect(callsOf(list)).toHaveLength(read);
+  });
+
+  it('sends no fact again under the session of the second person', async () => {
+    const adding = PLACES.find((p) => p.what === 'adding a fact') as Place;
+    fake.answers[adding.name] = () => {
+      fake.answers['knowledge.items.list'] = () => {
+        throw refusal();
+      };
+      throw refusal();
+    };
+    await adding.start();
+    expect(callsOf(adding.name)).toHaveLength(1);
+    // Before it is sent again the list is read: the next person signs in during that reading.
+    fake.answers['knowledge.items.list'] = holding;
+    const read = callsOf('knowledge.items.list').length;
+    await pressOn('[role="dialog"] button[type="submit"]');
+    expect(callsOf('knowledge.items.list')).toHaveLength(read + 1);
+    await leave();
+    late.release({ items: FACTS });
+    await settle();
+    expect(callsOf(adding.name)).toHaveLength(1);
   });
 
   it('sends no further step of a move under the session of the second person', async () => {

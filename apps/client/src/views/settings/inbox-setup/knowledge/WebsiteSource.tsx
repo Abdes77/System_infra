@@ -73,7 +73,12 @@ interface Problem {
   before: number | null;
 }
 
-const reread = () => queryClient.refetchQueries({ queryKey: SOURCES_KEY });
+/** Reads the list again; false when somebody else signed in since the press: it is not theirs. */
+async function reread(cache: OwnCache | undefined): Promise<boolean> {
+  if (cache?.mine() === false) return false;
+  await queryClient.refetchQueries({ queryKey: SOURCES_KEY });
+  return true;
+}
 
 function SourceArea({
   me,
@@ -123,8 +128,8 @@ function SourceArea({
       setAddress('');
       watch.started();
     },
-    onError: async (error) => {
-      await reread();
+    onError: async (error, _url, cache) => {
+      if (!(await reread(cache))) return;
       setProblem({ of: 'add', error, before: null });
     },
   });
@@ -135,8 +140,8 @@ function SourceArea({
       await putSources(cache, [queued]);
       watch.started();
     },
-    onError: async (error, now) => {
-      await reread();
+    onError: async (error, now, cache) => {
+      if (!(await reread(cache))) return;
       if (refusalsOf(error).some((r) => r.code === 'knowledge_crawl_running')) {
         // No error: a reading is under way.
         setStillSaid(true);
@@ -152,8 +157,8 @@ function SourceArea({
       await putSources(cache, []);
       setRemoved(true);
     },
-    onError: async (error, now) => {
-      await reread();
+    onError: async (error, now, cache) => {
+      if (!(await reread(cache))) return;
       setProblem({ of: 'remove', error, before: now.version });
     },
   });

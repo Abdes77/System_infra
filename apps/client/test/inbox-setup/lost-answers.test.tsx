@@ -344,6 +344,23 @@ describe('the AI settings after a save whose answer got lost', () => {
     expect(has('[data-slot="failed-call"]')).toBe(false);
   });
 
+  it('takes the words of a later refusal away with what was discarded', async () => {
+    await openAi();
+    await pressOn(SWITCH);
+    lose(false);
+    readable = false;
+    await pressOn(SAVE);
+    fake.answers['inbox.ai.settings.set'] = () => {
+      throw invalid({ path: 'settings', code: 'too_large' });
+    };
+    await pressOn(SAVE);
+    expect(textOf('failed-call')).toBe(words.errors.too_large);
+    readable = true;
+    await pressOn(DISCARD);
+    expect([shownOn(), state(), isOff(SAVE)]).toEqual([false, ai.state.discarded, true]);
+    expect(has('[data-slot="failed-call"]')).toBe(false);
+  });
+
   it('takes what somebody else stored, marks what it kept, and says so', async () => {
     await openAi();
     await pressOn(SWITCH);
@@ -574,6 +591,15 @@ describe('a channel after an action whose answer got lost', () => {
     expect(document.body.textContent).not.toContain(words.noAnswer);
   });
 
+  it.each([['pause'], ['remove']])('has the rest of the inbox read again: %s', async (action) => {
+    await openChannels();
+    queryClient.setQueryData(['inbox', 'ai-settings'], settings);
+    lose(true);
+    await pressOn(ACTION(action));
+    if (action === 'remove') await pressOn('[data-action="confirm-remove"]');
+    expect(queryClient.getQueryState(['inbox', 'ai-settings'])?.isInvalidated).toBe(true);
+  });
+
   it('is saved again as it was, although the form got another refusal in between', async () => {
     await openChannels();
     await pressOn(ACTION('edit'));
@@ -595,6 +621,27 @@ describe('a channel after an action whose answer got lost', () => {
     await save('Try-out');
     expect(has('form')).toBe(false);
     expect(channels[0]?.name).toBe('Try-out');
+  });
+
+  it.each([
+    ['a conflict had it read again', '[type="submit"]'],
+    ['a later change was answered', '[data-slot="renew-secret"]'],
+  ])('is not sent as it is once %s', async (_, then) => {
+    await openChannels();
+    await pressOn(ACTION('edit'));
+    await type(one<HTMLInputElement>('[data-field="name"]'), 'Other');
+    lose(false);
+    await pressOn('form [type="submit"]');
+    // Somebody else changed it: the next save is a conflict. "Renew" is answered.
+    if (then === '[type="submit"]') channels = channels.map((c) => ({ ...c, version: 8 }));
+    await pressOn(`form ${then}`);
+    expect(has('[data-slot="conflict-note"]')).toBe(then === '[type="submit"]');
+    const sent = callsOf('inbox.channels.update').length;
+    expect(sent).toBe(2);
+    await type(one<HTMLInputElement>('[data-field="name"]'), 'Try-out');
+    await pressOn('form [type="submit"]');
+    expect(has('form')).toBe(false);
+    expect(callsOf('inbox.channels.update')).toHaveLength(sent);
   });
 });
 
@@ -722,6 +769,45 @@ describe('a fact after a change whose answer got lost', () => {
     expect(has('[role="dialog"]')).toBe(false);
     expect(callsOf('knowledge.items.create')).toHaveLength(1);
     expect(facts.map((f) => f.title)).toEqual(['Fact f1', 'Fact f2', 'New']);
+  });
+
+  it('does not send it again while the query library only holds the reading back', async () => {
+    await openKnowledge();
+    await press(button(knowledge.add));
+    await type(inForm(knowledge.form.title), 'New');
+    await type(inForm(knowledge.form.content), 'Known');
+    // The browser calls itself offline, which it may do while the server can be reached.
+    onlineManager.setOnline(false);
+    lose(true);
+    await submit();
+    await submit();
+    expect(one('[role="dialog"] [data-slot="failed-call"]').textContent).toBe(words.noAnswer);
+    expect(callsOf('knowledge.items.create')).toHaveLength(1);
+    expect(facts).toHaveLength(3);
+  });
+
+  it('takes no fact for its own that is pinned otherwise', async () => {
+    await openKnowledge();
+    await press(button(knowledge.add));
+    await type(inForm(knowledge.form.title), 'New');
+    await type(inForm(knowledge.form.content), 'Known');
+    await pressOn('[role="dialog"] [role="checkbox"]');
+    lose(false);
+    // Somebody else adds the same words meanwhile, not pinned.
+    facts = [...facts, fact('f8', 8, { category: 'services', title: 'New', content: 'Known' })];
+    await submit();
+    expect(one('[role="dialog"] [data-slot="failed-call"]').textContent).toBe(words.noAnswer);
+    expect(factsSaid()).toBe('');
+  });
+
+  it('does not call a conflict read while the query library only holds the reading back', async () => {
+    await openKnowledge();
+    await pressOn(FACT('edit'));
+    await type(inForm(knowledge.form.title), 'New title');
+    facts = [fact('f1', 1, { version: 5 }), fact('f2', 2)];
+    onlineManager.setOnline(false);
+    await submit();
+    expect(one('[data-slot="conflict-note"]').dataset.state).toBe('failed');
   });
 
   it('sends the old title once it is put back while the list could not be read', async () => {

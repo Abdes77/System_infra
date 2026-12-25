@@ -329,9 +329,10 @@ function AiSettingsForm({
       lost: now.lost.map((sent) => ({ ...sent, discarded: true })),
     }));
     setDone('discarded');
-    // What was sent before may be stored: only the server can say what "discarded" leaves.
+    // A refusal of what was given up goes at once; the error of a lost answer once it is known what
+    // became of it: only the server can say what "discarded" leaves.
+    if (saving.error !== lostError) saving.clear();
     if (unsure) looking.readAgain();
-    else saving.clear();
   };
 
   const nothing = !dirty && !unreadable && !unsure;
