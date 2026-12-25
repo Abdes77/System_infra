@@ -42,10 +42,12 @@ const TESTS = {
   TPO12S02b: { 'errors.test.ts': 40 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
-  TPO12S06a: { 'pretended.test.ts': 40 },
+  TPO12S06a: { 'pretended.test.ts': 180 },
   TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10 },
 };
 const ORDER = Object.keys(TESTS);
+/** Cases of `@erp/posts/stand-in/contract` that a stage can lose without a word: in both stages of TPO12S06a. */
+const CASES = ['text: every account is found, on all pages', 'text: an offer arrives as one', 'text: a look goes through all pages', 'text: the facts of the account are told'];
 
 /** The answers `## Errors` of the research page must have a row for. */
 const CODES = ['401 UNAUTHENTICATED', '403 PERMISSION_DENIED', '403 quota 0', '429 quota 0', '429 RESOURCE_EXHAUSTED', '404 NOT_FOUND', '404 NOT_FOUND at create', '404 NOT_FOUND of a place', '400 INVALID_ARGUMENT', '400 FAILED_PRECONDITION', '409', '408', '5xx', '2xx with error'];
@@ -54,6 +56,8 @@ const PAGE = /^https:\/\/(?:developers\.google\.com|support\.google\.com|docs\.c
 /** First cells of the tables `## Limits` and `## States`. */
 const LIMITS = ['text', 'heading', 'code', 'terms', 'picture smallest', 'picture formats', 'picture largest', 'picture number', 'calls a minute', 'id form', 'page token length'];
 const STATES = ['LIVE', 'RECURRING', 'PROCESSING', 'SCHEDULED', 'REJECTED', 'LOCAL_POST_STATE_UNSPECIFIED'];
+/** Questions that a step after TPO12S01 adds to the research page. */
+const ASKED = { place_by_name: 'by hand', place_no_right: 'by hand', managed_places: 'by hand', offer_button: 'live tool', offer_button_shown: 'by hand' };
 const DAY = /^20\d\d-\d\d-\d\d$/;
 const CLASSES = ['refused', 'later', 'sign_in', 'not_found', 'unclear'];
 const section = (text, heading) => text.split(`\n${heading}\n`)[1]?.split(/\n## /)[0] ?? '';
@@ -207,6 +211,7 @@ const modes = {
     for (const l of ['For TPO9:', 'For TPO1:', 'For TPO2:']) if (!said.some((x) => x.startsWith(l))) errors.push(`autobuild/reports/TPO12S01.md has no line "${l}"`);
     const asked = questions();
     if (asked.length < 12) errors.push(`"For the live check": ${asked.length} questions, at least 12 expected`);
+    for (const [key, by] of Object.entries(ASKED)) if (!asked.some((q) => q.key === key && q.by === by)) errors.push(`"For the live check": no question "${key}" (${by})`);
     if (new Set(asked.map((q) => q.key)).size !== asked.length) errors.push('"For the live check": a key stands twice');
   },
   contract() {
@@ -272,6 +277,10 @@ const modes = {
         const own = (files.get(file) ?? []).filter((t) => t.status === 'passed').length;
         if (own < least) errors.push(`test/${file} of ${s}: ${own} passing tests, at least ${least} expected`);
       }
+    }
+    if (until.includes('TPO12S06a')) {
+      const passed = (files.get('pretended.test.ts') ?? []).filter((t) => t.status === 'passed');
+      for (const name of CASES) if (passed.filter((t) => t.fullName.includes(name)).length < 2) errors.push(`test/pretended.test.ts: the case "${name}" does not pass in both stages`);
     }
     openIs(until);
     marks();

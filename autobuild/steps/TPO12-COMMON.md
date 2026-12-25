@@ -4,7 +4,7 @@ Track TPO12 builds `packages/posts-wire-google` (`@erp/posts-wire-google`): pure
 
 **This file replaces three things said elsewhere:** builder rule 7 and reviewer rule 4 of `autobuild/RULES.md`, and the sentence of your prompt about keeping `pnpm verify` passing. Who runs the full verify stands in section 4.
 
-**Which text wins:** the types of `packages/posts/src/wire.ts` (track TPO9; nothing in `packages/posts` is changed but by TPO12S01b); then `docs/research/posting-google.md`; then your brief; then this file; then `autobuild/SPEC.md` (its step outline is replaced by `plan.json`). Name each real conflict under `Deviations:`.
+**Which text wins:** the types of `packages/posts/src/wire.ts` (track TPO9; nothing in `packages/posts` is changed but by TPO12S01b and by merges of TPO9, the last one TPO9S09c, `ec29d6a12`); then `docs/research/posting-google.md`; then your brief; then this file; then `autobuild/SPEC.md` (its step outline is replaced by `plan.json`). Name each real conflict under `Deviations:`.
 
 ## 1. Rules
 
@@ -15,7 +15,8 @@ Track TPO12 builds `packages/posts-wire-google` (`@erp/posts-wire-google`): pure
 - **Every address of a post** is built from the channel's own `parentExternalId` and `externalId`, and the last part of the post's id. A post of another place, or a missing parent: `TypeError`. In an answer or a list, a post of another place is `unclear`. The account in Google's `name` may differ (a place can move); the place may not.
 - The words `company`, `contact`, `deal` stand in no identifier and no string of `src` (`no-crm-code`); comments may have them.
 - Every test file begins with `// @vitest-environment node`. No test over 5 s, none reads `autobuild/` or `docs/`, no skip, no retry.
-- `packages/posts/test/walk/google.ts` is a walk through the types, **not a pattern**: it believes 401, 404 and 429 by status alone, drops the second page of accounts, takes posts of other places, sends an offer's link where Google ignores it, and loses a link beside the button `call`.
+- `packages/posts/test/walk/google.ts` is a walk through the types, **not a pattern**: it drops the second page of accounts, a place without a readable name and the hours of a `schedule`, takes posts of other places, makes a whole list unreadable for one post that is `SCHEDULED` or without a state, and reads a missing `summary` as null.
+- **A wire is made of plain objects**: `google` is an object literal whose members are plain functions that never use `this`; no class, no `#private` member, no `Proxy`. The cases of `@erp/posts/stand-in/contract` make a new object from the wire to watch its readers, and private members would fail there.
 - `docs/DECISIONS.md` (2 MB: `tail -n 20`, never open it whole): lines only at its very end, each beginning `- TPO12S<nn>: `, at least one per step.
 - No screen, migration, feature key or procedure in this track. Where your brief asks for no search, the report says `Rule 14: nothing generic in this step`.
 
