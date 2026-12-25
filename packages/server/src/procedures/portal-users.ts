@@ -11,20 +11,31 @@
 // where they cannot read it. The invitation is sent in the request, after the commit (design 4.6:
 // no job, no outbox handler).
 //
+// A tenant has a ceiling of portal users (`portal.users`, whatever their status), judged by `invite`
+// alone, the one procedure that adds one: at it `enforce` refuses with `QUOTA_EXCEEDED` and nothing
+// is written or sent, `observe` counts `over.portal.users` and lets the invitation through.
+//
 // Portal roles (`roleIds`; design 2.10, 2.17, T20BS06a) are judged under the per-tenant lock of role
 // assignments, by the published roles and the roles the member holds as they are then: they cover
 // every role they add or remove, and every role kept when the address or the linked record changes,
 // as somebody else then holds it, or for other records. The locks are taken in one order in both
 // procedures: the roles, the tenant's portal users (their ceiling), the user's row.
 import { PORTAL_USER_NAME_MAX } from '@erp/api-contract';
-import { portalRolesPerUserLimit } from '@erp/config';
-import { commitChange, ForbiddenError, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
+import { FAIR_USE, portalRolesPerUserLimit } from '@erp/config';
+import {
+  commitChange,
+  ForbiddenError,
+  OUTBOX_SOURCE,
+  type TenantReadTx,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { lockRoleAssignments } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { brandingOf } from '../branding.ts';
 import { type Delegation, memberRoleIdsIn, withDelegation } from '../delegation.ts';
 import { plausibleAddress } from '../email/sender.ts';
+import { ceilingRefusal, quotaExceededError } from '../limits/quota.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { sendPortalInvitation } from '../portal/emails.ts';
 import { readPortalSettings } from '../portal/state.ts';
@@ -73,6 +84,34 @@ const PAGE = `
      and ($3::text is null or u.status = $3)
    order by u.email
    limit $4`;
+
+/** The tenant's portal users, whatever their status: what the ceiling `portal.users` counts. */
+export async function countPortalUsers(
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+): Promise<number> {
+  const [row] = await tx.query<{ n: number }>(
+    'select count(*)::int as n from tenant.portal_users where tenant_id = $1::uuid',
+    [tx.tenantId],
+  );
+  return row?.n ?? 0;
+}
+
+/**
+ * Refuses the invitation at the tenant's ceiling. The tenant's lock is taken before the count and
+ * held to the commit, so concurrent invitations each count what the one before them committed.
+ */
+async function underCeiling(t: TenantContext, tx: TenantWriteTx): Promise<void> {
+  await tx.query(
+    `select pg_advisory_xact_lock(hashtextextended('tenant.portal_users:' || $1, 0))`,
+    [tx.tenantId],
+  );
+  const refused = await ceilingRefusal(
+    { tenantId: t.tenant.id, limits: t.limits, usage: t.usage },
+    FAIR_USE.portalUsers.key,
+    await countPortalUsers(tx),
+  );
+  if (refused) throw quotaExceededError(refused);
+}
 
 /** The user's sessions and sign-in codes go: a disabled or re-addressed user is out at once. */
 async function endAccess(tx: TenantWriteTx, portalUserId: string): Promise<void> {
@@ -410,6 +449,8 @@ export const portalUsers = {
             named: input.roleIds?.length ? input.roleIds : undefined,
             handedOver: false,
           });
+          // After the roles: the lock order, and a refused role is told before a full tenant.
+          await underCeiling(t, tx);
           try {
             const [made] = await tx.query<Row>(
               `insert into tenant.portal_users

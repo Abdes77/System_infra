@@ -490,7 +490,7 @@ signed-out session.
 | Portal user to member (track T20A) | a portal user acts as a member, a member's cookie works on a portal host, or a portal cookie works on a workspace host or on another tenant's portal host | separate tables, a separate cookie `erp_portal` (host-only), a separate app; the portal session is read only in the tenant of the portal host; no procedure writes a portal user into `user_roles` | `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts` |
 | The portal API's surface (track T20A) | a member procedure, a `/api/auth/*` route of the sign-in library, or the library itself is reachable or loaded on a portal host | only the paths of `portalContract` are served, everything else 404; the dependency rule `portal-no-member-path` (`.dependency-cruiser.cjs`): `packages/server/src/portal/` imports nothing of `auth/`, `billing/` or `procedures/`; the deploy-build metafile scan (`PORTAL_FORBIDDEN_INPUT`, `tools/checks/deploy-build.mjs`, in `pnpm verify`) fails a portal bundle that holds `better-auth` or the member path (its two fixtures prove both halves in `pnpm check:selftest`); `app.test.ts` bundles `@erp/server/portal` the same way | `packages/server/test/portal/app.test.ts`, `packages/server/test/portal/shared-path.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts`, `tools/checks/fixtures/deploy-build/portal-imports-better-auth/expect.txt`, `tools/checks/fixtures/deploy-build/portal-imports-member-path/expect.txt` |
 | Emailed code (track T20A) | a visitor guesses a code, replays one, or uses a challenge of another user or tenant | six digits from `crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` stored, compared with `timingSafeEqual`; valid 10 minutes; every try is counted by a guarded `update` that is committed also for a wrong code, 5 tries; at most 5 codes per user and 200 per tenant an hour (so at most 25 guesses per user an hour); a code is used once; the challenge is looked up only in the host's tenant and signs in only its own user | `packages/server/test/portal/signin.test.ts`, `packages/server/test/isolation/portal.test.ts` |
-| Enumeration of portal users (track T20A) | the start, or the verify of the challenge id the start answered, tells whether an address is a portal user, by status, body, headers, time, a log line or a written row | the start answers `200 { challengeId }` with a fresh id when no code is made, not before 800 ms (`PORTAL_START_MIN_MS`) for a known, unknown, disabled and throttled address, logs nothing and writes only for an issued code; the verify of every JSON object answers not before the same floor (T20AS15), so a challenge without a code row (an unknown address) is not answered sooner than a real one; the start and the verify look the address or the challenge up inside the one write transaction every well-formed request runs, after the tenant's database let the write in, so a refused write (`TENANT_MOVING`, `TENANT_BUSY`) is the same answer after the same floor for every address (TS6A review repair F1) | `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/tenant-moving.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+| Enumeration of portal users (track T20A) | the start, or the verify of the challenge id the start answered, tells whether an address is a portal user, by status, body, headers, time, a log line or a written row | the start answers `200 { challengeId }` with a fresh id when no code is made, not before 800 ms (`PORTAL_START_MIN_MS`) for a known, unknown, disabled and throttled address, logs nothing and writes only for an issued code; the verify of every JSON object answers not before the same floor (T20AS15), so a challenge without a code row (an unknown address) is not answered sooner than a real one; the start and the verify look the address or the challenge up inside the one write transaction every well-formed request runs, after the tenant's database let the write in, so a write the tenant's database refuses is answered alike for every address: `503 TENANT_MOVING` after the same floor for a move (TS6A review repair F1), and for the database cap the answer of an unknown address or an invented challenge, never `TENANT_BUSY` (track T20C, below) | `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/tenant-moving.test.ts`, `packages/server/test/isolation/portal.test.ts` |
 | Concurrent sign-in writes (track T20A) | two verifies of one code make two sessions, concurrent wrong tries pass 5, concurrent starts pass a limit, or a verify deadlocks with a disabling or with the portal switched off and one side fails | every portal write takes its locks in one order: the settings row, the user row, then codes and sessions (T20AS15); the start locks the settings row `for update` before it counts; a refused verify (no row to count) rolls back and writes nothing | `packages/server/test/portal/signin.test.ts` |
 | Portal session token and cookie (track T20A) | a token is guessed, read from a database copy, sent to another host, or kept alive by use | 32 random bytes, base64url, only their SHA-256 in `tenant.portal_sessions`; cookie host-only, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` (plain `http` only on `localhost`); `Max-Age` only with "stay signed in"; the row's `expires_at` decides and a request never writes; sign-out deletes the row | `packages/server/test/portal/session.test.ts` |
 | Ending portal access (track T20A) | a disabled, removed or re-addressed portal user, or a portal switched off, keeps a session or a code, also in another process whose cached state still says on, or finishes a write after their session ended | disabling, a new address and switching off delete the sessions and codes in the same `commitChange`; removal cascades; the session read joins an `active` user; start and verify read the settings row themselves under a lock; `portal.profileSet` writes only while the session row it was let in by still lasts (T20AS15); a member ends sessions with `portalUsers.sessionsEnd` | `packages/server/test/procedures/portal-users.test.ts`, `packages/server/test/procedures/portal-settings.test.ts`, `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts` |
@@ -513,8 +513,9 @@ Residual risks of the portal sign-in, accepted:
 - The timing signal of the start (design 2.5 rule 2): the floor hides the work of a known address
   only while that work takes less than 800 ms; a slow code email, or a wait for the tenant's
   settings lock under heavy start traffic, makes a known address answer later (a wait past the
-  transaction limit of 5 seconds ends in the internal error). The same holds for the verify floor. A per-address or per-network throttle of the sign-in routes is track T20C's
-  (design 2.18).
+  transaction limit of 5 seconds ends in the internal error). The same holds for the verify floor. A
+  per-address or per-network throttle of the sign-in routes is not built: see "Portal fair use (track
+  T20C)" below for what limits them and the risk that remains.
 - The code email is platform mail (never held, so portal users of a tenant in its trial can sign
   in) and names the portal by a title the tenant chose; the throttles bound how much of it a tenant
   can cause (5 per user, 200 per tenant an hour).
@@ -522,6 +523,15 @@ Residual risks of the portal sign-in, accepted:
   write (`portal.profileSet`) checks the session row again in its transaction.
 - The audit rows of `portal.profileSet` name the portal user in `actor_user_id`, a column that
   otherwise holds members (DECISIONS, T20AS10); readers that resolve it to a member find nobody.
+- T20C-F7 (open, not accepted; found by reading, not reproduced): a code write of the sign-in start or
+  verify that fails otherwise than by a throttle, the database cap, a move of the tenant or a lost
+  connection (a deadlock, a wait past the transaction limit) answers 500, after the floor, and only a
+  known address under its limits or a real challenge gets as far as a wait for its own rows. A wait for
+  the tenant's locks at the start of the transaction that runs out of time answers 500 too, but for
+  everybody alike (T20C-F13, as on main).
+- T20C-F8 (open, not accepted; found by reading, not reproduced): ids count up inside one millisecond and
+  `x-request-id` shows one; a start that issues a code makes more ids than one for an unknown address,
+  so a stranger flooding a quiet process might see the gap.
 
 ## Portal roles and data (track T20B)
 
@@ -756,6 +766,68 @@ Residual risks, accepted:
 - **The password in the standby host's log.** PostgreSQL takes the connection string only as text of `create subscription`. A statement that fails, for example because the primary cannot be reached, is written whole to the server's log, and the host's statement statistics may keep it. After a failed `standby:init`, treat that log as a secret or give `erp_replicator` a new password.
 - **`erp_backup` can read the stored password** on the standby (through `pg_read_all_data`). Its own credential reads every tenant already, and it too stays outside the hosting projects.
 - **Who holds the watcher's environment** can read every tenant and, as `erp_migrator`, change both databases. The container has no open port; its host account is protected like the database host's.
+
+## Portal fair use (track T20C)
+
+Added by T20CS03, the security pass over track T20C (design `docs/design/part-20.md`, sections 2.5,
+2.18, 5.2 and 5.4; spec Q20.35, Q20.36). What is new: every answer about a tenant whose portal is
+on, a 402, a `429 TENANT_BUSY` and a `503 TENANT_MOVING` included, is charged once to the tenant's bucket (`rate.tenant`)
+and counted in its usage, except those two when the gate's own settings read is refused, which are
+charged only; a call of a portal procedure with a valid session is charged to the
+visitor's bucket too (`rate.portal`, key `u:<portal user id>`; `l:<link id>` is kept for public
+links); an invitation is judged against the ceiling `portal.users`. In `enforce` an empty bucket
+answers `429 RATE_LIMITED` and a full ceiling `402 QUOTA_EXCEEDED`; in `observe` nothing is refused
+and `over.rate.tenant`, `over.rate.portal` or `over.portal.users` is counted. Not charged:
+`/api/health`, the 404s of the gate (unknown host, tenant not active, feature off, portal off) and
+what is answered before the host is known (403, 413, 409, 503). Actors: a visitor without a session
+(floods, forges cookies, spells addresses and paths in other ways), a portal user who wants more
+than their share, a member holding `manageMembers` who wants more codes or portal users than the
+tenant may have, and tenant B beside tenant A. The proofs are the cases titled `T20C attack <n>`, in
+`packages/server/test/isolation/portal.test.ts` (1 to 6, K1), `packages/server/test/portal/signin.test.ts`
+(7 to 11 and 23), `packages/server/test/portal/rate.test.ts` (12 to 19) and
+`packages/server/test/portal/quota.test.ts` (20 to 22).
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| Sign-in throttle by spelling (track T20C) | other case, blanks, line breaks or Unicode spaces around the address, full-width, composed or decomposed letters, a dotted capital I or a Kelvin sign give one portal user a second count, or reach another user's row; an address the database cannot hold makes the start fail | the address is trimmed and lower-cased, then compared exactly; the count is by portal user id under the settings row's lock, so a spelling is that user or nobody; the code goes to the address as the row holds it; an address with a NUL character or half a surrogate pair is nobody's (before T20CS03 it answered 500, sooner than the floor, and was reported as an error) | attacks 7, 8 |
+| Sign-in throttle by deleting its count (track T20C) | a member disables and enables a portal user, gives them another address and back, removes them, or switches the portal off and on: the code rows go, and with them the count, so the platform mails an address without limit | besides the rows the start counts the `portal.signin.code_issued` events of the last 60 minutes, which no such change deletes, per user and per tenant (T20CS03; before it each round gave five more codes). A user removed and invited again is a new user with a count of their own; the tenant's 200 an hour still hold | attacks 9, 22 |
+| Bucket keys (track T20C) | an id that looks like another kind (`u:`, `l:`, `tenant`, quotes) or equals the id of a member, a key, a link, the tenant or a user of another tenant draws on that one's bucket | the key is a JSON array of the tenant id, the kind and the id, and the portal's ids carry `u:` or `l:`; ids come from the database, never from the request | attacks 1, 2, 4, 12 |
+| Paths, methods and hosts (track T20C) | a slash more, an encoded letter, another method, a batch, the change feed's path, the tenant's own portal name or a preview name makes a request uncharged, uncounted, charged twice or charged to another tenant | the charge is a stage before every route and is remembered per request; the bucket is the tenant's id, not the host's name; the portal has its own usage stage (`portal/usage.ts`, T20CS03), because the shared one counts nothing for `/api/rpc/changes/since`; a preview name counts only where it is allowed, and then the tenant it names is the one charged | attacks 5, 13, 14, 15 |
+| What a stranger can cause (track T20C) | requests without a session, with a forged or ended cookie, with a cookie of another tenant or on unknown hosts fill the store and push a visitor's bucket out of it, which gives that visitor a fresh limit | a subject is charged only after the session read found it in the host's tenant; an unknown host is charged to nobody; so the store holds one bucket per tenant and one per person who signed in | attacks 6, 16 |
+| What a refusal tells (track T20C) | a 429 of the start or the verify differs, in body, headers or time, between a known, an unknown and a disabled address, or a real and an invented challenge; a refusal names an address, a portal user or another tenant | the tenant's 429 comes before the body is looked at and before any read, without the floor; the data of a refusal is the scope and the seconds, or the key, the use and the limit. A start and a verify are one write transaction for everybody (track TS6A), so a move of the tenant answers `503 TENANT_MOVING` to all alike. When the database cap refuses that transaction, the answer is that of an unknown address or an invented challenge, whatever was sent (T20CS03; before it, a burst of requests told which address is a portal user): a `429 TENANT_BUSY` would come sooner for a known one, whose transactions wait for its rows with the tenant's places taken | attacks 3, 10, 11, 17 |
+| Locking a portal user out by asking for codes (track T20C; **open**, T20C-F10) | a stranger who knows a portal user's address starts five sign-ins: the five codes of the hour are mailed for the stranger's challenges, and the person's own start answers 200 with no code and no mail, until the hour is over; repeated, the person never gets in | none yet: the starts are charged to the tenant's bucket only, and the portal does not read the client's address. Since T20CS03 the count outlives the code rows, so disabling and enabling the portal user no longer frees the person as a side effect (row "deleting its count" above). A limit per network and a deliberate, audited way to free one person come in a step of their own after T20C (`autobuild/archive/T20C/next-signin-lockout.md`) | none; shown by a run, `autobuild/FINDINGS.md` T20C-F10 |
+| What a challenge id tells (track T20C) | the id the start answers holds the time it was made, and the `x-request-id` beside it the time the request began: an id made after the floor for an unknown address and before it for a portal user tells the two apart, whatever the floor hides | one id for every address, made before the first read; it becomes the code row's id when a code is made (T20CS03, found by its review; before it one request told whether an address is a portal user) | attack 23 |
+| The tenant's state (track T20C) | a trial runs on the plan's limits, or a `restricted` or `shut` tenant escapes the charge or its refusal | the limits are those of `portalRuntimeReader`, with the billing state applied; the charge comes before the refusals of the stage | attacks 18, 19; `rate.test.ts` ("a shut tenant…") |
+| The ceiling of portal users (track T20C) | invitations at once, or beside a removal, a new address or a disabling, pass `portal.users`, deadlock or fail | the count and the insert run under one advisory lock of the tenant, taken before any row and after the lock of role assignments when the invitation names roles (track T20B); the other writes of a portal user never take it; a disabled user counts, and a removal makes room once it is committed | attacks 3, 20, 21; `quota.test.ts` ("three invitations at once…") |
+
+Residual risks of the portal's fair use, accepted:
+
+- The limits count per process and in memory: several API processes admit that many times the limit,
+  a restart forgets the counts, and the portal's process has a bucket for the tenant beside the
+  member API's.
+- With enforcement on, a stranger who keeps sending more than `rate.tenant` (6,000 a minute, about 100 a
+  second) to one portal process locks that tenant's portal out for as long as it lasts: every visitor and
+  the sign-in then get `429 RATE_LIMITED`. There is no limit per client address (the spec leaves it out).
+  What bounds it: only that tenant's portal, not another tenant and not its member app, which has its own
+  process and bucket; refused requests do not prolong it, so it ends within a minute of the flood; what
+  the host stops before our process; staff can raise `rate.tenant` for the tenant. In observe nobody is
+  refused.
+- A stranger who knows a portal user's address can use up that person's 5 codes of the hour (T20C-F10,
+  open, not accepted: the row above), and with 40 addresses the tenant's 200; those people then wait for
+  the hour to pass. Nobody is let in by it.
+- A visitor's refused requests still draw on `rate.tenant`, and each costs a session read.
+- A signed-in visitor's bootstrap, logo and unknown paths count for the tenant only, because no
+  session is read there. The sign-in routes and the sign-out count for the tenant only as well.
+- The portal has no front door (`limits/front-door.ts`).
+- When the tenant is at its database cap, a person with a right code can be told that it is wrong, and
+  one who asks for a code can get none. No try is counted; asking again works. The answer of a known
+  address may also come later than the floor then, as named for the sign-in above. The refusal is
+  hidden in the answer, not in its time: a start or a verify the cap refused answers after the cap's
+  wait of 2 seconds, not at the floor, whatever the address (review of the merge of main, 24 December
+  2026: 2,008 ms for an unknown and 2,007 ms for a known address), so a stranger still sees that the
+  tenant was full.
+- The `RateLimit-*` headers show a stranger how much of the tenant's bucket is left, so roughly how
+  busy its portal is.
 
 ## What is accepted
 
