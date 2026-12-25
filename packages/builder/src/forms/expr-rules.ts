@@ -97,7 +97,7 @@ export function literalOf(field: RuleField, raw: unknown): Literal | undefined {
 }
 
 /** The raw input that shows a stored value in the editor. */
-function rawOf(field: RuleField, value: Literal): unknown {
+export function rawOf(field: RuleField, value: Literal): unknown {
   if (typeof value === 'object')
     return `${minorToMajor(value.amount, value.currency)} ${value.currency}`;
   if (field.type === 'dateTime' && typeof value === 'string') return value.slice(0, 16);
@@ -111,7 +111,7 @@ const ID_LISTS: ReadonlySet<FieldTypeKey> = new Set(['multiReference', 'attachme
  * The entries of a `hasAny`/`hasAll` rule: option ids of a `multiChoice` field, lower-case UUIDs
  * of a `multiReference` or `attachment` field; no duplicates, at most 200.
  */
-function idsOf(field: RuleField, raw: unknown): string[] {
+export function idsOf(field: RuleField, raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
   const trimmed = list.map((x) => String(x).trim());
   const ids = ID_LISTS.has(field.type)

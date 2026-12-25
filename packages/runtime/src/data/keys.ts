@@ -63,6 +63,10 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
 export const personKey = (tenantId: string, id: string) =>
   [...peopleKey(tenantId), 'person', id] as const;
 
+// The org units (`org.unitsList`): one entry per tenant, so a tenant switch never reads the
+// previous tenant's units. Not under `records`, so the device copy never stores them.
+export const orgUnitsKey = (tenantId: string) => ['orgUnits', tenantId] as const;
+
 // A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
 // under `records`, so the device copy never stores it.
 export const timelinePrefix = (tenantId: string) => ['timeline', tenantId] as const;

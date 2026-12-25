@@ -1036,6 +1036,21 @@
         "compose": "People can write comments",
         "pageSize": "Entries shown"
       }
+    },
+    "unit": {
+      "search": "Search units…",
+      "clear": "Clear unit",
+      "list": "Units",
+      "loading": "Loading units…",
+      "none": "There are no units yet.",
+      "noMatches": "No units match",
+      "more": "Type to find more",
+      "failed": "Units could not be loaded",
+      "retry": "Try again",
+      "unknown": "A unit that no longer exists",
+      "archived": "{{name}} (archived)",
+      "off": "A unit (units are switched off)",
+      "switchedOff": "Units are switched off"
     }
   },
   "builder": {
@@ -1722,6 +1737,95 @@
         "order": "order",
         "other": "other settings",
         "block": "block \"{{type}}\""
+      }
+    },
+    "condition": {
+      "op": {
+        "in": "is one of"
+      },
+      "var": {
+        "me": "me",
+        "now": "now",
+        "orgUnits": "my units",
+        "orgUnitsBelow": "my units and the units below",
+        "primaryOrgUnit": "my main unit",
+        "colleagues": "my colleagues",
+        "portalRecord": "the portal user's own record"
+      },
+      "sentence": {
+        "line": "{{field}} {{op}} {{value}}",
+        "unary": "{{field}} {{op}}",
+        "list": "{{left}}, {{right}}",
+        "and": "{{left}} and {{right}}",
+        "or": "{{left}} or {{right}}",
+        "group": "({{what}})",
+        "not": "not ({{what}})",
+        "always": "always",
+        "never": "never",
+        "unknown": "a condition this page does not know"
+      },
+      "value": {
+        "yes": "yes",
+        "no": "no",
+        "text": "“{{text}}”",
+        "date": "{{at, datetime(dateStyle: medium; timeZone: UTC)}}",
+        "dateTime": "{{at, datetime(dateStyle: medium; timeStyle: short)}}",
+        "dateTimeSeconds": "{{at, datetime(dateStyle: medium; timeStyle: medium)}}"
+      },
+      "hidden": {
+        "field": "a field you cannot see",
+        "record": "a record you cannot see",
+        "value": "a value you cannot see"
+      },
+      "gone": {
+        "field": "a field that is not here any more",
+        "unit": "a unit that is not here any more",
+        "person": "a person who is not here any more",
+        "record": "a record that cannot be named",
+        "file": "a file that cannot be named",
+        "legalEntity": "a legal entity that cannot be named",
+        "option": "an option that is not here any more",
+        "variable": "a value this page does not know",
+        "value": "a value that cannot be shown"
+      },
+      "kept": "This condition was made elsewhere and cannot be shown as lines. It stays as it is until you replace it.",
+      "editText": "Edit as text",
+      "replace": "Replace",
+      "text": "Condition as text",
+      "reachAll": "Somebody without a unit reaches every record with this.",
+      "reachAllPortal": "A portal user without a record of their own, and everybody who is not a portal user, reaches every record with this.",
+      "open_one": "{{count}} line is not finished.",
+      "open_other": "{{count}} lines are not finished.",
+      "none": "No condition.",
+      "refused": "This is not accepted: {{reason}}",
+      "remove": "Remove: {{what}}",
+      "removeOpen": "Remove the unfinished condition about {{field}}",
+      "compareWith": "Compare with",
+      "fixed": "A fixed value",
+      "choose": "Choose",
+      "chooseUnit": "Choose a unit",
+      "addUnit": "Add a unit",
+      "noUnits": "There are no units yet.",
+      "archived": "{{name}} (archived)",
+      "person": "Person",
+      "searchFailed": "The search failed.",
+      "tryAgain": "Try again",
+      "namesFailed": "a name that could not be loaded",
+      "unitId": "Unit id",
+      "personId": "Person id",
+      "recordId": "Record id",
+      "fileId": "File id",
+      "legalEntityId": "Legal entity id",
+      "severalHint": "Separate several with commas.",
+      "moneyExample": "100.00 EUR",
+      "addValue": "Add value",
+      "valueAt": "Value {{position}}",
+      "removeValue": "Remove value {{position}}",
+      "removeChosen": "Remove {{name}}",
+      "words": {
+        "all": "All of these:",
+        "any": "Any of these:",
+        "not": "Not:"
       }
     }
   },

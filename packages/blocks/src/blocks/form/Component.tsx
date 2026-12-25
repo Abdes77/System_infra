@@ -42,6 +42,9 @@ function without<T>(values: Readonly<Record<string, T>>, keys: readonly string[]
   return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
 }
 
+/** Refusals of a save that say which field they are about, shown at that field. */
+const FIELD_REFUSALS = new Set(['unknown_org_unit', 'archived_org_unit']);
+
 export default function FormBlock(props: BlockProps<FormSettings>) {
   const { t } = useTranslation('records');
   const { recordTypes } = usePageScope();
@@ -131,6 +134,7 @@ function FormBody({
   const [frozen, setFrozen] = useState<RecordRow | null>(null);
   const [invalid, setInvalid] = useState<Readonly<Record<string, true>>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [refused, setRefused] = useState<Readonly<Record<string, string>>>({});
   const [status, setStatus] = useState<Status>(IDLE);
   const [round, setRound] = useState(0);
 
@@ -188,6 +192,7 @@ function FormBody({
     if (!dirty) setFrozen(live);
     setDraft((d) => ({ ...d, [field]: value }));
     money.typed(field, value);
+    setRefused(({ [field]: _gone, ...rest }) => rest);
     if (status.kind === 'saved' || status.kind === 'error' || status.kind === 'noCurrency')
       setStatus(IDLE);
   };
@@ -216,6 +221,7 @@ function FormBody({
     money.clear();
     logic.reset();
     setSubmitted(false);
+    setRefused({});
     setRound((r) => r + 1);
   };
   const doReload = () => {
@@ -237,6 +243,7 @@ function FormBody({
       return;
     }
     setStatus({ kind: 'saving' });
+    setRefused({});
     try {
       const row =
         editing && base
@@ -248,8 +255,12 @@ function FormBody({
     } catch (error) {
       const err = error as Partial<BlockDataError>;
       if (err.code === 'CONFLICT') setStatus({ kind: 'conflict', current: err.current ?? null });
-      else if (logic.refused(err)) setStatus(IDLE);
-      else setStatus({ kind: 'error', message: err.message ?? '' });
+      else {
+        const atFields = (err.issues ?? []).filter((i) => FIELD_REFUSALS.has(i.code));
+        setRefused(Object.fromEntries(atFields.map((i) => [i.path, i.code])));
+        if (logic.refused(err)) setStatus(IDLE);
+        else setStatus({ kind: 'error', message: err.message ?? '' });
+      }
     }
   };
   const submit = (e: FormEvent) => {
@@ -349,7 +360,11 @@ function FormBody({
                         value={value}
                         currency={money.currencyFor(shown, value)}
                         readOnly={!canWrite}
-                        describedBy={describedBy}
+                        describedBy={
+                          [describedBy, refused[ref] ? `${inputId}-refused` : undefined]
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                        }
                         onChange={(next) => edit(ref, next)}
                         onIssue={(issue) => flag(ref, issue)}
                       />
@@ -372,6 +387,16 @@ function FormBody({
                       className="text-destructive text-xs"
                     >
                       {t('form.required')}
+                    </span>
+                  ) : null}
+                  {refused[ref] ? (
+                    <span
+                      id={`${inputId}-refused`}
+                      role="alert"
+                      data-slot="field-refused"
+                      className="text-destructive text-xs"
+                    >
+                      {t(`issue.${refused[ref]}`)}
                     </span>
                   ) : null}
                   {differs.has(ref) ? (

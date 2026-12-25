@@ -8,7 +8,7 @@ import {
   type ValueIssueCode,
 } from '@erp/records/model';
 import { useEffect, useId, useRef, useState } from 'react';
-import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
+import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { FieldValue } from './FieldValue.tsx';
 import {
   instantToLocalInput,
@@ -18,6 +18,7 @@ import {
   sameValue,
   type WidgetField,
 } from './format.ts';
+import { UnitOff, UnitPicker } from './UnitPicker.tsx';
 import { UserPicker } from './UserPicker.tsx';
 
 export interface FieldInputProps {
@@ -34,6 +35,8 @@ export interface FieldInputProps {
   disabled?: boolean;
   /** Id of the control, for a label's `htmlFor`. */
   id?: string;
+  /** `orgUnit`: the control's name where no `<label>` points at it. */
+  label?: string;
   /** Ids of messages about the value, for the control's `aria-describedby`. */
   describedBy?: string;
 }
@@ -327,6 +330,7 @@ function ReferenceControl(props: FieldInputProps) {
 export function FieldInput(props: FieldInputProps) {
   const { field, value } = props;
   const people = hasPeople();
+  const units = hasUnits();
   if (props.readOnly || field.readonly) return <FieldValue field={field} value={value} />;
   switch (field.type) {
     case 'text':
@@ -373,9 +377,11 @@ export function FieldInput(props: FieldInputProps) {
         <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />
       );
     case 'orgUnit':
+      // Two components, so that the hook of the picker is never behind a branch.
+      return units ? <UnitPicker {...props} /> : <UnitOff {...props} />;
     case 'legalEntity':
-      // The unit picker (part 12) and the company picker (part 14) come later: the id as plain
-      // text, like a user without the people lookup.
+      // The company picker (part 14) comes later: the id as plain text, like a user without the
+      // people lookup.
       return <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />;
     case 'longText':
       return <DraftControl {...props} kind="textarea" format={asText} parse={identity} />;

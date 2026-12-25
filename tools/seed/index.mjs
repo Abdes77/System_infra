@@ -11,6 +11,9 @@
 //                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
 //                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
 //                 generic records
+//   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
+//                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
+//                 network and the audit log
 //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
 //                 `core` and `org.units`, not public) without an override: the browser tests that
 //                 need a workspace without a feature sign in here (e2e/README.md)
@@ -63,6 +66,28 @@ const PEOPLE = {
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
 };
+
+/** The features `nordic` has by override; no plan is asked for them. */
+export const NORDIC_FEATURES = [
+  'org.units',
+  'access.rules',
+  'access.explain',
+  'signin.network',
+  'audit.log',
+  'builder.role_preview',
+];
+
+/** Turns `NORDIC_FEATURES` on for one tenant by override; a second call changes nothing. */
+export async function overrideNordicFeatures(sql, tenantId) {
+  const features = JSON.stringify(Object.fromEntries(NORDIC_FEATURES.map((key) => [key, true])));
+  await sql.unsafe(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values ($1::uuid, $2::jsonb)
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || $2::jsonb`,
+    [tenantId, features],
+  );
+}
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
@@ -514,6 +539,19 @@ async function main({ storage, target }) {
         [globex.tenantId],
       );
       console.log('seed: globex has views.core, records.formulas and ai.builder');
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  // nordic: the workspace of the browser tests that need units, access rules, the network list or
+  // the audit log, so none of them waits for the server to read another plan.
+  {
+    const nordic = await seedCrmTenant('nordic', [['branch@nordic.test', 'sales']]);
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      await overrideNordicFeatures(sql, nordic.tenantId);
+      console.log(`seed: nordic has ${NORDIC_FEATURES.join(', ')}`);
     } finally {
       await sql.end({ timeout: 5 });
     }

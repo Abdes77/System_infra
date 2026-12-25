@@ -5,6 +5,7 @@ export { allGrants, canPublish, holdsAny, noGrants } from './access.ts';
 // Types only: the drawer itself stays in its own chunk.
 export type { AssistTexts } from './assist/AssistPanel.tsx';
 export { Builder, type BuilderProps } from './Builder.tsx';
+export * from './condition/index.ts';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
 export * from './forms/index.ts';
 export * from './nav-editor/index.ts';

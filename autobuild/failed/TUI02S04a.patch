@@ -1,0 +1,876 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index d43d9a7b3..bfeccd28e 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -8845,3 +8845,10 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
+ - D11. No files are sent by this client.
+ 
+ **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
++
++## Org units in blocks (track TUI02)
++
++`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` and `searchUnits` (`packages/blocks/src/fields/units.ts`) are the pure functions behind them.
++
++- One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
++- The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
+diff --git a/packages/blocks/src/fields/units.ts b/packages/blocks/src/fields/units.ts
+new file mode 100644
+index 000000000..72783e39f
+--- /dev/null
++++ b/packages/blocks/src/fields/units.ts
+@@ -0,0 +1,69 @@
++// The units of the workspace (`org.unitsList`) as the unit fields show them: pure functions that
++// put them in tree order and search them. The data comes through `useUnits` of `hooks.ts`.
++import { type LocalizedText, text } from '@erp/i18n';
++import type { UnitOption } from '../hooks.ts';
++
++/** What the tree needs of a unit; `org.unitsList` answers it with more. */
++export interface UnitNode {
++  id: string;
++  parentId: string | null;
++  name: LocalizedText;
++  archived: boolean;
++}
++
++/**
++ * The units in tree order: a parent before the units below it, siblings by their name in `lang`
++ * (equal names by id, so the order never changes by itself). A unit whose parent is not among
++ * `units` stands at the top. No unit is left out: of units that name each other as parent the
++ * first by name stands at the top.
++ */
++export function unitOptions(units: readonly UnitNode[], lang: string): UnitOption[] {
++  const { compare } = new Intl.Collator(lang);
++  const names = new Map(units.map((u) => [u.id, text(u.name, lang)]));
++  const nameOf = (unit: UnitNode) => names.get(unit.id) ?? '';
++  const sorted = [...units].sort((a, b) => compare(nameOf(a), nameOf(b)) || (a.id < b.id ? -1 : 1));
++  /** The units below each unit; under null those at the top. */
++  const below = new Map<string | null, UnitNode[]>();
++  for (const unit of sorted) {
++    const parent = unit.parentId !== null && names.has(unit.parentId) ? unit.parentId : null;
++    const siblings = below.get(parent);
++    if (siblings) siblings.push(unit);
++    else below.set(parent, [unit]);
++  }
++  const options: UnitOption[] = [];
++  const seen = new Set<string>();
++  const add = (unit: UnitNode, above: readonly string[]) => {
++    if (seen.has(unit.id)) return;
++    seen.add(unit.id);
++    const path = [...above, nameOf(unit)];
++    const { id, name, archived } = unit;
++    options.push({ id, name, path, depth: above.length, archived });
++    for (const child of below.get(id) ?? []) add(child, path);
++  };
++  // What the top does not reach belongs to a cycle, or stands below one.
++  for (const unit of [...(below.get(null) ?? []), ...sorted]) add(unit, []);
++  return options;
++}
++
++/**
++ * The accents of Latin, Greek and Cyrillic letters and the vowel points of Hebrew and Arabic. The
++ * vowel signs of other scripts are part of the name (as in the search of `people.list`).
++ */
++const ACCENT =
++  /(?:[\u0300-\u036f]|[\u0591-\u05bd]|[\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]|[\u064b-\u065f]|\u0670)/g;
++
++const fold = (value: string): string =>
++  value.normalize('NFKD').replace(ACCENT, '').toLocaleLowerCase('und');
++
++/**
++ * The options whose path holds every word of `query`, without accents or case and in the order
++ * given; so the name of a unit also finds the units below it. An empty query finds all.
++ */
++export function searchUnits(options: readonly UnitOption[], query: string): UnitOption[] {
++  const words = fold(query).split(/\s+/).filter(Boolean);
++  return options.filter((option) => {
++    // The separator lets somebody type a path the way it is read.
++    const path = fold(option.path.join(' / '));
++    return words.every((word) => path.includes(word));
++  });
++}
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 60337f7f9..bc5f4031f 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -5,7 +5,7 @@ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/
+ import type { Plan } from '@erp/formula';
+ import type { Expr, Scope as ExprScope } from '@erp/records/expr';
+ import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
+-import { createContext, useContext, useMemo } from 'react';
++import { createContext, useContext, useMemo, useState } from 'react';
+ import type {
+   Action,
+   EventPayload,
+@@ -348,6 +348,34 @@ export interface PeopleLookup {
+   useNames(ids: readonly string[]): Record<string, string>;
+ }
+ 
++/** One org unit of the workspace, as the unit fields show it. */
++export interface UnitOption {
++  id: string;
++  /** The name by language. */
++  name: Record<string, string>;
++  /** The names from the top of the tree down to this unit's own, in the reader's language. */
++  path: string[];
++  /** How many units stand above it: 0 at the top. */
++  depth: number;
++  archived: boolean;
++}
++/** The units of the workspace in tree order, archived ones too (`org.unitsList`). */
++export interface UnitsState {
++  /** `error` only while there are no units to show: a failed re-read keeps the last ones. */
++  status: LoadStatus;
++  units: UnitOption[];
++  /** Asks again (after an error). */
++  refetch(): void;
++}
++/**
++ * The tenant's unit lookup; absent without the feature `org.units` or when the runtime's client
++ * cannot call `org.unitsList`.
++ */
++export interface UnitsLookup {
++  /** One request serves every component that calls it. */
++  useUnits(): UnitsState;
++}
++
+ /** A member as a timeline names them. */
+ export interface TimelinePerson {
+   id: string;
+@@ -600,6 +628,8 @@ export interface BlockRuntime {
+   useMoney?(opts?: { rates?: boolean }): MoneyState;
+   /** Members by name (mentions, the `user` field, pickers). */
+   people?: PeopleLookup;
++  /** The units of the workspace (the `orgUnit` field); absent without the feature `org.units`. */
++  orgUnits?: UnitsLookup;
+   /** Comments and activity of a record; absent without the feature `records.comments`. */
+   timeline?: TimelineAccess;
+   /** Print templates and files; absent without the feature `print.templates` or its client. */
+@@ -778,6 +808,30 @@ export function usePeopleNames(ids: readonly string[]): Record<string, string> {
+ export function hasPeople(): boolean {
+   return useBlockRuntime('hasPeople').people !== undefined;
+ }
++const NO_UNITS: UnitsState = Object.freeze({
++  status: 'success',
++  units: [],
++  refetch: () => {},
++}) as UnitsState;
++
++/**
++ * The units of the workspace in tree order; empty when the runtime has no unit lookup. The lookup
++ * comes and goes with the feature `org.units` while blocks stay on screen, and a component must
++ * call the same hooks on every render. So one that was drawn with the lookup keeps calling it and
++ * gets no units once it is gone; one that was drawn without it gets units only when it is drawn
++ * anew: let the parent ask `hasUnits()` and draw a component of its own for each case.
++ */
++export function useUnits(): UnitsState {
++  const lookup = useBlockRuntime('useUnits').orgUnits;
++  const [first] = useState(lookup);
++  const called = first && (lookup ?? first);
++  const state = called ? called.useUnits() : NO_UNITS;
++  return lookup ? state : NO_UNITS;
++}
++/** Whether the runtime can look units up (the `orgUnit` field needs it). */
++export function hasUnits(): boolean {
++  return useBlockRuntime('hasUnits').orgUnits !== undefined;
++}
+ /** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
+ export type TimelineHook = TimelineState & {
+   post(input: TimelinePost): Promise<TimelineEntry>;
+diff --git a/packages/blocks/src/index.ts b/packages/blocks/src/index.ts
+index 4aeb9ef36..58e9687b1 100644
+--- a/packages/blocks/src/index.ts
++++ b/packages/blocks/src/index.ts
+@@ -12,6 +12,7 @@ export {
+ export { andExpr, bindScope, knownSort } from './blocks/list/query.ts';
+ export * from './contract.ts';
+ export * from './fields/index.ts';
++export { searchUnits, type UnitNode, unitOptions } from './fields/units.ts';
+ export * from './hooks.ts';
+ export * from './registry.ts';
+ export { registerStandardBlocks } from './standard.ts';
+diff --git a/packages/blocks/test/units.test.ts b/packages/blocks/test/units.test.ts
+new file mode 100644
+index 000000000..5cc2e327f
+--- /dev/null
++++ b/packages/blocks/test/units.test.ts
+@@ -0,0 +1,160 @@
++// The unit tree of the unit fields (step TUI02S04a): `unitOptions` puts the units of
++// `org.unitsList` in tree order with their depth and path; `searchUnits` searches the path.
++import { describe, expect, it } from 'vitest';
++import { searchUnits, type UnitNode, unitOptions } from '../src';
++
++const unit = (
++  id: string,
++  name: string | Record<string, string>,
++  parentId: string | null = null,
++  archived = false,
++): UnitNode => ({
++  id,
++  parentId,
++  name: typeof name === 'string' ? { en: name } : name,
++  archived,
++});
++
++const lines = (units: readonly UnitNode[], lang = 'en') =>
++  unitOptions(units, lang).map((o) => `${'  '.repeat(o.depth)}${o.path.at(-1)}`);
++const paths = (units: readonly UnitNode[], query: string, lang = 'en') =>
++  searchUnits(unitOptions(units, lang), query).map((o) => o.path.join(' / '));
++
++const NORDIC = [
++  unit('4', 'Service', '1'),
++  unit('2', 'Sales', '1'),
++  unit('3', 'Field team', '2'),
++  unit('1', 'Oslo'),
++  unit('5', 'Bergen', null, true),
++];
++
++describe('unitOptions', () => {
++  it('puts parents before the units below them and siblings by name', () => {
++    expect(unitOptions(NORDIC, 'en')).toEqual([
++      { id: '5', name: { en: 'Bergen' }, path: ['Bergen'], depth: 0, archived: true },
++      { id: '1', name: { en: 'Oslo' }, path: ['Oslo'], depth: 0, archived: false },
++      { id: '2', name: { en: 'Sales' }, path: ['Oslo', 'Sales'], depth: 1, archived: false },
++      {
++        id: '3',
++        name: { en: 'Field team' },
++        path: ['Oslo', 'Sales', 'Field team'],
++        depth: 2,
++        archived: false,
++      },
++      { id: '4', name: { en: 'Service' }, path: ['Oslo', 'Service'], depth: 1, archived: false },
++    ]);
++  });
++
++  it('gives nothing for no units and leaves its input as it was', () => {
++    expect(unitOptions([], 'en')).toEqual([]);
++    const before = structuredClone(NORDIC);
++    unitOptions(NORDIC, 'en');
++    expect(NORDIC).toEqual(before);
++  });
++
++  it("orders and names in the reader's language, by that language's alphabet", () => {
++    const units = [
++      unit('1', { en: 'Accounts', sv: 'Ömse' }),
++      unit('2', { en: 'Zone', sv: 'Zon' }),
++      unit('3', { en: 'Only English' }),
++      unit('4', { en: 'Ärende' }),
++    ];
++    expect(lines(units, 'en')).toEqual(['Accounts', 'Ärende', 'Only English', 'Zone']);
++    // In Swedish the letters Ä and Ö come after Z.
++    expect(lines(units, 'sv')).toEqual(['Only English', 'Zon', 'Ärende', 'Ömse']);
++  });
++
++  it('keeps units of equal names apart by their path, always in the same order', () => {
++    const units = [
++      unit('b2', 'Sales', 'b'),
++      unit('a2', 'Sales', 'a'),
++      unit('b', 'Bergen'),
++      unit('a', 'Alta'),
++      unit('b1', 'Sales', 'b'),
++    ];
++    const options = unitOptions(units, 'en');
++    expect(options.map((o) => o.id)).toEqual(['a', 'a2', 'b', 'b1', 'b2']);
++    expect(options.map((o) => o.path.join(' / '))).toEqual([
++      'Alta',
++      'Alta / Sales',
++      'Bergen',
++      'Bergen / Sales',
++      'Bergen / Sales',
++    ]);
++    expect(unitOptions([...units].reverse(), 'en')).toEqual(options);
++  });
++
++  it('puts a unit whose parent is missing at the top, with what is below it', () => {
++    const units = [unit('2', 'Sales', 'gone'), unit('3', 'Field team', '2'), unit('1', 'Oslo')];
++    expect(lines(units)).toEqual(['Oslo', 'Sales', '  Field team']);
++  });
++
++  it('ends on a cycle and leaves no unit out', () => {
++    const units = [
++      unit('1', 'Oslo'),
++      unit('a', 'Alpha', 'c'),
++      unit('b', 'Beta', 'a'),
++      unit('c', 'Gamma', 'b'),
++      unit('s', 'Self', 's'),
++    ];
++    expect(lines(units)).toEqual(['Oslo', 'Alpha', '  Beta', '    Gamma', 'Self']);
++  });
++
++  it('names a unit without a name with nothing, never with its id', () => {
++    expect(unitOptions([unit('the-id', {})], 'en')[0]?.path).toEqual(['']);
++  });
++
++  it('holds 1,000 units, wide and as one chain', () => {
++    const wide = Array.from({ length: 1000 }, (_, i) =>
++      unit(`u${i}`, `Unit ${String(i).padStart(4, '0')}`, i < 10 ? null : `u${i % 10}`),
++    );
++    const options = unitOptions(wide.reverse(), 'en');
++    expect(options).toHaveLength(1000);
++    expect(new Set(options.map((o) => o.id)).size).toBe(1000);
++    expect(options.filter((o) => o.depth === 0)).toHaveLength(10);
++    expect(options.slice(0, 3).map((o) => o.path)).toEqual([
++      ['Unit 0000'],
++      ['Unit 0000', 'Unit 0010'],
++      ['Unit 0000', 'Unit 0020'],
++    ]);
++    expect(searchUnits(options, 'unit 0999').map((o) => o.id)).toEqual(['u999']);
++
++    const chain = Array.from({ length: 1000 }, (_, i) =>
++      unit(`c${i}`, 'Level', i === 0 ? null : `c${i - 1}`),
++    );
++    expect(unitOptions(chain, 'en').at(-1)).toMatchObject({ id: 'c999', depth: 999 });
++  });
++});
++
++describe('searchUnits', () => {
++  const units = [
++    unit('1', 'Zürich'),
++    unit('2', 'Équipe terrain', '1'),
++    unit('3', 'Verkauf', '1'),
++    unit('4', 'القاهِرة'),
++    unit('5', 'कि'),
++  ];
++
++  it('gives every unit for an empty query', () => {
++    expect(searchUnits(unitOptions(units, 'en'), '  ')).toEqual(unitOptions(units, 'en'));
++  });
++
++  it('finds without accents or case, on either side', () => {
++    expect(paths(units, 'EQUIPE')).toEqual(['Zürich / Équipe terrain']);
++    expect(paths(units, 'vèrkauf')).toEqual(['Zürich / Verkauf']);
++    expect(paths(units, 'القاهرة')).toEqual(['القاهِرة']);
++    // A vowel sign of Devanagari is no accent.
++    expect(paths(units, 'कि')).toEqual(['कि']);
++    expect(paths(units, 'की')).toEqual([]);
++  });
++
++  it('finds the units below a unit by its name, in tree order', () => {
++    expect(paths(units, 'zur')).toEqual(['Zürich', 'Zürich / Équipe terrain', 'Zürich / Verkauf']);
++  });
++
++  it('wants every word of the query, wherever it stands in the path', () => {
++    expect(paths(units, 'verk zurich')).toEqual(['Zürich / Verkauf']);
++    expect(paths(units, 'Zurich / Verkauf')).toEqual(['Zürich / Verkauf']);
++    expect(paths(units, 'zurich oslo')).toEqual([]);
++  });
++});
+diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
+index 6f2c6c204..dc97a1567 100644
+--- a/packages/runtime/src/data/RuntimeDataProvider.tsx
++++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
+@@ -2,7 +2,8 @@
+ // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
+ // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
+ // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
+-// people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
++// people lookup (`usePeople`, `useNames`); with `org.unitsList` and the feature `org.units` the
++// unit lookup of `org-units.ts`; with `comments` in its client and the feature
+ // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
+ // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+ // `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
+@@ -34,6 +35,7 @@ import {
+   type TimelineState,
+   type TotalsQuery,
+   type TotalsState,
++  type UnitsLookup,
+   type ViewRecordsQuery,
+   type ViewTotalsQuery,
+ } from '@erp/blocks';
+@@ -88,6 +90,7 @@ import {
+   type Snapshot,
+   snapshotType,
+ } from './optimistic.ts';
++import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
+ import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
+ import {
+   CURRENCIES_FEATURE,
+@@ -129,6 +132,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+   >;
+   /** Members by name (`people.list`); a client without it offers no people lookup. */
+   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
++  /**
++   * The org units (`org.unitsList`); with the feature `org.units` the runtime offers a unit
++   * lookup, a client without it offers none.
++   */
++  org?: OrgUnitsApi;
+   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
+   workflows?: Pick<ContractRouterClient<TenantContract>['workflows'], 'start'>;
+   /**
+@@ -586,6 +594,16 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
+ 
+ const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
+ 
++// ---------- org units ----------
++
++/** One object for every provider; `features` may lose the key while a component still calls it. */
++const unitsLookup: UnitsLookup = {
++  useUnits() {
++    const { api, tenantId, features } = useData();
++    return useOrgUnits(api.org, tenantId, features.includes(ORG_UNITS_FEATURE));
++  },
++};
++
+ // ---------- timeline ----------
+ 
+ function useTimelineImpl(
+@@ -1020,6 +1038,10 @@ function MeGate({
+   );
+   // The people lookup exists when the client can call `people.list` (feature `core`).
+   const hasPeopleList = api.people?.list !== undefined;
++  // The unit lookup exists for a tenant with `org.units` when the client can call `org.unitsList`;
++  // nothing is asked until a component calls `useUnits`.
++  const hasOrgUnits =
++    (features?.includes(ORG_UNITS_FEATURE) ?? false) && api.org?.unitsList !== undefined;
+   // The timeline exists for a tenant with `records.comments` when the client can call `comments`.
+   const comments = api.comments;
+   const hasTimeline = (features?.includes('records.comments') ?? false) && comments !== undefined;
+@@ -1080,6 +1102,7 @@ function MeGate({
+             ...(views ? { views } : {}),
+             ...(csv ? { csv } : {}),
+             ...(hasPeopleList ? { people: peopleLookup } : {}),
++            ...(hasOrgUnits ? { orgUnits: unitsLookup } : {}),
+             ...(timeline ? { timeline } : {}),
+             ...(printer ? { print: printer } : {}),
+             ...(reporter ? { reports: reporter } : {}),
+@@ -1129,6 +1152,7 @@ function MeGate({
+       hasChat,
+       asker,
+       hasPeopleList,
++      hasOrgUnits,
+       timeline,
+       printer,
+       formulasAccess,
+diff --git a/packages/runtime/src/data/keys.ts b/packages/runtime/src/data/keys.ts
+index 47373a622..48dc9e660 100644
+--- a/packages/runtime/src/data/keys.ts
++++ b/packages/runtime/src/data/keys.ts
+@@ -55,6 +55,10 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
+ export const personKey = (tenantId: string, id: string) =>
+   [...peopleKey(tenantId), 'person', id] as const;
+ 
++// The org units (`org.unitsList`): one entry per tenant, so a tenant switch never reads the
++// previous tenant's units. Not under `records`, so the device copy never stores them.
++export const orgUnitsKey = (tenantId: string) => ['orgUnits', tenantId] as const;
++
+ // A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
+ // under `records`, so the device copy never stores it.
+ export const timelinePrefix = (tenantId: string) => ['timeline', tenantId] as const;
+diff --git a/packages/runtime/src/data/org-units.ts b/packages/runtime/src/data/org-units.ts
+new file mode 100644
+index 000000000..6fd4fcc66
+--- /dev/null
++++ b/packages/runtime/src/data/org-units.ts
+@@ -0,0 +1,60 @@
++// The units of the workspace in the data layer (docs/design/part-12.md 2.6): one query of
++// `org.unitsList` for every unit field on screen, asked when the first component that uses
++// `useUnits` is drawn. Units change rarely, so there is no polling: the answer is fresh for 30 s,
++// and later a component that is drawn, or the page that gets the focus, asks again. The cache key
++// is not under `records` (`keys.ts`), so the device copy never stores it.
++import type { TenantContract } from '@erp/api-contract';
++import { type UnitOption, type UnitsState, unitOptions } from '@erp/blocks';
++import { useTranslation } from '@erp/i18n';
++import type { ContractRouterClient } from '@orpc/contract';
++import { skipToken, useQuery } from '@tanstack/react-query';
++import { useMemo } from 'react';
++import { orgUnitsKey } from './keys.ts';
++
++/** The part of `org.*` the runtime calls. */
++export type OrgUnitsApi = Pick<ContractRouterClient<TenantContract>['org'], 'unitsList'>;
++type Units = Awaited<ReturnType<OrgUnitsApi['unitsList']>>['units'];
++
++/** The feature key of the org units. */
++export const ORG_UNITS_FEATURE = 'org.units';
++/** How long the units are fresh. */
++export const ORG_UNITS_STALE_MS = 30_000;
++
++/** The tree of each answer in the language last shown, so that all fields on screen share one. */
++const trees = new WeakMap<Units, { lang: string; options: UnitOption[] }>();
++
++function treeOf(units: Units, lang: string): UnitOption[] {
++  let tree = trees.get(units);
++  if (tree?.lang !== lang) {
++    tree = { lang, options: unitOptions(units, lang) };
++    trees.set(units, tree);
++  }
++  return tree.options;
++}
++
++/** The units of the tenant in tree order, in the reader's language; asks nothing when `on` is false. */
++export function useOrgUnits(
++  org: OrgUnitsApi | undefined,
++  tenantId: string,
++  on: boolean,
++): UnitsState {
++  const { i18n } = useTranslation();
++  const lang = i18n.language || 'en';
++  const { status, data, refetch } = useQuery({
++    queryKey: orgUnitsKey(tenantId),
++    queryFn: on && org ? async (): Promise<Units> => (await org.unitsList()).units : skipToken,
++    staleTime: ORG_UNITS_STALE_MS,
++    refetchInterval: false,
++  });
++  // The same object while nothing changed, so a block's effects do not run again.
++  return useMemo<UnitsState>(
++    () => ({
++      // A re-read that failed leaves the units on screen: only a first read can fail visibly.
++      status: data ? 'success' : status,
++      units: data ? treeOf(data, lang) : [],
++      // A read on its way is waited for, not started a second time.
++      refetch: () => void refetch({ cancelRefetch: false }),
++    }),
++    [status, data, lang, refetch],
++  );
++}
+diff --git a/packages/runtime/test/data/org-units.test.tsx b/packages/runtime/test/data/org-units.test.tsx
+new file mode 100644
+index 000000000..9c9c53932
+--- /dev/null
++++ b/packages/runtime/test/data/org-units.test.tsx
+@@ -0,0 +1,312 @@
++// The unit lookup of the data layer (step TUI02S04a): `BlockRuntime.orgUnits` exists for a
++// workspace with `org.units` whose client can call `org.unitsList`; one request serves every
++// component that uses `useUnits`, and none is made without one.
++import {
++  type BlockRuntime,
++  BlockRuntimeContext,
++  hasUnits,
++  type UnitsState,
++  useBlockRuntime,
++  useUnits,
++} from '@erp/blocks';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { act, type ReactNode, useState } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import type { RuntimeApi } from '../../src/index.ts';
++import {
++  deferred,
++  FakeApiError,
++  fakeApi,
++  flush,
++  type Mounted,
++  meOf,
++  mountRuntime,
++  tick,
++} from './helpers.tsx';
++
++const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => ({}) }) });
++
++interface Unit {
++  id: string;
++  parentId: string | null;
++  kind: string;
++  code: string | null;
++  name: Record<string, string>;
++  archived: boolean;
++  version: number;
++}
++const unit = (id: string, name: Record<string, string>, parentId: string | null = null): Unit => ({
++  id,
++  parentId,
++  kind: 'branch',
++  code: null,
++  name,
++  archived: false,
++  version: 1,
++});
++const UNITS = [
++  unit('sales', { en: 'Sales', de: 'Verkauf' }, 'oslo'),
++  unit('service', { en: 'Service', de: 'Dienst' }, 'oslo'),
++  unit('oslo', { en: 'Oslo' }),
++];
++
++let mounted: Mounted | undefined;
++let states: UnitsState[] = [];
++let runtime: BlockRuntime | undefined;
++let has: boolean | undefined;
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  states = [];
++  runtime = undefined;
++  has = undefined;
++});
++afterEach(async () => {
++  await mounted?.unmount();
++  mounted = undefined;
++  await i18n.changeLanguage('en');
++  vi.useRealTimers();
++});
++
++/** One field on screen: it asks for the units, and has a hook of its own after it, as widgets do. */
++function Field({ n = 0 }: { n?: number }) {
++  states[n] = useUnits();
++  const [open] = useState(false);
++  return open ? <p>open</p> : null;
++}
++/** A page without a unit field: it only looks whether there is a lookup. */
++function Look() {
++  runtime = useBlockRuntime();
++  has = hasUnits();
++  return null;
++}
++const fields = (count: number) => Array.from({ length: count }, (_, n) => <Field key={n} n={n} />);
++const names = (n = 0) => states[n]?.units.map((u) => u.path.join(' / '));
++
++function withUnits(unitsList = vi.fn(async () => ({ units: UNITS })), features = ['org.units']) {
++  const fake = fakeApi();
++  let current = { tenant: 't1', features };
++  fake.me.mockImplementation(async () => ({
++    ...meOf({ tenant: current.tenant }),
++    features: ['core', ...current.features],
++  }));
++  return {
++    api: { ...fake.api, org: { unitsList } } as unknown as RuntimeApi,
++    unitsList,
++    /** What `me.get` answers from now on. */
++    now: (next: Partial<typeof current>) => {
++      current = { ...current, ...next };
++    },
++  };
++}
++
++const show = (api: RuntimeApi, node: ReactNode) =>
++  mountRuntime(api, <I18nextProvider i18n={i18n}>{node}</I18nextProvider>);
++
++describe('BlockRuntime.orgUnits', () => {
++  it('exists with the feature and org.unitsList, and asks nothing before a component uses it', async () => {
++    const { api, unitsList } = withUnits();
++    mounted = await show(api, <Look />);
++    await tick(61_000);
++    expect(runtime?.orgUnits).toBeDefined();
++    expect(has).toBe(true);
++    expect(unitsList).not.toHaveBeenCalled();
++  });
++
++  it('is absent when the feature is off: no units and no call', async () => {
++    const { api, unitsList } = withUnits(undefined, []);
++    mounted = await show(api, [<Look key="look" />, <Field key="field" />]);
++    await flush();
++    expect(runtime?.orgUnits).toBeUndefined();
++    expect(has).toBe(false);
++    expect(states[0]).toMatchObject({ status: 'success', units: [] });
++    states[0]?.refetch();
++    await flush();
++    expect(unitsList).not.toHaveBeenCalled();
++  });
++
++  it('is absent when the client has no org', async () => {
++    const { api } = withUnits();
++    const { org: _org, ...without } = api;
++    mounted = await show(without, [<Look key="look" />, <Field key="field" />]);
++    await flush();
++    expect(runtime?.orgUnits).toBeUndefined();
++    expect(has).toBe(false);
++    expect(states[0]).toMatchObject({ status: 'success', units: [] });
++  });
++
++  it('answers empty for a runtime without a unit lookup', async () => {
++    const root = createRoot(document.createElement('div'));
++    const bare = { features: ['core'] } as unknown as BlockRuntime;
++    await act(async () => {
++      root.render(
++        <BlockRuntimeContext.Provider value={bare}>
++          <Look />
++          <Field />
++        </BlockRuntimeContext.Provider>,
++      );
++    });
++    expect(has).toBe(false);
++    expect(states[0]).toMatchObject({ status: 'success', units: [] });
++    await act(async () => root.unmount());
++  });
++});
++
++describe('useUnits', () => {
++  it('makes one call for thirty users of the hook, and they share one tree', async () => {
++    const answer = deferred<{ units: Unit[] }>();
++    const { api, unitsList } = withUnits(vi.fn(() => answer.promise));
++    mounted = await show(api, fields(30));
++    await flush();
++    expect(states.map((s) => s.status)).toEqual(Array(30).fill('pending'));
++    expect(states[0]?.units).toEqual([]);
++    answer.resolve({ units: UNITS });
++    await flush();
++    expect(unitsList).toHaveBeenCalledTimes(1);
++    expect(states).toHaveLength(30);
++    for (const [n, state] of states.entries()) {
++      expect(state.status).toBe('success');
++      expect(names(n)).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
++      expect(state.units).toBe(states[0]?.units);
++    }
++    expect(states[0]?.units[1]).toEqual({
++      id: 'sales',
++      name: { en: 'Sales', de: 'Verkauf' },
++      path: ['Oslo', 'Sales'],
++      depth: 1,
++      archived: false,
++    });
++  });
++
++  it('is fresh for 30 s: a field drawn before asks nothing, one drawn after asks again', async () => {
++    const { api, unitsList } = withUnits();
++    let draw: (count: number) => void = () => {};
++    function Page() {
++      const [count, setCount] = useState(1);
++      draw = setCount;
++      return <>{fields(count)}</>;
++    }
++    mounted = await show(api, <Page />);
++    await flush();
++    await tick(29_000);
++    await act(async () => draw(2));
++    await flush();
++    expect(names(1)).toEqual(names(0));
++    expect(unitsList).toHaveBeenCalledTimes(1);
++    // The page stays open for minutes: nobody polls.
++    await tick(120_000);
++    expect(unitsList).toHaveBeenCalledTimes(1);
++    await act(async () => draw(3));
++    await flush();
++    expect(unitsList).toHaveBeenCalledTimes(2);
++  });
++
++  it("orders and names in the reader's language, without a new call", async () => {
++    const { api, unitsList } = withUnits();
++    mounted = await show(api, <Field />);
++    await flush();
++    await act(async () => {
++      await i18n.changeLanguage('de');
++    });
++    expect(names()).toEqual(['Oslo', 'Oslo / Dienst', 'Oslo / Verkauf']);
++    expect(unitsList).toHaveBeenCalledTimes(1);
++  });
++
++  it('reports an error, and a new try of every field is one call', async () => {
++    let down = true;
++    const unitsList = vi.fn(async () => {
++      if (down) throw new FakeApiError('INTERNAL_SERVER_ERROR');
++      return { units: UNITS };
++    });
++    const { api } = withUnits(unitsList);
++    mounted = await show(api, fields(30));
++    await flush();
++    expect(unitsList).toHaveBeenCalledTimes(1);
++    expect(states[29]).toMatchObject({ status: 'error', units: [] });
++    down = false;
++    await act(async () => {
++      for (const state of states) state.refetch();
++    });
++    await flush();
++    expect(unitsList).toHaveBeenCalledTimes(2);
++    expect(states[29]?.status).toBe('success');
++    expect(names(29)).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
++
++    // A re-read that fails leaves the units on screen.
++    down = true;
++    await act(async () => states[0]?.refetch());
++    await flush();
++    expect(unitsList).toHaveBeenCalledTimes(3);
++    expect(states[0]?.status).toBe('success');
++    expect(names(0)).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
++  });
++
++  it('never shows the units of the workspace left while the new one is asked', async () => {
++    let answer = Promise.resolve({ units: UNITS });
++    const { api, unitsList, now } = withUnits(vi.fn(() => answer));
++    mounted = await show(api, <Field />);
++    await flush();
++    expect(names()).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
++    const second = deferred<{ units: Unit[] }>();
++    answer = second.promise;
++    now({ tenant: 't2' });
++    await tick(31_000);
++    expect(unitsList.mock.calls.length).toBeGreaterThan(1);
++    expect(states[0]).toMatchObject({ status: 'pending', units: [] });
++    second.resolve({ units: [unit('x', { en: 'Of T2' })] });
++    await flush();
++    expect(names()).toEqual(['Of T2']);
++    // Each tenant's units are kept under its own key, and nothing of the first is left.
++    const keys = mounted.client
++      .getQueryCache()
++      .findAll({ queryKey: ['orgUnits'] })
++      .map((q) => q.queryKey);
++    expect(keys).toEqual([['orgUnits', 't2']]);
++  });
++
++  it('goes when the feature is switched off while a field is on screen, and comes back', async () => {
++    const { api, unitsList, now } = withUnits();
++    mounted = await show(api, [<Look key="look" />, <Field key="field" />]);
++    await flush();
++    expect(names()).toHaveLength(3);
++    now({ features: [] });
++    await tick(31_000);
++    expect(has).toBe(false);
++    expect(states[0]).toMatchObject({ status: 'success', units: [] });
++    const calls = unitsList.mock.calls.length;
++    await tick(120_000);
++    expect(unitsList).toHaveBeenCalledTimes(calls);
++    now({ features: ['org.units'] });
++    await tick(31_000);
++    expect(has).toBe(true);
++    expect(names()).toHaveLength(3);
++  });
++
++  it('does not break a field that was drawn before the feature was switched on', async () => {
++    const { api, now } = withUnits(undefined, []);
++    mounted = await show(api, [<Look key="look" />, <Field key="field" />]);
++    await flush();
++    now({ features: ['org.units'] });
++    await tick(31_000);
++    expect(has).toBe(true);
++    expect(states[0]).toMatchObject({ status: 'success', units: [] });
++  });
++
++  it('gives 1,000 units, units of equal names, and ends on a cycle', async () => {
++    const many = [
++      ...Array.from({ length: 998 }, (_, i) =>
++        unit(`u${i}`, { en: 'Team' }, i === 0 ? null : 'u0'),
++      ),
++      unit('a', { en: 'Round' }, 'b'),
++      unit('b', { en: 'Trip' }, 'a'),
++    ];
++    const { api, unitsList } = withUnits(vi.fn(async () => ({ units: many })));
++    mounted = await show(api, fields(2));
++    await flush();
++    expect(unitsList).toHaveBeenCalledTimes(1);
++    expect(states[1]?.units).toHaveLength(1000);
++    expect(new Set(states[1]?.units.map((u) => u.id)).size).toBe(1000);
++    expect(names(1)?.slice(-2)).toEqual(['Round', 'Round / Trip']);
++  });
++});
+diff --git a/packages/runtime/test/device/persist.test.ts b/packages/runtime/test/device/persist.test.ts
+index d84011bd3..cd24a7e8e 100644
+--- a/packages/runtime/test/device/persist.test.ts
++++ b/packages/runtime/test/device/persist.test.ts
+@@ -3,7 +3,7 @@
+ // (fake-indexeddb). Timers are fake except `setImmediate`, which fake-indexeddb schedules with.
+ import { QueryClient, type QueryKey } from '@tanstack/react-query';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+-import { labelsKey, listKey, recordKey, totalsKey } from '../../src/data/keys.ts';
++import { labelsKey, listKey, orgUnitsKey, recordKey, totalsKey } from '../../src/data/keys.ts';
+ import type { ListPage } from '../../src/data/optimistic.ts';
+ import {
+   DEVICE_INDEX_AAD,
+@@ -249,6 +249,21 @@ describe('persistQueries: what is written', () => {
+     expect(JSON.stringify(await stored())).not.toContain('987654321');
+   });
+ 
++  it('the units of the workspace are never written, whatever else is', async () => {
++    start();
++    await client.fetchQuery({
++      queryKey: orgUnitsKey(TENANT),
++      queryFn: async () => [{ id: 'unit-1', parentId: null, name: { en: MARKER }, version: 1 }],
++    });
++    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
++    await flush();
++
++    expect(await storedKeys()).toEqual([keyText(recordKey(TENANT, DEAL, 'deal-1'))]);
++    const dump = JSON.stringify([await stored(), await rawRows(), calls.put]);
++    expect(dump).not.toContain(MARKER);
++    expect(dump).not.toContain('orgUnits');
++  });
++
+   it('writes me and config with null type, no items and the versions at the flush', async () => {
+     start();
+     const me = { userId: 'u', permissionsVersion: 3, configVersion: 7 };

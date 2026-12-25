@@ -1,19 +1,13 @@
 // The expression editor: `react-querybuilder` over the fields of a record type, producing an
 // expression of `@erp/records/expr`. An expression the rule editor cannot show faithfully (a page
 // variable, say) is kept as it is and offered as JSON, never rewritten.
-import { text as pickText, useTranslation } from '@erp/i18n';
+import { useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { Textarea } from '@erp/ui';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  type Field,
-  QueryBuilder,
-  type RuleGroupType,
-  ValueEditor,
-  type ValueEditorProps,
-  ValueSelector,
-  type ValueSelectorProps,
-} from 'react-querybuilder';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RuleGroupType } from 'react-querybuilder';
+import { ConditionLines, LineOptions } from '../condition/ConditionLines.tsx';
+import type { ConditionField, Lines } from '../condition/types.ts';
 import { useLookups, useTypeScope } from './context.tsx';
 import {
   exprToQuery,
@@ -22,7 +16,6 @@ import {
   parseExprText,
   queryToExpr,
   type RuleField,
-  type RuleOp,
 } from './expr-rules.ts';
 import { ErrorList } from './parts.tsx';
 
@@ -40,57 +33,11 @@ export interface ExprEditorProps {
 
 const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
 
-/** The library names its controls with a `title` alone, which not every screen reader reads. */
-function Named({ title, children }: { title: string | undefined; children: ReactNode }) {
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child
-    <label className="contents">
-      <span className="sr-only">{title}</span>
-      {children}
-    </label>
-  );
-}
-const NamedSelector = (props: ValueSelectorProps) => (
-  <Named title={props.title}>
-    <ValueSelector {...props} />
-  </Named>
-);
-const NamedValue = (props: ValueEditorProps) => (
-  <Named title={props.title}>
-    <ValueEditor {...props} />
-  </Named>
-);
-/** The text of a button that shows a cross: its name is what it does, not the sign. */
-const remove = (title: string) => ({
-  label: (
-    <>
-      <span aria-hidden="true">×</span>
-      <span className="sr-only">{title}</span>
-    </>
-  ),
-  title,
-});
-const CONTROLS = {
-  combinatorSelector: NamedSelector,
-  fieldSelector: NamedSelector,
-  operatorSelector: NamedSelector,
-  valueEditor: NamedValue,
-};
-
-function inputTypeOf(type: string): string {
-  return type === 'number'
-    ? 'number'
-    : type === 'date'
-      ? 'date'
-      : type === 'dateTime'
-        ? 'datetime-local'
-        : 'text';
-}
+/** A filter offers what its own conversion reads; a new yes or no stands at "no", as before. */
+const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
 
 export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
-  const { t, i18n } = useTranslation('builder');
-  const { t: tr } = useTranslation('records');
-  const lang = i18n.language;
+  const { t } = useTranslation('builder');
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
   const found = recordTypes.find((r) => r.id === (typeId ?? scope));
@@ -108,30 +55,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
       })),
     [type],
   );
-  const qbFields: Field[] = useMemo(
-    () =>
-      (type?.fields ?? []).map((f) => {
-        const options = (f.options ?? []).map((o) => ({
-          name: o.id,
-          value: o.id,
-          label: o.label ? pickText(o.label, lang) || o.id : o.id,
-        }));
-        const operators = operatorsOf(f.type).map((op: RuleOp) => ({
-          name: op,
-          value: op,
-          label: tr(`list.op.${op}`),
-          ...(op === 'empty' || op === 'notEmpty' ? { arity: 'unary' as const } : {}),
-        }));
-        const base = { name: f.id, value: f.id, label: pickText(f.name, lang) || f.id, operators };
-        if (f.type === 'boolean')
-          return { ...base, valueEditorType: 'checkbox', defaultValue: false };
-        if (f.type === 'choice') return { ...base, valueEditorType: 'select', values: options };
-        if (f.type === 'multiChoice')
-          return { ...base, valueEditorType: 'multiselect', values: options };
-        return { ...base, inputType: inputTypeOf(f.type) };
-      }),
-    [type, lang, tr],
-  );
+  const conditionFields: ConditionField[] = useMemo(() => [...(type?.fields ?? [])], [type]);
 
   // What the editor last handed on: a value that equals it is the editor's own echo.
   const sent = useRef<string | undefined>(JSON.stringify(value));
@@ -163,28 +87,6 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
     sent.current = JSON.stringify(next);
     onChange(next);
   };
-
-  const translations = useMemo(
-    () => ({
-      addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
-      addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
-      removeRule: remove(tr('list.editor.removeRule')),
-      removeGroup: remove(tr('list.editor.removeGroup')),
-      fields: { title: tr('list.editor.fields') },
-      operators: { title: tr('list.editor.operators') },
-      value: { title: tr('list.editor.value') },
-      combinators: { title: tr('list.editor.combinators') },
-      notToggle: { label: tr('list.editor.not'), title: tr('list.editor.not') },
-    }),
-    [tr],
-  );
-  const combinators = useMemo(
-    () => [
-      { name: 'and', value: 'and', label: tr('list.editor.and') },
-      { name: 'or', value: 'or', label: tr('list.editor.or') },
-    ],
-    [tr],
-  );
 
   return (
     <fieldset
@@ -220,18 +122,18 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
           {jsonError ? <ErrorList errors={[jsonError]} /> : null}
         </>
       ) : (
-        <QueryBuilder
-          fields={qbFields}
-          query={query}
-          onQueryChange={(q) => {
-            setQuery(q);
-            const next = queryToExpr(q as Group, ruleFields);
-            if (JSON.stringify(next) !== sent.current) emit(next);
-          }}
-          combinators={combinators}
-          translations={translations}
-          controlElements={CONTROLS}
-        />
+        <LineOptions.Provider value={LINE_OPTIONS}>
+          <ConditionLines
+            lines={query as unknown as Lines}
+            fields={conditionFields}
+            label=""
+            onLines={(lines) => {
+              setQuery(lines as unknown as RuleGroupType);
+              const next = queryToExpr(lines as Group, ruleFields);
+              if (JSON.stringify(next) !== sent.current) emit(next);
+            }}
+          />
+        </LineOptions.Provider>
       )}
       <ErrorList errors={errors} />
     </fieldset>
