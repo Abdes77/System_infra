@@ -13,6 +13,8 @@ const HIDDEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 /** The full stop of Chinese and Japanese, which a browser reads as a dot of a host. */
 const WIDE_DOT = /\u3002/g;
 const SPACE = /[\s\u0085]+/;
+/** Also what stands before an address inside a word: a bracket, a quotation mark, `=`, `,` and such. */
+const WORD_BREAK = /[\s\u0085()[\]{}<>"'`=,;|]+/;
 /** What a browser takes out of an address before it reads it. */
 const DROPPED = /[\t\n\r]/g;
 /** What may stand before the first sign of a word; `/`, `\`, `@` and `:` belong to the word. */
@@ -105,7 +107,9 @@ function hasDottedName(text: string): boolean {
   return false;
 }
 
-const wordsOf = (text: string) => text.split(SPACE).map((word) => word.replace(LEADING, ''));
+/** The words split both ways: a scheme such as `data:,x` needs the sign that `WORD_BREAK` takes. */
+const wordsOf = (text: string) =>
+  [...text.split(SPACE), ...text.split(WORD_BREAK)].map((word) => word.replace(LEADING, ''));
 const hasScheme = (word: string) => SCHEME.test(word) || WORD_SCHEME.test(word);
 
 /** Printable ASCII with space, tab, line feed, vertical tab, form feed and carriage return. */
