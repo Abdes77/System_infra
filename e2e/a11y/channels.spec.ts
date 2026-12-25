@@ -1,0 +1,87 @@
+// Accessibility scans of the pages that set the inbox up and of the website chat (TUI18, QU18.16),
+// in one journey: the list of channels, the drawer of a website chat, a tab of the AI replies, the
+// knowledge page, and the open chat on the page of another site. See e2e/a11y/scan.ts.
+import { snippetOf } from '../../apps/client/src/views/settings/inbox-setup/website/snippet';
+import { archiveFacts, askWith, boundInbox, removeAll, removeChannels } from '../channel-cleanup';
+import { unique } from '../helpers';
+import { ACME, expect, test } from '../inbox-session';
+import { findings, scan } from './scan';
+
+const BASE = `http://${ACME}`;
+const SITE = 'https://www.shop.example';
+
+const [name, fact] = [unique('Website chat'), unique('Gutters')];
+
+test.use({ actionTimeout: 15_000 });
+
+test.afterEach(async ({ adminState }) => {
+  const as = askWith(adminState);
+  await removeAll([() => removeChannels(as, [name]), () => archiveFacts(as, [fact])]);
+});
+
+test('channels, website chat drawer, AI replies, knowledge and the open chat', async ({
+  page,
+  context,
+  adminState,
+}) => {
+  test.setTimeout(120_000);
+  const as = askWith(adminState);
+  const [title, greeting] = [unique('Shop chat'), unique('Hello, how can we help?')];
+  await boundInbox(as);
+  const channel = await as('inbox.channels.create', {
+    kind: 'widget',
+    name,
+    settings: { allowedOrigins: [SITE], greeting },
+  });
+  const item = { category: 'services', title: fact, content: 'We repair gutters.' };
+  await as('knowledge.items.create', item);
+
+  await page.goto(`${BASE}/settings/channels`);
+  const row = page.getByRole('row').filter({ hasText: name });
+  await expect(row).toBeVisible();
+  await scan(page, 'channels');
+
+  await row.getByRole('button', { name: `Edit: ${name}` }).click();
+  const drawer = page.getByRole('dialog', { name: 'Edit website chat' });
+  await expect(drawer.locator('[data-slot="snippet"]')).toContainText(channel.externalId);
+  await scan(page, 'website chat, drawer');
+  await drawer.getByRole('button', { name: 'Cancel' }).click();
+  await expect(drawer).toHaveCount(0);
+
+  const pages = page.getByRole('navigation', { name: 'Inbox settings' });
+  await pages.getByRole('link', { name: 'AI replies' }).click();
+  await page.getByRole('tab', { name: 'Manner' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Manner' })).toBeVisible();
+  await scan(page, 'AI replies, manner');
+
+  await pages.getByRole('link', { name: 'Knowledge' }).click();
+  await expect(page.getByRole('heading', { name: fact })).toBeVisible();
+  await scan(page, 'knowledge');
+
+  // The chat, with its form, on the page of another site.
+  await context.grantPermissions(['local-network-access']);
+  const site = await context.newPage();
+  const line = snippetOf({ origin: BASE, key: channel.externalId, title, color: '#7a1f5c' });
+  await site.route(`${SITE}/**`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html lang="en"><title>Shop</title><main><h1>Shop</h1></main>${line}</html>`,
+    }),
+  );
+  await site.goto(`${SITE}/`);
+  await site.unrouteAll();
+  await site.getByRole('button', { name: 'Open the chat' }).click();
+  const chat = site.getByRole('dialog', { name: title });
+  await chat.getByLabel('Name', { exact: true }).fill('Nia Example');
+  await chat.getByRole('button', { name: 'Start the chat' }).click();
+  await expect(chat.getByText(greeting)).toBeVisible();
+  await scan(site, 'the open chat');
+
+  // The scan looks into the chat's shadow root: a button there that loses its name is found.
+  await chat.getByRole('button', { name: 'Close the chat' }).evaluate((button) => {
+    button.removeAttribute('aria-label');
+  });
+  const [found, ...more] = await findings(site);
+  expect(more).toEqual([]);
+  expect(found).toMatch(/^\[critical\] button-name: [^\n]+\n +vanyre-chat,\.close\n/);
+});
