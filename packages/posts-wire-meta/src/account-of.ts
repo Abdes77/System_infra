@@ -8,6 +8,13 @@ import { API_VERSION, HOST } from './constants.ts';
 import { at, idOf } from './read.ts';
 import { checkBody, get, headersFor, objectId, PROOF } from './request.ts';
 
+/** The account a call is for, as the address takes it: one number, never a post. */
+export function accountId(account: WireAccount): string {
+  const id = idOf(account.externalId);
+  if (id === null) throw new TypeError('the account must be 1 to 20 digits');
+  return id;
+}
+
 /**
  * What a request about an object carries as `account`: none when the id is a post `<a>_<b>` whose `a` is
  * the account's own, for the address names it then; else the account's id.
@@ -97,6 +104,8 @@ interface Seen {
   query: readonly string[];
   /** The names in the body; null: there is none. */
   body: readonly string[] | null;
+  /** What `fields` asks for: a list of ours; null: there is none. */
+  fields: string | null;
 }
 
 /** null: a broken escape. */
@@ -237,7 +246,7 @@ function seen(r: WireRequest, wire: Wire): Seen | null {
     const lists: unknown[] = Object.values(at(FIELDS[wire], edge) ?? {});
     if (method !== 'GET' || !lists.includes(fields)) return null;
   }
-  return { method, id, edge, query: [...query.keys()], body: names };
+  return { method, id, edge, query: [...query.keys()], body: names, fields: fields ?? null };
 }
 
 /** The account of a row that names it in the address. */
@@ -261,6 +270,10 @@ export function accountOfFacebook(r: WireRequest): string | null {
   const { method, id, edge } = s;
   const read = method === 'GET';
   const write = method === 'POST';
+  // The Page asked for by its id: the one list whose address names the account and no object of it.
+  if (s.fields === FIELDS.facebook[''].page) {
+    return idOf(id) === null || carried(r) === null ? null : named(r, id);
+  }
   if (idOf(id) !== null) {
     if (edge === 'feed' || edge === 'subscribed_apps') {
       return read || write ? named(r, id) : null;

@@ -8,16 +8,7 @@ import { readInstagramNotice, verifyNotice } from '../notice.ts';
 import { at, idOf, objectIdOf, textOf } from '../read.ts';
 import { get, post } from '../request.ts';
 import { metaInstant } from '../time.ts';
-
-/** The id of a medium or comment; never the account or its Page. */
-function idIn(account: WireAccount, value: string): string {
-  const id = idOf(value);
-  if (id === null) throw new TypeError('the id must be 1 to 20 digits');
-  if (id === account.externalId || id === account.parentExternalId) {
-    throw new TypeError('the id of the account is no medium and no comment');
-  }
-  return id;
-}
+import { idIn } from './change.ts';
 
 /** Meta gives `user` only when the account wrote the comment: an id, or an object with one. */
 const hasUser = (value: unknown): boolean =>

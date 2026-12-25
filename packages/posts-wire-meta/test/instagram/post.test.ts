@@ -568,7 +568,7 @@ describe('the answer to the publishing', () => {
 describe('nothing found', () => {
   const CODES: [string, number, number | undefined, string][] = [
     ['100/33', 100, 33, 'gone_or_no_right'],
-    ['803', 803, undefined, 'gone'],
+    ['803', 803, undefined, 'gone_or_no_right'],
     ['-2/2207020', -2, 2207020, 'draft_gone'],
   ];
   const waiting = (answer: WireResponse) => ({ ...answer, headers: { 'retry-after': '120' } });
@@ -591,8 +591,8 @@ describe('nothing found', () => {
 
   it('at the container of a row -2/2207020 names children that expired, the others a right', () => {
     const said = CODES.map(([, x, y]) => readPrepare(errorAnswer(x, y), ROW, whole));
-    const refused = [failed('refused', 'gone_or_no_right'), failed('refused', 'gone')];
-    expect(said).toStrictEqual([...refused, GONE]);
+    const refused = failed('refused', 'gone_or_no_right');
+    expect(said).toStrictEqual([refused, refused, GONE]);
   });
 
   it.each(CODES)('%s at the publishing is unclear, whenever it began', (_name, x, y) => {

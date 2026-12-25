@@ -352,7 +352,7 @@ describe('nothing found', () => {
   const NAMED = { 'retry-after': '120' };
   const CODES: [string, number, number | undefined, string][] = [
     ['100/33', 100, 33, 'gone_or_no_right'],
-    ['803', 803, undefined, 'gone'],
+    ['803', 803, undefined, 'gone_or_no_right'],
     ['-2/2207020', -2, 2207020, 'draft_gone'],
   ];
 

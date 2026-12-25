@@ -11,7 +11,7 @@ import type {
   WireResponse,
 } from '@erp/posts';
 import { NO_ACCOUNT_FACTS, rulesOf } from '@erp/posts';
-import { FIELDS } from './account-of.ts';
+import { accountId, FIELDS } from './account-of.ts';
 import { readAnswer } from './errors.ts';
 import { at, idOf, pageOf, textOf, wholeOf } from './read.ts';
 import { get } from './request.ts';
@@ -123,9 +123,7 @@ export function readGranted(r: WireResponse): WireAnswer<readonly string[]> {
 
 /** What Instagram still allows today. */
 export function facts(account: WireAccount): WireRequest {
-  const id = idOf(account.externalId);
-  if (id === null) throw new TypeError('the account must be 1 to 20 digits');
-  return get(`/${id}/content_publishing_limit`, {
+  return get(`/${accountId(account)}/content_publishing_limit`, {
     fields: FIELDS.instagram.content_publishing_limit.limit,
   });
 }

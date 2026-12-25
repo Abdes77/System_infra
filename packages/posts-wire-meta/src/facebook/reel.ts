@@ -20,13 +20,13 @@ import type {
   WireWait,
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
-import { FIELDS } from '../account-of.ts';
+import { accountId, FIELDS } from '../account-of.ts';
 import { UPLOAD_HOST } from '../constants.ts';
 import { failed, notFoundAs, questionAs, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
 import { get, post } from '../request.ts';
 import { ageOf, msOf } from '../time.ts';
-import { checkFiles, namesOfFiles, pageOfPlan } from './post.ts';
+import { checkFiles, namesOfFiles } from './post.ts';
 
 const TOKEN = 'OAuth {{secret:oauthAccessToken}}';
 const MINUTE = 60_000;
@@ -111,7 +111,7 @@ export function isAbout(json: unknown, video: string): boolean {
 export function prepareReel(t: SendPlan, done: Prepared): WireRequest | null {
   // First: with a time that `readPrepareReel` cannot read, each call would begin another video.
   msOf(t.now);
-  const page = pageOfPlan(t);
+  const page = accountId(t.account);
   const video = videoOf(t);
   const step = stepOf(t, done);
   switch (step?.ask) {
@@ -126,7 +126,7 @@ export function prepareReel(t: SendPlan, done: Prepared): WireRequest | null {
   }
 }
 
-export type ReelState = {
+type ReelState = {
   /**
    * `unseen`: not public; `working`: Meta is at it; `failed`, `upload_failed` (nothing but the upload
    * failed) and `gone`: it will never be public.
@@ -224,7 +224,7 @@ function readBegin(r: WireResponse, t: SendPlan, done: Prepared): WireAnswer<Pre
   const read = readAnswer<Prepared>(r, (json) => {
     const id = idOf(at(json, 'video_id'));
     const address = at(json, 'upload_url');
-    if (id === null || id === pageOfPlan(t) || !isUploadAddress(address)) return null;
+    if (id === null || id === accountId(t.account) || !isUploadAddress(address)) return null;
     // Of an earlier video nothing holds but that it was the one to be made anew.
     const { again } = done.values;
     return {
@@ -297,6 +297,9 @@ function readStatus(
     default:
       // On its way to the Page.
       if (publishing === 'in_progress') return failed('unclear', 'unknown');
+      // Once a sending has begun, `working` is no more than `not_yet`, as for the look: the file may be
+      // worked on for a finish that was taken, and the answer need not say so.
+      if (found.state === 'working' && t.sentAt !== null) return { ok: true, value: WAIT };
       if (found.uploaded) return { ok: true, value: withValues(done, { sent: '1', ready: t.now }) };
       // Meta has nothing of the upload: it goes out once more.
       if (
@@ -346,7 +349,7 @@ export function otherIdsIn(json: unknown, video: string, page: string): { otherI
 }
 
 export function publishReel(t: SendPlan, done: Prepared): WireRequest {
-  const page = pageOfPlan(t);
+  const page = accountId(t.account);
   const video = videoOf(t);
   const id = videoId(t, done);
   if (done.values.sent === undefined || done.values.ready === undefined) {
@@ -373,7 +376,7 @@ export function readPublishReel(
   const read = readAnswer<PublishAnswer>(r, (json) => {
     const id = idOf(done.draftId);
     if (id === null || at(json, 'success') !== true) return null;
-    return { state: 'accepted', externalId: id, ...otherIdsIn(json, id, pageOfPlan(t)) };
+    return { state: 'accepted', externalId: id, ...otherIdsIn(json, id, accountId(t.account)) };
   });
   return notFoundAs('unclear', read);
 }

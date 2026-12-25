@@ -15,6 +15,7 @@ import type {
   WireWait,
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
+import { accountId } from '../account-of.ts';
 import { notFoundAs, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
 import { post } from '../request.ts';
@@ -23,17 +24,10 @@ import { instantOf, msOf } from '../time.ts';
 /** How long Meta keeps a picture that is not published. */
 const KEPT_MS = 24 * 60 * 60 * 1000;
 
-/** The Page a plan is for; a TypeError for what is no id. */
-export function pageOfPlan(t: SendPlan): string {
-  const page = idOf(t.account.externalId);
-  if (page === null) throw new TypeError('the account must be 1 to 20 digits');
-  return page;
-}
-
-/** The files of a plan, as they are kept in `Prepared.values.files`. */
+/** The files of a plan, as both networks keep them in `Prepared.values.files`. */
 export const namesOfFiles = (t: SendPlan): string => JSON.stringify(t.media.map((m) => m.mediaId));
 
-/** Refuses what was uploaded from other files: the old picture would go out under the new words. */
+/** Refuses what was made from other files: the old picture would go out under the new words. */
 export function checkFiles(t: SendPlan, done: Prepared): void {
   if (done.values.files !== namesOfFiles(t)) throw new TypeError('uploaded from other files');
 }
@@ -78,7 +72,7 @@ function photosOf(t: SendPlan, done: Prepared): string[] {
 export function preparePost(t: SendPlan, done: Prepared): WireRequest | null {
   // First: `readPreparePost` could keep no answer with a time that it cannot read.
   msOf(t.now);
-  const page = pageOfPlan(t);
+  const page = accountId(t.account);
   checkPictures(t);
   const picture = t.media[photosOf(t, done).length];
   if (picture === undefined) return null;
@@ -101,7 +95,7 @@ export function readPreparePost(
   const read = readAnswer<Prepared>(r, (json) => {
     const ids = photosOf(t, done);
     const id = idOf(at(json, 'id'));
-    if (id === null || id === pageOfPlan(t) || ids.includes(id)) return null;
+    if (id === null || id === accountId(t.account) || ids.includes(id)) return null;
     if (ids.length >= t.media.length) return null;
     return {
       ...done,
@@ -127,7 +121,7 @@ function postBody(t: SendPlan, photos: readonly string[]): object {
 }
 
 export function publishPost(t: SendPlan, done: Prepared): WireRequest {
-  const page = pageOfPlan(t);
+  const page = accountId(t.account);
   checkPictures(t);
   const photos = photosOf(t, done);
   if (photos.length !== t.media.length) throw new TypeError('not every picture is uploaded');

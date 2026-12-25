@@ -67,7 +67,7 @@ const TABLE: Line[] = [
   ...lines('36000 1363040 1363127 1363128 1363129', 'refused', 'media'),
   ...lines('36004/2207010 100/2207040', 'refused', 'text'),
   ...lines('-1/2207073', 'refused', 'not_supported', BY_HAND),
-  ['803', 'not_found', 'gone', STANDS],
+  ['803', 'not_found', 'gone_or_no_right', STANDS],
   ['100/33', 'not_found', 'gone_or_no_right', STANDS],
   ['-2/2207020', 'not_found', 'draft_gone', STANDS],
   ...lines('100 100/2207023 100/2207028 2500 3001 3001/1504028', 'refused', 'invalid'),
@@ -392,7 +392,7 @@ describe('readAnswer and failed', () => {
   it('a question that is refused is unclear once a sending has begun', () => {
     const SENT_AT = '2027-01-04T08:00:00.000Z';
     const refused = failed('refused', 'no_right', 5);
-    const missing = failed('not_found', 'gone', 5);
+    const missing = failed('not_found', 'gone_or_no_right', 5);
     const unclear = failed('unclear', 'unknown', 5);
     expect(questionAs(null, refused)).toStrictEqual(refused);
     expect(questionAs(SENT_AT, refused)).toStrictEqual(unclear);

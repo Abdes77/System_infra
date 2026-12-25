@@ -7,12 +7,18 @@ import { readJson } from '../json.ts';
 import { at, idOf } from '../read.ts';
 import { del } from '../request.ts';
 
-export function remove(account: WireAccount, externalId: string): WireRequest {
-  const id = idOf(externalId);
-  if (id === null) throw new TypeError('the id of a post must be 1 to 20 digits');
+/** The id of a medium or comment; never the account or its Page. */
+export function idIn(account: WireAccount, value: string): string {
+  const id = idOf(value);
+  if (id === null) throw new TypeError('the id must be 1 to 20 digits');
   if (id === account.externalId || id === account.parentExternalId) {
-    throw new TypeError('the id of the account is no post');
+    throw new TypeError('the id of the account is no medium and no comment');
   }
+  return id;
+}
+
+export function remove(account: WireAccount, externalId: string): WireRequest {
+  const id = idIn(account, externalId);
   return del(`/${id}`, objectAccount(account, id, false));
 }
 

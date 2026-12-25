@@ -14,12 +14,11 @@ import type {
   WireRequest,
   WireResponse,
 } from '@erp/posts';
-import { FIELDS } from '../account-of.ts';
+import { accountId, FIELDS } from '../account-of.ts';
 import { failed, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf, pageOf, textOf } from '../read.ts';
 import { get } from '../request.ts';
 import { metaInstant, msOf } from '../time.ts';
-import { pageOfPlan } from './post.ts';
 import { askStatus, isAbout, otherIdsIn, reelState } from './reel.ts';
 
 /** Meta's clock and ours differ: a post this much older than the sending can still be ours. */
@@ -92,7 +91,7 @@ function isOurs(entry: unknown, id: string, t: SendPlan): boolean | null {
   const app = idOf(at(entry, 'application', 'id'));
   const own = idOf(t.appId);
   const from = idOf(at(entry, 'from', 'id'));
-  const isElsewhere = from !== null && from !== pageOfPlan(t);
+  const isElsewhere = from !== null && from !== accountId(t.account);
   if (app !== null && own !== null) {
     if (app !== own) return false;
     // Our app writes for other customers too, and one of their Pages can name this one.
@@ -116,7 +115,7 @@ function linkOf(entry: unknown, text: string | null, t: SendPlan): string | null
 
 function entryOf(entry: unknown, t: SendPlan): Entry | null {
   const id = objectIdOf(at(entry, 'id'));
-  if (id === null || id === pageOfPlan(t)) return null;
+  if (id === null || id === accountId(t.account)) return null;
   const written = metaInstant(at(entry, 'created_time'));
   const isPublished = at(entry, 'is_published');
   // Planned, or made for an ad: nobody sees it on the Page.
@@ -139,7 +138,7 @@ export function lookPost(t: SendPlan, step: string | null): WireRequest {
   // First: with a time that the reader cannot read, no answer would ever say anything.
   sinceOf(t);
   if (step === '') throw new TypeError('no step of a look');
-  return get(`/${pageOfPlan(t)}/feed`, {
+  return get(`/${accountId(t.account)}/feed`, {
     fields: FIELDS.facebook.feed.look,
     limit: 50,
     after: step,
@@ -165,7 +164,7 @@ export function lookReel(t: SendPlan, done: Prepared, step: string | null): Wire
   const video = videoOf(t, done);
   if (video === null) throw new TypeError('there is no video to look for');
   if (step !== null) throw new TypeError('the look for a Reel has one step');
-  return askStatus(pageOfPlan(t), video);
+  return askStatus(accountId(t.account), video);
 }
 
 /**
@@ -187,7 +186,7 @@ export function readLookReel(
     const found = reelState(json);
     switch (found?.state) {
       case 'public': {
-        const others = otherIdsIn(json, video, pageOfPlan(t));
+        const others = otherIdsIn(json, video, accountId(t.account));
         return { state: 'published', externalId: video, url: null, ...others };
       }
       case 'working':

@@ -46,7 +46,7 @@ const ERRORS: [string, WireResponse, string, string][] = [
   ['100 without a subcode', errorAnswer(100), 'refused', 'invalid'],
   ['200', errorAnswer(200), 'refused', 'no_right'],
   ['100/33', errorAnswer(100, 33), 'not_found', 'gone_or_no_right'],
-  ['803', errorAnswer(803), 'not_found', 'gone'],
+  ['803', errorAnswer(803), 'not_found', 'gone_or_no_right'],
   ['-2/2207020', errorAnswer(-2, 2207020), 'not_found', 'draft_gone'],
 ];
 /** What says nothing at all. */

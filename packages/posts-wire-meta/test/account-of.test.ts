@@ -443,12 +443,13 @@ describe('fields', () => {
     isNull(withQuery('/4002', `fields=${list}&${PROOF}`));
   });
 
-  // `fields=id` is the Page asked for by its id: an object of one number like any other, at Facebook.
-  it('GET /4002 with id answers account at Facebook alone', () => {
+  // `fields=id` is the Page asked for by its id, at Facebook: the address and `account` must agree.
+  it('GET /4002 with id answers the Page at Facebook alone, and only beside its own account', () => {
     const query = `fields=id&${PROOF}`;
     const carrying = withQuery('/4002', query, { account: FOREIGN });
     expect(accountOfFacebook(carrying)).toBe(FOREIGN);
     expect(accountOfFacebook(withQuery('/4002', query))).toBeNull();
+    expect(() => accountOfFacebook(withQuery('/4002', query, { account: OWN }))).toThrow(TypeError);
     expect(accountOfInstagram(carrying)).toBeNull();
     expect(accountOfInstagram(withQuery('/4002', query))).toBeNull();
     for (const list of ['id,name', 'id,access_token', 'name']) {
@@ -749,8 +750,8 @@ describe('what the wires really write', () => {
     expect(WIRES[wire](r)).toBe(NO_ACCOUNT.includes(key) ? null : own);
   });
 
-  it('that are at least the 22 of today', () => {
-    expect(built.length).toBeGreaterThanOrEqual(22);
+  it('that are the 36 of the research page', () => {
+    expect(built).toHaveLength(36);
     expect(built.map(({ key }) => key)).toEqual(expect.arrayContaining(NO_ACCOUNT));
   });
 

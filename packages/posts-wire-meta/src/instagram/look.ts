@@ -13,13 +13,13 @@ import type {
   WireRequest,
   WireResponse,
 } from '@erp/posts';
-import { FIELDS } from '../account-of.ts';
+import { accountId, FIELDS } from '../account-of.ts';
 import { readAnswer } from '../errors.ts';
 import { addressesIn, type Entry, readList, sinceOf, withCode } from '../facebook/look.ts';
 import { at, idOf, textOf } from '../read.ts';
 import { get } from '../request.ts';
 import { metaInstant } from '../time.ts';
-import { accountIdOf, askState, codeOfError, idsOf, stateIn } from './post.ts';
+import { askState, codeOfError, idsOf, stateIn } from './post.ts';
 
 const MEDIA = 'media';
 
@@ -40,7 +40,7 @@ function askedBy(t: SendPlan, done: Prepared, step: string | null): Asked {
 }
 
 export function look(t: SendPlan, done: Prepared, step: string | null): WireRequest {
-  const account = accountIdOf(t);
+  const account = accountId(t.account);
   const asked = askedBy(t, done, step);
   if (asked.ask === 'state') return askState(account, asked.draftId);
   // With a time that the reader cannot read, no answer would ever say anything.

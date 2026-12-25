@@ -907,7 +907,7 @@ describe('whose file', () => {
 describe('nothing found', () => {
   const CODES: [string, number, number | undefined, string][] = [
     ['100/33', 100, 33, 'gone_or_no_right'],
-    ['803', 803, undefined, 'gone'],
+    ['803', 803, undefined, 'gone_or_no_right'],
     ['-2/2207020', -2, 2207020, 'draft_gone'],
   ];
   const NAMED = { 'retry-after': '120' };
@@ -1068,8 +1068,10 @@ describe('the bytes', () => {
 
 // A small Meta and a small caller, against each other. The Meta loses, delays, refuses and contradicts
 // itself, but one thing it never does: say plainly that nothing was published of what is public or may
-// still become so. The caller does what the lines "for TPO2" of docs/DECISIONS.md (TPO9S04, TPO10S07,
-// TPO10S07b) say.
+// still become so. The caller does what the lines "for TPO2" of docs/DECISIONS.md say up to TPO10S07b, and
+// not what the later ones (TPO10S08 on) add: two looks before a second finish, one more look before a person
+// sends again. It is left so on purpose: a less careful caller sees faults of the wire that the later rules
+// hide. The caller that keeps every line is not in this file.
 interface Video {
   id: string;
   upload: 'none' | 'running' | 'complete' | 'failed';

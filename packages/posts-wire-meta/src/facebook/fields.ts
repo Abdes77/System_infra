@@ -10,19 +10,12 @@ import type {
   WireResponse,
 } from '@erp/posts';
 import { NO_ACCOUNT_FACTS } from '@erp/posts';
-import { FIELDS } from '../account-of.ts';
+import { accountId, FIELDS } from '../account-of.ts';
 import { readAnswer } from '../errors.ts';
 import { at, idOf } from '../read.ts';
 import { get, post } from '../request.ts';
 
 const NAME = /^[a-z_]+$/;
-
-/** The Page of the account, as the address takes it: one number, never a post. */
-function pageId(account: WireAccount): string {
-  const id = idOf(account.externalId);
-  if (id === null) throw new TypeError('the account must be 1 to 20 digits');
-  return id;
-}
 
 const isName = (x: unknown): x is string => typeof x === 'string' && NAME.test(x);
 
@@ -60,7 +53,7 @@ function subscribed(json: unknown, appId: string, account: WireAccount): string[
 }
 
 export const fields = {
-  request: (account: WireAccount): WireRequest => get(`/${pageId(account)}/subscribed_apps`, {}),
+  request: (account: WireAccount): WireRequest => get(`/${accountId(account)}/subscribed_apps`, {}),
   read: (r: WireResponse, appId: string, account: WireAccount): WireAnswer<readonly string[]> =>
     readAnswer(r, (json) => subscribed(json, appId, account)),
   /**
@@ -73,13 +66,13 @@ export const fields = {
     if (names.length === 0 || !names.every(isName)) {
       throw new TypeError('the fields must be a list of names');
     }
-    return post(`/${pageId(account)}/subscribed_apps`, { subscribed_fields: names });
+    return post(`/${accountId(account)}/subscribed_apps`, { subscribed_fields: names });
   },
 } satisfies NonNullable<CommentWire['fields']>;
 
 /** Whether the Page is there. `fields` is never left out: without it a token could come back. */
 export function facts(account: WireAccount): WireRequest {
-  const id = pageId(account);
+  const id = accountId(account);
   return get(`/${id}`, { fields: FIELDS.facebook[''].page }, id);
 }
 

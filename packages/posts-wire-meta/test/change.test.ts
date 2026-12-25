@@ -144,7 +144,7 @@ describe('what counts as done', () => {
       ['not_found', 'gone_or_no_right'],
       ['refused', 'gone_or_no_right'],
     ],
-    ['803', errorAnswer(803), ['not_found', 'gone'], ['refused', 'gone_or_no_right']],
+    ['803', errorAnswer(803), ['not_found', 'gone_or_no_right'], ['refused', 'gone_or_no_right']],
     [
       '-2/2207020',
       errorAnswer(-2, 2207020),

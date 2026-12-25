@@ -20,9 +20,10 @@ import type {
   WireWait,
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
-import { FIELDS } from '../account-of.ts';
+import { accountId, FIELDS } from '../account-of.ts';
 import { facts, readFacts } from '../accounts.ts';
 import { failed, notFoundAs, questionAs, readAnswer } from '../errors.ts';
+import { checkFiles, namesOfFiles } from '../facebook/post.ts';
 import { at, idOf, wholeOf } from '../read.ts';
 import { get, post } from '../request.ts';
 import { ageOf, instantOf, msOf } from '../time.ts';
@@ -60,12 +61,6 @@ export function codeOfError(status: unknown): string {
   }
 }
 
-export function accountIdOf(t: SendPlan): string {
-  const id = idOf(t.account.externalId);
-  if (id === null) throw new TypeError('the account must be 1 to 20 digits');
-  return id;
-}
-
 /** What no caller may give; the files of the plan, at least one. */
 function filesOf(t: SendPlan): readonly [SendMedia, ...SendMedia[]] {
   const { pictures, video } = rulesOf('instagram');
@@ -91,8 +86,6 @@ function filesOf(t: SendPlan): readonly [SendMedia, ...SendMedia[]] {
   return [first, ...more];
 }
 
-const namesOfFiles = (t: SendPlan): string => JSON.stringify(t.media.map((m) => m.mediaId));
-
 /**
  * The containers of a row's pictures, in the order shown. Refuses a `done` that is not one of ours or was
  * made from other files: an old container would go out under new pictures.
@@ -113,9 +106,7 @@ function childrenOf(t: SendPlan, done: Prepared): string[] {
   if (draftId !== null && idOf(draftId) === null) {
     throw new TypeError('the id of a container must be 1 to 20 digits');
   }
-  if ((kept > 0 || draftId !== null) && values.files !== namesOfFiles(t)) {
-    throw new TypeError('the containers were made from other files');
-  }
+  if (kept > 0 || draftId !== null) checkFiles(t, done);
   return ids;
 }
 
@@ -180,7 +171,7 @@ export function stateIn(
 export function prepare(t: SendPlan, done: Prepared): WireRequest | null {
   // First: with a time that `readPrepare` cannot read, each call would make another container.
   msOf(t.now);
-  const account = accountIdOf(t);
+  const account = accountId(t.account);
   const step = stepOf(t, done);
   switch (step?.ask) {
     case 'child':
@@ -202,7 +193,7 @@ export function prepare(t: SendPlan, done: Prepared): WireRequest | null {
 
 /** The ids of the account and of the Page behind it, which no container and no post has. */
 export const idsOf = (t: SendPlan): (string | null)[] => [
-  accountIdOf(t),
+  accountId(t.account),
   t.account.parentExternalId,
 ];
 
@@ -316,7 +307,7 @@ function draftOf(t: SendPlan, done: Prepared): string {
 }
 
 export const publish = (t: SendPlan, done: Prepared): WireRequest =>
-  post(`/${accountIdOf(t)}/media_publish`, { creation_id: draftOf(t, done) });
+  post(`/${accountId(t.account)}/media_publish`, { creation_id: draftOf(t, done) });
 
 /**
  * `config_issue` beside an id names a part that was dropped: "The publish itself succeeded". The answer

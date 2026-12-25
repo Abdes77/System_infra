@@ -12,7 +12,7 @@ import type {
 import { bare, walk } from '../../posts/test/walk/run.ts';
 
 /** No answer that says anything: Meta may have acted, or not. */
-export const LOST = bare(500);
+const LOST = bare(500);
 
 /** When it looks, in minutes after the sending; a look of several steps is one look. */
 const LOOKS = [1, 5, 15, 60];
@@ -27,7 +27,7 @@ export function spoken(r: WireRequest): string {
   return [`${r.method} ${decodeURIComponent(said)}`, ...beside].join(', ');
 }
 
-export interface Looked {
+interface Looked {
   /** Every call from the first one on. */
   calls: string[];
   done: Prepared;

@@ -39,7 +39,7 @@ const WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** null and undefined leave the member out. */
-export type Query = Readonly<Record<string, string | number | boolean | null | undefined>>;
+type Query = Readonly<Record<string, string | number | boolean | null | undefined>>;
 
 /** An id as it may stand in a path: 1 to 20 digits, or two such numbers joined by `_`. */
 export function objectId(id: string): string {

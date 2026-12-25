@@ -38,6 +38,7 @@ const BY_HAND = { class: 'refused', code: 'by_hand' } as const;
 // `not_found` after a removal is booked as removed, and none of 803, 100/33 and -2/2207020 proves that.
 const STANDS = { class: 'refused', code: 'gone_or_no_right' } as const;
 
+const MISSING = row('not_found', 'gone_or_no_right', { onDelete: STANDS });
 const RATE = row('later', 'rate');
 const SIGNED_OUT = row('sign_in', 'signed_out');
 const NO_RIGHT = row('refused', 'no_right', { onDelete: BY_HAND });
@@ -82,8 +83,9 @@ const TABLE: ReadonlyMap<string, Row> = new Map<string, Row>([
   ['36004', TEXT],
   ['100/2207040', TEXT],
   ['-1/2207073', NOT_SUPPORTED],
-  ['803', row('not_found', 'gone', { onDelete: STANDS })],
-  ['100/33', row('not_found', 'gone_or_no_right', { onDelete: STANDS })],
+  // One name for both: 803 is Meta's answer to somebody who lost the access, too.
+  ['803', MISSING],
+  ['100/33', MISSING],
   ['-2/2207020', row('not_found', 'draft_gone', { onDelete: STANDS })],
   ...each([100, 2500, 3001], INVALID),
   ...each([2874008, 2932001, 2932004, 2932010], NO_FIGURES),
