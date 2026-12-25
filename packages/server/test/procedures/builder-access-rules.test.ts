@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACCESS_RULES_FEATURE, featureIssue } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
+import { lastKnownBodyCases } from './builder-last-known.cases.ts';
 import { crmWorkspace, DEAL, type Member, NAME, objectOf, type Workspace } from './support.ts';
 
 const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
@@ -403,8 +404,9 @@ describe('featureIssue and access.rules', () => {
     });
     // An allowed operation first does not open the way for the next one.
     expect(issue(target, [update(R, renamed), update(R, changed)])).toBe(1);
-    // Removed and added again under the same id: an `add` is compared with nothing.
-    expect(issue(target, [remove(R), add(R, 'role', roleBody())])).toBe(1);
+    // Removed and added again under the same id: compared with the body the id had (TUI02-F1).
+    expect(issue(target, [remove(R), add(R, 'role', roleBody())])).toBeNull();
+    expect(issue(target, [remove(R), add(R, 'role', plainBody)])).toBe(1);
     // A plain role added and then scoped, and a text field added and then typed anew.
     const id = newId();
     expect(issue(target, [add(id, 'role', plainBody), update(id, roleBody())])).toBe(1);
@@ -443,9 +445,58 @@ describe('featureIssue and access.rules', () => {
     // after it is still compared with the draft before the call.
     expect(issue(covered, [restore(R), restore(F)])).toBeNull();
     expect(issue(covered, [restore(R), update(R, roleBody({ name: { en: 'Renamed' } }))])).toBe(1);
-    expect(issue(covered, [restore(F), update(F, fieldBody({ name: { en: 'Office' } }))])).toBe(1);
+    // The field the draft had removed has no body there: the one below is the last one known
+    // (TUI02-F1), so it keeps its type and default and may not lose them.
+    expect(
+      issue(covered, [restore(F), update(F, fieldBody({ name: { en: 'Office' } }))]),
+    ).toBeNull();
+    expect(issue(covered, [restore(F), update(F, fieldBody({ orgUnitDefault: undefined }))])).toBe(
+      1,
+    );
     expect(
       issue(covered, [restore(R), update(R, { ...plainBody, name: { en: 'Renamed' } })]),
     ).toBeNull();
   });
+
+  it('TUI02-F1: the governed members of a member role stay with its id, whatever audience is written under it', () => {
+    const id = newId();
+    const portalOf = (body: Record<string, unknown>) => ({ ...body, audience: 'portal' });
+    const entry = (body: unknown) => ({ id, kind: 'role', key: 'x_new', rev: 1, body });
+    const doc = (...objects: unknown[]) => ({ schemaVersion: 2, objects });
+    const stack = (draft: unknown[], published: unknown[] = []) =>
+      ({ layers: [], doc: doc(...draft), published: doc(...published) }) as never;
+    const again = (body: unknown) => [remove(id), add(id, 'role', body)];
+    const anew = (body: unknown) => [add(id, 'role', body)];
+    /** Where the member role with governed members is last known from. */
+    const places: [string, never, (body: unknown) => never[], number, never?][] = [
+      ['the draft', stack([entry(roleBody())]), again, 1],
+      ['the published version', stack([], [entry(roleBody())]), anew, 0],
+      ['the versions', stack([]), anew, 0, new Map([[id, entry(roleBody())]]) as never],
+    ];
+    for (const features of [[], ['portal']]) {
+      for (const [where, t, write, at, history] of places) {
+        const judge = (body: unknown, on: string[] = features) =>
+          featureIssue(t, write(body), on, history);
+        const label = `${where}, features: ${features.join()}`;
+        expect(judge(portalOf(plainBody)), label).toBe(at);
+        expect(judge(portalOf(roleBody())), label).toBe(at);
+        expect(judge(plainBody), label).toBe(at);
+        expect(judge(roleBody()), label).toBeNull();
+        expect(judge(portalOf(plainBody), [...features, ACCESS_RULES_FEATURE]), label).toBeNull();
+      }
+    }
+    // A member role without them may become a portal role, which with `portal` may use them.
+    const bare = stack([entry(plainBody)]);
+    expect(issue(bare, [update(id, portalOf(plainBody))])).toBeNull();
+    expect(issue(bare, [update(id, portalOf(roleBody()))], ['portal'])).toBeNull();
+    expect(issue(bare, [update(id, portalOf(roleBody()))])).toBe(0);
+    expect(issue(target, [add(newId(), 'role', portalOf(roleBody()))], ['portal'])).toBeNull();
+    // A portal role stays free with `portal`; to a member role nothing of it carries over.
+    const customer = stack([entry(portalOf(roleBody()))]);
+    expect(issue(customer, [update(id, portalOf(plainBody))], ['portal'])).toBeNull();
+    expect(issue(customer, [update(id, roleBody())], ['portal'])).toBe(0);
+    expect(issue(customer, [update(id, plainBody)], ['portal'])).toBeNull();
+  });
 });
+
+lastKnownBodyCases(ACCESS_RULES_FEATURE);

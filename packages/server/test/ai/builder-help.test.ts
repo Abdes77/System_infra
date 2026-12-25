@@ -490,6 +490,51 @@ describe('proposeDraftOps', () => {
     expect(dropped.ops).toHaveLength(2);
   });
 
+  it('TUI02-F1: a field removed in the draft keeps the tags of its published body, as in builder.draftApply', async () => {
+    const body = { typeId: TYPE, type: 'text', name: { en: 'Wombatcolour' }, order: 1 };
+    const entry = (more: object) =>
+      ({
+        id: FIELD,
+        kind: 'field',
+        key: 'zq_hidden_field',
+        rev: 2,
+        base: { layer: LAYER_ID, rev: 1 },
+        ...more,
+      }) as unknown as ConfigDoc['objects'][number];
+    // Published with a tag of the tenant.
+    const base: ConfigDoc = { ...EMPTY, objects: [entry({ body: { ...body, tags: ['secret'] } })] };
+    const off = (at: number) => ({ path: `ops.${at}`, code: 'feature_off' });
+    const update = (more: object) => ({
+      op: 'update',
+      id: FIELD,
+      body: { ...body, name: { en: 'Colour' }, ...more },
+    });
+    // The draft has removed the field: a restore would show it without the tag.
+    const removed: ConfigDoc = { ...EMPTY, objects: [entry({ removed: true })] };
+    const back = [{ op: 'restore', id: FIELD }, update({ tags: ['secret'] })];
+    setMockFixtures([{ match: 'published-tags-restored', steps: [propose(back), propose(back)] }]);
+    const restored = await proposeDraftOps(
+      input('published-tags-restored', { base, doc: removed }),
+    );
+    expect(restored.issues).toContainEqual(off(0));
+    // The draft shows the template's field again: an update keeps the published tag.
+    setMockFixtures([
+      { match: 'published-tags-dropped', steps: [propose([update({})]), propose([update({})])] },
+      { match: 'published-tags-kept', steps: [propose([update({ tags: ['secret'] })])] },
+    ]);
+    const dropped = await proposeDraftOps(input('published-tags-dropped', { base, doc: EMPTY }));
+    expect(dropped.issues).toContainEqual(off(0));
+    const kept = await proposeDraftOps(input('published-tags-kept', { base, doc: EMPTY }));
+    expect(kept.issues).toEqual([]);
+    // With the key the tag may go.
+    setMockFixtures([{ match: 'published-tags-free', steps: [propose(back.slice(0, 1))] }]);
+    const features = [...FEATURES, 'access.tags'];
+    const free = await proposeDraftOps(
+      input('published-tags-free', { base, doc: removed, features }),
+    );
+    expect(free.issues).not.toContainEqual(off(0));
+  });
+
   it('a template draft is judged as a template: its own keys are no issue, an x_ key is repaired', async () => {
     const page = (name: string, key: string) => {
       const op = addPage(name);

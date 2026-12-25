@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACCESS_TAGS_FEATURE, featureIssue } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
+import { lastKnownBodyCases } from './builder-last-known.cases.ts';
 import {
   COMPANY,
   crmWorkspace,
@@ -350,10 +351,12 @@ describe('featureIssue and access.tags', () => {
     expect(issueIn(covered, restore)).toBeNull();
     expect(issueIn(covered, [...restore, update(ROLE, roleBody())])).toBe(2);
     expect(issueIn([], [{ op: 'remove', id: ROLE }])).toBeNull();
-    // Added again under the same id, the role is compared with nothing.
-    expect(
-      issueIn([], [{ op: 'remove', id: ROLE }, add(ROLE, 'role', 'x_reader', roleBody())]),
-    ).toBe(1);
+    // Added again under its id, a role keeps the tag rules the id had (TUI02-F1); a role added
+    // with tag rules under a new id needs the key.
+    const again = (body: unknown) => [{ op: 'remove', id: ROLE }, add(ROLE, 'role', 'x_r', body)];
+    expect(issueIn([], again(roleBody()))).toBeNull();
+    expect(issueIn([], again(without(roleBody(), 'tagRules')))).toBe(1);
+    expect(issueIn([], [add(newId(), 'role', 'x_reader', roleBody())])).toBe(0);
   });
 
   it('neither access.rules nor portal stands in for the key', () => {
@@ -363,3 +366,5 @@ describe('featureIssue and access.tags', () => {
     expect(issueIn([], [op], [ACCESS_TAGS_FEATURE])).toBeNull();
   });
 });
+
+lastKnownBodyCases(ACCESS_TAGS_FEATURE);

@@ -282,6 +282,37 @@ describe('role variables and links of a portal role without access.rules', () =>
     await withPortal(false);
     await refused([add(newId(), portal({ rules: governed }))], off(0), 'a new portal role');
   });
+
+  it('TUI02-F1: the role variables and links of a member role stay with its id, whatever audience is written under it', async () => {
+    // A member role that has them, published while the workspace had `access.rules`.
+    const id = newId();
+    const member = bodyOf({ rules: { [DEAL]: { read: linked } } });
+    await overrideFeatures(ws.tenantId, { 'access.rules': true });
+    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    await applied(admin(), [add(id, member)]);
+    expect((await publishAs(admin())).status).toBe(200);
+    const gone = { op: 'remove', id };
+    for (const on of [true, false]) {
+      await withPortal(on);
+      const label = on ? 'with portal' : 'without portal';
+      await refused([gone, add(id, portal())], off(1), `${label}: one call`);
+      await refused([gone, add(id, bodyOf())], off(1), `${label}: one call, a member role`);
+      await applied(admin(), [gone, add(id, { ...member, name: { en: 'Renamed' } })]);
+      const d = await draft();
+      await call(admin(), 'builder.draftDiscard', { expectedRev: d.rev });
+    }
+    // The same once its removal is published: the versions of the workspace know the id.
+    await applied(admin(), [gone]);
+    expect((await publishAs(admin())).status).toBe(200);
+    for (const on of [true, false]) {
+      await withPortal(on);
+      const label = on ? 'with portal' : 'without portal';
+      await refused([add(id, portal())], off(0), `${label}: later`);
+      await refused([add(id, portal({ rules: member.rules }))], off(0), `${label}: later, kept`);
+      await refused([add(id, bodyOf())], off(0), `${label}: later, a member role`);
+    }
+    await applied(admin(), [add(id, member)]);
+  });
 });
 
 // The rules themselves, without a database.
