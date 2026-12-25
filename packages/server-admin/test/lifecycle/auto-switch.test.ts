@@ -153,7 +153,7 @@ describe('the key lifecycle.auto_delete', () => {
     expect(await ops(on.id)).toHaveLength(1);
   });
 
-  it('is read as tenant_runtime reads it: a plan may hold it, and an override of false wins', async () => {
+  it('counts only as an override of the tenant itself: a plan that holds it deletes nobody', async () => {
     const plan = unique('t11fswitch');
     await sql('insert into platform.plans (key, name) values ($1, $1)', [plan]);
     await sql(
@@ -165,11 +165,19 @@ describe('the key lifecycle.auto_delete', () => {
     );
     const held = await closed(at(-40 * DAY), { key: null, planKey: plan });
     const refused = await closed(at(-40 * DAY), { key: false, planKey: plan });
-    await run(T0, [held.id, refused.id]);
+    const own = await closed(at(-40 * DAY), { key: true, planKey: plan });
+    // One of a tenant that has the key by its plan only does not start either.
+    const waiting = await closed(at(-40 * DAY), { key: true, planKey: plan });
+    await run(T0, [held.id, refused.id, own.id, waiting.id]);
+    await sql('delete from platform.tenant_overrides where tenant_id = $1::uuid', [waiting.id]);
+    await run(at(HOUR), [held.id, waiting.id]);
     // No plan of the shared test database keeps the key.
     await sql('delete from platform.plan_features where plan_key = $1', [plan]);
-    expect(await ops(held.id)).toHaveLength(1);
+    expect(await ops(held.id)).toEqual([]);
+    expect(await mails(held.email, 0)).toEqual([]);
     expect(await ops(refused.id)).toEqual([]);
+    expect(await ops(own.id)).toHaveLength(1);
+    expect((await only(waiting.id)).progress).toHaveProperty('paused');
   });
 
   it('never makes a deletion of an account that is not closed, however long it has been shut', async () => {

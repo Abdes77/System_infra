@@ -284,19 +284,22 @@ export const DEFAULT_CLOSED_KEEP_DAYS = 30;
 /** `deleteAt` of tenant row `t` joined with its retention row `r`, in SQL. */
 export const DELETE_AT_SQL = `(t.closed_at + make_interval(days => coalesce(r.closed_keep_days, ${DEFAULT_CLOSED_KEEP_DAYS})))`;
 
-/** Whether the tenant (an SQL expression of its id) has the key, as `tenant_runtime` answers it. */
+/**
+ * Whether the tenant (an SQL expression of its id) has the key by an override of its own. A plan that
+ * holds the key does not count, unlike for every other feature: one switch on a plan would delete
+ * every closed tenant of it, and nobody would have looked at them.
+ */
 export const autoDeleteOnSql = (tenantId: string): string =>
-  `exists (select 1 from platform_api.tenant_runtime(${tenantId}) rt
-            where rt.features ? '${AUTO_DELETE_FEATURE}')`;
+  `exists (select 1 from platform.tenant_overrides ov
+            where ov.tenant_id = ${tenantId}
+              and ov.features -> '${AUTO_DELETE_FEATURE}' = 'true'::jsonb)`;
 
 /**
  * The SQL condition, never null, that the key of the tenant of operation `alias` is off, or was
  * switched off by staff after the operation was made (also when it is on again: that owes a new
  * notice and 7 full days). The second is read from the audit row `overrides.setFeature` writes in
  * the transaction of the switch: by the `tenantId` of its input, as staff typed it, not by its
- * target, which another field of the input can take (`targetOf`). It can only hold a deletion back. A
- * switch through a plan leaves no such row: there only the hourly mark notices that the key was off
- * (it is never to be given to a plan).
+ * target, which another field of the input can take (`targetOf`). It can only hold a deletion back.
  *
  * `platform.staff_audit` has no index for this: ask it of one operation, or behind a CASE.
  */
