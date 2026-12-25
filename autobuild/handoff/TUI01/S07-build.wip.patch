@@ -1,4 +1,4 @@
-base 18328ed08; unfinished, unchecked work of S07's builder, 07:20 UTC on 25 December
+base ac44ebaa4; unfinished, unchecked work of S07's builder, 07:26 UTC on 25 December
 diff --git a/apps/client/src/device.ts b/apps/client/src/device.ts
 index 744728dee..7ec0b012a 100644
 --- a/apps/client/src/device.ts

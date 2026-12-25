@@ -19,14 +19,17 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 
 ## In work: S07, part A looked at
 
-- Issued to its builder at 06:30 UTC on 25 December. No `autobuild/reports/TUI01S07.md` = not finished: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next` prints it again; one agent; then `node autobuild/ab.mjs gate --wait 540` until it answers.
+- Issued to its builder at 06:30 UTC on 25 December. No `autobuild/reports/TUI01S07.md` = not finished: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next` prints it again; one agent, given `S07-build.wip.patch` beside this file (the builder's unfinished, unchecked work of 07:20 UTC); then `node autobuild/ab.mjs gate --wait 540` until it answers.
 - `next` deletes a report that is in the tree when it issues a step afresh. A report needs a line that reads exactly `Verify: exit 0`; a reviewer who changed nothing begins with `No changes needed.`
 
 ## Then
 
 1. S07 and its review.
 2. Make `.tmp/tui01-baseline.json` again (point 14): lost with the first machine, S08 compares with it.
-3. Merge main before S08, with an INDEPENDENT review of the merge (permissions, sign-in, dropped lines of main: order 250).
+3. Merge main as soon as S07 is closed (order 819 of the board; main was 8a8fd3a7b on 25 December, 07:25 UTC), before the baseline of point 2 is compared and before any further full verify:
+   - It holds the repair of billing-policies.test.ts:219 (3106a16e8, pull request 226), the test that made three of our full runs red.
+   - The chain session's notes: S05b's form of the tailwind lists wins over TUI05S01's; the browser floor in tools/accept is 199; the restore's list of versioned tenant tables; every caller of a model goes through ai/allowance.ts.
+   - Before S08, with an INDEPENDENT review of the merge (permissions, sign-in, dropped lines of main: order 250).
 4. S08 (acceptance), S09 (documents), closing: archive to `autobuild/archive/TUI01A/`, never `TUI01`; keep `autobuild/specs/TUI01/`. Then "ready" to the chain session with the `Deploy:` line and the reading of deleted files. The track opens no pull request.
 
 ## Conflicts at the merge (tried against main 8bd90d915 on 25 December, nothing resolved)
@@ -46,7 +49,7 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 ## For the ready report
 
 - Opening Today goes over `db.concurrent` (4) about three times; with limits enforced its reads would wait up to 2 s.
-- Known red, not ours: server-admin plans/billing-policies.test.ts:219, on an answer, when another file adds a plan between two reads (orders 343, 360).
+- Red until main is merged, not ours: server-admin plans/billing-policies.test.ts:219 (repaired in main, 3106a16e8).
 - A role the company made, without rights on tasks or deals: the server takes the blocks off Today, a sentence at the top says so.
 - Not ours, for TUI05 (the builder): in the parameters of a block's event the value box is 18 px wide, because `w-full` wins over `w-32` and `w-40`; so before S05b too.
 - Not verified: a real iPhone's safe area; real Stripe prices; `test:perf` since S05.
