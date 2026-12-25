@@ -91,6 +91,35 @@ describe('F-03: staff sign-in codes are rate limited across instances', () => {
     expect(codesFor([email])).toBe(5);
   });
 
+  it('C-1: behind a proxy that appends, the client is counted, not the entry it wrote', async () => {
+    const client = freshAddress();
+    const statuses: number[] = [];
+    for (const email of await staffEmails(6)) {
+      const request = sendTo(email, `${freshAddress()}, ${client}`);
+      statuses.push((await routerA.fetch(request)).status);
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+
+  it('C-2: a staff request that mails nothing uses up none of the codes of the address', async () => {
+    const [email = ''] = await staffEmails(1);
+    const silent = [
+      { email, type: 'email-verification' },
+      { email, type: 'forget-password' },
+      { email },
+      { email: ` ${email}`, type: 'sign-in' },
+    ];
+    for (const body of [...silent, ...silent]) {
+      const request = post('/email-otp/send-verification-otp', body, freshAddress());
+      expect((await routerA.fetch(request)).status).not.toBe(429);
+    }
+    expect(codesFor([email])).toBe(0);
+    for (let i = 0; i < 5; i++) {
+      expect((await routerA.fetch(sendTo(email, freshAddress()))).status).toBe(200);
+    }
+    expect(codesFor([email])).toBe(5);
+  });
+
   it('F-03: staff requests without x-forwarded-for are not counted', async () => {
     const [email = ''] = await staffEmails(1);
     for (let i = 0; i < 7; i++) expect((await routerA.fetch(sendTo(email))).status).toBe(200);

@@ -3,7 +3,7 @@
 // range. Reading and matching are those of `node:net`, through `@erp/egress`, the one package
 // that may import it (check `egress-only`).
 import { addressFamily, canonicalIPv6, inSubnets, ipv6Groups } from '@erp/egress';
-import { trustedClientIp } from './middleware/client-ip.ts';
+import { countedClientIp, trustedClientIp } from './middleware/client-ip.ts';
 
 /** A range as it is stored and shown: `text` is the canonical `<address>/<prefix>`. */
 export interface ParsedRange {
@@ -56,6 +56,15 @@ export function parseAddress(text: string | null): string | null {
 /** The address of the request for an access decision (`trustedClientIp`), or null. */
 export function clientAddress(request: Pick<Request, 'headers'>): string | null {
   return parseAddress(trustedClientIp(request));
+}
+
+/**
+ * The address of the request the sign-in limits of both instances and the trials per network count
+ * by (`countedClientIp`), or null when none can be used: such a request is counted too, together
+ * with every other one without an address (`./auth/rate-limit.ts`).
+ */
+export function countedAddress(request: Pick<Request, 'headers'>): string | null {
+  return parseAddress(countedClientIp(request));
 }
 
 /** True when a bit after the first `prefix` bits of the address is set. */

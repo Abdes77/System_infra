@@ -48,12 +48,15 @@ import { cancelInvitation, type RequestActor, recordChange } from './changes.ts'
 import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
+  CLIENT_ADDRESS_HEADER,
   clearPasswordTries,
   limitCodeRequests,
   limitPasswordTries,
   PASSWORD_CODE_PATH,
   rateLimitStorage,
   SEND_CODE_PATH,
+  unmailedCodeRequest,
+  withClientAddress,
 } from './rate-limit.ts';
 import {
   gateSession,
@@ -612,8 +615,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
-      // The client address the host forwards; the key of the rate limits.
-      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+      // The client address, the key of the rate limits: ours (`withClientAddress`), never the
+      // library's own reading of `x-forwarded-for`.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
     databaseHooks: {
       // §6.1 and design 4.2 (./signin-hooks.ts): the tenant and host of the session, then how
@@ -673,6 +677,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           tenantOf,
           alias?.host ?? null,
         );
+        if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
         if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
@@ -1008,7 +1013,11 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
       requestScope.run({ headers: request.headers }, () =>
         answering(request, async () =>
           // A password code goes to a known address only: one refusal, known or not.
-          sameCodeRefusal(request, PASSWORD_RESET_ROUTE, await instance.handler(request)),
+          sameCodeRefusal(
+            request,
+            PASSWORD_RESET_ROUTE,
+            await instance.handler(withClientAddress(request)),
+          ),
         ),
       ),
     api,

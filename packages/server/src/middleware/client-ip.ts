@@ -1,8 +1,9 @@
-// The client address of a request, read in one of two ways; the options of both come from the
+// The client address of a request, read in one of three ways; the options of all come from the
 // environment, read per call. `clientIp` is for the per-address limits of the open routes only
 // (`route-limiter.ts`): it always finds some address. `trustedClientIp` is for access decisions
 // (the network allow-list, through `clientAddress` of `../network.ts`): only the configured
-// source, no fallback. `clientIp` is ported from the owner's repository
+// source, no fallback. `countedClientIp` is for the limits of the sign-in and the trials per
+// network (through `countedAddress` of `../network.ts`). `clientIp` is ported from the owner's repository
 // (`apps/web/src/server/widget/http.ts`, see THIRD_PARTY.md).
 
 /** Which hop of the forwarding chain is the client: deployment settings, never tenant settings. */
@@ -119,4 +120,20 @@ export function trustedClientIp(
   }
   const ip = nonEmpty(entry);
   return ip === null || ip.length > MAX_ADDRESS_LENGTH ? null : ip;
+}
+
+/**
+ * The address a sign-in limit counts by, as the header wrote it, or null: `trustedClientIp`, and,
+ * when no edge header is configured, the last entry of a chain shorter than the hops. The nearest
+ * proxy wrote that one, so the request came past the outer proxies, and it is still no entry the
+ * client wrote. Never `x-real-ip`, which a client can send itself where no proxy sets it.
+ */
+export function countedClientIp(
+  request: Pick<Request, 'headers'>,
+  options: ClientIpOptions = clientIpOptionsFromEnv(),
+): string | null {
+  const trusted = trustedClientIp(request, options);
+  if (trusted !== null || edgeHeader(options.header) !== null) return trusted;
+  const short = forwardedEntries(request.headers).length < boundedHops(options.trustedHops);
+  return short ? trustedClientIp(request, { trustedHops: 1 }) : null;
 }

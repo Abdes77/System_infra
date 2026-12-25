@@ -459,6 +459,14 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
 any address header is not counted.
 
+The sign-in limits of the client and the staff project, and the card-less trials per network, take
+the client address by the same two settings (`countedAddress`, `packages/server/src/network.ts`),
+with one difference: no `x-real-ip`, and requests without a usable address share one count. If
+nobody can ask for a sign-in code and every refusal is a `429`, the settings do not fit the proxies
+in front of the project: with `CLIENT_IP_HEADER` naming a header that does not arrive, or too few
+hops, everybody is one client. Set both settings on the admin project too when a proxy stands in
+front of it.
+
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
 no setting for it. If a caller behind a CDN is refused although it called rarely, check

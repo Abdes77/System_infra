@@ -193,7 +193,7 @@ describe('the staff lock in support.start', () => {
         await reached(locked.promise, changing, 'the change');
         const before = new Set(await waiters());
         const app = adminTestApp({ session: { ...contextOf(s.staffId, s.roleKey).staff } });
-        const starting = app.call('support.start', input());
+        const starting = app.call('support.start', { ...input(), staffId: s.staffId });
         let settled = false;
         void starting.finally(() => {
           settled = true;
@@ -323,7 +323,7 @@ describe('the staff lock in support.start', () => {
     try {
       await reached(locked.promise, holding, 'the holder');
       const app = adminTestApp({ session: { ...contextOf(s.staffId, s.roleKey).staff } });
-      const starting = app.call('support.start', input());
+      const starting = app.call('support.start', { ...input(), staffId: s.staffId });
       const late = new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error('the start still waits')), 5000).unref();
       });

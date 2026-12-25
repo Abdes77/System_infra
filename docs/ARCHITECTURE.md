@@ -3147,7 +3147,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   The redeem route reads it with `handoff_staff` and writes the tenant's `tenant.staff_access` row
   through `commitChange` (audit `staff_access.start`, event `staff_access.started`) before the
   session is created; when that row cannot be written, or the hand-off has no staff name, there
-  is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
+  is no session. `support.start` names who typed the reason (`staffId`): when the session is another
+  staff member's by then (two people, one browser), it answers `CONFLICT` `other_staff`, writes
+  nothing, and the console reads `me` again. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
 - Every sign-in method (track T05: password, authenticator, passkey, Google, Microsoft, the tenant's policy, the session rule and the carried hand-off proof) is described in the section "Every sign-in method (track T05)" at the end of this document; where it differs from the statements above, that section is the built state.
@@ -7200,7 +7202,10 @@ no screen.
   `createApp` mounts one limiter per row after the build check and before the open routes, so a
   flood is refused before the host stage and any database read. The address comes from `clientIp`
   of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
-  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The sign-in
+  limits of both instances and `clientAddressHash` count by `countedAddress` (`network.ts`: the same
+  settings, no `x-real-ip`), which `withClientAddress` (`auth/rate-limit.ts`) hands to the library;
+  without a usable address they share one count. The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
   webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
   the platform did not yet remove from reports.
 - **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts

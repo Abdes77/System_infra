@@ -670,9 +670,21 @@ const overrides = {
 };
 
 const support = {
-  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  /**
+   * Opens a tenant's workspace as one of its users; the reason goes to the audit log. `staffId` is
+   * the staff member who typed it: when the session is another's by now (two people, one browser),
+   * the answer is `CONFLICT` `other_staff` and nothing is written. Optional in the shape only, so
+   * that the contract stays additive: without it the answer is `VALIDATION` (`staffId`, `required`).
+   */
   start: adminProcedure('support.signin')
-    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        userId: z.string(),
+        reason: z.string(),
+        staffId: z.string().optional(),
+      }),
+    )
     .output(z.object({ url: z.string() })),
 };
 

@@ -9,6 +9,11 @@
 // name the tenant will see in `tenant.staff_access`: never the email or the reason), and writes the
 // `platform.staff_audit` row (with the reason). It returns the redemption URL on the tenant's
 // hostname; the token is shown once, only its SHA-256 is stored.
+//
+// The page names the staff member who typed the reason. When another one has signed in in the same
+// browser since, the request comes with that one's session: it is refused before anything is
+// written, so no reason is kept as somebody else's and no workspace is opened in their name. A
+// request that does not say whose reason it brings is refused too.
 import { createHash, randomBytes } from 'node:crypto';
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -118,6 +123,12 @@ export const supportStart = impl.support.start.handler(async ({ input, context, 
     throw errors.VALIDATION({
       data: { issues: malformed.map((path) => ({ path, code: 'invalid_id' })) },
     });
+  }
+  if (input.staffId === undefined) {
+    throw errors.VALIDATION({ data: { issues: [{ path: 'staffId', code: 'required' }] } });
+  }
+  if (input.staffId !== context.staff.staffId) {
+    throw errors.CONFLICT({ data: { reason: 'other_staff' } });
   }
   const token = randomBytes(32).toString('hex');
   const result = await authDb('admin').transaction((tx) =>

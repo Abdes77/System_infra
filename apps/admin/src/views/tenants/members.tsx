@@ -1,5 +1,8 @@
 // The members of a tenant. "Sign in as" asks for a reason, then starts a support session: the
 // staff API returns a one-time link into the workspace as that user, which opens in a new tab.
+// The request names the staff member who opened the form and typed the reason. Should another one
+// have signed in in another tab since, the API refuses it; `me` is then read again, which draws the
+// pages anew without anything typed (`staff-session.ts`).
 import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -19,9 +22,10 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { api } from '../../api';
+import { api, errorCode, meQuery } from '../../api';
+import { sameSession } from '../../staff-session';
 import { EmptyState } from '../shell';
 
 type Member = TenantDetail['members'][number];
@@ -29,17 +33,35 @@ type Member = TenantDetail['members'][number];
 export function MembersTab({
   tenant,
   canSignInAs,
+  staffId,
 }: {
   tenant: TenantDetail;
   canSignInAs: boolean;
+  /** Who is signed in to the console, as the page knows it. */
+  staffId: string | null;
 }) {
   const { t, i18n } = useTranslation('admin');
-  const [target, setTarget] = useState<Member | null>(null);
+  const queryClient = useQueryClient();
+  /** The member of the open form, and the staff member who opened it. */
+  const [target, setTarget] = useState<{ member: Member; staffId: string } | null>(null);
   const [reason, setReason] = useState('');
   const start = useMutation({
-    mutationFn: (member: Member) =>
-      api.support.start({ tenantId: tenant.id, userId: member.userId, reason: reason.trim() }),
-    onSuccess: ({ url }) => {
+    mutationFn: (form: { member: Member; staffId: string }) =>
+      api.support.start({
+        tenantId: tenant.id,
+        userId: form.member.userId,
+        reason: reason.trim(),
+        staffId: form.staffId,
+      }),
+    onMutate: sameSession,
+    onError: (error) => {
+      if (errorCode(error) === 'CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+      }
+    },
+    onSuccess: ({ url }, _form, isMine) => {
+      // Answered after somebody else signed in: the link is the first one's, not theirs to open.
+      if (!isMine()) return;
       window.open(url, '_blank', 'noopener');
       setTarget(null);
       setReason('');
@@ -76,7 +98,7 @@ export function MembersTab({
                     size="sm"
                     onClick={() => {
                       start.reset();
-                      setTarget(member);
+                      if (staffId !== null) setTarget({ member, staffId });
                     }}
                   >
                     {t('members.signInAs')}
@@ -91,7 +113,7 @@ export function MembersTab({
         <DialogContent closeLabel={t('common:close')}>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>{t('members.signInTitle', { email: target?.email })}</DialogTitle>
+              <DialogTitle>{t('members.signInTitle', { email: target?.member.email })}</DialogTitle>
               <DialogDescription>{t('members.signInDescription')}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2">

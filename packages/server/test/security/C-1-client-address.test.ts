@@ -1,0 +1,266 @@
+// Review C, findings C-1 and C-2 (autobuild/reviews/chain-f/C-sign-in.md): the limits per client
+// address count the client behind proxies that append to `x-forwarded-for`, never an entry the
+// client wrote, and a request without a usable address meets a limit too; a request that mails no
+// code uses up none of a person's codes. Client addresses are 198.18.<random>.<random>, fresh per
+// run, so counts left by an earlier run do not interfere.
+import { createHmac } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keyUuid } from '../../src/auth/adapter.ts';
+import {
+  AUTH_BASE_PATH,
+  authRouter,
+  clientAddressHash,
+  createAuth,
+  findOrCreateUser,
+} from '../../src/auth/index.ts';
+import { authSecret } from '../../src/auth/instance.ts';
+import { rateLimitStorage } from '../../src/auth/rate-limit.ts';
+import { countedAddress } from '../../src/network.ts';
+import { sql, unique } from '../auth/support.ts';
+
+const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+const octet = (): number => Math.floor(Math.random() * 254) + 1;
+const fresh = (): string => `198.18.${octet()}.${octet()}`;
+const newEmail = (prefix: string) => `${unique(prefix)}@example.test`;
+const SEND = '/email-otp/send-verification-otp';
+
+const mailed: string[] = [];
+const router = () =>
+  authRouter(
+    createAuth({
+      sendCode: async ({ email }) => {
+        mailed.push(email);
+      },
+    }),
+  );
+
+function post(path: string, body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(`https://${appHost}${AUTH_BASE_PATH}${path}`, {
+    method: 'POST',
+    headers: { origin: `https://${appHost}`, 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The statuses of `times` requests one after the other. */
+async function statuses(times: number, request: (i: number) => Request): Promise<number[]> {
+  const over = router();
+  const out: number[] = [];
+  for (let i = 0; i < times; i += 1) out.push((await over.fetch(request(i))).status);
+  return out;
+}
+
+beforeEach(() => {
+  mailed.length = 0;
+  vi.stubEnv('TRUSTED_PROXY_HOPS', '');
+  vi.stubEnv('CLIENT_IP_HEADER', '');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('C-1: the limits per client address behind proxies that append', () => {
+  it('counts the entry the proxy wrote, whatever the client writes to its left', async () => {
+    const client = fresh();
+    const got = await statuses(7, () =>
+      post(
+        SEND,
+        { email: newEmail('c1send'), type: 'sign-in' },
+        { 'x-forwarded-for': `${fresh()}, ${client}` },
+      ),
+    );
+    expect(got).toEqual([200, 200, 200, 200, 200, 429, 429]);
+    expect(mailed).toHaveLength(5);
+  });
+
+  it('the hop count is the setting: two proxies that append, the client is second from the right', async () => {
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '2');
+    const cdn = fresh();
+    const chain = (client: string) => ({ 'x-forwarded-for': `${fresh()}, ${client}, ${cdn}` });
+    const one = fresh();
+    const send = (client: string) =>
+      post(SEND, { email: newEmail('c1hops'), type: 'sign-in' }, chain(client));
+    expect(await statuses(6, () => send(one))).toEqual([200, 200, 200, 200, 200, 429]);
+    // Another client behind the same CDN has a count of its own.
+    expect(await statuses(1, () => send(fresh()))).toEqual([200]);
+  });
+
+  it('the 11th try of a code from one client answers 429', async () => {
+    const client = fresh();
+    const got = await statuses(11, () =>
+      post(
+        '/sign-in/email-otp',
+        { email: newEmail('c1try'), otp: '000000' },
+        { 'x-forwarded-for': `${fresh()}, ${client}` },
+      ),
+    );
+    expect(got.slice(0, 10)).not.toContain(429);
+    expect(got[10]).toBe(429);
+  });
+
+  it('a header the client sends under a guessed name of ours changes nothing', async () => {
+    const client = fresh();
+    const got = await statuses(6, () =>
+      post(
+        SEND,
+        { email: newEmail('c1name'), type: 'sign-in' },
+        {
+          'x-forwarded-for': client,
+          'x-erp-client-address': fresh(),
+          'x-real-ip': fresh(),
+          forwarded: `for=${fresh()}`,
+        },
+      ),
+    );
+    expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+
+  it('a request without a usable address is counted in one bucket, per client and per address asked', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    // The bucket is shared by the whole database: the count starts anew.
+    await sql('delete from auth.verification where id = $1::uuid', [
+      keyUuid(`rate-limit:no-trusted-ip|${SEND}`),
+    ]);
+    const without: Record<string, string>[] = [
+      {},
+      { 'x-forwarded-for': 'unknown' },
+      { 'x-forwarded-for': `${fresh()}, ` },
+      { 'x-real-ip': fresh() },
+      { 'x-forwarded-for': 'not an address, at all' },
+      {},
+    ];
+    const got = await statuses(6, (i) =>
+      post(SEND, { email: newEmail('c1none'), type: 'sign-in' }, without[i]),
+    );
+    await sql('delete from auth.verification where id = $1::uuid', [
+      keyUuid(`rate-limit:no-trusted-ip|${SEND}`),
+    ]);
+    expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+
+  it('the storage exempts a missing address in a local run only, and nothing else', async () => {
+    const asked: unknown[] = [];
+    const storage = rateLimitStorage('auth', {
+      query: async (_text: string, params?: readonly unknown[]) => {
+        asked.push(params?.[0]);
+        return [{ count: 1, expires_at: new Date() }] as never;
+      },
+    });
+    const both = async () => {
+      asked.length = 0;
+      for (const key of ['127.0.0.1|/x', 'no-trusted-ip|/x']) {
+        await storage.consume(key, { window: 60, max: 1 });
+      }
+      return [...asked];
+    };
+    expect(await both()).toEqual([]);
+    const counted = ['no-trusted-ip|/x', 'no-trusted-ip|/x'];
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(await both()).toEqual(counted);
+    // A host that names no environment is no local run, unless it serves localhost.
+    vi.stubEnv('NODE_ENV', '');
+    vi.stubEnv('APP_DOMAIN', 'erp.example');
+    expect(await both()).toEqual(counted);
+    vi.stubEnv('APP_DOMAIN', 'localhost:3001');
+    expect(await both()).toEqual([]);
+    vi.stubEnv('APP_ENV', 'production');
+    expect(await both()).toEqual(counted);
+  });
+
+  it('countedAddress: the trusted entry, else the nearest one, never what the client wrote', () => {
+    const at = (headers: Record<string, string>) =>
+      countedAddress({ headers: new Headers(headers) });
+    const xff = (value: string) => at({ 'x-forwarded-for': value });
+    expect(xff('6.6.6.6, 203.0.113.5')).toBe('203.0.113.5');
+    expect(xff('203.0.113.5:4711')).toBe('203.0.113.5');
+    expect(xff('::ffff:203.0.113.5')).toBe('203.0.113.5');
+    // Nothing is guessed from an entry that is blank or no address.
+    expect(xff('6.6.6.6, ')).toBeNull();
+    expect(xff('6.6.6.6, unknown')).toBeNull();
+    expect(at({ 'x-real-ip': '6.6.6.6' })).toBeNull();
+    expect(at({})).toBeNull();
+    // Fewer entries than hops: the request came past the CDN, the nearest proxy wrote the last.
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '3');
+    expect(xff('6.6.6.6, 203.0.113.5')).toBe('203.0.113.5');
+    expect(xff('6.6.6.6, 203.0.113.5, 10.0.0.1')).toBe('6.6.6.6');
+    // The edge's own header alone counts when one is named, with exactly one entry.
+    vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
+    expect(at({ 'cf-connecting-ip': '192.0.2.44', 'x-forwarded-for': '6.6.6.6' })).toBe(
+      '192.0.2.44',
+    );
+    expect(at({ 'cf-connecting-ip': '6.6.6.6, 192.0.2.44' })).toBeNull();
+    expect(at({ 'x-forwarded-for': '6.6.6.6' })).toBeNull();
+  });
+
+  it('the trial count per network takes the same address, an IPv6 one by its /64', () => {
+    const hash = (value: string) => clientAddressHash(new Headers({ 'x-forwarded-for': value }));
+    expect(hash('6.6.6.6, 203.0.113.7')).toBe(hash('7.7.7.7, 203.0.113.7'));
+    expect(hash('203.0.113.7')).toBe(
+      createHmac('sha256', authSecret()).update('203.0.113.7').digest('hex'),
+    );
+    expect(hash('203.0.113.7')).not.toBe(hash('203.0.113.8'));
+    expect(hash('2001:db8:1:2::1')).toBe(hash('2001:DB8:1:2:ffff::9'));
+    expect(hash('2001:db8:1:2::1')).not.toBe(hash('2001:db8:1:3::1'));
+  });
+
+  it('the session row keeps the client address behind the proxies', async () => {
+    const codes: string[] = [];
+    const auth = createAuth({
+      sendCode: async ({ code }) => {
+        codes.push(code);
+      },
+    });
+    const over = authRouter(auth);
+    const client = fresh();
+    const headers = { 'x-forwarded-for': `6.6.6.6, ${client}` };
+    const email = newEmail('c1row');
+    const userId = await findOrCreateUser(email, auth);
+    await over.fetch(post(SEND, { email, type: 'sign-in' }, headers));
+    const res = await over.fetch(post('/sign-in/email-otp', { email, otp: codes[0] }, headers));
+    expect(res.status).toBe(200);
+    expect(
+      await sql('select ip_address from auth.session where user_id = $1::uuid', [userId]),
+    ).toEqual([{ ip_address: client }]);
+  });
+});
+
+describe('C-2: a request that mails nothing uses up none of a person’s codes', () => {
+  const silent: [string, (email: string) => unknown][] = [
+    ['type email-verification', (email) => ({ email, type: 'email-verification' })],
+    ['type forget-password at the code route', (email) => ({ email, type: 'forget-password' })],
+    ['type change-email', (email) => ({ email, type: 'change-email' })],
+    ['an unknown type', (email) => ({ email, type: 'x' })],
+    ['no type', (email) => ({ email })],
+    ['an address the library refuses', (email) => ({ email: ` ${email} `, type: 'sign-in' })],
+  ];
+
+  it.each(silent)('%s', async (_name, body) => {
+    const email = newEmail('c2');
+    await findOrCreateUser(email);
+    const got = await statuses(6, () => post(SEND, body(email), { 'x-forwarded-for': fresh() }));
+    expect(got).not.toContain(429);
+    expect(mailed).toEqual([]);
+    // The person asks from their own address: every one of the five is still theirs.
+    const own = await statuses(6, () =>
+      post(SEND, { email, type: 'sign-in' }, { 'x-forwarded-for': fresh() }),
+    );
+    expect(own).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(mailed).toEqual(Array(5).fill(email));
+  });
+
+  it('stores no code either, so a password code on its way to the person stays good', async () => {
+    const email = newEmail('c2store');
+    await findOrCreateUser(email);
+    for (const type of ['email-verification', 'forget-password']) {
+      const [status] = await statuses(1, () =>
+        post(SEND, { email, type }, { 'x-forwarded-for': fresh() }),
+      );
+      expect(status).toBe(200);
+    }
+    expect(
+      await sql('select identifier from auth.verification where identifier like $1', [
+        `%-otp-${email}`,
+      ]),
+    ).toEqual([]);
+  });
+});
