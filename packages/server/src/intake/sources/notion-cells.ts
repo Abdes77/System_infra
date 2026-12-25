@@ -764,7 +764,7 @@ const cutCode = (sure: boolean): string => (sure ? 'values_cut' : 'may_be_cut');
 
 export interface NotionRow {
   kind: 'row';
-  /** As it came: the runner cleans it. */
+  /** A UUID in its one form, as in the cell of a link to the row; any other as it came. */
   id: string;
   created: string;
   changedAt: string;
@@ -881,8 +881,9 @@ export function rowOf(parts: readonly unknown[], fields: readonly SourceField[])
   const created = timeOf(page.created_time);
   if (created === null) return odd('a result without a time of creation');
   if (page.object !== 'page') return { kind: 'other', created };
-  const { id } = page;
-  if (typeof id !== 'string' || cleanText(id) === '') return odd('a page without an id');
+  const { id: given } = page;
+  if (typeof given !== 'string' || cleanText(given) === '') return odd('a page without an id');
+  const id = uuidOf(given) ?? given;
   if (!isObject(page.properties)) return odd('a page without properties');
   const changedAt = timeOf(page.last_edited_time);
   if (changedAt === null) return odd('a page without a time of change');

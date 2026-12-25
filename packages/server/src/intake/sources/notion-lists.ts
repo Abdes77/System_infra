@@ -212,6 +212,13 @@ export function codeOf({ code, status }: Refused, used = false): SourceErrorCode
   return code;
 }
 
+/**
+ * Whether this can be the next place of a list. The connector looked already, but before its answer
+ * was cleaned: a token written in escapes is `[secret]` only now, which no request takes.
+ */
+export const isNext = (next: Json | undefined): next is string | null =>
+  next === null || (typeof next === 'string' && CURSOR.test(next));
+
 interface VendorPage {
   rows: Json[];
   next: string | null;
@@ -227,9 +234,7 @@ async function listPage(
   const answer = await ctx.call(operation, at === undefined ? input : { ...input, cursor: at });
   if (!answer.ok) return failed(codeOf(answer, at !== undefined));
   const { rows, next = null, empty } = answer.value;
-  if (!Array.isArray(rows) || (next !== null && typeof next !== 'string')) {
-    return failed('bad_answer');
-  }
+  if (!Array.isArray(rows) || !isNext(next)) return failed('bad_answer');
   // An answer without a body behind a cursor, or the place just used, which would never end.
   if (at !== undefined && (empty === true || next === at)) return failed('bad_answer');
   return { ok: true, value: { rows, next } };

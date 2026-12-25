@@ -73,7 +73,13 @@ const values = (results: Json, more: JsonObject = {}): JsonObject =>
   list(results, { type: 'property_item', property_item: HEAD, ...more });
 
 const ROW = { object: 'page', id: PAGE, created_time: TIME, properties: {} };
-const FOUND = { object: 'data_source', id: TABLE, title: [] };
+/** What is handed on of a result of a search, and the result as the vendor sends it. */
+const STANDS = {
+  object: 'data_source',
+  id: TABLE,
+  parent: { type: 'database_id', database_id: DATABASE },
+};
+const FOUND = { ...STANDS, title: [], properties: { Kind: { id: PROPERTY, type: 'select' } } };
 const PERSON = { object: 'user', id: OTHER, type: 'person', name: null, person: {} };
 const DATABASE_BODY = {
   object: 'database',
@@ -101,7 +107,7 @@ const ALL: readonly [string, JsonObject, JsonObject, JsonObject][] = [
     'import_search',
     { what: 'data_source', size: 100 },
     list([FOUND], { type: 'page_or_data_source' }),
-    { rows: [FOUND], next: null, capped: false },
+    { rows: [STANDS], next: null, capped: false },
   ],
   ['import_database', { database: DATABASE }, DATABASE_BODY, DATABASE_BODY],
   ['import_data_source', { data_source: TABLE }, TABLE_BODY, TABLE_BODY],
@@ -303,7 +309,8 @@ describe('import_search', () => {
       'import_search',
       list([ROW], { has_more: true, next_cursor: 'c&2=/%' }),
     );
-    expect(first).toStrictEqual({ rows: [ROW], next: 'c&2=/%', capped: false });
+    const page = { object: 'page', id: PAGE };
+    expect(first).toStrictEqual({ rows: [page], next: 'c&2=/%', capped: false });
     await made('import_search', undefined, {
       what: 'page',
       size: 1,
@@ -1164,7 +1171,7 @@ describe('errors', () => {
       const good = end !== null && (windows || !end.capped);
       if (operation === 'import_search' && what.startsWith('a result that is')) {
         // One odd result must not end a search: the source leaves it out and counts it.
-        const came = { ...want, rows: more.results };
+        const came = { ...want, rows: [null] };
         expect(await made(operation, { ...body, ...more }), what).toStrictEqual(came);
         continue;
       }

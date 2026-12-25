@@ -36,7 +36,7 @@ import {
   timeOf,
 } from './notion-cells.ts';
 import { groupsOf, uuidOf } from './notion-ids.ts';
-import { account, codeOf, fields, objects, users, vendorCursor } from './notion-lists.ts';
+import { account, codeOf, fields, isNext, objects, users, vendorCursor } from './notion-lists.ts';
 import { minuteOf, type Place, step } from './notion-window.ts';
 
 /** The most calls of a question. */
@@ -53,6 +53,11 @@ const GOOD = 10;
 const DIFFER = 10;
 /** How often one page is asked again for a cut value the vendor cannot give now. */
 const TRIES = 2;
+/**
+ * The most characters the cells of a page may have together, as for Pipedrive. An answer holds 4 MB,
+ * but an option chosen by its id stands for its saved label, in every row.
+ */
+const PAGE_CHARS = 64_000_000;
 /** With so many columns asked for besides the title, and none answered, the question was not heard. */
 const UNHEARD = 3;
 
@@ -143,7 +148,7 @@ function marksOf(rows: readonly Json[]): Mark[] | null {
 /** One query of a group, read; `used` is the cursor it was asked with. */
 function partOf(value: Record<string, Json>, used: string | undefined): Part | null {
   const { rows, next = null, capped, empty } = value;
-  if (!Array.isArray(rows) || (next !== null && typeof next !== 'string')) return null;
+  if (!Array.isArray(rows) || !isNext(next)) return null;
   // The place just used would be read without end.
   if (used !== undefined && next === used) return null;
   const marks = marksOf(rows);
@@ -415,16 +420,22 @@ function resultsOf(
   parts: readonly Part[],
   hand: number,
   fieldList: readonly SourceField[],
-): NotionResult[] | null {
+): NotionResult[] | { code: SourceErrorCode } {
+  const results: NotionResult[] = [];
+  let chars = 0;
   try {
-    return Array.from({ length: hand }, (_, i) =>
-      rowOf(
-        parts.map(({ rows }) => rows[i]),
-        fieldList,
-      ),
-    );
+    for (let i = 0; i < hand; i += 1) {
+      const pages = parts.map(({ rows }) => rows[i]);
+      const result = rowOf(pages, fieldList);
+      results.push(result);
+      if (result.kind !== 'row') continue;
+      for (const cell of result.cells) chars += cell?.length ?? 0;
+      // Counted as the rows are made, before they fill the memory; the runner asks for fewer.
+      if (chars > PAGE_CHARS) return { code: 'too_large' };
+    }
+    return results;
   } catch (error) {
-    if (error instanceof NotionShapeError) return null;
+    if (error instanceof NotionShapeError) return { code: 'bad_answer' };
     throw error;
   }
 }
@@ -494,7 +505,7 @@ async function read(own: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
   const { hand, next, gone, agreed } = taken;
 
   const results = resultsOf(parts, hand, q.fields);
-  if (results === null) return failed('bad_answer');
+  if ('code' in results) return failed(results.code);
   const rows = results.filter((result) => result.kind === 'row');
   const shown = parts.flatMap((part) =>
     part.rows.slice(0, hand).filter((_, i) => results[i]?.kind === 'row'),

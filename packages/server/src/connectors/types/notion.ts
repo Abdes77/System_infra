@@ -44,6 +44,7 @@
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressResponse } from '@erp/egress';
 import { readAnswer } from '../../intake/sources/answer.ts';
+import type { SourceErrorCode } from '../../intake/sources/define.ts';
 import {
   groupsOf,
   isPropertyId,
@@ -63,6 +64,12 @@ const VERSION = '2026-12-01';
 
 /** The most rows of a page. */
 const PAGE = 100;
+/**
+ * The most texts, names of members included, that are handed on of one answer. `callConnector`
+ * searches each of them for the token by itself (`cleanJson`), about 18 microseconds each on the one
+ * thread all tenants share: 4 MiB of short ones held it for 7 s. With more, fewer rows are asked for.
+ */
+const TEXTS = 100_000;
 /** Four calls a page stay within the 12 s the runner gives one. */
 const POLICY = { timeoutMs: 3_000, maxResponseBytes: 4_194_304 };
 
@@ -152,10 +159,22 @@ const isObject = (value: Json | undefined): value is JsonObject =>
 
 type Pick = (body: JsonObject, asked: string) => Record<string, Json>;
 
+/** How many texts and names of members a value holds, counted no further than just past `TEXTS`. */
+function textsOf(value: Json, before = 0): number {
+  if (typeof value === 'string') return before + 1;
+  if (value === null || typeof value !== 'object') return before;
+  let count = before + (Array.isArray(value) ? 0 : Object.keys(value).length);
+  for (const one of Array.isArray(value) ? value : Object.values(value)) {
+    if (count > TEXTS) break;
+    count = textsOf(one as Json, count);
+  }
+  return count;
+}
+
 /**
  * Reads an answer. `asked` is the last part of the path, where an operation that asks for one thing
  * has its id. An empty 204 or 304 (`readAnswer` lets no other through) is `none`; any other answer is
- * an object with status 200.
+ * an object with status 200. One that gives more than `TEXTS` texts is `too_large`.
  */
 const reading =
   (pick: Pick, none: () => Record<string, Json> = odd) =>
@@ -164,7 +183,8 @@ const reading =
       if (res.body.length === 0) return none();
       if (res.status !== 200 || !isObject(value)) return odd();
       const { path } = res.call;
-      return pick(value, path.slice(path.lastIndexOf('/') + 1));
+      const picked = pick(value, path.slice(path.lastIndexOf('/') + 1));
+      return textsOf(picked) > TEXTS ? { error: 'too_large' satisfies SourceErrorCode } : picked;
     });
 
 const readingRows = (pick: Pick) =>
@@ -201,6 +221,13 @@ function rowsOf(body: JsonObject): Rows<JsonObject> {
 
 const pickOf = (of: JsonObject, names: readonly string[]): JsonObject =>
   Object.fromEntries(Object.entries(of).filter(([name]) => names.includes(name)));
+
+/**
+ * Of a result of a search what it is and where it stands. The vendor sends the whole schema of each
+ * table with it, which nobody reads here.
+ */
+const FOUND_MEMBERS = ['object', 'id', 'in_trash', 'parent'];
+const foundOf = (row: Json): Json => (isObject(row) ? pickOf(row, FOUND_MEMBERS) : null);
 
 /** The members of a row that are handed on. */
 const ROW_MEMBERS = [
@@ -404,7 +431,10 @@ export function notionOperations(at: {
         },
       }),
       // One odd result must not end the search: the source leaves it out and counts it.
-      readingRows((body) => uncut(listOf(body))),
+      readingRows((body) => {
+        const found = uncut(listOf(body));
+        return { ...found, rows: found.rows.map(foundOf) };
+      }),
     ),
     ask(
       'import_database',
