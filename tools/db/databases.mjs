@@ -30,7 +30,7 @@ import {
   setDatabase,
 } from '../../packages/db/src/registry-write.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
-import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
+import { holdsCredentials, passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 import {
   parseSleepNote,
   parseSleepSwitch,
@@ -62,6 +62,9 @@ const MAX_BIGINT = 9223372036854775807n;
 const MAX_STDIN_BYTES = 8192;
 const USAGE =
   'usage: pnpm db:databases list | add --id <id> --kind <kind> --region <region> --host <host> [--note <text>] | set --id <id> [--accepts-new true|false] [--state <state>] [--max-tenants <n>] [--max-bytes <n>] [--host <host>] [--provider-ref <json>] | set-credential --id <id> --role <role> (URL on standard input) | reseal | sleep on|off [--id <id>] [--target <t>]';
+
+const URL_GIVEN =
+  'a database URL was given as an argument; set-credential reads it from standard input';
 
 const OPTIONS = {
   target: { type: 'string' },
@@ -110,9 +113,7 @@ function wholeNumber(flag, text, max) {
  */
 export function parseDatabasesArgs(argv) {
   if (argv.some((a) => /postgres(ql)?:\/\//i.test(a) || /:\/\/[^\s/@]*:[^\s/@]*@/.test(a))) {
-    throw new DatabasesError(
-      'a database URL was given as an argument; set-credential reads it from standard input',
-    );
+    throw new DatabasesError(URL_GIVEN);
   }
   let parsed;
   try {
@@ -121,6 +122,8 @@ export function parseDatabasesArgs(argv) {
     throw new DatabasesError(`the command line is not valid: ${e?.code ?? 'unknown'}; ${USAGE}`);
   }
   const { values, positionals } = parsed;
+  // A note is stored in the registry and shown to staff.
+  if (holdsCredentials(values.note ?? '')) throw new DatabasesError(URL_GIVEN);
   const target = targetFromArgs(argv);
   const [command, ...rest] = positionals;
   if (command === undefined) throw new DatabasesError(USAGE);

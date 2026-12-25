@@ -12,9 +12,12 @@
 // `--all` (docs/design/part-30.md 2.9; TS6BS07) migrates every database of `migrationTargets`
 // (migrate-targets.ts), also those only the registry knows: the platform database first (when it
 // fails the run stops), then the tenant databases, `--parallel <n>` at a time (default 4); one that
-// fails does not stop the others. `--database <id>` migrates that tenant database only. Both record
+// fails does not stop the others, nor does one whose migration lock another run holds for longer
+// than `ALL_LOCK_WAIT_MS`. `--database <id>` migrates that tenant database only. Both record
 // what each registered database has in `platform.database_versions`, name databases by their id,
-// and end with exit code 1 when one failed. Without these flags nothing of this happens. The
+// and end with exit code 1 when one failed. Both refuse, before anything is written there, a
+// database without an own id that a stored credential reaches where one in use was migrated before
+// (`mustHoldOwnId`). Without these flags nothing of this happens. The
 // generated phase follows `--all` once every database is migrated; `--database` leaves it out, and
 // `--generated` goes with neither. In each of its forms the phase visits the databases of the
 // environment and those of the registry in use (TS6BS09b), whose sealed URLs need
@@ -34,6 +37,7 @@ import {
   type MigrationTarget,
   migrationTarget,
   migrationTargets,
+  mustHoldOwnId,
   registryEnv,
   TARGET_PROBLEMS,
 } from './migrate-targets.ts';
@@ -65,6 +69,8 @@ export interface MigrateOptions {
   databaseId?: string;
   /** With `all`: how many tenant databases at a time, 1 to 16; default 4. */
   parallel?: number;
+  /** With `all`: how long to wait for the migration lock of one database; default `ALL_LOCK_WAIT_MS`. */
+  lockWaitMs?: number;
   log?: (line: string) => void;
   /**
    * The generated-migrations phase (design part 33, 2.2): `also` after the files (default),
@@ -342,10 +348,22 @@ export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path:
 
 const DEFAULT_PARALLEL = 4;
 const MAX_PARALLEL = 16;
+/**
+ * How long a run with `--all` waits for the migration lock of one database; it is then a failed one
+ * and the others go on. Longer than the hourly job of the generated tables, which takes the same
+ * lock, may run (15 minutes, .github/workflows/generated-migrations.yml), so that job never makes a
+ * healthy release red. A run without `--all` waits as long as it takes.
+ */
+export const ALL_LOCK_WAIT_MS = 20 * 60_000;
 
 /** Refuses options that do not go together; no message repeats a value (it could be a URL). */
-function checkRunOptions(options: Pick<MigrateOptions, 'all' | 'databaseId' | 'parallel'>): void {
+function checkRunOptions(
+  options: Pick<MigrateOptions, 'all' | 'databaseId' | 'parallel' | 'lockWaitMs'>,
+): void {
   const { all, databaseId, parallel } = options;
+  if (options.lockWaitMs !== undefined && !all) {
+    throw new DatabasesError('a limit for the lock goes only with --all');
+  }
   if (all && databaseId !== undefined) {
     throw new DatabasesError('--all and --database do not go together');
   }
@@ -440,6 +458,8 @@ interface Settings {
   lockTimeoutMs: number;
   retries: number;
   retryPauseMs: number;
+  /** The longest wait for the migration lock; without it a run waits until it is free. */
+  lockWaitMs?: number;
   log: (line: string) => void;
 }
 
@@ -517,7 +537,7 @@ function whereIs(url: string): string {
 }
 
 /** The own id a database holds in `hosting.settings`, or null (no row, or no such table). */
-async function ownDatabaseId(sql: postgres.Sql): Promise<string | null> {
+export async function ownDatabaseId(sql: postgres.Sql): Promise<string | null> {
   const [table] = await sql.unsafe(`select to_regclass('hosting.settings') is not null as present`);
   if (!table?.present) return null;
   const [row] = await sql.unsafe(`select value from hosting.settings where key = 'database_id'`);
@@ -591,6 +611,8 @@ interface PlannedDatabase {
   label?: string;
   /** The same runs: what the run is doing there, as the sentence of a failure. */
   doing?: string;
+  /** The same runs: called first, before the lock is asked for and anything is written there. */
+  begin?: (sql: postgres.Sql) => Promise<void>;
   /** The same runs: called last on the database's own connection, under its lock. */
   finish?: (sql: postgres.Sql) => Promise<void>;
 }
@@ -630,6 +652,7 @@ async function migrateDatabase(
   const shown = label ?? database;
   const sql = connect(url);
   try {
+    await planned.begin?.(sql);
     // The lock comes first: a second runner waits here, then finds every file recorded. It waits
     // without a snapshot, as the generated phase that may hold the lock builds indexes concurrently.
     const work = async (): Promise<void> => {
@@ -677,7 +700,8 @@ async function migrateDatabase(
       planned.doing = 'its versions could not be recorded';
       await planned.finish?.(sql);
     };
-    await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
+    const limit = s.lockWaitMs === undefined ? undefined : { ms: s.lockWaitMs, busy: lockHeld };
+    await withTryLock(sql, `erp:migrate:${s.schema}`, work, limit, () =>
       s.log(`migrate: ${shown}: another run holds the migration lock; waiting for it`),
     );
   } finally {
@@ -749,9 +773,25 @@ async function recordVersion(
   }
 }
 
+const lockHeld = (): Error => new DatabasesError('another run held its migration lock too long');
+
+/**
+ * Refuses a database without an own id where one was migrated before (`mustHoldOwnId`): the stored
+ * credential now names another, empty one, which would get every file and the id, and the release
+ * would go out over the database that serves the tenants and never got the new files.
+ */
+async function requireOwnId(sql: postgres.Sql): Promise<void> {
+  if ((await ownDatabaseId(sql)) !== null) return;
+  throw new DatabasesError(
+    'the database its URL reaches holds no id of its own, although this one was migrated before',
+  );
+}
+
 /** The reason of a failed database: a fixed sentence with a file name and an error code at most. */
 function failureOf(error: unknown, doing = 'it could not be opened as the migrator'): string {
-  if (error instanceof MigrationChangedError) return error.message;
+  if (error instanceof MigrationChangedError || error instanceof DatabasesError) {
+    return error.message;
+  }
   if (error instanceof DatabaseIdentityError) {
     return 'the database its URL reaches holds the id of another database';
   }
@@ -824,6 +864,7 @@ async function migrateTargets(
     }
   }
   const targets = await tenantTargets(options, env);
+  const mustHold = await mustHoldOwnId(targets, env);
   const failed = new Map<string, string>();
   const one = async ({ id, url, registered, problem }: MigrationTarget): Promise<void> => {
     if (url === null) {
@@ -835,6 +876,7 @@ async function migrateTargets(
       databaseId: id,
       label: id,
     };
+    if (mustHold.has(id)) planned.begin = requireOwnId;
     if (registered) planned.finish = (sql) => recordVersion(sql, platformUrl, id, s);
     try {
       await migrateDatabase(url, planned, s, result);
@@ -867,6 +909,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     lockTimeoutMs: options.lockTimeoutMs ?? 5000,
     retries: options.retries ?? 5,
     retryPauseMs: options.retryPauseMs ?? 500,
+    ...(options.all ? { lockWaitMs: options.lockWaitMs ?? ALL_LOCK_WAIT_MS } : {}),
     log: options.log ?? ((line) => console.log(line)),
   };
   // Refuse before any connection is made.

@@ -507,26 +507,40 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
       if: RELEASE,
       ...MACHINE,
       outputs: { ran: '${{ steps.gate.outputs.run }}' },
+      'timeout-minutes': '90',
       concurrency: RELEASES,
-      env: {
-        [HOSTED]: secret(HOSTED),
-        MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
-        [KEYS]: secret(KEYS),
-        STANDBY_URLS: secret('STANDBY_URLS'),
-        STANDBY_REPLICATOR_URLS: secret('STANDBY_REPLICATOR_URLS'),
-        STANDBY_SOURCE_URLS: secret('STANDBY_SOURCE_URLS'),
-      },
       steps: [
-        step('Check the secret', migratorGate('migration'), { id: 'gate' }),
+        step('Check the secret', migratorGate('migration'), {
+          id: 'gate',
+          env: { [HOSTED]: secret(HOSTED) },
+        }),
         ...start({}, GATED),
-        step('Migrate the hosted database', 'pnpm standby:migrate --all', GATED),
-        step("Every database has this build's migrations", 'pnpm db:versions --gate', GATED),
+        step('Migrate the hosted database', 'pnpm standby:migrate --all', {
+          ...GATED,
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+            STANDBY_URLS: secret('STANDBY_URLS'),
+            STANDBY_REPLICATOR_URLS: secret('STANDBY_REPLICATOR_URLS'),
+            STANDBY_SOURCE_URLS: secret('STANDBY_SOURCE_URLS'),
+          },
+        }),
+        step("Every database has this build's migrations", 'pnpm db:versions --gate', {
+          ...GATED,
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+          },
+        }),
       ],
     },
     deploy: {
       needs: '[verify, e2e, migrate]',
       if: RELEASE,
       ...MACHINE,
+      'timeout-minutes': '60',
       concurrency: RELEASES,
       env: {
         VERCEL_TOKEN: secret('VERCEL_TOKEN'),
@@ -715,6 +729,18 @@ const secretsIn = (value: unknown) =>
 const groupsOf = (w: Tree) =>
   [w as Job, ...Object.values(jobsOf(w))].flatMap((part) => part.concurrency?.group ?? []);
 
+/** The variables with a secret that a step of job migrate reads, each with its secret's name. */
+const DIRECT = { [HOSTED]: HOSTED, MIGRATOR_TENANT_DATABASE_URL: HOSTED, [KEYS]: KEYS };
+const STANDBYS = ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS'];
+const MIGRATE_SECRETS: Record<string, Record<string, string>> = {
+  'Check the secret': { [HOSTED]: HOSTED },
+  'Migrate the hosted database': {
+    ...DIRECT,
+    ...Object.fromEntries(STANDBYS.map((name) => [name, name])),
+  },
+  "Every database has this build's migrations": DIRECT,
+};
+
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
 const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> = {
   // pull_request_target and workflow_run would give a pull request the secrets of main.
@@ -820,11 +846,26 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       ]) && !runs.some((run) => /\bdb:migrate\b/.test(run))
     );
   },
-  // In the env of one step the other would not have it.
-  'job migrate has the keys and the standbys for all its steps': (ci) =>
-    [KEYS, 'STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS'].every(
-      (name) => (jobsOf(ci).migrate as Job).env?.[name] === secret(name),
-    ),
+  // In the env of the job the installation, which runs the scripts of packages, and the actions of
+  // others would have them too: the keys open the stored credential of every database.
+  'job migrate gives each step its own secrets, and no other place of the job names one': (ci) => {
+    const job = jobsOf(ci).migrate as Job;
+    const wanted = Object.entries(MIGRATE_SECRETS);
+    return (
+      !('env' in job) &&
+      wanted.every(([name, vars]) => {
+        const env = Object.entries(vars).map(([variable, of]) => [variable, secret(of)]);
+        const steps = job.steps.filter((s) => s.name === name);
+        return steps.length === 1 && isDeepStrictEqual(steps[0]?.env, Object.fromEntries(env));
+      }) &&
+      isDeepStrictEqual(secretsIn(job), wanted.flatMap(([, vars]) => Object.values(vars)).sort())
+    );
+  },
+  // GitHub's own limit is six hours, and the next release waits. A migration waits up to 20 minutes
+  // for the lock of one database, longer than the hourly job may hold it (ALL_LOCK_WAIT_MS).
+  'a release ends by itself: migrate after 90 minutes, deploy after 60': (ci) =>
+    jobsOf(ci).migrate?.['timeout-minutes'] === '90' &&
+    jobsOf(ci).deploy?.['timeout-minutes'] === '60',
   'deploy checks out the commit that was tested': (ci) =>
     isDeepStrictEqual(
       (jobsOf(ci).deploy as Job).steps
@@ -1127,9 +1168,35 @@ describe('the copies', () => {
     ['migrate runs', 'migrate:', 'pnpm db:versions --gate', 'pnpm db:versions'],
     ['migrate runs', 'migrate:', '        run: pnpm db:versions --gate\n', ''],
     ['migrate runs', 'migrate:', '--gate\n', '--gate\n      - run: pnpm standby:migrate --all\n'],
-    ['job migrate has', 'migrate:', `      ${KEYS}: ${secret(KEYS)}\n`, ''],
-    ['job migrate has', 'migrate:', `${KEYS}: ${secret(KEYS)}`, `${KEYS}: ''`],
-    ['job migrate has', 'migrate:', `STANDBY_URLS: ${secret('STANDBY_URLS')}`, `STANDBY_URLS: ''`],
+    // Each variable taken out of each step that has it.
+    ...Object.entries(MIGRATE_SECRETS).flatMap(([name, vars]) =>
+      Object.entries(vars).map(([variable, of]): [string, string, string, string] => [
+        'job migrate gives',
+        `      - name: ${name}\n`,
+        `          ${variable}: ${secret(of)}\n`,
+        '',
+      ]),
+    ),
+    ['job migrate gives', 'migrate:', `${KEYS}: ${secret(KEYS)}`, `${KEYS}: ''`],
+    ['job migrate gives', 'migrate:', `: ${secret(HOSTED)}`, `: ${secret(KEYS)}`],
+    [
+      'job migrate gives',
+      'migrate:',
+      '    steps:\n',
+      `    env:\n      ${KEYS}: ${secret(KEYS)}\n    steps:\n`,
+    ],
+    ['job migrate gives', 'migrate:', '    steps:\n', '    env:\n      A: a\n    steps:\n'],
+    [
+      'job migrate gives',
+      'migrate:',
+      '--frozen-lockfile\n',
+      `--frozen-lockfile\n        env:\n          ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    ['job migrate gives', 'migrate:', 'cache: pnpm', 'cache: ${{ toJSON(secrets) }}'],
+    ['a release ends', 'migrate:', '    timeout-minutes: 90\n', ''],
+    ['a release ends', 'migrate:', 'timeout-minutes: 90', 'timeout-minutes: 360'],
+    ['a release ends', 'deploy:', '    timeout-minutes: 60\n', ''],
+    ['a release ends', 'deploy:', 'timeout-minutes: 60', 'timeout-minutes: 360'],
     ['deploy checks out', 'deploy:', 'github.sha', 'github.ref'],
     ['deploy refuses', 'deploy:', 'exit 1', 'exit 0'],
   ])('ci.yml: "%s ..." is broken, after "%s", by %j changed to %j', (rule, after, from, to) => {

@@ -25,9 +25,12 @@ const commands = {
 
 /**
  * Reads the command line: `{ command, target }`. Throws with the reason on an unknown command or
- * option or an extra argument.
+ * option or an extra argument, repeating it only when it cannot be a database URL.
  */
 export function parseTypemovesArgs(argv) {
+  if (argv.some((arg) => /[:@]/.test(arg))) {
+    throw new Error(`an argument holds ":" or "@", as a database URL does; ${USAGE}`);
+  }
   const { positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' } },

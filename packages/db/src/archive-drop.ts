@@ -16,10 +16,14 @@
 // matches only that lease on a `copied` row (as the tick's). Right before the drop the row is
 // marked `dropping`. A process that ends between the drop and its note leaves that mark, so the
 // next one, finding the part gone, ends the run `done` instead of refusing it.
+//
+// A sealed credential can be replaced by one of another database, where the part is missing too. So
+// the own id of the database is compared with the run's on the connection that drops: another id, or
+// none, is an error and the run stays `copied`.
 import type postgres from 'postgres';
 import { DatedPartsError, type DatedPartsRefusal, dropArchivedPartOn } from './dated-parts.ts';
 import { type Env, loadDbEnv } from './env.ts';
-import { connect } from './migrate.ts';
+import { connect, ownDatabaseId } from './migrate.ts';
 import {
   codeSuffix,
   type MigrationTarget,
@@ -27,6 +31,7 @@ import {
   TARGET_PROBLEMS,
 } from './migrate-targets.ts';
 import { pausedDeletionSql } from './paused-deletion.ts';
+import { DatabasesError } from './registry-write.ts';
 
 export interface FinishArchiveRunsOptions {
   /**
@@ -88,6 +93,14 @@ async function partExists(url: string, part: string): Promise<boolean> {
   }
 }
 
+/** Refuses a database that does not hold the id `databaseId` itself. */
+async function requireDatabase(owner: postgres.Sql, databaseId: string): Promise<void> {
+  const own = await ownDatabaseId(owner);
+  if (own === databaseId.toLowerCase()) return;
+  const holds = own === null ? 'no id of its own' : 'the id of another database';
+  throw new DatabasesError(`the database its URL reaches holds ${holds}`);
+}
+
 /** `sealed`: the URL is that of the registry, so a failure is told without the driver's message. */
 async function finishRun(
   platform: postgres.Sql,
@@ -138,6 +151,7 @@ async function finishRun(
     try {
       const owner = connect(url);
       try {
+        if (sealed) await requireDatabase(owner, databaseId);
         ({ rows } = await dropArchivedPartOn(owner, { part, expected: want, now }));
       } finally {
         await owner.end({ timeout: 5 });
@@ -175,7 +189,10 @@ async function finishRun(
     return {
       ...about,
       outcome: 'error',
-      message: sealed ? `the run could not be finished${codeSuffix(e)}` : message,
+      message:
+        sealed && !(e instanceof DatabasesError)
+          ? `the run could not be finished${codeSuffix(e)}`
+          : message,
     };
   }
 }

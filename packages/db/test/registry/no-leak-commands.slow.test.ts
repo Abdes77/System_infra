@@ -661,7 +661,8 @@ describe('the commands over every database', { timeout: CASE_MS }, () => {
       platform: 'ok',
       main: 'ok',
       a_good: 'ok',
-      b_other_id: 'ok',
+      // It holds the id of `a_good`: whatever it has, it is not this database (C1).
+      b_other_id: 'unreachable',
       c_password: 'unreachable',
       d_gone: 'unreachable',
       e_sealed: 'unreachable',
@@ -693,6 +694,22 @@ describe('the commands over every database', { timeout: CASE_MS }, () => {
     for (const argv of [['--target', typed], [`--json=${typed}`], [typed], [`--${marker}`]]) {
       const ran = await run(versionsCommand, argv, all());
       expect([ran.code, ran.out, ran.err.length]).toEqual([1, [], 1]);
+    }
+  });
+
+  // These print the message of an error as it is.
+  it('pnpm db:storage and pnpm db:typemoves, with a URL for the target', async () => {
+    for (const typed of [
+      markerUrl('typed'),
+      `mysql://erp_migrator:${marker}@db.example/x`,
+      `erp_migrator:${marker}@db.example/x`,
+      `postgres://erp_migrator:a"${marker}@db.example/x`,
+    ]) {
+      for (const name of ['storage', 'typemoves']) {
+        const ran = await child(`tools/db/${name}.mjs`, ['status', '--target', typed], {});
+        expect([ran.code, ran.out, ran.err.length]).toEqual([1, [], 1]);
+        expect(ran.err[0]).toMatch(new RegExp(`^db:${name}: `));
+      }
     }
   });
 });

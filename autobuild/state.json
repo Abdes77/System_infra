@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYkCG2fnqMmAm5M3G65",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS14a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "235ba26a5ab651728f9521fe2a0819df885914ff",
+    "issued": false,
+    "issued_at": "2026-12-25T14:55:12Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -175,9 +184,17 @@
     },
     "TS6BS14a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6BS14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS6BS14c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS6BS14d": {
       "status": "todo",
       "attempts": 0
     }
@@ -211,6 +228,5 @@
   ],
   "watchdog": "trig_019Ns34vZF1jbAgWZ46YsX8Z",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-24T23:14:53Z",
-  "reason": "merge of main 25691b4a5 before TS6BS14a"
+  "taken_over_at": "2026-12-24T23:14:53Z"
 }

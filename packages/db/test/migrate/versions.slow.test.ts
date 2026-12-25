@@ -16,7 +16,7 @@ import { main } from '../../../../tools/db/versions.mjs';
 import type { DatabaseState } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { defaultMigrationsDir, ensureMetaTables, readMigrationFiles } from '../../src/migrate.ts';
-import { DatabasesError } from '../../src/registry-write.ts';
+import { DatabasesError, setCredential } from '../../src/registry-write.ts';
 import { type DatabaseVersion, databaseVersions } from '../../src/versions.ts';
 import { createScratch, dropScratch, SCRATCH_TIMEOUT_MS } from '../registry/scratch.ts';
 import {
@@ -57,7 +57,7 @@ const sql = (): postgres.Sql => {
 const env = (more: Env = {}): Env =>
   migratorEnv(scratch, { DATABASE_SECRET_KEYS: RING.text, ...more });
 
-/** Runs one statement on `meta.schema_migrations` of the database `name`. */
+/** Runs one statement, mostly on `meta.schema_migrations`, in the database `name`. */
 async function change(name: string, statement: string, params: string[] = []): Promise<void> {
   const db = postgres(migratorUrlOf(name), { max: 1, onnotice: () => {} });
   try {
@@ -96,6 +96,36 @@ async function add(id: string, state: DatabaseState = 'active'): Promise<string>
   const name = await complete();
   await register(sql(), id, { state, url: migratorUrlOf(name), keys: RING.keys });
   return name;
+}
+
+/** Puts a tenant into the database `id`. */
+async function serve(id: string): Promise<void> {
+  await sql().unsafe(
+    `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict do nothing`,
+  );
+  await sql().unsafe('update platform.databases set accepts_new = true where id = $1', [id]);
+  await sql().unsafe(
+    `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+     select gen_random_uuid(), 'Served', 'versions-served', 'active', region, id, 'testing'
+       from platform.databases where id = $1`,
+    [id],
+  );
+  await sql().unsafe('update platform.databases set accepts_new = false where id = $1', [id]);
+}
+
+/** The row a run of `pnpm db:migrate --all` leaves for a database it migrated. */
+const recorded = (id: string) =>
+  sql().unsafe(
+    `insert into platform.database_versions (database_id, applied, latest, files_sha256)
+     values ($1, 1, $2, 'x')`,
+    [id, LAST],
+  );
+
+/** Gives the database `name` the own id `id`, where a migration writes it. */
+async function holds(name: string, id: string): Promise<void> {
+  await change(name, 'create schema hosting');
+  await change(name, 'create table hosting.settings (key text primary key, value text not null)');
+  await change(name, `insert into hosting.settings values ('database_id', $1)`, [id]);
 }
 
 /** The answers by id; none holds a secret. */
@@ -162,6 +192,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await sql().unsafe('delete from platform.database_credentials');
+  await sql().unsafe('delete from platform.database_versions');
   await sql().unsafe('delete from platform.tenants');
   await sql().unsafe(`delete from platform.databases where id <> 'main'`);
   warned = [];
@@ -325,6 +356,64 @@ describe('databaseVersions', () => {
   );
 
   it(
+    'unreachable: a database of the registry that was migrated before and holds no id of its own now (C1)',
+    async () => {
+      // `x` was migrated; its migrator credential now names a complete database without an id.
+      await add('x');
+      await add('draining');
+      await serve('draining');
+      await sql().unsafe(`update platform.databases set state = 'draining' where id = 'draining'`);
+      await add('coming', 'preparing');
+      // Complete, without an id and never migrated by a run that recorded it: as before.
+      await add('first_time');
+      for (const id of ['x', 'draining', 'coming']) await recorded(id);
+      const vars = env({ MIGRATOR_TENANT_DATABASE_URL_NAMED: migratorUrlOf(await complete()) });
+      await register(sql(), 'named');
+      await recorded('named');
+      const seen = await look(vars);
+      const unreachable = { status: 'unreachable', missing: [], unknown: [] };
+      expect(seen.x).toMatchObject(unreachable);
+      expect(seen.draining).toMatchObject(unreachable);
+      for (const id of ['main', 'coming', 'first_time', 'named']) {
+        expect(seen[id]?.status, id).toBe('ok');
+      }
+      const { code, err } = await command(['--gate'], vars);
+      expect(code).toBe(1);
+      expect(err).toBe(
+        'db:versions: without the migrations of this build: draining (unreachable), x (unreachable)\n',
+      );
+    },
+    RUN_MS,
+  );
+
+  it(
+    'unreachable: a database of the registry whose credential reaches one that holds another id',
+    async () => {
+      const right = await add('right');
+      await holds(right, 'right');
+      // Never migrated by a run, so without a versions row; the other name of the same host.
+      const url = new URL(migratorUrlOf(right));
+      url.hostname = url.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+      await register(sql(), 'wrong', { url: url.toString(), keys: RING.keys });
+      expect(await look()).toMatchObject({
+        right: { status: 'ok' },
+        wrong: { status: 'unreachable', missing: [], unknown: [] },
+      });
+      const { code, out, err } = await command(['--gate']);
+      expect(code).toBe(1);
+      expect(out).toContain('wrong kind=shared state=active status=unreachable\n');
+      expect(err).toBe('db:versions: without the migrations of this build: wrong (unreachable)\n');
+
+      // Migrated before, as itself, and now with the credential of `right`.
+      await add('moved');
+      await recorded('moved');
+      await setCredential(sql(), { id: 'moved', role: 'migrator' }, url.toString(), RING.keys);
+      expect((await look()).moved?.status).toBe('unreachable');
+    },
+    RUN_MS,
+  );
+
+  it(
     'gives a server that never answers, or hangs up each time, 10 seconds in all, four at a time',
     async () => {
       const silent = await silentServer();
@@ -421,16 +510,7 @@ describe('pnpm db:versions', () => {
     'a database that serves tenants is not set to preparing, and one that is there all the same holds the gate',
     async () => {
       await register(sql(), 'second', { state: 'active' });
-      await sql().unsafe(
-        `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict do nothing`,
-      );
-      await sql().unsafe(`update platform.databases set accepts_new = true where id = 'second'`);
-      await sql().unsafe(
-        `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
-         select gen_random_uuid(), 'Served', 'versions-served', 'active', region, id, 'testing'
-           from platform.databases where id = 'second'`,
-      );
-      await sql().unsafe(`update platform.databases set accepts_new = false where id = 'second'`);
+      await serve('second');
       const said: string[] = [];
       const to = { write: (t: string) => void said.push(t) };
       const park = ['set', '--id', 'second', '--state', 'preparing'];

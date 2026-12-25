@@ -281,6 +281,30 @@ describe('the command line', () => {
       }
     }
   });
+
+  it('refuses a --note that holds a user and a password without a scheme, and takes a mail address', () => {
+    const marker = `marker${randomBytes(6).toString('hex')}`;
+    const note = (text: string) =>
+      `add --id b --kind shared --region eu --host local --note`.split(' ').concat(text);
+    for (const text of [
+      `erp_client:${marker}@db.example.test/x`,
+      `moved from erp_client:${marker}@db.example.test:5432/x today`,
+      `erp_client:a"${marker}/b@db.example.test`,
+      `:${marker}@db.example.test`,
+    ]) {
+      expect(refusal(note(text)), text).toBe(
+        'a database URL was given as an argument; set-credential reads it from standard input',
+      );
+      expect(refusal([...note('x').slice(0, -2), `--note=${text}`])).toMatch(/standard input/);
+    }
+    for (const text of [
+      'ask anna@example.test',
+      'for acme; contact: anna@example.test, from 10:30 on',
+      'Anna <anna@example.test>: https://example.test/a',
+    ]) {
+      expect(parseDatabasesArgs(note(text))).toMatchObject({ note: text });
+    }
+  });
 });
 
 describe('add, list and set', () => {

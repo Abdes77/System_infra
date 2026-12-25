@@ -42,6 +42,7 @@ import {
   dropScratch,
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
+  superuserSql,
 } from '../registry/scratch.ts';
 
 const RUN_MS = 120_000;
@@ -594,31 +595,59 @@ describe('a database that is not reached', () => {
     RUN_MS,
   );
 
+  /** A database of its own after `lost_…` and `odd` in the order, with a pending move in it. */
+  async function later(): Promise<{ name: string; there: Move }> {
+    const name = createEmpty();
+    created.push(name);
+    owners.set(name, postgres(migratorUrlOf(name), { max: 1, onnotice: () => {} }));
+    await add('zz_later', { url: migratorUrlOf(name) });
+    const options = { env: env(), databaseId: 'zz_later', log: () => {} };
+    expect((await migrate(options)).failed).toEqual([]);
+    return { name, there: await move('zz_later', name) };
+  }
+
   it(
-    'ends the run with a fixed sentence when it refuses the connection, after the databases of the environment',
+    'fails the moves of one that refuses the connection, and makes those of main and of the databases after it (F10)',
     async () => {
       const closed = platformUrlFor('migrator', far);
       closed.hostname = '127.0.0.1';
       closed.port = '1';
-      for (const [url, code] of [
+      const nowhere = platformUrlFor('migrator', far);
+      nowhere.hostname = 'db.example.invalid';
+      const { name, there: waiting } = await later();
+      let behind: Move | undefined = waiting;
+      for (const [n, [url, code]] of [
         [wrongUrlOf(far), '28P01'],
         [closed.toString(), 'ECONNREFUSED'],
-      ] as const) {
-        await register(on(first), `lost_${code.toLowerCase()}`, { url, keys: RING.keys });
-        const id = `lost_${code.toLowerCase()}`;
+        [migratorUrlOf('erp_ts6b_none'), '3D000'],
+        [nowhere.toString(), 'ENOTFOUND|EAI_AGAIN'],
+      ].entries()) {
+        const id = `lost_${n}`;
+        await register(on(first), id, { url, keys: RING.keys });
         const there = await move(id);
-        const sentence = `the generated migrations stopped at database ${id} (${code})`;
-        for (const run of [
-          (log: (l: string) => void) => applyGeneratedMigrations({ env: env(), log }),
-          (log: (l: string) => void) => migrate({ env: env(), generated: 'only', log }),
-          (log: (l: string) => void) => migrate({ env: env(), log }),
-        ]) {
+        const line = new RegExp(
+          `^migrate: generated ${there.item} failed: ${NOT_REACHED}: database ${id}: ` +
+            `it could not be opened as the migrator \\((${code})\\)$`,
+        );
+        // The hourly job is red; a plain run, whose files are in, is not held back.
+        for (const [mode, exit] of [
+          ['only', 1],
+          ['also', 0],
+        ] as const) {
           const here = await move('main', first);
-          const { message, lines } = await refusal(run);
-          expect(message).toBe(sentence);
-          expect(lines).toContain(`migrate: generated applied ${here.created}`);
+          behind ??= await move('zz_later', name);
+          const ran = await command(mode);
+          expect(ran.result.generated).toEqual({
+            applied: [here.created, behind.created],
+            failed: [{ name: there.item, error: NOT_REACHED }],
+          });
+          expect(ran.code).toBe(exit);
+          expect(ran.lines.filter((l) => line.test(l))).toHaveLength(1);
           expect(await platformRow(here)).toEqual(MADE);
+          expect(await platformRow(behind)).toEqual(MADE);
+          expect(await hasTable(name, behind)).toBe(true);
           expect(await platformRow(there)).toEqual(PENDING);
+          behind = undefined;
         }
         await on(first).unsafe('delete from platform.tenants where database_id = $1', [id]);
         await setState(id, 'retired');
@@ -628,18 +657,66 @@ describe('a database that is not reached', () => {
   );
 
   it(
-    'refuses a pooled URL of the registry before any tenant database is opened',
+    'fails the moves of one whose stored URL is pooled or none, and makes those of main and of the databases after it',
     async () => {
       const pooled = new URL(migratorUrlOf('erp_x'));
       pooled.hostname = 'db-pooler.example.invalid';
+      const { name, there } = await later();
       await add('odd', { url: pooled.toString() });
+      await add('odd_too', { url: 'no url at all' });
+      const odd = await move('odd');
       const here = await move('main', first);
-      const { message, lines } = await refusal((log) =>
-        applyGeneratedMigrations({ env: env(), log }),
+      const { result, lines } = await phase();
+      const failed = [
+        { name: odd.item, error: NOT_REACHED },
+        { name: 'odd_too', error: NOT_REACHED },
+      ];
+      expect(result).toEqual({ applied: [here.created, there.created], failed });
+      const why = 'its migrator URL is not a direct database URL';
+      expect(lines).toContain(
+        `migrate: generated ${odd.item} failed: ${NOT_REACHED}: database odd: ${why}`,
       );
-      expect(message).toBe('the migrator URL of odd is not a direct database URL');
-      expect(lines).toEqual([]);
-      expect(await platformRow(here)).toEqual(PENDING);
+      expect(lines).toContain(
+        `migrate: generated odd_too failed: ${NOT_REACHED}: database odd_too: ${why}`,
+      );
+      expect(await platformRow(here)).toEqual(MADE);
+      expect(await platformRow(there)).toEqual(MADE);
+      expect(await hasTable(name, there)).toBe(true);
+      expect(await platformRow(odd)).toEqual(PENDING);
+      const only = await command('only');
+      expect(only.result.generated).toEqual({ applied: [], failed });
+      expect(only.code).toBe(1);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'still ends when the connection is lost after the lock was taken, with the id and a code',
+    async () => {
+      const { there: behind } = await later();
+      const moves = [await move('far', far), await move('far', far)];
+      const { message, lines } = await refusal((log) =>
+        applyGeneratedMigrations({
+          env: env(),
+          log: (l) => {
+            log(l);
+            // After the first of the two: the backend that holds the lock is ended.
+            if (l.startsWith('migrate: generated applied ')) {
+              superuserSql(
+                `select pg_terminate_backend(l.pid)
+                   from pg_locks l join pg_database d on d.oid = l.database
+                  where l.locktype = 'advisory' and l.granted and d.datname = '${far}'`,
+              );
+            }
+          },
+        }),
+      );
+      expect(message).toMatch(/^the generated migrations stopped at database far \([A-Z0-9_]+\)$/);
+      expect(lines.filter((l) => l.includes(' applied g_'))).toHaveLength(1);
+      expect(lines.join('\n')).not.toContain(NOT_REACHED);
+      const states = await Promise.all(moves.map((m) => platformRow(m)));
+      expect(states).toContainEqual(PENDING);
+      expect(await platformRow(behind)).toEqual(PENDING);
     },
     RUN_MS,
   );

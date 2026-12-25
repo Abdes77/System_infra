@@ -40,6 +40,25 @@ describe('db:typemoves command line', () => {
     expect(() => parseTypemovesArgs(['status', '--what'])).toThrow();
     expect(() => parseTypemovesArgs(['status', 'extra'])).toThrow(/unexpected argument "extra"/);
   });
+
+  it('never repeats a command, an argument or an option that can be a URL', async () => {
+    for (const typed of ['user:hidden@host/db', 'postgres://user:hidden@host/db', 'hidden@host']) {
+      for (const argv of [
+        [typed],
+        ['status', typed],
+        ['status', '--target', typed],
+        ['status', `--${typed}`],
+      ]) {
+        expect(await run(argv, {}), argv.join(' ')).toEqual({
+          code: 1,
+          out: [],
+          err: [
+            'db:typemoves: an argument holds ":" or "@", as a database URL does; usage: pnpm db:typemoves status [--target <t>]',
+          ],
+        });
+      }
+    }
+  });
 });
 
 describe('db:typemoves status lines', () => {

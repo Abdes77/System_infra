@@ -191,6 +191,54 @@ export async function migrationTarget(id: string, env: Env): Promise<MigrationTa
 }
 
 /**
+ * Whether `target` is reached by the sealed credential of its registry row: `env` does not name it.
+ * Such a URL can be replaced by one of another database, so the id the database holds is looked at.
+ */
+export const isSealedTarget = (target: MigrationTarget, env: Env): boolean =>
+  target.registered && !Object.hasOwn(loadDbEnv('migrator', env).tenantUrls, target.id);
+
+/**
+ * The ids of those `targets` whose database must hold its own id before a release does anything
+ * there or calls it migrated: reached by a sealed credential, `active`, or `draining` while a tenant
+ * lives there, and migrated before (`platform.database_versions` has its row, written after the id).
+ * A row registered `active` on an empty database is not one of them until its first run. A database
+ * that was lost and made anew is let through once it is `draining` without a tenant: it serves nobody
+ * (`pnpm db:databases set`, and tools/db/regions-target.mjs for the local target).
+ */
+export async function mustHoldOwnId(
+  targets: readonly MigrationTarget[],
+  env: Env,
+): Promise<ReadonlySet<string>> {
+  const ids = targets
+    .filter((t) => t.url !== null && t.state !== null && IN_USE.includes(t.state))
+    .filter((t) => isSealedTarget(t, env))
+    .map((t) => t.id);
+  if (ids.length === 0) return new Set();
+  const sql = connect(loadDbEnv('migrator', env).platformUrl);
+  try {
+    const [table] = await sql.unsafe(
+      `select to_regclass('platform.database_versions') is not null as present`,
+    );
+    if (table?.present !== true) return new Set();
+    const rows = await sql.unsafe(
+      `select v.database_id from platform.database_versions v
+         join platform.databases d on d.id = v.database_id
+        where v.database_id = any($1::text[])
+          and (d.state = 'active'
+               or exists (select 1 from platform.tenants t where t.database_id = d.id))`,
+      [ids],
+    );
+    return new Set(rows.map((r) => String(r.database_id)));
+  } catch (e) {
+    throw new DatabasesError(
+      `the registry of the platform database cannot be read as the migrator${codeSuffix(e)}`,
+    );
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
  * The tenant databases that owner work after a migration visits (TS6BS09): those of
  * `migrationTargets` without the platform and without a `preparing` one of the registry. The
  * databases of the environment come first, in its order and whatever the state of their row, as

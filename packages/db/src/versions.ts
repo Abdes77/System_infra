@@ -5,7 +5,8 @@
 //
 // Owner code on the migrator's connections: read-only sessions, nothing here is exported from the
 // package entry. No answer and no error carries a URL or what a driver said: a database that
-// cannot be read, whatever the reason, is `unreachable`.
+// cannot be read, whatever the reason, is `unreachable`. So is one whose sealed credential reaches
+// another database: one that holds another id, or none although this one was migrated before.
 import postgres from 'postgres';
 import type { DatabaseState } from './contract.ts';
 import { DbEnvError, type Env } from './env.ts';
@@ -14,9 +15,16 @@ import {
   assertDirectUrl,
   defaultMigrationsDir,
   type MigrationKind,
+  ownDatabaseId,
   readMigrationFiles,
 } from './migrate.ts';
-import { type MigrationTarget, migrationTargets, registryEnv } from './migrate-targets.ts';
+import {
+  isSealedTarget,
+  type MigrationTarget,
+  migrationTargets,
+  mustHoldOwnId,
+  registryEnv,
+} from './migrate-targets.ts';
 import { DatabasesError } from './registry-write.ts';
 
 export type VersionStatus = 'ok' | 'behind' | 'changed' | 'ahead' | 'unreachable';
@@ -41,8 +49,15 @@ const CONNECT_TIMEOUT_S = 10;
 /** A read that waits for a lock or a dead disk must not hold the release job for hours. */
 const STATEMENT_TIMEOUT_MS = 10_000;
 
-/** Checksum by name of the files of `kind` a database records; none when it was never migrated. */
-async function recordedFiles(url: string, kind: MigrationKind): Promise<Map<string, string>> {
+/**
+ * Checksum by name of the files of `kind` a database records; none when it was never migrated.
+ * `isIt` judges the own id the database holds (null: none); one that is not it throws.
+ */
+async function recordedFiles(
+  url: string,
+  kind: MigrationKind,
+  isIt?: (ownId: string | null) => boolean,
+): Promise<Map<string, string>> {
   assertDirectUrl(url);
   const sql = postgres(url, {
     max: 1,
@@ -61,6 +76,9 @@ async function recordedFiles(url: string, kind: MigrationKind): Promise<Map<stri
       `select to_regclass('meta.schema_migrations') is not null as present`,
     );
     clearTimeout(late);
+    if (isIt && !isIt(await ownDatabaseId(sql))) {
+      throw new DatabasesError('the database its URL reaches is another one');
+    }
     if (!table?.present) return new Map();
     const rows = await sql.unsafe(
       'select name, checksum from meta.schema_migrations where kind = $1',
@@ -116,11 +134,15 @@ export async function databaseVersions(
     tenant: readMigrationFiles(dir, 'tenant'),
   };
   const targets = await targetsOf(env);
-  const one = async ({ id, kind, state, url }: MigrationTarget): Promise<DatabaseVersion> => {
+  const mustHold = await mustHoldOwnId(targets, env);
+  const one = async (target: MigrationTarget): Promise<DatabaseVersion> => {
+    const { id, kind, state, url } = target;
     const fileKind = kind === 'platform' ? 'platform' : 'tenant';
     try {
       if (url !== null) {
-        const recorded = await recordedFiles(url, fileKind);
+        const isIt = (own: string | null) => (own === null ? !mustHold.has(id) : own === id);
+        const sealed = isSealedTarget(target, env);
+        const recorded = await recordedFiles(url, fileKind, sealed ? isIt : undefined);
         return { id, kind, state, ...compare(files[fileKind], recorded) };
       }
     } catch {

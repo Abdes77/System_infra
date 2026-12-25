@@ -264,10 +264,17 @@ export function isMigrateTarget(value: string): value is MigrateTarget {
  * holds URLs, else the `dev` target.
  * A regional deployment that names a platform URL of an app role or a dispatch URL `_<ID>` holds
  * URLs too: it never gets a local `main` instead.
+ * The message of an unknown target repeats what was typed only when it cannot be a URL: many
+ * commands print it as it is, and a URL holds a password, with or without its scheme.
  */
 export function commandEnv(target: string | undefined, env: Env = process.env): Env {
   if (target !== undefined) {
     if (!isMigrateTarget(target)) {
+      if (/[:@]/.test(target)) {
+        throw new DbEnvError(
+          `--target is not the name of a target (its value is not repeated here); use one of ${dbTargets.join(', ')}`,
+        );
+      }
       throw new DbEnvError(`unknown target "${target}"; use one of ${dbTargets.join(', ')}`);
     }
     return localDbEnv(target);

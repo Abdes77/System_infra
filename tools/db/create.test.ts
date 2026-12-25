@@ -150,6 +150,16 @@ describe('the command line', () => {
       }
     }
   });
+
+  it('refuses a --note that holds a user and a password without a scheme, and takes a mail address', () => {
+    for (const text of [`u:${SECRET}@db.example/x`, `was u:a"${SECRET}@db.example, now neon`]) {
+      expect(refusal([...CREATE, '--note', text])).toBe(
+        'a database URL was given as an argument; --owner-url-stdin reads it from standard input',
+      );
+    }
+    const note = 'for acme; contact: anna@example.test, from 10:30 on';
+    expect(parseCreateArgs([...CREATE, '--note', note])).toMatchObject({ note });
+  });
 });
 
 describe('the command without a database', () => {

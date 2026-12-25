@@ -31,7 +31,8 @@
 //
 // The databases (TS6BS09b): those of `ownerTargets`, the environment's first, then those only the
 // registry knows, by id. A move whose database the run cannot reach (no target of the list, no
-// credential that opens, a database that holds another id) is a failed item, never a line alone, so
+// credential that opens, a stored URL that is pooled or none, a refused connection to a database of
+// the registry, a database that holds another id) is a failed item, never a line alone, so
 // `--generated` exits 1 until it is made. For a database only the registry knows no line or error
 // says more than its id, a fixed sentence and an error code: its URL was sealed.
 //
@@ -1244,15 +1245,6 @@ export async function generatedDatabases(env: Env): Promise<GeneratedDatabase[]>
   return out;
 }
 
-/** Refuses a URL of the registry that names a pooler or is none, without its host. */
-function assertDirectRegistryUrl(id: string, url: string): void {
-  try {
-    assertDirectUrl(url);
-  } catch {
-    throw new DatabasesError(`the migrator URL of ${id} is not a direct database URL`);
-  }
-}
-
 /**
  * What the run did not reach in database `id`: an item per pending row of it, or one with the id
  * when no row names it (its generated tables were not compared with the records table). The
@@ -1282,9 +1274,18 @@ async function applyDatabase(
   result: ApplyGeneratedResult,
 ): Promise<void> {
   const id = ids[0] ?? '';
-  const sql = connect(url);
+  let sql: postgres.Sql;
+  try {
+    sql = connect(url);
+  } catch (e) {
+    if (!registry) throw e;
+    notReached(id, rows, 'its migrator URL is not a direct database URL', s, result);
+    return;
+  }
+  let held = false;
   try {
     await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
+      held = true;
       const locked: Locked = { ...s, lockHolder, builds: { gaveUp: false } };
       const placements = await tableExistsIn(sql, 'tenant', 'record_type_placements');
       if (registry) {
@@ -1332,6 +1333,12 @@ async function applyDatabase(
   } catch (e) {
     if (!registry) throw e;
     // Never what the driver said: it can name the host of the sealed URL.
+    if (!held) {
+      // Nothing was begun there, so the other databases go on (docs/contracts/tenancy.md 8.4 ends the
+      // phase for a connection that is lost with its lock).
+      notReached(id, rows, `it could not be opened as the migrator${codeSuffix(e)}`, s, result);
+      return;
+    }
     throw new DatabasesError(`the generated migrations stopped at database ${id}${codeSuffix(e)}`);
   } finally {
     await sql.end({ timeout: 5 });
@@ -1355,9 +1362,9 @@ async function tableExistsIn(
  * The phase: every platform row with `ddl_pending` (of `tenantIds` when given), grouped by the
  * tenant database its tenant lives in (`database_id` over `generatedDatabases`), applied per
  * database under the runner's advisory lock. An item that fails, also because its database is not
- * reached (`notReached`), is in `failed` and tried again at the next run; an error not tied to one
- * tenant (a refused or lost connection and the lock with it, a platform table that stays locked) is
- * thrown.
+ * reached (`notReached`; for one of the registry also a refused connection), is in `failed` and tried
+ * again at the next run; an error not tied to one tenant (a connection lost with its lock, one that a
+ * database of the environment refuses, a platform table that stays locked) is thrown.
  */
 export async function applyGeneratedMigrations(
   options: ApplyGeneratedOptions = {},
@@ -1412,9 +1419,6 @@ export async function applyGeneratedMigrations(
       ...d,
       rows: [] as PendingRow[],
     }));
-    for (const { ids, url, registry } of databases) {
-      if (registry && url !== null) assertDirectRegistryUrl(ids[0] ?? '', url);
-    }
     const byId = new Map(databases.flatMap((d) => d.ids.map((id) => [id, d] as const)));
     for (const r of rows) {
       const row: PendingRow = {
@@ -1428,7 +1432,7 @@ export async function applyGeneratedMigrations(
       else notReached(row.databaseId, [row], 'it is no database of this run', s, result);
     }
     const counted = databases.filter((d) => !homes || d.ids.some((id) => homes.has(id)));
-    // Said before any database is opened: a refused connection ends the run without its result.
+    // Said before any database is opened: a lost connection ends the run without its result.
     for (const { ids, problem, rows: list } of counted) {
       if (problem) notReached(ids[0] ?? '', list, TARGET_PROBLEMS[problem], s, result);
     }
