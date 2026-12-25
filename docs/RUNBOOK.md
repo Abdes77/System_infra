@@ -3091,7 +3091,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 - No deletion, or only `cancelled` ones: reopen it.
 - `queued`: stop it first with `lifecycle.cancel { operationId, reason }`, then reopen.
-- `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is above 0.
+- `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is set, also when it is 0.
 - `running`, `progress.phase` `check`, `retain` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept.
 - `failed` without that mark, in `check`, `retain` or `objects`: nothing was removed; reopen it.
 
@@ -3121,7 +3121,7 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 
 **Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents, or may hold them.
 
-**Never for a plan, also later.** It would then be on for every customer of the plan, unchecked. The page of a plan in the staff application shows a switch for this feature like for any other: leave it off.
+**Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
 **What happens where it is on.** The tenant's day is 30 days after it was closed (`tenants.close` sets the date), or later when staff gave more time. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
 
@@ -3130,8 +3130,8 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 1. `pnpm seed:platform` has run after the release (`docs/HUMAN_TODO.md`, item 6.2); before that the feature is refused with `unknown_feature`. The bucket of item 2.T11F-1 exists.
 2. The tenant is closed. Not before: whatever the customer writes after your check would be missed.
 3. Ask the customer in writing whether they wrote invoices, credit notes, receipts or other documents here that they must keep, and keep the answer. Export the tenant ("Export one tenant") and look for them yourself. If there are any, or you are not sure, stop here.
-4. In the staff application open the tenant, then Overrides, set `lifecycle.auto_delete` to on and save.
-5. Check it: in `lifecycle.retention { tenantId }`, `pending` is the waiting deletion and its `notBefore` the day that holds. It appears within the hour when the day is at most 7 days away or past, else 7 days before the day. If it stays empty, read on.
+4. In the staff application open the tenant, then Overrides, set `lifecycle.auto_delete` to on and save. Do this also when the page already shows it as on: that may come from the plan, and only the switch of the tenant itself counts.
+5. Check it: in `lifecycle.retention { tenantId }`, `pending` is the waiting deletion and its `notBefore` the day that holds; with `progress.paused` it waits and that day does not hold. It appears within the hour when the day is at most 7 days away or past, else 7 days before the day. If it stays empty, read on.
 6. Check the email in the mail provider's log (idempotency key `lifecycle-notice:<operation id>`). The app only knows that the mail was handed over. If it came back, stop the deletion (below) and reach the customer another way.
 
 **Switched off, and on again.** Off: nothing new is made or mailed; a waiting deletion stays `queued`, removes nothing and is marked `progress.paused` within the hour. One that is `running` is put back to wait in phase `check`; later, but before the line ("Delete a tenant"), it ends `cancelled` with `switched_off`. On again: the old deletion never goes on. The customer gets a new one, with a new email and 7 full days, also when you switched off and on within the same hour. A deletion that staff asked for does not look at the switch at all.

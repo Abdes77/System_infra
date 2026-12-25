@@ -7337,8 +7337,11 @@ connected (after T15D).** `pnpm seed:platform` after the release makes the key k
 waits at the release is paused. One in `retain`, or in `objects` before it counted its files, ends
 `switched_off`; its Stripe subscriptions are already cancelled. One that has begun to remove data goes on to its end.
 
-Results so far: a full local `pnpm verify` of the switch (92a6080f4) ended with exit 0, 106,156 tests passed. The
-switch and the last look each passed an independent review. Two slow tests (`ERP_SLOW_TESTS=1`, "drops the old month" in
+Results: full local `pnpm verify` of the switch (92a6080f4) and of the last look (70c29a7c1), exit 0 each, 106,156 and
+106,239 tests passed. The repairs after them and the merge of main are verified with chain F's bundle 2. Each step
+passed an independent review; the last one of the whole change found one thing that had to be repaired (a plan
+switched the deletion on for all its accounts; now only an account's own override counts) and planted 31 faults: 30 were
+caught, the last one is caught since. Two slow tests (`ERP_SLOW_TESTS=1`, "drops the old month" in
 `stack.slow.test.ts`) fail, on `main` 2e056ed73 as well; they are not repaired here.
 
 Open: a customer's invoices are deleted with its account (`docs/OPEN_QUESTIONS.md`, C11F-1), until that
