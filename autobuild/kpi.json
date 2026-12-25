@@ -484,5 +484,23 @@
     "target": "100 % of the stored answers the same in node and in happy-dom",
     "pass": true,
     "detail": "100 %: 340 of 340 stored answers over all 27 functions of @erp/finder are the same text in node and in happy-dom"
+  },
+  "KWS14": {
+    "value": 0,
+    "target": "0 facts a reader may not have, over >= 40 cases",
+    "pass": true,
+    "detail": "70 cases, 0 failed"
+  },
+  "KWS15": {
+    "value": 0,
+    "target": "0 characters of the knowledge base at off, 0 internal facts at public, over >= 21 cases",
+    "pass": true,
+    "detail": "27 cases, 0 failed"
+  },
+  "TWS5-SPEED": {
+    "value": 13,
+    "target": "readKnowledge p95 <= 20 ms with at most 3 queries (500 facts a tenant, 5,000 tenants)",
+    "pass": true,
+    "detail": "step TWS5-closing at 2026-12-25T02:56:56.560Z; 2000 calls one after another, p50 / p95 in ms: empty 5.7 / 8.1, core 7.6 / 9.8, search 7.9 / 10.2, categories 7.2 / 9.4, everything 10 / 13; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 8.3, core 326 calls 9.9, search 328 calls 10.8, categories 345 calls 9.5, everything 232 calls 13.4; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 44 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used"
   }
 }

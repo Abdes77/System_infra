@@ -20,6 +20,7 @@
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
+    "./knowledge/restore": "./src/knowledge/restore.ts",
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",
     "./sso/secrets": "./src/sso/secrets.ts",

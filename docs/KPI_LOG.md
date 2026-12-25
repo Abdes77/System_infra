@@ -2716,3 +2716,59 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TLFKS14a | KLF1 | model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 7.0 s; accounts outside UTC and killed jobs come with TLFM | target met; node tools/kpi/finder-money.mjs --only model |
 | 2026-12-25 | TLFKS14a | KLF1 | model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 5.9 s; accounts outside UTC and killed jobs come with TLFM | target met; node tools/kpi/finder-money.mjs --only model |
 | 2026-12-25 | manual | KLF1 | model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 5.9 s; accounts outside UTC and killed jobs come with TLFM | target met; node tools/kpi/finder-money.mjs --only model |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S12 | TWS5-SPEED | 19.1 | target met; step TWS5S12 at 2026-12-23T22:21:06.360Z; 2000 calls one after another, p50 / p95 in ms: empty 9.7 / 12.3, core 12.1 / 15.2, search 12.4 / 15.7, categories 11.7 / 14.5, everything 15.2 / 19.1; at most 3 queries a call; 1565 calls of a tenant not read in the last 30 s, 177 answered with nothing (setting off); 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 50 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-23 | TWS5S12 | TWS5-SPEED | 17.2 | target met; step TWS5S12 at 2026-12-23T22:22:47.305Z; 2000 calls one after another, p50 / p95 in ms: empty 8.2 / 10.4, core 10.4 / 13.3, search 10.5 / 13.5, categories 9.9 / 12.9, everything 13 / 17.2; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 10.9, core 326 calls 13.5, search 328 calls 13.5, categories 345 calls 13.1, everything 232 calls 18; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 47 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-23 | TWS5S12 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S12 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S12 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S12 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-24 | TWS5S13 | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S13 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | TWS5-SPEED | 20.5 | target missed; step TWS5S14a at 2026-12-24T05:41:07.834Z; 2000 calls one after another, p50 / p95 in ms: empty 10.1 / 13.2, core 12.6 / 16, search 12.7 / 16.6, categories 12.1 / 14.9, everything 15.4 / 20.5; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 13.5, core 326 calls 16.3, search 328 calls 16.8, categories 345 calls 15.1, everything 232 calls 21.1; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 55 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S14a | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S15b | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S15b | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S15b | TWS5-SPEED | 19.4 | target met; step TWS5S15b at 2026-12-24T21:42:09.065Z; 2000 calls one after another, p50 / p95 in ms: empty 8.7 / 11.5, core 11.1 / 14.3, search 11.3 / 14.8, categories 10.9 / 13.8, everything 14.2 / 19.4; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 11.8, core 326 calls 14.7, search 328 calls 15, categories 345 calls 13.9, everything 232 calls 20; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 54 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-24 | TWS5S15b | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1605 ms, p95 5334 ms; queue empty after 26 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | TWS5S15b | K5 | signup 6.75 s; provisioning 3.23 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | TWS5S15b | K6 | navigation p95 70.8 ms; shell 331.46 kB gzip | target met; visited p95 70.8 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TWS5S15b | K3 | list p95 44.3 ms; total 641.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | TWS5S15b | K1 | 0 leaks (3391 cases, 0 failed; tenant tables covered 125 of 125; tenant procedures covered 293 of 293; tenant jobs covered 65 of 65) | target met (0 leaks, full coverage); direct pnpm kpi:k1 --gate, 339 s; the suite kpi:k1 was stopped at its 240 s limit and is not passed |
+| 2026-12-24 | TWS5S15b | K2 | 100% (19584 of 19584) | target met (100%); direct pnpm kpi:k2 --gate, 138 s; the suite kpi:k2 was stopped at its 100 s limit and is not passed |
+| 2026-12-24 | TWS5S15b | K7 | 100% (70 of 70) | target met; suite kpi:k7; not worse than the merge base with main (100) |
+| 2026-12-25 | TWS5S15b | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-25 | TWS5S15b | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-25 | TWS5S15b | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2428 ms, p95 5991 ms; queue empty after 30 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TWS5-closing | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-25 | TWS5-closing | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-25 | TWS5-closing | TWS5-SPEED | 13 | target met; step TWS5-closing at 2026-12-25T02:56:56.560Z; 2000 calls one after another, p50 / p95 in ms: empty 5.7 / 8.1, core 7.6 / 9.8, search 7.9 / 10.2, categories 7.2 / 9.4, everything 10 / 13; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 8.3, core 326 calls 9.9, search 328 calls 10.8, categories 345 calls 9.5, everything 232 calls 13.4; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 44 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-25 | TWS5-closing | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 52 ms, p95 3229 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TWS5-closing | K1 | 0 leaks; 3858 cases; 132 of 132 tenant tables, 308 of 308 procedures, 69 of 69 jobs | target met by `pnpm kpi:k1 --gate` run directly, 260 s; the suite `kpi:k1` was stopped at its 240 s limit and is not passed |
+| 2026-12-25 | TWS5-closing | K2 | 100 % (23830 of 23830) | target met; the suite `kpi:k2` passed in 90.8 s of its 100 s limit |
+| 2026-12-25 | TWS5-closing | K3 | list p95 40.8 ms; total 630.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | TWS5-closing | K5 | signup 9.61 s; provisioning 1.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TWS5-closing | K6 | navigation p95 73.9 ms; shell 320.82 kB gzip | target met; visited p95 73.9 ms, hovered p95 47.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TWS5-closing | K7 | 100 % (70 of 70) | target met |

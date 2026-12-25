@@ -14,6 +14,12 @@ applies.
 | --- | --- | --- | --- | --- | --- |
 | `voice.keep_recordings` | Keep voice recordings | yes / no | `false` | tenant | yes |
 
+## knowledge
+
+| Key | Label | Accepts | Default | Layers | Tenant-editable |
+| --- | --- | --- | --- | --- | --- |
+| `ai.sends` | What the AI may be sent | one of: `off`, `public`, `all` | `"public"` | tenant | yes |
+
 ## shell
 
 | Key | Label | Accepts | Default | Layers | Tenant-editable |

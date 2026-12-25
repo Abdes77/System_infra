@@ -3,8 +3,13 @@
 // nothing but `@erp/settings-registry` and the modules' declaration files (no database, no
 // environment): `pnpm settings:docs` (TSETS07) loads it alone.
 import type { ModuleSettings } from '@erp/settings-registry';
+import { knowledgeSettings } from '../knowledge/settings.ts';
 import { shellSettings } from '../shell/settings.ts';
 import { assistantSettings } from '../voice/settings.ts';
 
 /** Every module's settings. */
-export const MODULE_SETTINGS: readonly ModuleSettings[] = [shellSettings, assistantSettings];
+export const MODULE_SETTINGS: readonly ModuleSettings[] = [
+  shellSettings,
+  assistantSettings,
+  knowledgeSettings,
+];

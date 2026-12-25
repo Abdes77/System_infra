@@ -137,7 +137,7 @@ afterAll(async () => {
 
 describe('keeping voice recordings after a tenant restore', () => {
   it('the restore job registers the hook, once', () => {
-    expect(restoreReplays().map((h) => h.name)).toEqual([VOICE_KEEP_OFF]);
+    expect(restoreReplays().map((h) => h.name)).toEqual(['knowledge.audience', VOICE_KEEP_OFF]);
     expect(VOICE_KEEP_OFF).toBe('voice.keep_recordings.off');
   });
 

@@ -1,6 +1,6 @@
 // The knowledge items store (TKNWS04; autobuild/SPEC.md Q37.4): each function, versions and
 // conflicts, the cap of 500 active facts under two parallel creates, `edited_by` on a person's
-// edit of a website fact, and the audit rows and events every change writes.
+// edit of a website fact, the audience of a fact (TWS5S02), and the audit rows and events every change writes.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -246,6 +246,85 @@ describe('knowledge items store', () => {
       { payload: { id: item.id } },
       { payload: { id: item.id } },
     ]);
+  });
+
+  it('createItem stores the audience: public when none is named; the audit row names a given one', async () => {
+    const base = { category: 'policies' as const, title: 'Discount', content: 'At most 10%.' };
+    const plain = await createItem(t.db, t.actor(), base);
+    expect(plain).toMatchObject({ audience: 'public', takenAt: null });
+    const internal = await createItem(t.db, t.actor(), { ...base, audience: 'internal' });
+    expect(internal).toMatchObject({ audience: 'internal', takenAt: null, editedBy: null });
+    const named = await createItem(t.db, t.actor(), { ...base, audience: 'public' });
+    expect(await readItem(t.db, internal.id)).toEqual(internal);
+    const listed = await listItems(t.db, { category: 'policies' });
+    expect(listed.find((i) => i.id === internal.id)?.audience).toBe('internal');
+
+    const detail = { category: 'policies', origin: 'manual', pinned: false };
+    expect((await auditOf(t, plain.id)).map((r) => r.detail)).toEqual([detail]);
+    expect((await auditOf(t, internal.id)).map((r) => r.detail)).toEqual([
+      { ...detail, audience: 'internal' },
+    ]);
+    expect((await auditOf(t, named.id)).map((r) => r.detail)).toEqual([
+      { ...detail, audience: 'public' },
+    ]);
+  });
+
+  it('updateItem changes the audience as an edit of a person and leaves it when none is named', async () => {
+    const id = await seedWebsiteItem(t, { category: 'reviews', title: 'Reviews' });
+    expect(await readItem(t.db, id)).toMatchObject({ audience: 'public', editedBy: null });
+    const hidden = await updateItem(t.db, t.actor(), {
+      id,
+      expectedVersion: 1,
+      audience: 'internal',
+    });
+    expect(hidden).toMatchObject({
+      audience: 'internal',
+      title: 'Reviews',
+      content: 'From the site.',
+      editedBy: t.userId,
+      version: 2,
+    });
+    // Without an audience it stays, also through a pin and an archive.
+    const edited = await updateItem(t.db, t.actor(), { id, expectedVersion: 2, content: 'New.' });
+    expect(edited.audience).toBe('internal');
+    const same = await updateItem(t.db, t.actor(), {
+      id,
+      expectedVersion: 3,
+      audience: 'internal',
+    });
+    expect(same.version).toBe(4);
+    const pinned = await pinItem(t.db, t.actor(), { id, expectedVersion: 4, pinned: true });
+    expect(pinned.audience).toBe('internal');
+    const gone = await archiveItem(t.db, t.actor(), { id, expectedVersion: 5, archived: true });
+    expect(gone.audience).toBe('internal');
+
+    expect((await auditOf(t, id)).map((r) => r.detail)).toEqual([
+      { changed: ['audience'], audience: 'internal' },
+      { changed: ['content'] },
+      { changed: [], audience: 'internal' },
+      { pinned: true },
+      { archived: true },
+    ]);
+  });
+
+  it('refuses an unknown audience before anything is written', async () => {
+    const refused = [{ path: 'audience', code: 'knowledge_invalid_audience' }];
+    const item = await createItem(t.db, t.actor(), {
+      category: 'faq',
+      title: 'Parking',
+      content: 'Behind the shop.',
+    });
+    const before = await itemCount(t);
+    for (const audience of ['members', '', 'Public', null, ['public']] as never[]) {
+      const input = { category: 'faq' as const, title: 'Q', content: 'A', audience };
+      expect(await issuesOf(createItem(t.db, t.actor(), input))).toEqual(refused);
+      expect(
+        await issuesOf(updateItem(t.db, t.actor(), { id: item.id, expectedVersion: 1, audience })),
+      ).toEqual(refused);
+    }
+    expect(await itemCount(t)).toBe(before);
+    expect(await readItem(t.db, item.id)).toEqual(item);
+    expect(await auditOf(t, item.id)).toHaveLength(1);
   });
 
   it('a fact of another tenant is not found', async () => {

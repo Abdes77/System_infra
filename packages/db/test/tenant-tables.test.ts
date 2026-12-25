@@ -109,6 +109,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
+  // TWS5 adds `knowledge_profile` and `knowledge_images` as `restore` (TWS5S03).
   // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
   // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
   // T09AS01 adds `api_keys` as `keep` (a credential: a restore must never revive a revoked key or
@@ -134,8 +135,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(66);
   });
 
-  it('has 58 restore, 64 keep, two counters, five transient and three guard', () => {
-    expect(of('restore')).toHaveLength(58);
+  it('has 60 restore, 64 keep, two counters, five transient and three guard', () => {
+    expect(of('restore')).toHaveLength(60);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(64);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

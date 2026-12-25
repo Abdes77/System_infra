@@ -44,6 +44,7 @@ import {
   comparable,
   type ExtractedFact,
   type KnowledgeCategory,
+  MIN_QUOTE_WORDS,
   shortHash,
   slug,
   type VerifiedFacts,
@@ -69,6 +70,7 @@ import {
   type FactsAnswer,
   MAX_KNOWN_SENT,
 } from './model.ts';
+import { siteOf } from './site.ts';
 
 /** The job's name; it takes the events `knowledge.page.changed` of the crawl. */
 export const KNOWLEDGE_EXTRACT_JOB = 'knowledge.extract';
@@ -175,12 +177,12 @@ async function readPage(db: TenantDb, page: ChangedPage): Promise<{ url: string 
   });
 }
 
-/** The tenant's active facts as the prompt lists them: "category: title". */
+/** The tenant's active public facts as the prompt lists them: "category: title". */
 async function knownFacts(db: TenantDb): Promise<{ category: string; title: string }[]> {
   return db.read((tx) =>
     tx.query<{ category: string; title: string }>(
       `select category, title from tenant.knowledge_items
-        where tenant_id = $1::uuid and archived_at is null
+        where tenant_id = $1::uuid and archived_at is null and audience = 'public'
         order by category, position, id limit $2`,
       [tx.tenantId, MAX_KNOWN_SENT],
     ),
@@ -232,7 +234,7 @@ export interface WebsiteFactCounts {
   created: number;
   updated: number;
   unchanged: number;
-  /** Left alone: a person's version, or a better-ranked fact says the same. */
+  /** Left alone: a person's version, a better-ranked fact, or the quote of an internal fact. */
   kept: number;
   /** Not stored because the tenant is at a limit. */
   overLimit: number;
@@ -246,6 +248,7 @@ type ActiveRow = {
   category: string;
   title: string;
   content: string;
+  audience: string;
 };
 
 type KeyedRow = {
@@ -257,14 +260,40 @@ type KeyedRow = {
   page_url: string | null;
   archived_at: Date | null;
   edited_by: string | null;
+  audience: string;
 };
+
+/** The site of an address, the same for a host and its `www.` twin; null when it has none. */
+const siteKey = (url: string | null): string | null =>
+  url === null ? null : (siteOf(url)?.hosts[0] ?? null);
+
+/**
+ * Whether two quotes can be cut from the same statement, compared as whole words: one holds the
+ * other, or one ends with the words the other begins with, at least `MIN_QUOTE_WORDS` of them (as
+ * many as a quote needs to say something).
+ */
+function overlaps(one: string, other: string): boolean {
+  const [a, b] = [comparable(one), comparable(other)];
+  if (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `)) return true;
+  const [left, right] = [a.split(' '), b.split(' ')];
+  for (let n = MIN_QUOTE_WORDS; n < Math.min(left.length, right.length); n += 1) {
+    const meets = (x: string[], y: string[]) => x.slice(-n).join(' ') === y.slice(0, n).join(' ');
+    if (meets(left, right) || meets(right, left)) return true;
+  }
+  return false;
+}
 
 /**
  * The change that stores the checked facts of one page by the source's ranking rules, and gives
  * the page its hash back with no error code:
- * - a fact is not stored when a `manual` or `import` fact has the same category and title
+ * - a fact is not stored when a public `manual` or `import` fact has the same category and title
  *   (compared loosely), or any other active fact the same content;
- * - a website fact of the same source and key that a person edited or archived is left alone;
+ * - nor when its quote is the quote of an internal fact of the same site, archived or not, or the
+ *   two share a run of words as `overlaps` tells it: what a person marked internal does not come
+ *   back as a public fact under another key, cut elsewhere (F-4540), or from the site added again,
+ *   which is another source (F-4541);
+ * - a website fact of the same source and key that is internal, or that a person edited or
+ *   archived, is left alone (after a tenant restore an internal fact can lack `edited_by`);
  * - otherwise the source's fact of that key is updated in place (title, content, quote, page
  *   URL), or a new one is created within `MAX_ACTIVE_ITEMS` and `MAX_WEBSITE_FACTS`.
  * The event `knowledge.item.changed { id }` names each fact created or updated.
@@ -300,15 +329,15 @@ export function storeWebsiteFacts(
       if (facts.length > 0) {
         const active = (
           await tx.query<ActiveRow>(
-            `select id::text, origin, category, title, content from tenant.knowledge_items
+            `select id::text, origin, category, title, content, audience from tenant.knowledge_items
               where tenant_id = $1::uuid and archived_at is null`,
             [tx.tenantId],
           )
         ).map((r) => ({ ...r, text: comparable(r.content) }));
-        // What outranks the website: a manual or imported fact by category and title.
+        // What outranks the website: a public manual or imported fact by category and title.
         const better = new Set(
           active
-            .filter((r) => r.origin !== 'website')
+            .filter((r) => r.origin !== 'website' && r.audience === 'public')
             .map((r) => `${r.category}:${comparable(r.title)}`),
         );
         let activeCount = await activeItemCount(tx);
@@ -320,21 +349,39 @@ export function storeWebsiteFacts(
         let websiteCount = Number(web?.n ?? 0);
         const keys = [...new Set(facts.map(websiteKey))];
         const existing = await tx.query<KeyedRow>(
-          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text
+          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text,
+                  audience
              from tenant.knowledge_items
             where tenant_id = $1::uuid and source_id = $2::uuid and key = any($3::text[])`,
           [tx.tenantId, page.sourceId, keys],
         );
         const byKey = new Map(existing.map((r) => [r.key, r]));
+        const site = siteKey(pageUrl);
+        const internal = (
+          await tx.query<{ source_id: string | null; page_url: string | null; quote: string }>(
+            `select source_id::text, page_url, quote from tenant.knowledge_items
+              where tenant_id = $1::uuid and audience <> 'public' and quote is not null`,
+            [tx.tenantId],
+          )
+        ).filter(
+          (r) => r.source_id === page.sourceId || (site !== null && siteKey(r.page_url) === site),
+        );
         const handled = new Set<string>();
 
         for (const fact of facts) {
+          if (internal.some((r) => overlaps(r.quote, fact.quote))) {
+            counts.kept += 1;
+            continue;
+          }
           const key = websiteKey(fact);
           if (handled.has(key)) continue;
           handled.add(key);
           const current = byKey.get(key);
-          // A person's version stays as the person left it.
-          if (current !== undefined && current.edited_by !== null) {
+          // A person's version stays as the person left it, and an internal fact as it is.
+          if (
+            current !== undefined &&
+            (current.edited_by !== null || current.audience !== 'public')
+          ) {
             counts.kept += 1;
             continue;
           }
@@ -356,13 +403,14 @@ export function storeWebsiteFacts(
               counts.unchanged += 1;
               continue;
             }
-            // `edited_by is null` again in the update: a person's edit or archive that committed
-            // after the read above is re-checked on the row's newest version and kept (F-34).
+            // Both conditions again in the update: a person's edit or archive that committed after
+            // the read above is re-checked on the row's newest version and kept (F-34).
             const updated = await tx.query<{ id: string }>(
               `update tenant.knowledge_items
                   set title = $3, content = $4, quote = $5, page_url = $6, updated_by = $7::uuid,
                       version = version + 1, updated_at = now()
                 where tenant_id = $1::uuid and id = $2::uuid and edited_by is null
+                  and audience = 'public'
                 returning id::text`,
               [
                 tx.tenantId,
@@ -396,6 +444,7 @@ export function storeWebsiteFacts(
             category: fact.category,
             title: fact.title,
             content: fact.content,
+            audience: 'public',
             text,
           });
           activeCount += 1;

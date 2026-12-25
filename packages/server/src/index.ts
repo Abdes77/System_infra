@@ -58,6 +58,7 @@ export {
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
+export { keepStricterAfterRestore } from './knowledge/restore.ts';
 export type {
   AppEnv,
   HostInfo,

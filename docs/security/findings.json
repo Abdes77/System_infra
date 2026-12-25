@@ -561,6 +561,50 @@
     "reason": "medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6)"
   },
   {
+    "id": "F-4540",
+    "title": "TWS5: the quote of a website fact marked internal came back as a public fact when the model cut it shorter or longer",
+    "severity": "medium",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/extract.ts",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` left out a proposed fact only when its quote was, loosely compared, the whole quote of an internal fact. The model chooses where a quote begins and ends, so at the next reading of the site the same sentence without its last words, or with the first words of the next one, was stored as a new fact with the audience `public` under another title or category, and every public reader (the website, replies to leads, advertising) was given again what a person had marked internal. A proposed fact is now left out when one of the two quotes holds the other as whole words, or ends with at least three words the other begins with (added by the review: a quote moved along the sentence held neither). What a person wrote into the fact was never exposed: only words that stand on the public page.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 7: another title and category, another spelling, the quote cut at the end, at the start, longer, and moved along the sentence both ways; the internal fact is unchanged and the page's other fact is still public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
+    "id": "F-4541",
+    "title": "TWS5: removing the website and adding it again brought the quote of a website fact marked internal back as a public fact",
+    "severity": "medium",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/extract.ts",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` compared a proposed fact with the internal facts of the same source id only. `knowledge.sources.remove` keeps a fact a person edited, and the site added again is a new source, so the first reading stored the same statement as a new public fact beside the internal one, though nobody had changed its audience. The internal facts of the same site now count too, found by the host of the page they came from (a host and its `www.` twin are one site); a page of another website stays that site's own statement.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 7: the site removed through the procedure and added again, then as its `www.` twin; no quote of the internal fact becomes public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
+    "id": "F-4542",
+    "title": "TWS5: the check knowledge-door did not see an import of the knowledge folder through a name of package.json",
+    "severity": "low",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "tools/checks/knowledge-door.mjs",
+    "fix": "Closed by TWS5S14 (independent review): the check knew a path into `packages/server/src/knowledge/` only by its text (a relative path, `@erp/server/knowledge/…`). A name that a package.json gives to a file of the folder was no such text: with `\"./facts\": \"./src/knowledge/items.ts\"` among the `exports` of `@erp/server` (the track itself added `./knowledge/restore` there), `import { listItems } from '@erp/server/facts'` passed in any app or package, as did `import *`, a name with `*` or a folder, and an `imports` name (`#facts`); a file that does not say \"knowledge\" was not even parsed. The check now reads `exports` and `imports` of every package of the workspace and follows a module path to the file it names. No code used such a name: nothing was exposed.",
+    "test": "tools/checks/test/knowledge-door.test.ts (fails a way in by a name that package.json gives to a file of the folder: `exports`, with conditions, a `*` and a folder, `imports` and a name that leads to another name; a name that leads elsewhere passes)",
+    "step": "TWS5S14",
+    "closedBy": "tools/checks/test/knowledge-door.test.ts"
+  },
+  {
+    "id": "F-4543",
+    "title": "TWS5: a tenant restore to a point between the start and the commit of the write that marked a fact internal made the fact public again",
+    "severity": "low",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/restore.ts",
+    "fix": "Closed by TWS5S14 (independent review): `keepStricterAfterRestore` read what was in force from the audit entries dated after the restore point. An entry is dated when its transaction begins (`now()`), the snapshot holds what was committed by the point: a mark `internal`, or the setting `ai.sends` set to `off`, whose write began before the point and was committed after it is dated before the point and missing in the snapshot, so the restore brought the fact back as public (or the looser setting) and the hook did not see it. The hook now also counts the entries of the 60 s before the point (a tenant's write lasts 32 s at most); the last entry that names an audience or sets the setting is what was in force, so an older entry changes nothing else. The window was the length of one write.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 13: a fact marked internal and `ai.sends` set to `off` by writes dated before the point and missing in the staged rows stay internal and `off`; a fact marked and made public again stays public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
     "id": "F-TADH-1",
     "title": "An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced",
     "severity": "low",

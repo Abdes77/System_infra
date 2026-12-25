@@ -70,6 +70,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // frontier is derived from them (a restored page with a stale hash is only read again).
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
+  // TWS5: the business profile and its pictures (their files are not in the database).
+  knowledge_profile: { restore: 'restore' },
+  knowledge_images: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
   // TKNW2: the tenant's own sections of the industry playbook are its configuration.
   knowledge_playbook_overrides: { restore: 'restore' },

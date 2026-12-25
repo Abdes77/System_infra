@@ -441,3 +441,13 @@ The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8
 | TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
+
+### Track TWS5 (one way to read the knowledge base), added by TWS5S16
+
+The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWS5 | TWS5S16 | On the knowledge page, beside each fact: its audience (public, or internal for members only), to see and to change, also when a fact is added | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update` |
+| TWS5 | TWS5S16 | Business profile, field by field (names, legal name, register number, VAT number, address, phone, e-mail, opening hours, languages, colours, logo, social addresses): the value, where it came from (a person, an answer, the website, a public page), its address and time; change and clear (a person's value replaces any other; a cleared field stays empty until a person fills it). The logo is the id of a picture, and no procedure lists or takes a picture yet | `knowledge.profile.get`, `knowledge.profile.update` |
+| TWS5 | TWS5S16 | What goes to the AI, in plain words: facts for everyone (default), internal facts too, or nothing. With nothing: no fact, profile or website text is sent, a website is still read but not turned into facts, automations that need a model get no facts; customers' messages and playbook sections still go. Show the issue when the stored value is not valid | `settings.module.get`, `settings.module.set` (module `knowledge`, key `ai.sends`; `.reset` for the default) |
