@@ -2754,3 +2754,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 320.7 s) |
 | 2026-12-25 | T02AS18 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
 | 2026-12-25 | T02AS18 | KJ3 | p95 0.86 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | TIP1S13 | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
+| 2026-12-25 | TIP1S13 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 2672 files, 15 exceptions |

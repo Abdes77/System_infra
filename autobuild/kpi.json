@@ -466,5 +466,17 @@
     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
     "pass": true,
     "detail": "me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms"
+  },
+  "TIP1-KIP1": {
+    "value": 0,
+    "target": "broken packs accepted of 200 at most 0; good packs refused at most 0; refused with another answer than expected at most 0",
+    "pass": true,
+    "detail": "broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs"
+  },
+  "TIP1-KIP2": {
+    "value": 0,
+    "target": "places with an industry word that no exception names at most 0",
+    "pass": true,
+    "detail": "places with an industry word that no exception names 0; 2672 files, 15 exceptions"
   }
 }
