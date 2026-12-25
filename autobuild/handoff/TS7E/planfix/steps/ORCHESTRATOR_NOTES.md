@@ -2,7 +2,9 @@
 
 **Models.** Every build step runs on opus or sonnet. `plan.models` holds the four tiers, because Fable reviews; no step is ever built on Fable. A build step that failed twice on opus is not raised to Fable: `replan` it, split or with its brief corrected. Fable reviews: autobuild/COORDINATION.md section 13; at 70 % of the week's usage or more the review runs on opus at high and gets its line in autobuild/FABLE_OWED.md.
 
-**Before TS7ES01.** The merge of TS7B into this branch is committed, and the full `pnpm verify` exits 0 on it, also `pnpm test tools/accept/test` (the core timeouts under their cap): every gate of the plan needs that. `git rev-parse --is-shallow-repository` prints `false`, or `git fetch --unshallow origin`. `ls packages/db/migrations/platform | grep 312` prints nothing: the numbers are free (since TS7ES01 it prints 3120 alone; main 8a8fd3a7b took none of 3121 to 3129).
+**Before TS7ES01.** The merge of TS7B into this branch is committed, and the full `pnpm verify` exits 0 on it, also `pnpm test tools/accept/test` (the core timeouts under their cap): every gate of the plan needs that. `git rev-parse --is-shallow-repository` prints `false`, or `git fetch --unshallow origin`. `ls packages/db/migrations/platform | grep 312` prints nothing: the numbers are free (since TS7ES01 it prints 3120 alone; main 8a8fd3a7b and 6dac108cf took none of 3121 to 3129).
+
+**Before TS7ES03b.** Main 6dac108cf (track TS6C) is merged: the briefs 02a, 03b, 07a, 07c and 09 name what it brings (`touched_at` written regularly, `database_touch`, `database_tenants`, `dispatch_endpoint`, `queueDatabases`, `jobs.serves`, `jobs.sleep`; migrations 3020 to 3023). In that merge `dispatchConfigured` of packages/db/src/queue.ts keeps this branch's rule: in a regional deployment any `DISPATCH_TENANT_DATABASE_URL_<ID>` is enough. Main asks for the plain variable, and `queueDatabases` would then give a region an empty list without a word (07c:19, 07c:35 build on the `_<ID>` ones); `localDispatchIds` stays too. A case with only an `_<ID>` variable set goes with the merge.
 
 **Batches** (the chain session's ruling of 25 December 2026, below). One full `pnpm verify` proves up to four steps:
 
@@ -34,7 +36,7 @@ Never together: any two of TS7ES02a, 02b, 02c, 03c, 07a, 07b, 07c, 08c (packages
 
 **K1** is a gate line in TS7ES02b, 03b, 03c, 06b, 08b and 11 and in the strict run: 02b stands for 02a too, 03b for 03a. Elsewhere the isolation folder in the step's own gate carries it, and the full verify of the batch.
 
-**What one step needs of an earlier migration** cannot be added later: migrations are protected from TS7ES03c on. A builder who misses a function reports BLOCKED; the answer is a new file 3126 to 3129 in a step of its own, not an edit.
+**What one step needs of an earlier migration** cannot be added later: migrations are protected from TS7ES03c on. A builder who misses a function reports BLOCKED; the answer is a new file 3126 to 3129 in a step of its own, not an edit. The same for TS7ES11 and every TS7ESV<X>: they make no migration, a red that needs one is BLOCKED.
 
 **Acceptance time.** No suite is added and nobody is waited for. A limit is 1.5 times the slowest recorded run, in any version of docs/acceptance/suites.json, the keeper's table (autobuild/reports/keeper-budget-table.md) and docs/DECISIONS.md; the caps stay. `regions-guard` (90 s, in the core list) grows, because the new tests lie in its folders; after the merge of main 8a8fd3a7b the core list has 10 s left, all suites 285 s. What does not fit stands outside the core list with its own command and reading, said openly in the report and the "ready" message, as `check:selftest` does since that merge; never an isolation suite while another fits. TS7ES12 reads the figures of that day. At a later merge of `main` take `main`'s limits for its suites, never the lower side. `pnpm kpi:regions` (full: about 20 minutes) and `pnpm test:e2e:regions` are in no suite.
 

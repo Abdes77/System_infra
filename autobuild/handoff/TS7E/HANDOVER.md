@@ -9,6 +9,11 @@ The track moves to another machine: this container became too slow for a full `p
 - TS7ES01 is written and committed. Its own checks pass; an independent reading found nothing that must change (readings/s01-reading.md). It is NOT closed: no full verify has ended with exit 0, so no gate and no formal review yet. Its report is autobuild/reports/TS7ES01.md (STATUS: BLOCKED for that reason alone).
 - The run is started: 0 of 23 steps done in autobuild/state.json; the plan there is the old one. The corrected plan, 28 steps, is in planfix/.
 
+## State on the new machine, 25 December 2026, 11:10 UTC
+- Points 1 to 3 below: set-up, takeover and speed done (3,556 to 4,345 ms). Full verify on 782f41ec6: exit 0 in 3,582 s, 114,571 passed, 0 failed (`.tmp/ts7e-verify-s01-run8.log` on that machine). Next: the report, the gate and the formal review of TS7ES01.
+- planfix/ was corrected again against the code (batches B to F) and passed an independent review (readings/briefs-batch-*.md, readings/review-planfix*.md). Still 28 steps; point 4 below copies it.
+- Point 5: `main` is 6dac108cf now, with pull requests 138, 220, 243 and 214. Read readings/merge-main-2-forecast.md first: 19 conflicts, a region filter that main's `queueDatabases` lacks.
+
 ## First, in the new session
 1. `pg_ctlcluster 16 main start`; `git fetch --unshallow origin` if shallow; `pnpm install`; `pnpm db:setup`; `pnpm db:migrate`. A check-in of its own (autobuild/CHAIN_F.md, difference 4); `node autobuild/ab.mjs takeover`, `watchdog <its id>`, `lean on`.
 2. How fast is the machine: `node -e 't=Date.now();let x=0;for(let i=0;i<1e9;i++)x+=i%7;console.log(Date.now()-t)'` took 6,400 ms idle on the slow one. If it is no better, say so to the chain session before anything else.

@@ -12,7 +12,7 @@ One full `pnpm verify` that ended with exit 0 proves the 4 steps of batch B toge
 - a repair, by its cause, in the files the steps of this batch own; docs/DECISIONS.md (one line per repair)
 
 ## Do not change
-- packages/*/test/contract/**, docs/contracts/**; a committed migration (a repair is a new file 3126 to 3129); autobuild/steps/**; no test is loosened, skipped or given a longer limit to get a pass
+- packages/*/test/contract/**, docs/contracts/**; packages/db/migrations/**, new files too: a red that needs a migration is `STATUS: BLOCKED` with the cause, and the orchestrator plans the new file 3126 to 3129 as a step of its own; autobuild/steps/**; no test is loosened, skipped or given a longer limit to get a pass
 
 ## Interfaces
 1. `pg_ctlcluster 16 main start`; every server and test run of yours is stopped. `node autobuild/steps/ts7e-batch.mjs run B` starts the run in the background and refuses while something heavy runs. Its log, exit code and test report lie in `.tmp/ts7e-batch/B/`.

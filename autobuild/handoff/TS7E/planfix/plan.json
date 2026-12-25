@@ -261,6 +261,8 @@
           "timeout_s": 900
         },
         "test -s packages/db/test/regions/snapshot-functions.test.ts",
+        "grep -q \"platform_api.region_snapshot\" packages/db/test/regions/triggers.test.ts",
+        "grep -q \"provision_tenant\" packages/db/test/regions/snapshot-functions.test.ts",
         {
           "cmd": "pnpm test:contract packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
@@ -443,11 +445,7 @@
       "protect": [
         "packages/db/test/contract",
         "packages/server/test/contract",
-        "packages/db/migrations/platform/3120_region_sync.sql",
-        "packages/db/migrations/platform/3122_region_queue_functions.sql",
-        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
-        "packages/db/migrations/platform/3124_region_report_functions.sql",
-        "packages/db/migrations/tenant/3121_region_store.sql",
+        "packages/db/migrations",
         "docs/contracts",
         "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs"
@@ -848,7 +846,7 @@
       "checks": [
         "test -s packages/db/test/regions/region-reads.test.ts && test -s packages/server/test/regions/copies-state.test.ts",
         {
-          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/request-path packages/server/test/tenant-domain packages/server/test/limits packages/server/test/billing packages/server/test/usage-sweep packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/request-path packages/server/test/tenant-domain packages/server/test/limits packages/server/test/billing packages/server/test/usage-sweep packages/server/test/webhooks packages/server/test/connectors packages/server/test/inbox/channels packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 1200
         },
         {
@@ -905,7 +903,7 @@
       "checks": [
         "test -s packages/db/test/regions/shared-reads.test.ts && test -s tools/regions/test/switch.test.ts",
         {
-          "cmd": "pnpm test:contract packages/server/test/regions packages/db/test tools/regions/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "cmd": "pnpm test:contract packages/server/test/regions packages/db/test tools/regions/test packages/server/test/money/fx-fetch.test.ts packages/server/test/money/fx-fetch-hardening.test.ts packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 1200
         },
         {
@@ -1434,7 +1432,7 @@
           "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/auth packages/server/test/request-path packages/db/test packages/server-admin/test packages/jobs/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/blocks/test/contract",
           "timeout_s": 2400
         },
-        "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do grep -q \"regions: case $n \" packages/server/test/isolation/regions.test.ts || { echo \"case $n is missing\"; exit 1; }; done",
+        "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do grep -q \"regions: case $n \" packages/server/test/isolation/regions.test.ts || { echo \"case $n is missing\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1456,6 +1454,7 @@
           "timeout_s": 900
         },
         "grep -qx \"Full verify: owed by batch F\" autobuild/reports/TS7ES11.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES11.md",
+        "grep -qx \"Open at high: none\" autobuild/reports/TS7ES11.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1476,12 +1475,7 @@
       "protect": [
         "packages/db/test/contract",
         "packages/server/test/contract",
-        "packages/db/migrations/platform/3120_region_sync.sql",
-        "packages/db/migrations/platform/3122_region_queue_functions.sql",
-        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
-        "packages/db/migrations/platform/3124_region_report_functions.sql",
-        "packages/db/migrations/tenant/3121_region_store.sql",
-        "packages/db/migrations/tenant/3125_region_store_functions.sql",
+        "packages/db/migrations",
         "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
@@ -1515,12 +1509,7 @@
       "protect": [
         "packages/db/test/contract",
         "packages/server/test/contract",
-        "packages/db/migrations/platform/3120_region_sync.sql",
-        "packages/db/migrations/platform/3122_region_queue_functions.sql",
-        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
-        "packages/db/migrations/platform/3124_region_report_functions.sql",
-        "packages/db/migrations/tenant/3121_region_store.sql",
-        "packages/db/migrations/tenant/3125_region_store_functions.sql",
+        "packages/db/migrations",
         "docs/contracts",
         "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs"
@@ -1554,8 +1543,8 @@
       ],
       "checks": [
         "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES12.md",
-        "node -e \"const j=require('./.tmp/verify/vitest.json');process.exit(j.success&&j.testResults.length>1200?0:1)\"",
-        "node -e \"const t=1e3*require('child_process').execSync('git log -1 --format=%ct');const o=require('./docs/acceptance/suites.json');const n='regions-guard regions-signup regions-messages registry hosting test:replica standby rehearse:standby test:pwa kpi:k1 kpi:k2 kpi:k4 frozen:reviewed e2e-gate:reviewed test:e2e'.split(' ');const b=n.filter(i=>!o.some(s=>s.id===i&&Date.parse(s.at)>t&&s.result==='pass'));if(b.length){console.error('not pass: '+b.join(', '));process.exit(1)}\"",
+        "node -e \"const t=1e3*require('child_process').execSync(\\\"git log -1 --format=%ct -- . ':!autobuild' ':!tools/accept' ':!docs/acceptance' ':!docs/KPI_LOG.md' ':!docs/DECISIONS.md'\\\");const j=require('./.tmp/ts7e-accept/vitest.json');process.exit(j.success&&j.testResults.length>1200&&j.startTime>t?0:1)\"",
+        "node -e \"const t=1e3*require('child_process').execSync(\\\"git log -1 --format=%ct -- . ':!autobuild' ':!tools/accept' ':!docs/acceptance' ':!docs/KPI_LOG.md' ':!docs/DECISIONS.md'\\\");const o=require('./docs/acceptance/suites.json');const n='regions-guard regions-signup regions-messages registry hosting test:replica standby rehearse:standby test:pwa kpi:k1 kpi:k2 kpi:k4 frozen:reviewed e2e-gate:reviewed test:e2e'.split(' ');const b=n.filter(i=>!o.some(s=>s.id===i&&Date.parse(s.at)>t&&s.result==='pass'));if(b.length){console.error('not pass: '+b.join(', '));process.exit(1)}\"",
         "node -e \"const c=require('child_process'),fs=require('fs'),x=s=>String(c.execSync(s,{maxBuffer:1e9})),q='docs/acceptance/suites.json',f=p=>JSON.parse(fs.readFileSync(p)),n=f('tools/accept/suites.json').suites,w=JSON.parse(x('git show HEAD:tools/accept/suites.json')).suites,m=f(q),r=fs.readFileSync('autobuild/reports/TS7ES12.md','utf8'),b=[];let a;const slow=id=>{a=a||[m].concat(x('git log --full-history --format=%H -- '+q).trim().split('\\n').flatMap(h=>{try{return [JSON.parse(x('git show '+h+':'+q))]}catch{return []}}));return Math.max(0,...a.flatMap(l=>l.filter(k=>k.id===id&&['pass','missed'].includes(k.result)).map(k=>k.seconds||0)))};if(n.length!==w.length)b.push('suites added or removed');for(const s of n){const o=w.find(o=>o.id===s.id),k=m.find(k=>k.id===s.id);if(!o||s.minPassed!==o.minPassed||s.command!==o.command){b.push(s.id+' changed');continue}if(s.extras!==o.extras&&!(s.extras===true&&['workflow-format','blocks:chat'].includes(s.id)&&r.includes('Outside the core list: '+s.id)&&k&&k.result==='pass'))b.push(s.id+' left or joined the core list');if(o.timeout===s.timeout)continue;if(s.timeout>o.timeout&&s.id!=='regions-guard')b.push(s.id+' raised');if(!k||k.result!=='pass'||s.timeout<1.5*slow(s.id))b.push(s.id+' under 1.5 x its slowest recorded run')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
         "[ -z \"$(git status --porcelain -- tools/accept/test | grep -v ' tools/accept/test/accept.test.ts$')\" ] && ! git diff HEAD -- tools/accept/test | grep -E '^[-+]' | grep -vE \"^(\\+\\+\\+|---) |^[-+] *(//|it\\('has extras entries|new Set\\(\\[|('[A-Za-z0-9]+',? ?)+$|\\]\\),?$)\" | grep .",
         "node -e \"const x=require('child_process').execSync,r=p=>require('fs').readFileSync(p,'utf8'),n=JSON.parse(r('autobuild/kpi.json')),w=JSON.parse(x('git show origin/main:autobuild/kpi.json')),t=r('autobuild/reports/TS7ES12.md'),b=[];for(const k of ['K3','K5','K6','K7']){const l=t.split('\\n').find(l=>l.startsWith(k+': '));if(!l){b.push(k+' has no line in the report');continue}if(l.includes('not measured'))continue;const a=n[k],o=w[k];if(!a||!a.pass)b.push(k+' misses its target');else if(k==='K7'?a.value<o.value:k==='K6'?a.value.navP95Ms>o.value.navP95Ms*1.25+5||a.value.shellKb>o.value.shellKb+0.5:a.value>o.value*1.25+0.5)b.push(k+' is worse than main')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
@@ -1618,8 +1607,8 @@
         "Q31.72"
       ],
       "checks": [
-        "B=$(git merge-base HEAD origin/main); git diff --numstat $B -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | awk '$2>0{b=1;print}END{exit b}'",
-        "for h in \"Switch a region to its copies\" \"Deliveries to a region are late\" \"The EU is unreachable: what North American customers can do\" \"Change a signing key\" \"The home database was restored or switched over\"; do grep -q \"^## $h\" docs/RUNBOOK.md || { echo \"$h\"; exit 1; }; done",
+        "node -e \"const x=a=>String(require('child_process').execFileSync('git',a,{maxBuffer:1e9})),r=p=>require('fs').readFileSync(p,'utf8'),first=p=>x(['log','--reverse','--format=%H','--grep=^'+p]).split('\\n')[0],at=(c,f)=>x(['show',c+':'+f]).split('\\n'),num=l=>{const m=new Map();for(const k of l)if(k.trim())m.set(k,(m.get(k)||0)+1);return m},id=l=>l.startsWith('| ')?l.split('|')[1].replace(/[\\x60*]/g,'').trim():'',ids=new Set(['K1','K2','K3','K4','K5','K6','K7','K8',...JSON.parse(r('docs/acceptance/suites.json')).map(k=>k.id)]),own=first('TS7ES13: '),step=own?own+'^':'HEAD',track=first('TS7ES')+'^',main=x(['merge-base','HEAD','origin/main']).trim(),b=[];for(const n of ['ARCHITECTURE','RUNBOOK','HOWTO','HUMAN_TODO','THREAT_MODEL','BUILD_REPORT']){const f='docs/'+n+'.md',now=r(f).split('\\n'),c=num(now),s=at(step,f),m=num(at(main,f)),a=num(s);for(const [k,v] of num(at(track,f)))if(m.has(k))a.set(k,Math.max(a.get(k)||0,Math.min(v,m.get(k))));const rows=(l,i)=>l.filter(k=>id(k)===i).length;for(const [k,v] of a){if((c.get(k)||0)>=v)continue;if(n==='BUILD_REPORT'&&(k.startsWith('- Security:')?now.some(l=>l.startsWith('- Security:')):ids.has(id(k))&&s.find(l=>id(l)===id(k))===k&&rows(now,id(k))>=rows(s,id(k))))continue;if(n==='HOWTO'&&k.includes('\\'perf/**\\'')&&now.some(l=>l.includes('\\'regions/**\\'')))continue;b.push(f+': '+k.slice(0,120))}}if(b.length){console.error('removed:\\n'+b.join('\\n'));process.exit(1)}\"",
+        "for h in \"Switch a region to its copies\" \"Deliveries to a region are late\" \"The EU is unreachable: what North American customers can do\" \"Change a signing key\" \"The home database was restored or switched over\" \"The platform database was restored\" \"A workspace is not finished\"; do grep -q \"^## $h\" docs/RUNBOOK.md || { echo \"$h\"; exit 1; }; done",
         "grep -q \"Regional copies\" docs/ARCHITECTURE.md && grep -q \"^## Read platform data on the request path\" docs/HOWTO.md && grep -q \"9.TS7E-1\" docs/HUMAN_TODO.md && grep -q \"^## Final build, track TS7E\" docs/BUILD_REPORT.md",
         "node tools/checks/report.mjs",
         "node tools/checks/runbook.mjs",

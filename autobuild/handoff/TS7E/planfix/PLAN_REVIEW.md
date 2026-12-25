@@ -185,3 +185,193 @@ Built in on 25 December 2026 after the chain session's ruling of that day (09:56
 | A batch's gate | `autobuild/steps/ts7e-batch.mjs check`: exit code 0, vitest report with success and 0 failed, the whole suite, the same files as now, the exact line in every report, every run told, a review when code was repaired |
 | Reds that are only time | No pass: fresh database, nothing beside it, repair, else BLOCKED and another machine. The first "Done when" line of every step in a batch, TS7ESVB to VF and the notes say the same |
 | Against the ruling's words | "the test folders of the packages it changes": for packages/server the folders of the changed code, not all of packages/server/test. `pnpm test:contract` with the contract folders: without a path it is a whole run |
+
+## Check of batch B against 3120 as built, 25 December 2026
+
+Two readings: briefs 02a, 02b, 02c and 03a against 3120 and the code (3 MUST, 12 SHOULD), and the forecast of the merge of main 6dac108cf, section 3. Each point was checked in the code again; no test was run. All 15 hold; 7, 8 and 13 get another repair than the one proposed. Line numbers of the briefs did not move.
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| 1 MUST: `hosts` does not say "active only" | Holds (0090, tenancy §3) 02b:23, case 02b:44 | 02b |
+| 2 MUST: `removed` for a tenant without a row | Holds. It leaves a marked row, columns nullable 03a:22, 03a:38, case 03a:58 | 03a |
+| 3 MUST: `presetName` breaks a new database | Holds (3791 runs after 3123) 02b:23, 02b:44 | 02b |
+| 4 SHOULD: the snapshot must be volatile | Holds; and the version is taken in a statement of its own 02b:21, 02b:44 | 02b |
+| 5 SHOULD: revocations are not bound to `p_region` | Holds 02b:28, 02a:26, cases 02a:52, 02b:44 | 02a, 02b |
+| 6 SHOULD: databases served, not named | Holds 02b:29, case with `ca1` 02b:44. Followed through: `region_reconcile_mark` marks serving regions only, else a row for `ca` would wait for ever 02a:29; 02a:25 | 02a, 02b |
+| 7 SHOULD: sweep against `claim_tenant` | Holds. Not by locking the tenant's waiting rows first: a row the sweep has just inserted is not visible, and the two cross again. One advisory lock for both claims and the round 02a:23, case 02a:49 | 02a |
+| 8 SHOULD: "one crossing is left" is not so | Holds (0501). Not by a `lock_timeout` of 500 ms: it counts for each wait anew, while the other side's second may have begun earlier. The report never waits for a session or usage row (`nowait`) and gives way 02c:20, case 02c:40; its answer 09:20, 09:33 | 02c, 09, SPEC C39 |
+| 9 SHOULD: `erp.region_quiet` stays on | Holds 02c:20, case 02c:42 | 02c |
+| 10 SHOULD: `p_region` of the control plane | Holds 02c:20, case 02c:42 | 02c |
+| 11 SHOULD: a negative `value` | Holds 02c:22, 02c:39. The region's `usage_add` refuses it too, else one such row would block every report 03b:19 | 02c, 03b |
+| 12 SHOULD: "stopped after each statement" cannot be done | Holds 02c:40 | 02c |
+| 13 SHOULD: a finished setup stays finished | Holds. But "a body without `setup` counts as done" is rejected: the tenant is committed before `region_setup_put`, so such a body may come first, and the workspace would open empty and never be set up. Only `setup_done` writes it 03a:41, both cases 03a:59 | 03a |
+| 14 SHOULD: triggers.test.ts does not know the new function | Holds 02b:13, 02b:47, and a gate line | 02b, plan.json |
+| 15 SHOULD: the contract says staff may execute every function | Holds (§1.7, head of §3) 02a:55, 02c:43 | 02a, 02c |
+| Pointer: `funnel_track` | Holds: 0643 02c:8 | 02c |
+| Forecast: `database_tenants` | Holds 03b:24, 07a:20, cases 03b:41, 07a:35. Not in 03a: one place is enough, `directory` has what it needs | 03b, 07a |
+| Forecast: cursors `jobs.serves:*`, `jobs.sleep`, `jobs.sleep:*` | The region's own 07a:20, 07a:35; `database_touch` stays on the platform 07a:42 | 07a |
+| Forecast: `touched_at` is empty in a copy | Decided by the orchestrator: activity unknown, so such a database never sleeps; no touch of its own. The rule 07c:19, case 07c:35, pointer 03b:24 | 07c, 03b, SPEC C40 |
+| Forecast: `dispatch_endpoint` | Stays on the platform; the copy holds the `client` credential only. Regional queues run on the dispatch URL of the environment, and one unanswered read no longer spoils the list 07c:19, 07c:35 | 07c, SPEC C40 |
+| Forecast: `localDispatchIds` in the test | Holds: `queueDatabases` too 07c:35 | 07c |
+| Forecast: `NOT_SENT` | Holds 02a:53 | 02a |
+| Forecast: files to read | Holds 09:8; the drain's waits 09:22 | 09 |
+
+## Check of batch C against the code, 25 December 2026
+
+Briefs 03b, 03c, 04, 05 and TS7ESVC (5 MUST, 14 SHOULD), checked in the code again; no test was run. All 19 hold; S1 and S4 get another repair.
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| M1: `@erp/server` lacks `@erp/regions` | Holds 04:15 | 04 |
+| M2: the heartbeat fails `egress-only` | Holds. A file of its own, so that the exception covers one call 04:15, 04:32, case 04:46; used by 09:21 | 04, 09 |
+| M3: a region without an address stops everybody's round | Holds 04:29, case 04:45 | 04 |
+| M4: no case fails without `expectFrom` | Holds (`unknown_key` comes first) 05:38 | 05 |
+| M5: a repair by migration is taken away by `protect` | Holds. A step TS7ESV<X> makes none: BLOCKED, then a step of its own; line 15 of all five, 11:12, notes:39. `protect` as it was | VB to VF, 11 |
+| S1: a lease has no holder | Holds, for money. A time taken before `push_take` is not enough: a pass with the later time can have read earlier. The lease gives the time by the home database's clock, `push_take` wants a running lease of the holder 03b:22, 03b:23, 09:19; and the platform takes no smaller total 02c:22. Cases 03b:40, 09:33, 02c:39. After `stale` the rows are taken anew 09:20 | 02c, 03b, 09, SPEC C7 |
+| S2: cleaning drops unreported usage | Holds 03b:26, case 03b:41 | 03b |
+| S3: `parts` grows for ever | Holds 03b:26, case 03b:41 | 03b |
+| S4: the pool cannot be made as described | Holds. No unguarded pool is exported: it would be a second way to tenant rows. tenant-db.ts exports one call that runs functions of `region` from a fixed list 03c:12, 03c:16, 03c:20, cases 03c:33, 03c:34 | 03c |
+| S5: the wrong home database | Holds 03c:19, 03c:20, case 03c:33 | 03c |
+| S6: "at most 5" at the start of a round | Holds 04:48 | 04 |
+| S7: the fixture makes fresh changes | Holds (3120) 04:49 | 04 |
+| S8: a pass that fails early | Holds (routes/cron.ts can throw before the answer) 04:29, case 04:48 | 04 |
+| S9: what `REGION_ENDPOINTS` holds | Holds (design 2.24) 04:24, 04:45 | 04 |
+| S10: one key for two regions | Holds 04:27, 04:45 | 04 |
+| S11: `off` and `regionSyncNow` | It sends nothing 04:34, case 04:45 | 04 |
+| S12: a body that is too large | Holds: `413` 05:23 | 05 |
+| S13: call 6,001 needs a standing clock | Holds 05:39 | 05 |
+| S14: the dropped caches have no test | Holds 05:38 | 05 |
+
+## Independent review of the corrected briefs, 25 December 2026
+
+`REVIEW: CHANGES`, 2 MUST and 13 SHOULD on batches B and C. Checked in the code again; no test was run. All 15 hold; M1, M2, S2, S3, S4 and S5 get another repair than the one proposed (marked *).
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| M1 *: a workspace can open empty, or stay empty | Holds. The setup is announced in the tenant's own transaction, by `provision_tenant` and not by a trigger on `platform.tenants`: every regional tenant is made there (signup and staff), while a trigger would also announce those that tests and measuring tools insert by hand, which nobody finishes, and break three cases of marks.test.ts. It carries the signup's id, so the cron can take up a stopped run 02b:30, cases 02b:44; 03a:40, 03a:59; 06b:24, 06b:26, 06b:41. EU: no row, no mark. Rolled back: nothing. A tenant that moves takes it along, or loses it in the EU, where the tenant's own database decides (02a:31, unchanged). The operator: heartbeat and 10a:28, 13:18 | 02b, 03a, 06b, 10a, 13, SPEC C10 |
+| M2 *: the pass that begins a round has no bound | Holds. 12, as proposed, and the same number with 2 and with 200 tenants of the EU; with regional tenants only what the rows need comes on top 04:48 | 04 |
+| S1: a report refused for ever is seen by nobody | Holds 09:19, 09:21, case 09:35; 10a:28, 10a:41 | 09, 10a |
+| S2 *: when the hour of usage begins | Holds 09:19, case 09:33. The second try after a second is for `busy` only and sends the same envelope; another fault does not heal in a second | 09 |
+| S3 *: usage after a restore | Holds. Rule 9 of `apply` 03a:39, 03b:19, cases 03b:39. Differs: a region that lost the whole row, a body without the row, and `set` metrics are in it, and `pushed` is set with `value`. Not settled in SQL: what is counted between a restore of the home database and the next body; `seen` wins (never billed twice), the operator orders the round before traffic returns 03a:39, 07b:24, 13:18 | 03a, 03b, 07b, 13, SPEC C7 |
+| S4 *: usage of a tenant that left | Latent; written as a known limit, with the setup that must be done before a move | SPEC |
+| S5 *: the home database's id is not proven | Holds, both cases. The own id by the refusal's detail, as proposed. The region of the id not once an hour from the registry but by the platform's signed list: `apply` of the store writes nothing until a `databases` body holds this id, so the first hour is covered too, for the route and for `pullCopies` 03c:20, 03c:33, 05:25, 05:38 | 03c, 05, SPEC C38 |
+| S6: the fold has no limit | Holds 02a:23, case 02a:49 | 02a |
+| S7: what `timeoutMs` covers | Holds 04:34, case 04:47 | 04 |
+| S8: one log line for each unsent row | Holds 04:30, case 04:45 | 04 |
+| S9: new rows of `usage_daily` | Holds 02c:20, case 02c:40 | 02c |
+| S10: `protect` is looser than the briefs | Holds: `packages/db/migrations` in TS7ES11, VB and VF | plan.json |
+| S11: which rows the `nowait` locks take | Holds 02c:20, case 02c:40 | 02c |
+| S12: a row in use is not a fault | Holds: `503`, `busy` 09:20, 09:33 | 09 |
+| S13: the flag is lost in the worker | Holds (worker.ts of main builds an entry of its own). The field is required; existing cases get it and nothing else 07c:12, 07c:16, 07c:19, case 07c:35 | 07c |
+
+## Check of batch D against the code, 25 December 2026
+
+Briefs 06a, 06b, 07a and 07b (6 MUST, 9 SHOULD), checked in the code again; no test was run. All 15 hold but for one half of M5 and the change of S5; M1, M5 and S5 get another repair.
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| M1 *: a run killed half-way counts as done | Holds, settled by M1 above: a signup of this track always has a row, so `none` keeps its meaning and no rule about owners is needed 06b:24, case 06b:41 | 06b |
+| M2: the address is lost with the hosting down | Holds 06b:22, case 06b:41. The follow-on does not: the announced setup keeps the address shut from the first body on, so the case "killed after each part" stays whole | 06b |
+| M3: a late body makes a workspace for a deleted tenant | Holds. The setup of the copy, never the body's 06b:26, case 06b:41 | 06b |
+| M4: seats of the copy would decide about money | Holds 07a:12, 07a:20, case 07a:38 | 07a, SPEC C41 |
+| M5 *: `isOwnHost` knows this region's hosts only | Holds. An unknown answer refuses, also at delivery (the reading let it go on): a webhook waits and is not counted, a connector call is `transient` 07a:12, 07a:20, case 07a:38; 09:35. The check of email channels (inbox/channels/store.ts) asked `resolveTenant` directly and is in it. The alias of host.ts is rejected: it is the operator's own setting for one deployment, no tenant can choose it, and a question to the platform on each request would end KRG5 and KRG6 | 07a, 09, 11, SPEC C41 |
+| M6: switching off a tenant without a copy | Holds 07a:22, case 07a:36 | 07a |
+| S1: `payment_completed` is lost | Holds 06b:22, 06b:41 | 06b |
+| S2: an existing assertion says the opposite | Holds: that one changes, said so 06b:41; 06a keeps today's order 06a:21 | 06a, 06b |
+| S3: the summary has no tenant | Holds 06b:22 | 06b |
+| S4: finished without its members | Accepted, at most a minute 06b:22 | 06b |
+| S5 *: `jobs.sleep` has no writer in the region | True, but reading it from the platform is rejected: databases on copies never sleep (07c), and a drain would wait for a silent platform to learn that. Said in the text 07a:20 | 07a |
+| S6: the rates job would read old ones | Holds 07b:13, 07b:16, 07b:19, case 07b:35 | 07b |
+| S7: `shared` only grows | Holds; in `shared_due` 03b:25, 03b:41, 07b:20 | 03b, 07b |
+| S8: an empty answer | Holds; `shared_get` returns a row, since a stored null and none look alike in the driver 07b:19, 07b:35, 03b:25 | 03b, 07b |
+| S9: a playbook counts later | Said 07b:20 | 07b |
+| Unchecked: tools/seed | Settled: `signup_create` without a region, and nothing there names one, so EU tenants only. No change | none |
+| Unchecked: two runs of 06a at once | Settled: they need a lock. The log is asked and then written; two processes can do that at once today. The other parts have a lock or a conflict 06a:19, case 06a:32 | 06a |
+| Unchecked: briefs-sessions.md, s01-reading.md | Read in full. What touches these four briefs is in the text: the home database away is `503` (07a:36, unchanged), an ended session after a switch back (08b, SPEC C33); s01's points lie in 02a to 02c (SPEC C39) | none |
+
+## Check of batch E against the code, 25 December 2026
+
+Briefs 07c, 08a, 08b, 08c and TS7ESVE (4 MUST, 9 SHOULD), checked in the code and in the libraries again; no test was run. All 13 hold; M1, M4, S1, S7 and S8 get another repair than the one proposed (marked *).
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| M1 *: sign-out with the platform away stays `503` | Holds (better-auth runs the limiter in `onRequest`, rate-limit.ts counts only with `x-forwarded-for`). The router answers for `POST /sign-out` alone, after the library threw a connection failure and only where a copy was ended. Added: the limiter's `429` stands and no other route goes on uncounted, with cases for both. auth/unavailable.ts is no longer changed for it 08b:12, 08b:22, cases 08b:36, 08c:34; 11:41 | 08b, 08c, 11, SPEC C33 |
+| M2: the second cookie of the name | Holds 08b:23, case 08b:37 | 08b |
+| M3: the stored `all` is left out | Holds. One function, `tenantReadsCopies`, in 07a:21; 08a:22, 08b:21, 08b:22, case 08a:36 | 07a, 08a, 08b, SPEC C25 |
+| M4 *: what runs out has no owner, and a write is unknown | Holds (the four codes of postgres 4.2.0). An error alone does not say whether it was a write, so the runner decides by the statement and a list held against the catalog; unknown is a write. Never sent is safe for a write too. Two exceptions: the limiter's counts, else every sign-in would be `500` in a stall, and the deletion of a sign-out that ended no copy. Only on the pool with limits, so the EU's answers stay 08c:12, 08c:21, 08c:22, case 08c:34 | 08c, SPEC C29 |
+| S1 *: which clock, many calls at once | Holds. `queue_timeout` 3 beside `query_timeout` 5, so that a call never sent is known as such; `cancel_timeout` 2 08c:21, case 08c:34 | 08c |
+| S2: the pool is made once | Holds 08c:21 | 08c |
+| S3: not every sign-in reaches the hook's end | Holds 08b:12, 08b:20 | 08b |
+| S4: a first single sign-on makes a member | Holds 08b:12, 08b:20, case 08b:34 | 08b |
+| S5: the home database away, a tenant on the platform | Holds; refusing is the choice 08b:23, case 08b:37 | 08b |
+| S6: `/api/health/ready` | Holds, as recommended 07c:12, 07c:24, case 07c:37 | 07c |
+| S7 *: the field is lost on the way | Settled with S13 of the independent review: the field is required. lane.ts is added 07c:12. The case is that of a note in the region's own store: a note from before the switch lies on the platform and is not read any more | 07c |
+| S8 *: the test sets a switch nobody reads | Does not arise: S5 of batch D was not taken, the region's store is where `jobs.sleep` is read on copies (07a:20). The case sets it there and proves that the lane stays open all the same (07c:35, unchanged) | none |
+| S9: `dispatchConfigured` after the merge | Holds; it belongs to the merge: ORCHESTRATOR_NOTES, "Before TS7ES03b" | notes |
+
+## Check of batch F against the code, 25 December 2026
+
+Briefs 09, 10a, 10b, 11, 12 and 13 (5 MUST, 19 SHOULD), checked in the code again; no product test was run. All 24 hold; those marked * get another repair than the one proposed. The three changed gates (12, two lines; 13) were tried in a throw-away clone, with cases that must pass and cases that must fail.
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| F1 *: the gate of 12 cannot pass a second time | Holds (ab.mjs runs all checks again after the build commit; verify-run.mjs empties the folder). The copy 12:16, 12:36. "The last commit" is the last one that changed more than the step's own files, wider than the paths proposed. It proves more than before: the date of the verify run is now checked too | 12, plan.json |
+| F2 *: red before the step begins | Holds. Compared with the state before the step's own commit, not with `HEAD`, so that the gate after the review still looks at the whole step; and every line of `main` that stood there when the track began must still be there, which keeps what the old comparison was for 13:31 | 13, plan.json |
+| F3 *: "added only" against report.mjs | Holds. Narrower than proposed: only the first row of a suite or KPI, the one report.mjs reads, may be rewritten, never dropped, and the line `- Security:` 13:11 | 13, plan.json |
+| F4: the big tables never run on copies | Holds. Case 16 11:22, 11:36 | 11, plan.json |
+| F5: KRG7 without the sender | Holds. One sentence for every KPI 10a:17 | 10a |
+| F6: two variables without a reader | Holds 09:12, 09:19, case 09:35 | 09 |
+| F7: nothing due | Holds 09:21, case 09:35 | 09 |
+| F8: an alarm for usage that waits | Holds; the time of the last usage push gets a key 09:19, 10a:28, case 10a:41 | 09, 10a |
+| F9: the key ids | Holds; dropped 10a:28 | 10a |
+| F10 *: limits of `--quick` | Holds. A tenant closed by SQL gets 15 s, not 10: a process keeps its state 5 s; the full limit stays 65 s 10a:21, 10a:23 | 10a |
+| F11, F12, F13: what is measured | Hold 10a:21, 10a:25, 10a:40 | 10a |
+| F14: the stack cannot do it | Holds 10a:11, 10a:17; 10b keeps the option for the web app only 10b:12 | 10a, 10b |
+| F15, F16, F17: device copy, helper, texts | Hold 10b:12, 10b:21, 10b:34; the browser rule is named 10b:19 | 10b |
+| F18, F19, F20: deleted tenant, forged session, restore | Hold. Cases 14, 8 and 17 11:22, 11:23, 11:41; 17 is the test of design finding 12.5 | 11 |
+| F21: findings at high | Holds 11:37 and a gate | 11, plan.json |
+| F22 *: K1 cut off | Holds. The gate goes on asking for `pass`; the brief says what to do and names the note by which the orchestrator replans that one line 12:4, 12:11 | 12 |
+| F23: opening misses the variables | Holds 13:18 | 13 |
+| F24 *: a deleted tenant comes back | Holds. The mark by hand 13:18, tried once 13:32; besides, `region:status` ends with 1 for a tenant only the region has, the test of design finding 14.1 10a:28, 10a:41. After a restore of the **platform** the same mark would end a workspace made since the backup: the runbook forbids it there | 10a, 13 |
+| Two headings missing in the gate | Holds | plan.json |
+| Design 10.2 and 14.2 | Text only, by choice; the reports of 11 and 13 say so 11:37, 13:20 | 11, 13 |
+
+**Is a deleted tenant back after a restore on main today?** Yes, when the platform database is put back: its row returns, its certificate with it is gone, and neither "Restore a backup or a point in time" nor "Come back at another host" of docs/RUNBOOK.md says to delete it again. That is a finding for the keeper, not of this track. When only a tenant database is put back, main refuses, since the platform decides; with copies the region would serve it. That part is ours: F24.
+
+## Second independent review, 25 December 2026
+
+1 MUST, 9 SHOULD on 02a to 09, checked in the code. All hold.
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| M1 *: an older count over a newer one | Holds 03a:39. "Left to the next count" alone would not heal: an equal count leaves `value` = `pushed` and is never sent, so after a restore of the platform the old number stands until somebody joins or leaves. Each count of a `set` metric therefore empties `pushed` 03b:19, cases 03b:39. What stays: a count not yet pushed when a tenant is switched to the platform can still arrive over a newer one there, until the next count, at most a day | 03a, 03b, SPEC C7 |
+| S1: order of the settlements | Holds 04:30, case 04:45 | 04 |
+| S2: a held webhook uses up its attempts | Holds (deliver claims, then sendWebhook asks) 07a:12, 07a:20, case 07a:38; 09:35 | 07a, 09, SPEC |
+| S3: closed, setup only announced | Holds 10a:28, 10a:41 | 10a |
+| S4: a pass that is not configured | Holds 09:21, 09:35 | 09 |
+| S5: the test of the list cannot go red | Holds. It reads the body of each function 08c:21; `execute` is looked for too | 08c |
+| S6: the limiter's counts | Holds; by the function 08c:21, case 08c:34 | 08c |
+| S7: `begin` without an answer | Holds 08c:21, case 08c:34 | 08c |
+| S8: the pool's key | Holds 08c:21, case 08c:34 | 08c |
+| S9 *: every cookie of the name | Holds 08b:22, case 08b:36. `200` only when each validly signed one is ended in the region; one without a copy is `503` too, since it may be live on the platform | 08b |
+
+## Third independent review, 25 December 2026
+
+1 MUST, 4 SHOULD, checked in the code. All hold; M1 goes further than proposed, S2 gets another repair (marked *).
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| M1 *: a revoked session in use survives a restore | Holds. The order 13:18, the refusal 07b:22, cases 07b:36 and 17 11:22. An open touch alone is not enough to refuse on: 10 minutes after a round made too early it is closed, while the session that round left out is still live. The switch therefore also refuses while a live session is older than its tenant's last complete set | 07b, 11, 13 |
+| M1, roles | Holds: a member's copy is `userId, email, name` (02b:25, unchanged). Taken out of case 17; roles are read in the tenant's own database, proven by F3-05 of packages/server/test/datasources/procedure.test.ts; the runbook says how old they are | 11, 13 |
+| S1: case 16 green without the copies | Holds 11:22 | 11 |
+| S2 *: 65 s for a tenant closed by SQL | The sum is right (60 + 5 + 5 = 70), the target is that of part-31 and SPEC and stays. The product closes a tenant only by `tenants.close` (server-admin/src/procedures/tenants.ts:400), so that is what the gate measures, 10 s. By SQL is a line of its own, `not met` above 65, red above 70 10a:23 | 10a |
+| S3: a dead end after a restore of the platform | Holds 13:18, 10a:28 | 10a, 13 |
+| S4: the older count of a `set` metric | Holds 07b:22, case 07b:36. It closes what M1 of the second round left open | 07b |
+
+**Closing look (PASS), two SHOULD and one clause, put in as proposed:**
+
+| Finding | Verdict | Step |
+| --- | --- | --- |
+| C1: whose touches count | Holds: tenants already on copies always have open touches 07b:22, case 07b:36 | 07b |
+| C2: reach of case 16 | Holds: webhooks, sweep and cron ask the platform rightly 11:22 | 11 |
+| Clause on `tenants.close` | Put in 10a:23 | 10a |
