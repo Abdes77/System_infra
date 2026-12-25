@@ -7279,3 +7279,10 @@ Not verified:
   (`packages/server/test/isolation/access-scopes.test.ts`, set-up), TADK-F2
   (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
   120 s time-out on a grown test database).
+
+## Keeper's repairs 7: a test that counts, and the last answer after a refusal (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 7"; the report:
+`autobuild/reports/keeper-repairs-7.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
