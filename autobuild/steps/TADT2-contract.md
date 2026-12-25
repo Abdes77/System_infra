@@ -70,7 +70,7 @@ one line `Changed after the full run:` that names every changed file by full pat
   another track wrote differently though it is there: correct the word in `NEEDS` of the script before `replan`, never the rule. After each merge `C
   kinds` once 4198 exists.
 - **The branches since 24 December 2026**: names now end in `-c` or `-d`; where our texts say `[branch tadk]`, read today's branch. TADH is in `main`
-  (PR 184, `60cd040ec`). TADK `claude/final-build-tadk-c`, TADS `-tads-c`, TADM `-tadm-c`, TADI `-tadi-c`, TADC `-tadc-c`: for names and shapes
+  (PR 184, `60cd040ec`). TADK is in `main` too (`fccd63fb6`). TADS `claude/final-build-tads-e`, TADM `-tadm-e`, TADR `claude/final-build-tadr`, TADI `-tadi-c`, TADC `-tadc-c`: for names and shapes
   only, never merged by us. Questions go to the chain session.
 - **At each merge of `main`** (only between two steps; the numbers are the orders):
   - fast-check is 5.0.1: every `fc.assert` is awaited (118).
