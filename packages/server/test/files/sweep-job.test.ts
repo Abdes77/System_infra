@@ -265,6 +265,27 @@ describe('the handler of files.sweep', () => {
     }
   });
 
+  it('a file nobody can judge is left with its record, without a failure and without a new scan', async () => {
+    const t = await createTestTenant();
+    try {
+      const spec: FileSpec = { status: 'failed', age: '40 days', attached: true };
+      const held = await fileRow(t, store, spec);
+      const letGo = await fileRow(t, store, { ...spec, detachedAgo: '1 day' });
+      const longAgo = await fileRow(t, store, { ...spec, detachedAgo: '31 days' });
+      await inTenant(t, `update tenant.file_objects set scan_detail = 'cannot be scanned'`);
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      for (const id of [held, letGo]) {
+        expect(await fileState(t, id)).toMatchObject({ status: 'failed', deleted: false });
+        expect(await hasBytes(store, t, id)).toBe(true);
+      }
+      expect(await fileState(t, longAgo)).toMatchObject({ deleted: true });
+      expect(await rescans(t)).toEqual([]);
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
   it('a run that is cut off writes nothing more', async () => {
     const t = await createTestTenant();
     try {

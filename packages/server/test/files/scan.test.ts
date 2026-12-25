@@ -11,6 +11,7 @@ import {
   scanFile,
   scanMode,
 } from '../../src/adapters/index.ts';
+import { cannotBeScanned, guardDutyVerdict } from '../../src/adapters/scan.ts';
 import { bytesOf, useLocalStore, useS3Store } from './support.ts';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -93,6 +94,13 @@ describe('GuardDuty (FILES_SCAN=guardduty, fake client)', () => {
       const { client } = tagged([{ Key: 'GuardDutyMalwareScanStatus', Value: value }]);
       expect(await scanFile(ref(), { client })).toEqual({ verdict: 'pending', detail: value });
     }
+  });
+
+  it('only UNSUPPORTED is an answer that never changes', () => {
+    const final = (value: string | undefined) => cannotBeScanned(guardDutyVerdict(value));
+    expect(final('UNSUPPORTED')).toBe(true);
+    for (const value of [undefined, 'ACCESS_DENIED', 'FAILED', 'NO_THREATS_FOUND', 'THREATS_FOUND'])
+      expect(final(value)).toBe(false);
   });
 
   it('turns an S3 error into a store error without its message', async () => {

@@ -34,6 +34,7 @@ const infoOf = (f: HeldFile) => ({
   contentType: f.contentType,
   status: f.status as FileStatus,
   createdAt: f.createdAt,
+  ...(f.uncheckable ? { uncheckable: true } : {}),
 });
 
 /** The files of one `attachment` field of one record. */

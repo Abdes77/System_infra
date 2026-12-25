@@ -5129,7 +5129,10 @@ the run ends. `pending`: nothing is written and the run ends with `again`, after
 300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
 after `created_at` that no record ever held becomes `failed` the same way. A file a record holds never
 loses its bytes for want of a verdict, whether there is no scanner or a silent one: it stays
-`scanning` (shown as such, never served) and the run ends. For `infected` and `failed` the status is
+`scanning` (shown as such, never served) and the run ends. When GuardDuty answers `UNSUPPORTED` (it can
+never judge the file: password-protected, too large), a held file ends as `failed` with `scan_detail`
+`cannot be scanned`: it keeps its record and its bytes, is not asked for again, `files.info` says
+`uncheckable` and a download is refused with `file_not_checkable`. For `infected` and `failed` the status is
 written first (it already blocks claims and links), then the object is removed, then a second
 change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
 `files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of

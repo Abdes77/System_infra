@@ -9,7 +9,8 @@
 // - A file a record holds never loses its bytes for want of a verdict (review R6, S1): with no
 //   scanner, or one that says nothing, it stays `scanning`, so nobody is served it, the sweep asks
 //   again once a day, and the sweep's run fails with the number of such files, so staff see them
-//   among the failed jobs. Only a verdict against it, or its record letting go, removes it.
+//   among the failed jobs. When the scanner says it can never judge the file (`cannotBeScanned`), it
+//   ends as `failed` with `UNCHECKABLE_DETAIL`: kept, not served, not asked for again. Only a verdict against it, or its record letting go, removes it.
 // - Bytes leave the store in two orders, each safe against a record save that claims the file at
 //   the same moment (a claim needs `deleted_at is null` and a status other than `infected` and
 //   `failed`, T03S17):
@@ -37,8 +38,9 @@ import {
   jobByName,
   jobEvent,
 } from '@erp/jobs';
+import { UNCHECKABLE_DETAIL } from '@erp/records';
 import { type ObjectRef, type ObjectStore, objectStore } from '../adapters/object-store.ts';
-import { type ScanResult, scanFile } from '../adapters/scan.ts';
+import { cannotBeScanned, type ScanResult, scanFile } from '../adapters/scan.ts';
 import { FILES_SCAN_JOB } from '../procedures/files.ts';
 
 export { FILES_SCAN_JOB };
@@ -242,7 +244,12 @@ export async function scanUpload(
   const result = await (options.scan ?? ((r: ObjectRef) => scanFile(r)))(ref);
   let status: 'clean' | 'infected' | 'failed';
   let detail: string | null = result.detail ?? null;
-  if (result.verdict === 'pending') {
+  // Final for a file of a record. One no record holds yet waits as before: it can still be claimed.
+  const uncheckable = row.held && cannotBeScanned(result);
+  if (uncheckable) {
+    status = 'failed';
+    detail = UNCHECKABLE_DETAIL;
+  } else if (result.verdict === 'pending') {
     const now = (options.now ?? (() => new Date()))().getTime();
     const created = new Date(row.created_at).getTime();
     if (now - created < SCAN_GIVE_UP_SECONDS * 1000) {
@@ -268,9 +275,9 @@ export async function scanUpload(
                 set status = $3, scanned_at = now(), scan_detail = $4
               where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
                 and status = 'scanning' and deleted_at is null
-                and ($3 <> 'failed' or record_id is null)
+                and ($3 <> 'failed' or (record_id is not null) = $5::boolean)
               returning id`,
-            [tx.tenantId, fileId, status, detail],
+            [tx.tenantId, fileId, status, detail, uncheckable],
           );
           // Settled by another run, or claimed by a record, meanwhile: this change is rolled back.
           if (rows.length === 0) throw new NotScanning();
@@ -285,7 +292,7 @@ export async function scanUpload(
     if (error instanceof NotScanning) return;
     throw error;
   }
-  if (status === 'clean') return;
+  if (status === 'clean' || uncheckable) return;
   // The status already keeps the file from being claimed or served; now its bytes go. When the
   // store fails, `deleted_at` stays null and the sweep's rule `bytes_left` removes them later.
   const removal = await removeObjects(storeOf(options), ctx.tenantId, [fileId]);
@@ -329,9 +336,13 @@ const UNSCANNED = `status = 'scanning' and deleted_at is null and record_id is n
   and detached_at is null and created_at < now() - interval '24 hours'`;
 /**
  * `infected` or `failed` files whose bytes may still be stored. The hour keeps clear of an upload
- * link that still works (10 minutes from `created_at`), which could put bytes back.
+ * link that still works (10 minutes from `created_at`), which could put bytes back. A file its
+ * record keeps because nobody can judge it is left out until 30 days after the record let it go.
  */
 const BYTES_LEFT = `status in ('infected', 'failed') and deleted_at is null
+  and not (status = 'failed' and coalesce(scan_detail, '') = '${UNCHECKABLE_DETAIL}'
+    and record_id is not null
+    and (detached_at is null or detached_at >= now() - interval '30 days'))
   and created_at < now() - interval '1 hour'`;
 /**
  * Files no record claimed within 24 hours of `created_at`. `infected` and `failed` files are

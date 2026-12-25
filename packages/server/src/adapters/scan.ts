@@ -54,6 +54,14 @@ export function guardDutyVerdict(status: string | undefined): ScanResult {
   return { verdict: 'pending', detail: status.replace(/[^\w]/g, '').slice(0, 40) };
 }
 
+/**
+ * Whether a pending answer is final: GuardDuty skipped the object for what it is (tag
+ * `UNSUPPORTED`: password-protected, too large, an archive over its limits), so asking again
+ * changes nothing. `ACCESS_DENIED` and `FAILED` are not: staff can put right what caused them.
+ */
+export const cannotBeScanned = (result: ScanResult): boolean =>
+  result.verdict === 'pending' && result.detail === 'UNSUPPORTED';
+
 /** The detail of the pending answer when no scanner is set. */
 export const NO_SCANNER = 'no scanner';
 

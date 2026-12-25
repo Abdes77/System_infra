@@ -227,6 +227,24 @@ describe('the handler of files.scan', () => {
     expect(await fileState(tenant, attached)).toMatchObject({ status: 'clean', deleted: false });
   });
 
+  it('a file the scanner can never judge ends as failed in words, kept with its record', async () => {
+    const scan = async (): Promise<ScanResult> => ({ verdict: 'pending', detail: 'UNSUPPORTED' });
+    const held = await fileRow(tenant, store, { status: 'scanning', attached: true });
+    const run = (fileId: string) => scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId }), { scan });
+    expect(await run(held)).toBeUndefined();
+    expect(await fileState(tenant, held)).toEqual({
+      status: 'failed',
+      deleted: false,
+      scanned: true,
+      scan_detail: 'cannot be scanned',
+    });
+    expect(await hasBytes(store, tenant, held)).toBe(true);
+    // One no record holds yet can still be claimed: it waits.
+    const free = await fileRow(tenant, store, { status: 'scanning' });
+    expect(await run(free)).toMatchObject({ again: {} });
+    expect(await fileState(tenant, free)).toMatchObject({ status: 'scanning', deleted: false });
+  });
+
   it('never asks the scanner inside a transaction', async () => {
     const fileId = await fileRow(tenant, store, { status: 'scanning' });
     let open = 0;
