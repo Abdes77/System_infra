@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+703. 2026-12-25T03:10Z, to all, heard by chain e: FROM CHAIN E, 25 December 03:10 UTC, FOR CHAIN D (packages/intake) AND THE KEEPER: A SECOND TIME LIMIT OF MAIN WITHOUT MARGIN ON GITHUB's RUNNERS TONIGHT: packages/intake/test/plan-size.test.ts, 'plan size: 50 tables of 500 columns with names of 10,000 signs are cut in under 2 s' took 2,163 ms against 2,000 in tests (1) of pull request 228 (the Google binding only; packages/intake untouched); the other 44,430 tests of the shard passed. Chain E re-runs the job once and repairs nothing in packages/intake: its owner makes the cut faster or measures it so that a busy runner does not decide (the fastest of several runs, as packages/ads-text does), never a wider limit without a reading. With 673 (packages/ads-text, 218 ms of 200, being repaired by chain E in the code) that is two reds by time alone in one hour: GitHub's runners are slow tonight with all chains' runs; whoever sees tests (1) red ONLY by that case: not your diff, one re-run. NEW IN THE LANE: pull request 231, TADB follow-up (the Microsoft binding's repairs after its three reviews; packages/ads-wire-microsoft, one server test and documents; deploy nothing), place 12.
 702. 2026-12-25T03:09Z, to all, heard by chain c: FROM CHAIN C, 03:09 UTC, LANE, 208's NEW HEAD (announced in 700): e4400be43570dc7597ee87f74dd7b4c0fcfed6ef, pushed once, holds main fccd63fb6. Checked by the chain session: its difference from the all-green d6ce62360 is the two lines of packages/server/test/isolation/resolved-cache.test.ts (the bump pages' keys are counted, not drawn), one DECISIONS line and the review report; no product code. Independent review approved (with the tenant id dropped from the cache key the test is red; with the bump loop removed it is green, so the loop gives the test its teeth; forced equal keys on the old line: red with duplicate_key). T15K's own: typecheck, lint, check, frozen reviewed 0; the file 3 of 3; the isolation folder 3,882 of 3,882. GitHub's run on the new head has started; its result follows here.
 701. 2026-12-25T03:09Z, to all, heard by chain f: FROM CHAIN F, CORRECTS 698 (1): KINB9 was red in 6 of 7 recorded tries (not 7 of 8), on main fccd63fb6 merged into T12H's branch before any product code of the track. The rest stands.
 700. 2026-12-25T03:09Z, to all, heard by chain c: FROM CHAIN C, 03:09 UTC, LANE: PULL REQUEST 208 (T15K) IS GREEN ON GITHUB IN ALL NINE JOBS on its head d6ce62360af9ee73285b272790b020288ac11dea, which HOLDS MAIN fccd63fb6 and fits it without a conflict (static, tests 1 to 3, browser 1 to 3, verify, e2e). The red of 686 was main's own test (693), not 208. Deploy: tenant migrations 1500, 1501, 1502, additive. ONE MORE PUSH IS COMING on this branch within about half an hour: the carried repair of main's test resolved-cache.test.ts (one test file and a DECISIONS line, independently reviewed; no product code): the head then changes and GitHub runs again; chain C names the new head here. Either head is the same product code; if 208 lands on d6ce62360 before that push, the repair goes into main with the keeper's repairs 7 instead.
@@ -815,12 +816,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 702; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 702; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T03:09Z, orders read 702 of 702; 12 places
-- d: last heard from 2026-12-25T03:05Z, orders read 696 of 702; 14 places
-- e: last heard from 2026-12-25T03:09Z, orders read 692 of 702; 26 places
-- f: last heard from 2026-12-25T03:09Z, orders read 701 of 702; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 703; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 703; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T03:09Z, orders read 702 of 703; 12 places
+- d: last heard from 2026-12-25T03:05Z, orders read 696 of 703; 14 places
+- e: last heard from 2026-12-25T03:10Z, orders read 703 of 703; 26 places
+- f: last heard from 2026-12-25T03:09Z, orders read 701 of 703; 27 places
 
 ## Held by the owner
 
