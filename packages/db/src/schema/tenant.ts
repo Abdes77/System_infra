@@ -3120,7 +3120,7 @@ export const totalsRollupMembers = tenantSchema.table(
  * The tenant's Google Business Profile, one row (4195, Q41.1542): the integration connection, the
  * location, the list to pick it from and the facts read of it. `candidates` and `facts` are copies
  * of Google's answer that end 28 days after `listedAt` and `readAt`: the checks refuse either
- * without its time or in a state that has none.
+ * without its time or in a state that has none, and a state without what belongs to it.
  */
 export const adsBusinessProfiles = tenantSchema.table(
   'ads_business_profiles',
@@ -3166,6 +3166,26 @@ export const adsBusinessProfiles = tenantSchema.table(
     check(
       'ads_business_profiles_facts_state',
       sql`${t.facts} is null or (${t.readAt} is not null and ${t.state} in ('ready', 'failed'))`,
+    ),
+    check(
+      'ads_business_profiles_candidates_location',
+      sql`${t.candidates} is null or ${t.locationId} is null`,
+    ),
+    check(
+      'ads_business_profiles_facts_location',
+      sql`${t.facts} is null or ${t.locationId} is not null`,
+    ),
+    check(
+      'ads_business_profiles_choose_candidates',
+      sql`${t.state} <> 'choose' or (${t.candidates} is not null and coalesce(${t.candidates} -> 'cursor', 'null') = 'null')`,
+    ),
+    check(
+      'ads_business_profiles_ready_facts',
+      sql`${t.state} <> 'ready' or ${t.facts} is not null`,
+    ),
+    check(
+      'ads_business_profiles_state_location',
+      sql`case ${t.state} when 'closed' then ${t.locationId} is not null when 'lost' then ${t.locationId} is null else true end`,
     ),
   ],
 );

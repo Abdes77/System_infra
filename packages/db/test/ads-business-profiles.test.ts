@@ -66,9 +66,21 @@ const FACTS = { title: 'Harbour Bikes' };
 /** What a line of the table "States" calls "drop", and no location. */
 const DROPPED = { facts: null, candidates: null, missing_at: null };
 const LISTING = { ...DROPPED, state: 'listing', location_id: null, candidates: LIST };
+const CHOOSE = { ...LISTING, state: 'choose' };
+/** Neither a location nor a list nor facts nor any time. */
+const BARE = {
+  ...DROPPED,
+  location_id: null,
+  listed_at: null,
+  read_at: null,
+  next_read_at: null,
+  asked_at: null,
+  tried_at: null,
+};
 
 describe('the checks of tenant.ads_business_profiles', () => {
-  // Each bad value with the one check it breaks.
+  // Each bad value with the check that names it: where a row breaks two, PostgreSQL reports the
+  // one whose name comes first.
   const bad: [string, string, JsonObject][] = [
     ['a location id of 26 digits', 'location_id_check', { location_id: '1'.repeat(26) }],
     ['an empty location id', 'location_id_check', { location_id: '' }],
@@ -100,14 +112,25 @@ describe('the checks of tenant.ads_business_profiles', () => {
         { ...LISTING, state },
       ],
     ),
+    ['candidates beside a location', 'candidates_location', { ...LISTING, location_id: '4711' }],
+    ['choose without candidates', 'choose_candidates', { ...CHOOSE, candidates: null }],
+    ['choose with a place to go on', 'choose_candidates', { ...CHOOSE, candidates: PLACE }],
     ['facts that are a list', 'facts_object', { facts: [FACTS] }],
     ['facts that are a text', 'facts_object', { facts: 'Harbour Bikes' }],
     ['facts of 32,769 bytes', 'facts_size', { facts: objectOf(32_769) }],
     ['facts of 32,769 bytes in fewer characters', 'facts_size', { facts: objectOf(32_769, 'é') }],
     ['facts without read_at', 'facts_state', { read_at: null }],
     ...STATES.filter((s) => s !== 'ready' && s !== 'failed').map(
-      (state): [string, string, JsonObject] => [`facts in ${state}`, 'facts_state', { state }],
+      (state): [string, string, JsonObject] => [
+        `facts in ${state}`,
+        state === 'choose' ? 'choose_candidates' : 'facts_state',
+        { state },
+      ],
     ),
+    ['facts without a location', 'facts_location', { location_id: null }],
+    ['ready without facts', 'ready_facts', { facts: null }],
+    ['closed without a location', 'state_location', { ...BARE, state: 'closed' }],
+    ['lost with a location', 'state_location', { ...BARE, state: 'lost', location_id: '4711' }],
   ];
   it.each(bad)('refuse %s (%s)', async (_what, name, over) => {
     const tenant = newTenantId();
@@ -121,19 +144,19 @@ describe('the checks of tenant.ads_business_profiles', () => {
 
   // A JSON null is a value of the column and no missing one: it is neither facts nor a list.
   it.each([
-    ['candidates', 'listing'],
-    ['facts', 'ready'],
-  ])('refuse a JSON null as %s', async (column, state) => {
+    ['candidates', 'listing', null],
+    ['facts', 'ready', '4711'],
+  ])('refuse a JSON null as %s', async (column, state, location) => {
     const tenant = newTenantId();
     for (const { id, target } of tenantDatabases()) {
       const got = await inTenant('client', target, tenant, (c) =>
         countOrCode(
           c,
           `with i as (insert into tenant.ads_business_profiles
-               (tenant_id, connection_id, state, listed_at, read_at, ${column})
-             values ($1::uuid, $2::uuid, $3, now(), now(), 'null'::jsonb) returning 1)
+               (tenant_id, connection_id, state, location_id, listed_at, read_at, ${column})
+             values ($1::uuid, $2::uuid, $3, $4, now(), now(), 'null'::jsonb) returning 1)
            select count(*)::int as n from i`,
-          [tenant, newId(), state],
+          [tenant, newId(), state, location],
         ),
       );
       expect(got, id).toBe(CHECK);
@@ -152,19 +175,15 @@ describe('the checks of tenant.ads_business_profiles', () => {
     ['candidates of 65,536 bytes, two each', { ...LISTING, candidates: objectOf(65_536, 'é') }],
     ['facts of 32,768 bytes', { facts: objectOf(32_768) }],
     ['facts of 32,768 bytes, two each', { facts: objectOf(32_768, 'é') }],
-    ...STATES.map((state): [string, JsonObject] => [
-      `${state} with neither facts nor candidates nor times`,
-      {
-        ...DROPPED,
-        state,
-        location_id: null,
-        listed_at: null,
-        read_at: null,
-        next_read_at: null,
-        asked_at: null,
-        tried_at: null,
-      },
-    ]),
+    ['a list to choose from without the member `cursor`', { ...CHOOSE, candidates: { items: [] } }],
+    // The least that each state asks for.
+    ['the least of listing', { ...BARE, state: 'listing' }],
+    ['the least of choose', { ...BARE, state: 'choose', candidates: LIST, listed_at: AT }],
+    ['the least of ready', { ...BARE, location_id: '4711', facts: FACTS, read_at: AT }],
+    ['the least of not_verified', { ...BARE, state: 'not_verified' }],
+    ['the least of closed', { ...BARE, state: 'closed', location_id: '4711' }],
+    ['the least of lost', { ...BARE, state: 'lost' }],
+    ['the least of failed', { ...BARE, state: 'failed' }],
   ];
   it.each(good)('accept %s', async (_what, over) => {
     const tenant = newTenantId();
@@ -189,10 +208,12 @@ describe('the checks of tenant.ads_business_profiles', () => {
           await set(`state = 'closed'`),
           await set('read_at = null'),
           await set(`candidates = '{}'`),
-          await set(`state = 'closed', facts = null`),
+          // Line T4: facts that are too old go together with the state, never alone.
+          await set('facts = null'),
+          await set(`state = 'failed', error_code = 'expired', facts = null`),
         ];
       });
-      expect(got, id).toEqual([1, CHECK, CHECK, CHECK, 1]);
+      expect(got, id).toEqual([1, CHECK, CHECK, CHECK, CHECK, 1]);
     }
   });
 });
@@ -303,7 +324,7 @@ describe('the columns and keys of tenant.ads_business_profiles', () => {
     for (const { id, target } of tenantDatabases()) {
       for (const column of columns) {
         const got = await inTenant('client', target, tenant, (c) =>
-          code(c, rowOf(tenant, { facts: null, [column]: null })),
+          code(c, rowOf(tenant, { state: 'closed', facts: null, [column]: null })),
         );
         expect(got, `${id}: ${column}`).toBe(NOT_NULL);
       }
