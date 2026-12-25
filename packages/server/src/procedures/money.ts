@@ -43,7 +43,31 @@ import {
 } from '../money/numbering.ts';
 import { ratesTable } from '../money/rates-table.ts';
 import { applyPack, packRegistry, packStatus } from '../packs/index.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries(
+  {
+    key: 'legal-entities',
+    place: 'settings',
+    labelKey: 'money:entities.menu',
+    icon: 'building-2',
+    opens: { route: '/settings/legal-entities' },
+    feature: 'money.entities',
+    right: 'customize',
+    order: 42,
+  },
+  {
+    key: 'currencies',
+    place: 'settings',
+    labelKey: 'money:currencies.menu',
+    icon: 'coins',
+    opens: { route: '/settings/currencies' },
+    feature: 'money.currencies',
+    right: 'customize',
+    order: 44,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -115,7 +139,7 @@ function packDefaults(country: string): schemas.PackDefaults {
 }
 
 /** What the entity functions need, from the procedure context. */
-function callContext(context: RequestContext): MoneyCallContext {
+export function callContext(context: RequestContext): MoneyCallContext {
   const t = tenantContext(context);
   return {
     db: t.db,

@@ -1,0 +1,67 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Auto insurance quotes",
+        "We compare 14 carriers",
+        "Car insurance, explained",
+        "Auto and home insurance",
+        "Call for an auto quote",
+        "Harrisburg auto insurance",
+        "Haverstock Insurance",
+        "A new look at your policy"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "We compare 14 carriers for auto and home insurance. Call us for a quote.",
+        "Bring your current policy to the call and we go through it line by line.",
+        "Plain talk about coverage from an independent agency in Harrisburg."
+      ],
+      "primaryTexts": [],
+      "paths": ["auto", "quotes"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Home insurance Harrisburg",
+        "Independent since 1987",
+        "Independent agent",
+        "Umbrella policy questions?",
+        "Insurance for your home",
+        "Talk to a local agent",
+        "Umbrella and home cover",
+        "Call our Harrisburg office"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Independent since 1987. Call Haverstock about home and umbrella insurance.",
+        "Ask what a home policy covers and what it leaves out. We give straight answers.",
+        "Have a question about an umbrella policy? Pick up the phone and talk to an agent."
+      ],
+      "primaryTexts": [],
+      "paths": ["home", "umbrella"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Business insurance quote",
+        "Small business insurance",
+        "Insurance for your shop",
+        "Cover for work vehicles",
+        "Call about your business",
+        "Haverstock for business",
+        "Pennsylvania businesses",
+        "Let's review your coverage"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Tell us what your business does, and we look for insurance that fits the work.",
+        "Shops, offices and trades: call us to talk about small business insurance.",
+        "New lease, new van or new location? Call and go over your coverage with us."
+      ],
+      "primaryTexts": [],
+      "paths": ["business", "insurance"],
+      "businessName": ""
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import type { Overrides, TrialOffer } from '@erp/api-contract-admin';
 import { FEATURES } from '@erp/config';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
 import { cleanReason, futureTime, readOverrides, reasonIssues } from './overrides.ts';
@@ -290,10 +291,7 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
   const reason = cleanReason(input.reason);
 
   await authDb('admin').transaction(async (tx) => {
-    const [tenant] = await tx.query<{ status: string }>(
-      'select status from platform.tenants where id = $1::uuid for update',
-      [input.tenantId],
-    );
+    const tenant = await lockTenant(tx, input.tenantId);
     if (!tenant) throw errors.NOT_FOUND();
     const [trial] = await tx.query<{ trial_ends_at: Date | null }>(
       'select trial_ends_at from platform.tenant_billing where tenant_id = $1::uuid for update',
@@ -316,14 +314,15 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
       [input.tenantId],
     );
     await tx.query(
-      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
-      [input.tenantId, (until as Date).toISOString()],
-    );
-    await tx.query(
       `update platform.tenant_overrides
           set override_reason = $2, override_by = $3::uuid, override_at = now()
         where tenant_id = $1::uuid`,
       [input.tenantId, reason, context.staff.staffId],
+    );
+    // Last: its trigger takes the lock of the AI meter (0670), after which no row is waited for.
+    await tx.query(
+      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
+      [input.tenantId, (until as Date).toISOString()],
     );
     await context.audit.record(tx, {
       detail: { reason, until: (until as Date).toISOString() },

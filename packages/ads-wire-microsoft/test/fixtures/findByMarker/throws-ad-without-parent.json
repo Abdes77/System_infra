@@ -1,0 +1,14 @@
+{
+  "operation": "findByMarker",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadsbyadgroupid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "cursor": null,
+    "kind": "ad",
+    "parentId": null,
+    "marker": "AB12CD34EF56"
+  },
+  "code": "missing_field",
+  "field": "parentId"
+}

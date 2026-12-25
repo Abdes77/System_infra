@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/user_interest",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Correction C6: at most 100 are asked for, because the availabilities cannot be filtered in the query. An interest has no country.",
+  "context": {},
+  "input": {
+    "query": "Home",
+    "kind": "interest",
+    "country": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT user_interest.user_interest_id, user_interest.name, user_interest.taxonomy_type, user_interest.launched_to_all, user_interest.availabilities FROM user_interest WHERE user_interest.name LIKE '%Home%' AND user_interest.taxonomy_type IN ('AFFINITY', 'IN_MARKET') LIMIT 100"
+    }
+  }
+}

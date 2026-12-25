@@ -1,0 +1,43 @@
+{
+  "page": "https://developers.google.com/google-ads/api/reference/rpc/v26/CustomerService/CreateCustomerClient",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The new account's id is the last number.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "currency": "EUR",
+    "timeZone": "Europe/Paris",
+    "country": "FR",
+    "advertiser": {
+      "legalName": "Example Roofing",
+      "websiteUrl": "https://www.example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Paris",
+      "region": "Paris",
+      "postalCode": "75001",
+      "phone": "+12025550123"
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00269"
+  },
+  "body": {
+    "resourceName": "customers/1234567890"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "accountId": "1234567890"
+    }
+  }
+}

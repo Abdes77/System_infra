@@ -1,15 +1,15 @@
 // The Cloudflare Workers entry (design part 19, 2.6 and 4.1): reads the JSON run request, calls
-// `runOnce` of `core.mjs` and answers the result as JSON. Imports nothing else and reads no
+// `runText` of `core.mjs` and answers the result as JSON. Imports nothing else and reads no
 // environment.
-import { runOnce } from './core.mjs';
+import { failureText, runText } from './core.mjs';
 
 // Taken at module load, before any script runs: a script that patches `JSON`, `Response`, the
 // clock or the timers in the isolate cannot rewrite the answer of its run or of a later one (its
 // logs, calls, status), nor stop a later run from getting its turn.
-const stringify = JSON.stringify;
 const parse = JSON.parse;
 const NativeResponse = Response;
 const NativePromise = Promise;
+const defineProperty = Object.defineProperty;
 const race = Promise.race.bind(Promise);
 const clock = Date.now;
 const startTimer = setTimeout;
@@ -47,7 +47,7 @@ async function turn(wallMs) {
       const done = new NativePromise((resolve) => {
         release = resolve;
       });
-      const slot = { until: now + wallMs + GRACE_MS, done, release };
+      const slot = { __proto__: null, until: now + wallMs + GRACE_MS, done, release };
       current = slot;
       return slot;
     }
@@ -60,7 +60,16 @@ async function turn(wallMs) {
   }
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json' };
+/**
+ * The response of a finished answer. Nothing here is looked up on a prototype a script could have
+ * changed: the options have none, and the response says itself that it has no `then`, which the
+ * promise of `fetch` would otherwise ask `Object.prototype` for.
+ */
+function respond(text, status) {
+  const headers = { __proto__: null, 'content-type': 'application/json' };
+  const response = new NativeResponse(text, { __proto__: null, status, headers });
+  return defineProperty(response, 'then', { __proto__: null, value: undefined });
+}
 
 export default {
   async fetch(request) {
@@ -68,19 +77,18 @@ export default {
     try {
       body = parse(await request.text());
     } catch {
-      return new NativeResponse(stringify({ status: 'error', errorCode: 'bad_request' }), {
-        status: 400,
-        headers: JSON_HEADERS,
-      });
+      return respond('{"status":"error","errorCode":"bad_request"}', 400);
     }
     const slot = await turn(wallOf(body));
-    let answer;
+    let answer = failureText('crashed', 'the run ended without an answer');
     try {
-      answer = await runOnce(body);
+      await runText(body, (text) => {
+        answer = text;
+      });
     } finally {
       if (current === slot) current = null;
       slot.release();
     }
-    return new NativeResponse(stringify(answer), { status: 200, headers: JSON_HEADERS });
+    return respond(answer, 200);
   },
 };

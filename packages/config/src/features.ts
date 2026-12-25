@@ -342,6 +342,11 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
@@ -464,6 +469,21 @@ export const FEATURES = [
     description:
       "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
+  {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
+    key: 'lifecycle.auto_delete',
+    description:
+      'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
@@ -473,3 +493,10 @@ export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
 export function isFeatureKey(value: unknown): value is FeatureKey {
   return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
 }
+
+/** Keys that are the platform's own switches: no answer to a customer names them. */
+export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
+
+/** `features` as a customer may read them. */
+export const customerFeatures = (features: readonly string[]): string[] =>
+  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));

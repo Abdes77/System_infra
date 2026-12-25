@@ -36,8 +36,10 @@ import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from '
 import {
   experimentsCreate,
   experimentsEvents,
+  experimentsForecast,
   experimentsGet,
   experimentsList,
+  experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
@@ -60,6 +62,16 @@ import {
   isolationChecks,
   isolationRun,
 } from './fleet.ts';
+import {
+  intakeProfilesGet,
+  intakeProfilesList,
+  intakeProfilesOffer,
+  intakeProfilesOffers,
+  intakeProfilesPublish,
+  intakeProfilesReject,
+  intakeProfilesRename,
+  intakeProfilesRetire,
+} from './intake-profiles.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   lifecycleArchiveLink,
@@ -84,6 +96,15 @@ import {
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  recordTypeMovesCancel,
+  recordTypeMovesConfirm,
+  recordTypeMovesList,
+  recordTypeMovesPrepare,
+  recordTypeMovesRetry,
+  recordTypeMovesSettings,
+  recordTypeMovesSettingsSet,
+} from './record-type-moves.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -165,6 +186,16 @@ export const implemented: Tree = {
       publish: playbooksPublish,
       edit: playbooksEdit,
     },
+    intakeProfiles: {
+      offers: intakeProfilesOffers,
+      offer: intakeProfilesOffer,
+      publish: intakeProfilesPublish,
+      reject: intakeProfilesReject,
+      list: intakeProfilesList,
+      get: intakeProfilesGet,
+      rename: intakeProfilesRename,
+      retire: intakeProfilesRetire,
+    },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
   staffUsers: {
@@ -220,6 +251,15 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  recordTypeMoves: {
+    list: recordTypeMovesList,
+    settings: recordTypeMovesSettings,
+    settingsSet: recordTypeMovesSettingsSet,
+    prepare: recordTypeMovesPrepare,
+    confirm: recordTypeMovesConfirm,
+    cancel: recordTypeMovesCancel,
+    retry: recordTypeMovesRetry,
+  },
   totalsRollups: {
     tenant: totalsRollupsTenant,
     create: totalsRollupsCreate,
@@ -311,6 +351,8 @@ export const implemented: Tree = {
     list: experimentsList,
     get: experimentsGet,
     events: experimentsEvents,
+    report: experimentsReport,
+    forecast: experimentsForecast,
     create: experimentsCreate,
     start: experimentsStart,
     setShares: experimentsSetShares,

@@ -985,28 +985,34 @@ installed), for TIMPP's profiles and TIMPL's learned ones.
 ## 15. The document reader outside the server
 
 Written 24 December 2026 on board orders 212 and 220. **Nothing of this section is built or tried**, except what
-it names as existing in `packages/intake-docs` on the branch `claude/final-build-timpu1` (not in `main`). It
+it names as existing in `packages/intake-docs` (track TIMPU1; in `main`, used by nothing in a running server). It
 waits for the owner's answer to D12 (`docs/OPEN_QUESTIONS.md`). It wins over `part-40-documents.md` (D14, 10.1)
 and over every spec that says so (TIMPU1 to TIMPU3, TIMPU, TAS12, TWS16) about where a document is read.
 
-Why: the reading process TIMPU1 built is a child of the server. A document that takes it over can still, at
-least, open picture and font files by path, use UDP, DNS and raw network handles and run code of its own, on the
-server's machine. Worse: it is started with `--allow-addons`, `process.dlopen` stays open, and native code is
-outside Node's permission model. So it can read, and by the same route probably write or delete (not tried), any
-file the server's user may, and read the server's environment with its keys, wherever a suitable native add-on
-lies on the same disk, and send them out (tried with made-up values; the hosted build was not checked;
-`docs/DECISIONS.md`, "D12 corrected"). That is the code as step TIMPU1S14 built it on the owner's yes of 22
-December and as it was then reviewed. Step TIMPU1S15 has narrowed it since; that version is not in `main` and
-not closed. The reading process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is
-busy: 645 MB was the most we saw (631 MB in the reviewer's own runs, with the server held for 50 thousandths of
-a second at a time; 473 to 492 MB with an idle server). This is measured, not guaranteed. If the server is
-killed, an endless loop ends by itself about a second after the time for a page. In some rare cases it does not,
-and the process stays until something ends it. The server's files and keys are closed to it in JavaScript only.
-Whoever gets around that has the rights of the server. It can still send out what it has: in the trial, on our
-test machine, a made-up secret arrived by UDP and inside a DNS question. A further attack step on this (S17) has
-not run yet, so none of it is to be read as closed. In both versions the server itself decodes the page pictures
-the process sends back (`src/pictures/bands.ts`), so a harmful picture would reach a decoder inside the process
-that holds the keys; point 3 of 15.1 removes that. No flag of Node closes all this while the canvas, itself a
+Why: the reading process TIMPU1 built is a child of the server. As step TIMPU1S14 built it on the owner's yes of
+22 December, and as it was then reviewed, a document that took it over could, at least, open picture and font
+files by path, write a picture over any file the server's user may write, use UDP, DNS and raw network handles
+and run code of its own, on the server's machine. Worse: it is started with `--allow-addons`, `process.dlopen`
+stayed open, and native code is outside Node's permission model. So it could read any file the server's user
+may, and the server's environment with its keys, wherever a suitable native add-on lies on the same disk (the
+reading and the writing over were tried with made-up values and worked; to write or delete a file, or to start a
+program, through such an add-on was not tried; the hosted build was not checked; `docs/DECISIONS.md`, "D12
+corrected"). Step TIMPU1S15 has narrowed it since, and that version is the one in `main`. While the server runs, the
+reading process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw,
+with the server held for 50 thousandths of a second at a time (up to 631 MB in the reviewers' own runs of that
+kind; 468 to 492 MB with a server that nothing held up on purpose). This is measured, not guaranteed. If the
+server is killed, an endless loop ends by itself about a second after the time for a page. Two kinds of cases are
+known in which it does not: a loop in the first part of a callback that Node calls stays until something ends it,
+and a call into native code stays for as long as it takes. Code that has taken the process over could choose
+either, or get around that clock (not tried as an attack). The server's files and keys, and the writing over
+files, are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can still
+send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and inside a DNS
+question. None of the 38 attacks of step TIMPU1S17 and of the runs of the reviewer of TIMPU1S18 gets through what
+is closed now (forged page pictures did, until TIMPU1S17 added the check named below); that holds in JavaScript only and for what was tried (`part-40-documents.md`, D14, also for what was
+not). In both versions the server itself would decode the page pictures the process sends back
+(`src/pictures/bands.ts`), so a harmful picture could reach a decoder inside the process that holds the keys;
+since TIMPU1S17 a strict check of the picture's form stands before it, which does not rule out a harmful picture
+of that form; point 3 of 15.1 takes the decoding out of the server. No flag of Node closes all this while the canvas, itself a
 native add-on, has to load. Another machine does not stop it either, but there it should find nothing of ours;
 its network is closed only by the host's `deny-all`, which 15.8 has to try.
 
@@ -1057,9 +1063,9 @@ its own that holds nothing else, because a key for the whole team at this host c
 (vercel.com/docs/sandbox/concepts/authentication, 9 December 2026); whether our server can use one for a project
 of its own is tried first. If not, the coordinator is told before the runner is built. If no machine can be had,
 the reading fails and is tried again later; it **never** falls back to `host.ts`, because a document that takes
-that process over can reach the server's files and keys where a suitable native add-on lies on the disk (not
-checked on the hosted build), and only a reader outside the server takes them out of its reach. The narrowed
-version of step TIMPU1S15 closes them in JavaScript only and does not change this.
+that process over is kept from the server's files and keys in JavaScript only (step TIMPU1S15; before it, a
+suitable native add-on on the disk was enough; the hosted build was not checked), and only a reader outside the
+server is meant to have none of them near it.
 
 ### 15.3 One machine for one job
 
@@ -1074,7 +1080,7 @@ rest, as it gets a new process today. So no memory or disk of an earlier file is
 | Answer wrong text, tables or places | not preventable: the preview shows the values, and a person confirms before anything is written |
 | Send the AI text or a picture that is not in the document, or instructions, and leave in the hidden text our reader takes out | the model has no tools here (Q40.433) and its answer is only rows in a preview; it stops at twice the estimated tokens the person agreed to |
 | Be slow or never end | the server's clocks (`maxPageMs` 5 s, `maxMs` 12 s) and the machine's own time limit, which should end it also when the server is gone (to be tried, 15.8) |
-| Fill its memory or disk | they are the machine's own; the server holds at most the 128 MB of the answer. The memory watch of `host.ts` (its mark is 471 MB in the version of TIMPU1S15, not in `main`) reads `/proc` and does not exist here, so the machine's size is the limit, and the runner needs another way to tell `memory` from a crash |
+| Fill its memory or disk | they are the machine's own; the server holds at most the 128 MB of the answer. The memory watch of `host.ts` (its mark is 471 MB since TIMPU1S15) reads `/proc` and does not exist here, so the machine's size is the limit, and the runner needs another way to tell `memory` from a crash |
 | Read the one file it was given, and our reader's program (public code) | nothing else is to be there; tried in 15.8 |
 | Send a huge or malformed answer | `frames.ts` checks lengths before decoding; `MessageReader` builds each value anew and refuses a wrong shape; counts and pages are checked in `parent.ts` |
 | Send text that is HTML or a link | lines and cells are plain strings, shown as text: never as HTML, never made a link, never fetched |
@@ -1162,7 +1168,7 @@ stays off.
 
 | Track | What changes |
 | --- | --- |
-| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process, when taken over, can reach the network, and the server's files and keys where a suitable native add-on lies on the disk (not checked on the hosted build) and, since TIMPU1S15, for whoever gets around what is closed in JavaScript only, and claims no safe reading. When it merges, its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) give way to those of `main`: the trial of 15.8 takes the place of 12.TIMP-10 |
+| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process, when taken over, can reach the network, and the server's files and keys where a suitable native add-on lies on the disk (not checked on the hosted build) and, since TIMPU1S15, for whoever gets around what is closed in JavaScript only, and claims no safe reading. Its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) gave way to those of `main`, in which step TIMPU1S19 then corrected what the track had changed or measured: the trial of 15.8, with 12.TIMP-12 for the limits of time and memory, takes the place of 12.TIMP-10 |
 | TIMPU2 (rows from text) | nothing to build differently: it gets lines and tables. They are untrusted, also in their shape; its closing report does not call a document safe because it was read |
 | TIMPU3, TIMPU | pictures are cut in the reader (Q40.452, Q40.476); Q40.457 and Q40.482 put the parsers and the canvas into the reader's image, no longer into the server's build |
 | TAS12, TWS16 and part 46 (other parts that read documents) | where they say that the reading process has no keys and no network, or that an answer to D12 makes documents work, this section holds: they wait for the trial of 15.8 as well |

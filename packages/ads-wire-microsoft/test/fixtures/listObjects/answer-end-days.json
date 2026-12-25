@@ -1,0 +1,181 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A day in 2050 or later is \"no end\".",
+  "input": {
+    "cursor": null,
+    "kind": "ad_group",
+    "parentId": "9000000301"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdGroups": [
+        {
+          "Id": "9000000401",
+          "Name": "Last known year",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 31,
+            "Month": 12,
+            "Year": 2049
+          }
+        },
+        {
+          "Id": "9000000402",
+          "Name": "No end",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 1,
+            "Month": 1,
+            "Year": 2050
+          }
+        },
+        {
+          "Id": "9000000403",
+          "Name": "Later still",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 31,
+            "Month": 12,
+            "Year": 2050
+          }
+        },
+        {
+          "Id": "9000000404",
+          "Name": "No such day",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 30,
+            "Month": 2,
+            "Year": 2027
+          }
+        },
+        {
+          "Id": "9000000405",
+          "Name": "Leap day",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 29,
+            "Month": 2,
+            "Year": 2028
+          }
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "9000000401",
+          "parentId": "9000000301",
+          "name": "Last known year",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": "2049-12-31",
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000402",
+          "parentId": "9000000301",
+          "name": "No end",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000403",
+          "parentId": "9000000301",
+          "name": "Later still",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000404",
+          "parentId": "9000000301",
+          "name": "No such day",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000405",
+          "parentId": "9000000301",
+          "name": "Leap day",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": "2028-02-29",
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

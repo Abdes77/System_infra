@@ -1,4 +1,5 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections)
+// The settings pages that are chunks of their own (members, groups, domain, email, connections,
+// legal entities, scheduling, voice)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -13,6 +14,8 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +47,8 @@ const GROUP = 'sales';
 const HOSTNAME = 'shop.acme.test';
 const MAIL_DOMAIN = 'mail.acme.test';
 const CONNECTION = 'shop';
+const COMPANY = 'ACME';
+const SECONDS = 65;
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
   'members.list': {
@@ -97,8 +102,68 @@ const ANSWERS: Record<string, unknown> = {
       },
     ],
   },
+  'money.entities.list': {
+    entities: [
+      {
+        id: 'e1',
+        code: COMPANY,
+        name: 'Acme AB',
+        legalName: '',
+        country: 'SE',
+        registrationNumber: '',
+        vatNumber: '',
+        address: {},
+        baseCurrency: 'SEK',
+        rateType: 'spot',
+        fiscalYearStartMonth: 1,
+        timeZone: 'UTC',
+        isDefault: true,
+        archivedAt: null,
+        currencyLockedAt: null,
+        version: 1,
+      },
+    ],
+    limit: 5,
+  },
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
+  },
+  'schedule.settings.get': {
+    rules: {
+      timeZone: 'Europe/Stockholm',
+      weekly: {
+        monday: [{ open: '09:00', close: '16:00' }],
+        tuesday: [],
+        wednesday: [],
+        thursday: [],
+        friday: [],
+        saturday: [],
+        sunday: [],
+      },
+      meetingMinutes: 45,
+      slotStepMinutes: 30,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 30,
+      minLeadHours: 24,
+      maxDaysAhead: 14,
+      maxPerDay: null,
+    },
+    version: 1,
+    binding: { bound: true, issues: [] },
+    calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
+  },
+  'voice.recordingList': {
+    recordings: [
+      {
+        id: 'r1',
+        seconds: SECONDS,
+        lang: 'en',
+        createdAt: '2026-12-20T10:00:00.000Z',
+        expiresAt: '2027-01-19T10:00:00.000Z',
+      },
+    ],
+    nextCursor: null,
+    keeping: true,
   },
 };
 
@@ -136,12 +201,19 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
+  // `api.<group>.<procedure>()` and `api.<group>.<sub>.<procedure>()`.
+  const call = (name: string): unknown =>
+    new Proxy(() => {}, {
+      apply: () => answer(name),
+      get: (_, part) =>
+        typeof part === 'string' && part !== 'then' ? call(`${name}.${part}`) : undefined,
+    });
   const group = (groupName: string) =>
     new Proxy(
       {},
       {
         get: (_, procedure) =>
-          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+          typeof procedure === 'string' ? call(`${groupName}.${procedure}`) : undefined,
       },
     );
   return new Proxy(
@@ -169,20 +241,30 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: GRANTS,
-  features: FEATURES,
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+const FEATURES = [
+  'core',
+  'org.units',
+  'domains.custom',
+  'email.domains',
+  'connectors.core',
+  'money.entities',
+  'schedule.core',
+  'assistant.voice',
+];
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: GRANTS,
+    features: FEATURES,
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
 const withoutFeature = (feature: string) =>
   meOf({ features: FEATURES.filter((f) => f !== feature) });
 const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });
@@ -192,6 +274,9 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  money: { entities: Texts };
+  meetings: Texts;
+  assistant: { voice: { page: Texts } };
 };
 
 type PageSpec = {
@@ -286,6 +371,50 @@ const PAGES: PageSpec[] = [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
     ],
+  },
+  {
+    name: 'legal entities',
+    path: '/settings/legal-entities',
+    module: '../src/views/settings/legal-entities.tsx',
+    calls: ['money.entities.list'],
+    page: (host) => host.querySelector('[data-slot="entities-page"]'),
+    hasData: (host) => host.querySelector(`[data-entity="${COMPANY}"]`) !== null,
+    loading: en.money.entities.loading,
+    failed: en.money.entities.loadFailed,
+    refused: [
+      { name: 'money.entities off', me: withoutFeature('money.entities') },
+      { name: 'no customize', me: withoutGrant('customize') },
+    ],
+  },
+  {
+    name: 'scheduling',
+    path: '/settings/scheduling',
+    module: '../src/views/settings/scheduling.tsx',
+    calls: ['schedule.settings.get'],
+    page: section('scheduling-title'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[id="scheduling-meetingMinutes"]')?.value === '45',
+    loading: en.meetings.loading,
+    failed: en.meetings.loadFailed,
+    refused: [
+      { name: 'schedule.core off', me: withoutFeature('schedule.core') },
+      { name: 'no customize', me: withoutGrant('customize') },
+    ],
+  },
+  {
+    name: 'voice',
+    path: '/settings/voice',
+    module: '../src/views/settings/voice.tsx',
+    // The workspace has no `settings.module`: the list alone, never the setting.
+    calls: ['voice.recordingList'],
+    page: section('voice-title'),
+    hasData: (host) =>
+      host
+        .querySelector('[data-slot="voice-recording"]')
+        ?.textContent?.includes(`${SECONDS} sec`) === true,
+    loading: en.assistant.voice.page.loading,
+    failed: en.assistant.voice.page.loadFailed,
+    refused: [{ name: 'assistant.voice off', me: withoutFeature('assistant.voice') }],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
@@ -445,7 +574,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   setup();
 }
 
-/** The data calls of the five pages made so far: `[call, count]` of those made. */
+/** The data calls of the pages made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 /** Switches the email page to a tab: Radix switches on `mousedown` (button 0), not on `click`. */
@@ -464,6 +593,9 @@ beforeAll(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   await import('../src/router.tsx');
+  // The files of these screens are chunks before the pages' modules.
+  await import('../src/screens/settings.connections.tsx');
+  await import('../src/screens/settings.scheduling.tsx');
   for (const spec of PAGES) await vi.importActual(spec.module);
   vi.unstubAllGlobals();
 }, 30_000);
@@ -493,8 +625,9 @@ describe('the settings pages that are their own chunks load chunk and data in th
       const shell = app.shell();
 
       await app.go(spec.path);
-      // The chunk is held: the welcome page and the shell stay; no data is asked for yet.
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      // The chunk is held: the welcome page and the shell stay; no data is asked for yet. The
+      // own file of a screen (connections, scheduling) comes before it: asked for a moment later.
+      await vi.waitFor(() => expect(fake.chunkRequests[spec.name], spec.name).toBe(1));
       expect(dataCalls(), spec.name).toEqual([]);
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();
