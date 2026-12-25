@@ -5,11 +5,17 @@
 // part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
+import {
+  followOwner,
+  leaveTo,
+  onOtherUser,
+  wipeOnSignOut,
+  wipeOnUnauthenticated,
+} from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { offlineView } from './offline-view';
 
 export type AppEventName =
@@ -213,9 +219,29 @@ export const queryClient = new QueryClient({
       retryDelay: retryAfter,
       refetchOnWindowFocus: false,
     },
-    mutations: { retry: false },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of somebody else. (Saves kept
+    // on the device on purpose are in the offline queue, which is bound to its user.)
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
+
+/** Keeps `me`, and the branding, which is the workspace's. */
+const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
+
+// Somebody else signed in in another tab: what was read for the user before goes in the tick in
+// which `me` names the new one, before the shell draws them. What is on screen is read again.
+followOwner(queryClient, {
+  forget: (client) => {
+    client.removeQueries({ type: 'inactive', predicate: isUsers });
+    void client.resetQueries({ type: 'active', predicate: isUsers });
+  },
+});
+
+// The page's runtime may learn it first, by its own reading of `me.get` (the window's focus): this
+// client goes with it in the same tick and reads `me` itself, so no name, menu or list of the user
+// before stands beside the records of the next.
+onOtherUser((now) => leaveTo(queryClient, now));
 
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));

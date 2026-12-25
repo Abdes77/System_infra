@@ -135,8 +135,9 @@ describe('what was typed and not sent', () => {
     expect(asks()).toBe(false);
     me.get = get;
     await tick(30_100);
-    expect(o.draft().text).toBe('Of Ada’s colleague');
-    expect(asks()).toBe(true);
+    // Nor is it held for them: what the member before typed is gone (repairs 4, `followOwner`).
+    expect(o.draft().text).toBe('');
+    expect(asks()).toBe(false);
   });
 
   it('a send that ends after the member left is shown when they come back', async () => {

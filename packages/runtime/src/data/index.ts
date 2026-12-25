@@ -5,7 +5,11 @@ export {
   FRESH_MS,
   feedPolling,
   followConnection,
+  followOwner,
+  leaveTo,
+  onOtherUser,
   onRuntimeCacheCleared,
+  ownCache,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,
@@ -31,6 +35,7 @@ export {
   RuntimeDataProvider,
   type RuntimeDataProviderProps,
   type RuntimeExtension,
+  useOwnerOf,
   useRecordChanges,
 } from './RuntimeDataProvider.tsx';
 export { createReportsRuntime, type ReportsApi } from './reports.ts';

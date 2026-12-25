@@ -87,7 +87,8 @@ describe('the form', () => {
     expect(m.now().page[0].name).toBe('Of the second');
     s.signIn('u1');
     await tick(30_100);
-    expect(m.now().page[0].name).toBe('Of the first');
+    // Nor is it held for them: what the member before typed is gone (repairs 4, `followOwner`).
+    expect(m.now().page[0]).toEqual(EMPTY);
   });
 
   it('nor are the meetings and the free times that were read for a member', async () => {
@@ -100,11 +101,10 @@ describe('the form', () => {
     }));
     mounted = m;
     expect(m.now().upcoming.rows).toHaveLength(1);
-    const releases = (['schedule.bookings.upcoming', 'records.get'] as const).map((name) => {
-      // The poll that is due at the same time, then the read of the next member.
-      if (name === 'schedule.bookings.upcoming') s.refuseNext(name, 'INTERNAL_SERVER_ERROR');
-      return s.holdNext(name);
-    });
+    // The only read of the next 30 s is the next member's: the client is left before a poll is due.
+    const releases = (['schedule.bookings.upcoming', 'records.get'] as const).map((name) =>
+      s.holdNext(name),
+    );
     s.signIn('u2');
     await tick(30_100);
     expect(m.now().upcoming.rows).toEqual([]);

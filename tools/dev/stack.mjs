@@ -16,7 +16,16 @@
 // after 30 seconds, so a worker can finish its running jobs.
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { dbEnv, envFile, LOCAL_ADMIN_AUTH_SECRET, PORTS, root, secretsEnv, sleep } from './lib.mjs';
+import {
+  dbEnv,
+  envFile,
+  LOCAL_ADMIN_AUTH_SECRET,
+  NO_CLIENT_KEYS,
+  PORTS,
+  root,
+  secretsEnv,
+  sleep,
+} from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf('--target');
@@ -165,6 +174,9 @@ try {
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),
+    // The staff side opens neither a box (design 2.14) nor a manager credential (Q41.410): the
+    // admin API refuses to start with a key of either.
+    ...NO_CLIENT_KEYS,
   });
   await ready(PORTS.adminApi, '/api/health');
   start(
@@ -182,12 +194,13 @@ try {
   );
   await Promise.all([ready(PORTS.clientApi, '/api/health'), ready(PORTS.portalApi, '/api/health')]);
   // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
-  const worker = (name, file) =>
+  const worker = (name, file, extra = {}) =>
     start(name, process.execPath, ['--import', 'tsx', file], {
       TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+      ...extra,
     });
   worker('worker', 'apps/worker/src/main.ts');
-  worker('staff worker', 'apps/admin/server/worker.ts');
+  worker('staff worker', 'apps/admin/server/worker.ts', NO_CLIENT_KEYS);
   start('admin app', 'node', [
     'tools/dev/vite-app.mjs',
     'admin',

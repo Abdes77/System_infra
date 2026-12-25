@@ -1,10 +1,11 @@
 // What is kept in memory beside the query cache (TUI17), for the inbox and the meetings: typed
 // text, filters, attempts without an answer. One store per query client, so a new client starts
 // empty; its values are kept by tenant, user and name. New rights leave it alone (what was typed
-// survives them); `clearRuntimeCache()` empties it. Never the browser's storage.
+// survives them); `clearRuntimeCache()` empties it, and another user in the same client does
+// (`followOwner`). Never the browser's storage.
 import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
-import { onRuntimeCacheCleared } from '../cache.ts';
+import { onClientLeft, onRuntimeCacheCleared, tenureOf } from '../cache.ts';
 
 let stores = new WeakMap<QueryClient, Map<string, unknown>>();
 const listeners = new Set<() => void>();
@@ -15,6 +16,9 @@ onRuntimeCacheCleared(() => {
   stores = new WeakMap();
   changed();
 });
+onClientLeft((client) => {
+  if (stores.delete(client)) changed();
+});
 
 export interface Memory {
   get<T>(name: string): T | undefined;
@@ -22,12 +26,17 @@ export interface Memory {
   set<T>(name: string, value: T | undefined): void;
 }
 
-/** What one member of one tenant keeps in `client`. */
+/**
+ * What one member of one tenant keeps in `client`. Once the client is another user's, nothing is put
+ * into it any more: an answer that comes late is the earlier user's.
+ */
 export function memoryOf(client: QueryClient, tenantId: string, userId: string): Memory {
+  const tenure = tenureOf(client);
   const keyOf = (name: string): string => JSON.stringify([tenantId, userId, name]);
   return {
     get: <T>(name: string) => stores.get(client)?.get(keyOf(name)) as T | undefined,
     set(name, value) {
+      if (tenureOf(client) !== tenure) return;
       const store = stores.get(client) ?? new Map<string, unknown>();
       stores.set(client, store);
       if (value === undefined) store.delete(keyOf(name));

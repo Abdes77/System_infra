@@ -4,7 +4,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearClient } from '../../src/data/cache.ts';
+import { clearClient, leaveTo } from '../../src/data/cache.ts';
+import { ME_KEY } from '../../src/data/keys.ts';
 import { isKept, type Memory, memoryOf, onMemory, useMemory } from '../../src/data/live/memory.ts';
 import { clearRuntimeCache, createRuntimeQueryClient } from '../../src/index.ts';
 import '../data/helpers.tsx';
@@ -132,5 +133,33 @@ describe('the memory of a client', () => {
     sessionStorage.clear();
     fresh().memory.set('draft', 'Hello');
     expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+  });
+});
+
+describe('another user in the same client', () => {
+  const me = (id: string) => ({ tenant: { id: 't1' }, user: { id } });
+
+  it.each([
+    ['by an answer of `me`', (client: QueryClient) => void client.setQueryData(ME_KEY, me('u2'))],
+    ['by another client of the page', (client: QueryClient) => leaveTo(client, me('u2'))],
+  ])('leaves with nothing of the one before, %s', async (_, signIn) => {
+    const { client } = fresh();
+    client.setQueryData(ME_KEY, me('u1'));
+    const first = memoryOf(client, 't1', 'u1');
+    const elsewhere = fresh().memory;
+    elsewhere.set('draft', 'kept');
+    first.set('draft', 'Of the first');
+    const probe = await mount(first, 'draft');
+    expect(probe.seen()).toBe('Of the first');
+    await act(async () => signIn(client));
+    expect(probe.seen()).toBeUndefined();
+    expect(isKept(client, () => true)).toBe(false);
+    // An answer to what the first began comes late.
+    first.set('draft', 'Late');
+    expect(isKept(client, () => true)).toBe(false);
+    const second = memoryOf(client, 't1', 'u2');
+    second.set('draft', 'Of the second');
+    expect(second.get('draft')).toBe('Of the second');
+    expect(elsewhere.get('draft')).toBe('kept');
   });
 });

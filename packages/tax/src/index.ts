@@ -7,7 +7,13 @@ export type { CalcLine, Calculation } from './calculate.ts';
 export { calculateDocument, lineNet, TaxCalcError, toDecimalString } from './calculate.ts';
 export { categoryNeedsExemption, EXEMPTION_CODES, TAX_CATEGORIES } from './categories.ts';
 export { countryOfVatPrefix, EU_COUNTRIES, isEuCountry, vatPrefixOf } from './countries.ts';
-export type { DetermineInput, DetermineResult, TaxCodeInfo } from './determine.ts';
+export type {
+  DetermineInput,
+  DetermineResult,
+  ServicePlace,
+  TaxCodeInfo,
+  TaxWarning,
+} from './determine.ts';
 export { determineTax } from './determine.ts';
 export type { NexusPeriodKind, NexusRange, NexusRuleInput, NexusTotal } from './nexus.ts';
 export { nexusPeriod, nexusStatus } from './nexus.ts';
