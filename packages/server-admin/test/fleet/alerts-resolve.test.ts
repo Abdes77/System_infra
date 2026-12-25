@@ -4,6 +4,7 @@
 // close and which are refused; the note and the audit row of the same transaction, and neither
 // after a refusal or a failure; the state judged under the lock that writes it; and when the same
 // condition opens an alert again (migration 5982).
+import { readFileSync } from 'node:fs';
 import { ALERT_NOTE_MAX } from '@erp/api-contract-admin';
 import {
   type BillingUnattachedReason,
@@ -716,5 +717,64 @@ describe('the same condition again', () => {
     );
     expect(await raiseAlert(rule, condition, { now: new Date() })).toMatchObject({ opened: true });
     expect((await alertsOf(condition.key)).map((a) => a.resolved)).toEqual([true, false]);
+  });
+});
+
+// Until the staff app has its page of alerts, this query is how staff learn of a payment to settle.
+describe('the daily list of docs/RUNBOOK.md', () => {
+  const runbook = readFileSync(new URL('../../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
+  const [, query = ''] =
+    /look at the open payment alerts\.\*\*[\s\S]*?```sql\n([\s\S]*?)```/.exec(runbook) ?? [];
+
+  it('shows every rule and reason, each with its ids and what to do', async () => {
+    const [twice, late, pending, latePending] = [
+      await duplicate('cancelled'),
+      await duplicate('cancelled', true),
+      await duplicate('not_cancelled_yet'),
+      await duplicate('not_cancelled_yet', true),
+    ];
+    // Typed as a whole: a reason that is added or renamed in the code does not compile here.
+    const attach: Record<BillingUnattachedReason, RegExp> = {
+      workspace_closed: /closed workspace.*refund/,
+      other_customer: /another Stripe customer.*refund/,
+      customer_of_another_workspace: /another workspace.*refund/,
+    };
+    const match: Record<UnmatchedPayment['reason'], RegExp> = {
+      other_reference: /other_reference means/,
+      unknown_signup: /unknown_signup means/,
+      other_subscription: /other_subscription means/,
+      other_purchase: /other_purchase means/,
+    };
+    const expected: [key: string, why: string, todo: RegExp][] = [
+      [twice.key, 'cancelled', /^refund the invoice.*write to him/],
+      [late.key, 'cancelled', /which period/],
+      [pending.key, 'not_cancelled_yet', /^wait a day.*refund/],
+      [latePending.key, 'not_cancelled_yet', /^wait a day; then cancel/],
+      [(await unprovisioned('address_taken')).key, 'address_taken', /refund every paid invoice/],
+      [(await unprovisioned('failed')).key, 'failed', /no refund before that/],
+    ];
+    for (const [why, todo] of Object.entries(attach))
+      expected.push([(await unattached(why as BillingUnattachedReason)).key, why, todo]);
+    for (const [why, todo] of Object.entries(match))
+      expected.push([(await unmatched(why as UnmatchedPayment['reason'])).key, why, todo]);
+    const closed = await unattached();
+    expect((await close(closed.id)).status).toBe(200);
+
+    const rows = (await sql(query)) as Record<string, string | null>[];
+    // The list names no key: a row is found by the id at the end of it.
+    const rowsOf = (key: string) => {
+      const id = key.slice(key.indexOf(':') + 1);
+      return rows.filter((r) => [r.subscription, r.signup, r.payment_page].includes(id));
+    };
+    for (const [key, why, todo] of expected) {
+      const found = rowsOf(key);
+      expect(found, key).toHaveLength(1);
+      expect(found[0]).toMatchObject({ why, invoice: 'in_1' });
+      expect(found[0]?.subscription, key).toMatch(/^sub_/);
+      expect(found[0]?.what_to_do, key).toMatch(todo);
+    }
+    for (const key of [twice.key, late.key, pending.key, latePending.key])
+      expect(rowsOf(key)[0]?.keep_this_one).toMatch(/^sub_/);
+    expect(rowsOf(closed.key)).toEqual([]);
   });
 });

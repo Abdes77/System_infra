@@ -2089,22 +2089,29 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
        a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
        a.params ->> 'sessionId' as payment_page, a.acknowledged_at,
        case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
-         when 'billing_duplicate cancelled' then 'refund the invoice at Stripe, then close'
-         when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, then close'
-         when 'billing_duplicate not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep, and refund'
+         when 'billing_duplicate cancelled' then 'refund the invoice at Stripe; the payer may not see it in his portal and nobody told him: write to him; close'
+         when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, and write to the payer; close'
+         when 'billing_duplicate not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep; refund and write as above'
          when 'billing_duplicate_late not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep'
-         when 'billing_unprovisioned address_taken' then 'cancel, refund every paid invoice, write to the customer, close (HUMAN_TODO 1.TUI08-3)'
+         when 'billing_unprovisioned address_taken' then 'cancel, refund every paid invoice, write to the customer; close (HUMAN_TODO 1.TUI08-3)'
          when 'billing_unprovisioned failed' then 'wait a day, it is tried again; then ask Claude Code; no refund before that'
-         else case a.code
-           when 'billing_unattached' then 'see who paid; cancel, refund every paid invoice, write to the customer, close'
-           else 'see at Stripe who paid and for what ("Close by hand"); cancel, refund every paid invoice, close'
-         end
+         when 'billing_unattached workspace_closed' then 'he paid for a closed workspace: cancel, refund every paid invoice, write to him; close'
+         when 'billing_unattached other_customer' then 'the workspace belongs to another Stripe customer: see who paid; cancel, refund every paid invoice, write to him; close'
+         when 'billing_unattached customer_of_another_workspace' then 'the payer is the customer of another workspace: see which he meant; cancel, refund every paid invoice, write to him; close'
+         when 'billing_unmatched other_reference' then 'see at Stripe who paid and for what, and what other_reference means ("Close by hand"); then close'
+         when 'billing_unmatched other_purchase' then 'see at Stripe who paid and for what, and what other_purchase means ("Close by hand"); then close'
+         when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
+         when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
+         else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
    and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
  order by a.first_seen_at;
 ```
+
+Which customer paid is on the subscription at Stripe: the alert names ids only. A test runs this query as it stands here
+(`alerts-resolve.test.ts`), so change it here and nowhere else.
 
 No row: nothing to do. An alert you dealt with and could not close stays in the list: note its date.
 
