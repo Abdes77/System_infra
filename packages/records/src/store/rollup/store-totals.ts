@@ -27,7 +27,7 @@ import { guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from '../guard.
 import { scopeOf } from '../list.ts';
 import { totals, totalsParts } from '../totals.ts';
 import { answerFromRollup } from './answer.ts';
-import { type KnownRollup, rollupsOf } from './directory.ts';
+import { type KnownRollup, laterOf, rollupsOf } from './directory.ts';
 
 type Reduced = MatchInput['read'];
 
@@ -69,13 +69,14 @@ const reduce = (condition: Expr, scope: Scope, fields: TypeOfField): Reduced =>
 
 /**
  * Whether a rollup may not answer now: what it says about itself cannot be trusted; it lacks changes
- * and is older than `TOTALS_MAX_AGE_SECONDS`; or it lacks any change and the caller asked for `fresh`.
+ * and is older than `TOTALS_MAX_AGE_SECONDS` at `at`; or it lacks any change and the caller asked for
+ * `fresh`.
  */
-function isBehind(rollup: KnownRollup, now: Date, fresh: boolean): boolean {
+function isBehind(rollup: KnownRollup, at: Date, fresh: boolean): boolean {
   if (!rollup.trusted) return true;
   if (!rollup.pending) return false;
   if (fresh || rollup.syncedAt === null) return true;
-  return now.getTime() - rollup.syncedAt.getTime() > TOTALS_MAX_AGE_SECONDS * 1000;
+  return at.getTime() - rollup.syncedAt.getTime() > TOTALS_MAX_AGE_SECONDS * 1000;
 }
 
 /**
@@ -110,6 +111,8 @@ export async function totalsWithRollups(
   const { answer, advice } = await ctx.db.read(async (tx) => {
     await readSettings(tx, { hashGroups: true });
     const known = await rollupsOf(tx, type.id);
+    // permissions.md §5.2: read on a copy, the age counts from the copy's `asOf`.
+    const ageAt = laterOf(known.now, tx.asOf);
     const match = matchRollup({
       type,
       read,
@@ -119,7 +122,7 @@ export async function totalsWithRollups(
       rollups: known.rollups.map((r) => r.def),
       unknownMembers: hasUnknownMembers(q),
       behind: known.rollups
-        .filter((r) => isBehind(r, known.now, options?.fresh === true))
+        .filter((r) => isBehind(r, ageAt, options?.fresh === true))
         .map((r) => r.def.id),
     });
     if ('plan' in match) {

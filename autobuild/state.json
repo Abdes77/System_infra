@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:41:51Z",
   "runner": "016RdqYmDy139R2AT6WUSycZ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS9CS05d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ca447ea023566b5d3f9bdcc779da1b933035374c",
+    "issued": false,
+    "issued_at": "2026-12-25T03:49:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS9CS01": {
       "status": "done",
@@ -89,6 +98,10 @@
     "TS9CS05c": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS9CS05d": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -110,6 +123,5 @@
   ],
   "watchdog": "trig_014ik9MwEc2bBGB2YLQ7yXW7",
   "runner_started_at": "2026-12-22T21:41:53Z",
-  "taken_over_at": "2026-12-24T23:14:39Z",
-  "reason": "Fable review of TS9CS05b is read first"
+  "taken_over_at": "2026-12-24T23:14:39Z"
 }

@@ -801,8 +801,9 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     const behind = secondsAgo(180);
     expect(await timeOn(copyOf(db, behind))).toBe(behind.toISOString());
     expect(await timeOn(copyOf(db, behind), { fresh: true })).toBe(behind.toISOString());
-    // The earlier of the two: a copy whose clock is ahead does not make the answer younger.
-    const ahead = Date.parse((await timeOn(copyOf(db, secondsAgo(-3600)))) ?? '');
+    // The earlier of the two: a copy whose clock is ahead does not make the answer younger. Less
+    // than an hour ahead: from then on the total is too old to be believed there.
+    const ahead = Date.parse((await timeOn(copyOf(db, secondsAgo(-3000)))) ?? '');
     expect(ahead).toBeLessThan(Date.now() + 60_000);
     // On the database itself: the time of the answer.
     const now = Date.parse((await timeOn(db)) ?? '');
@@ -822,6 +823,32 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     // Too old on the database is too old on its copy.
     await set(db, id, `synced_at = now() - interval '121 seconds'`);
     expect(await timeOn(copyOf(db, behind))).toBeUndefined();
+  });
+
+  /** The time of the answer on a copy that has everything up to `seconds` after its own clock. */
+  const timeAhead = async (db: TenantDb, seconds: number) => {
+    const [row] = await db.read((tx) =>
+      tx.query<{ at: Date }>('select now() + make_interval(secs => $1::int) as at', [seconds]),
+    );
+    return (await both(copyOf(db, row?.at), type, BY_CHOICE))[0].computedAt;
+  };
+
+  it('computed-at-copy-clock: on a copy whose clock is slow the age of a total with a change pending counts from the time of the copy', async () => {
+    const { db, id } = await world(type, owned());
+    await create(db, { choice: 'todo' });
+    await set(db, id, `synced_at = now() - interval '100 seconds'`);
+    const pass = (await rollupOf(db, id)).syncedAt as Date;
+    // 300 seconds older than what the copy holds, 100 by its clock.
+    expect(await timeAhead(db, 200)).toBeUndefined();
+    expect(await timeAhead(db, 0)).toBe(pass.toISOString());
+  });
+
+  it('computed-at-copy-clock: the hour in which "nothing pending" is believed counts from the time of the copy too', async () => {
+    const { db, id } = await world(type, owned());
+    await caughtUp(db, id, type);
+    await set(db, id, `synced_at = now() - interval '100 seconds'`);
+    expect(await timeAhead(db, 3550)).toBeUndefined();
+    expect(await timeAhead(db, 3400)).toBeDefined();
   });
 
   it('no-option: without `rollups` exactly the statements of today are sent, also with `explainTotals`', async () => {

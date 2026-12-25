@@ -85,6 +85,8 @@ const seam = vi.hoisted(() => ({
   runs: [] as Run[],
   /** The reads asked of the stores on the database itself. */
   own: [] as string[],
+  /** The totals the stores answered: by which fields, and the time of a stored figure. */
+  totals: [] as { by: string[]; computedAt: string | undefined }[],
   /** The `application_name` of each change, and whether its handle was a reporting one. */
   writes: [] as { app: string; copy: boolean }[],
   /** The transactions on the copy to cancel with a recovery conflict. */
@@ -156,7 +158,14 @@ vi.mock('@erp/records', async (importOriginal) => {
               throw new real.QueryLimitError(code, DEAL);
             });
           }
-          return read(...args);
+          const answer = await read(...args);
+          if (name === 'totals') {
+            const [q] = args as Parameters<RecordStore['totals']>;
+            const by = [q.groupBy, q.thenBy].flatMap((g) => (g ? [g.field] : []));
+            const { computedAt } = answer as Awaited<ReturnType<RecordStore['totals']>>;
+            seam.totals.push({ by, computedAt });
+          }
+          return answer;
         };
       };
       return { ...store, ...Object.fromEntries(READS.map((name) => [name, wrap(name)])) };
@@ -329,6 +338,7 @@ async function exported(userId: string, request: Asked): Promise<File> {
   const before = readFakePdfs().length;
   seam.runs = [];
   seam.own = [];
+  seam.totals = [];
   seam.writes = [];
   const result = await exportReport(ws.db, { outputId: row.id, now: NOW });
   if (request.format === 'pdf') {
@@ -515,6 +525,7 @@ async function downloaded(m: Member, pageId: string, format: OutputFormat): Prom
   const before = readFakePdfs().length;
   seam.runs = [];
   seam.own = [];
+  seam.totals = [];
   seam.writes = [];
   const ran = await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
   expect(ran.filter((r) => r.job === `reports.export.${format}`).map((r) => r.outcome)).toEqual([
@@ -960,6 +971,38 @@ describe.each(FORMATS)('a report export from stored totals: %s', (format) => {
         );
       } finally {
         await setUserRoles(ws.db, seedActor, userId, [ROLE_IDS.viewer]);
+        resetLoaderCaches();
+      }
+    },
+  );
+
+  it.each([
+    ['reads every deal', 'sales', ROLE_IDS.sales],
+    ['reads the leads only and never sees the amount', 'viewer', LEADS_ROLE],
+    ['reads every deal and may export the won ones only', 'viewer', EXPORT_WON_ROLE],
+  ] as const)(
+    'stored-each: for a person who %s, every single total of the file is a stored one, the grouped one and the total row of each table',
+    async (_who, name, role) => {
+      const { userId } = ws.members[name];
+      withCopy();
+      await setUserRoles(ws.db, seedActor, userId, [role]);
+      resetLoaderCaches();
+      try {
+        const every = [[], [], [OWNER, STAGE], [STAGE]];
+        const readBy = () =>
+          seam.totals.map((t) => t.by).sort((a, b) => (`${a}` < `${b}` ? -1 : 1));
+        await exported(userId, asked);
+        expect(readBy()).toEqual(expect.arrayContaining(every));
+        expect(seam.totals.filter((t) => t.computedAt !== undefined)).toEqual([]);
+
+        await storedTotals(true);
+        await exported(userId, asked);
+        expectAllOnCopy();
+        expect(readBy()).toHaveLength(every.length);
+        expect(readBy()).toEqual(expect.arrayContaining(every));
+        expect(seam.totals.filter((t) => t.computedAt === undefined)).toEqual([]);
+      } finally {
+        await setUserRoles(ws.db, seedActor, userId, [ROLE_IDS[name]]);
         resetLoaderCaches();
       }
     },
