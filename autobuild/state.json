@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T19:33:18Z",
   "runner": "01Mqro99A51zuFQhcd8safgw",
   "lean": true,
-  "current": {
-    "id": "TUI01S05b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "912676fcffb77119e90d690b610a8937a9e0eec4",
-    "issued": false,
-    "issued_at": "2026-12-25T04:31:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S01": {
       "status": "done",
@@ -81,8 +72,12 @@
       "attempts": 0
     },
     "TUI01S05b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T06:27:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -98,13 +93,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "taken_over_at": "2026-12-24T22:40:44Z",
-  "last_failure": {
-    "id": "TUI01S05b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tui01-checks.mjs report TUI01S05b\" exited with code 1 (twice in a row). Last output:\ntui01-checks: autobuild/reports/TUI01S05b.md has no line \"Verify: exit 0\"",
-    "log": "autobuild/logs/TUI01S05b.build.1.log",
-    "at": "2026-12-25T04:31:55Z"
-  }
+  "taken_over_at": "2026-12-24T22:40:44Z"
 }
