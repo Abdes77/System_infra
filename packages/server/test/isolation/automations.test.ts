@@ -12,7 +12,7 @@
 //   4  the totals of A hold nothing of B's, whatever the databases;
 //   5  the switches of B: not in A's state, not in A's next run, gone with the tenant;
 //   6  `automations.*` of the staff: no route of the client app or the public API, refused to a
-//      tenant's session, a support session of the tenant app included;
+//      tenant's session, a support session of the tenant app and a portal user's included;
 //   7  log lines, audit entries and events hold no page text, no fact and no id of another tenant.
 //
 // The rows of an automation belong to no tenant and every worker shares the platform database, so
@@ -33,7 +33,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { contract, contractToJson } from '../../../api-contract/src/index.ts';
+import { contract, contractToJson, portalContract } from '../../../api-contract/src/index.ts';
 import { adminContract } from '../../../api-contract-admin/src/index.ts';
 import { setAutomationDefinitionsForTests } from '../../../server-admin/src/procedures/automations.ts';
 import { deleteTenant } from '../../../server-admin/src/procedures/delete.ts';
@@ -62,7 +62,11 @@ import {
 import { KNOWLEDGE_EXTRACT } from '../../src/knowledge/automation.ts';
 import { registerKnowledgeExtract, unitOfPage } from '../../src/knowledge/automation-run.ts';
 import { extractHooks, runKnowledgeExtract } from '../../src/knowledge/extract.ts';
+import { portalHostFor } from '../../src/portal/index.ts';
 import {
+  portalApp,
+  portalSignIn,
+  seedPortalUser,
   seedTenant,
   signInAs,
   type TestApp,
@@ -75,6 +79,7 @@ import {
   aChange,
   addVersion,
   goodRun,
+  ownRecords,
   type Platform,
   planted,
   runUnit,
@@ -116,6 +121,7 @@ let a: Tenant;
 let b: Tenant;
 let c: Tenant;
 let hostOfA: string;
+let portalHostOfA: string;
 let ownerOfA: TestSession;
 let memberOfA: TestSession;
 const made: Tenant[] = [];
@@ -134,8 +140,10 @@ async function bare(mark: string, database = 'main', status: 'active' | 'closed'
 
 beforeAll(async () => {
   const [owner, member] = [`${unique('o')}@example.test`, `${unique('m')}@example.test`];
+  const subdomain = unique('k1au');
+  portalHostOfA = portalHostFor(subdomain);
   const seeded = await seedTenant({
-    subdomain: unique('k1au'),
+    subdomain,
     plan: 'standard',
     users: [owner, member],
   });
@@ -833,6 +841,43 @@ describe("K1 automations: the staff's side", () => {
     expect(await nextRun(key, c)).toBe(0);
   });
 
+  it('TSI1 attack 5: runs of A, B and C at once in one process, answered in any order, each get their own state', async () => {
+    const { key } = await planted();
+    await setSwitch(key, { base: true }, b.tenantId);
+    // Read beforehand and answered in another order than asked; no answer waits for the database,
+    // so none is late on a busy machine.
+    const states = new Map(
+      await Promise.all(
+        [a, b, c].map(
+          async (t) => [t.tenantId, await platformApi().automation_state(key, t.tenantId)] as const,
+        ),
+      ),
+    );
+    const contents = [1, 2].map((number) => platformApi().automation_content(key, number));
+    await Promise.all(contents);
+    const waits = [40, 0, 25, 5, 30, 10, 15];
+    let asked = 0;
+    let away = false;
+    automationHooks.platform = {
+      automation_state: async (_, tenantId) => {
+        const wait = waits[asked++ % waits.length];
+        await new Promise((done) => setTimeout(done, wait));
+        if (away) throw new Error('away');
+        return states.get(tenantId) ?? null;
+      },
+      automation_content: async (_, number) => (await contents[number - 1]) ?? null,
+      automation_totals_put: async () => true,
+    };
+    const tenants = Array.from({ length: 8 }, () => [a, b, c]).flat();
+    const own = tenants.map((t) => (t === b ? 0 : 2));
+    const all = () => Promise.all(tenants.map((t) => nextRun(key, t)));
+    expect(await all()).toEqual(own);
+    // The same from what the process remembers of those answers.
+    away = true;
+    expect(await all()).toEqual(own);
+    expect(asked).toBe(2 * tenants.length);
+  });
+
   it("TSI1 attack 5: a switch staff set for B changes B's next run and nobody else's", async () => {
     const { key } = await planted();
     const other = await planted();
@@ -972,7 +1017,73 @@ describe("K1 automations: the staff's side", () => {
     expect(await state()).not.toBe(before);
   });
 
+  it('TSI1 attack 6: a portal user of A reaches automations.* neither on the portal, nor in the client app, nor on the staff API', async () => {
+    const email = `${unique('p')}@example.test`;
+    await seedPortalUser({ tenantId: a.tenantId, email });
+    const session = await portalSignIn(email, portalHostOfA);
+    const portal = portalApp().as(session, portalHostOfA);
+    // The control: the session is good, so the answers below are the route's.
+    expect((await portal.call('portal.me')).status).toBe(200);
+    const portalPaths = contractToJson(portalContract).procedures.map((p) => p.path);
+    expect(portalPaths).toContain('portal.me');
+    expect(portalPaths.filter((path) => path.includes('automations.'))).toEqual([]);
+
+    const paths = contractToJson(adminContract)
+      .procedures.map((p) => p.path)
+      .filter((path) => path.startsWith('automations.'));
+    expect(paths).toHaveLength(9);
+    const token = decodeURIComponent(/=([^;]+)/.exec(session.cookie)?.[1] ?? '');
+    expect(token).not.toBe('');
+    for (const path of paths) {
+      const input = { key: 'knowledge.extract', tenantId: a.tenantId };
+      for (const prefix of ['', 'portal.']) {
+        expect((await portal.call(prefix + path, input)).status, prefix + path).toBe(404);
+      }
+      expect((await app.as(session, hostOfA).call(path, input)).status, path).toBe(404);
+      expect((await staff.call(path, input, session.cookie)).status, path).toBe(401);
+      const bearer = await staff.fetch(
+        new Request(`https://${ADMIN_TEST_HOST}/api/rpc/${path.replace('.', '/')}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({ json: input }),
+        }),
+      );
+      expect(bearer.status, `${path} with a bearer`).toBe(401);
+    }
+  });
+
   // ---------- 7 ----------
+
+  it('TSI1 attack 7: neither an id, nor an address, nor a text passes as the code of a failure', async () => {
+    const page = await plantPage(b);
+    const host = String(page.url.split('/')[2]);
+    const smuggled = [b.tenantId, page.sourceId, page.unit, host, page.url, `${b.mark} says so`];
+    for (const text of smuggled) {
+      const { key } = await planted(async () => {
+        throw Object.assign(new Error(text), { code: text });
+      });
+      // Handed to the constructor, and set on an error that was made with a good code.
+      expect(new VersionFailure(text).message).toBe('the version failed: error');
+      for (const failure of [
+        new VersionFailure(text),
+        Object.assign(new VersionFailure('fine'), { code: text }),
+      ]) {
+        await expect(runUnit(key, a.tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
+      }
+      const records = (await ownRecords(a.tenantId)).filter((r) => r.object_id === key);
+      const detail = { number: 2, code: 'error', touches: 0, mosts: 0 };
+      expect(records.map((r) => r.detail)).toEqual([detail, detail]);
+      // The same code on the error of a figure, which is a line of the log.
+      await plantUnit(a, key, { unit: 'due' });
+      await results(a).catch(() => {});
+      const failed = lines.filter((l) => l.includes('results_failed') && l.includes(key));
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toContain('"code":"error"');
+    }
+    expect(lines.filter((l) => smuggled.some((text) => l.includes(text)))).toEqual([]);
+    // A code stays one.
+    expect(new VersionFailure('answer_not_readable').code).toBe('answer_not_readable');
+  });
 
   it('TSI1 attack 7: log lines, audit entries and events hold no page text, no fact and no id of another tenant', async () => {
     standInForPages();

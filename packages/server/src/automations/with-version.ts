@@ -200,7 +200,8 @@ class UnitRun {
       if (this.#noted) await putTotals(db, key, this.#noted.day);
       return;
     }
-    const code = failure?.code ?? this.#code;
+    // Checked here too: the field of an error can be set after it was made.
+    const code = failure === null ? this.#code : safeCode(failure.code);
     const change: Change<string> = {
       actor: { userId: null, staffId: null, requestId: `automation:${this.#id}` },
       action: 'automations.unit.failed',
