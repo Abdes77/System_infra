@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (25 December 2026, 06:12 UTC)
+# TIMPS1 · Hand-over (25 December 2026, 06:26 UTC)
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for the session that built this track, at its first wake after any stop of more than two hours, before any work:**
 (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed the track, or this branch or a copy of it (a name ending -b, -e or -f) holds commits that are not
@@ -13,12 +13,14 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 - 20 of 21 steps built, reviewed, closed and pushed: all but **S12**. The independent review of the whole track (S11) and its own review both say approve. Last whole verify: exit 0 in 3,164 s, 97,621 tests (S11, no code changed since), K1 0 leaks in 4,006
   cases, K2 100 %. That tree holds main up to b069e2035.
 - After S11 main 8bd90d915 was merged (TIMPL1, T15K, repairs 4 and 5 of the keeper). Typecheck, lint and check pass on it. **Its whole verify is green: exit 0 in 3,209 s, 113,418 tests (`VERIFY_MERGE.md`).**
-- **The run is paused** (`ab.mjs resume` before `next`). The account is cut off about 05:45 UTC on 25 December until 29 December 21:00 UTC.
+- Then main 3709b473e was merged (ccb6f115d). **THIS TREE IS RED: 5 restore tests fail, a real fault between main's new restore step and our ledger's column `version`. Cause, true results and the proposed repair: `MERGE_226.md`.** Typecheck, lint, check and
+  K1 (0 leaks in 4,128 cases) pass; the whole verify was not run on it.
+- **The run is paused** (`ab.mjs resume` before `next`). The account is cut off about 07:00 to 07:30 UTC on 25 December until 29 December 21:00 UTC.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. Merge main if it has moved (3709b473e is not in yet), between two steps.
+1. **The repair of `MERGE_226.md`, as a step of its own (S11b) with an independent review.** Then merge main if it has moved.
 2. S12 (Opus or Sonnet, brief `autobuild/steps/TIMPS1S12.md`: documents, KPIs, three small tests), its review.
 3. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
    whole `pnpm verify`, `pnpm test:e2e`; deleted-files reading empty; the "ready" message with `Deploy:` and the screens owed.
@@ -40,7 +42,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Not verified
 
-- K1 on the tree with main 8bd90d915 was not run by itself.
+- The whole verify on the tree with main 3709b473e.
 - `pnpm test:e2e` was not run on this branch. A worker with one core was not measured. No step was tried on a hosted system.
 
 ## Traps
