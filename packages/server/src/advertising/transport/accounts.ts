@@ -18,6 +18,7 @@
 // customer of its address.
 //
 // Pure: no database, no gate, no clock.
+import { isPlainMetaRead } from '../../connectors/send/page-tokens.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import {
   type AddressParts,
@@ -29,6 +30,8 @@ import {
   queryMembers,
 } from './request.ts';
 import type { WireRequest } from './wire-types.ts';
+
+export { asksForPageToken } from '../../connectors/send/page-tokens.ts';
 
 export type NamedRole = 'account' | 'manager' | 'object' | 'identity';
 
@@ -902,59 +905,6 @@ function checkDiscovery(
   );
   if (ours && !DISCOVERY_SHARED.some(fits)) return no('manager_call');
   return platform === 'meta' && !isPlainMetaRead(request, at) ? no('not_listed') : FINE;
-}
-
-/**
- * Meta's two fields that hold the token of a Page (its Page reference names both), and its lists of
- * Pages: `/<user>/accounts` brings the tokens without being asked ("Access Tokens", the sample
- * without `fields`). Of the other lists its pages say neither yes nor no, so they count as well.
- */
-const PAGE_TOKEN = /(?:access|page)_?token|(?<![a-z_])(?:accounts|[a-z_]*pages)(?![a-z_])/i;
-
-/**
- * Whether the answer to a request at Meta could hold the token of a Page. An answer is cleaned of
- * the values of its own call only, so that token would reach the caller: no request may ask for it.
- * Only the path and `fields` are looked at: a search holds words that people write. `checkRequest`
- * has passed: the address can be read, and a body is a JSON object. `but` is a path that may be a
- * list of Pages.
- */
-export function asksForPageToken(request: WireRequest, but?: string): boolean {
-  const at = addressParts(request.url);
-  const body = JSON.parse(bodyText(request.body) || '{}') as object;
-  const asked = [
-    ...queryMembers(at?.query ?? null),
-    ...Object.entries(body).map(([name, value]) => [name, JSON.stringify(value)] as const),
-  ].flatMap(([name, value]) => (memberName(name) === 'fields' ? [value] : []));
-  const path = at?.path === but ? '' : (at?.path ?? '');
-  return [path, ...asked].some((text) => PAGE_TOKEN.test(asRead(text)));
-}
-
-/** A text of an address as Meta reads it; one that cannot be read stays as it is. */
-function asRead(text: string): string {
-  try {
-    return decodeURIComponent(text.replaceAll('+', ' '));
-  } catch {
-    return text;
-  }
-}
-
-/** `listIdentities` (TADF): the one list of Pages that discovery needs. */
-const OWN_PAGES = '/v27.0/me/accounts';
-
-/**
- * Without `id` or `ids`, which name another object than the path does (`/?id=<number>` reads what
- * `/<number>` is refused for), and without the token of a Page. Meta puts it into the list of a
- * user's Pages when no `fields` are named, so that list needs them: once, written so that Meta
- * cannot overlook them, and not empty.
- */
-function isPlainMetaRead(request: WireRequest, at: AddressParts): boolean {
-  const query = queryMembers(at.query);
-  if (query.some(([name]) => /^ids?$/.test(memberName(name) ?? ''))) return false;
-  if (/access_token/i.test(decoded(`${at.path}?${at.query ?? ''}`))) return false;
-  if (asksForPageToken(request, OWN_PAGES)) return false;
-  if (at.path !== OWN_PAGES) return true;
-  const [fields, ...more] = query.filter(([name]) => memberName(name) === 'fields');
-  return fields?.[0] === 'fields' && more.length === 0 && /^[a-z]/.test(decoded(fields[1]));
 }
 
 /** Microsoft's `Accounts/Search` for the accounts of one user, and by nothing else. */

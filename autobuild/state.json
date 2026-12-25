@@ -1,11 +1,137 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:58:11Z",
   "runner": "016RdqYifDTcz8omrf4YQ44H",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TPO1S01",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6e6cfd92e32d72d8fc7c776ba091e9203df06736",
+    "issued": false,
+    "issued_at": "2026-12-25T02:41:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TPO1S01": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TPO1S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S07c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S18b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S19b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S20": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S21": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TPO1S01",
     "TPO1S02",
@@ -38,5 +164,14 @@
     "TPO1S21"
   ],
   "watchdog": "trig_01CsjmBANKM9ytEaGXa2YzMc",
-  "runner_started_at": "2026-12-24T23:58:13Z"
+  "runner_started_at": "2026-12-24T23:58:13Z",
+  "last_failure": {
+    "id": "TPO1S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"test -f packages/server/src/connectors/send/index.ts && test -f packages/server/test/connectors/send/moved.test.ts && test -f packages/server/test/connectors/send/moved-golden.json\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TPO1S01.build.1.log",
+    "at": "2026-12-25T02:41:02Z"
+  },
+  "reason": "replan"
 }
