@@ -18,8 +18,8 @@
 //                                   `review:<text>`: the review's report does, once there is one
 //   beside <test path>...           typecheck, lint and check in one lane beside `pnpm test <paths>`
 //   shell <step>                    builds the client: the first load is at most 350 kB and 5 kB over
-//                                   the first number of `Shell:` in TUI10S01's report, and holds no
-//                                   inner print block, no report model and no formula parser
+//                                   main's own at the commit of main this branch holds (MAIN), and holds
+//                                   no inner print block, no report model and no formula parser
 //   suite <step> <suite>            the browser suite's recorded reading passed and is of the code as
 //                                   it is now; test:e2e over its time limit: both halves of it passed
 //                                   on the same code (`e2e-1`, `e2e-2`) and the report has OPEN
@@ -358,20 +358,24 @@ async function beside() {
 
 /** Words that stand only in the code that may not be in the first load. */
 const LAZY = { 'an inner print block': 'print.pageBreak', 'a report model': 'reports:chart.altSeries' };
+/** Main's first load, `pnpm bundle:report` on that main alone: measured again at every merge of main
+ *  (docs/DECISIONS.md, "TUI10 (25 December 2026, ruled by chain E's session)"). */
+const MAIN = { commit: '9d38f8b310', kb: 323.38 };
+
 async function shell() {
-  const id = stepId(args[0]);
+  stepId(args[0]);
+  const held = git(['merge-base', 'HEAD', 'origin/main']).trim();
+  if (!held.startsWith(MAIN.commit)) stop(`the branch holds main ${held.slice(0, 10)}, MAIN is of ${MAIN.commit}: measure that main alone and correct MAIN`);
   const built = await run('pnpm', ['bundle:report'], true);
   if (built.code !== 0) stop(`pnpm bundle:report: exit ${built.code}\n${built.out.slice(-3000)}`);
   const { shellKb, shell: files } = json('apps/client/dist/bundle-report.json');
-  const first = Number(/^Shell:\D*(\d+(?:\.\d+)?)/m.exec(read(reportOf('TUI10S01')))?.[1]);
-  if (!first) stop(`${reportOf('TUI10S01')} has no line "Shell: <kB before> …"`);
   if (shellKb > 350) stop(`the first load is ${shellKb} kB, at most 350`);
-  if (shellKb > first + 5) stop(`the first load is ${shellKb} kB, at most 5 over the ${first} at the start`);
+  if (shellKb > MAIN.kb + 5) stop(`the first load is ${shellKb} kB, at most 5 over the ${MAIN.kb} of main ${MAIN.commit}`);
   for (const [what, word] of Object.entries(LAZY)) {
     const f = files.find(({ file }) => read(`apps/client/dist/${file}`).includes(word));
     if (f) stop(`${what} is in the first load: "${word}" in ${f.file}`);
   }
-  return `first load ${shellKb} kB (${first} at the start)`;
+  return `first load ${shellKb} kB (${MAIN.kb} on main ${MAIN.commit} alone)`;
 }
 
 /** S02 to S04, S06a and S06b decide who sees what; S17 and S18 may have to while they repair. */

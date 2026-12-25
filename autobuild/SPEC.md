@@ -122,7 +122,7 @@ If TUI01 is not in main at the closing merge, nothing changes and the pull reque
 | Id | What | Target | Measured by |
 | --- | --- | --- | --- |
 | K1, K2 | Isolation; permission matrix | 0 leaks; 100 % | `kpi:k1` (a time over 240 s alone is reported, not a stop), `kpi:k2`; K2 also in the gates of S03, S04, S06a, S06b and S06d |
-| K6 | First load, navigation | shell at most 350 kB and at most 5 kB over the reading at the start; p95 at most 150 ms | S01 writes the start reading (`Shell:`, 321.26 kB measured on 23 December 2026 before the first step); `tui10-checks.mjs shell` builds and compares |
+| K6 | First load, navigation | shell at most 350 kB and at most 5 kB over the first load of the main the branch holds (ruling of 25 December 2026, `docs/DECISIONS.md`); p95 at most 150 ms | `tui10-checks.mjs shell` builds and compares with `MAIN` in it, measured on that main alone at every merge of main (321.27 kB at the start, 323.38 at 9d38f8b310) |
 | KU10a | Browser time of the track | at most 60 s of wall time, one worker, all new browser tests together | `tui10-checks.mjs journeys` in S17, S18; the figure in each report |
 | KU10b | A hostile document in the preview | 0 requests to another address, 0 scripts run | the corpus through `allow.ts` in Chromium itself (`e2e/print/document-frame.spec.ts`, S06, S18: the test DOM parses some of it differently) and one hostile answer in a journey (S17) |
 | KU10c | Waiting | preview within 2,000 ms of choosing the record; PDF ready within 5,000 ms of the press; every block of the gallery's report page within 2,000 ms of opening | written by the journeys (S17), row in `docs/KPI_LOG.md` |
