@@ -303,6 +303,10 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // The switch of the assistant is read; the change is refused (a reason too short), for the
+      // same reason.
+      'assistantSwitch.get': undefined,
+      'assistantSwitch.set': { mode: 'on', reason: 'no' },
       // Our manager credentials: refused inputs (an unknown platform), so the platform rows other
       // files hold a lock for are never written here.
       'advertisingManagers.list': undefined,
@@ -523,6 +527,7 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    expect(refusal('assistantSwitch.set')).toMatchObject({ status: 400 });
     for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }

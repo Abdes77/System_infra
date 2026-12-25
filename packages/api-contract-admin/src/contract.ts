@@ -1607,6 +1607,42 @@ const design = {
     .output(platformDesignSchema),
 };
 
+export const assistantSwitchModeSchema = z.enum(['on', 'ask_always', 'read_only', 'off']);
+export type AssistantSwitchMode = z.infer<typeof assistantSwitchModeSchema>;
+
+/**
+ * The assistant's stop for everyone (docs/design/part-46.md section 3) and its last change, all
+ * three null until staff made one. `on`: as each user chose; `ask_always`: every save is asked;
+ * `read_only`: it changes nothing; `off`: it does nothing.
+ */
+export const assistantSwitchSchema = z.object({
+  mode: assistantSwitchModeSchema,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
+
+const assistantSwitch = {
+  get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
+  /**
+   * For every workspace, within 10 s. One staff audit row per call, with the mode and the reason.
+   * `expected` is the mode the person saw: when another one is stored by now, nothing is changed
+   * and the answer is `CONFLICT` `stale`. Without it the mode is set whatever is stored.
+   */
+  set: adminProcedure('jobs.manage')
+    .input(
+      z.object({
+        mode: assistantSwitchModeSchema,
+        reason: z.string().trim().min(3).max(500),
+        expected: assistantSwitchModeSchema.optional(),
+      }),
+    )
+    .output(assistantSwitchSchema),
+};
+
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
 // files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
 // 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
@@ -2241,6 +2277,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  assistantSwitch,
   lifecycle,
   rollouts,
   changeSets,

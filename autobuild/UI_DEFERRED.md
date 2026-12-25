@@ -441,3 +441,9 @@ The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8
 | TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
+
+### Track TAS8 (the assistant acts), added at its merge of main
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS8 | TAS8S09r | Staff: show and change the mode with a reason | assistantSwitch.get, assistantSwitch.set |

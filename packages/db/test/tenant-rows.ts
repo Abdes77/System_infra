@@ -1016,6 +1016,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       ...TOTALS_KEYS,
     },
   }),
+  // A user's assistant settings (TAS8, migration 4600): the key alone, every other column has a
+  // default.
+  assistant_settings: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

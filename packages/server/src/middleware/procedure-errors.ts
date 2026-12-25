@@ -18,8 +18,18 @@ const HELD_UP_RETRY_SECONDS = 5;
  * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
  * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
  */
-function reportable(error: unknown): boolean {
+export function reportable(error: unknown): boolean {
   return !(error instanceof ORPCError) || error.status >= 500;
+}
+
+/**
+ * `TENANT_BUSY` for a call refused by the cap on database work and for a save held up by the
+ * tenant's locks; null for any other error. The assistant's door (`../assistant/run.ts`) asks it
+ * too, so both doors give the same answer.
+ */
+export function busyRefusal(thrown: unknown): ORPCError<'TENANT_BUSY', unknown> | null {
+  if (thrown instanceof TenantBusyError) return tenantBusyError(thrown.retryAfterSeconds);
+  return isWriteHeldUp(thrown) ? tenantBusyError(HELD_UP_RETRY_SECONDS) : null;
 }
 
 /**
@@ -42,9 +52,7 @@ export function procedureErrors(deps: { report?: ErrorReporter | undefined }) {
       const refusal = hostingRefusal(thrown);
       if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
       logDatabaseMismatch(thrown);
-      let error = thrown;
-      if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
-      else if (isWriteHeldUp(thrown)) error = tenantBusyError(HELD_UP_RETRY_SECONDS);
+      const error = busyRefusal(thrown) ?? thrown;
       const report = deps.report;
       if (report !== undefined && reportable(error)) {
         const { requestId } = options.context;

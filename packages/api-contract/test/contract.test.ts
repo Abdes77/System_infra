@@ -300,6 +300,8 @@ describe('feature keys', () => {
       'advertising.managed',
       'advertising.text',
       'finance.tax',
+      'assistant.core',
+      'assistant.autosave',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
