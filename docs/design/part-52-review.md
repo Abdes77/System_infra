@@ -84,7 +84,7 @@ A fresh reviewer judged the whole: does it give what the owner asked for, is the
 | 6 | SHOULD | Sale and offer beside deal and quote, neither asked nor bridged | C52-7, section 22, a workflow as data of the template (TSAL8) |
 | 7 | SHOULD | Three wishes without a place | A44-52-1; A56-52-11 with `askVisitInChange`; filling in PDF forms named in section 22 and in 52-6 |
 | 8 | SHOULD | "Nothing at all any more" did not reach every letter | `refusedAll`, purposes registered, no letter without TSAL15 (6.10, A00-52-4) |
-| 9 | SHOULD | Seven shared files made by "whoever is first"; TSAL2 a bottleneck; TSAL7 waits for units | TSAL0, the ground; TSAL2 without TFIN1; TSAL17 needs TSAL11; A48-52-5 asked of the chain of part 48; the order in section 15 |
+| 9 | SHOULD | Seven shared files made by "whoever is first"; TSAL2 a bottleneck; TSAL7 waits for units | TSAL0, the ground; TSAL2 without TFIN1; TSAL17 needs TSAL11; A48-52-5, decided on 25 December: TSAL7 starts early on TIP2S01; the order in section 15 |
 | 10 | NOTE | What the owner should know about C52-1, 4 and 6; paid by a lender | Said in the questions; beside the setting (TSAL5) |
 | 11 | NOTE | Every sale of two years after a restore; `expandMerged`; a unit sold twice by hand while the feature was off | 4.4; TSAL8. **`expandMerged` stays**: a list of invoices filtered by a customer must show the papers of the merged record too, and a panel on the customer would not do that |
 
@@ -105,3 +105,19 @@ A fresh reviewer read only what round 3 changed. Verdict: ten of the eleven repa
 | 7 | SHOULD | TSAL2 named another source for the hash | `agreedTermsOf` everywhere |
 | 8 | SHOULD | The owner was told of a number of years per country that nobody read | TSAL11 reads it |
 | 9 | NOTE | Signature of `askVisitInChange`, name of a function, maker of a file, entry for the restore | Taken over |
+
+## Round 5 (25 December 2026, on `57458c705..74646d6ad`): the repairs of round 4 alone
+
+Asked for by the chain session. Verdict: not yet; five of the nine repairs hold. 2 MUST, 6 SHOULD, 1 NOTE. All repaired.
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| 1 | MUST | A return that was refused could end as `undone` without anybody's decision | The undo itself releases only a row that waited for a person before it; the follower never does (6.7, TSAL10) |
+| 2 | MUST | A paper for a sale, or a unit, that was called off could still go out | `termsStand` asks `termsNow` and the units; a signed paper is judged by its hash alone (TSAL3, TSAL4) |
+| 3 | SHOULD | Setting the terms anew: by the rights of the caller, without a lock, never again | `agreementHolds` for the system, the sale locked first, the follower sets them again (TSAL4, TSAL8) |
+| 4, 5 | SHOULD | `after` was missing in `defineOther`, and its failing was not described | 4.4, TSAL0, TSAL5, TSAL9 |
+| 6, 7 | SHOULD | A sum confirmed on the draft: told again after posting, not what the person saw, no currency | The input carries net and currency; four columns together; a hand-typed negative line is taken out (TSAL10) |
+| 8 | SHOULD | Letters people wait for stopped before an admin had seen the list | No workflow asks until the list was saved once; `contacts.settings.workflows` (6.12, TSAL15) |
+| 9 | NOTE | Closed schema of the country package, several legal entities, a test that could not be written | Taken over (TSAL11, TSAL10) |
+
+The same reviewer then read these repairs: 1 MUST, 4 SHOULD, all repaired in the reviewer's words. The MUST: asking for units that are `sold` stopped every sale that is won by the signature; `reserved` is right while the sale is open. The others: subjects without the units called off, no write of terms that are the same, every way of `below_at` empties the confirmation, and letters to people who refused said openly to the admins. Locks, cancelling by both and an amendment being signed were looked at and found right. These last five repairs were read by nobody else.

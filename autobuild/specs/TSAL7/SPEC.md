@@ -118,7 +118,7 @@ Text messages. Series of letters that follow each other. Two versions against ea
 
 ## Early starts
 
-S03 and S04 (with a stand-in for the stop line), S06 and S07 (without the refusal of Q52.714) need neither TSAL15 nor TIP2 and may start with `--early`. S03 needs TSAL0. S01 waits for TIP2, S02 for S01. TSAL8, TWS18, TBUY6 and the module `unit` are never waited for: the port is connected by whichever track merges second.
+S03 and S04 (with a stand-in for the stop line), S06 and S07 (without the refusal of Q52.714) need neither TSAL15 nor TIP2 and may start with `--early`. S03 needs TSAL0. S01 starts on the commit of TIP2S01 as soon as TIP2 has pushed it reviewed (TIP2 builds that step first; design 5.4, A48-52-5) and TIP8 is in `main`; S02 waits for S01. The track merges only after TIP2 is in `main`. TSAL8, TWS18, TBUY6 and the module `unit` are never waited for: the port is connected by whichever track merges second.
 
 ## Step outline
 
