@@ -944,61 +944,6 @@
       "skip_verify": true
     },
     {
-      "id": "TADIS21",
-      "title": "[free] One lock per Facebook Page",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Concurrency across processes and tenants, on the database all tenants share; its review is on Fable because it crosses tenants by design.",
-      "depends_on": [
-        "TADIS00"
-      ],
-      "covers": [
-        "Q41.1612"
-      ],
-      "checks": [
-        {
-          "cmd": "test -f packages/db/test/platform-lock.test.ts && pnpm test packages/db/test/platform-lock.test.ts packages/server/test/page-fields-lock.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS21",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS21 'Rule 14:' 'Provides:' 'Shared between tenants:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS21",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "protect": [
-        "autobuild/steps/tadi-checks.mjs",
-        "autobuild/specs",
-        "packages/server/test/advertising/leads/attacks"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
       "id": "TADIS01",
       "title": "[after TADS] What was merged, and the later briefs",
       "milestone": "M2",
@@ -1511,8 +1456,7 @@
       "why": "Decides which forms are this tenant's own; an agency's Page holds the people of other companies.",
       "depends_on": [
         "TADIS08",
-        "TADIS09a",
-        "TADIS21"
+        "TADIS09a"
       ],
       "covers": [
         "Q41.1612"
@@ -1843,8 +1787,7 @@
       "effort": "high",
       "why": "Decides for every tenant what is asked next out of a scarce pace; what no code calls here, no code calls at all.",
       "depends_on": [
-        "TADIS11b",
-        "TADIS21"
+        "TADIS11b"
       ],
       "covers": [
         "Q41.1612",

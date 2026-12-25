@@ -84,7 +84,7 @@ export function withPageFieldsLock<T>(pageId: string, run: (held: HeldPage) => P
   connection was ended (`pg_terminate_backend`) throws; `confirm()` with too little time left throws; the lock is free after a throw,
   after a kill of the child process, and after the hold; code under the lock can call `platformApi()` with every place taken; the bound
   per process; a bad id; no id or URL in an error. Times are options for tests only; no test waits for 45 s; the files together take under a minute.
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; `node autobuild/steps/tadi-checks.mjs scope TADIS21` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; `node autobuild/steps/tadi-checks.mjs scope` passes
 - the full verify, last and alone: `mkdir -p .tmp; nohup sh -c 'S=$(date +%s); pnpm verify; echo "exit $? after $(($(date +%s)-S)) s"'
   > .tmp/verify-TADIS21.log 2>&1 &`. It takes 20 to 32 minutes; wait in calls of under ten minutes and do not end your turn. The
   report gets the line `Verify: exit 0 (<seconds> s)` only when the log says so. A change of code after it: run it again. A red

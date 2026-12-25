@@ -189,9 +189,13 @@ when pull request 159 is in `main`: from then on a step builds its screen with t
 
 ## Taken over by chain E (25 December 2026)
 
-The run goes on on `claude/final-build-tadi-e`; `main` f4948a84c is merged (TADG and TADT are in it). 41 steps now. From the chain session:
+The run goes on on `claude/final-build-tadi-e`; `main` f4948a84c is merged (TADG and TADT are in it). From the chain session:
 
-1. **TADIS21, one lock per Page, comes first** and is free. TADIS09b and 11c stand on it.
+1. **TADIS21, one lock per Page, comes first** and is free. TADIS09b and 11c stand on it. It is **not in `plan.json`**: TADIS01 was
+   already issued when the run was parked, and the script takes no new step then but by a rescue, which would use up the one rescue of
+   TADIS01, on which every later step stands. So the track session builds it beside the script, the run paused, by the same rules: brief,
+   builder, full verify, independent review, reports in `autobuild/reports/`. TADIS09b's "Owns" names its files. At closing compare
+   its two files with its review by hand (`git diff <TADIS21: review> HEAD -- <files>`): `since-review` lists only steps of the plan.
 2. **Subscribing at Meta** (09b, 11c) goes under that lock and through the binding: read the Page's fields (`readPageFields`), then
    `leads.subscription`, which answers nothing to do, or `subscribeLeads { identityId, seen }` sent within 60 seconds of the read, or
    the need `lead_subscription`. An unclear reading: nothing is sent, the Page is polled every 5 minutes and read again after a day.
