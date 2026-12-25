@@ -121,7 +121,7 @@ index 525e50615..bf7af4bb4 100644
        'packages/server/src/provision.ts',
        'packages/server/src/schedule/records.ts',
 diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
-index 8934cf167..dc1d9c65f 100644
+index a06752fcd..dc1d9c65f 100644
 --- a/packages/server/src/invoicing/load.ts
 +++ b/packages/server/src/invoicing/load.ts
 @@ -30,7 +30,12 @@ import {
@@ -168,12 +168,11 @@ index 8934cf167..dc1d9c65f 100644
    /**
     * The input for rows of the same document read again, from what is loaded: pure, so it may run
     * inside a change. Null when they need something that was not loaded: another entity, customer,
-@@ -96,16 +117,37 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
+@@ -96,20 +117,37 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
  // ---------- the customer and the products ----------
  
  /** The fields read of a customer and a product: the template's keys, with the types it gives them. */
 -const BESIDE = { country: 'text', vat_number: 'text', tax_code: 'text', kind: 'choice' } as const;
--type BesideKey = keyof typeof BESIDE;
 +const BESIDE = {
 +  country: 'text',
 +  vat_number: 'text',
@@ -186,16 +185,16 @@ index 8934cf167..dc1d9c65f 100644
 +  billing_email: 'email',
 +  payment_terms_days: 'number',
 +} as const;
-+export type BesideKey = keyof typeof BESIDE;
-+
-+/** The field of a type beside the document that `key` names; none when it has another field type. */
-+export const besideField = (type: RecordTypeDef, key: BesideKey) =>
-+  type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
-+
+ export type BesideKey = keyof typeof BESIDE;
+ 
+ /** The field of a type beside the document that `key` names; none when it has another field type. */
+ export const besideField = (type: RecordTypeDef, key: BesideKey) =>
+   type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
+ 
 +/** The fields of the customer's type that a posting reads. */
 +export const customerFields = (type: RecordTypeDef): string[] =>
 +  (Object.keys(BESIDE) as BesideKey[]).flatMap((key) => besideField(type, key)?.id ?? []);
- 
++
  /** A value of a record beside the document: known (null: empty), or not for this reader. */
  interface Seen {
    value: string | null;
@@ -210,12 +209,7 @@ index 8934cf167..dc1d9c65f 100644
  
  /**
   * Reads the records `ids` of a type as `reader` and answers their texts by field key: these types
-@@ -130,11 +172,12 @@ async function readBeside(
-   const rows = new Map(found.flat().map((row) => [row.id, row]));
-   const hidden = hiddenOf(policy, type);
-   return (id, key) => {
--    const field = type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
-+    const field = besideField(type, key);
+@@ -138,7 +176,8 @@ async function readBeside(
      if (field === undefined) return EMPTY;
      const row = rows.get(id);
      if (row === undefined || hidden.has(field.id)) return HIDDEN;
@@ -225,7 +219,7 @@ index 8934cf167..dc1d9c65f 100644
    };
  }
  
-@@ -157,7 +200,7 @@ function buyerOf(
+@@ -161,7 +200,7 @@ function buyerOf(
  ): InvoiceInput['buyer'] {
    const typed = (column: string): Seen | null => {
      const value = cells.text(column);
@@ -234,7 +228,7 @@ index 8934cf167..dc1d9c65f 100644
    };
    const country = typed('buyer_country') ?? customer('country');
    let vatNumber = typed('buyer_vat_number');
-@@ -165,7 +208,7 @@ function buyerOf(
+@@ -169,7 +208,7 @@ function buyerOf(
      vatNumber = customer('vat_number');
      // Only here: one typed on the invoice is kept as it stands, and so it counts as it stands.
      if (vatNumber.value !== null) {
@@ -243,7 +237,7 @@ index 8934cf167..dc1d9c65f 100644
      }
    }
    return {
-@@ -254,6 +297,8 @@ export async function loadInvoiceContext(
+@@ -258,6 +297,8 @@ export async function loadInvoiceContext(
      readBeside(reader, policy, types.product, productIds),
    ]);
    const { entity, pack, context: taxContext, registrations, today } = seller;
@@ -252,7 +246,7 @@ index 8934cf167..dc1d9c65f 100644
    const inputOf = (rows: InvoiceRows, vatValid: boolean | null): InvoiceInput => {
      const at = cellsOf(types.invoice, rows.header);
      return {
-@@ -269,7 +314,7 @@ export async function loadInvoiceContext(
+@@ -273,7 +314,7 @@ export async function loadInvoiceContext(
        },
        header: headerOf(at),
        // A person is invoiced by name, with no customer: a buyer without a VAT number.
@@ -261,7 +255,7 @@ index 8934cf167..dc1d9c65f 100644
        vatValid,
        lines: rows.lines.map((line) => lineOf(types.line, line, product)),
        ...(rows.credited === undefined ? {} : { credited: rows.credited }),
-@@ -288,6 +333,15 @@ export async function loadInvoiceContext(
+@@ -292,6 +333,15 @@ export async function loadInvoiceContext(
      entity,
      language: documentLanguage(pack, first.entity.country, first.buyer.country),
      ...(answer?.issue === undefined ? {} : { vatIssue: answer.issue }),
@@ -279,10 +273,10 @@ index 8934cf167..dc1d9c65f 100644
        const input = inputOf(rows, vatValid);
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
 new file mode 100644
-index 000000000..5b2554e45
+index 000000000..36a181a7a
 --- /dev/null
 +++ b/packages/server/src/invoicing/post.ts
-@@ -0,0 +1,766 @@
+@@ -0,0 +1,677 @@
 +// Posting an invoice (design part 15, D12 to D16 and 4.6; Q15.65, Q15.70): a draft becomes a legal
 +// document with the next number of its company, or nothing changes. Two functions, one after the
 +// other: `preparePosting` reads what takes a connection of its own (the tax rules, the customer and
@@ -305,19 +299,12 @@ index 000000000..5b2554e45
 +  completeCommand,
 +  ForbiddenError,
 +  type OutboxEvent,
-+  type TenantReadTx,
 +  type TenantWriteTx,
 +  ValidationError,
 +} from '@erp/db';
 +import { CURRENCY_CODES } from '@erp/money';
-+import {
-+  type FieldValue,
-+  GET_MANY_IDS_MAX,
-+  type RecordRow,
-+  type RecordTypeDef,
-+} from '@erp/records';
++import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
 +import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
-+import { plansOf } from '@erp/records/formula/server';
 +import { effectivePolicy } from '@erp/records/model';
 +import {
 +  forCaller,
@@ -346,14 +333,7 @@ index 000000000..5b2554e45
 +} from './context.ts';
 +import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
 +import { recordDetail, rowEvents } from './events.ts';
-+import {
-+  type BesideKey,
-+  besideField,
-+  cellsOf,
-+  hiddenOf,
-+  type LoadedInvoice,
-+  loadInvoiceContext,
-+} from './load.ts';
++import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
 +import {
 +  basesOf,
 +  countLines,
@@ -370,6 +350,7 @@ index 000000000..5b2554e45
 +} from './rows.ts';
 +import { type InvoicingSettings, invoicingSettingsOf } from './settings.ts';
 +import { dueDate, paymentReference, TermsError } from './terms.ts';
++import { unstoredIssues } from './unstored.ts';
 +
 +export const POST_ACTION = 'invoicing.document.post';
 +
@@ -449,85 +430,6 @@ index 000000000..5b2554e45
 +  return new Map(
 +    lines.map((row) => [row.id, READ.line.map((column) => row.values[ids[column] ?? ''] ?? null)]),
 +  );
-+}
-+
-+/** The columns the money rests on, of those a tenant may put a formula on. */
-+const MONEY = {
-+  invoice: ['issue_date', 'delivery_date', 'currency', 'buyer_vat_number', 'buyer_country'],
-+  line: ['quantity', 'unit_price', 'discount_percent', 'tax_code', 'supply'],
-+} as const;
-+
-+/**
-+ * What the money of the document rests on that no row holds. A formula over other records or over
-+ * the clock is worked out when it is shown, so the rows a posting computes from lack its value and
-+ * would count as empty: `value_not_stored`. One a job stores may still be wanting or old:
-+ * `value_not_ready`. A field of the customer or a product counts only where it is asked, which is
-+ * never so for a credit note; the poster's rules hold on it, as when it is read.
-+ */
-+async function unstoredIssues(
-+  ctx: InvoicingContext,
-+  types: InvoicingTypes,
-+  { header, lines }: InvoiceDocument,
-+): Promise<Issue[]> {
-+  const modeOf = (type: RecordTypeDef, field: string | undefined) =>
-+    field === undefined || !type.fields.some((f) => f.id === field && f.computed !== undefined)
-+      ? undefined
-+      : plansOf(ctx.schema).types.get(type.id)?.computed.get(field)?.mode;
-+  const onRead = (type: RecordTypeDef, column: string) =>
-+    modeOf(type, columns(type)[column]) === 'read';
-+  const issues: Issue[] = [
-+    ...MONEY.invoice
-+      .filter((column) => onRead(types.invoice, column))
-+      .map((path) => ({ path, code: 'value_not_stored' })),
-+    ...(MONEY.line.some((column) => onRead(types.line, column))
-+      ? [{ path: 'lines', code: 'value_not_stored' }]
-+      : []),
-+  ];
-+  const at = cellsOf(types.invoice, header);
-+  if (at.text('kind') === 'credit_note') return issues;
-+
-+  /** The refusal at the path of each record of `asked` whose value of `key` is not in its row. */
-+  const beside = async (
-+    type: RecordTypeDef | null,
-+    key: BesideKey,
-+    asked: readonly { id: string | null; path: string }[],
-+  ): Promise<Issue[]> => {
-+    const field = type === null ? undefined : besideField(type, key)?.id;
-+    const mode = type === null ? undefined : modeOf(type, field);
-+    if (type === null || field === undefined || (mode !== 'read' && mode !== 'job')) return [];
-+    const ids = [...new Set(asked.flatMap(({ id }) => id ?? []))];
-+    const lacking = new Set<string>();
-+    for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
-+      const page = ids.slice(i, i + GET_MANY_IDS_MAX);
-+      // It answers a field worked out when shown, and a stored one that is not ready; none hidden.
-+      const values = await ctx.store.computed(type.id, page, [field]);
-+      for (const [id, of] of Object.entries(values)) if (field in of) lacking.add(id);
-+    }
-+    const code = mode === 'read' ? 'value_not_stored' : 'value_not_ready';
-+    return asked.flatMap(({ id, path }) =>
-+      id !== null && lacking.has(id) ? [{ path, code }] : [],
-+    );
-+  };
-+  const customer = at.text('customer_id');
-+  for (const [key, path] of [
-+    ['country', 'buyer_country'],
-+    ['vat_number', 'buyer_vat_number'],
-+  ] as const) {
-+    if (at.text(path) !== null) continue;
-+    issues.push(...(await beside(types.customer, key, [{ id: customer, path }])));
-+  }
-+  for (const [key, column] of [
-+    ['tax_code', 'tax_code'],
-+    ['kind', 'supply'],
-+  ] as const) {
-+    const asked = lines.flatMap((row) => {
-+      const cells = cellsOf(types.line, row);
-+      if (cells.text(column) !== null) return [];
-+      return [{ id: cells.text('product_id'), path: `lines.${row.id}` }];
-+    });
-+    issues.push(...(await beside(types.product, key, asked)));
-+  }
-+  return issues;
 +}
 +
 +/** What stands against posting the header alone, before anything is read beside it. */
@@ -645,7 +547,10 @@ index 000000000..5b2554e45
 +  // The same types are held to the published ones in the change, so nothing changes it meanwhile.
 +  const unnumbered = numberIssues(types);
 +  if (unnumbered.length > 0) throw new ValidationError(unnumbered);
-+  const own = [...(await unstoredIssues(ctx, types, document)), ...headerIssues(types, header)];
++  const own = [
++    ...(await unstoredIssues(ctx.schema, types, document, ctx.store)),
++    ...headerIssues(types, header),
++  ];
 +  if (own.length > 0) throw new ValidationError(own);
 +  if (lines.length > MAX_LINES) throw refused('lines', 'too_many_lines');
 +  const loaded = await loadInvoiceContext(

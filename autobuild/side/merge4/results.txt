@@ -78,3 +78,10 @@ lint exit 0 407s (with waiting) |
 check exit 0 120s (with waiting) | 
 frozen exit 0 123s (with waiting) | 
 validate exit 0 319s (with waiting) | 
+typecheck exit 0 69s (with waiting) | 
+FINAL HEAD c66471da4 + e62ebe79c, tree 1e8c0d3bf50697baa1bd3008a31cdc0fed10a84c
+typecheck exit 0 1s (with waiting) | 
+lint exit 0 22s (with waiting) | 
+check exit 0 86s (with waiting) | 
+frozen exit 0 0s (with waiting) | 
+validate exit 0 0s (with waiting) | 

@@ -68,7 +68,7 @@ index 013675cfc..14e0fa31f 100644
  export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
  export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 970284800..ed198946e 100644
+index 9fbc859d5..3fc36853f 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
 @@ -6,13 +6,7 @@ import type { RecordRow } from '@erp/records';
@@ -93,8 +93,8 @@ index 970284800..ed198946e 100644
 +import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
  import { rateText, rowsOf } from './rows.ts';
  import type { TaxRow } from './tax-engine.ts';
- 
-@@ -143,7 +138,8 @@ function storedFigures(
+ import { unstoredIssues } from './unstored.ts';
+@@ -144,7 +139,8 @@ function storedFigures(
  /**
   * The figures of a draft with every issue a posting would raise, or the stored ones of a posted
   * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
@@ -104,7 +104,7 @@ index 970284800..ed198946e 100644
   */
  export async function calculateInvoice(
    ctx: InvoicingContext,
-@@ -158,12 +154,25 @@ export async function calculateInvoice(
+@@ -159,12 +155,25 @@ export async function calculateInvoice(
    if (cellsOf(types.invoice, header).text('status') !== 'draft') {
      return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
    }
@@ -129,9 +129,9 @@ index 970284800..ed198946e 100644
 +  }));
 +  if (answer === null) throw new Error('a draft has no input');
 +  const { complete: _complete, breakdown, ...figures } = answer.computed;
-   return {
-     ...figures,
-     // The base amounts a credit note's row may carry are no part of the answer.
+   const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
+   if (unstored.length > 0) {
+     // Figures made without a value would look right and be wrong, and so would their issues.
 diff --git a/packages/server/src/invoicing/credit.ts b/packages/server/src/invoicing/credit.ts
 new file mode 100644
 index 000000000..33c4c888e
@@ -227,7 +227,7 @@ index 000000000..33c4c888e
 +  }
 +}
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
-index 5b2554e45..2b5ae2628 100644
+index 36a181a7a..1232a9384 100644
 --- a/packages/server/src/invoicing/post.ts
 +++ b/packages/server/src/invoicing/post.ts
 @@ -10,7 +10,13 @@
@@ -245,18 +245,15 @@ index 5b2554e45..2b5ae2628 100644
  import { isDeepStrictEqual } from 'node:util';
  import {
    type Change,
-@@ -24,8 +30,9 @@ import {
+@@ -23,12 +29,13 @@ import {
    type TenantWriteTx,
    ValidationError,
  } from '@erp/db';
 -import { CURRENCY_CODES } from '@erp/money';
+-import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
 +import { CURRENCY_CODES, localDay } from '@erp/money';
- import {
-+  type AccessPolicy,
-   type FieldValue,
-   GET_MANY_IDS_MAX,
-   type RecordRow,
-@@ -36,6 +43,7 @@ import { plansOf } from '@erp/records/formula/server';
++import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
+ import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
  import { effectivePolicy } from '@erp/records/model';
  import {
    forCaller,
@@ -264,7 +261,7 @@ index 5b2554e45..2b5ae2628 100644
    lockDocument,
    readChildren,
    replaceSystemRows,
-@@ -45,13 +53,21 @@ import {
+@@ -38,13 +45,21 @@ import {
    writeSystemColumns,
    writeSystemRows,
  } from '@erp/records/system';
@@ -287,7 +284,7 @@ index 5b2554e45..2b5ae2628 100644
  import {
    columns,
    type InvoicingContext,
-@@ -73,12 +89,16 @@ import {
+@@ -59,12 +74,16 @@ import {
    basesOf,
    countLines,
    customerOn,
@@ -304,16 +301,7 @@ index 5b2554e45..2b5ae2628 100644
    taxRow,
    taxRowKey,
    valuesByField,
-@@ -199,7 +219,7 @@ async function unstoredIssues(
-       : []),
-   ];
-   const at = cellsOf(types.invoice, header);
--  if (at.text('kind') === 'credit_note') return issues;
-+  if (isCredit(types, header)) return issues;
- 
-   /** The refusal at the path of each record of `asked` whose value of `key` is not in its row. */
-   const beside = async (
-@@ -257,6 +277,9 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
+@@ -165,6 +184,9 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
    ];
  }
  
@@ -323,7 +311,7 @@ index 5b2554e45..2b5ae2628 100644
  /** Every issue of a computed document, those of its header first. */
  function issuesOf(
    types: InvoicingTypes,
-@@ -267,11 +290,223 @@ function issuesOf(
+@@ -175,11 +197,223 @@ function issuesOf(
    const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
    return [
      ...headerIssues(types, header),
@@ -548,7 +536,7 @@ index 5b2554e45..2b5ae2628 100644
  // ---------- before the change ----------
  
  /** What a posting read of a draft before its change. */
-@@ -279,9 +514,12 @@ export interface PreparedPosting {
+@@ -187,9 +421,12 @@ export interface PreparedPosting {
    document: InvoiceDocument;
    /** The customer's record as the system read it with the document: what `customerOn` answers. */
    customer: unknown;
@@ -561,7 +549,7 @@ index 5b2554e45..2b5ae2628 100644
  }
  
  const readerAs = (ctx: InvoicingContext): ReadAs => ({
-@@ -322,6 +560,16 @@ function assertExpected(
+@@ -230,6 +467,16 @@ function assertExpected(
    if (expected.amount !== total || expected.currency !== currency) throw stale();
  }
  
@@ -578,7 +566,7 @@ index 5b2554e45..2b5ae2628 100644
  /**
   * Reads everything a posting needs that takes a connection of its own, and refuses what can be
   * refused now; it claims and writes nothing. Null for a document that is no draft: the change then
-@@ -335,11 +583,14 @@ export async function preparePosting(
+@@ -243,11 +490,14 @@ export async function preparePosting(
    deps: VatDeps = {},
  ): Promise<PreparedPosting | null> {
    const as = readerAs(ctx);
@@ -596,7 +584,7 @@ index 5b2554e45..2b5ae2628 100644
    const { header, lines } = document;
    const cells = cellsOf(types.invoice, header);
    if (cells.text('status') !== 'draft') return null;
-@@ -373,21 +624,28 @@ export async function preparePosting(
+@@ -284,21 +534,28 @@ export async function preparePosting(
    // Another engine may call a provider, and the change below computes the document once more.
    if (loaded.input.engine?.name !== 'pack') throw refused('legalEntityId', 'tax_engine_missing');
    if (loaded.vatIssue !== undefined) throw refused('buyer_vat_number', loaded.vatIssue);
@@ -634,7 +622,7 @@ index 5b2554e45..2b5ae2628 100644
    };
  }
  
-@@ -470,12 +728,40 @@ const onlyEmpty = (
+@@ -381,12 +638,40 @@ const onlyEmpty = (
    );
  };
  
@@ -676,7 +664,7 @@ index 5b2554e45..2b5ae2628 100644
    system: SystemCtx,
    before: RecordRow,
    now: Date,
-@@ -489,15 +775,25 @@ async function post(
+@@ -400,15 +685,25 @@ async function post(
    const taxesBefore = await childrenOf(types.tax);
    const entity = await holdEntity(tx, loaded.entity);
  
@@ -707,7 +695,7 @@ index 5b2554e45..2b5ae2628 100644
  
    const { currency, netTotal, taxTotal, total } = computed;
    if (netTotal === null || taxTotal === null || total === null) {
-@@ -509,9 +805,9 @@ async function post(
+@@ -420,9 +715,9 @@ async function post(
    const issueDate = cellsOf(types.invoice, before).text('issue_date') as string;
    await assertPeriodOpen(tx, entity.id, 'sales', issueDate, 'issue_date');
    const { customer: buyer } = loaded;
@@ -719,7 +707,7 @@ index 5b2554e45..2b5ae2628 100644
        ? dueOn(issueDate, buyer.termsDays ?? settings.paymentTermsDays)
        : null;
  
-@@ -562,7 +858,23 @@ async function post(
+@@ -473,7 +768,23 @@ async function post(
    );
    await fault?.(tx);
  
@@ -744,7 +732,7 @@ index 5b2554e45..2b5ae2628 100644
    const header = {
      status: 'posted',
      posted_at: now.toISOString(),
-@@ -589,13 +901,7 @@ async function post(
+@@ -500,13 +811,7 @@ async function post(
      ...onlyEmpty(types.invoice, before, {
        currency,
        due_date: due,
@@ -759,7 +747,7 @@ index 5b2554e45..2b5ae2628 100644
      }),
    };
    const after = await writeSystemColumns(
-@@ -605,6 +911,20 @@ async function post(
+@@ -516,6 +821,20 @@ async function post(
      { ...valuesByField(types.invoice, header), [numberField]: number },
      { fillEmpty: true },
    );
@@ -780,7 +768,7 @@ index 5b2554e45..2b5ae2628 100644
    const { invoice } = types;
    const kind = cellsOf(invoice, before).text('kind') ?? 'invoice';
    return {
-@@ -614,6 +934,7 @@ async function post(
+@@ -525,6 +844,7 @@ async function post(
        ...rowEvents(lines, written),
        ...rowEvents(taxesBefore, taxesAfter),
        ...rowEvents([before], [after]),
@@ -788,7 +776,7 @@ index 5b2554e45..2b5ae2628 100644
        {
          topic: 'invoicing.document.posted',
          payload: { typeId: invoice.id, id, kind, legalEntityId: entity.id },
-@@ -645,7 +966,13 @@ export async function writePosting(
+@@ -556,7 +876,13 @@ export async function writePosting(
        const schema = await publishedSchemaIn(tx);
        if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
        const system: SystemCtx = { tx, schema, actor: ctx.actor };
@@ -803,7 +791,7 @@ index 5b2554e45..2b5ae2628 100644
        if (before === null) throw new InvoicingNotFound();
        const { status, ...row } = before;
        if (status !== 'draft') throw refused('id', 'not_draft');
-@@ -688,21 +1015,24 @@ async function forPoster(
+@@ -599,21 +925,24 @@ async function forPoster(
    if (!(error instanceof ValidationError)) return error;
    // As the store applies it: a computed field over a hidden one is hidden too.
    const policy = effectivePolicy(ctx.policy, ctx.schema);
@@ -838,7 +826,7 @@ index 5b2554e45..2b5ae2628 100644
    }
    if (masked) return refused('id', 'hidden_field');
    // A refusal of the system's write names its field even when the poster may not see it.
-@@ -764,3 +1094,123 @@ export async function postInvoice(
+@@ -675,3 +1004,123 @@ export async function postInvoice(
    }
    return shown();
  }
@@ -963,10 +951,10 @@ index 5b2554e45..2b5ae2628 100644
 +  };
 +}
 diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
-index 46ec6d2fe..c133ec75f 100644
+index 7d3b4ebbe..4c7cafb2e 100644
 --- a/packages/server/src/invoicing/recalc.ts
 +++ b/packages/server/src/invoicing/recalc.ts
-@@ -33,10 +33,11 @@ import {
+@@ -34,10 +34,11 @@ import {
  import type { VatDeps } from '../finance/vat.ts';
  import { publishedSchemaIn } from '../packs/index.ts';
  import { defaultSchemaOf } from '../usage-sweep.ts';
@@ -979,7 +967,7 @@ index 46ec6d2fe..c133ec75f 100644
  import {
    countLines,
    holds,
-@@ -224,9 +225,14 @@ async function write(
+@@ -237,9 +238,14 @@ async function write(
      if (basis === null) throw new Moved();
      if ('loaded' in basis) {
        const { loaded } = basis;
