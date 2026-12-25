@@ -452,6 +452,24 @@ describe('gap free: a changed pattern', () => {
     expect(await raise(w, `|${w.entity}`, 3)).toBe('ok');
     expect(await post(w)).toBe('INV-000003');
   });
+
+  it('gap free: a document of an earlier type of the table does not start this series', async () => {
+    const w = await world(PLAIN);
+    await plant(w, ['OLD-1'], newId());
+    expect(await raise(w, `|${w.entity}`, 50)).toBe('ok');
+    expect(await post(w)).toBe('INV-000050');
+  });
+
+  it('gap free: one number on the documents of two companies counts once', async () => {
+    const w = await world(PLAIN);
+    expect(await post(w)).toBe('INV-000001');
+    expect(await post(w, { legal_entity: await newCompany(w) })).toBe('INV-000001');
+    const schema = published(w, tenantWide('INV-{seq:6}'));
+    // Two documents, but the second number is on neither of them.
+    expect(await raise(w, '|', 3, { schema })).toBe(GAP);
+    expect(await raise(w, '|', 2, { schema })).toBe('ok');
+    expect(await post(w, {}, schema)).toBe('INV-000002');
+  });
 });
 
 describe('gap free: through the request path', () => {
