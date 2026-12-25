@@ -323,12 +323,18 @@ describe('the policy', () => {
     expect(satisfies(p, ['email-code'], { ...user, id: 'glass' })).toBe(false);
   });
 
-  it('is required nowhere that sso is not offered, nor without signin.policy', () => {
+  it('is required without the keys too while a connection is active, and nowhere else (J-3)', () => {
+    for (const features of [KEYS, ['signin.methods', 'signin.policy'], [SSO], []]) {
+      const p = effectivePolicy(ROW, features, [], { ...FACTS, ssoActive: true });
+      expect(p, JSON.stringify(features)).toMatchObject({
+        ssoRequired: true,
+        ssoDomains: FACTS.ssoDomains,
+      });
+      expect(satisfies(p, ['email-code'], { id: 'person', email: `a@${DOMAIN}` })).toBe(false);
+    }
     const cases: [readonly string[] | null, boolean][] = [
       [KEYS, false],
-      [['signin.methods', 'signin.policy'], true],
-      [[SSO], true],
-      [[SSO, 'signin.methods'], true],
+      [[], false],
       [null, true],
     ];
     for (const [features, ssoActive] of cases) {
@@ -354,11 +360,10 @@ describe('the policy', () => {
       reads: 1,
       policy: { ssoRequired: true, ssoDomains: [DOMAIN], breakGlassUserId: ws.mover.userId },
     });
-    expect(await read(KEYS.filter((k) => k !== SSO))).toMatchObject({
-      reads: 0,
-      policy: { ssoRequired: false },
-    });
-    expect(await read([SSO])).toMatchObject({ reads: 0, policy: { ssoRequired: false } });
+    // The keys gone, the rule holds.
+    for (const keys of [KEYS.filter((k) => k !== SSO), [SSO], []]) {
+      expect(await read(keys)).toMatchObject({ reads: 1, policy: { ssoRequired: true } });
+    }
     await setStatus(ws, 'disabled');
     expect(await read(KEYS)).toMatchObject({ reads: 0, policy: { ssoRequired: false } });
   });

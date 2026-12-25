@@ -5,9 +5,13 @@
 // needs a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`). The rules, the
 // store and the DNS check are `../sso/domains.ts`.
 //
-// `signin.ssoList`, `signin.ssoSave` and `signin.ssoRemove` (2.16, 4.3; step T12ES06a) have the
-// feature `signin.sso` in their meta; the two writes need the same fresh sign-in, and a support
-// session saves no connection (`FORBIDDEN`), though it may remove one. The rules and the store are `../sso/connections.ts`; the default roles go through the role check of
+// Without the keys, what is saved stays (J-3): a tenant that still has a connection or a domain may
+// read, check and remove it; adding a domain and saving a connection are locked.
+//
+// `signin.ssoList`, `signin.ssoSave` and `signin.ssoRemove` (2.16, 4.3; step T12ES06a): the save has
+// the feature `signin.sso` in its meta, the other two `core` and the rule above; the two writes need
+// the same fresh sign-in, and a support session saves no connection (`FORBIDDEN`), though it may
+// remove one. The rules and the store are `../sso/connections.ts`; the default roles go through the role check of
 // `members.setRoles`.
 //
 // `signin.scimTokens`, `signin.scimTokenCreate` and `signin.scimTokenRevoke` (2.21, 4.3; step
@@ -69,8 +73,15 @@ import {
   recordOf,
   removeDomain,
   SsoDomainRefused,
+  verifiedDomains,
 } from '../sso/domains.ts';
-import { DOMAIN_FEATURES, FeatureOff, requireAnyFeature } from '../sso/features.ts';
+import {
+  DOMAIN_FEATURES,
+  FEATURE_SSO,
+  FeatureOff,
+  holdsAnyFeature,
+  requireAnyFeature,
+} from '../sso/features.ts';
 import { impl } from './base.ts';
 import { checkRoles, knownRoles } from './members.ts';
 
@@ -81,6 +92,19 @@ type Context = Parameters<typeof tenantContext>[0];
 /** The tenant's context after the feature gate and the step-up, in this order. */
 function gated(context: Context): TenantContext {
   requireAnyFeature(tenantContext(context), DOMAIN_FEATURES);
+  return freshContext(context);
+}
+
+/** Answers `NOT_FOUND` unless the tenant holds one of `keys` or still has a connection or a domain. */
+async function assertKept(t: TenantContext, keys: readonly string[]): Promise<void> {
+  if (holdsAnyFeature(t.features, keys)) return;
+  const [connections, domains] = await Promise.all([listSsoConnections(t.db), listDomains(t.db)]);
+  if (connections.length === 0 && domains.length === 0) requireAnyFeature(t, keys);
+}
+
+/** As `gated`, also open to a tenant without the keys that still has something to look at. */
+async function gatedOrKept(context: Context, keys = DOMAIN_FEATURES): Promise<TenantContext> {
+  await assertKept(tenantContext(context), keys);
   return freshContext(context);
 }
 
@@ -185,7 +209,7 @@ export const signinCompany = {
 
   domainCheck: impl.signin.domainCheck.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const t = gated(context);
+      const t = await gatedOrKept(context);
       const domain = normaliseDomain(input.domain);
       const row = await findDomain(t.db, domain);
       if (!row) throw (errors as Raise).NOT_FOUND?.();
@@ -200,7 +224,7 @@ export const signinCompany = {
 
   domainRemove: impl.signin.domainRemove.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const t = gated(context);
+      const t = await gatedOrKept(context);
       const domain = normaliseDomain(input.domain);
       if (!(await findDomain(t.db, domain))) throw (errors as Raise).NOT_FOUND?.();
       if (!(await removeDomain(t.db, t.actor, domain))) throw (errors as Raise).NOT_FOUND?.();
@@ -208,15 +232,19 @@ export const signinCompany = {
     }),
   ),
 
-  ssoList: impl.signin.ssoList.handler(async ({ context }) => {
+  ssoList: impl.signin.ssoList.handler(async ({ context, errors }) => {
     const t = tenantContext(context);
+    const editable = t.features.includes(FEATURE_SSO);
     const [connections, domains, hosts] = await Promise.all([
       listSsoConnections(t.db),
       listDomains(t.db),
       activeHosts(t.tenant.id),
     ]);
+    if (!editable && connections.length === 0 && domains.length === 0) throw errors.NOT_FOUND();
+    const verified = domains.filter((d) => d.verifiedAt !== null).map((d) => d.domain);
     return {
-      connections: connections.map((c) => connectionView(c, hosts)),
+      editable,
+      connections: connections.map((c) => connectionView(c, hosts, verified)),
       domains: domains.map((d) => ({
         domain: d.domain,
         record: recordOf(d.domain, d.token),
@@ -239,13 +267,17 @@ export const signinCompany = {
         assertCovers({ given });
         return given;
       });
-      return connectionView(saved, await activeHosts(t.tenant.id));
+      const [hosts, verified] = await Promise.all([
+        activeHosts(t.tenant.id),
+        verifiedDomains(t.db),
+      ]);
+      return connectionView(saved, hosts, verified);
     }),
   ),
 
   ssoRemove: impl.signin.ssoRemove.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const t = freshContext(context);
+      const t = await gatedOrKept(context, [FEATURE_SSO]);
       await removeSsoConnection(t.db, t.actor, input.id);
       return { id: input.id };
     }),

@@ -286,6 +286,20 @@ const DEAL_ANSWERS: Record<RoleKey, Record<Op, Outcome>> = {
     "delete another user's record": 'forbidden',
   },
 };
+/**
+ * A line on a quote of another user (chain F repair F3): the lines of a quote follow the quote, so
+ * `sales` writes none there, not even a line of their own; reading and the other roles are as on
+ * a deal.
+ */
+const LINE_ON_ANOTHER_QUOTE: Record<RoleKey, Record<Op, Outcome>> = {
+  ...DEAL_ANSWERS,
+  sales: {
+    ...DEAL_ANSWERS.sales,
+    'create a record': 'forbidden',
+    'update an own record': 'forbidden',
+    'delete an own record': 'forbidden',
+  },
+};
 /** The money fields `viewer` may not see; every other field is visible to every role. */
 const HIDDEN_FROM_VIEWER: Record<'deal' | NewKey, string[]> = {
   deal: ['amount'],
@@ -304,6 +318,8 @@ describe('the CRM roles on quotes, quote lines and interactions, as on deals', (
   let tenant: TestTenant;
   let db: TenantDb;
   const shared: Record<string, string> = {};
+  /** The quote a new line is put on: another user's (`quote`) or the caller's own (`ownQuote`). */
+  let lineQuote: 'quote' | 'ownQuote' = 'quote';
   let n = 0;
   const view: SchemaView = schema;
 
@@ -346,7 +362,7 @@ describe('the CRM roles on quotes, quote lines and interactions, as on deals', (
         };
       case QUOTE_LINE:
         return {
-          [f('quote')]: shared.quote,
+          [f('quote')]: shared[lineQuote],
           [f('position')]: 1,
           [f('product')]: mark,
           [f('description')]: 'a line',
@@ -398,6 +414,9 @@ describe('the CRM roles on quotes, quote lines and interactions, as on deals', (
     ).id;
     shared.deal = (await sys().create(DEAL, { values: valuesOf(DEAL, 'the shared deal') })).id;
     shared.quote = (await sys().create(QUOTE, { values: valuesOf(QUOTE, 'the shared quote') })).id;
+    shared.ownQuote = (
+      await sys(USER).create(QUOTE, { values: valuesOf(QUOTE, 'the own quote') })
+    ).id;
   }, 30_000);
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
@@ -480,13 +499,30 @@ describe('the CRM roles on quotes, quote lines and interactions, as on deals', (
   }, 30_000);
 
   it('each role answers on quote, quote_line and interaction exactly as on deal', async () => {
-    for (const role of ROLE_KEYS) {
-      for (const [key, typeId] of Object.entries(NEW_TYPES)) {
-        for (const op of OPS) {
-          expect(await observe(role, typeId, op), `${role}: ${op} (${key})`).toBe(
-            DEAL_ANSWERS[role][op],
-          );
+    // A line is on a quote of the caller's own here; one on another user's quote is the next case.
+    lineQuote = 'ownQuote';
+    try {
+      for (const role of ROLE_KEYS) {
+        for (const [key, typeId] of Object.entries(NEW_TYPES)) {
+          for (const op of OPS) {
+            expect(await observe(role, typeId, op), `${role}: ${op} (${key})`).toBe(
+              DEAL_ANSWERS[role][op],
+            );
+          }
         }
+      }
+    } finally {
+      lineQuote = 'quote';
+    }
+  }, 60_000);
+
+  it('a line on another user’s quote: sales writes none there, the other roles as on deal', async () => {
+    expect(lineQuote).toBe('quote');
+    for (const role of ROLE_KEYS) {
+      for (const op of OPS) {
+        expect(await observe(role, QUOTE_LINE, op), `${role}: ${op} (line on another quote)`).toBe(
+          LINE_ON_ANOTHER_QUOTE[role][op],
+        );
       }
     }
   }, 60_000);

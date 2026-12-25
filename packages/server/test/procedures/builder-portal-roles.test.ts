@@ -15,8 +15,8 @@ import {
   ACCESS_RULES_FEATURE,
   featureIssue,
   portalRoleIssue,
-  publishCheck,
 } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures, type View } from '../permissions/support.ts';
 import {
@@ -283,30 +283,30 @@ describe('role variables and links of a portal role without access.rules', () =>
     await refused([add(newId(), portal({ rules: governed }))], off(0), 'a new portal role');
   });
 
-  it('TUI02-F1: the role variables and links of a member role stay with its id, whatever audience is written under it', async () => {
-    // A member role that has them, published while the workspace had `access.rules`.
-    const id = newId();
-    const member = bodyOf({ rules: { [DEAL]: { read: linked } } });
-    await overrideFeatures(ws.tenantId, { 'access.rules': true });
-    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
-    await applied(admin(), [add(id, member)]);
-    expect((await publishAs(admin())).status).toBe(200);
-    const gone = { op: 'remove', id };
-    for (const on of [true, false]) {
+  // One case per setting, each with a role and versions of its own.
+  it.each([
+    { on: true, label: 'with portal' },
+    { on: false, label: 'without portal' },
+  ])(
+    'TUI02-F1: the role variables and links of a member role stay with its id, whatever audience is written under it, $label',
+    async ({ on, label }) => {
+      // A member role that has them, published while the workspace had `access.rules`.
+      const id = newId();
+      const member = bodyOf({ rules: { [DEAL]: { read: linked } } });
+      await overrideFeatures(ws.tenantId, { 'access.rules': true });
+      app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+      await applied(admin(), [add(id, member)]);
+      expect((await publishAs(admin())).status).toBe(200);
+      const gone = { op: 'remove', id };
       await withPortal(on);
-      const label = on ? 'with portal' : 'without portal';
       await refused([gone, add(id, portal())], off(1), `${label}: a portal role`);
       await refused([gone, add(id, bodyOf())], off(1), `${label}: a member role without them`);
       await applied(admin(), [gone, add(id, { ...member, name: { en: 'Renamed' } })]);
       const d = await draft();
       await call(admin(), 'builder.draftDiscard', { expectedRev: d.rev });
-    }
-    // The same where only the versions of the workspace know the id.
-    await applied(admin(), [gone]);
-    expect((await publishAs(admin())).status).toBe(200);
-    for (const on of [true, false]) {
-      await withPortal(on);
-      const label = on ? 'with portal' : 'without portal';
+      // The same where only the versions of the workspace know the id.
+      await applied(admin(), [gone]);
+      expect((await publishAs(admin())).status).toBe(200);
       await refused(
         [add(id, portal())],
         off(0),
@@ -322,11 +322,11 @@ describe('role variables and links of a portal role without access.rules', () =>
         off(0),
         `${label}: a member role without them, known from the versions`,
       );
-    }
-    await applied(admin(), [add(id, member)]);
-  });
+      await applied(admin(), [add(id, member)]);
+    },
+  );
 
-  it('TUI02-F1: without the feature portal, the role variables and links of a portal role stay with its id too', async () => {
+  it('TUI02-F1: without the feature portal, the role variables and links of a portal role stay with its id too, in the draft', async () => {
     // A portal role that has them, published while the workspace had `portal`.
     const id = newId();
     const customer = portal({ rules: governed });
@@ -336,8 +336,15 @@ describe('role variables and links of a portal role without access.rules', () =>
     await withPortal(false);
     await refused([update(id, portal())], off(0), 'a portal role without them');
     await applied(admin(), [update(id, { ...customer, name: { en: 'Renamed' } })]);
-    const d = await draft();
-    await call(admin(), 'builder.draftDiscard', { expectedRev: d.rev });
+  });
+
+  it('TUI02-F1: without the feature portal, the role variables and links of a portal role stay with its id too, known from the versions', async () => {
+    const id = newId();
+    const customer = portal({ rules: governed });
+    await withPortal(true);
+    await applied(admin(), [add(id, customer)]);
+    expect((await publishAs(admin())).status).toBe(200);
+    await withPortal(false);
     // Where only the versions of the workspace know the id.
     const gone = { op: 'remove', id };
     await applied(admin(), [gone]);

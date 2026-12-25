@@ -6,21 +6,15 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
-import { tailwind } from '../tailwind';
+import { compileFor } from '../../../packages/ui/tailwind';
 
 const uiSrc = join(import.meta.dirname, '..', '..', '..', 'packages', 'ui', 'src');
 const reader = join(uiSrc, 'components', 'code-reader');
 const stylesPath = join(uiSrc, 'styles.css');
 
-/** The stylesheet the build plugin makes from `packages/ui/src` alone. */
-async function stylesheet(without?: string): Promise<string> {
-  const transform = tailwind({ dirs: [uiSrc], without }).transform as (
-    code: string,
-    id: string,
-  ) => Promise<{ code: string } | null>;
-  const built = await transform(readFileSync(stylesPath, 'utf8'), stylesPath);
-  if (!built) throw new Error('The stylesheet was not built');
-  return built.code;
+/** The stylesheet the build makes from `packages/ui/src` alone. */
+function stylesheet(without?: string): Promise<string> {
+  return compileFor(readFileSync(stylesPath, 'utf8'), stylesPath, [uiSrc], without);
 }
 
 /** The files of `packages/ui/src` an entry brings with it, dynamic imports included. */

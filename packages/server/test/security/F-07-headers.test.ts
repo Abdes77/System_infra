@@ -17,9 +17,17 @@ const ADMIN: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
-/** The client alone may ask for the camera, and only its own pages may (Q48.1004). */
+/**
+ * The client alone may ask for the camera (Q48.1004), listens to the person and plays a sound made in
+ * the page (Q46.78), and only its own pages may.
+ */
 const EXPECTED: Record<string, Record<string, string>> = {
-  client: { ...ADMIN, 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()' },
+  client: {
+    ...ADMIN,
+    'Content-Security-Policy':
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+  },
   admin: ADMIN,
 };
 
@@ -43,10 +51,11 @@ describe('F-07: headers of the apps and the API', () => {
     });
   }
 
-  it('F-07: apps/portal/vercel.json keeps the camera, the microphone and the location closed', () => {
+  it('F-07: apps/portal/vercel.json keeps the camera, the microphone and the location closed, with no media-src', () => {
     const found = headersOf('portal');
     expect(found['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=()');
     expect(found['Content-Security-Policy']).toBe(CSP);
+    expect(CSP).not.toContain('media-src');
   });
 
   it('F-07: GET /api/health, an unknown path and a refused call of the client API carry nosniff, DENY and no-referrer', async () => {

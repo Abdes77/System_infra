@@ -1,0 +1,30 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows such an answer. A page for people in the place of the JSON, as a machine in between gives it.",
+  "ctx": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "bodyText": "<html>Please wait</html>"
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "message": "The answer with the objects is not JSON",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

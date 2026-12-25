@@ -655,6 +655,39 @@ describe('rate headers (V11)', () => {
   });
 });
 
+describe('the wait of a refusal', () => {
+  const refuses =
+    (status: number, headers: Record<string, string>): Fault =>
+    () => ({ status, headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
+
+  it.each<[string, number, Record<string, string>, number]>([
+    ['the time to its reset', 429, { 'x-ratelimit-reset': '1.5' }, 1_500],
+    [
+      'also with some left',
+      429,
+      { 'x-ratelimit-remaining': '40', 'x-ratelimit-reset': '9' },
+      9_000,
+    ],
+    ['of a 403, its answer to overuse', 403, { 'x-ratelimit-reset': '60' }, 60_000],
+    ['at most a day', 429, { 'x-ratelimit-reset': '999999' }, 86_400_000],
+  ])('%s', async (_name, status, headers, waitMs) => {
+    s.fault = refuses(status, headers);
+    for (const [operation, input] of ALL) {
+      const answer = await call(operation, input);
+      expect(answer).toMatchObject({ ok: false, code: `http_${status}`, detail: { waitMs } });
+    }
+  });
+
+  it.each<[string, number, Record<string, string>]>([
+    ['none was said', 429, {}],
+    ['it is a moment, not a length', 429, { 'x-ratelimit-reset': '1790000000' }],
+    ['the refusal is of another kind', 404, { 'x-ratelimit-reset': '2' }],
+  ])('there is none when %s', async (_name, status, headers) => {
+    s.fault = refuses(status, headers);
+    expect(await call('import_users')).not.toHaveProperty('detail');
+  });
+});
+
 describe('refuses', () => {
   const persons = { list: 'persons', limit: 500 };
   const leads = { list: 'leads', start: 0, limit: 500 };

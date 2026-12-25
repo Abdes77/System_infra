@@ -11,9 +11,9 @@
 // an API-only hosting project with its own rules: its buildCommand is the function build alone
 // (no `pnpm build`: no Vite app yet), it has no cron at all (neither a `crons` key nor a
 // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
-// `Referrer-Policy: no-referrer`. The client alone may ask for the camera, and for its own pages
-// only (Q48.1004); the microphone and the location are closed everywhere. Fixtures pass a folder as
-// the first argument.
+// `Referrer-Policy: no-referrer`. The client alone may ask for the camera (Q48.1004) and the
+// microphone, for its own pages only, and play a sound made in the page (Q46.78); the location is
+// closed everywhere. Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
 import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
@@ -41,19 +41,23 @@ function policy(file, config, name, separator) {
   return sent.flatMap((h) => h.value.split(separator)).map((part) => part.trim());
 }
 
-/** Who may use the camera, the microphone and the location: each named once, exactly so. */
+/** Who may use the camera, the microphone and the location, and what a page may play. */
 function checkDevices(app, file, config) {
   const permissions = policy(file, config, 'Permissions-Policy', ',');
-  const allowed = {
-    camera: app === 'client' ? '(self)' : '()',
-    microphone: '()',
-    geolocation: '()',
-  };
+  const own = app === 'client' ? '(self)' : '()';
+  const allowed = { camera: own, microphone: own, geolocation: '()' };
   for (const [device, who] of Object.entries(allowed)) {
     const found = permissions.filter((p) => p.split(/[\s=]/, 1)[0].toLowerCase() === device);
     if (found.join() !== `${device}=${who}`)
       errors.push(`${file}: /(.*) does not send ${device}=${who} in Permissions-Policy`);
   }
+  const media = policy(file, config, 'Content-Security-Policy', ';')
+    .filter((p) => /^media-src(\s|$)/i.test(p))
+    .join();
+  if (app === 'client' && media !== "media-src 'self' blob:")
+    errors.push(`${file}: /(.*) does not send media-src 'self' blob: in Content-Security-Policy`);
+  if (app !== 'client' && media !== '')
+    errors.push(`${file}: /(.*) must have no media-src in Content-Security-Policy`);
 }
 
 for (const app of ['client', 'admin', 'portal']) {

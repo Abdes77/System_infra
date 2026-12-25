@@ -64,6 +64,18 @@ import {
   startLocalMailServer,
 } from './mail-server.ts';
 
+/** The administrators for one case, instead of the real ones: more than one `notify` takes. */
+const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));
+vi.mock('../../../src/tenant-admins.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../src/tenant-admins.ts')>();
+  return {
+    ...real,
+    tenantAdmins: async (...args: Parameters<typeof real.tenantAdmins>) =>
+      crowd.userIds?.map((userId) => ({ userId, email: `${userId}@example.test`, name: '' })) ??
+      real.tenantAdmins(...args),
+  };
+});
+
 const FULL = process.env.INBOX_KPI === '1';
 /** KINB2: the messages of the load and how many of them are automatic. */
 const TOTAL = FULL ? 200 : 60;
@@ -84,6 +96,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  crowd.userIds = null;
   pollHooks.afterMessage = null;
   setMailTransportForTests(null);
   setMailSocketForTests(null);
@@ -430,6 +443,16 @@ describe('the email poll', () => {
     expect(await poll(t)).toBeUndefined();
     expect(await messagesOf(t, channelId)).toHaveLength(2);
   });
+
+  it('tells every administrator of a workspace that has more than 200', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t, { password: 'another-password-77c' });
+    crowd.userIds = Array.from({ length: 201 }, () => newId());
+    expect(await poll(t)).toBeUndefined();
+    expect(await channelOf(t, channelId)).toMatchObject({ status: 'error' });
+    const told = await errorNotifications(t);
+    expect(told.map((n) => n.user_id).sort()).toEqual([...crowd.userIds].sort());
+  }, 30_000);
 
   it('a wrong password sets the channel error and notifies the administrators once; a later good run sets it active', async () => {
     const t = await emailTenant();

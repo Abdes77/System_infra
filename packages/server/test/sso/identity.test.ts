@@ -74,6 +74,7 @@ const address = (name: string, domain = DOMAIN) => `${unique(name)}@${domain}`;
 const claims = (over: Partial<IdentityClaims> = {}): IdentityClaims => ({
   subject: unique('sub'),
   email: address('new'),
+  emailProven: true,
   ...over,
 });
 const resolve = (c: IdentityClaims, from = connection) =>
@@ -107,7 +108,7 @@ async function pending(from = connection) {
   const email = address('known');
   const userId = await findOrCreateUser(email);
   const subject = unique('sub');
-  const { linkId, code } = await codeFor({ subject, email }, from);
+  const { linkId, code } = await codeFor(claims({ subject, email }), from);
   return { email, userId, subject, linkId, code };
 }
 async function codeFor(c: IdentityClaims, from = connection) {
@@ -184,7 +185,9 @@ describe('rules 2, 4 and 5: the identity and the new person', () => {
     // The provider now sends another address: one that belongs to somebody else, even.
     const other = address('other-person');
     await findOrCreateUser(other);
-    expect(await resolve({ subject: first.subject, email: other, name: 'Changed' })).toEqual(made);
+    expect(
+      await resolve(claims({ subject: first.subject, email: other, name: 'Changed' })),
+    ).toEqual(made);
     expect(await identities(first.subject)).toEqual([
       { connection_id: connection.id, user_id: made.userId, email: other, seen: true },
     ]);
@@ -197,6 +200,27 @@ describe('rules 2, 4 and 5: the identity and the new person', () => {
     const second = await connect();
     // Same subject and address at the second connection: the person exists, so a code is asked for.
     expect((await resolve(first, second)).kind).toBe('confirm');
+  });
+});
+
+describe('an address the identity provider does not prove', () => {
+  const unproved = (over: Partial<IdentityClaims> = {}) => claims({ emailProven: false, ...over });
+
+  it('an unproved address makes no person', async () => {
+    const who = unproved();
+    await expect(resolve(who)).rejects.toEqual(refused('sso_email_unproven'));
+    expect(await personCount(who.email)).toBe(0);
+    expect(await identities(who.subject)).toEqual([]);
+  });
+
+  it('an unproved address of an existing person gets a code, which links them', async () => {
+    const email = address('known');
+    const userId = await findOrCreateUser(email);
+    const who = unproved({ email });
+    const { linkId, code } = await codeFor(who);
+    expect((await confirm(linkId, code)).userId).toBe(userId);
+    // From then on the subject is known, whatever the provider says of the address.
+    expect(await resolve(who)).toEqual({ kind: 'user', userId });
   });
 });
 
@@ -223,7 +247,7 @@ describe('the connection the sign-in began with', () => {
     await resolve(known, c);
     const person = address('racing');
     await findOrCreateUser(person);
-    const attempts = [known, { subject: unique('sub'), email: person }, claims()];
+    const attempts = [known, claims({ email: person }), claims()];
     for (const [i, attempt] of attempts.entries()) {
       let answered: Promise<unknown> = Promise.resolve();
       await withConn('admin', tenant.target, async (conn) => {
@@ -282,10 +306,12 @@ describe('rule 3: the link code', () => {
     expect(await linkRows(p.linkId)).toEqual([]);
     await expect(confirm(p.linkId, p.code)).rejects.toEqual(refused('sso_code_invalid'));
     // From now on the subject alone is enough, and the person is as they were.
-    expect(await resolve({ subject: p.subject, email: p.email, name: 'New name' })).toEqual({
-      kind: 'user',
-      userId: p.userId,
-    });
+    expect(await resolve(claims({ subject: p.subject, email: p.email, name: 'New name' }))).toEqual(
+      {
+        kind: 'user',
+        userId: p.userId,
+      },
+    );
     expect(await userRow(p.userId)).toEqual(before);
   });
 
@@ -377,7 +403,7 @@ describe('rule 3: the link code', () => {
 
   it('a new code replaces the one before it for the same subject', async () => {
     const p = await pending();
-    const again = await codeFor({ subject: p.subject, email: p.email });
+    const again = await codeFor(claims({ subject: p.subject, email: p.email }));
     await expect(confirm(p.linkId, p.code)).rejects.toEqual(refused('sso_code_invalid'));
     expect((await confirm(again.linkId, again.code)).userId).toBe(p.userId);
   });
@@ -420,10 +446,8 @@ describe('rule 3: the link code', () => {
 
   it('an address gets at most five codes an hour', async () => {
     const p = await pending();
-    for (let i = 0; i < 4; i++) await codeFor({ subject: unique('sub'), email: p.email });
-    await expect(resolve({ subject: unique('sub'), email: p.email })).rejects.toEqual(
-      refused('sso_code_limit'),
-    );
+    for (let i = 0; i < 4; i++) await codeFor(claims({ email: p.email }));
+    await expect(resolve(claims({ email: p.email }))).rejects.toEqual(refused('sso_code_limit'));
     await afterAnswerDone();
     expect(await readFakeInbox(p.email)).toHaveLength(5);
   });
@@ -431,16 +455,16 @@ describe('rule 3: the link code', () => {
   it('one answer posted again and again, also at the same moment, costs one of the five', async () => {
     const email = address('replayed');
     await findOrCreateUser(email);
-    const once = () => ({
-      subject: unique('sub'),
-      email,
-      assertion: { id: unique('assertion'), notOnOrAfter: new Date(Date.now() + 60_000) },
-    });
-    const claims = once();
-    const both = await Promise.allSettled([resolve(claims), resolve(claims)]);
+    const once = () =>
+      claims({
+        email,
+        assertion: { id: unique('assertion'), notOnOrAfter: new Date(Date.now() + 60_000) },
+      });
+    const first = once();
+    const both = await Promise.allSettled([resolve(first), resolve(first)]);
     expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     for (let i = 0; i < 4; i++) {
-      await expect(resolve(claims)).rejects.toEqual(refused('saml_replayed'));
+      await expect(resolve(first)).rejects.toEqual(refused('saml_replayed'));
     }
     for (let i = 0; i < 4; i++) expect((await resolve(once())).kind).toBe('confirm');
     // The sixth is refused, and its answer is not used up: the refusal took everything back.

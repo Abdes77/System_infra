@@ -170,6 +170,7 @@ describe('the rules of the data lifecycle', () => {
         ['default_rows', 'warning', 'database', 3600],
         ['deletion_due', 'info', 'tenant', 3600],
         ['deletion_untold', 'warning', 'tenant', 3600],
+        ['deletion_undone', 'critical', 'tenant', 3600],
       ],
     );
   });
@@ -261,6 +262,9 @@ describe('the rules of the data lifecycle', () => {
     expect(await found()).toEqual([first, second].sort());
     await operation(half, 'delete', 'done', { finishedAt: at(-60 * DAY), requestedBy: newId() });
     expect(await found()).toEqual([second]);
+    // The tick that failed it had a clock 5 minutes ahead; the done one has the database's.
+    await operation(old, 'delete', 'done', { finishedAt: at(-90 * DAY - 300_000) });
+    expect(await found()).toEqual([]);
   });
 
   it('archive_refused: a run failed for unexpected rows; emails; resolves', async () => {
@@ -362,9 +366,11 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these six rules after those of T11D (five),
-    // `database_last_open` of track TS6C, the canary of track TLFC and the foreign advertising
-    // account of track TADH.
+    // The default `rules` part of the fleet tick runs these seven rules after those of T11D (five),
+    // `database_last_open` of track TS6C, the canary of track TLFC, the payment events of chain F's
+    // repairs 14, the refused client and the unlisted refusal of a connector (repairs 7), the unmet
+    // sign-in rules (J-3), the missing figures of track TAB2 and the foreign advertising account of
+    // track TADH.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -372,7 +378,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(14);
+    expect(report?.units).toBe(20);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

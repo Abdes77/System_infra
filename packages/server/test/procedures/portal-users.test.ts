@@ -191,12 +191,13 @@ const everyCall = (): [string, unknown][] => {
     ['portalUsers.enable', { id }],
     ['portalUsers.remove', { id }],
     ['portalUsers.resendInvitation', { id }],
+    ['portalUsers.resetSignIn', { id }],
     ['portalUsers.sessionsEnd', { id }],
   ];
 };
 
 describe('who may call', () => {
-  it('refuses a member without manageMembers on all eight procedures', async () => {
+  it('refuses a member without manageMembers on all nine procedures', async () => {
     for (const who of ['sales', 'viewer', 'limited'] as const) {
       for (const [path, input] of everyCall()) {
         expect([who, path, (await as(who).call(path, input)).status]).toEqual([who, path, 403]);
@@ -204,7 +205,7 @@ describe('who may call', () => {
     }
   });
 
-  it('answers NOT_FOUND on all eight while the feature portal is off', async () => {
+  it('answers NOT_FOUND on all nine while the feature portal is off', async () => {
     const client = app.as({ cookie: plain.cookie }, plain.host);
     for (const [path, input] of everyCall()) {
       expect([path, (await client.call(path, input)).status]).toEqual([path, 404]);
