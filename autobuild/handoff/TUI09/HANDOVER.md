@@ -1,12 +1,10 @@
 # TUI09: hand-over
 
-**THE WAKE RULE** (chain session, 25 December 2026). At the first wake after a stop of more than two hours, before any work:
+**WHO BUILDS IT.** Since 25 December 2026, 06:42 UTC (board orders 808, 817): chain E, on the copy `claude/final-build-tui09-e`, started from b2ef249f4. Chain D's branch `claude/final-build-tui09` is left as it was; nothing is pushed there. Reports go to chain E's chain session (`autobuild/CHAIN_E.md`), which opens the pull request and merges.
 
-1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
-2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: change nothing, push nothing; send the chain session two lines (what you saw) and wait.
-3. Only if the track is still chain D's and the branch is as it was left: go on from here, first merging main (8bd90d915 or later) between two steps.
+**THE WAKE RULE.** At the first wake after a stop of more than two hours, before any work: `git fetch origin`; `node autobuild/coord.mjs board`. The track is claimed by another chain, or this branch holds commits that are not this session's: change nothing, push nothing, send the chain session two lines. Else go on from here. The account is full from about 12:00 UTC on 25 December until 31 December 21:00 UTC.
 
-Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people). Branch `claude/final-build-tui09`, from main 507155d4. Written again at every closed step. Read first: `autobuild/specs/TUI09/ORDERS.md` (the full orders and every later ruling), then `autobuild/CHAIN.md` "A track session, step by step".
+Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people). Branch `claude/final-build-tui09-e`, first cut from main 507155d4. Written again at every closed step. Read first: `autobuild/specs/TUI09/ORDERS.md` (the full orders and every later ruling), then `autobuild/CHAIN.md` "A track session, step by step".
 
 ## Where it stands (25 December 2026)
 
@@ -16,7 +14,9 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - S08 composer and mentions (7ad53a36a): last full verify exit 1, only the known red (see Traps); the builder's run of it, exit 0, covers the merge of b069e2035.
 - S09 reply, edit, delete (bcd294b67): the review's full verify exit 0, 97,167 tests.
 - Main d4c2ca2bc is merged after S09 (4c25823ab): typecheck, lint, check and 4,569 tests of blocks, runtime, config and the assistant pass. By hand: `runtime/src/data/timeline.ts` keeps main's `OwnCache`/`maySend` and our `readAfterRefusal`. A full verify of it ran from 04:35 UTC; its result is in `verify-merge.txt` beside this file. No such file, or no `RESULT` line: it is owed, or comes with S10's.
-- NOTHING IS HALF DONE. The loop is `paused`, no step issued. Go on: `git log origin/claude/final-build-tui09` first (another session may have gone on), then `node autobuild/ab.mjs takeover`, `resume`, `next`: S10, the builder (sonnet, medium).
+- That verify ended with exit 0 (111,116 tests).
+- Main 9d38f8b31 is merged on top (cd3ace447, 25 December, by chain E; eight files, each two additions side by side): typecheck, lint, check, frozen and e2e-gate reviewed pass; blocks, runtime, builder, assistant and `tools/ai` tests pass (two files were red by time beside the static checks, green alone: `runtime/test/inbox/conversation-timeline.test.tsx`, `server/test/assistant-files/pictures.test.ts`). Its full verify comes with S10's.
+- Go on: `git log origin/claude/final-build-tui09-e` first, then `node autobuild/ab.mjs status`; in a new session `takeover`, `resume` if paused, `next`.
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
