@@ -578,6 +578,22 @@ describe('the other kinds', () => {
     expect(await usesOf(db, conn)).toEqual([{ kind: 'schedule_calendar', count: 1 }]);
   });
 
+  it('U-10c counts the business profile that is read, of its own workspace only', async () => {
+    const conn = newId();
+    const db = await workspace();
+    const other = await workspace();
+    await plant(db, (tx) =>
+      tx.query(
+        `insert into tenant.ads_business_profiles (tenant_id, connection_id, state)
+         values ($1::uuid, $2::uuid, 'listing')`,
+        [tx.tenantId, conn],
+      ),
+    );
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'advertising_business_profile', count: 1 }]);
+    expect(await usesOf(db, newId())).toEqual([]);
+    expect(await usesOf(other, conn)).toEqual([]);
+  });
+
   it('U-11 counts every inbox channel, a disabled one too', async () => {
     const conn = newId();
     const db = await workspace();
@@ -918,7 +934,12 @@ describe('no table with a connection id is forgotten', () => {
       expect(names, db.id).toEqual(expect.arrayContaining([...CONNECTION_USE_EXCEPTIONS]));
       expect(names, db.id).toEqual(expect.arrayContaining(connectionUseTables()));
       expect(connectionUseTables()).toEqual(
-        expect.arrayContaining(['inbox_channels', 'schedule_calendly', 'schedule_calendars']),
+        expect.arrayContaining([
+          'ads_business_profiles',
+          'inbox_channels',
+          'schedule_calendly',
+          'schedule_calendars',
+        ]),
       );
     });
   }

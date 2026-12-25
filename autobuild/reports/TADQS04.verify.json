@@ -1,0 +1,21 @@
+{
+ "step": "TADQS04",
+ "at": "2026-12-25T07:58:08.710Z",
+ "exit": 0,
+ "seconds": 2979,
+ "files": 2495,
+ "tests": 106456,
+ "failed": 0,
+ "head": "9ed5ba2ab941597597c6f3389420d1484fbda8b2",
+ "code": {
+  "packages/db/migrations/tenant/4195_ads_business_profiles.sql": "1dc8ef0600e3d78f51248d54336cc8be92e71d972a52c1ef1717bb92c0cc36c6",
+  "packages/db/src/schema/tenant.ts": "8afb05c77bdf4c1606723abad0110afb7d249b2dff1e2223f6f70c1e17e2e1b8",
+  "packages/db/src/tenant-tables.ts": "91bc66d28c870663d5042b02aa5d1d60ba243b123986d7650595d5c699016466",
+  "packages/db/test/ads-business-profiles.test.ts": "b109758cf79a5270ecbcf1a8bbd4eadcad4d6213530a4cdbe88da32771c75e89",
+  "packages/db/test/client-role.extras.json": "b387214a4b9af574835f9eb080627dd438fb8a622b34f5373c9e1f468a088494",
+  "packages/db/test/tenant-rows.ts": "4a99919552e86ce5b33d045269261d864253c985fbe35640959c06c2945bd3e5",
+  "packages/db/test/tenant-tables.test.ts": "2a546ffc55da5f2075db7c1bb484d1aaa3aadb6dc7ead56c480fa36adfd1d219",
+  "packages/server/src/connectors/uses.ts": "a7556210df40fc922d46966b26a87c6c7f48d4279b378caf01f204bab42ba01d",
+  "packages/server/test/connectors/uses.test.ts": "eeaf0c7c594e981d3baa263671c7ef554d7453ef255a4ef9e49d7c0ebb3103e5"
+ }
+}

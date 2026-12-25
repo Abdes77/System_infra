@@ -2610,3 +2610,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADGS16a | K6 | navigation p95 85.5 ms; shell 319.71 kB gzip | target met; visited p95 85.5 ms, hovered p95 44.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADGS16a | KAD14 | 33 of 33 operations with build, answer and error fixture; 0 plain e-mail or phone in built requests | target met; pnpm test packages/ads-wire-google |
 | 2026-12-22 | TADG closing | K6 | navigation p95 81.1 ms; shell 319.71 kB gzip | target met; visited p95 81.1 ms, hovered p95 44.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S083 | K4 | 0 failed of 5706; old session worked; jobs 1711 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 9857 ms, p95 11640 ms; queue empty after 35 s | target met; pnpm rehearse:upgrade |

@@ -1014,4 +1014,32 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // The tenant's Google Business Profile (TADQ, migration 4195), read; Google has just answered once
+  // that the location is not there, so every time is set.
+  ads_business_profiles: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      location_id: '4711000000000000001',
+      state: 'ready',
+      listed_at: '2026-12-01T09:00:00Z',
+      facts: {
+        title: 'Harbour Bikes',
+        categories: ['Bicycle shop'],
+        address: null,
+        areas: ['Portland'],
+        phone: null,
+        website: 'https://harbour-bikes.example.test/',
+        hours: ['MONDAY 08:00-17:00'],
+        services: [{ name: 'Repairs', text: null }],
+        description: null,
+        language: 'en',
+      },
+      read_at: '2026-12-01T09:00:00Z',
+      next_read_at: '2026-12-08T12:00:00Z',
+      asked_at: '2026-12-01T08:59:00Z',
+      tried_at: '2026-12-08T12:00:00Z',
+      missing_at: '2026-12-08T12:00:00Z',
+    },
+  }),
 };

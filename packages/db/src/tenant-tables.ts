@@ -197,6 +197,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
+  // TADQ: a copy of an outside answer with an end date; a restore must not bring an old one back.
+  ads_business_profiles: { restore: 'keep' },
   // TSCH2: a link to a live connection and a cache of the outside calendar, which a rewind must
   // not undo.
   schedule_calendars: { restore: 'keep' },

@@ -3115,3 +3115,57 @@ export const totalsRollupMembers = tenantSchema.table(
     index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
   ],
 );
+
+/**
+ * The tenant's Google Business Profile, one row (4195, Q41.1542): the integration connection, the
+ * location, the list to pick it from and the facts read of it. `candidates` and `facts` are copies
+ * of Google's answer that end 28 days after `listedAt` and `readAt`: the checks refuse either
+ * without its time or in a state that has none.
+ */
+export const adsBusinessProfiles = tenantSchema.table(
+  'ads_business_profiles',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    locationId: text('location_id'),
+    state: text('state').notNull(),
+    candidates: jsonb('candidates'),
+    more: boolean('more').notNull().default(false),
+    listedAt: at('listed_at'),
+    facts: jsonb('facts'),
+    readAt: at('read_at'),
+    nextReadAt: at('next_read_at'),
+    askedAt: at('asked_at'),
+    triedAt: at('tried_at'),
+    missingAt: at('missing_at'),
+    errorCode: text('error_code'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('ads_business_profiles_location_id_check', sql`${t.locationId} ~ '^[0-9]{1,25}$'`),
+    check(
+      'ads_business_profiles_state_check',
+      sql`${t.state} in ('listing', 'choose', 'ready', 'not_verified', 'closed', 'lost', 'failed')`,
+    ),
+    check('ads_business_profiles_error_code_check', sql`${t.errorCode} ~ '^[a-z0-9_]{1,64}$'`),
+    check('ads_business_profiles_version_check', sql`${t.version} >= 1`),
+    check('ads_business_profiles_candidates_object', sql`jsonb_typeof(${t.candidates}) = 'object'`),
+    check(
+      'ads_business_profiles_candidates_size',
+      sql`octet_length(${t.candidates}::text) <= 65536`,
+    ),
+    check(
+      'ads_business_profiles_candidates_state',
+      sql`${t.candidates} is null or (${t.listedAt} is not null and ${t.state} in ('listing', 'choose'))`,
+    ),
+    check('ads_business_profiles_facts_object', sql`jsonb_typeof(${t.facts}) = 'object'`),
+    check('ads_business_profiles_facts_size', sql`octet_length(${t.facts}::text) <= 32768`),
+    check(
+      'ads_business_profiles_facts_state',
+      sql`${t.facts} is null or (${t.readAt} is not null and ${t.state} in ('ready', 'failed'))`,
+    ),
+  ],
+);
