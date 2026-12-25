@@ -152,3 +152,8 @@ Deploy lines so far:
 
 - **Check-ins of 23 paused tracks stand at "MM 13-23 31 12 *"**: they begin by themselves on 31 December from 13:00 UTC and END at midnight. FIRST THING after the reset: put every one back to hourly (`list_triggers`, same minute: "MM * * * *"). They are TINB4 23, T15U 49, TUI04 45, TAB3 41, TUI01B 37, TUP5 41, TIMPU2 33, T15I 48, TUI18 36, TUI05 58, T20D 52, TIMPVH 34, TPO1 42, T12H 50, TPO11 44, TAS1 40, TAB4 36, TIP10 20, TIP1 16, TS6B 12, TPO10 14, TAS5 26, TS9C 8. TIMPS1 has one single check-in on 31 December 13:05. T15D (minute 6) and the chain session (minute 9) still run hourly until 272 is in main.
 - Main bc26938457: all green, deploy and migrate steps skipped. 272 at c56bc68467: GitHub all green; the full local verify is still running; lands on its exit 0.
+
+## 25 December, 23:55 UTC
+
+- 272 on c56bc68467: GitHub all green; the local verify ended red in two tests of the site's door (TWS18, not touched by 272): 142,523 passed, 2 failed. It starts again at 00:10 UTC on the same head and ends about 01:45. Lands on exit 0. In the lane.
+- **Repairs 27, two more tests of main red by time**: (a) packages/server sites/door/counters.test.ts "has its part once in a window of the site, also when its counter began in the window before": red for every run that reaches it between 22:30 and 23:00 UTC (real time plus 90 minutes crosses midnight, a network then gets a second part, which the code intends): give the case a fixed start. (b) sites/door/review-order41.test.ts "a wrong proof is checked without the derivation": compares two measured times; count the derivations instead.
