@@ -42,3 +42,10 @@ Deploy lines so far:
 - Bundle 2 (`claude/chain-f-bundle-2`, 0a3aa1cbb0, main 25691b4a5d inside): approved and joined are repairs 4, 5/10 (64bb55f1b5), 6, 7 (748adb22cb), 8, 9 (2db72ad8f5), 13, 15 (9655fb8104), 16 (788cfb3743), the deletion job and the second-factor page (f382f0468a). Joins to be read: `ai/allowance.ts` holds the one limit rule; `jobs/src/schedules.ts` reads the tenants before the claim and calls `onClaimed` right after it; 15 alert rules.
 - Still to join: 1 (e1ae8d012a, second look), 7's follow-ups (134cf0246a, third look), 12, 14 (being corrected), 15's two follow-ups, the export without secrets. Repairs 18 (4611f2686b, release order) and 19 (the import's speed test) are in review and being built; each may land alone.
 - Places: the two repair sessions end soon; then TUI05 and TUI18 on copies (order 844), then TIMPS1, TIMPU2, T15I, T15D.
+
+## 25 December 2026, 10:25 UTC
+- Bundle 1 is in main: 1f09ff9b0c (222; 227 merged with it, 223 closed). The test phase runs in five shards.
+- Bundle 2: branch claude/chain-f-bundle-2 at 3f9b9b1d65, on that main, with repairs 19 inside. An independent reading of the joins runs (report R22). Still to join: 12 (being repaired after its second look), 18 (second look runs), 20 (being built). Then one full verify, K1 --gate, landing.
+- Repairs 14 (payments) are approved at a795397c23 and land by themselves AFTER 232, as branch claude/chain-f-repairs-14b, with three more repairs.
+- Repairs 3 (sign-in: codes, J-3, Google with tenant migration 1221) comes after bundle 2 if it is not ready in time.
+- Hosting token: the secret is called RELEASE_VERCEL_TOKEN once repairs 18 is in main; nobody adds one called VERCEL_TOKEN.

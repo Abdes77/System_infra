@@ -56,6 +56,8 @@ Needs: TPO1, TWS18.
 
 - **Q58.208a After a person's *send it again* (found by TPO12, 25 December 2026; it narrows design part 58 section 6).** The first sending may still appear late, so the sender looks before EVERY try, not only the first, and stops when the look cannot be read or shows a post of ours. A refusal, a 429 or a 401 of the second sending, and the end of its tries, leave the target `unsure`, never `refused` or `waiting`. Histories to take over: `packages/posts-wire-google/test/caller.test.ts`, `[send again]`.
 
+> Read first: the six rules for the caller in `docs/DECISIONS.md`, lines "TPO10S08c: for TPO2" (branch `claude/final-build-tpo10-f` until TPO10 is in `main`). They replace parts of TPO9S04's lines.
+
 ## KPIs of this track
 
 | KPI | Measures | Target | Command |
