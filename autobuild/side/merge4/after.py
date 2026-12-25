@@ -18,5 +18,8 @@ put('tools/seed/template-intake.ts', "  orgUnit: true,\n", "  orgUnit: true,\n  
 put('docs/design/part-40.md', "    | 'multiReference' | 'attachment' | 'orgUnit';\n", "    | 'multiReference' | 'attachment' | 'orgUnit' | 'legalEntity';\n")
 put('docs/design/part-40.md', "`multiReference`, `attachment` or `orgUnit` in version 1; files have a part of their own in the plan,\n",
     "`multiReference`, `attachment`, `orgUnit` or `legalEntity` in version 1; files have a part of their own in the plan,\n")
+# the two test tables with a row for every field type get this one: no column kind fits it, no transform fills it
+put('packages/intake/test/headers.test.ts', "    orgUnit: [],\n", "    orgUnit: [],\n    legalEntity: [],\n")
+put('packages/intake/test/plan.test.ts', "  orgUnit: 0,\n", "  orgUnit: 0,\n  legalEntity: 0,\n")
 for f in dict.fromkeys(DONE): print('repaired', f)
 if DONE: subprocess.run(['git', 'add', '--', *dict.fromkeys(DONE)], check=True)

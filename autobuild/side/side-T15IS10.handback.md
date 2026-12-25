@@ -5,7 +5,7 @@
 - **Events for every row (T15D's head a36d9255c, read, not run on it):** yes. Recording and voiding write only the head of the invoice and emit its `record.updated`; when nothing changed, no version and no event. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Tests in `payments.test.ts`: after recording and after voiding. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
 
 Results on this tree, through the lock:
-<!--10-->not run yet on f0f58effb.
+- on f0f58effb: typecheck, lint, check 0; `invoicing` with `packages/api-contract` 495 passed, one skipped (KINV1's measured run); isolation files and billing matrix 592 of 592; contract 831 of 831. Not run: K1, K2, the full verify.
 
 What follows is the hand-back of the older base; where the two differ, the above counts.
 

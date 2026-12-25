@@ -12,10 +12,10 @@ index fc633c15b..6989f91d4 100644
    "K2": {
      "value": 100,
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a0af24432..7e87e4362 100644
+index a0af24432..96638b7f2 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9886,3 +9886,19 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+@@ -9886,3 +9886,20 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
  - T15IS04: an empty `supply` of a line is that of its product's kind, else `services`, the value the column starts with; when that kind is hidden from the reader, the line is `supply_required`, because `services` could give another tax than the posting of someone who sees it.
  - T15IS04: of the reasons of `InvoicingNotFound` the API tells only `invoicing_not_installed`.
  - T15IS04: the isolation world has a draft invoice with a line per tenant and its shared role the invoice types; the check of `records.index.fill` therefore counts, for a type on a table of its own, a row of that type in that table as a record too, because the index keeps the fields of both storage settings.
@@ -35,6 +35,7 @@ index a0af24432..7e87e4362 100644
 +- T15IS08: `packages/server/test/inbox/kpi.test.ts` and `packages/server/test/inbox/meta/kpi.test.ts` demand that every job run ends `done`; their tenants get the key `invoicing.core`, as they got `webhooks.core` from T09ES02, so the new job runs there and is timed. No assertion changed.
 +- T15IS08: "every recorded source fixture" of `packages/server/test/inbox/meta/kpi.test.ts` posts its fixtures in parts of 10, not 20: with one job more for each record event a part of 20 needed more passes than the 200 of `runJobsUntilIdle`. The limit, the fixtures and the assertions are the same.
 +- T15IS08: `packages/server/test/isolation/reports.test.ts` runs the jobs of world A's setup in its `beforeAll`, after B's fingerprint was taken. Case 3 ran them inside its 5 s: 3.7 s without the job `invoicing.recalc`, 4.4 to 4.8 s with it, and K1 was red twice by its time limit. No limit and no assertion changed.
++- T15IS08: "TAS9 attack 8" (`packages/server/test/assistant-files/attacks.test.ts`) runs the jobs left by its workspace's setup and by the earlier cases before its marker exists. With one job more for each record event they needed, together with the failing job under test, more than the 200 passes of `runJobsUntilIdle`. No limit and no assertion changed.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
 index 67eb4cb4d..f76adb1cb 100644
 --- a/docs/contracts/permissions.md
@@ -951,6 +952,42 @@ index 393692410..96d68d563 100644
    registerCommentsNotifyJob();
    registerFormulaReconcileJob();
    registerFormulaRecalcJob();
+diff --git a/packages/server/test/assistant-files/attacks.test.ts b/packages/server/test/assistant-files/attacks.test.ts
+index b8c09fd4d..5a80b062f 100644
+--- a/packages/server/test/assistant-files/attacks.test.ts
++++ b/packages/server/test/assistant-files/attacks.test.ts
+@@ -306,6 +306,14 @@ async function publishMember(hidden: string[]): Promise<void> {
+   version += 1;
+ }
+ 
++/** Runs what the setup or earlier cases left to do in the workspace: several jobs a record. */
++async function runAllJobs(): Promise<void> {
++  resetJobs();
++  registerServerJobs();
++  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
++  resetJobs();
++}
++
+ beforeAll(async () => {
+   objectsDir = useLocalStore();
+   [ws, other] = await Promise.all([
+@@ -318,6 +326,7 @@ beforeAll(async () => {
+   limited = ws.members.viewer;
+   await setUserRoles(ws.db, seedActor, colleague.userId, [MEMBER_ROLE]);
+   await setUserRoles(ws.db, seedActor, limited.userId, [OPEN_ROLE]);
++  await runAllJobs();
+ }, 120_000);
+ beforeEach(async () => {
+   vi.stubEnv('FILES_S3_BUCKET', '');
+@@ -750,6 +759,8 @@ async function rowsWith(mark: string): Promise<Record<string, number>> {
+ 
+ describe('what is left behind', () => {
+   it('TAS9 attack 8: no name, line or hidden byte of a file reaches a console line, a reported error, an audit row, an event or a job record', async () => {
++    // While no marker exists yet, so the drains below have this case's own events only.
++    await runAllJobs();
+     const mark = `KTAS9-LEAK-${newId().slice(-12)}`;
+     const name = `${mark}-name.txt`;
+     const photo = photos()[0] as { bytes: Buffer };
 diff --git a/packages/server/test/inbox/kpi.test.ts b/packages/server/test/inbox/kpi.test.ts
 index 7dbeb5e77..9a2b67098 100644
 --- a/packages/server/test/inbox/kpi.test.ts

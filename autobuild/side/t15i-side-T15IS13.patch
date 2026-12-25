@@ -739,10 +739,10 @@ index de6eaf3c9..03d42bb6e 100644
        return await call();
 diff --git a/packages/runtime/test/invoicing/invoicing.test.tsx b/packages/runtime/test/invoicing/invoicing.test.tsx
 new file mode 100644
-index 000000000..3f2654ab4
+index 000000000..82ec478a7
 --- /dev/null
 +++ b/packages/runtime/test/invoicing/invoicing.test.tsx
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,515 @@
 +// `BlockRuntime.invoicing` (docs/design/part-15.md 4.6): when it is there, what each read and call
 +// sends, one command per intent, what is read again after a change, and a text in the catalog for
 +// every code the server can answer.
@@ -1172,6 +1172,8 @@ index 000000000..3f2654ab4
 +  'rt_invoice',
 +  'rt_invoice_line',
 +  'rt_invoice_tax',
++  // A column of the line table that the template has no field on: copied where a tenant has one.
++  'service_place',
 +  // The configuration of a tenant without one: read as no pages.
 +  'not_provisioned',
 +  // Of a VAT number without its prefix, which is then read with the buyer's country.

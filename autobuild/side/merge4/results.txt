@@ -28,3 +28,15 @@ permissions exit 0 447s (with waiting) |  Test Files 48 passed (48); Tests 20170
 tools exit 1 659s (with waiting) |  Test Files 7 failed | 190 passed (197); Tests 38 failed | 3801 passed (3839);
 restore exit 0 291s (with waiting) |  Test Files 28 passed (28); Tests 254 passed (254);
 HEAD 9fe5e11b2 + e62ebe79c + after.py
+typecheck exit 1 2777s (with waiting) | 
+lint exit 0 31s (with waiting) | 
+check exit 0 270s (with waiting) | 
+frozen exit 0 0s (with waiting) | 
+HEAD 9fe5e11b2 + e62ebe79c + after.py with its tests
+typecheck exit 0 72s (with waiting) | 
+lint exit 0 38s (with waiting) | 
+check exit 0 137s (with waiting) | 
+frozen exit 0 0s (with waiting) | 
+validate exit 0 0s (with waiting) | 
+intake exit 1 317s (with waiting) |  Test Files 3 failed | 100 passed (103); Tests 7 failed | 5503 passed (5510);
+(machine restarted 04:57; same tree b861d6bc)

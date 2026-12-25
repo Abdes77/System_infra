@@ -747,6 +747,30 @@ index 5d041758b..5aead3cc8 100644
    required: boolean;
    writable: boolean; // false: computed, numbered or read-only for the caller
    indexed: boolean;
+diff --git a/packages/intake/test/headers.test.ts b/packages/intake/test/headers.test.ts
+index d073979ed..2af6dd32e 100644
+--- a/packages/intake/test/headers.test.ts
++++ b/packages/intake/test/headers.test.ts
+@@ -151,6 +151,7 @@ describe('kinds', () => {
+     multiReference: [],
+     attachment: [],
+     orgUnit: [],
++    legalEntity: [],
+   };
+   const EACH = Object.entries(FITS) as [FieldType, ColumnKind[]][];
+ 
+diff --git a/packages/intake/test/plan.test.ts b/packages/intake/test/plan.test.ts
+index 0e3de2cd9..bc8111b61 100644
+--- a/packages/intake/test/plan.test.ts
++++ b/packages/intake/test/plan.test.ts
+@@ -647,6 +647,7 @@ const FIELD_TYPES = Object.keys({
+   multiReference: 0,
+   attachment: 0,
+   orgUnit: 0,
++  legalEntity: 0,
+ } satisfies Record<TargetField['type'], 0>) as TargetField['type'][];
+ 
+ const TRANSFORMS: Record<Transform['kind'], Transform> = {
 diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
 index ed41e1a21..4dfd242c7 100644
 --- a/packages/server/src/testing.ts
