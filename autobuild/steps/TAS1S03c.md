@@ -36,6 +36,7 @@ export function showTurn(ctx, row: TurnRow, written?: WrittenAnswer): Promise<As
 
 - **Order inside `also`** (names of `store.ts`): first `saveTurn`, then the proposals get their `conversation_id`. The other way round a cancelled turn owes nothing any more, `lockLeft` refuses it and the whole end rolls back. The `commitChange` of the end puts `turnEvent` among its events.
 - **`endLeft` passes `freeForMs`** (2 minutes) in its `LeftTurn`, so a turn that was used again since the list was read is not ended. A cancelled turn that is not emptied but owes nothing any more (its open proposal was dismissed) only gets its text emptied, no message. The end of a cancelled turn always writes `EMPTIED` (`store.ts`), or `leftTurns` finds it for ever; `saveTurn` does not see to it.
+- From TAS1S03b: `resumeTurn` throws `TenantBusyError` and other "busy" errors (a write held up, a database out of reach), `TurnLostError` and `TurnFullError`: tell them apart with `reasonOf` of `tools.ts`, and pass its result to `runCall` as it is. `runCall` itself looks at `row.attempts` (the seventh call has one step, the eighth asks no model): do not count again.
 
 ## Read
 

@@ -23,6 +23,7 @@ The tools `find_actions({ query })` and `use_action({ action, input })`, and pro
 - From TAS1S03a: `ToolAnswer.stored` lets an answer pass the wrapper without the size bound, the check of the grounds and an entry in `calls`. For registered tools too only `storeInTurn` may lead to it. `ProposalRow.kind` and `actionOf` do not know the kind `action` yet.
 - **Two cleaners for what the model reads**: TAS8's `forModel` writes invisible and direction characters as escapes (`visibleText`), `neutralOutput` of `turns/tools.ts` does not, though it calls itself the one such function. Give `neutralOutput` that too, with a test (a text of a record read by `list_records` and by `use_action` looks the same).
 - A refused action may have `issues` with values: **only the `code`** goes into `calls`, `result`, audit rows and logs (S27).
+- From TAS1S03b: `callOf` in `turns/resume.ts` makes the entry of a proposal that is missing from `calls`; the kind `action` needs its case there.
 
 ## Read
 
