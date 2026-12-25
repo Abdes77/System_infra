@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:33:50.176Z",
+   "beat": "2026-12-25T13:34:29.818Z",
    "slots": 26,
    "read": 903
   },
@@ -726,6 +726,14 @@
    "chain": "f",
    "deploy": "nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)",
    "at": "2026-12-25T12:33:38.618Z"
+  },
+  {
+   "pr": 256,
+   "what": "TUI01 part A: the shared shell (menu, Today, Settings, phone); part B of TUI01 stays open",
+   "branch": "claude/final-build-tui01-c-e",
+   "chain": "e",
+   "deploy": "nothing to set; pnpm seed:templates publishes a new version of the template crm; staff upgrade existing workspaces; no migration",
+   "at": "2026-12-25T13:34:29.818Z"
   }
  ],
  "laneHeadSince": "2026-12-25T11:11:20.470Z",
