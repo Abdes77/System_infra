@@ -10,16 +10,21 @@
 // TS9CS05b: with `totals.rollups` the totals of the file come from stored totals, for the person's
 // own export rule, on the copy and on the database itself (the cases `stored-*`, on `STORED_PAGE`
 // and one live, synced rollup).
+//
+// TS9CS05c: a copy that is slow, hung or late with a refusal never costs an export its file: the
+// document is built on the database itself beside the copy's (the last block of this file, on
+// `LIST_PAGE`). The seam holds a chosen read until the test lets it go (`holding`).
 import { inflateSync } from 'node:zlib';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import type * as DbModule from '@erp/db';
-import type { TenantReadTx } from '@erp/db';
+import { setTenantWorkLimit, TenantBusyError, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   endReportingPools,
   reportingStandInEnv,
   setReportingProbeForTests,
+  setTenantWorkWaitMs,
   withConn,
 } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -79,6 +84,24 @@ interface Run {
 }
 const READS = ['list', 'get', 'totals', 'labels', 'getMany', 'computed'] as const;
 type Read = (typeof READS)[number];
+/** Which read is held: `nth` (from 1) of the export's stores on that handle, and where. */
+interface HoldSpec {
+  on: 'copy' | 'own';
+  at: 'before' | 'inside';
+  nth: number;
+}
+interface Hold extends HoldSpec {
+  taken: boolean;
+  /** The read has come to where it is held. */
+  arrived: Promise<void>;
+  arrive: () => void;
+  /** Resolves once the test lets the read go: on, or with the error it fails with. */
+  gate: Promise<unknown>;
+  letGo: (failure?: unknown) => void;
+  /** The held read has ended, whichever way. */
+  settled: Promise<void>;
+  settle: () => void;
+}
 
 const seam = vi.hoisted(() => ({
   /** The transactions of the stores on a reporting handle. */
@@ -93,6 +116,24 @@ const seam = vi.hoisted(() => ({
   conflicts: 0,
   /** What a store refuses, and how. */
   refuse: null as null | { by: 'copy' | 'both'; reads: readonly string[]; how: string },
+  holds: [] as Hold[],
+  /** The reads asked, for `HoldSpec.nth`: of the reporting handle, and of the stores by handle. */
+  asked: { handle: 0, copy: 0, own: 0 },
+  /** The statements that a reporting handle was given, wherever they ran. */
+  statements: 0,
+  /** When the export under test began (ms since the epoch). */
+  startedAt: 0,
+  /** The hold for this read, taken once. */
+  take(on: Hold['on'], at: Hold['at'], nth: number): Hold | undefined {
+    const hold = this.holds.find((h) => !h.taken && h.on === on && h.at === at && h.nth === nth);
+    if (hold) hold.taken = true;
+    return hold;
+  },
+  async pass(hold: Hold): Promise<void> {
+    hold.arrive();
+    const failure = await hold.gate;
+    if (failure !== undefined) throw failure;
+  },
 }));
 
 vi.mock('@erp/db', async (importOriginal) => {
@@ -109,7 +150,34 @@ vi.mock('@erp/db', async (importOriginal) => {
     };
     return real.commitChange(db, watched);
   };
-  return { ...real, commitChange };
+  // The reporting handle as the export gets it: a read may be held before its transaction, as one
+  // that waits for a place, a connection or `begin` is, and its statements are counted.
+  const getTenantDb: typeof real.getTenantDb = (tenantId, role, opts) => {
+    const handle = real.getTenantDb(tenantId, role, opts);
+    if (opts?.copy !== 'reporting') return handle;
+    return {
+      ...handle,
+      read: async (fn) => {
+        seam.asked.handle += 1;
+        const hold = seam.take('copy', 'before', seam.asked.handle);
+        try {
+          if (hold) await seam.pass(hold);
+          return await handle.read((tx) =>
+            fn({
+              ...tx,
+              query: (text, params) => {
+                seam.statements += 1;
+                return tx.query(text, params);
+              },
+            }),
+          );
+        } finally {
+          hold?.settle();
+        }
+      },
+    };
+  };
+  return { ...real, commitChange, getTenantDb };
 });
 
 vi.mock('@erp/records', async (importOriginal) => {
@@ -139,11 +207,38 @@ vi.mock('@erp/records', async (importOriginal) => {
         return result;
       }),
   });
+  /** `db` with the reads of its stores held as the test asks. */
+  const holdable = (on: Hold['on'], db: TenantDb): TenantDb => ({
+    ...db,
+    read: async (fn) => {
+      seam.asked[on] += 1;
+      const nth = seam.asked[on];
+      const before = on === 'own' ? seam.take(on, 'before', nth) : undefined;
+      const inside = seam.take(on, 'inside', nth);
+      let first = true;
+      try {
+        if (before) await seam.pass(before);
+        return await db.read(async (tx) => {
+          if (inside && first) {
+            first = false;
+            await seam.pass(inside);
+          }
+          return fn(tx);
+        });
+      } finally {
+        before?.settle();
+        inside?.settle();
+      }
+    },
+  });
   return {
     ...real,
     createRecordStore: (deps: RecordStoreDeps): RecordStore => {
       const onCopy = deps.db.copy !== undefined;
-      const db = onCopy ? watched(deps.db) : deps.db;
+      // Only while a case holds reads: a wrapped handle of the database itself cannot write.
+      const holds = seam.holds.length > 0;
+      const own = holds ? holdable('own', deps.db) : deps.db;
+      const db = onCopy ? watched(holdable('copy', deps.db)) : own;
       const store = real.createRecordStore({ ...deps, db });
       const wrap = (name: Read) => {
         const read = store[name] as (...args: unknown[]) => Promise<unknown>;
@@ -154,6 +249,8 @@ vi.mock('@erp/records', async (importOriginal) => {
             // Refused inside a transaction, as the store does.
             await db.read(async () => {
               if (refuse.how === 'field') throw new real.FieldNotReadyError(NAME);
+              if (refuse.how === 'busy') throw new TenantBusyError();
+              if (refuse.how === 'unexpected') throw new Error('an unexpected error');
               const code = refuse.how === 'index' ? 'FILTER_INDEX_FILLING' : 'QUERY_TOO_SLOW';
               throw new real.QueryLimitError(code, DEAL);
             });
@@ -298,6 +395,28 @@ const hiddenPage = () =>
     block('report.export', { formats: ['pdf', 'xlsx'] }),
   ]);
 
+/** A list first, so that a read refused there would be an empty table, and then a total. */
+const LIST_PAGE = newId();
+const listPage = () =>
+  reportPage(LIST_PAGE, 'x_report_list_first', 'List first', [
+    block('report.list', {
+      typeId: DEAL,
+      title: { en: 'Rows' },
+      sort: [{ field: NAME, dir: 'asc' }],
+      columns: [NAME, AMOUNT, PROBABILITY],
+    }),
+    block('report.table', {
+      typeId: DEAL,
+      title: { en: 'Sums' },
+      groupBy: { field: STAGE },
+      measures: [
+        { key: 'n', fn: 'count' },
+        { key: 'total', fn: 'sum', field: AMOUNT },
+      ],
+    }),
+    block('report.export', { formats: ['pdf', 'xlsx'] }),
+  ]);
+
 const stubEnv = reportEnv();
 const seedActor = { userId: null, staffId: null, requestId: 'report-reporting-seed' };
 let ws: PrintWorkspace;
@@ -333,14 +452,17 @@ interface File {
 type Asked = ReportRequest & { format: OutputFormat };
 
 /** The export of a new output of `userId`; the seam then holds what it did. */
-async function exported(userId: string, request: Asked): Promise<File> {
+async function exported(userId: string, request: Asked, deadlineMs?: number): Promise<File> {
   const row = await requestReport(ws, userId, request);
   const before = readFakePdfs().length;
   seam.runs = [];
   seam.own = [];
   seam.totals = [];
   seam.writes = [];
-  const result = await exportReport(ws.db, { outputId: row.id, now: NOW });
+  seam.asked = { handle: 0, copy: 0, own: 0 };
+  seam.statements = 0;
+  seam.startedAt = Date.now();
+  const result = await exportReport(ws.db, { outputId: row.id, now: NOW, deadlineMs });
   if (request.format === 'pdf') {
     const [made] = readFakePdfs().slice(before);
     return { raw: made?.html ?? '', sheets: [], notices: result.notices };
@@ -558,6 +680,7 @@ beforeAll(async () => {
     conditionalRole,
     exportWonRole,
     hiddenPage(),
+    listPage(),
     leadsRole,
     storedPage(),
   ]);
@@ -1039,5 +1162,326 @@ describe.each(FORMATS)('a report export from stored totals: %s', (format) => {
       times: [minuteOf(from), minuteOf(Date.now())],
       data: null,
     });
+  });
+});
+
+// ---------- TS9CS05c: the copy never costs an export its file ----------
+
+/** The time of an export of these cases: its part on the copy is a third of it. */
+const EXPORT_MS = 7_500;
+/** The limit of a case: its exports, and the reads it holds. */
+const CASE_MS = 40_000;
+const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, ms)));
+/** Until `ms` after the export under test began. */
+const untilExportAt = (ms: number) => later(seam.startedAt + ms - Date.now());
+
+/** A promise and what resolves it. */
+function latch<T>(): { promise: Promise<T>; open: (value: T) => void } {
+  let open: (value: T) => void = () => {};
+  const promise = new Promise<T>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+/**
+ * `run` with the reads of `specs` held; every one is let go and has ended when this returns,
+ * whatever `run` did, and nothing was rejected unhandled meanwhile.
+ */
+async function holding<T>(specs: HoldSpec[], run: (...holds: Hold[]) => Promise<T>): Promise<T> {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  // The worker's limit: the one of a test process would end a transaction held inside.
+  vi.stubEnv('TENANT_TX_LIMIT_MS', '30000');
+  const holds = specs.map((spec): Hold => {
+    const arrived = latch<void>();
+    const gate = latch<unknown>();
+    const settled = latch<void>();
+    return {
+      ...spec,
+      taken: false,
+      arrived: arrived.promise,
+      arrive: arrived.open,
+      gate: gate.promise,
+      letGo: gate.open,
+      settled: settled.promise,
+      settle: settled.open,
+    };
+  });
+  seam.holds = holds;
+  try {
+    return await run(...holds);
+  } finally {
+    for (const hold of holds) hold.letGo();
+    await Promise.all(holds.filter((h) => h.taken).map((h) => h.settled));
+    seam.holds = [];
+    // What waits for the end of a read has run.
+    await later(20);
+    process.off('unhandledRejection', onUnhandled);
+    expect(unhandled).toEqual([]);
+  }
+}
+
+describe('a report export and a copy that is slow, hung or late: xlsx', () => {
+  const admin = () => ws.members.admin.userId;
+  const asked: Asked = { format: 'xlsx', pageId: LIST_PAGE };
+  const lostConnection = () => Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+
+  it(
+    'copy-late-refusal: the copy says "still being prepared" at its last read, 50 ms before the deadline: the file of the database itself, no line',
+    async () => {
+      const main: Asked = { format: 'xlsx' };
+      const plain = await todays(admin(), main);
+      withCopy();
+      await exported(admin(), main);
+      const last = seam.runs.length;
+      expect(last).toBeGreaterThan(3);
+      const { FieldNotReadyError } = await import('@erp/records');
+      const file = await holding(
+        [
+          { on: 'copy', at: 'inside', nth: last },
+          { on: 'own', at: 'inside', nth: 1 },
+        ],
+        async (read, second) => {
+          void read.arrived
+            .then(() => untilExportAt(EXPORT_MS - 50))
+            .then(() => read.letGo(new FieldNotReadyError(NAME)));
+          // The database itself needs more than the 50 ms the refusal leaves.
+          void second.arrived.then(() => later(200)).then(() => second.letGo());
+          const made = await exported(admin(), main, EXPORT_MS);
+          expect(read.taken).toBe(true);
+          return made;
+        },
+      );
+      expect(seam.runs.some((r) => r.source === 'reporting' && r.ok)).toBe(true);
+      expectTheSame(file, plain);
+    },
+    CASE_MS,
+  );
+
+  it.each([
+    ['inside its transaction', 'inside'],
+    ['before its transaction', 'before'],
+  ] as const)(
+    'copy-slow: a read of the copy held %s outlasts the time of the export: the file of the database itself, no line, within the time',
+    async (_where, at) => {
+      const plain = await todays(admin(), asked);
+      withCopy();
+      const nth = at === 'inside' ? 2 : 1;
+      await holding([{ on: 'copy', at, nth }], async (read) => {
+        void read.arrived.then(() => untilExportAt(EXPORT_MS + 500)).then(() => read.letGo());
+        const file = await exported(admin(), asked, EXPORT_MS);
+        expect(Date.now() - seam.startedAt).toBeLessThan(EXPORT_MS);
+        expect(read.taken).toBe(true);
+        expectTheSame(file, plain);
+        expect(seam.own).toEqual(expect.arrayContaining(['list', 'totals']));
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'copy-little-slow: a read of the copy ends after its part, while the second build is held: the file is the one of the copy, whole, with the line',
+    async () => {
+      const plain = await todays(admin(), asked);
+      withCopy();
+      const asOf = minutesAgo(5);
+      copyAsOf(asOf);
+      await holding(
+        [
+          { on: 'copy', at: 'inside', nth: 1 },
+          { on: 'own', at: 'inside', nth: 1 },
+        ],
+        async (read, second) => {
+          void second.arrived.then(() => read.letGo());
+          const file = await exported(admin(), asked, EXPORT_MS);
+          const took = Date.now() - seam.startedAt;
+          // Longer than the part of the copy, and the second build was under way.
+          expect(took).toBeGreaterThan(EXPORT_MS / 3 - 50);
+          expect(took).toBeLessThan(EXPORT_MS);
+          expect(second.taken).toBe(true);
+          expect(seam.own).toEqual(['list']);
+          for (const run of seam.runs) {
+            expect(run).toMatchObject({ app: APP, source: 'reporting', ok: true });
+          }
+          expectOnlyTheLine(file, plain, asked, asOf.getTime());
+        },
+      );
+      // The build given up asked nothing more once its read was let go.
+      expect(seam.own).toEqual(['list']);
+    },
+    CASE_MS,
+  );
+
+  it.each([
+    ['held inside its transaction, goes on', 'inside', undefined],
+    ['held inside its transaction, loses its connection', 'inside', lostConnection],
+    ['held before its transaction, goes on', 'before', undefined],
+  ] as const)(
+    'copy-given-up: the read that was given up, %s: no statement more; until it has ended the next export asks no copy',
+    async (_what, at, failure) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const plain = await todays(admin(), asked);
+      withCopy();
+      await holding([{ on: 'copy', at, nth: 1 }], async (read) => {
+        expectTheSame(await exported(admin(), asked, EXPORT_MS), plain);
+        const once = [...seam.own];
+        expect(read.taken).toBe(true);
+
+        // While it is held: no read of the copy, no check of it, one build, no wait for the part.
+        let checks = 0;
+        setReportingProbeForTests(() => {
+          checks += 1;
+          return { usable: true, lagSeconds: 0, asOf: new Date() };
+        });
+        const next = await exported(admin(), asked, EXPORT_MS);
+        expect(Date.now() - seam.startedAt).toBeLessThan(EXPORT_MS / 3);
+        expectTheSame(next, plain);
+        expect(seam.asked.handle).toBe(0);
+        expect(checks).toBe(0);
+        expect(seam.own).toEqual(once);
+
+        seam.runs = [];
+        const before = seam.statements;
+        read.letGo(failure?.());
+        await read.settled;
+        await later(50);
+        expect(seam.statements).toBe(before);
+        expect(seam.runs).toEqual([]);
+        expect(seam.own).toEqual(once);
+      });
+      // It has ended: the copy is read again.
+      setReportingProbeForTests(null);
+      const file = await exported(admin(), asked);
+      expectAllOnCopy();
+      expectOnlyTheLine(file, plain, asked, earliestAnswer());
+    },
+    CASE_MS,
+  );
+
+  /** `run` while the tenant has one place for its database work, and waits 300 ms for it. */
+  async function withOnePlace(run: () => Promise<void>): Promise<void> {
+    setTenantWorkWaitMs(300);
+    setTenantWorkLimit(ws.tenantId, { max: 1, enforce: true });
+    try {
+      await run();
+    } finally {
+      setTenantWorkLimit(ws.tenantId, { max: 4, enforce: false });
+      setTenantWorkWaitMs(null);
+    }
+  }
+
+  it(
+    'copy-cap: a read of the copy keeps the one place of the tenant: the export fails with TenantBusyError at its deadline, never a file with an empty table',
+    async () => {
+      withCopy();
+      await withOnePlace(() =>
+        holding([{ on: 'copy', at: 'inside', nth: 1 }], async (read) => {
+          await expect(exported(admin(), asked, EXPORT_MS)).rejects.toBeInstanceOf(TenantBusyError);
+          const took = Date.now() - seam.startedAt;
+          expect(read.taken).toBe(true);
+          expect(took).toBeGreaterThan(EXPORT_MS - 50);
+          expect(took).toBeLessThan(EXPORT_MS + 1_500);
+          // Refused at its list, the second build asked nothing more.
+          expect(seam.own).toEqual(['list']);
+        }),
+      );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'copy-cap: the second build keeps the one place, so the list of the copy is refused: the build of the copy gives no document, the file is the one of the database itself',
+    async () => {
+      const plain = await todays(admin(), asked);
+      withCopy();
+      await withOnePlace(() =>
+        holding(
+          [
+            { on: 'copy', at: 'before', nth: 1 },
+            { on: 'own', at: 'inside', nth: 1 },
+          ],
+          async (read, second) => {
+            void second.arrived.then(async () => {
+              read.letGo();
+              // Refused after its wait: the build of the copy has then ended.
+              await read.settled;
+              await later(200);
+              second.letGo();
+            });
+            const file = await exported(admin(), asked, EXPORT_MS);
+            expect(seam.runs).toEqual([]);
+            expectTheSame(file, plain);
+          },
+        ),
+      );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'copy-cap: while a read that was given up is held, an export whose list the cap refuses fails with TenantBusyError, never a file with an empty table',
+    async () => {
+      const plain = await todays(admin(), asked);
+      withCopy();
+      await holding([{ on: 'copy', at: 'inside', nth: 1 }], async () => {
+        expectTheSame(await exported(admin(), asked, EXPORT_MS), plain);
+        seam.refuse = { by: 'both', reads: ['list'], how: 'busy' };
+        await expect(exported(admin(), asked, EXPORT_MS)).rejects.toBeInstanceOf(TenantBusyError);
+        expect(seam.asked.handle).toBe(0);
+        expect(seam.own).toEqual(['list']);
+      });
+    },
+    CASE_MS,
+  );
+
+  it('copy-own-error: an unexpected error of the totals on the copy is the error of the export; the database itself is not asked', async () => {
+    withCopy();
+    seam.refuse = { by: 'copy', reads: ['totals'], how: 'unexpected' };
+    await expect(exported(admin(), asked, EXPORT_MS)).rejects.toThrow('an unexpected error');
+    expect(Date.now() - seam.startedAt).toBeLessThan(EXPORT_MS / 3);
+    expect(seam.runs.some((r) => r.source === 'reporting')).toBe(true);
+    expect(seam.own).toEqual([]);
+  });
+
+  it.each([
+    ['its first read before its transaction', 'before', 1],
+    ['a later read inside its transaction', 'inside', 2],
+  ] as const)(
+    'no-copy-time: without a copy a build that needs more than half of the time has the whole of it and is built once: held %s',
+    async (_what, at, nth) => {
+      const plain = await todays(admin(), asked);
+      await holding([{ on: 'copy', at, nth }], async (read) => {
+        void read.arrived.then(() => untilExportAt(EXPORT_MS * 0.6)).then(() => read.letGo());
+        const file = await exported(admin(), asked, EXPORT_MS);
+        const took = Date.now() - seam.startedAt;
+        expect(read.taken).toBe(true);
+        expect(took).toBeGreaterThan(EXPORT_MS / 2);
+        expect(took).toBeLessThan(EXPORT_MS);
+        for (const run of seam.runs) expect(run.source).toBe('main');
+        expect(seam.own).toEqual([]);
+        expectTheSame(file, plain);
+      });
+    },
+    CASE_MS,
+  );
+
+  it('no-copy-time: a copy that is usable again after the first read is not asked any more: one build, on the database itself', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const plain = await todays(admin(), asked);
+    withCopy();
+    setReportingProbeForTests(() => {
+      setReportingProbeForTests(() => ({ usable: true, lagSeconds: 0, asOf: new Date() }));
+      return { usable: false, lagSeconds: null, asOf: new Date(), reason: 'error' };
+    });
+    const file = await exported(admin(), asked, EXPORT_MS);
+    expect(seam.runs.length).toBeGreaterThan(1);
+    for (const run of seam.runs) {
+      expect(run.source).toBe('main');
+      expect(run.app).not.toBe(APP);
+    }
+    expect(seam.own).toEqual([]);
+    expectTheSame(file, plain);
   });
 });

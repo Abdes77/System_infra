@@ -1,7 +1,8 @@
 // What an export that reads on the tenant's reporting copy (design part 32, 2.13 and 2.14) keeps
 // beside its rows, shared by the CSV export (`procedures/csv.ts`) and the report export
 // (`reports/export.ts`): how old the data is, and which refusals of a copy are not the last word.
-import type { TenantDb } from '@erp/db';
+// The report export also gives up a handle whose reads outlast their time (`giveUp`).
+import type { TenantDb, TenantReadTx } from '@erp/db';
 import { FieldNotReadyError, QueryLimitError } from '@erp/records';
 
 export interface TrackedDb {
@@ -17,32 +18,72 @@ export interface TrackedDb {
   dataAsOf: () => Date | null;
   /** Transactions began, and none of them on the reporting copy. */
   databaseOnly: () => boolean;
+  /**
+   * Gives the handle up: from now on it opens no transaction, a run that begins (the rerun on the
+   * database itself too) ends before its first statement, and a running one at its next `tx.query`.
+   * The statement that runs now is not cancelled. The promise resolves, and never rejects, once
+   * every read still under way has ended; null when there is none.
+   */
+  giveUp: () => Promise<void> | null;
+}
+
+/** A read of a handle that was given up (`giveUp`). Its result is used by nobody. */
+class ReadGivenUpError extends Error {
+  constructor() {
+    super('the read was given up');
+    this.name = 'ReadGivenUpError';
+  }
 }
 
 const earlier = (a: Date | null, b: Date | undefined): Date | null =>
   b && (a === null || b.getTime() < a.getTime()) ? new Date(b.getTime()) : a;
 
-/** `db` (a reporting handle) as a handle that reads as `db` does and remembers when and where. */
-export function trackingAsOf(db: TenantDb): TrackedDb {
+/**
+ * `db` (a reporting handle) as a handle that reads as `db` does and remembers when and where. With
+ * `own`, the same tenant's handle of the database itself, a handle whose first transactions began
+ * there and not on the copy (`databaseOnly`) reads there to its end: a copy that comes back
+ * meanwhile is not asked any more.
+ */
+export function trackingAsOf(db: TenantDb, own?: TenantDb): TrackedDb {
   let earliest: Date | null = null;
   let began = false;
   let beganOnCopy = false;
   let answered: Date | null = null;
   let answeredOnCopy = false;
+  let gaveUp = false;
+  const running = new Set<Promise<unknown>>();
+  const databaseOnly = () => began && !beganOnCopy;
+  const stillWanted = (): void => {
+    if (gaveUp) throw new ReadGivenUpError();
+  };
   const tracked: TenantDb = {
     ...db,
     read: async (fn) => {
+      stillWanted();
       // Of the last run: `db.read` may run `fn` once more, and the last one gives the result.
       let onCopy = false;
       let asOf: Date | undefined;
-      const result = await db.read((tx) => {
+      const run = (tx: TenantReadTx) => {
+        stillWanted();
         onCopy = tx.source === 'reporting';
         asOf = tx.asOf;
         began = true;
         beganOnCopy ||= onCopy;
         earliest = earlier(earliest, asOf);
-        return fn(tx);
-      });
+        return fn({
+          ...tx,
+          query: async (text, params) => {
+            stillWanted();
+            return tx.query(text, params);
+          },
+        });
+      };
+      const reading =
+        own && databaseOnly()
+          ? own.read((tx) => run({ ...tx, source: 'main', asOf: new Date() }))
+          : db.read(run);
+      running.add(reading);
+      const result = await reading.finally(() => running.delete(reading));
       answered = earlier(answered, asOf);
       answeredOnCopy ||= onCopy;
       return result;
@@ -52,7 +93,11 @@ export function trackingAsOf(db: TenantDb): TrackedDb {
     db: tracked,
     earliest: () => earliest,
     dataAsOf: () => (answeredOnCopy ? answered : null),
-    databaseOnly: () => began && !beganOnCopy,
+    databaseOnly,
+    giveUp: () => {
+      gaveUp = true;
+      return running.size === 0 ? null : Promise.allSettled(running).then(() => {});
+    },
   };
 }
 

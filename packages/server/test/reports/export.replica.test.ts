@@ -2,14 +2,18 @@
 // only by `pnpm test:replica`, which starts the standby, hands its `erp_client` URL to this file as
 // the reporting copy of `main` and runs the file that promotes the standby after this one. No probe
 // is injected: the state is the real measurement of the standby's replay.
+import { resetLoaderCaches } from '@erp/config/server';
 import type { TenantReadTx } from '@erp/db';
 import { endReportingPools, reportingStandInEnv, setReportingProbeForTests } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
+import { formatDateTime } from '@erp/print/format';
 import type * as RecordsModule from '@erp/records';
 import type { RecordStoreDeps } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CATCH_UP_MS, caughtUp } from '../../../db/test/replica-support.ts';
+import { CATCH_UP_MS, caughtUp, onStandby } from '../../../db/test/replica-support.ts';
 import { exportReport } from '../../src/reports/export.ts';
 import { accessOf, type PrintWorkspace } from '../print/support.ts';
+import { LIMITED_ROLE, ROLE_IDS } from '../procedures/support.ts';
 import {
   AMOUNT,
   CLOSE,
@@ -25,8 +29,12 @@ import {
   STAGE,
 } from './support.ts';
 
-/** Where each transaction of the export's store on the reporting handle ran. */
-const runs = vi.hoisted(() => [] as { recovery: boolean; source: TenantReadTx['source'] }[]);
+/** Where each transaction of the export's store on the reporting handle ran, and its `tx.asOf`. */
+interface Run {
+  recovery: boolean;
+  source: TenantReadTx['source'];
+}
+const { runs, times } = vi.hoisted(() => ({ runs: [] as Run[], times: [] as number[] }));
 vi.mock('@erp/records', async (importOriginal) => {
   const real = await importOriginal<typeof RecordsModule>();
   return {
@@ -41,6 +49,7 @@ vi.mock('@erp/records', async (importOriginal) => {
               'select pg_is_in_recovery() as recovery',
             );
             runs.push({ recovery: row?.recovery === true, source: tx.source });
+            times.push(tx.asOf?.getTime() ?? Number.NaN);
             return fn(tx);
           }),
       };
@@ -80,6 +89,11 @@ afterAll(async () => {
   await endReportingPools();
 });
 
+const seedActor = { userId: null, staffId: null, requestId: 'report-replica-seed' };
+/** Whether a cell of the file holds `text`. */
+const shows = (sheets: ReadSheet[], text: string): boolean =>
+  sheets.some((s) => [...s.rows.values()].some((c) => [...c.values()].some((v) => v.v === text)));
+
 describe('a report export on a real hot standby', () => {
   it(
     'replica-export: a spreadsheet read in recovery equals the one of the database itself but for the line',
@@ -114,5 +128,70 @@ describe('a report export on a real hot standby', () => {
       expect(copied).toEqual(plain);
     },
     CATCH_UP_MS + 30_000,
+  );
+
+  it(
+    'replica-rights: a role taken away counts at once, a record change not replayed yet shows the old value, and "Data as of" says up to when',
+    async () => {
+      const { sales, admin } = ws.members;
+      const store = (await accessOf(ws, admin.userId)).store;
+      const { rows } = await store.list({ typeId: DEAL, limit: 200 });
+      const deal = rows.find((r) => r.values[NAME] === `${MARK} 0`);
+      if (!deal) throw new Error('no deal');
+      const made = async (): Promise<ReadSheet[]> => {
+        const row = await requestReport(ws, sales.userId, { format: 'xlsx' });
+        runs.length = 0;
+        times.length = 0;
+        return readXlsx((await exportReport(ws.db, { outputId: row.id })).bytes).sheets;
+      };
+      await setUserRoles(ws.db, seedActor, sales.userId, [ROLE_IDS.sales]);
+      resetLoaderCaches();
+      vi.stubEnv(COPY_URL, standby);
+      vi.stubEnv('REPORTING_MAX_LAG_SECONDS', '');
+      await caughtUp();
+      // Control: with the role the amount is in the file.
+      const whole = await made();
+      expect(shows(whole, `${MARK} 0`)).toBe(true);
+      expect(shows(whole, '100.00')).toBe(true);
+
+      await onStandby('select pg_wal_replay_pause()');
+      try {
+        await vi.waitFor(async () => {
+          const [row] = await onStandby('select pg_get_wal_replay_pause_state() as state');
+          expect(row?.state).toBe('paused');
+        }, 5_000);
+        const pausedAt = Date.now();
+        // Both written on the database itself, neither replayed.
+        await setUserRoles(ws.db, seedActor, sales.userId, [LIMITED_ROLE]);
+        resetLoaderCaches();
+        await store.update(DEAL, deal.id, {
+          expectedVersion: deal.version,
+          values: { [NAME]: `${MARK} moved` },
+        });
+        // The state is measured again: the standby is behind, within the limit.
+        setReportingProbeForTests(null);
+        const file = await made();
+
+        expect(runs.length).toBeGreaterThan(0);
+        for (const run of runs) expect(run).toEqual({ recovery: true, source: 'reporting' });
+        for (const at of times) expect(at).toBeLessThanOrEqual(pausedAt);
+        // Today's rights: the amount is gone. The record as it was before the pause.
+        expect(shows(file, '100.00')).toBe(false);
+        expect(shows(file, `${MARK} 0`)).toBe(true);
+        expect(shows(file, `${MARK} moved`)).toBe(false);
+        const line = [...(file[0]?.rows ?? [])].at(-1)?.[1];
+        expect(line?.get('A')?.v).toBe('Data as of');
+        const earliest = new Date(Math.min(...times)).toISOString();
+        expect(line?.get('B')?.v).toBe(formatDateTime(earliest, 'en', 'UTC'));
+      } finally {
+        await onStandby('select pg_wal_replay_resume()');
+        await setUserRoles(ws.db, seedActor, sales.userId, [ROLE_IDS.sales]);
+        resetLoaderCaches();
+      }
+      // Replayed: the file has the change.
+      await caughtUp();
+      expect(shows(await made(), `${MARK} moved`)).toBe(true);
+    },
+    CATCH_UP_MS * 2 + 30_000,
   );
 });
