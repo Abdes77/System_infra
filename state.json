@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T06:30:29.773Z",
+   "beat": "2026-12-25T06:30:32.691Z",
    "slots": 26,
    "read": 811
   },
@@ -664,6 +664,15 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:10:05.401Z"
+  },
+  {
+   "pr": 224,
+   "what": "Part 41: specs of the advertising screens (TADU1 to TADU5) AND the ad-text tests' speed repair (packages/ads-text only)",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T06:30:32.691Z",
+   "repair": true
   },
   {
    "pr": 220,
