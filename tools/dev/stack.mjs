@@ -14,8 +14,8 @@
 // Open http://acme.ws.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C: SIGTERM, then SIGKILL
 // after 30 seconds, so a worker can finish its running jobs.
-import { spawn, spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { spawn, spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import {
   dbEnv,
   envFile,
@@ -26,16 +26,15 @@ import {
   secretsEnv,
   sleep,
   splitOpsUrls,
-} from "./lib.mjs";
+} from './lib.mjs';
 
 const argv = process.argv.slice(2);
-const at = argv.indexOf("--target");
-const target = at >= 0 ? argv[at + 1] : "dev";
-const seed = !argv.includes("--no-seed");
+const at = argv.indexOf('--target');
+const target = at >= 0 ? argv[at + 1] : 'dev';
+const seed = !argv.includes('--no-seed');
 // `--client preview`: serve a production build of the client app (service worker included)
 // instead of the development server; `pnpm test:pwa` runs on it.
-const preview =
-  argv.includes("--client") && argv[argv.indexOf("--client") + 1] === "preview";
+const preview = argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview';
 
 const env = {
   ...process.env,
@@ -43,10 +42,10 @@ const env = {
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
   TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
   // The member API and the portal API build invitation links from the same portal domain.
-  PORTAL_DOMAIN: "portal.localhost:3002",
-  APP_ENV: "development",
-  RESEND_API_KEY: "", // the fake inbox, never a real mailbox
-  STRIPE_SECRET_KEY: "", // mock payment: tools/stripe-mock
+  PORTAL_DOMAIN: 'portal.localhost:3002',
+  APP_ENV: 'development',
+  RESEND_API_KEY: '', // the fake inbox, never a real mailbox
+  STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
   // The admin API refuses to start without its own signing secret.
   ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,
@@ -57,50 +56,50 @@ const env = {
   // target `dev` only; `e2e` stays dormant so its browser suite runs the release configuration
   // (docs/DECISIONS.md, T05). Any text serves as client id and secret. A method not yet built is
   // dropped with a warning by the client API.
-  ...(target === "dev"
+  ...(target === 'dev'
     ? {
         GOOGLE_OIDC_DISCOVERY_URL: `http://127.0.0.1:${PORTS.idpMock}/google/.well-known/openid-configuration`,
         MICROSOFT_AUTHORITY: `http://127.0.0.1:${PORTS.idpMock}/microsoft`,
-        GOOGLE_CLIENT_ID: "idp-mock-google-client",
-        GOOGLE_CLIENT_SECRET: "idp-mock-google-secret",
-        MICROSOFT_CLIENT_ID: "idp-mock-microsoft-client",
-        MICROSOFT_CLIENT_SECRET: "idp-mock-microsoft-secret",
-        SIGNIN_METHODS: "password,passkey,totp,google,microsoft",
+        GOOGLE_CLIENT_ID: 'idp-mock-google-client',
+        GOOGLE_CLIENT_SECRET: 'idp-mock-google-secret',
+        MICROSOFT_CLIENT_ID: 'idp-mock-microsoft-client',
+        MICROSOFT_CLIENT_SECRET: 'idp-mock-microsoft-secret',
+        SIGNIN_METHODS: 'password,passkey,totp,google,microsoft',
       }
     : {}),
   ...envFile(target),
   // The master key of the tenants' secrets reaches only those `secretsEnv` names (`step`, `start`);
   // a key in the calling shell is not handed to the other processes and steps.
-  TENANT_SECRETS_KEYS: "",
+  TENANT_SECRETS_KEYS: '',
   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
   PDF_RENDERER_URL: `http://127.0.0.1:${PORTS.pdfRenderer}`,
 };
 // The CSV export reads through the reporting copy (design part 32, 2.14): its local stand-in is
 // the client role's own tenant database under the application name `erp_reporting`, which
 // `reportingState` accepts as a copy that is caught up (not in recovery, lag 0).
-if (target === "dev" || target === "e2e") {
+if (target === 'dev' || target === 'e2e') {
   const standIn = new URL(env.CLIENT_TENANT_DATABASE_URL);
-  standIn.searchParams.set("application_name", "erp_reporting");
+  standIn.searchParams.set('application_name', 'erp_reporting');
   env.REPORTING_TENANT_DATABASE_URL = standIn.toString();
 }
 
 function step(args) {
-  const r = spawnSync("pnpm", args, {
+  const r = spawnSync('pnpm', args, {
     cwd: root,
     env: { ...env, ...secretsEnv(args[0]) },
-    stdio: "inherit",
+    stdio: 'inherit',
   });
   if (r.status !== 0) {
-    console.error(`dev:stack: "pnpm ${args.join(" ")}" failed`);
+    console.error(`dev:stack: "pnpm ${args.join(' ')}" failed`);
     process.exit(r.status ?? 1);
   }
 }
 
 if (seed) {
-  step(["db:migrate", "--target", target]);
+  step(['db:migrate', '--target', target]);
   // A database made before the tenant domain gets its `<name>.ws.localhost` rows (step 0100).
-  step(["db:online", "--target", target]);
-  step(["seed", "--target", target]);
+  step(['db:online', '--target', target]);
+  step(['seed', '--target', target]);
 }
 
 // The addresses of erp_ops reach the admin API and the staff worker only (`opsUrls`). The staff side
@@ -115,10 +114,10 @@ function start(name, command, args, extra = {}) {
   const child = spawn(command, args, {
     cwd: root,
     env: { ...env, ...extra, ...secretsEnv(name) },
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: ['ignore', 'inherit', 'inherit'],
   });
   children.push(child);
-  child.on("exit", (code, signal) => {
+  child.on('exit', (code, signal) => {
     if (!stopping) {
       console.error(`dev:stack: ${name} stopped (${signal ?? code})`);
       stop(1);
@@ -134,21 +133,17 @@ let stopping = false;
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
-  for (const c of children) if (c.exitCode === null) c.kill("SIGTERM");
+  for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
   setTimeout(() => {
-    for (const c of children) if (c.exitCode === null) c.kill("SIGKILL");
+    for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     process.exit(code);
   }, STOP_GRACE_MS).unref();
   // Each of these only resolves, and the timer above ends the process in any case.
   void Promise.all(
-    children.map(
-      (c) =>
-        new Promise((r) => (c.exitCode === null ? c.once("exit", r) : r())),
-    ),
+    children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
   ).then(() => process.exit(code));
 }
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-  process.on(signal, () => stop(0));
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0));
 
 async function ready(port, path) {
   for (let i = 0; i < 240 && !stopping; i++) {
@@ -163,101 +158,77 @@ async function ready(port, path) {
   throw new Error(`nothing answered on port ${port}`);
 }
 
-const tsx = join(root, "node_modules", ".bin", "tsx");
+const tsx = join(root, 'node_modules', '.bin', 'tsx');
 try {
   // The renderer stand-in first: it launches a browser, and every API renders through it.
-  start("pdf renderer", "node", [
-    "tools/print/renderer.mjs",
-    "--port",
-    String(PORTS.pdfRenderer),
-  ]);
-  await ready(PORTS.pdfRenderer, "/health");
+  start('pdf renderer', 'node', ['tools/print/renderer.mjs', '--port', String(PORTS.pdfRenderer)]);
+  await ready(PORTS.pdfRenderer, '/health');
   // The Stripe stand-in next: the client API points its Stripe client at it.
-  start("stripe mock", "node", [
-    "tools/stripe-mock/server.mjs",
-    "--port",
+  start('stripe mock', 'node', [
+    'tools/stripe-mock/server.mjs',
+    '--port',
     String(PORTS.stripeMock),
-    "--webhook-url",
+    '--webhook-url',
     `http://127.0.0.1:${PORTS.clientApi}/api/auth/stripe/webhook`,
-    "--webhook-host",
+    '--webhook-host',
     `app.localhost:${PORTS.clientApp}`,
   ]);
-  await ready(PORTS.stripeMock, "/health");
+  await ready(PORTS.stripeMock, '/health');
   // The identity provider stand-in (target dev only): the client API reads its addresses.
-  if (target === "dev") {
-    start("idp mock", "node", [
-      "tools/idp-mock/server.mjs",
-      "--port",
-      String(PORTS.idpMock),
-    ]);
-    await ready(PORTS.idpMock, "/health");
+  if (target === 'dev') {
+    start('idp mock', 'node', ['tools/idp-mock/server.mjs', '--port', String(PORTS.idpMock)]);
+    await ready(PORTS.idpMock, '/health');
   }
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
+  start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
+    PORT: String(PORTS.adminApi),
+    ...NO_CLIENT_KEYS,
+    ...opsUrls,
+  });
+  await ready(PORTS.adminApi, '/api/health');
   start(
-    "admin API",
+    'client API',
     tsx,
-    ["--tsconfig", "tools/dev/tsconfig.json", "apps/admin/server/index.ts"],
-    {
-      PORT: String(PORTS.adminApi),
-      ...NO_CLIENT_KEYS,
-      ...opsUrls,
-    },
-  );
-  await ready(PORTS.adminApi, "/api/health");
-  start(
-    "client API",
-    tsx,
-    ["--tsconfig", "tools/dev/tsconfig.json", "apps/client/server/index.ts"],
+    ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/client/server/index.ts'],
     { PORT: String(PORTS.clientApi) },
   );
   // The portal API starts beside the client API; both are waited for together.
   start(
-    "portal API",
+    'portal API',
     tsx,
-    ["--tsconfig", "tools/dev/tsconfig.json", "apps/portal/server/index.ts"],
+    ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/portal/server/index.ts'],
     { PORT: String(PORTS.portalApi) },
   );
-  await Promise.all([
-    ready(PORTS.clientApi, "/api/health"),
-    ready(PORTS.portalApi, "/api/health"),
-  ]);
+  await Promise.all([ready(PORTS.clientApi, '/api/health'), ready(PORTS.portalApi, '/api/health')]);
   // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
   const worker = (name, file, extra = {}) =>
-    start(name, process.execPath, ["--import", "tsx", file], {
-      TSX_TSCONFIG_PATH: join(root, "tools/dev/tsconfig.json"),
+    start(name, process.execPath, ['--import', 'tsx', file], {
+      TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
       ...extra,
     });
-  worker("worker", "apps/worker/src/main.ts");
-  worker("staff worker", "apps/admin/server/worker.ts", {
-    ...NO_CLIENT_KEYS,
-    ...opsUrls,
-  });
-  start("admin app", "node", [
-    "tools/dev/vite-app.mjs",
-    "admin",
+  worker('worker', 'apps/worker/src/main.ts');
+  worker('staff worker', 'apps/admin/server/worker.ts', { ...NO_CLIENT_KEYS, ...opsUrls });
+  start('admin app', 'node', [
+    'tools/dev/vite-app.mjs',
+    'admin',
     String(PORTS.adminApp),
     String(PORTS.adminApi),
   ]);
-  await ready(PORTS.adminApp, "/");
+  await ready(PORTS.adminApp, '/');
   start(
-    "client app",
-    "node",
+    'client app',
+    'node',
     preview
       ? [
-          "tools/build/preview-client.mjs",
-          "--port",
+          'tools/build/preview-client.mjs',
+          '--port',
           String(PORTS.clientApp),
-          "--api-port",
+          '--api-port',
           String(PORTS.clientApi),
         ]
-      : [
-          "tools/dev/vite-app.mjs",
-          "client",
-          String(PORTS.clientApp),
-          String(PORTS.clientApi),
-        ],
+      : ['tools/dev/vite-app.mjs', 'client', String(PORTS.clientApp), String(PORTS.clientApi)],
   );
-  await ready(PORTS.clientApp, "/api/health");
+  await ready(PORTS.clientApp, '/api/health');
   console.log(
     `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
   );
