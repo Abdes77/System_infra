@@ -26,10 +26,14 @@ Branch `claude/chain-d-repairs-2`, from main fccd63fb. Reports to the chain sess
 
 - Old code against new, on the pushed code: 0 differences in 22,000 generated files (long, equal, padded, damaged and hostile headers; references, currencies, new fields; about 2,250 plans over 480,000 bytes) and in every call the tests of `packages/intake` make (about 14,600). For the tests only the import check was red, because it saw the comparing wrapper.
 - Planted: the old code back shows 627 to 681 ms in the test's own figure (green, as the limit is 2,000); a name's bytes not counted: 8 tests red; the first field cut instead of the last: 4 red; headers kept by length instead of text: red.
-- Verify and review: see the end of this file.
+- Independent review (a fresh agent, own worktree, on 47b8eac9): accept with findings, no input found where old and new differ (10,140 plans of its own generator and about 8,900 other calls). It planted three faults: a missing check for placeholder names, 7 tests red; a name's bytes counted without JSON's escapes and headers kept by their first 200 signs, both green everywhere. Each of those two has a case in `plan-size.test.ts` now and is red when planted again; both cases are green on the old source. The review did not see these two cases.
+- After the merge of main f4948a84c (3e19dded; one conflict, the end of `docs/DECISIONS.md`, both texts kept): typecheck, lint and `pnpm check` exit 0; all tests of `packages/intake` and `packages/server/test/intake` green (103 files, 5,495 tests). After the two new cases: typecheck of the package, lint, `pnpm check` and all of `packages/intake` again (3,478 tests).
+- Not run: the full `pnpm verify`. The chain session took it out at 03:14 UTC for lack of time; GitHub's jobs on the pull request are that run.
 
 ## Owed
 
 - Files with thousands of different headers of 10,000 letters each stay slow (about 0.5 ms per column): each must be read at least once, and beyond the 5,000,000 signs twice. As before this repair; no test or KPI names it.
+
+- A file whose headers are all different and short is slower and larger than before: 200 tables of 500 columns, about 0.2 s and 80 MB more. Accepted (`docs/DECISIONS.md`).
 
 Deploy: nothing.

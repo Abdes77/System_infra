@@ -180,6 +180,21 @@ describe('plan size: a header that is too long', () => {
     expect(openOf(cut.open, 'A')).toEqual(unmatched(over.columns.slice(0, 3)));
   });
 
+  it('plan size: long headers that differ only at their end are two', () => {
+    const [here, other] = ['one', 'two'].map((end) => `${'long '.repeat(100)}${end}`) as [
+      string,
+      string,
+    ];
+    const type = target('thing', [field('first', 'text', { labels: [here] })]);
+    const types = { A: 'thing', B: 'thing' };
+    const source = (name: string) => table(name, { [other]: ['x', 'y'], [here]: ['x', 'y'] });
+    const { plan, open } = propose([source('A'), source('B')], [type], { types });
+    for (const name of ['A', 'B']) {
+      expect(objectOf(plan, name)?.fields.map(({ from }) => from)).toEqual([{ column: here }]);
+      expect(openOf(open, name)).toEqual(unmatched([other]));
+    }
+  });
+
   it('plan size: it makes no new field, and takes no field from another column', () => {
     const [over, allowed] = [padded('Shoe size', MAX_NAME + 1), padded('Hat size', MAX_NAME)];
     const long = padded('Email', MAX_NAME + 1);
@@ -329,6 +344,23 @@ describe('plan size: the largest table pays', () => {
     expect(openOf(open, 'maps')).toEqual([]);
     expect(openOf(open, 'long').length).toBeGreaterThan(50);
     expect(keysOf(plan, 'long')?.length).toBeGreaterThan(50);
+  });
+
+  it('plan size: a sign that JSON writes as two counts as two', () => {
+    const headers = many(60, (n) => `${'"'.repeat(9900)}${n}`);
+    const type = target(
+      'quoted',
+      headers.map((header, n) => field(`quoted_${n}`, 'text', { labels: [`Quoted ${n}`, header] })),
+    );
+    const source = table('A', Object.fromEntries(headers.map((header) => [header, ['x']])));
+    const { plan, open } = propose([source], [type], {
+      types: { A: 'quoted' },
+      hints: { ...HINTS, allowNewFields: true },
+    });
+    const kept = keysOf(plan, 'A')?.length ?? 0;
+    expect(kept).toBeGreaterThan(0);
+    expect(openOf(open, 'A')).toEqual(unmatched(headers.slice(kept)));
+    expect(bytesOf(plan) + 2 * 9900).toBeGreaterThan(LIMIT);
   });
 
   it('plan size: of tables of one size the later one pays, and they end about equal', () => {
