@@ -2626,3 +2626,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 56 ms; shell 320.77 kB gzip | target met; visited p95 56 ms, hovered p95 37.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | keeper-repairs-5 | K3 | list p95 50.6 ms; total 821.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-25 | keeper-repairs-5 | K1 | 0 leaks (3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69) | target met; pnpm kpi:k1 --gate, 352 s, on rebuilt databases, with main fccd63fb6; the run before it had 1 failed case, the check no-eval on a test of this branch, repaired |
+| 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 102.3 ms; shell 320.81 kB gzip | target met; visited p95 102.3 ms, hovered p95 63.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 80.4 ms; shell 320.82 kB gzip | target met; visited p95 80.4 ms, hovered p95 58 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 63.6 ms; shell 321.96 kB gzip | target met; visited p95 63.6 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 83.5 ms; shell 321.96 kB gzip | target met; visited p95 83.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |

@@ -73,3 +73,12 @@ Verdict: accept with points; both causes reproduced by the reviewer on main's fi
 
 - Item 1: accepted at 76f148e70; 30 of 30 runs green beside 8 busy processes; every plant that escaped the first version is red on a count. One new plant escaped (a search in a typed array, which allocates nothing): named in `work.ts`, left to the tripwire.
 - Item 5: accepted at 1411822cf; a leak only in the workers is red in 12 of 12 runs.
+
+## K6 before and after item 2 (03:43 UTC, quiet machine, two runs each)
+
+| | navigation p95 | visited | hovered | shell |
+| --- | --- | --- | --- | --- |
+| before (main fccd63fb6) | 102.3 and 80.4 ms | 102.3 and 80.4 | 63.3 and 58 | 320.8 kB |
+| after (3a0be8f90) | 63.6 and 83.5 ms | 63.6 and 83.5 | 49.4 and 51.5 | 322.0 kB |
+
+Both pass the gate (150 ms, 350 kB). Not slower; the difference between two runs of one version is as large as that between the versions.
