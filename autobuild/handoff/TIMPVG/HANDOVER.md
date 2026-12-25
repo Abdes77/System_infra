@@ -14,7 +14,7 @@ Branch `claude/final-build-timpvg`. Chain session: `session_01Mqro95Ett8VU4D2ZEM
 2. Then: merge main, typecheck, lint, check, tests of intake, connectors, egress, config, i18n and api-contract, `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, push, tell the head.
 3. When the chain says "merged": delete the check-in of the track session.
 
-**The join with pull request 238 is prepared: read `BUNDLE.md` beside this file first; it names a fault that git merges without a conflict.**
+**Pull request 234 carries 238 (TIMPVM) too: read `BUNDLE.md` and `BUNDLE.review.md` beside this file.** TIMPVM's own Deploy line is in its hand-over.
 
 ## Deploy line
 
