@@ -11,10 +11,10 @@ index 0000000000..623f55642a
 +Proven: `e2e/a11y/ai-builder.spec.ts` green once (3 passed). Open: the browser time, the temporary spec, pictures, checks.
 diff --git a/e2e/a11y/ai-builder.spec.ts b/e2e/a11y/ai-builder.spec.ts
 new file mode 100644
-index 0000000000..466bc3bf45
+index 0000000000..3191a1cd43
 --- /dev/null
 +++ b/e2e/a11y/ai-builder.spec.ts
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,206 @@
 +// The AI help while building, on globex, whose seed has the feature `ai.builder` (track TUI05): one
 +// journey with one sign-in, scanned as it goes (`scanState`). A person asks, reads the proposal with
 +// its page, drops it, is told that somebody else changed the draft meanwhile, asks again and applies.
@@ -62,11 +62,11 @@ index 0000000000..466bc3bf45
 +const view = () => page.locator('[data-slot="assist-proposal"]');
 +const heading = () => view().getByRole('heading', { level: 2, name: 'Proposed changes' });
 +const apply = () => view().getByRole('button', { name: 'Apply to the draft' });
-+const propose = () => drawer().getByRole('button', { name: 'Propose', exact: true }).click();
++/** By key, which need not wait until the drawer has slid in. */
++const propose = () => drawer().getByRole('button', { name: 'Propose', exact: true }).press('Enter');
 +/** Asks again and waits for the new proposal: `waitFor` sees it at once, `expect` looks ever less often. */
 +const proposed = async () => {
 +  await propose();
-+  await drawer().waitFor({ state: 'detached' });
 +  await heading().waitFor();
 +};
 +
@@ -163,6 +163,7 @@ index 0000000000..466bc3bf45
 +  expect(reads.filter((h) => h['x-config-preview'] !== '1')).toEqual([]);
 +
 +  // Only the proposal can be used.
++  await expect(drawer()).toHaveCount(0);
 +  const sections = page.locator('nav[aria-label="Sections"]').getByRole('button');
 +  await expect(sections).not.toHaveCount(0);
 +  for (const other of [
