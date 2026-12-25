@@ -112,8 +112,22 @@ function failedNow(flow: 'code' | 'client_credentials', status: OAuthStatus | nu
 }
 
 /**
- * Another caller holds the lease: reads again every 250 ms for at most 5 s until it is gone. A
- * fresh token then is `ok`; a refusal the holder marked is `oauth_refresh_failed`; else busy.
+ * Whether no refresh of a connection is under way: one that is, is waited for, read again every
+ * 250 ms for at most 5 s. The vendor may end the old token the moment it answers the holder, and
+ * the new one is in the box once the lease is gone. Never claims a lease, never calls the vendor.
+ */
+export async function refreshSettled(db: TenantDb, connectionId: string): Promise<boolean> {
+  const deadline = Date.now() + REFRESH_WAIT_MS;
+  while (await refreshLeaseRunning(db, connectionId)) {
+    if (Date.now() + REFRESH_POLL_MS > deadline) return false;
+    await sleep(REFRESH_POLL_MS);
+  }
+  return true;
+}
+
+/**
+ * Another caller holds the lease: waits for it (`refreshSettled`). A fresh token then is `ok`; a
+ * refusal the holder marked is `oauth_refresh_failed`; else busy.
  */
 async function waitForHolder(
   db: TenantDb,
@@ -121,21 +135,15 @@ async function waitForHolder(
   within: number,
   before: OAuthStatus | null,
 ): Promise<RefreshResult> {
-  const deadline = Date.now() + REFRESH_WAIT_MS;
-  for (;;) {
-    if (!(await refreshLeaseRunning(db, connectionId))) {
-      const now = await readOAuthStatus(db, connectionId);
-      if (fresh(now, within)) return REFRESHED;
-      const failedAt = now?.refreshFailedAt ?? null;
-      const earlier = before?.refreshFailedAt ?? null;
-      if (failedAt !== null && (earlier === null || failedAt.getTime() > earlier.getTime())) {
-        return refusal('oauth_refresh_failed');
-      }
-      return BUSY;
-    }
-    if (Date.now() + REFRESH_POLL_MS > deadline) return BUSY;
-    await sleep(REFRESH_POLL_MS);
+  if (!(await refreshSettled(db, connectionId))) return BUSY;
+  const now = await readOAuthStatus(db, connectionId);
+  if (fresh(now, within)) return REFRESHED;
+  const failedAt = now?.refreshFailedAt ?? null;
+  const earlier = before?.refreshFailedAt ?? null;
+  if (failedAt !== null && (earlier === null || failedAt.getTime() > earlier.getTime())) {
+    return refusal('oauth_refresh_failed');
   }
+  return BUSY;
 }
 
 /**
