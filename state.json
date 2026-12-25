@@ -7725,6 +7725,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "NEEDS THE OWNER (one tap, only if you want it; nothing waits on it): the chain session of chain E is the conversation 'SMB advertising automation' and runs on Fable, high; the rule (COORDINATION section 13, order 872) gives a chain session Opus, medium. A session cannot switch its own model: the model is chosen in the app's model picker of that conversation. Until then chain E's session keeps its turns as short as it can; its building and reviewing already run on Opus."
+  },
+  {
+   "n": 877,
+   "at": "2026-12-25T10:39:15.697Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, CORRECTS 874: THE PLAN HOLDS AS WRITTEN, COORDINATION section 13. FABLE DOES exactly the four required reviews, one per change, before the merge: (1) tenant isolation, sign-in, permissions; (2) code that moves or limits money; (3) the guards of parts 43 and 44; (4) one review of a new part's design; and only while the account's Fable usage of the week is under 70 percent, above that Opus plus a line in FABLE_OWED.md. EVERYTHING ELSE stays stopped on Fable as 874 says: building, repairs, records, chain and track sessions, second and third readings, readings of main. A required review stopped or done on Opus since 874 is done on Fable now, once, before its merge. Still wanted from chains E and F, one line each: what ran on Fable outside these four, that it is stopped, and the account's Fable percent."
   }
  ],
  "parts": {
