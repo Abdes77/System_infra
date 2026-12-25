@@ -592,6 +592,41 @@ describe('a proposal of a working turn', () => {
     }
   });
 
+  it('begun, and a feature gone: `confirmed` when it was saved, otherwise `failed`', async () => {
+    const features = FEATURES.filter((key) => key !== 'ai.actions');
+    const without = await now(ws.members.sales, { features });
+    for (const kind of KINDS) {
+      const run = await turn();
+      const [saved, lost] = [
+        await propose(run, await actionOf(kind), { begin: BY_SWITCH }),
+        // Another change of the kind, or the turn would answer the first.
+        await propose(run, newFirm('Lost'), { begin: BY_SWITCH }),
+      ];
+      before.set(CONFIRM as string, dies);
+      await expect(confirmProposal(me, saved.id, inTurn(run, { begun: 'now' }))).rejects.toThrow(
+        'killed',
+      );
+      // Its first run and a press are refused before anything is read, and mark nothing.
+      expect(await failure(confirmProposal(without, lost.id, inTurn(run, { begun: 'now' })))).toBe(
+        'feature_off',
+      );
+      expect(await failure(confirmProposal(without, saved.id))).toBe('feature_off');
+      expect([await stateOf(saved), await stateOf(lost)]).toEqual(['running', 'running']);
+      const again = inTurn(run, { begun: 'before' });
+      await confirmProposal(without, saved.id, again);
+      expect([await stateOf(saved), await savesOf(saved)]).toEqual(['confirmed', 1]);
+      expect(await failure(confirmProposal(without, lost.id, again))).toBe('feature_off');
+      expect(await rowOf(lost)).toMatchObject({ state: 'failed', result: { code: 'feature_off' } });
+      expect(await savesOf(lost)).toBe(0);
+    }
+    // One that is open after all stays open.
+    const run = await turn();
+    const open = await propose(run, newFirm());
+    const by = inTurn(run, { begun: 'before' });
+    expect(await failure(confirmProposal(without, open.id, by))).toBe('feature_off');
+    await untouched(open);
+  });
+
   it('a call that came to finish it starts nothing when it is open', async () => {
     const run = await turn();
     const row = await propose(run, newFirm());
@@ -969,6 +1004,26 @@ describe('a proposal that depends on another', () => {
     expect(await confirmProposal(me, deal.id)).toMatchObject({ version: 1 });
     const saved = await colleague.store.get(DEAL, deal.recordId as string);
     expect(saved?.values).toMatchObject({ [DEAL_FIRM]: firm.recordId });
+  });
+
+  it('one stored as `running` waits for the first too: no link to a record that is not there', async () => {
+    const run = await turn();
+    const firm = await propose(run, newFirm());
+    const deal = await propose(run, newDeal(firm.recordId as string), {
+      dependsOn: [firm],
+      begin: BY_SWITCH,
+    });
+    const by = { decidedBy: 'switch', lease: run.held.lease } as const;
+    for (const begun of ['now', 'before'] as const) {
+      expect(await failure(confirmProposal(me, deal.id, { ...by, begun }))).toBe('confirm_first');
+      expect([await stateOf(deal), await savesOf(deal)]).toEqual(['running', 0]);
+    }
+    expect(await writesOf(deal)).toEqual([]);
+    await confirmProposal(me, firm.id, by);
+    expect(await confirmProposal(me, deal.id, { ...by, begun: 'before' })).toMatchObject({
+      version: 1,
+    });
+    expect(await savesOf(deal)).toBe(1);
   });
 
   it('works when the first was saved by a call that then died', async () => {

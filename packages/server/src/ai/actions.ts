@@ -589,11 +589,15 @@ export async function performAction(
 /** The features a proposal needs, as `ai.converse` needs them to make one. */
 const PROPOSAL_FEATURES = ['ai.chat', 'ai.history', 'ai.actions'];
 
-/** The refusals given before anything is read. */
-function refuseUnlessAllowed(ctx: TenantContext): void {
-  if (PROPOSAL_FEATURES.some((key) => !ctx.features.includes(key))) {
-    throw new ProposalRefusal('feature_off');
-  }
+const isSwitchedOff = (ctx: TenantContext): boolean =>
+  PROPOSAL_FEATURES.some((key) => !ctx.features.includes(key));
+
+/**
+ * The refusals given before anything is read. With `begunBefore` a feature that is off is not one
+ * of them: what an earlier call saved is looked for first.
+ */
+function refuseUnlessAllowed(ctx: TenantContext, begunBefore = false): void {
+  if (!begunBefore && isSwitchedOff(ctx)) throw new ProposalRefusal('feature_off');
   if (ctx.session.supportStaffId) throw new ProposalRefusal('support_session');
   if (previewAsked(ctx.headers)) throw new ProposalRefusal('preview');
   const { stage } = ctx.runtime.billing;
@@ -630,16 +634,16 @@ function refusalOfScope(scope: Awaited<ReturnType<typeof scopeOf>>): ProposalRef
  * `read_only` leaves it as it is. Any other error marks nothing, and confirming again finishes it.
  *
  * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its
- * turn; `confirm_first` while one that it depends on is not confirmed. A repeat that is refused
- * leaves it `failed` too, for any reason but those given before it is read (`refuseUnlessAllowed`):
- * the history says for certain that nothing was written.
+ * turn; `confirm_first` while one that it depends on is not confirmed, which leaves it as it is. A
+ * repeat that is refused for another reason leaves it `failed` too, but for those given before it is
+ * read (`refuseUnlessAllowed`): the history says for certain that nothing was written.
  */
 export async function confirmProposal(
   ctx: TenantContext,
   id: string,
   by: ConfirmedBy = { decidedBy: 'user' },
 ): Promise<{ typeId?: string; recordId?: string; version?: number; runId?: string }> {
-  refuseUnlessAllowed(ctx);
+  refuseUnlessAllowed(ctx, by.begun === 'before');
   const row = await ownProposal(ctx, id);
   const scope = await scopeOf(ctx, row, by.lease);
   const answer = (result: ProposalResult) =>
@@ -660,6 +664,7 @@ export async function confirmProposal(
   };
   const outOfScope = refusalOfScope(scope);
   if (outOfScope) return refuse(outOfScope);
+  if (isSwitchedOff(ctx)) return refuse(new ProposalRefusal('feature_off'));
   refuseUnlessProposed(row);
   if (row.kind === 'create') {
     const quota = await quotaRefusal(

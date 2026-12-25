@@ -12750,6 +12750,8 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TAS1S06a: an update of a turn is refused after a restore also when the record is past the expected version by now: the version of that number in its history is later than the proposal. The brief names only the equal number, but the store would merge such a save over content the user never saw.
 - TAS1S06a: `confirm_first` is the answer also when the first proposal can no longer be confirmed; the later one is shown as `expired` then. A first one that was saved by a call that then died is marked `confirmed` before the later one is looked at, or it would be shown as saved and still block it.
 - TAS1S06a: `turnId` stands in every audit row and event of a turn's proposal, `decidedBy` in `ai.action_start` and `ai.action_confirm`. Rows of the chat have neither, so their audit is as before. A row of a turn that the old code began has no `decided_by`; it is confirmed as `user`, for the old code knew only the press.
+- TAS1S06a (review): a proposal stored as `running` (TAS1S08) is asked for its `depends_on` as well, in its first run and in a repeat: the store takes a link to a record that does not exist, so it would save a deal of a company nobody has. `confirm_first` leaves such a row `running`, for `reopenProposal` or for a later try.
+- TAS1S06a (review): in place of what the line above says of `feature_off`: a call that names the row as begun by an earlier one (`begun: 'before'`) looks for the evidence first when `ai.chat`, `ai.history` or `ai.actions` is off, and ends in `confirmed` or `failed` as the brief asks. A press is still refused before anything is read (the chat's tests fix that) and marks nothing.
 
 ## Final build, track TAS8
 

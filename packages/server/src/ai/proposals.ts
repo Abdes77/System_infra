@@ -623,10 +623,13 @@ export async function beginProposal(
     found = now;
     if (now.state === 'confirmed') return null;
     refuseUnlessProposed(now);
-    if (isBegun(now)) return null;
+    const isOpen = !isBegun(now);
     // Opened again meanwhile: whoever came to finish it starts nothing.
-    if (begun) throw new ProposalRefusal('not_open');
+    if (isOpen && begun) throw new ProposalRefusal('not_open');
+    // Asked of one that was stored as `running` too: the store takes a link to a record that is not
+    // there. It stays as it is.
     if (!ready) throw new ProposalRefusal('confirm_first');
+    if (!isOpen) return null;
     const ofTurn = row.turnId !== null;
     const to = ofTurn
       ? { state: 'running' as const, decidedBy: by.decidedBy }
