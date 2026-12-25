@@ -346,3 +346,59 @@ machine. It stays a listed chance case of the known-red rule only by its CPU fig
 alone on the same tree. If a track sees it over 1,800 ms alone on a machine that is not loaded, it says so to the
 chain session, and the next step is to look at what decide does per row (the telephone match keys cost as much as
 the deciding itself: 1,042 to 1,134 ms for 100,000 numbers, measured and printed, not limited).
+
+## 20. State at 02:00 UTC, 25 December, written for whoever goes on if the account is cut off
+
+The third account (chains C and D) stood at 79 percent of its week at 01:25 UTC (chain C's reading, board 584) and
+uses about 4 points an hour: cut off at about 06:30 UTC until Tuesday 29 December 21:00 UTC. Every track of chain D
+was told at 01:54 to 01:57 UTC to push after every closed piece and to keep its own hand-over current
+(`autobuild/handoff/<track>/` on its branch). Main is fccd63fb6 (pull requests 216, 128, 219 landed since 00:11 UTC).
+
+**In the lane.**
+- **189 (TIMPL1, `claude/final-build-timpl1`, session_01Mqro95aKfv1JPUjGiVzQk7).** Pushed head 580c0568b holds main
+  b069e2035 only. NOT TO BE MERGED AS IT IS: pull request 216 put `lockTenant` at the start of `deleteTenant`
+  (packages/server-admin/src/lifecycle/delete.ts) and git joins it with TIMPL1's `leaveShelf` WITHOUT A CONFLICT into
+  a ring of locks with a withdrawal (shelf then row against row then shelf). The repair, ruled by the chain session
+  (way B): the row of the workspace first everywhere, the shelf after it; the withdrawal of migration 4033 turned
+  round in place (4030 to 4034 keep their numbers; never applied to a hosted database). Proof asked: the "no ring"
+  cases of packages/server-admin/test/intake-profiles/locks.test.ts red on the plain merge, green after; races of
+  deletion, withdrawal and a staff change; planted faults; independent review; K1 with --gate; one full verify. The
+  session prepares this locally. Lane: after 208 (chain C), then 189 or 220, whichever is green first (board 588).
+  Chain F's lifecycle repairs (claude/chain-f-lifecycle-1: beginRemoval, removalBegun) touch the same file later.
+  Deploy: platform migrations 4030 to 4034.
+- **215 (TIMPU1, `claude/final-build-timpu1`, session_01Mqro98HxWB2L7QsWZNLqQB).** Head 0aa25fc27 on main 72a6fb265;
+  told to prepare the merge of current main locally. Conflicts so far only BUILD_REPORT, DECISIONS, OPEN_QUESTIONS.
+  It lands the one allow entry for packages/intake-docs/src/process/host.ts in the two process checks (the owner's
+  "Allow the one file"); nothing wider; `intake.documents` does not exist as a key yet and document reading stays
+  off (board 220, D12 open). Deploy: nothing. After it: TIMPU2 (section "Added 20:56 UTC").
+
+**Closest to a pull request.**
+- **TUI08** (session_01Mqro97SAawujznrhY568RP): sign-up, trial, payment, closed workspace. Its code is still mostly
+  in `autobuild/handoff/TUI08/unfinished.patch.gz` (on main cc4631227) and a local merge of main 3ba862cac; told to
+  turn the reviewed work into commits now and to start its one full verify by 03:30 UTC. It holds repairs main needs:
+  chain F's money findings E1, E2, E4, E5, E6 (15 cases red on main, green there; board 551), the sign-in reading's
+  two musts (`autobuild/handoff/reviews/tui08-fable-signin.md`), the closed trial workspace. Open in it: tenants.reopen
+  fitted to main's lifecycle (writes nothing into lifecycle/delete.ts; asks chain F's removalBegun), the client part of
+  the sign-in repairs, three false texts for a workspace without a subscription (owner question C6-1 decides the rest).
+  Deploy line: platform migrations 5980 to 5989 (5989 may shrink); add `invoice.voided` to the Stripe endpoint's
+  events; new code everywhere and every old server stopped; `pnpm db:repair-5984 --target ...`; the read-only queries
+  of docs/RUNBOOK.md (two at release; the open payment alerts every working day; Stripe's failed deliveries after the
+  old servers are stopped); change no price at Stripe from the deploy until one day after the old servers are
+  stopped; do not set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (board 567).
+- **TIMPVG** (session_01Mqro9795BWwa9cvmtVTBKp): S10b closed (ff4cee3b2, cf058e7f8); S10c on
+  packages/server/src/connectors/call.ts being built from the second reading
+  (`autobuild/handoff/reviews/timpvg-fable-s10a.md`: the pass must not clean the placeholder again; a test for a
+  secret in the URL); the chain session reads line 187's diff before S10 (merge of main, one full verify), then S11.
+- **TIMPS1** 18 of 21, **TUP5** 9 of 14 (merged main 2e056ed73, cb441ab8a), **TIMPVM** three steps and its closing.
+
+**Further from the end.** TUI05 21 of 37 (holds TUI09's a133c6562 by a real merge; waits for chain E's word on two
+repairs in TUI02's condition editor, board 543: if none by 03:30 UTC it writes them itself with a review; draftPolicy
+moves to packages/server/src/workflows/draft-policy.ts in S11c, patch 9e31c7bd5; three older gaps in FINDINGS
+f2d3c9561 for chain F and the keeper). TUI19 13 of 22 (merged main, d9a6fbba0; S14b builds the payment alerts' page
+from TUI08's contract file). TUI10 10 of 24 (S06d: hidden values in prints). TUI09 9 of 21. TUI04 7 of 25 (S01d; an
+issue, not a refusal, when an upgrade makes a role's condition reach a hidden field). TWS1 8 of 18. TWS11 merging
+main after four full verifies lost on a base of 23 December. TIMPU2 and TADA parked.
+
+**Owed by the chain session:** part 46's sentence (section 19); ONE owner question on the vendors' API terms; the
+stronger-model readings of TUI05 S11b and S11c and TUI10 S17 and S18; K1 with --gate on its own machine for every
+pushed head before a merge (`run-k1.sh` in the scratchpad is gone with the session: the steps are in section 19).
