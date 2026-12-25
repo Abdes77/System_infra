@@ -1,4 +1,4 @@
-# Hand-over of track TUI04, renewed 25 December 2026, 04:30 UTC (chain D)
+# Hand-over of track TUI04, renewed 25 December 2026, 06:30 UTC (chain D)
 
 **WAKE RULE (chain D, 25 December 2026, 05:19 UTC). For the session `claude/final-build-tui04-d` belongs to, at its first wake after a stop of more than two hours, BEFORE ANY WORK:**
 1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
@@ -11,9 +11,11 @@ Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 2
 ## Where the track is
 
 - **Closed and reviewed (9 of 27):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b.
-- **Under way: S01e** (a notice at an upgrade when a role's own condition starts to reach a hidden field). **Built, not reviewed, not closed** (`autobuild/reports/TUI04S01e.md`). Proven on the final code: the step's tests (670 passed), typecheck, lint, check. The first full verify had one red (a random id held the text a test looks for, TADB-F9); the test is repaired by cause. A second one was started at 05:37 UTC on 25 December; its result is in `autobuild/handoff/TUI04/S01e-verify.txt` (the file still says "exit 1 in 2934 s": the second did not end, run it again).
-  **To go on:** `node autobuild/ab.mjs status` still has S01e in its build. In another container, or without a green second run: `node autobuild/steps/tui04-checks.mjs run TUI04S01e verify` (detached, nothing beside it; the gate reads its log in `.tmp`, which is not in git). Put the line `Verify: exit 0` into the report in place of "Full verify: RUN AGAIN ...", then `ab.mjs gate --wait 540`, then `next` prints the review: independent, it has not seen the work, and it reads the repaired test too. After it K1 `--gate`, because rights code changed.
-- **The next three:** S01e (full verify, then an independent review: rights code), S05 (the step tree), S06 (step forms). No pull request exists.
+- **Under way: S01e** (a notice at an upgrade when a role's own condition starts to reach a hidden field): **built, its gate passed (`e79aa0672`), NOT reviewed, not closed.** The run is paused; nothing is half done in the tree and no agent was started on it.
+  Full verify on the final code: exit 0 in 2,776 s, 110,971 passed (`S01e-verify.txt` beside this file).
+  **To go on:** `ab.mjs resume` (another session: `takeover --lean` first), then `next`: it prints the review. It is rights code: the stronger model while the account's week is under 70 %, else Opus at high with a row in `autobuild/FABLE_OWED.md`, by an agent that saw nothing of the work.
+  Tell it to read also `packages/server/test/procedures/number-pattern-access.test.ts` (a test about hidden fields that the track session repaired itself, TADB-F9). If it changes rights code, someone who did not write that change reads it, as with S01d. Then `pause`, `gate`, K1 `--gate`, and the merge of main.
+- **The next three:** S01e (its independent review: rights code), S05 (the step tree), S06 (step forms). No pull request exists.
 
 ## Verified, and on what
 

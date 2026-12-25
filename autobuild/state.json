@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "f6a924a62d189cb69eb32a17f6233374f5d01955",
-    "issued": false,
-    "issued_at": "2026-12-25T04:21:07Z",
+    "issued": true,
+    "issued_at": "2026-12-25T06:27:32Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "e79aa06725692a4b518a651b2f69dee3057ba591"
   },
   "steps": {
     "TUI04S01": {
@@ -191,5 +192,6 @@
   ],
   "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z"
+  "taken_over_at": "2026-12-24T11:42:30Z",
+  "reason": "account full; S01e waits for its independent review"
 }
