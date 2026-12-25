@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:49:43Z",
   "runner": "016RdqYmK5KxQ2eMupviv89j",
   "lean": true,
-  "current": {
-    "id": "TIP1S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "55be15ab13b3309fddf6144d48946cd130d8f73a",
-    "issued": false,
-    "issued_at": "2026-12-25T05:10:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP1S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIP1S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:27:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP1S04": {
       "status": "done",
@@ -119,5 +114,6 @@
     "TIP1S14"
   ],
   "watchdog": "trig_01PLVFZt7RBRoEZWCoD2LwxL",
-  "runner_started_at": "2026-12-24T23:49:46Z"
+  "runner_started_at": "2026-12-24T23:49:46Z",
+  "reason": "merge of main and plan corrections"
 }

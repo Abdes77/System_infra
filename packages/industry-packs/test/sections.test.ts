@@ -461,6 +461,14 @@ describe('checkedBy', () => {
     ]);
   });
 
+  it('checked by: two foreign codes at one place are both told, the same one twice is told once', () => {
+    const found = ['too_long', 'no_such_kind', 'too_long'].map((code) => ({ path: 'kind', code }));
+    expect(said(() => found)).toEqual([
+      { path: 'part.kind', code: 'format', detail: 'too_long' },
+      { path: 'part.kind', code: 'format', detail: 'no_such_kind' },
+    ]);
+  });
+
   it('checked by: a check that throws or answers no list of issues gives format', () => {
     const bad = [
       () => {

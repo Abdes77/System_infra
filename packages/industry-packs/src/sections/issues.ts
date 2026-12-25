@@ -117,11 +117,11 @@ function addressIssues(
   return found;
 }
 
-/** Each path and code once, in the order they were found. */
+/** Each issue once, in the order they were found; two codes of another package's check are two. */
 function once(issues: readonly PackIssue[]): PackIssue[] {
   const seen = new Map<string, PackIssue>();
   for (const issue of issues) {
-    const key = JSON.stringify([issue.path, issue.code]);
+    const key = JSON.stringify([issue.path, issue.code, issue.detail]);
     if (!seen.has(key)) seen.set(key, issue);
   }
   return [...seen.values()];

@@ -3,15 +3,15 @@
 Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-tip1`. The truth is
 `autobuild/state.json`; this page says what it does not.
 
-## State on 25 December 2026, 05:12 UTC
+## State on 25 December 2026, 09:35 UTC
 
 - Done and reviewed: TIP1S01, TIP1S02 (a678d6452; TIP8 and TIP2 may start from it).
 - Done and reviewed too: TIP1S15, the runner `tools/kpi/industry.mjs` (61163375c, sent to the chain
   session for TIP9, TIP10 and TIP14).
 - Done and reviewed too: TIP1S16, the finish of the words.
 - Done and reviewed too: TIP1S04 (patterns).
-- Next: TIP1S03.
-- Then, in the order of the plan: S03, S05, S06, S07 (TIP8 waits for S03 and S05 to S07), S12, S08,
+- Done and reviewed too: TIP1S03 (sections). Then main is merged, then TIP1S05.
+- Then, in the order of the plan: S05, S06, S07 (TIP8 waits for S05 to S07), S12, S08,
   S09, S10, S11, S13, S14.
 
 ## To go on
