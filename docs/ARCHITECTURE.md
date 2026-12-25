@@ -7920,22 +7920,12 @@ Moving a meeting (cancel, then book), reminders, rooms, a calendar per member, a
 
 Which navigation the shell shows is chosen for the desktop and for the phone apart: the side menu (`side`), the bottom bar (`bottom`) or both (`both`). The owner's mockups are `autobuild/designs/vanyre/mockups/Nav*.dc.html`; the brief is `autobuild/designs/vanyre/BRIEF.md` section 6.
 
-- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages. An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
+- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, locked ones last, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages (on a phone a list with every level open). An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
 - **Settings** (`packages/server/src/shell/settings.ts`, the first module on the settings registry): module `shell`, keys `navigation.desktop` and `navigation.mobile` (one of `side`, `bottom`, `both`; default `side`; preset and tenant layers) and `navigation.members` (tenant layer only: up to 100 entries `{ user, desktop, mobile }`, a user once, `null` meaning the workspace's choice). They are stored, versioned and audited by `settings.module.set` (feature `settings.module`, grant `customize`); `docs/SETTINGS.md` lists them.
 - **What a member gets** (`packages/server/src/shell/navigation.ts`): `me.get` (and `device.open`, which shares `buildMe`) answers `navigation: { desktop, mobile }` for a tenant with `settings.module`: the member's own entry for a device class when there is one, else the workspace's value in force. Without the feature the field is absent and the shell shows the side menu.
-- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, user menu entry "Navigation" with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
+- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, the entry "Navigation" in Settings with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
 - **Page tabs**: sub-navigation of one page is the existing block `tabs` (one slot per tab, the active tab in the address), set per page in the builder; nothing new was built for it.
 - **Tests**: `packages/ui/test/app-shell-navigation.test.tsx`, `packages/server/test/procedures/me-navigation.test.ts`, `e2e/navigation.spec.ts` (with accessibility scans).
-
-### The frame of the mock-ups (TUI01S03)
-
-- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`) puts the company's items and the entries of `me.shell` together: the modules behind the company's items, open before locked; the group "Administration"; a locked module in place of the company's items of its page; one "Settings" instead of two; a member's own arrangement (`own`, which nothing passes yet). It decides no right. `RuntimeShell` takes `shell`; the client does not pass it yet (TUI01S04), so its menu is the company's own.
-- **Texts.** `useShellTexts(shell)` loads the catalog namespaces the answer names and says whether a text is there (`ready`); an entry without its text is left out, never drawn as its key. `initI18n` asks for the catalog file of a language once and answers every namespace from it, later ones too; a failed read is not kept.
-- **Icons.** `NAV_ICONS` (`packages/ui/src/layout/nav-icons.ts`) has a picture for every name of `NAV_ICON_NAMES` (`@erp/config`). `@erp/ui` may not import `@erp/config`, so `navIcon(name)` of `@erp/runtime` (`nav/icons.ts`), which imports both, does not compile while one is missing. An unknown name has no icon. All 81 pictures are in the client's first load and cost 8.8 kB of it together (measured in TUI01S03), so a name is added only with the entry that needs it.
-- **Numbers and locks.** `NavItem.badge` and `NavItem.locked` are drawn wherever an entry is; the digits and the lock are hidden from screen readers, which hear their `text` after the label. "More" and a group of the bottom bar show a dot when an entry under them has a number.
-- **Phone.** Rows, buttons and the bottom bar's entries are at least 44 px, in `rem`, so that a design with smaller spacing keeps them. "More" and a group of the bottom bar open one list with every level open (`MenuList`). `viewport-fit=cover` is set: the header, the content, the side menu and the bottom bar keep the safe area free themselves, and a new full-height part must do so too.
-- **Right to left.** `translate-x` does not turn with the direction as `start` does: a part that uses both has an `rtl:` twin. `scan()` (`e2e/a11y/scan.ts`) reads on every scanned screen, in both languages, that open windows stand in the middle and that knobs lie inside their switches.
-- **Several features at one entry.** `ShellEntry.feature` takes a list, of which one is enough; `featuresOf(entry)` is the only reader of it.
 
 ## Knowledge base (track TKNW)
 
@@ -12141,20 +12131,57 @@ The name `inbox` loads only the code of the data layer and reads nothing. Openin
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
 
-## The client draws the server's entries (TUI01S04)
+## The shell (track TUI01)
 
-The user menu is `me.shell.user` and signing out; the client computes no right. `/settings` lists `me.shell.settings`; `/module/<key>`
-(`views/module.tsx`) asks `shell.module` for a module the workspace does not have, and `/p/<pageId>` of a locked entry draws it in the page's
-place without reading the page. A screen with an address of its own is one file, `apps/client/src/screens/<address>.tsx` (dots are slashes, `$`
-a parameter); `screens.tsx` says what it exports and `gate.ts` (`gateOf`) who may open it: open, locked, closed, or unknown for a `me` kept
-without `shell`, which is read anew before anything is said.
+The frame of the client, in the look of `autobuild/designs/vanyre/`. How a screen uses it: `docs/HOWTO.md`, "Add a screen to the shell". Which navigation a workspace shows is "Navigation choice" above.
 
-## The buttons of a page and the Ask button (TUI01S05)
+### The answer `me.shell`, and who decides what
 
-- **Two parts, used anywhere.** A block or page writes `MainAction` (its main button) or `PageAction` (a further one) of `@erp/ui` where it has the button. Inside `AppShell` the button is drawn, by a portal, at the page's place for it: the main one at the end of the title row, on a phone in the bar at the bottom; a further one in the title row before it, on a phone in the row under the title. Events, state and React context stay those of the block. `packages/ui/src/layout/page-actions.tsx`.
-- **Which main button.** The last mounted one without `suggested`; else the only `suggested` one (the list block's "New record" is one). The others stay where they are written.
-- **`PageHeader`** draws the title and the places of the title row; `PageView` draws it for every page. A page with an address of its own may use it. Without it the buttons stay in place, except the main one on a phone.
-- **`InlineActions`** keeps both in place: the drawer, the window, the builder's preview and its visual canvas are wrapped in it. A new host that draws a page or a block over or inside another page needs it too.
-- **A moved button is outside its `<form>`** in the document: a submit button needs `form` with the form's id.
+- **The server decides.** A module registers its entries in its own handler file (`registerShellEntries`, `packages/server/src/shell/registry.ts`); there is no list of modules to edit. `shellOf` (`shell/answer.ts`) builds, for `me.get` and `device.open`: `user`, `settings` and `menu` (entries in order, each `key`, `labelKey`, `to`, and as it applies `icon`, `group`, `locked`, `pageId`), `numbers` (1 to 100, with `textKey` and for a page its `pageId`) and `ask` (the feature `ai.chat`). The member has an entry when one of its features is on and the right is held by the published grants (never a preview's) or the record policy (`shell/rights.ts`). A workspace shut for non-payment gets no `shell`.
+- **The client draws** it beside `config.navigation` and computes no right. Every page and procedure behind an entry checks again.
+- **A `me` without `shell`** (an older copy kept on the device) means "not known yet", never "no right".
+
+### The lock
+
+`locksOf` (`shell/locks.ts`) is asked by `me.shell` and by `shell.module`, so what is shown locked and what a locked module answers cannot differ. A module declared `soldApart` is locked while the workspace has none of its features, the billing stage is `ok` or `past_due`, a public plan contains one of them, the member holds the right or is the billing user, and the setting `shell.modules.locked` (staff's, on a preset) is `show`. The reason is `trial` when the plan in force has the module and the trial leaves it out, else `plan`; nothing that the plan in force holds is offered again. A locked entry has the address `/module/<key>`, never a number, and nothing that names or counts records. `shell.module` answers the module's texts, up to three plans with their prices, whether the caller may buy and else whom to ask; anything not locked is the same `NOT_FOUND`.
+
+### The menu, the user menu, Settings
+
+- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own`, which nothing passes yet).
+- **One "Settings".** A top-level company item with the label of an admin entry becomes one branch with it, "All settings" first. `/settings` lists `me.shell.settings`, and its entry is there only while that list is not empty. The user menu is `me.shell.user` and signing out.
+- **Texts and icons.** `useShellTexts` loads the catalog namespaces the answer names; an entry without its text is left out, never drawn as its key. `NAV_ICONS` of `@erp/ui` has a picture for every name of `NAV_ICON_NAMES` of `@erp/config`; `navIcon` of `@erp/runtime`, which imports both, does not compile while one is missing. All pictures are in the first load (81 cost 8.8 kB).
+- **Numbers and locks** are drawn wherever an entry is; screen readers hear their text after the label. "More" and a group of the bottom bar show a dot when an entry under them has a number.
+- **Phone and right to left.** Rows, buttons and bar entries are at least 44 px. "More" and a group of the bottom bar open one list with every level open. Menus are not modal (no `aria-hidden` on focusable content); a layer takes the press outside. `viewport-fit=cover` is set, so what fills the screen keeps the safe area free itself. `scan()` (`e2e/a11y/scan.ts`) reads that windows stand in the middle and knobs inside their switches, since `translate-x` does not turn with the direction as `start` does.
+
+### Pages with an address, and the module page
+
+A screen is one file, `apps/client/src/screens/<address>.tsx`; `screens.tsx` makes a lazy route of each, and `gate.ts` (`gateOf`) says from the answer alone: open, locked, closed, or unknown. `/module/<key>` (`views/module.tsx`) asks `shell.module`; `/p/<pageId>` of a locked entry draws it in the page's place without reading the page.
+
+### Landing
+
+`landingPageOf` (`packages/runtime/src/nav/landing.ts`) is the one place: the member's own page (nothing passes it yet), the home page of their roles, the page with the key `today`, the first page of the menu, else the welcome. A page that does not open or is locked is passed over. The redirect from `/`, the warm-up and the preload from the device copy all use it. Today is a page of the CRM template; its blocks filter on `user.id`.
+
+### The buttons of a page, and the bar of the main button
+
+- **Two parts, used anywhere.** A block or page writes `MainAction` (its main button) or `PageAction` (a further one) of `@erp/ui` where it has the button. Inside `AppShell` it is drawn, by a portal, at the page's place for it: the main one at the end of the title row, on a phone in the bar at the bottom; a further one in the title row before it, on a phone in the row under the title. Events, state and React context stay those of the block (`packages/ui/src/layout/page-actions.tsx`). A moved button is outside its `<form>`: a submit button needs `form`.
+- **Which main button.** The last mounted one without `suggested`; else the only `suggested` one.
+- **`PageHeader`** draws the title and the places of the title row; `PageView` draws it for every page. Without it the buttons stay in place, except the main one on a phone.
+- **`InlineActions`** keeps both in place: the drawer, the window, the builder's preview and its visual canvas.
 - **One sticky area** (`shell-bottom`) holds the phone's bar and the bottom bar. It takes its own room after the content, so it covers no row.
-- **Ask.** `AppShell` takes `ask`; the client gives it when `me.shell.ask`. The panel (`apps/client/src/views/ask-panel.tsx`) draws the registry's `chat` block into an element of its own, which the open drawer takes in, so the conversation outlives the closing.
+- **Ask.** `AppShell` takes `ask`; the client gives it when `me.shell.ask`. The panel (`apps/client/src/views/ask-panel.tsx`) draws the registry's `chat` block into an element of its own, so the conversation outlives the closing.
+
+### When a read fails
+
+| Read | What happens |
+| --- | --- |
+| a `number`'s count | the number is left out and logged; `me.get` answers |
+| the public plans, the lock setting or the page ids | no locks, logged |
+| the navigation settings | the side menu, logged |
+| a price (Stripe) in `shell.module` | the plan is shown with "Price on request" |
+| `shell.module` | the module page says so and offers another try |
+| `me` anew, for a screen whose verdict is unknown | the screen says so and offers another try |
+| a catalog namespace of an entry | the entry is left out; the read is not kept, so it is tried again |
+
+### Cost
+
+`me.get` reads nothing more for the entries themselves. A `number` costs what its `count` reads, on every poll (none is registered for a module yet). Locks read only when an entry could be locked: the public plans (kept five minutes in the process), one setting, and the member's configuration again only when a locked module's page is not in it. Stripe is asked only when a module page is opened. In the browser the shell adds no request at its opening; the module page, the screens and the Ask panel are chunks of their own.

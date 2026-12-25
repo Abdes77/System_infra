@@ -3110,3 +3110,181 @@ A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`,
 8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
    and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
    in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a screen to the shell
+
+The shell is the frame of the client: the menu, the user menu, Settings, the head of a page and the landing page. `docs/ARCHITECTURE.md`, "The shell (track TUI01)", says how it works. No file of the shell lists the modules, so most of what follows is written in your module's own files. The screen itself follows `docs/REQUIREMENTS.md` section 23.
+
+### 1. An entry of the menu, the user menu or Settings
+
+Call `registerShellEntries` (`packages/server/src/shell/registry.ts`) in your module's handler file, `packages/server/src/procedures/<module>.ts`, which `packages/server/src/procedures/index.ts` imports already. From `packages/server/src/procedures/connections.ts`:
+
+```ts
+registerShellEntries({
+  key: 'connections',
+  place: 'settings',
+  labelKey: 'connectors:menu',
+  icon: 'plug',
+  opens: { route: '/settings/connections' },
+  feature: 'connectors.core',
+  right: 'config.edit.workflows',
+  order: 90,
+});
+```
+
+- `key` is unique among all entries. A key that is taken is refused when the module loads.
+- `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`.
+- `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+- `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
+- `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
+- `order` sorts within a place, ascending; equal numbers by key.
+- `opens` is `{ route: '/...' }` for an address of the client (part 3), or `{ page: '<page key>' }` for a page of the company's app (place `menu` only). A `page` entry draws nothing itself: the company's own `nav_item` draws it, and the entry adds its number and its lock.
+- `packages/server/test/shell/entries.test.ts` writes out which keys each member gets. Add your entry there. `packages/server/test/shell/registration.test.ts` checks its texts and address.
+
+### 2. An icon
+
+A name is one of `NAV_ICON_NAMES` (`packages/config/src/nav-icons.ts`; Lucide's names in kebab case). Its picture is in `NAV_ICONS` (`packages/ui/src/layout/nav-icons.ts`), each imported by name. A new icon needs both: `packages/runtime/src/nav/icons.ts` does not compile while a name has no picture, and `packages/config/test/nav-icons.test.ts` holds the list between 60 and 90 names. A screen asks for a picture with `navIcon` of `@erp/runtime`, which answers undefined for an unknown name:
+
+```ts
+const Icon = navIcon('plug');
+```
+
+Cost: every picture is in the client's first load, about 0.1 kB each (81 cost 8.8 kB). The shell was 339.76 kB of the 350 kB of K6 at the end of TUI01 part A. Add a name only with the entry that needs it.
+
+### 3. A page with an address of its own
+
+Add one file to `apps/client/src/screens/`. Its name is the address: dots are slashes, and a part that begins with `$` is a parameter, read with `useParams({ strict: false })`. No route is written anywhere. The whole of `apps/client/src/screens/settings.connections.tsx`, the screen of `/settings/connections`:
+
+```tsx
+import { useTranslation } from '@erp/i18n';
+
+export { ConnectionsPage as default, loadData } from '../views/settings/connections';
+
+/** The loading text of the page while its data is slow. */
+export function Pending() {
+  const { t } = useTranslation('connectors');
+  return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+}
+```
+
+- `default` is the page.
+- `loadData` (optional, `PageDataLoader` of `apps/client/src/page-chunk.tsx`) reads what the page draws first. It checks for itself that the member may read it, and never throws an API error.
+- `entry` (`export const entry = '<entry key>'`) names the entry whose right the screen follows. It is needed for a page under another one (a detail page) and for a module sold apart, whose locked entry leads elsewhere.
+- `access` (`export const access = 'member'`) opens the page to every signed-in member (his own account).
+- Without `entry` and `access` the screen follows the entry whose address is this one. A file with neither, at an address no entry has, opens for nobody.
+
+`gateOf` (`apps/client/src/gate.ts`) only chooses what is drawn. The page's procedures still name their feature and right on the server and check again.
+
+### 4. A small number at an entry
+
+`number` of an entry. 0 shows none, more than 100 counts as 100, and a number above 99 is drawn "99+".
+
+```ts
+number: {
+  textKey: 'inbox:list.unread',
+  count: (_ctx, known) => known.inboxUnread ?? 0,
+},
+```
+
+- `known` (`KnownCounts`) holds what `me.get` read anyway: `inboxUnread` (the notifications) and `approvalsOpen`. Take from it when you can.
+- Otherwise `count(ctx, known)` makes one indexed read at most. `me.get` is polled, so every read is paid again and again by every open window.
+- `textKey` is read to a screen reader and takes `count`: give it plural forms in the catalog (`unread_one`, `unread_other`). The key above shows the form; use one of your module's namespace that says what is counted.
+- A count that throws is left out and logged.
+
+### 5. A locked module
+
+A module that is sold apart is shown with a lock to a workspace that lacks it. From `packages/server/src/procedures/domains.ts`:
+
+```ts
+registerShellEntries({
+  key: 'domain',
+  place: 'settings',
+  labelKey: 'shell:domain.menu',
+  icon: 'globe',
+  opens: { route: '/settings/domain' },
+  feature: 'domains.custom',
+  right: 'customize',
+  order: 70,
+  soldApart: { aboutKey: 'shell:domain.about' },
+});
+```
+
+A lock is shown when all of this holds (`packages/server/src/shell/locks.ts`):
+
+- the workspace has none of the entry's features, and its billing stage is `ok` or `past_due`;
+- a public plan contains one of them;
+- the member holds the right, or is the billing user (who sees every lock); where the app lacks the record type of the right, holders of `customize`;
+- the setting `shell.modules.locked` is `show` (the default; staff set it for a preset, `hide` turns every lock off).
+
+The reason is `trial` when the plan in force has the module and the free trial leaves it out, else `plan`. A plan in force that already has it, and staff switched it off, shows nothing. The entry leads to `/module/<key>`, and so does the page of a `page` entry.
+
+The text of `aboutKey` says what the module does. It names no record, no count of anything of the workspace and no price (the page reads the prices itself), and with a list of features it must be true with any one of them.
+
+### 6. The head of a page and its buttons
+
+A page of the company's app has its head already. A screen of your own draws `PageHeader` and writes its buttons where they belong in its own tree:
+
+```tsx
+<PageHeader titleId="settings-title" title={t('settings.menu')} />
+```
+
+```tsx
+<MainAction
+  suggested
+  icon={NAV_ICONS.plus}
+  type="button"
+  className="ms-auto"
+  onClick={() => emit('create')}
+>
+  {t('newRecord')}
+</MainAction>
+```
+
+- `MainAction` is the one main button: on a desktop at the end of the title row, on a phone in the bar above the bottom bar. `PageAction` is a further button: in the title row before the main one, on a phone in the row under the title. All three are of `@erp/ui`.
+- Of several main buttons the last mounted one without `suggested` moves. If all are `suggested`, one moves only when it is alone. The others stay where they are written. Mark `suggested` what a page can do without (the list's "New record").
+- The moved button stands outside its `<form>` in the document: to submit, give `type="submit"` and `form="<form id>"`.
+- Content over the page or beside it (a drawer, a window, a preview) goes inside `InlineActions`, so that its buttons stay in it. `DrawerHost` and `ModalHost` do this already.
+
+### 7. A phone with a notch, and right to left
+
+- `apps/client/index.html` sets `viewport-fit=cover`. Whatever fills the screen or touches an edge keeps the safe area free with `env(safe-area-inset-…)`. The frame, `Sheet` and `AuthLayout` do; a new full-height part does it itself (see `SAFE_EDGES` in `packages/ui/src/components/ui/sheet.tsx`).
+- `start` turns with the direction and `translate-x` does not. Never put them together without an `rtl:` twin: `-translate-x-1/2 rtl:translate-x-1/2`.
+- `scan()` of `e2e/a11y/scan.ts` checks by itself, on each screen it scans, that every open window (a fixed dialog that is not a drawer) stands in the middle and inside the page, and that every switch's knob is inside its switch; then it runs axe. Call `scanBoth(page, label)` for your screen, in a spec of `e2e/a11y/`, to get both languages.
+
+### 8. Something on Today, and where a member lands
+
+Today is the page with the key `today` of the CRM template (`templates/crm/objects/pages.json`). What a member sees there is a block with a filter on `user.id`:
+
+```json
+{
+  "op": "eq",
+  "left": { "field": "0190f200-0000-7000-8000-000000011404" },
+  "right": { "var": "user.id" }
+}
+```
+
+(the task's assignee; it stands in the `filter` of a `figure` and of a `list`). A block whose record type or filtered field the member may not read is left out by the server.
+
+A member lands (`landingPageOf`, `packages/runtime/src/nav/landing.ts`) on the home page of their roles, else on Today, else on the first page of the menu; a page that does not open for them or is locked is passed over.
+
+### 9. Pictures for the owner's page
+
+`pnpm test:pictures` runs the files `e2e/pictures/<track>.shots.ts` and writes to `.tmp/pictures/<track>/`, which is not committed. Take `pictureFolder`, `picture` (desktop or phone) and `drawMockups` from `e2e/pictures/pictures.ts`; `e2e/pictures/tui01a.shots.ts` is the example. It is not part of `pnpm verify`.
+
+```ts
+folder = pictureFolder('TUI01A');
+await picture(page, folder, '01-today', 'desktop');
+```
+
+### 10. For whoever reviews a form
+
+Answer by running it:
+
+1. Opened and saved untouched: what is sent, and is it exactly what the server would do itself for a record made without the form?
+2. Does an untouched save of an edit change nothing (no field written, no default over a stored value, no empty over a limit)?
+3. For a procedure that takes limits, switches or options: is a missing or empty member never read as "no limit"?
+
+### Where other parts plug in
+
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.

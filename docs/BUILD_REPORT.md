@@ -84,6 +84,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run directly by TUI01S08 with `pnpm kpi:k1 --gate` on 25 December 2026: 0 leaks in 3,982 cases (see "Final build, track TUI01, part A"); the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
@@ -7668,3 +7669,44 @@ Left open:
 - `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
   sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
+
+## Final build, track TUI01, part A
+
+Track TUI01, part A, built the shared shell: the frame of the mock-ups and what every screen hangs on. `docs/ARCHITECTURE.md`, "The shell (track TUI01)", describes it; `docs/HOWTO.md`, "Add a screen to the shell", says how a screen track uses it. No migration, no online step, no new feature key, no new variable.
+
+What a user notices:
+
+- The frame has the look and sizes of the mock-ups, with icons in the menu, a group "Administration" with one "Settings", and on a phone a bottom bar whose groups open as a list.
+- A page "Today" in the CRM template shows what waits for this member: their own due and open tasks and their deals. A member lands there unless their role names another home page.
+- A module that is sold apart and missing is shown with a lock, with a page that says what it does, what the plans with it cost and whom to ask. No module of the menu is locked yet: the only one sold apart today is the custom domain, in Settings.
+- The main button of a page stands at the title on a desktop and above the bottom edge on a phone. "Ask" in the header opens the assistant over the page (with `ai.chat`).
+
+Rollout of Today: a new workspace has it at once. An existing workspace gets it when staff upgrade its template (`pnpm seed:templates` publishes the new version of `crm`); until then the member lands on the first page of the menu. The index of `task.assignee` and `deal.owner` is filled by the job `record-index-fill`.
+
+Readings (TUI01S08, 25 December 2026, on main 0f415bde3 merged; `docs/KPI_LOG.md`):
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| K1, leaks | 0 leaks (3,982 cases; tables 133 of 133, procedures 317 of 317, jobs 69 of 69) | pass |
+| K2, permission cases | 100 % (23,864 of 23,864) | pass |
+| K6, navigation p95 and shell | 88.7 ms; shell 339.76 kB gzip (at most 350) | pass |
+| Full `pnpm verify` | exit 0 in 3,585 s; 114,643 passed, 63 skipped | pass; far over 1,000 s on that machine |
+| Browser suite | 216 passed in 2,291.6 s (at most 2,400) | pass |
+| Accessibility suite | 33 passed | pass |
+
+Deviations from the plan:
+
+- The icons cost 8.83 kB of the first load, not at most 8 kB (all 81 pictures kept).
+- For a role without the right on tasks or deals the blocks of Today are left out by the server, not drawn as "not available" (`docs/contracts/configuration.md` 5.9); the text at the top of the page says so.
+- Menus are no longer modal (an accessibility finding); a mouse wheel can scroll the page while a menu is open.
+
+Known and open (details in the step reports, `autobuild/reports/`):
+
+- "Owner" shows an id instead of a name in the list and on the detail page (seen in TUI01S07; block of another track).
+- A member with only a role of the company sees tasks on Today, but a press on a row opens nothing where the detail page is limited to the three CRM roles.
+- Two margins are thin: the shell (339.76 kB) and the browser suite (108 s left).
+- Tests went red by chance in full runs on a slow machine (`autobuild/reports/TUI01-chance-reds.md`).
+
+Not verified: a real iPhone's safe area, a real screen reader, Safari, a real Stripe price; the pictures for the owner's page were taken before main 0f415bde3 was merged.
+
+Deploy: nothing to set. `pnpm seed:templates`, then the template upgrade of existing workspaces.
