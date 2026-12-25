@@ -19,7 +19,20 @@ export function testPlatformDatabase() {
 }
 
 /**
- * Closes active tenants created more than `olderThanMinutes` ago; returns how many. Holds the
+ * The plan of the tenants of the restore tests (`RESTORE_TEST_PLAN` of
+ * `packages/server-admin/test/restore/support.ts`), which are made 10 minutes old at once, because
+ * a restore goes back only to a time at which its tenant existed.
+ */
+const BACKDATED_PLAN = 'restore-test';
+
+/** When the id of `t` was made: `newId()` writes the time in milliseconds into its first 48 bits. */
+const ID_TIME = `to_timestamp(('x' || lpad(left(replace(t.id::text, '-', ''), 12), 16, '0'))::bit(64)::bigint
+                     / 1000.0)`;
+
+/**
+ * Closes active tenants created more than `olderThanMinutes` ago; returns how many. A tenant of
+ * `BACKDATED_PLAN` is as old as its id: by its `created_at` a vitest process that starts would close
+ * the tenants of a restore test running in another one, whose jobs then end `skipped`. Holds the
  * prune lock of the database (`TEST_LOCKS`) for its one transaction.
  */
 export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTES) {
@@ -30,10 +43,12 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
     lockedSql(
       'prune',
       `with closed as (
-       update platform.tenants
+       update platform.tenants t
           set status = 'closed', closed_at = now()
-        where status = 'active'
-          and created_at < now() - make_interval(mins => ${olderThanMinutes})
+        where t.status = 'active'
+          and t.created_at < now() - make_interval(mins => ${olderThanMinutes})
+          and (t.plan_key <> ${literal(BACKDATED_PLAN)}
+               or ${ID_TIME} < now() - make_interval(mins => ${olderThanMinutes}))
         returning 1)
      select count(*) from closed`,
     ),
