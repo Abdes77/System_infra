@@ -252,23 +252,53 @@ async function fingerprint(
   return `${Number(row?.n ?? 0)}:${String(row?.h ?? '')}`;
 }
 
-/** Whether the tenant's rows of a `guard` table differ between live and snapshot. */
-async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promise<boolean> {
-  const before = (await onTenant(ctx.snapshot)(async (snap) => {
-    const columns = await columnsOf(snap, table);
-    return columns === null
-      ? { columns: null, print: '0:' }
-      : { columns, print: await fingerprint(snap, table, ctx.tenantId, []) };
-  })) as { columns: string[] | null; print: string };
-  return (await onTenant(ctx.live)(async (live) => {
-    const liveColumns = await columnsOf(live, table);
-    if (liveColumns === null) return false;
-    // Columns added since the restore point are left out of the live rows: the snapshot's rows
-    // have only the columns it knew. A table the snapshot did not have counts as empty there.
-    const known = new Set(before.columns ?? liveColumns);
-    const newer = liveColumns.filter((c) => !known.has(c));
-    return (await fingerprint(live, table, ctx.tenantId, newer)) !== before.print;
-  })) as boolean;
+/** Per `guard` table, the snapshot's columns (null: no such table then) and one hash of its rows. */
+export type GuardPrints = Map<string, { columns: string[] | null; print: string }>;
+
+/** The tenant's rows of every `guard` table of the manifest in the snapshot, in name order. */
+export async function guardPrints(
+  snapshot: TenantDb,
+  manifest: Readonly<Record<string, TenantTableInfo>>,
+): Promise<GuardPrints> {
+  const out: GuardPrints = new Map();
+  const tables = Object.keys(manifest)
+    .filter((table) => manifest[table]?.restore === 'guard')
+    .sort((a, b) => a.localeCompare(b));
+  for (const table of tables) {
+    if (!TABLE.test(table)) throw new TypeError(`checkRestoreGuards: "${table}" is not a name`);
+    out.set(
+      table,
+      (await onTenant(snapshot)(async (q) => {
+        const columns = await columnsOf(q, table);
+        return columns === null
+          ? { columns: null, print: '0:' }
+          : { columns, print: await fingerprint(q, table, snapshot.tenantId, []) };
+      })) as { columns: string[] | null; print: string },
+    );
+  }
+  return out;
+}
+
+/**
+ * The `guard` tables whose live rows of the tenant are not those of `prints`. The check phase asks
+ * it, and the swap again under its lock: the rows are replaced there, and a change made since the
+ * check would be lost without a word (docs/DECISIONS.md F12-5).
+ */
+export async function guardsChanged(live: TenantDb, prints: GuardPrints): Promise<string[]> {
+  const out: string[] = [];
+  for (const [table, before] of prints) {
+    const changed = (await onTenant(live)(async (q) => {
+      const liveColumns = await columnsOf(q, table);
+      if (liveColumns === null) return false;
+      // Columns added since the restore point are left out of the live rows: the snapshot's rows
+      // have only the columns it knew. A table the snapshot did not have counts as empty there.
+      const known = new Set(before.columns ?? liveColumns);
+      const newer = liveColumns.filter((c) => !known.has(c));
+      return (await fingerprint(q, table, live.tenantId, newer)) !== before.print;
+    })) as boolean;
+    if (changed) out.push(table);
+  }
+  return out;
 }
 
 /** The refusal of a run whose tenant's records are being moved to the split table. */
@@ -341,11 +371,8 @@ export async function checkRestoreGuards(
   }
 
   // changed_since:<table>: a legally fixed table whose rows differ.
-  for (const [table, info] of Object.entries(ctx.manifest).sort(([a], [b]) => a.localeCompare(b))) {
-    if (info.restore !== 'guard') continue;
-    if (!TABLE.test(table)) throw new TypeError(`checkRestoreGuards: "${table}" is not a name`);
-    if (await guardTableChanged(ctx, table)) add(`changed_since:${table}`);
-  }
+  const prints = await guardPrints(ctx.snapshot, ctx.manifest);
+  for (const table of await guardsChanged(ctx.live, prints)) add(`changed_since:${table}`);
 
   // records_copying, changed_since:storage_state: the record layout, live and in the snapshot.
   for (const code of await recordLayoutRefusals(ctx.live, ctx.snapshot)) add(code);

@@ -85,7 +85,14 @@ import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
-import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import {
+  BUILT_IN_REPLAYS,
+  type GuardPrints,
+  guardPrints,
+  guardsChanged,
+  RECORDS_COPYING,
+  restoreReplays,
+} from './replay.ts';
 import {
   accessReview,
   type ConfirmedAccess,
@@ -452,6 +459,8 @@ interface Prepared {
   kept: Awaited<ReturnType<typeof keepAccessPoint>>;
   review: ReviewPoint;
   confirmed: ConfirmedAccess;
+  /** The snapshot's `guard` tables. */
+  guards: GuardPrints;
 }
 
 async function prepare(ctx: PhaseContext): Promise<Prepared> {
@@ -465,6 +474,7 @@ async function prepare(ctx: PhaseContext): Promise<Prepared> {
     kept,
     review: await reviewPoint(snapshot),
     confirmed: await confirmedAccess(run),
+    guards: await guardPrints(snapshot, ctx.manifest),
   };
 }
 
@@ -542,6 +552,9 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
+      // A `guard` table is replaced below: a row written since the check phase would be lost.
+      const [guarded] = await guardsChanged(within(tx), prepared.guards);
+      if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
       await checkReviewed(ctx, tx, prepared);
       // The locks first: the deletes below do not see a row a writer commits after they began.
       await lockBeforeSwap(q, tx.tenantId, ctx.manifest);
