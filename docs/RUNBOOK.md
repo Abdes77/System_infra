@@ -547,6 +547,9 @@ override and save: it applies within a minute and is recorded in the audit log. 
 override back to "none" returns to the plan. The same page holds the grace-days override
 (see "Extend a tenant's grace period").
 
+**`advertising.workflows` is not to be granted to any tenant before TADVS05B is in `main`**: until then
+only a tenant's own key or plan stops the workflows an event starts, and no switch stops them for all.
+
 ## Upgrade a customer to a new template version, and roll it back
 
 Templates are versioned in the staff application under Templates: edit a draft, publish it as a

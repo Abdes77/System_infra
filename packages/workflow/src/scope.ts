@@ -4,7 +4,7 @@
 // in scope and a formula cannot name a variable that does not exist when its step runs.
 import { eventOf } from './events.ts';
 import { stepTypes } from './registry.ts';
-import { workflowBodySchema } from './schema.ts';
+import { workflowInputSchema } from './schema.ts';
 import type { ScopeEntry, Step, StepTypeDef, Trigger, WorkflowBody } from './types.ts';
 
 /** The members of a step that name another step, in this order (`nextStep`'s outcomes). */
@@ -112,7 +112,7 @@ export function scopesOf(body: WorkflowBody): (stepId: string) => ScopeEntry[] {
  */
 export function scopeAt(body: unknown, stepId: string): ScopeEntry[] {
   try {
-    const parsed = workflowBodySchema.safeParse(body);
+    const parsed = workflowInputSchema.safeParse(body);
     return parsed.success ? scopesOf(parsed.data)(stepId) : [];
   } catch {
     // Only a value that is not JSON (a throwing getter, a proxy) gets here.

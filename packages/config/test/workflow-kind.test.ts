@@ -21,6 +21,7 @@ import {
   stackIssues,
   type WorkflowBody,
   workflowObjectBodySchema,
+  workflowObjectInputSchema,
 } from '../src/index.ts';
 import { fixture } from './contract/helpers.ts';
 
@@ -184,6 +185,32 @@ describe('the kind workflow (§1.2, §2.10)', () => {
     };
     expect(codesAt(formatIssues(doc), WORKFLOW, 'invalid_shape')).toHaveLength(1);
     expect(workflowObjectBodySchema.safeParse(body).success).toBe(false);
+  });
+
+  it('reads a workflow whose event a later build brought, and refuses it on a stack', () => {
+    const later = (trigger: object) =>
+      docOf(
+        role(ROLE, 'x_role'),
+        recordType(TYPE, 'x_type'),
+        workflow(WORKFLOW, 'x_w', {
+          ...simple(),
+          runAs: { kind: 'role', roleId: ROLE },
+          trigger: { kind: 'event', ...trigger } as never,
+        }),
+      );
+    for (const trigger of [
+      { topic: 'advertising.unheard', where: { later: ['a'] } },
+      { topic: 'advertising.started', where: { later: ['a'] } },
+    ]) {
+      const doc = later(trigger);
+      expect(parseConfigDoc(doc)).toEqual(doc);
+      expect(
+        stackIssues({ layers: [], doc })
+          .filter((i) => i.path === `objects.${WORKFLOW}`)
+          .map((i) => i.code),
+      ).toEqual(['invalid_workflow']);
+      expect(workflowObjectInputSchema.safeParse(doc.objects.at(-1)?.body).success).toBe(false);
+    }
   });
 
   it('keeps the other entries of a document judged on their own', () => {

@@ -381,7 +381,11 @@ The topics, and what a workflow can read of each as `input.<name>` (every input 
 - **An event that nobody sends never comes.** That a topic is on the list says nothing about a
   sender; a workflow that waits for it is right and simply does not start.
 - **The list only grows.** A topic or an input is never taken off, because a published body must stay
-  readable. Another module offers an event by adding one entry, with its own feature key.
+  readable. Another module offers an event by adding one entry, with its own feature key
+  (`docs/HOWTO.md`, "Offer an event to workflows").
+- **A build that does not know the topic or an input yet** (older than the entry) still reads the
+  published workflow, so the rest of the workspace works. It does not start the workflow, and refuses
+  a publish while the workflow is there (`invalid_workflow`).
 
 Take the `record` trigger instead whenever the workflow works on a record, for example to change a
 new lead or to tell its owner: there the steps can read and write the trigger record, `when` can test

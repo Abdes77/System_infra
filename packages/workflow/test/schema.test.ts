@@ -2,7 +2,13 @@
 // kind and every step type is accepted; each rule of the shape refuses one case, with the zod
 // path asserted, and each limit is accepted at the limit and refused one over.
 import { describe, expect, it } from 'vitest';
-import { WORKFLOW_LIMITS, type WorkflowBody, workflowBodySchema } from '../src/index.ts';
+import {
+  treeIssues,
+  WORKFLOW_LIMITS,
+  type WorkflowBody,
+  workflowBodySchema,
+  workflowInputSchema,
+} from '../src/index.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const ids = (count: number, from = 100) => Array.from({ length: count }, (_, i) => id(from + i));
@@ -294,8 +300,39 @@ describe('strict objects', () => {
     expect(refusedAt(withTrigger({ kind: 'mail' }))).toEqual(['trigger.kind']);
   });
 
-  it('refuses an unknown topic at its topic', () => {
-    expect(refusedAt(withTrigger({ kind: 'event', topic: 'mail' }))).toEqual(['trigger.topic']);
+  it('refuses an unknown topic at its topic, and an unknown input at its name, in what is written', () => {
+    const refused = (trigger: Record<string, unknown>) => {
+      const r = workflowInputSchema.safeParse(withTrigger({ kind: 'event', ...trigger }));
+      return (r.error?.issues ?? []).map((i) => [
+        ...i.path,
+        ...(i.code === 'unrecognized_keys' ? i.keys : []),
+      ]);
+    };
+    expect(refused({ topic: 'mail' })).toEqual([['trigger', 'topic']]);
+    expect(refused({ topic: 'advertising.started', where: { later: ['a'] } })).toEqual([
+      ['trigger', 'where', 'later'],
+    ]);
+    expect(refused({ topic: 'advertising.started', where: { only: ['a'] } })).toEqual([]);
+  });
+
+  it('reads a topic and an input of a later build, and nothing else that is unknown', () => {
+    accepted(withTrigger({ kind: 'event', topic: 'mail', where: { later: ['a'] } }));
+    accepted(withTrigger({ kind: 'event', topic: 'advertising.started', where: { later: ['a'] } }));
+    for (const trigger of [
+      { topic: '' },
+      { topic: 1 },
+      { topic: 'x'.repeat(201) },
+      { topic: 'mail', where: [] },
+      { topic: 'mail', where: { later: 'a' } },
+      { topic: 'mail', where: { later: [] } },
+      { topic: 'mail', where: { later: ['a', 'a'] } },
+      { topic: 'mail', extra: 1 },
+    ]) {
+      expect(refusedAt(withTrigger({ kind: 'event', ...trigger })).length).toBeGreaterThan(0);
+    }
+    // The checks say what this build does not know, at its place and alone.
+    const event = withTrigger({ kind: 'event', topic: 'mail', where: { later: ['a'] } });
+    expect(treeIssues(event)).toEqual([{ path: 'trigger.topic', code: 'invalid_shape' }]);
   });
 
   it('refuses next on condition and approval (branches never join)', () => {

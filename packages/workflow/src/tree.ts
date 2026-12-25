@@ -1,10 +1,10 @@
 // `treeIssues`: every way a workflow body breaks the format (docs/design/part-08.md 2.18, 2.19,
-// 4.2a). First the shape (`workflowBodySchema`); only a body of the right shape is checked as a
+// 4.2a). First the shape (`workflowInputSchema`); only a body of the right shape is checked as a
 // tree (ids, branches, reachability, names, trigger events). Each issue is `{ path, code }`;
 // the editor shows it at its path and T08C maps the code to a configuration issue, so both are
 // exact and stable. No `message` text.
 import type { z } from 'zod';
-import { workflowBodySchema } from './schema.ts';
+import { workflowInputSchema } from './schema.ts';
 import { defOf, scopesOf, stepTargets } from './scope.ts';
 import { authorTextIssues, templateIssues } from './template.ts';
 import { triggerTypeOf } from './trigger.ts';
@@ -206,7 +206,7 @@ export function compareIssues(a: WorkflowIssue, b: WorkflowIssue): number {
 export function treeIssues(body: unknown): WorkflowIssue[] {
   let issues: WorkflowIssue[];
   try {
-    const parsed = workflowBodySchema.safeParse(body);
+    const parsed = workflowInputSchema.safeParse(body);
     issues = parsed.success ? bodyIssues(parsed.data) : shapeIssues(body, parsed.error.issues);
   } catch {
     // Only a value that is not JSON (a throwing getter, a proxy) gets here.

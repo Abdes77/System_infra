@@ -272,3 +272,21 @@ describe('a field body', () => {
     expect(schemas.configLayerSchema.parse(layer)).toEqual(layer);
   });
 });
+
+describe('a workflow on an event of a later build', () => {
+  const body = {
+    ...FULL.workflow,
+    trigger: { kind: 'event', topic: 'advertising.unheard', where: { later: ['a'] } },
+  };
+  const object = { id: id(61), kind: 'workflow', key: 'x_w', body };
+
+  it('is shown in a document and refused in an operation', () => {
+    const live = { ...object, rev: 1 };
+    expect(schemas.configObjectSchema.parse(live)).toEqual(live);
+    expect(schemas.draftOpSchema.safeParse({ op: 'add', object }).success).toBe(false);
+    // `update` names no kind: a body no strict form takes is what the theme's form leaves of it,
+    // nothing, which the store refuses for a workflow (`invalid_shape`).
+    const update = { op: 'update', id: id(61), body };
+    expect(schemas.draftOpSchema.parse(update)).toEqual({ ...update, body: {} });
+  });
+});

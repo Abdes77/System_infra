@@ -1,7 +1,7 @@
 // `workflowIssues`: the tree checks plus every formula and template placeholder of a body through
 // a checker the caller passes in (docs/design/part-08.md 2.20, 4.2a). This package never parses a
 // formula: T08C passes the checker built on the formula language.
-import { workflowBodySchema } from './schema.ts';
+import { workflowInputSchema } from './schema.ts';
 import { defOf, scopesOf, triggerScope } from './scope.ts';
 import { parseTemplate } from './template.ts';
 import { compareIssues, treeIssues } from './tree.ts';
@@ -20,7 +20,7 @@ export function workflowIssues(body: unknown, checker: FormulaChecker): Workflow
   const issues = treeIssues(body);
   let parsed: WorkflowBody;
   try {
-    const result = workflowBodySchema.safeParse(body);
+    const result = workflowInputSchema.safeParse(body);
     if (!result.success) return issues;
     parsed = result.data;
   } catch {

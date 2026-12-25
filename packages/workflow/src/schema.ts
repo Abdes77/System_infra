@@ -1,6 +1,7 @@
 // `workflowBodySchema`: the strict shape of a workflow body (docs/design/part-08.md 4.2a). Only
 // the shape: id uniqueness, the tree, reserved names and the trigger's event combinations are
-// checked by `treeIssues` on top of it.
+// checked by `treeIssues` on top of it. `workflowInputSchema` is the same shape for a body that is
+// being written: the topic of an event and the names of its `where` are those of `WORKFLOW_EVENTS`.
 import { z } from 'zod';
 import { WORKFLOW_EVENTS, type WorkflowEventDef } from './events.ts';
 import {
@@ -127,30 +128,45 @@ const eventTopics = WORKFLOW_EVENTS.map(
       where: eventWhere(event).optional(),
     }) as unknown as z.ZodType<EventTrigger> & z.core.$ZodTypeDiscriminable,
 );
-const eventTrigger = z.discriminatedUnion(
+const listedEvent = z.discriminatedUnion(
   'topic',
   eventTopics as [(typeof eventTopics)[number], ...typeof eventTopics],
 );
 
-const triggerSchema = z.discriminatedUnion('kind', [
-  recordTrigger,
-  scheduleTrigger,
-  buttonTrigger,
-  webhookTrigger,
-  eventTrigger,
-]);
+/**
+ * An event trigger as a published body may hold it: a later build adds topics and inputs, and a
+ * build that does not know them yet must still read the tenant's configuration, which it reads as
+ * a whole. Such a workflow waits for what this build never gives it, so it does not start.
+ */
+const storedEvent = z.strictObject({
+  kind: z.literal('event'),
+  topic: z.string().min(1).max(200),
+  where: z.record(z.string(), eventValues).optional(),
+});
 
 const runAsSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('trigger') }),
   z.strictObject({ kind: z.literal('role'), roleId: idSchema }),
 ]);
 
-export const workflowBodySchema: z.ZodType<WorkflowBody> = z.strictObject({
-  name: nameTextSchema,
-  description: localizedText(DESCRIPTION_TEXT_MAX).optional(),
-  enabled: z.boolean(),
-  trigger: triggerSchema,
-  runAs: runAsSchema,
-  start: idSchema.optional(),
-  steps: z.array(z.discriminatedUnion('type', stepSchemas)).max(WORKFLOW_LIMITS.steps),
-});
+const bodyWith = (event: typeof listedEvent | typeof storedEvent): z.ZodType<WorkflowBody> =>
+  z.strictObject({
+    name: nameTextSchema,
+    description: localizedText(DESCRIPTION_TEXT_MAX).optional(),
+    enabled: z.boolean(),
+    trigger: z.discriminatedUnion('kind', [
+      recordTrigger,
+      scheduleTrigger,
+      buttonTrigger,
+      webhookTrigger,
+      event,
+    ]),
+    runAs: runAsSchema,
+    start: idSchema.optional(),
+    steps: z.array(z.discriminatedUnion('type', stepSchemas)).max(WORKFLOW_LIMITS.steps),
+  });
+
+/** The shape of a body that is read: what a stored configuration may hold. */
+export const workflowBodySchema = bodyWith(storedEvent);
+/** The shape of a body that is written; `treeIssues` and `workflowIssues` judge by it. */
+export const workflowInputSchema = bodyWith(listedEvent);

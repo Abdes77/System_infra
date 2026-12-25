@@ -10,7 +10,7 @@ export { nextStep } from './next.ts';
 export { workflowFeatureUnits, workflowRefs } from './refs.ts';
 export { defineStepType, stepTypes } from './registry.ts';
 export { nextRunAt } from './schedule.ts';
-export { workflowBodySchema } from './schema.ts';
+export { workflowBodySchema, workflowInputSchema } from './schema.ts';
 export { scopeAt } from './scope.ts';
 export { simulate } from './simulate.ts';
 export { aiStepOutputSchema } from './steps/ai.ts';

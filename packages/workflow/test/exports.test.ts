@@ -27,6 +27,7 @@ const TYPES = [
 const VALUES = [
   'WORKFLOW_LIMITS',
   'workflowBodySchema',
+  'workflowInputSchema',
   'defineStepType',
   'stepTypes',
   'treeIssues',
@@ -61,9 +62,9 @@ function listed(): { values: string[]; types: string[] } {
 }
 
 describe('the entry of @erp/workflow', () => {
-  it('exports the 32 names of design 4.2a, 2.33 and part 41', () => {
+  it('exports the 33 names of design 4.2a, 2.33 and part 41', () => {
     const { values, types } = listed();
-    expect(VALUES).toHaveLength(17);
+    expect(VALUES).toHaveLength(18);
     expect(TYPES).toHaveLength(15);
     expect([...values, ...types].sort()).toEqual([...VALUES, ...TYPES].sort());
     expect(types.sort()).toEqual([...TYPES].sort());
@@ -78,7 +79,7 @@ describe('the entry of @erp/workflow', () => {
     );
   });
 
-  it('has the 17 values at run time and nothing else', () => {
+  it('has the 18 values at run time and nothing else', () => {
     expect(Object.keys(entry).sort()).toEqual([...VALUES].sort());
   });
 });

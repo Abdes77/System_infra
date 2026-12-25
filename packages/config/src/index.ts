@@ -28,6 +28,7 @@ export {
   viewFieldRefs,
   viewObjectBodySchema,
   workflowObjectBodySchema,
+  workflowObjectInputSchema,
 } from './format/index.ts';
 export {
   CONFIG_LIMIT_KEYS,

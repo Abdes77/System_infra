@@ -46,7 +46,7 @@ import {
 } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Grants } from '@erp/permissions';
-import { stepTypes, workflowBodySchema } from '@erp/workflow';
+import { stepTypes, workflowInputSchema } from '@erp/workflow';
 import { APICallError, type ToolSet, tool } from 'ai';
 import { z } from 'zod';
 import {
@@ -289,7 +289,7 @@ const fromSchema = z
 let workflowFormat: unknown;
 /** The JSON schema of a workflow body, made once. */
 function workflowSchemaJson(): unknown {
-  workflowFormat ??= z.toJSONSchema(workflowBodySchema, { unrepresentable: 'any' });
+  workflowFormat ??= z.toJSONSchema(workflowInputSchema, { unrepresentable: 'any' });
   return workflowFormat;
 }
 

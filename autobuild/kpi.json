@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2511 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 50 of 50"
+    "detail": "2521 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 50 of 50"
   },
   "K2": {
     "value": 100,
@@ -196,7 +196,7 @@
   },
   "KAD20": {
     "value": {
-      "seed": 912286,
+      "seed": 593147,
       "events": 10000,
       "kills": 100,
       "missing": 0,
@@ -207,7 +207,7 @@
     },
     "target": "runs missing 0, double 0, in another tenant 0, with a wrong input 0, not named once by their event's audit rows 0: 10000 events of 100 tenants, 2 workers, 100 kills",
     "pass": true,
-    "detail": "10000 events of 100 tenants (seed 912286), 6373 runs expected: 0 missing, 0 double (0 of them asked for by nothing), 0 in another tenant, 0 with a wrong input, 0 not named once by the audit rows of their event; 100 kills with SIGKILL, each of a worker that had written starts and was inside the event job (150 such jobs cut off), 47 more kills hit no such job; 500 events delivered again once done, 500 run twice at one moment (479 with both runs inside the job together); whole run 845 s"
+    "detail": "10000 events of 100 tenants (seed 593147), 5480 runs expected: 0 missing, 0 double (0 of them asked for by nothing), 0 in another tenant, 0 with a wrong input, 0 not named once by the audit rows of their event; 100 kills with SIGKILL, each of a worker that had written starts and was inside the event job (169 such jobs cut off), 44 more kills hit no such job; 500 events delivered again once done, 500 run twice at one moment (483 with both runs inside the job together); whole run 730 s"
   },
   "KAD21": {
     "value": {

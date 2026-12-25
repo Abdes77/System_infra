@@ -13,6 +13,7 @@ import {
   VIEW_PERIODS,
   viewObjectBodySchema,
   workflowObjectBodySchema,
+  workflowObjectInputSchema,
 } from '@erp/config';
 import { GRANT_KEYS, ROLE_VARIABLES, VIA_BRANCHES_MAX } from '@erp/permissions';
 import type { Expr } from '@erp/records/expr';
@@ -238,6 +239,8 @@ export const themeBodySchema = z.object({
  * from `@erp/workflow` (this package may not import that one).
  */
 export const workflowBodySchema = workflowObjectBodySchema;
+/** The same for an operation: an event's topic and names must be ones this build knows. */
+export const workflowInputSchema = workflowObjectInputSchema;
 /**
  * Part 9 (configuration.md §2.11): the body of a view, the strict schema of `@erp/config`.
  */
@@ -252,7 +255,7 @@ export const objectBodySchema = z.union([
   navItemBodySchema,
   pageBodySchema,
   roleBodySchema,
-  workflowBodySchema,
+  workflowInputSchema,
   viewBodySchema,
   themeBodySchema,
 ]);
@@ -281,8 +284,9 @@ const live = <K extends keyof typeof kinds>(kind: K) =>
     base: baseRefSchema.optional(),
     body: kinds[kind],
   });
-const fresh = <K extends keyof typeof kinds>(kind: K) =>
-  z.object({ id: z.string(), kind: z.literal(kind), key: z.string(), body: kinds[kind] });
+const written = { ...kinds, workflow: workflowInputSchema } as const;
+const fresh = <K extends keyof typeof written>(kind: K) =>
+  z.object({ id: z.string(), kind: z.literal(kind), key: z.string(), body: written[kind] });
 
 export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('record_type'),

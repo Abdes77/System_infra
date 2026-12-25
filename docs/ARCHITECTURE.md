@@ -3592,7 +3592,8 @@ The files of `packages/server/src/workflows/` and what each owns:
 | `advance.ts` | `advanceRun`, the one writer of a run's progress (done, wait, hold, fail), and `queueStepRun` |
 | `principal.ts` | `principalFor` and `principalOf`, the principal of a run, and `publishedConfig` |
 | `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
-| `triggers.ts` | `matchRecordEvent`: which published workflows a record event starts |
+| `triggers.ts` | `matchRecordEvent`: which published workflows a record event starts; `eventTriggersOf`: which wait for a topic of `WORKFLOW_EVENTS` (one index per tenant and version for both) |
+| `event-input.ts` | `eventInput`: what a run gets of an event's payload (the listed members that are text, cut at 200 characters); `whereHolds` |
 | `schedules.ts`, `clock.ts` | schedule rows and their delayed jobs; the one clock (`clockNow`, `setClock` for tests) |
 | `approvals.ts` | `decideApproval` and the reads of approvals |
 | `hooks.ts`, `hook-signature.ts` | incoming endpoints, `receiveHook`, signing and checking of `x-erp-signature` |
@@ -3602,22 +3603,27 @@ The files of `packages/server/src/workflows/` and what each owns:
 | `codes.ts`, `errors.ts` | `RUN_ERROR_CODES` (each with its text in catalog namespace `workflows`) and `RunFailure` |
 | `testing.ts`, `index.ts` | test seams (never imported by product code); `registerWorkflowJobs()`, listed in `registerServerJobs()` |
 
-`startRun` is the front door of every run (record trigger, schedule, button, incoming call, chained run). It refuses, in order, with a skipped reason: `read_only` (the billing stage is `restricted` or `shut`), `disabled` (the published workflow is missing, not enabled or lacks the trigger), `feature_off`, `no_user` (a `runAs: trigger` run with nobody to act as), `chain` (more than 5 deep; the day's `skipped_chain` rises), `limit` (`workflows.runsPerMonth` reached; `skipped_limit` rises) and `duplicate` (the trigger key was seen: a repeated event or job starts nothing twice). Otherwise one transaction writes the run, its definition by hash, today's usage, the first step run and its job.
+`startRun` is the front door of every run (record trigger, schedule, button, incoming call, event, chained run). It refuses, in order, with a skipped reason: `read_only` (the billing stage is `restricted` or `shut`), `disabled` (the published workflow is missing, not enabled or lacks the trigger; for an event also when it waits for another topic now, or its `where` no longer holds), `feature_off`, `no_user` (a `runAs: trigger` run with nobody to act as), `chain` (more than 5 deep; the day's `skipped_chain` rises), `limit` (`workflows.runsPerMonth` reached; `skipped_limit` rises) and `duplicate` (the trigger key was seen: a repeated event or job starts nothing twice). Otherwise one transaction writes the run, its definition by hash, today's usage, the first step run and its job.
 
 `principalFor(run, stepRunId)` builds whose rights a step uses, again at every step. For a person (`runAs: trigger`) it is the store a request of theirs would have (`accessFor`, with the tenant's features), after checking they are a member now (else `principal_gone`). For a role it is the live role of the published configuration with `buildServicePolicy([role])` and a store whose actor has no user (else `role_gone`). The request id is `wf:<run>:<step run>`.
 
 `defineStepRunner(type, run)` registers the runner of a step type once. A runner gets a `StepContext` (`job`, `run`, `stepRun`, `step`, `body`, `principal`, `evaluate`, `features`, `limits`), works with no transaction open and answers a `StepOutcome`: `done` (with `branch`, `output`, `vars`), `wait`, `hold` (an approval) or `fail` (a `RunErrorCode`). `done`, `hold` and `fail` may carry `inCommit`, work that runs inside the step's own commit after the step run is recorded (a notification, an approval's rows); what it returns joins the output. A thrown error is a transient failure: the job is retried (5 attempts).
 
-The six jobs:
+The seven jobs:
 
 | Job | Queue | Started by | What it does |
 | --- | --- | --- | --- |
 | `workflows.trigger` | `automation` | every `record.created`, `record.updated`, `record.deleted` event | asks `matchRecordEvent`, finds the chain depth and calls `startRun` for each match, key `rec:<event id>`; depth is found through `commandIdOf` of `@erp/records` (a records function the engine uses, not one of its own) in `src/jobs/workflows-trigger.ts` |
+| `workflows.event-trigger` | `automation` | every event whose topic is in `WORKFLOW_EVENTS` (`packages/workflow/src/events.ts`), each topic subscribed exactly | without `workflows.core` or the topic's own feature key, or without a waiting workflow whose `where` holds: nothing is written; else one `ctx.commit` with `startRun` for each match, key `evt:<event id>`, depth 1, no person (the workflow runs as a role); a match that is not started is named in the audit row and in an event `workflow.run.skip` |
 | `workflows.step` | `automation` | `startRun`, `advanceRun`, a wake-up, `retryRun` | runs one step run: the runner, then `advanceRun` in one `ctx.commit`; a writing step while the tenant cannot write makes the run `paused` |
 | `workflows.arm` | `automation` | every `config.published` event (publish, rollback, upgrade) | makes the schedule rows and the first `workflows.fire` of each published schedule workflow |
 | `workflows.fire` | `automation` | `workflows.arm` and itself | one firing: `startRun` with key `sch:<at>`, then queues the next firing |
 | `workflows.escalate` | `automation` | the approval step, for the due time | passes an open approval to `escalateTo` and notifies them |
 | `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched |
+
+A run an event started needs the topic's feature key at every step too: the key off ends it with `feature_off` (runs of the other kinds ask only `workflows.core` and the key of the step's type). Migrations `4190` and `4191` let `workflow_runs.trigger_kind` hold `event`; the run's `input` holds the inputs, never the payload.
+
+The shape of a body has two forms in `@erp/workflow`. `workflowInputSchema` is the one for writing: an event's topic and the names of its `where` are those of `WORKFLOW_EVENTS`; the operations on a draft, `treeIssues`, `workflowIssues` and so every publish judge by it. `workflowBodySchema` is the one for reading a stored configuration: it takes a topic or a name it does not know, because the configuration of a tenant is read as a whole, and one workflow made on a later build would otherwise stop everything of that tenant on an older one. Such a workflow never starts, and while it is there a publish is refused with `invalid_workflow` at it.
 
 The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and protected):
 

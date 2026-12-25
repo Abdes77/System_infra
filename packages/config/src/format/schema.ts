@@ -5,7 +5,7 @@
 
 import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
 import { FIELD_TYPE_KEYS, SYSTEM_FIELDS } from '@erp/records/model';
-import { workflowBodySchema } from '@erp/workflow';
+import { workflowBodySchema, workflowInputSchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
   EVENT_PATTERN,
@@ -287,6 +287,11 @@ export const themeBodySchema = z.strictObject({
  * is a `WorkflowBody` (the API's input types are read from it).
  */
 export const workflowObjectBodySchema = workflowBodySchema as z.ZodType<WorkflowBody, WorkflowBody>;
+/** The same for a body that is written: an event's topic and names are those this build knows. */
+export const workflowObjectInputSchema = workflowInputSchema as z.ZodType<
+  WorkflowBody,
+  WorkflowBody
+>;
 
 /** §2.11: a field a view names, a lower-case UUID or the name of a system field (records.md §2.5). */
 const viewFieldSchema = z

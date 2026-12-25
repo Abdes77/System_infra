@@ -630,6 +630,34 @@ one topic, or of a family `<prefix>.*`; each job of a topic is delivered the eve
 4. Test with `runJobsUntilIdle` as in "Add a job". Prove it: `pnpm test
    packages/server/test/isolation/jobs.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
 
+## Offer an event to workflows
+
+A workflow with the trigger kind `event` starts when an event of a closed list happens
+(`docs/WORKFLOWS.md`, "`event`"). A module offers one of its events with one entry; the shape, the
+check, the job `workflows.event-trigger` and the feature keys read the list, so there is no new job,
+no migration and no new trigger kind.
+
+1. Add an entry at the end of `WORKFLOW_EVENTS` (`packages/workflow/src/events.ts`):
+   `{ topic, feature, inputs }`. `topic` is the exact topic the sender writes, in small letters.
+2. `feature` is the key that must be on besides `workflows.core`: the module's own key for workflows,
+   which starts off ("Add a feature key").
+3. The payload holds ids and codes only: no amount, name, address or text of an outside system. What
+   a workflow needs beside them it reads with the rights of its role.
+4. Each input is `{ name, member }`. `name` is what a formula reads (`input.<name>`): small letters,
+   digits and `_`, `^[a-z][a-z0-9_]{0,39}$`, because the formula language reads no capital letter.
+   `member` is the member of the payload as the sender writes it. Every input is a text; another
+   type, or a member that is not listed, does not reach the run.
+5. A topic or an input never leaves the list and never changes its name: a published workflow must
+   stay readable. Adding one is safe: a build that does not know it yet reads the workflow and does
+   not start it.
+6. The tests. `packages/workflow/test/events.test.ts` holds the list a second time: add the entry
+   there. Beside the sender, write a test that makes the real change, reads the event from the outbox
+   and compares the members of its payload with the entry's: each listed member is there as a text,
+   and any other holds an id or a code.
+7. Add the topic to the table in `docs/WORKFLOWS.md`, "`event`".
+8. Prove it: `pnpm test packages/workflow packages/server/test/advertising/reach
+   packages/server/test/isolation/advertising-tadv.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
 ## Add a schedule
 
 A schedule runs a job for every active tenant on a timer (the tenant must have the job's
