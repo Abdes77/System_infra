@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": {
-    "id": "TS6DS10b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8b7d92dc91b7ba9ffff7912202a191ce11f323da",
-    "issued": false,
-    "issued_at": "2026-12-25T08:18:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -131,11 +122,15 @@
       "review": "applied"
     },
     "TS6DS10b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate"
-      ]
+      ],
+      "done_at": "2026-12-25T10:44:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS10c": {
       "status": "todo",
@@ -285,5 +280,6 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z"
+  "taken_over_at": "2026-12-24T21:52:54Z",
+  "reason": "owed line of TS6DS10b"
 }
