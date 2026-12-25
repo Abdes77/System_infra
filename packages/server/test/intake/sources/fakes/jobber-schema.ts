@@ -1,7 +1,7 @@
 // The part of Jobber's GraphQL schema that track TIMPVJ builds on, written by hand, and the checks a
 // document has to pass. Test code only: the product sends constant texts and never imports `graphql`.
 // Nothing here was checked against Jobber. The comment of each schema line names its row of
-// autobuild/reports/TIMPVJS01.md: `F<n>` is a row of "Jobber facts"; a name such as `clients` is a row of
+// autobuild/archive/TIMPVJ/reports/TIMPVJS01.md: `F<n>` is a row of "Jobber facts"; a name such as `clients` is a row of
 // "Fields built", with its origin (2023, note or memory). Where a line says `memory`, the name is ours. The
 // names of the types are sent only for the custom values and the variables (`ISO8601DateTime`,
 // `EncodedId`, `Int`, `String`); all other type names are never sent.

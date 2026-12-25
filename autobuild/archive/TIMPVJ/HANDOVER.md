@@ -27,3 +27,4 @@ Kept by the track session; the state itself is `autobuild/state.json`.
 - TIMPVJS08 built (full verify exit 0 in 2945 s) and reviewed. Next: TIMPVJS09 (sonnet/medium, ends in the third full verify), then 10, then closing. In the closing report: `intake.jobber` needs TIMPVH, TIMPVGS10a and P1 in main; the commits of the sign-in review go into its row of `autobuild/FABLE_OWED.md`.
 - TIMPVJS09 built: third full verify, run 1 red in one test outside the track (`packages/server/test/background/totals-plan.test.ts`), alone green three times, run 2 exit 0 in 3897 s. For the closing report.
 - TIMPVJS09 reviewed (five gaps of the live test closed). Next: TIMPVJS10 (documents, sonnet/medium), then closing: merge `origin/main`, full verify, e2e, KPIs, draft pull request.
+- 25 December 2026, 16:10 UTC: all 12 steps built and reviewed; the run is archived; closing: merge of `origin/main`, full verify, e2e, KPIs, draft pull request, then "ready" to the chain session.

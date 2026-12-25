@@ -11246,7 +11246,7 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 
 The second vendor of "Reading from a connected platform (track TIMPV1)", which says how a source and its runner
 work. Nothing in the app starts a read yet, and `intake.jobber` is off. **Nothing here was checked against
-Jobber**: names, paths and numbers come from `autobuild/reports/TIMPVJS01.md` and `TIMPVJS02.md`, and every proof
+Jobber**: names, paths and numbers come from `autobuild/archive/TIMPVJ/reports/TIMPVJS01.md` and `TIMPVJS02.md`, and every proof
 runs against a made-up Jobber.
 
 | File in `packages/server/src/` | Holds |
@@ -11292,11 +11292,11 @@ body is read; a body with any other status than 200 is `bad_answer`.
 
 **Left out.** Notes are read on clients only; those of requests, quotes, jobs, invoices and visits are counted.
 Lines are read of quotes only; those of jobs, invoices and visits are counted. The value of a custom field of kind
-LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/reports/TIMPVJS10.md`,
+LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/archive/TIMPVJ/reports/TIMPVJS10.md`,
 with what its review adds: the visit and invoice schedules of a job (how it repeats), the tax details of a quote and
 the product behind a quote line are not read and not counted.
 
-**Known limits** (`autobuild/reports/TIMPVJS08.md` and its review):
+**Known limits** (`autobuild/archive/TIMPVJ/reports/TIMPVJS08.md` and its review):
 
 - Whether an unfiltered list holds archived rows and leads is not known. If not, they are missing without a number.
 - Should Jobber's cursor be a place in the list (not known), a row can be passed over without a notice: when one joins

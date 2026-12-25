@@ -1,6 +1,6 @@
 // The live check of the connector `jobber` (autobuild/SPEC.md Q40.242): every document of the
 // connector, sent to a real account through the gate with the connector's own operations, and what
-// reading alone can settle of "Not confirmed" (autobuild/reports/TIMPVJS01.md). It sends queries
+// reading alone can settle of "Not confirmed" (autobuild/archive/TIMPVJ/reports/TIMPVJS01.md). It sends queries
 // only. It prints counts, statuses, our own codes and words, and the names of the vendor's types and
 // members (they are nobody's data): never a cell, a name, an id, a cursor or the token.
 //
