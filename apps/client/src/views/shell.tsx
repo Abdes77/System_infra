@@ -77,7 +77,7 @@ const FEED_FEATURE = 'changes.feed';
  * The shell's `me` query follows the runtime while the change feed runs: read again when an
  * answer of the feed carries other versions, and every `FEED_ME_POLL_MS`; without the feed every
  * `ME_POLL_MS`. The window's focus and another tab's sign-in read it too, with or without the feed:
- * `followSession` of api.ts, which `Root` runs.
+ * `followSession` of session-signal.ts, which `Root` runs.
  */
 function useMe() {
   const me = useQuery({

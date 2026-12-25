@@ -174,6 +174,40 @@ describe('a tab of a workspace hears another', () => {
     expect(fake.api.me.get).not.toHaveBeenCalled();
   });
 
+  it('asks, once it listens, about what was told while the page loaded', async () => {
+    await heldByFirst();
+    fake.api.me.get.mockResolvedValue(meOf('u2'));
+    // The page is not drawn yet: nothing listens.
+    for (const message of [undefined, 'u2']) tabs.tell(message);
+    await pass(1_000);
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+    follow();
+    await pass();
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+    expect(app.queryClient.getQueryData(['me'])).toEqual(meOf('u2'));
+    expect(members()).toBeUndefined();
+  });
+
+  it('asks nothing when it starts to listen and only the same person was told of', async () => {
+    await heldByFirst();
+    tabs.tell('u1');
+    follow();
+    await pass(1_000);
+    // Nor a second time: what was told is asked about once.
+    for (const stop of stops.splice(0)) stop();
+    follow();
+    await pass(1_000);
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+  });
+
+  it('a sign-in page that starts to listen asks nothing about what was told before', async () => {
+    await heldByFirst();
+    tabs.tell('u2');
+    follow('/login');
+    await pass(1_000);
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+  });
+
   it('without BroadcastChannel nothing breaks, and the focus of the window does it', async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     await load();

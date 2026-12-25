@@ -346,6 +346,23 @@ describe('the platform address', () => {
     expect(who.length).toBeLessThanOrEqual(3);
   });
 
+  it('is the second’s when another tab told of them while the page was loading', async () => {
+    // The first person's session was named, and their list is on its way, when the second signs in.
+    let answer: (list: unknown) => void = () => {};
+    fake.api.tenants.mine.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const host = await mountApp();
+    await vi.waitFor(() => expect(fake.api.tenants.mine).toHaveBeenCalled());
+    await vi.waitFor(() => expect(app.queryClient.getQueryData(['owner'])).toBeDefined());
+    person = 'second';
+    tabs.tell();
+    answer(listOf('first'));
+    await vi.waitFor(() => expect(host.textContent).toContain('Company of second'));
+    expect(address(host)).toBe('second@b.c');
+    expect(host.textContent).not.toContain('first');
+  });
+
   it('takes nobody into a workspace the person before had pressed', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     const host = await picker();

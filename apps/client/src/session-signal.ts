@@ -17,6 +17,11 @@ import { emitAppEvent, errorCode, queryClient } from './api';
 
 type Listener = (user: string | null | undefined) => void;
 const listeners = new Set<Listener>();
+/**
+ * What was told while nothing listened: the page was still loading, and may by then have asked who
+ * is signed in. `followSession` asks about it when it starts.
+ */
+const unheard = new Set<string | null | undefined>();
 
 let channel: BroadcastChannel | undefined;
 function opened(): BroadcastChannel | undefined {
@@ -25,10 +30,14 @@ function opened(): BroadcastChannel | undefined {
   channel.onmessage = ({ data }: MessageEvent<unknown>) => {
     // Any other kind of message is not a sign-in or sign-out.
     if (data != null && typeof data !== 'string') return;
-    for (const listener of [...listeners]) listener(data as string | null | undefined);
+    const user = data as string | null | undefined;
+    if (listeners.size === 0) unheard.add(user);
+    for (const listener of [...listeners]) listener(user);
   };
   return channel;
 }
+// From the moment this code is there: on the platform address that is before the first question.
+opened();
 
 /** Tells the other tabs who is signed in now: `null` nobody, nothing when it is not known. */
 export function announceSession(user?: string | null): void {
@@ -172,9 +181,14 @@ export function followSession(pathname: () => string): () => void {
     if (document.visibilityState === 'hidden') return;
     askAt(Math.max(performance.now() + TOGETHER_MS, read + FOCUS_GAP_MS));
   };
-  const stopHearing = onSession((user) => {
+  const hear: Listener = (user) => {
     if (user !== known) askAt(performance.now() + TOGETHER_MS);
-  });
+  };
+  const stopHearing = onSession(hear);
+  // What another tab told while this page loaded: its answer may be older than that sign-in.
+  const missed = [...unheard];
+  unheard.clear();
+  for (const user of missed) hear(user);
   // `visibilitychange` of the document, which bubbles.
   window.addEventListener('visibilitychange', onFocus);
   window.addEventListener('focus', onFocus);
