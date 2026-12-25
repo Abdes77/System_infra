@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-24T23:34:53Z",
   "runner": "016RdqYhqdExtVU6yiz49CRD",
   "lean": true,
@@ -80,5 +80,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP14S05.md) says:\nThe browser suite is red twice: this track's own browser test leaves a record that two tests of `main` do not\nexpect. The repair is in `e2e/**`, which this step may not change. Everything else holds.\n\n**The repair.** `e2e/a11y/client.spec.ts`, `panels of modules on a record page`, makes a company on acme\n(\"Panels ...\") and does not remove it. It runs before `e2e/skeleton.spec.ts:81` and `e2e/smoke.spec.ts:68`,\nwhich expect the ten seeded companies and get 11. Remove that company at the end of the test (also when the\ntest fails), or make it where nothing counts companies. Do not loosen the two tests of `main`. Then run this\nstep again, or at least `pnpm test:e2e` and `pnpm test:a11y`.\n\nMain: origin/main 0f415bde370a01db01245a3d251333aa5814fd55, merge base 0f415bde370a01db01245a3d251333aa5814fd55\n\nVerify: exit 0 in 2777 s (first run; 2,646 test files passed, 34 skipped; 114,515 tests passed, 63 skipped). Copy: `.tmp/tip14s05-verify.json`; log `.tmp/tip14s05-verify.log`.\n\nE2E: FAILED twice. Run 1 (`accept:run`, all six suites, `.tmp/tip14s05-accept-run1.log`): 211 passed, 2 failed, 2170.1 s. Run 2 (`accept:run --only test:e2e --strict`, `.tmp/tip14s05-e2e-repeat.log`): 211 passed, 2 f",
     "log": null,
     "at": "2026-12-25T11:27:58Z"
-  }
+  },
+  "finished_at": "2026-12-25T13:30:53Z"
 }
