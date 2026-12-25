@@ -235,6 +235,36 @@ describe('the handler of files.sweep', () => {
     }
   });
 
+  it('files of records without a verdict for a day are kept, asked for again once a day, and staff are told', async () => {
+    const t = await createTestTenant();
+    try {
+      const old: FileSpec = { status: 'scanning', age: '25 hours' };
+      const held = await fileRow(t, store, { ...old, attached: true });
+      const letGo = await fileRow(t, store, { ...old, detachedAgo: '1 day' });
+      const never = await fileRow(t, store, old);
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      const told = /^files\.sweep: 1 attached file\(s\) without a verdict .* FILES_SCAN$/;
+      await expect(sweepFiles(ctx)).rejects.toThrow(told);
+      for (const id of [held, letGo]) {
+        expect(await fileState(t, id)).toMatchObject({ status: 'scanning', deleted: false });
+        expect(await hasBytes(store, t, id)).toBe(true);
+      }
+      expect(await fileState(t, never)).toMatchObject({ status: 'failed', deleted: true });
+      expect((await rescans(t)).sort()).toEqual([held, letGo].sort());
+      // The next attempt says it again and writes nothing.
+      const writes = await writesOf(t);
+      await expect(sweepFiles(ctx)).rejects.toThrow(told);
+      expect(await writesOf(t)).toEqual(writes);
+      // Judged: nothing is left to tell.
+      await inTenant(t, `update tenant.file_objects set status = 'clean' where id = $1::uuid`, [
+        held,
+      ]);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
   it('a run that is cut off writes nothing more', async () => {
     const t = await createTestTenant();
     try {
