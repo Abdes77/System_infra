@@ -6,3 +6,12 @@ invoicing exit 0 127s (with waiting) |  Test Files 61 passed (61); Tests 9947 pa
 lint exit 0 401s (with waiting) | 
 check exit 0 109s (with waiting) | 
 file exit 0 70s (with waiting) |  Test Files 1 passed (1); Tests 3 passed (3);
+HEAD 9fe5e11b2
+typecheck exit 0 72s (with waiting) | 
+lint exit 0 29s (with waiting) | 
+check exit 0 109s (with waiting) | 
+frozen exit 0 0s (with waiting) | 
+validate exit 0 0s (with waiting) | 
+reset exit 0 8s (with waiting) | 
+db exit 1 170s (with waiting) |  Test Files 1 failed | 174 passed (175); Tests 2 failed | 4312 passed (4314);
+invoicing exit 0 117s (with waiting) |  Test Files 61 passed (61); Tests 9953 passed (9953);

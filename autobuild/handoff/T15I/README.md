@@ -1,6 +1,6 @@
 # Hand-over of track T15I (invoices), chain C
 
-Kept current while the week's usage runs out. Last change: 25 December 2026, 01:45 UTC.
+Kept current while the week's usage runs out. Last change: 25 December 2026, 02:00 UTC.
 Branch `claude/final-build-t15i`. The rules are `autobuild/CHAIN.md` (a track session), `autobuild/CHAIN_C.md`, `autobuild/COORDINATION.md`. `autobuild/state.json` is the truth about the steps; this file says what it does not.
 
 ## Where the track stands
@@ -25,7 +25,7 @@ To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `g
 
 ## Open points
 
-- 06 and 09: posting computes from all lines, or refuses when the caller cannot see them all; a formula over other records that counts as empty must not lead to a wrong amount (review of T15IS04, section Open).
+- 06 and 09 count hidden lines and refuse a formula that is only computed on read (`value_not_stored`, `value_not_ready`), by their author's tests; their reviewers try both. 08's reviewer asks what `calculate` and the job do with such a formula.
 - 08: the review tries to lose a saved line (`side-PLAN-NOTES.handback.md`, 24 December 23:10).
 - Two faults of the shared record store are written up in `autobuild/reports/record-store-list.finding.md` and are repaired by the chain's batch, not here.
 - 06, 07, 09, 10 and 12 each owe a row in `autobuild/FABLE_OWED.md`.

@@ -1,3 +1,17 @@
+diff --git a/.env.example b/.env.example
+index f64b005bc..9f61bc64a 100644
+--- a/.env.example
++++ b/.env.example
+@@ -464,6 +464,9 @@ KC1_STRICT=
+ # none: tests only: 1 runs the full KW3 body (200 workflow runs per principal kind with injected
+ # crashes) of packages/server/test/workflows/exactly-once.test.ts; without it a smoke case runs.
+ ERP_KW=
++# none: tests only: 1 measures KINV1 (100 postings of an invoice of 50 lines, one after another) in
++# packages/server/test/invoicing/post-latency.test.ts; without it 3 postings, untimed.
++ERP_KINV=
+ # none: tests only: 1 holds KC9 (500 records.list calls by API key beside 500 by session) to 15 ms more at
+ # p95 in packages/server/test/api-keys/latency.test.ts; without it 20 calls of each run, untimed.
+ ERP_KC9=
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
 index ad28fbfd8..5fc7a8b2a 100644
 --- a/autobuild/FABLE_OWED.md

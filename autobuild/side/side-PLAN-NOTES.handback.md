@@ -159,3 +159,9 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 - T15D's head a36d9255c holds main 2e056ed73 (with 201); its verify and review still run, it writes a second line. Rehearsal of merge 4 started in t15i-side-01a, results in $S/merge4. The real merge: after T15D's second line, between 08 and 06, then an independent review.
 - T15D: checkWrite and setRecordOwner refuse posted documents and lines; stored totals follow the record.* events, a change with system writes must return them for every row: check in 08, 06, 09, 10.
 - T15IS08 patch adapted to f0f58effb, ready to issue after 04's review.
+
+## 25 December 02:00 UTC
+- T15IS06 whole on f0f58effb (side runs 423/423, 586/586, contract 831/831). Hidden lines always counted (tests in 06 and 09). A read-time formula COULD count as empty: posting refuses `value_not_stored` / `value_not_ready` (texts needed in 13). Its reviewer tries both.
+- Same question for 04's calculate and 08's job: does a read-time formula count as empty there too? A draft total only, but then calculate and post disagree: ask 08's reviewer.
+- No test of 06 or 09 changes with tax rule 4 (tried by the side agent with the new tax code; the rehearsal checks the rest).
+- 07: KINV1 p95 315 ms of 800 (side reading).

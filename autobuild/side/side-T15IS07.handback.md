@@ -1,0 +1,13 @@
+# T15IS07: gap-free numbers, latency, balance (25 December 2026)
+
+`t15i-side-T15IS07.patch` applies plainly after T15IS06; base f0f58effb. Tests, three rows of `docs/KPI_LOG.md` and the row of `autobuild/FABLE_OWED.md`; no product code. Lines: `side-T15IS07.lines`.
+
+- **`gap-free.test.ts` (KD2, KINV3).** 200 drafts of one company posted at once through the procedure, 20 refused, by six causes in turn: closed period, a line without a price, stale version, no right; after the number was taken: a fault, and the connection ended with `pg_terminate_backend`. The 180 numbers are 1 to 180, the counter stands on 181, no refused draft has a number, three of them posted later take 181, 182, 183, and the company beside it is untouched.
+- **One difference from the brief, for the reviewer.** The brief wants no 500. A connection ended inside the transaction answers 500 by the platform's rule (design part 31, 2.10: nobody can say that trying again is safe). The test expects exactly that for this cause and a named code for every other.
+- The template requires a price, so the test takes it away beneath the store.
+- **`post-latency.test.ts` (KI1, KINV1).** p95 315 ms, max 436 ms over 100 postings of 50 lines: the 800 ms are met. Run by `kinv`, alone among the suites; the machine's load was about 4. The time is never asserted.
+- **KI2, KINV2.** "30 generated invoices" in `post.test.ts`: four currencies, up to 12 lines, discounts, codes S25, S12, S6 and E, buyers at home only, so rule 4 changes nothing. Each is held to the balance check and taken by `invoiceEntry` of `@erp/ledger`.
+
+Results: gap-free 3 times in a row 1 of 1; latency without `ERP_KINV` passed; `post.test.ts` 54 of 54; typecheck and lint 0; `balance` 0. <!--RES07-->`check` not run yet on the last state.
+
+Planted faults: <!--PLANT07-->not run yet.

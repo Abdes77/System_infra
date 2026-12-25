@@ -12,7 +12,7 @@
 - **Events for every row (T15D's head a36d9255c, read, not run on it):** yes. The draft emits `record.created` for the head and each copied line; posting emits for its lines, tax rows, head and the head of the credited invoice, whose lines are not written. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Tests in `credit.test.ts`: after the draft, and after the posting for both documents. The copied head carries no number, which the new refusal of a number on a draft asks. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
 
 Results on this tree, through the lock:
-@09@
+<!--09-->not run yet on f0f58effb; new test: lines a rule hides are posted with the others.
 
 What follows is the hand-back of the older base; where the two differ, the above counts.
 

@@ -17,6 +17,8 @@ autobuild/FINDINGS.md: 8 lines of ours, 161 of theirs
    added by ours, missing: `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
    added by theirs, missing: exists (T15K removes it). The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
 docs/DECISIONS.md: 137 lines of ours, 1903 of theirs
+== docs/DECISIONS.md: 1
+   added by ours, missing: - CONTRACT 2026-12-24 | file: `docs/contracts/tenancy.md` | sha256: 6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce | merge of: b14bc0117df524b12577b9d70
 docs/KPI_LOG.md: 8 lines of ours, 278 of theirs
 docs/OPEN_QUESTIONS.md: 2 lines of ours, 21 of theirs
 docs/THREAT_MODEL.md: 21 lines of ours, 207 of theirs
@@ -46,4 +48,4 @@ docs/THREAT_MODEL.md: 21 lines of ours, 207 of theirs
 == tools/contract-frozen.json: 2
    added by ours, missing: "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
    added by theirs, missing: "docs/contracts/tenancy.md": "f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd",
-37 files both sides changed; 31 lines to explain
+37 files both sides changed; 32 lines to explain
