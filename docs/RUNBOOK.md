@@ -1817,6 +1817,14 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
   (hourly).
+- `ads_wrong_account` (critical): an advertising request named an account or object that is not the
+  tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
+  log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
+  binding just before. A `TypeError` beside it (a repeated header, a method override, a wrong
+  placeholder) is a mistake of our code: fix it. Without one, treat it as an attempt to reach another
+  account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
+  `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
+  yesterday (UTC) is above 0.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
