@@ -145,6 +145,18 @@ describe('what counts as done', () => {
       ['refused', 'gone_or_no_right'],
     ],
     ['803', errorAnswer(803), ['not_found', 'gone'], ['refused', 'gone_or_no_right']],
+    [
+      '-2/2207020',
+      errorAnswer(-2, 2207020),
+      ['not_found', 'draft_gone'],
+      ['refused', 'gone_or_no_right'],
+    ],
+    [
+      '-2/2207020 that may pass',
+      json(400, { error: { code: -2, error_subcode: 2207020, is_transient: true } }),
+      ['unclear', 'unknown'],
+      ['unclear', 'unknown'],
+    ],
     ['100', errorAnswer(100), ['refused', 'invalid'], ['refused', 'invalid']],
     ['200', errorAnswer(200), ['refused', 'no_right'], ['refused', 'by_hand']],
     ['10', errorAnswer(10), ['refused', 'no_right'], ['refused', 'by_hand']],

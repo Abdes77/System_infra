@@ -83,11 +83,23 @@ export function readList(
   return { posts, after: isPast ? null : list.after };
 }
 
-/** Whether our app wrote it; null, never false, when the answer or the plan does not say. */
-function isOurs(entry: unknown, t: SendPlan): boolean | null {
+/**
+ * Whether our app wrote the entry `id` for this Page. Posts of visitors and of Pages that name this one
+ * stand in the list too. null: the answer or the plan does not say. A `from` that is missing or cannot be
+ * read is never a reason for false.
+ */
+function isOurs(entry: unknown, id: string, t: SendPlan): boolean | null {
   const app = idOf(at(entry, 'application', 'id'));
   const own = idOf(t.appId);
-  return app === null || own === null ? null : app === own;
+  const from = idOf(at(entry, 'from', 'id'));
+  const isElsewhere = from !== null && from !== pageOfPlan(t);
+  if (app !== null && own !== null) {
+    if (app !== own) return false;
+    // Our app writes for other customers too, and one of their Pages can name this one.
+    return isElsewhere ? null : true;
+  }
+  // A Page of the new kind may write under another number than its own: the one its post begins with.
+  return isElsewhere && from !== id.split('_')[0] ? false : null;
 }
 
 /** The address of a post: the one with our code first. It is only read, never opened. */
@@ -117,7 +129,7 @@ function entryOf(entry: unknown, t: SendPlan): Entry | null {
     text,
     link: linkOf(entry, text, t),
     at: written,
-    ours: isOurs(entry, t),
+    ours: isOurs(entry, id, t),
   };
   return { at: written, post };
 }

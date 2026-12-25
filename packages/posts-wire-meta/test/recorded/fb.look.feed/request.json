@@ -1,13 +1,13 @@
 {
   "page": "https://developers.facebook.com/docs/graph-api/reference/page/feed",
-  "read": "2026-12-24",
+  "read": "2026-12-25",
   "confirmed": false,
   "note": "No page shows this list of fields with its two expansions: the page's sample with the other fields put in.",
   "request": {
     "method": "GET",
     "path": "/3001/feed",
     "query": {
-      "fields": "id,message,created_time,is_published,application{id},attachments{unshimmed_url,url}",
+      "fields": "id,message,created_time,is_published,from{id},application{id},attachments{unshimmed_url,url}",
       "limit": 50
     },
     "headers": {}

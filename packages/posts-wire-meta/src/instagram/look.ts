@@ -71,20 +71,37 @@ function stateOf(json: unknown, draftId: string): LookAnswer | null {
   }
 }
 
-/** White space alone makes no other text; the caller compares so too. */
-const plain = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+/** Asked only where a run begins: from each mark on it takes seconds for a text of shorter runs. */
+const MANY_MARKS = /(?:^|\P{M})\p{M}{256}/u;
 
-/** The caption as it was sent: for some people Meta leaves its `@` signs out. */
-function captionOf(entry: unknown, t: SendPlan): string | null {
-  const caption = textOf(at(entry, 'caption'));
-  if (caption === null || !t.text.includes('@')) return caption;
-  return plain(caption) === plain(t.text.replaceAll('@', '')) ? t.text : caption;
+/**
+ * The text in NFC, as `composed` of packages/posts/src/text.ts makes it, which its entry does not hand out.
+ * A run of marks longer than any language writes is normalized in pieces: the time of `normalize` grows
+ * with the square of such a run, and other people write captions too.
+ */
+function composed(text: string): string {
+  if (!MANY_MARKS.test(text)) return text.normalize('NFC');
+  return text.replace(/\P{M}*\p{M}{0,256}/gu, (part) => part.normalize('NFC'));
 }
 
-function entryOf(entry: unknown, t: SendPlan): Entry | null {
+/** White space alone makes no other text; the caller compares so too. */
+const plain = (text: string): string => composed(text).replace(/\s+/g, ' ').trim();
+
+/** Our text without its `@` signs, in its plain form; null: it has none. Made once for each answer. */
+const withoutSigns = (t: SendPlan): string | null =>
+  t.text.includes('@') ? plain(t.text.replaceAll('@', '')) : null;
+
+/** The caption as it was sent: for some people Meta leaves its `@` signs out. */
+function captionOf(entry: unknown, t: SendPlan, unsigned: string | null): string | null {
+  const caption = textOf(at(entry, 'caption'));
+  if (caption === null || unsigned === null) return caption;
+  return plain(caption) === unsigned ? t.text : caption;
+}
+
+function entryOf(entry: unknown, t: SendPlan, unsigned: string | null): Entry | null {
   const id = idOf(at(entry, 'id'));
   if (id === null || idsOf(t).includes(id)) return null;
-  const text = captionOf(entry, t);
+  const text = captionOf(entry, t, unsigned);
   const url = textOf(at(entry, 'permalink'));
   const written = metaInstant(at(entry, 'timestamp'));
   return {
@@ -120,7 +137,8 @@ export function readLook(
   return readAnswer<LookAnswer>(r, (json) => {
     const asked = askedBy(t, done, step);
     if (asked.ask === 'state') return stateOf(json, asked.draftId);
-    const list = readList(json, t, asked.after, (entry) => entryOf(entry, t));
+    const unsigned = withoutSigns(t);
+    const list = readList(json, t, asked.after, (entry) => entryOf(entry, t, unsigned));
     if (list === null) return null;
     const next = list.after === null ? null : `${MEDIA}:${list.after}`;
     return { state: 'candidates', posts: list.posts, next };

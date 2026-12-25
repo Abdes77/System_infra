@@ -1,11 +1,15 @@
 // @vitest-environment node
 // What `src/errors.ts` makes of an answer: every row of the table of docs/research/posting-meta.md, the
 // rules around it in their order, the wait, and that nothing of an answer gets into an error.
+
+import { readFileSync } from 'node:fs';
 import type { WireErrorClass, WireRequest, WireResponse } from '@erp/posts';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { errorOf, failed, questionAs, readAnswer } from '../src/errors.ts';
+import { errorOfInstagram } from '../src/instagram/change.ts';
 import { del, get, post } from '../src/request.ts';
+import { REQUESTS } from './recorded/requests.ts';
 
 const encoder = new TextEncoder();
 const answer = (
@@ -65,7 +69,7 @@ const TABLE: Line[] = [
   ...lines('-1/2207073', 'refused', 'not_supported', BY_HAND),
   ['803', 'not_found', 'gone', STANDS],
   ['100/33', 'not_found', 'gone_or_no_right', STANDS],
-  ...lines('-2/2207020', 'not_found', 'draft_gone'),
+  ['-2/2207020', 'not_found', 'draft_gone', STANDS],
   ...lines('100 100/2207023 100/2207028 2500 3001 3001/1504028', 'refused', 'invalid'),
   ...lines('2874008 2932001 2932004 2932010', 'refused', 'no_figures'),
   ...lines('1 1/2207057 2 341 1705 6001 24 24/2207006 24/2207008', 'unclear', 'unknown'),
@@ -142,6 +146,7 @@ describe('is_transient', () => {
     [352, undefined],
     [100, 33],
     [803, undefined],
+    [-2, 2207020],
   ])('makes %i/%s unclear', (code, subcode) => {
     const r = meta(code, subcode, { is_transient: true });
     expect(errorOf(r)).toStrictEqual(UNKNOWN);
@@ -329,6 +334,13 @@ describe('the wait', () => {
     expect(waited({ 'x-business-use-case-usage': header })).toBe(86_400_000);
   });
 
+  it('a number of 500 digits is a day at once, with a sign before it nothing', () => {
+    const header = (sign: string) =>
+      `{"1":[{"estimated_time_to_regain_access":${sign}${'9'.repeat(500)}}]}`;
+    expect(waited({ 'x-business-use-case-usage': header('') })).toBe(86_400_000);
+    expect(waited({ 'x-business-use-case-usage': header('-') })).toBeNull();
+  });
+
   it('is at most a day', () => {
     expect(waited({ 'retry-after': '9'.repeat(400) })).toBe(86_400_000);
     expect(waited({ 'x-business-use-case-usage': usage(100_000) })).toBe(86_400_000);
@@ -399,6 +411,109 @@ describe('readAnswer and failed', () => {
 
   it('failed writes the error', () => {
     expect(failed('later', 'rate', 5)).toStrictEqual({ ok: false, error: is('later', 'rate', 5) });
+  });
+});
+
+describe('the body of an answer', () => {
+  type Key = keyof typeof REQUESTS;
+  const KEYS = Object.keys(REQUESTS) as Key[];
+  const recorded = (key: Key): { status: number; body?: unknown } =>
+    JSON.parse(readFileSync(new URL(`./recorded/${key}/answer.json`, import.meta.url), 'utf8'))
+      .answer;
+  const reader = (key: Key) => (REQUESTS[key] as NonNullable<(typeof REQUESTS)[Key]>).read;
+  const parses = (run: () => void, text: string): number => {
+    const spy = vi.spyOn(JSON, 'parse');
+    try {
+      run();
+      return spy.mock.calls.filter(([one]) => one === text).length;
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  // A removal on Instagram has no reader of its own: `change.ts` looks for `deleted_id` once more.
+  it.each(KEYS.filter((key) => key !== 'ig.remove'))('%s is parsed once', (key) => {
+    const { status, body } = recorded(key);
+    // As it is, and with a number that sends it the long way.
+    for (const more of [{}, { more: 1e21 }]) {
+      for (const r of [
+        answer(status, { ...(body as object), ...more }),
+        meta(100, undefined, more),
+        meta(4, undefined, more, 429),
+      ]) {
+        const text = new TextDecoder().decode(r.body);
+        expect(parses(() => reader(key)(r), text)).toBe(1);
+      }
+    }
+  });
+
+  const DEEP = `${'['.repeat(100_000)}${']'.repeat(100_000)}`;
+  const DEEP_OBJECT = `${'{"id":'.repeat(100_000)}1${'}'.repeat(100_000)}`;
+  /** Every body in which one member of `body` is such a nesting, as text. */
+  function nested(body: unknown, deep: string): string[] {
+    const texts: string[] = [];
+    const walk = (value: unknown, around: (inner: string) => string) => {
+      texts.push(around(deep));
+      if (typeof value !== 'object' || value === null) return;
+      for (const name of Object.keys(value)) {
+        const mark = 'here it stands';
+        const copy = Array.isArray(value) ? [...value] : { ...value };
+        (copy as Record<string, unknown>)[name] = mark;
+        const [before = '', after = ''] = JSON.stringify(copy).split(JSON.stringify(mark));
+        walk((value as Record<string, unknown>)[name], (inner) =>
+          around(`${before}${inner}${after}`),
+        );
+      }
+    };
+    walk(body, (inner) => inner);
+    return texts;
+  }
+  /** Neither throws nor hands on the nesting: a value that holds it cannot be written. */
+  const survives = (run: () => unknown) => expect(() => JSON.stringify(run())).not.toThrow();
+
+  it.each(KEYS)('%s: no nesting makes its reader throw', (key) => {
+    const { status, body } = recorded(key);
+    const texts = [
+      ...[DEEP, DEEP_OBJECT].flatMap((deep) => [deep, `{"success":true,"x":${deep}}`]),
+      ...nested(body ?? {}, DEEP),
+    ];
+    for (const text of texts) survives(() => reader(key)(answer(status, text)));
+  });
+
+  it.each([200, 400, 429, 500])('no nesting makes errorOf throw, status %i', (status) => {
+    const bodies = [
+      ...[DEEP, `{"success":true,"x":${DEEP}}`, `{"success":true,"deleted_id":${DEEP}}`],
+      ...[DEEP_OBJECT, `{"success":true,"x":${DEEP_OBJECT}}`, `{"success":${DEEP}}`],
+      `{"debug_info":{"retriable":${DEEP}}}`,
+      ...nested({ error: { code: 100, error_subcode: 33, is_transient: true } }, DEEP),
+    ];
+    for (const body of bodies) {
+      const r = answer(status, body);
+      survives(() => [errorOf(r), errorOf(r, REMOVAL), errorOfInstagram(r, REMOVAL)]);
+    }
+  });
+
+  it('beside a nesting an answer still says what it says', () => {
+    expect(errorOf(answer(200, `{"success":true,"x":${DEEP}}`), REMOVAL)).toBeNull();
+    expect(errorOf(answer(400, `{"error":{"code":190,"x":${DEEP}}}`))).toStrictEqual(
+      is('sign_in', 'signed_out'),
+    );
+    const usage = `{"1":[${DEEP},{"estimated_time_to_regain_access":2}]}`;
+    const headers = { 'retry-after': DEEP, 'x-business-use-case-usage': usage };
+    expect(errorOf({ ...meta(4), headers })).toStrictEqual(is('later', 'rate', 120_000));
+  });
+
+  it('an id of 1 MiB of digits is unclear at once', () => {
+    const long = '9'.repeat(2 ** 20);
+    const from = performance.now();
+    for (const id of [long, `"${long}"`]) {
+      const r = answer(200, `{"id":${id}}`);
+      expect(reader('fb.post')(r)).toStrictEqual(failed('unclear', 'unknown'));
+      expect(reader('ig.publish')(r)).toStrictEqual(failed('unclear', 'unknown'));
+      const listed = answer(200, `{"data":[{"id":${id}}]}`);
+      expect(reader('fb.look.feed')(listed)).toStrictEqual(failed('unclear', 'unknown'));
+    }
+    expect(performance.now() - from).toBeLessThan(1000);
   });
 });
 

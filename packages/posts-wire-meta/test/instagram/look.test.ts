@@ -201,6 +201,54 @@ describe('the list of posts', () => {
     expect(found(list([item('9001', 0, { caption })]), t).posts[0]?.text).toBe(text);
   });
 
+  it.each([
+    ['composed here, in two parts there', 'Caf\u00e9 @anna', 'Cafe\u0301 anna'],
+    ['in two parts here, composed there', 'Cafe\u0301 @anna', 'Caf\u00e9 anna'],
+  ])('a caption without its @, a letter %s, is our text', (_name, text, caption) => {
+    expect(found(list([item('9001', 0, { caption })]), plan({ text })).posts[0]?.text).toBe(text);
+  });
+
+  describe('a run of marks holds nothing up', () => {
+    // Two marks that change places in the plain form: its time grows with the square of such a run.
+    const marks = (many: number) => '\u0301\u0316'.repeat(many / 2);
+    const within = (ms: number, run: () => void) => {
+      const from = performance.now();
+      run();
+      expect(performance.now() - from).toBeLessThan(ms);
+    };
+
+    it.each([
+      ['in one run', `a${marks(2 ** 19)}`],
+      ['in runs of 254', `a${marks(254)}`.repeat(2061)],
+    ])('a caption of 1 MiB of marks, %s', (_name, caption) => {
+      expect(new TextEncoder().encode(caption).length).toBeGreaterThan(2 ** 20 - 1);
+      const answer = list([item('9001', 0, { caption })]);
+      within(1000, () => {
+        const [post] = found(answer, plan({ text: 'Hello @anna' })).posts;
+        expect(post?.text === caption).toBe(true);
+      });
+      // The same text of ours, without its sign.
+      const text = `@${caption}`;
+      within(1000, () => expect(found(answer, plan({ text })).posts[0]?.text === text).toBe(true));
+    });
+
+    it('5,000 entries beside a text of 2,200 marks', () => {
+      const text = `Hello @anna${marks(2200)}`;
+      const others = Array.from({ length: 4999 }, (_, i) =>
+        item(String(10_000 + i), 0, { caption: 'Hello' }),
+      );
+      const ours = item('9001', 0, { caption: text.replace('@', '') });
+      const answer = list([...others, ours]);
+      within(1000, () => {
+        const { posts } = found(answer, plan({ text }));
+        expect(posts).toHaveLength(5000);
+        expect(posts.filter((post) => post.text === text).map((post) => post.externalId)).toEqual([
+          '9001',
+        ]);
+      });
+    });
+  });
+
   it('an address that is no https is none', () => {
     for (const permalink of [undefined, 'javascript:x', 7]) {
       expect(found(list([item('9001', 0, { permalink })])).posts[0]?.url).toBeNull();

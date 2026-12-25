@@ -21,7 +21,7 @@ const PROOF = 'appsecret_proof={{secret:appSecretProof}}';
 const SECRETS = ['oauthAccessToken', 'appSecretProof'];
 const HEADERS = { authorization: 'Bearer {{secret:oauthAccessToken}}' };
 const FIELDS =
-  'id,message,created_time,is_published,application{id},attachments{unshimmed_url,url}';
+  'id,message,created_time,is_published,from{id},application{id},attachments{unshimmed_url,url}';
 const UNCLEAR = failed('unclear', 'unknown');
 const PAGE = '3001';
 const NOW = '2027-01-04T08:00:00.000Z';
@@ -186,6 +186,73 @@ describe('the list of posts', () => {
     expect(postsOf(page([item('3001_1', 0, { application })]), plan({ appId }))[0]?.ours).toBe(
       ours,
     );
+  });
+
+  describe('whose post: our app, another one or none, beside the Page, another author or none', () => {
+    // An id as Meta may write it; `{}` and what cannot be read count as missing.
+    const forms = (id: number) => [{ id }, { id: String(id) }];
+    const unread = [undefined, null, {}, { id: null }, { id: 'x' }, { id: ['3001'] }, 'x', 7, []];
+    const said = (id: string, application: unknown, from: unknown, appId: string | null) =>
+      postsOf(page([item(id, 0, { application, from })]), plan({ appId }))[0]?.ours;
+    const every = (
+      id: string,
+      applications: unknown[],
+      authors: unknown[],
+      ours: boolean | null,
+      appId: string | null = '5001',
+    ) => {
+      for (const application of applications) {
+        for (const from of authors) {
+          expect([application, from, said(id, application, from, appId)]).toStrictEqual([
+            application,
+            from,
+            ours,
+          ]);
+        }
+      }
+    };
+
+    it.each<[string, string, unknown[], unknown[], boolean | null]>([
+      ['another app, the Page', '3001_1', forms(5002), forms(3001), false],
+      ['another app, another author', '3001_1', forms(5002), forms(6001), false],
+      ['another app, no author', '3001_1', forms(5002), unread, false],
+      ['another app, tagged by another Page', '4002_1', forms(5002), forms(4002), false],
+      ['our app, the Page', '3001_1', forms(5001), forms(3001), true],
+      ['our app, no author', '3001_1', forms(5001), unread, true],
+      ['our app, no author, another number', '4002_1', forms(5001), unread, true],
+      ['our app, the Page under another number', '4002_1', forms(5001), forms(3001), true],
+      ['our app, another author', '3001_1', forms(5001), forms(6001), null],
+      ['our app, tagged by another customer', '4002_1', forms(5001), forms(4002), null],
+      ['no app, a visitor', '3001_1', unread, forms(6001), false],
+      ['no app, another author than the number', '4002_1', unread, forms(6001), false],
+      ['no app, the Page', '3001_1', unread, forms(3001), null],
+      ['no app, the Page under another number', '4002_1', unread, forms(3001), null],
+      ['no app, tagged by another Page', '4002_1', unread, forms(4002), null],
+      ['no app, no author', '3001_1', unread, unread, null],
+    ])('%s', (_name, id, applications, authors, ours) => {
+      every(id, applications, authors, ours);
+    });
+
+    it('our id not known: the author alone', () => {
+      const any = [...forms(5001), ...forms(5002), ...unread];
+      for (const appId of [null, '', 'x']) {
+        every('3001_1', any, forms(6001), false, appId);
+        every('4002_1', any, forms(6001), false, appId);
+        every('3001_1', any, [...forms(3001), ...unread], null, appId);
+        every('4002_1', any, [...forms(3001), ...forms(4002), ...unread], null, appId);
+      }
+    });
+
+    it('the second number of an id is no author', () => {
+      every('3001_6001', [undefined], forms(6001), false);
+    });
+
+    it('an author of 17 digits sent as a bare number', () => {
+      const from = (id: string) =>
+        bare(200, {}, `{"data":[{"id":"10000000000000001_1","from":{"id":${id}}}],"paging":null}`);
+      expect(postsOf(from('10000000000000001'))[0]?.ours).toBeNull();
+      expect(postsOf(from('10000000000000002'))[0]?.ours).toBe(false);
+    });
   });
 
   it.each<[string, object, string | null, string | null]>([

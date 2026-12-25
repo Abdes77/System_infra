@@ -345,18 +345,20 @@ The request and answer of `facts`; asked before each publishing.
 
 - Method and path: `GET /<page-id>/feed`
 - Fields:
-  - `fields=id,message,created_time,is_published,application{id},attachments{unshimmed_url,url}`, `limit=50`, `after`. The page's sample asks `?fields=is_published` only.
+  - `fields=id,message,created_time,is_published,from{id},application{id},attachments{unshimmed_url,url}`, `limit=50`, `after`. The page's sample asks `?fields=is_published` only.
   - `message` "The status message in the post."; `created_time` "The time the post was initially published." (the table's type is `float`, both samples show a text such as `2019-05-17T16:24:04+0000`); `application` "Information about the app that published this post."; `attachments` "Any attachments that are associated with the story."; attachment `url` "URL of the attachment" (default), `unshimmed_url` "Unshimmed URL of the attachment".
+  - `from`: "The name and id of the Page, group, or event that created the post. If you read this field with a User access token, it returns only the current User." No name is asked for. "User information will not be in included in responses unless you make the request with a Page access token.", so the look goes out with the Page's token.
+  - Whose posts stand there: "The Page Feed encompasses any interactions with a Facebook Page including: posts and links published by this Page, visitors to this Page, and public posts in which the Page has been tagged."
   - `is_published`: "Indicates whether a scheduled post was published (applies to scheduled Page Post only, for users post and instantly published posts this value is always true ). Note that this value is always false for page posts created as part of the Ad Creation process."
   - Unpublished posts, the page says both: "Published and unpublished posts will be returned when querying the `/{page-id}/feed` endpoint. Use the 'is_published` field to return only published posts." and "Unpublished Page posts are treated the same as published Page posts except that they do not appear in /feed ." Also: "All posts (published and unpublished) will be pulled in the feed endpoint. The only difference is unpublished posts will not be listed in the physical feed."
   - Largest `limit`: "You can only read a maximum of 100 feed posts with the limit field. If you try to read more than that you will get an error message to not exceed 100." "The API will return approximately 600 ranked, published posts per year." "If a Post has expired, you will no longer be able to view the content". Reels: "To get a list of Reels published to your Page, use the Page VideoReels edge".
   - Needs (F2): a person with `CREATE_CONTENT`, `MANAGE` or `MODERATE`; `pages_read_engagement`, `pages_read_user_content`.
-- Answer: F1's sample with the other fields put in: `{"data":[{"id":"3001_9001","message":"Open on Saturday.","created_time":"2026-12-24T09:00:00+0000","is_published":true,"application":{"id":"5001"},"attachments":{"data":[{"url":"https://example.com/l/abc","unshimmed_url":"https://example.com/l/abc"}]}}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
+- Answer: F1's sample with the other fields put in: `{"data":[{"id":"3001_9001","message":"Open on Saturday.","created_time":"2026-12-24T09:00:00+0000","is_published":true,"from":{"id":"3001"},"application":{"id":"5001"},"attachments":{"data":[{"url":"https://example.com/l/abc","unshimmed_url":"https://example.com/l/abc"}]}}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
 - Must be there: `data`, `data.0.id`
 - Page: https://developers.facebook.com/docs/graph-api/reference/page/feed , https://developers.facebook.com/documentation/pages-api/posts.md , https://developers.facebook.com/docs/graph-api/reference/story-attachment
-- Read: 2026-12-24
+- Read: 2026-12-25
 - Confirmed: no
-- Not confirmed: the field list with the two expansions; the shape of `application` and `attachments` in the answer; whether the list is newest first.
+- Not confirmed: the field list with its expansions; the shape of `from`, `application` and `attachments` in the answer; what `from` says for a post of a visitor, and for our own post on a Page of the new kind; whether the list is newest first.
 
 ### fb.look.reel
 
@@ -736,7 +738,7 @@ The shape (EH, IE): `{"error":{"message":"Text","type":"OAuthException","code":3
 | `-1/2207073` | 2207073 | "The media type is not supported for this endpoint" | refused | `not_supported`; on a `DELETE` `by_hand` | I3 (its example of a failed delete) | 2026-12-24 | not carried out, and it will not be later |
 | `803` | any | "Some of the aliases you requested do not exist" | not_found | `gone`; **on a `DELETE` `refused`, `gone_or_no_right`** | OR | 2026-12-24 | what was named is not there, so nothing was done to it. But the one page that shows it does so as the answer to a `DELETE` of somebody who "has lost access": it is no proof that a post is gone |
 | `100/33` | 33 | AE: "Unsupported post request.", and it "may occur if" a right is missing. AC has the long text, but as code 100 **without naming a subcode**: "Unsupported get request. Object with ID <OBJECT_ID> does not exist, cannot be loaded due to missing permissions, or does not support this operation." | not_found | `gone_or_no_right`; **on a `DELETE` `refused`, `gone_or_no_right`** | AE, AC | 2026-12-24 | that both pages speak of one error is our reading of the same first words. All three meanings say that this request did nothing (AC: "it rejects the call"). None proves that a post is gone, so a delete must not count it as removed. The same text without the subcode is row `100`: `refused`, also on a `DELETE` |
-| `-2/2207020` | 2207020 | "The media you are trying to access has expired. Please try to upload again."; "Generate a new container ID and use it to try again." | not_found | `draft_gone` | IE | 2026-12-24 | `ig-container`: `EXPIRED` is "The container was not published within 24 hours and has expired.": nothing is public |
+| `-2/2207020` | 2207020 | "The media you are trying to access has expired. Please try to upload again."; "Generate a new container ID and use it to try again." | not_found | `draft_gone`; **on a `DELETE` `refused`, `gone_or_no_right`** | IE | 2026-12-24 | `ig-container`: `EXPIRED` is "The container was not published within 24 hours and has expired.": nothing is public. In answer to a `DELETE` it speaks of a container and not of the post, which may still stand there: as 803 and 100/33 it must not count as removed |
 | `100` | any but 33 and 2207040 (2207023 "The media type" … "is unknown.", 2207028 "Your post won't work as a carousel.") | "Invalid parameter"; "(#100) Missing parameter"; "(#100) The After Cursor specified exceeds the max limit supported by this endpoint" | refused | `invalid` | every page with a table of errors, F4, paging, IE | 2026-12-24 | the request itself is wrong and was not carried out |
 | `2500` | any | "Error parsing graph query" | refused | `invalid` | F6, F7, comment, user accounts | 2026-12-24 | as 100: it could not be read |
 | `3001` | any (1504028: "No metric was specified to be fetched.") | "Invalid query" | refused | `invalid` | F6, F7 | 2026-12-24 | as 100 |
@@ -837,7 +839,7 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_mention_signs: Does an unpublished Page post with `@[<page id>]` in its text give these signs back unchanged in `message`? (live tool)
 - fb_second_step: Does `POST /<post>` with `is_published=true` make a post public that was made with `published=false`? (live tool)
 - fb_feed_unpublished: Does `/<page>/feed` list a post that was made with `published=false`? (live tool)
-- fb_feed_fields: Does `/<page>/feed` answer our whole list of fields, with `application.id` and `attachments.data[].unshimmed_url`? (live tool)
+- fb_feed_fields: Does `/<page>/feed` answer our whole list of fields, with `application.id`, `from.id` (for our own post the id of the Page) and `attachments.data[].unshimmed_url`? (live tool)
 - fb_feed_newest_first: Does `/<page>/feed` give the newest post first? (live tool)
 - fb_post_id_page: At a Page of the new kind (`has_transitioned_to_new_page_experience`), does the id of a post begin with the Page's own id? (live tool)
 - fb_photo_ai: Does `/<page>/photos` take `is_ai_generated=true` without an error? (live tool)

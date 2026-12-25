@@ -35,7 +35,7 @@ const row = (kind: WireErrorClass, code: string, more: Partial<Row> = {}): Row =
 });
 
 const BY_HAND = { class: 'refused', code: 'by_hand' } as const;
-// `not_found` after a removal is booked as removed, and neither 803 nor 100/33 proves that.
+// `not_found` after a removal is booked as removed, and none of 803, 100/33 and -2/2207020 proves that.
 const STANDS = { class: 'refused', code: 'gone_or_no_right' } as const;
 
 const RATE = row('later', 'rate');
@@ -84,7 +84,7 @@ const TABLE: ReadonlyMap<string, Row> = new Map<string, Row>([
   ['-1/2207073', NOT_SUPPORTED],
   ['803', row('not_found', 'gone', { onDelete: STANDS })],
   ['100/33', row('not_found', 'gone_or_no_right', { onDelete: STANDS })],
-  ['-2/2207020', row('not_found', 'draft_gone')],
+  ['-2/2207020', row('not_found', 'draft_gone', { onDelete: STANDS })],
   ...each([100, 2500, 3001], INVALID),
   ...each([2874008, 2932001, 2932004, 2932010], NO_FIGURES),
 ]);
@@ -94,7 +94,7 @@ const MOST_WAIT = 24 * 60 * 60 * 1000;
 /** A number of 0 or more in a header or in its JSON, sent as a number or in digits. */
 function amountOf(x: unknown): number | null {
   const isText = typeof x === 'string' && /^\d+(?:\.\d+)?$/.test(x.trim());
-  // `readJson` makes a bigint of a long whole number.
+  // `readJson` makes a bigint of a long whole number, and leaves one of more than 40 digits a number.
   const n = isText || typeof x === 'bigint' ? Number(x) : x;
   return typeof n === 'number' && n >= 0 ? n : null;
 }
@@ -144,8 +144,7 @@ function needsSuccess(sent: WireRequest): boolean {
 }
 
 /** A 2xx: a success unless it says otherwise, or does not say what it has to. */
-function accepted(r: WireResponse, sent: WireRequest | undefined): WireError | null {
-  const json = readJson(r.body);
+function accepted(r: WireResponse, json: unknown, sent: WireRequest | undefined): WireError | null {
   const success = at(json, 'success');
   const proven = success === true || success === 'true';
   const isError = typeof json === 'object' && json !== null && Object.hasOwn(json, 'error');
@@ -156,8 +155,7 @@ function accepted(r: WireResponse, sent: WireRequest | undefined): WireError | n
 }
 
 /** A 4xx other than 408 and 429, by `error.code`; the upload host has `debug_info` instead. */
-function rejected(r: WireResponse, sent: WireRequest | undefined): WireError {
-  const json = readJson(r.body);
+function rejected(r: WireResponse, json: unknown, sent: WireRequest | undefined): WireError {
   const said = at(json, 'error');
   if (said === undefined && at(json, 'debug_info', 'retriable') === false) {
     return error('refused', 'upload', waitOf(r, null));
@@ -177,6 +175,20 @@ function rejected(r: WireResponse, sent: WireRequest | undefined): WireError {
   return error(kind, ours, waitOf(r, found.wait ?? null));
 }
 
+/** What `errorOf` says of an answer whose body `json` is. */
+function judged(r: WireResponse, json: unknown, sent: WireRequest | undefined): WireError | null {
+  const { status } = r;
+  // A 429 whose body cannot be read says nothing about what was done, as any other 4xx.
+  if (status === 429) {
+    return json === undefined
+      ? error('unclear', 'unknown', waitOf(r, null))
+      : error('later', 'rate', waitOf(r, null));
+  }
+  if (status >= 200 && status < 300) return accepted(r, json, sent);
+  if (status >= 400 && status < 500 && status !== 408) return rejected(r, json, sent);
+  return error('unclear', 'unknown', waitOf(r, null));
+}
+
 /**
  * null: the answer is a success. Never throws. `sent`: the request it answers, handed in where there is
  * no reader (`edit`, `remove`, `hide`, `fields.write`).
@@ -186,17 +198,7 @@ function rejected(r: WireResponse, sent: WireRequest | undefined): WireError {
  */
 export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   try {
-    const { status } = r;
-    // A 429 whose body cannot be read says nothing about what was done, as any other 4xx.
-    if (status === 429) {
-      const readable = readJson(r.body) !== undefined;
-      return readable
-        ? error('later', 'rate', waitOf(r, null))
-        : error('unclear', 'unknown', waitOf(r, null));
-    }
-    if (status >= 200 && status < 300) return accepted(r, sent);
-    if (status >= 400 && status < 500 && status !== 408) return rejected(r, sent);
-    return error('unclear', 'unknown', waitOf(r, null));
+    return judged(r, readJson(r.body), sent);
   } catch {
     return error('unclear', 'unknown');
   }
@@ -226,14 +228,14 @@ export function questionAs<T>(sentAt: string | null, read: WireAnswer<T>): WireA
 }
 
 /**
- * An answer with a reader: `errorOf` first, then `read`; its null, or what it throws, is `unclear`. So is a
- * `success` that says no, whatever id stands beside it.
+ * An answer with a reader: what `errorOf` says first, then `read`; its null, or what it throws, is
+ * `unclear`. So is a `success` that says no, whatever id stands beside it. The body is parsed once.
  */
 export function readAnswer<T>(r: WireResponse, read: (json: unknown) => T | null): WireAnswer<T> {
-  const found = errorOf(r);
-  if (found !== null) return { ok: false, error: found };
   try {
     const json = readJson(r.body);
+    const found = judged(r, json, undefined);
+    if (found !== null) return { ok: false, error: found };
     const success = at(json, 'success');
     if (success === false || success === 'false') {
       return failed('unclear', 'unknown', waitOf(r, null));

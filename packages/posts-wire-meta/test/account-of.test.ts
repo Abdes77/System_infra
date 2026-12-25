@@ -402,6 +402,18 @@ describe('fields', () => {
     }
   });
 
+  it('of the feed: the list that asked for no author is none of ours any more', () => {
+    const before =
+      'id,message,created_time,is_published,application{id},attachments{unshimmed_url,url}';
+    expect(asked('facebook', 'feed', before)).toBeNull();
+    const list = before.replace('application', 'from{id},application');
+    expect(FIELDS.facebook.feed.look).toBe(list);
+    expect(asked('facebook', 'feed', list)).toBe(OWN);
+    // No name is asked for.
+    expect(asked('facebook', 'feed', list.replace('from{id}', 'from'))).toBeNull();
+    expect(asked('facebook', 'feed', list.replace('from{id}', 'from{id,name}'))).toBeNull();
+  });
+
   it.each(EDGES)('$wire "$edge": its list at no other edge', ({ wire, edge, list }) => {
     for (const other of EDGES) {
       const isOwn = other.wire === wire && other.edge === edge;

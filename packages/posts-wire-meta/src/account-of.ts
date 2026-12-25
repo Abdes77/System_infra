@@ -33,7 +33,7 @@ export const FIELDS = {
   facebook: {
     '': { reel: 'status' },
     feed: {
-      look: 'id,message,created_time,is_published,application{id},attachments{unshimmed_url,url}',
+      look: 'id,message,created_time,is_published,from{id},application{id},attachments{unshimmed_url,url}',
     },
   },
   instagram: {
