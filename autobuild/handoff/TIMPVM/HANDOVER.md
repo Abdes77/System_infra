@@ -1,6 +1,14 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 04:55 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
+**Wake rule (chain session, 25 December 2026, 05:19 UTC).** At the first wake after a stop of more than two hours, before any work:
+
+1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
+2. Is the track claimed by another chain, or does the branch or a copy of it (a name ending -b, -e or -f) hold commits that are not
+   yours: change nothing, push nothing, send the chain session two lines on what you saw, and wait.
+3. Only when the track is still chain D's and the branch is as you left it: go on from this file, and first merge main (8bd90d915 or
+   later) between two steps.
+
+State of 25 December 2026, 05:20 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
