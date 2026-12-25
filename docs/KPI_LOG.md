@@ -2631,3 +2631,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 255.8 s) |
 | 2026-12-25 | T06BS12 | KB-trial | card-less trial signup 0.26 s (signup.start, code, signup.verify, hand-off), provisioning 0.17 s | information for K5 (inside its targets); pnpm kpi:billing |
 | 2026-12-25 | TUI08S17 | K6 | navigation p95 135.9 ms; shell 322.24 kB gzip | target met; visited p95 135.9 ms, hovered p95 115.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI08S17 | K6 | navigation p95 99.9 ms; shell 322.25 kB gzip | target met; visited p95 99.9 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |

@@ -35,9 +35,9 @@ K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 
 docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59-1 (a plan that is not public), C59-2 (a customer who owes money and buys again), C59-3 (opening a closed workspace again). Also C6-1 (access after a subscription ended), which stands in chain F's pull request 214.
 
 ## Not verified
-- Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). K6 passes: p95 135.9 ms against 150 (main's last readings 56 to 69 ms, so read it again on a quiet machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
+- Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
 - K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
-- The whole browser suite did NOT run on this tree, neither here nor at GitHub (its runs were cancelled, board order 675). It must be green before this lands. New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; alone, on a busy machine, they took 22 to 36 s against their 30 s.
+- The whole browser suite did NOT run on this tree, neither here nor at GitHub (its runs were cancelled, board order 675). It must be green before this lands. New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; run by themselves they pass (above).
 - The slow tests did not run on this tree. `packages/server-admin/test/lifecycle/stack.slow.test.ts:478` is red on plain main too.
 - Nothing was checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
 - No set of pictures of the screens yet (step S16c).
