@@ -1,0 +1,1499 @@
+base commit e02d823f0c0abdf68af704577d4f47c072429920; unfinished work of the step named in HANDOVER.md, saved 2026-12-25T05:45Z; apply with: git apply autobuild/handoff/TUI18/WIP.patch
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ff7be5d43..07a9d0d0a 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -9683,6 +9683,8 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
+ 
+ **Added by TUI18S18.** One file in the chat: `src/attach.ts` (a button with a hidden file input, a pasted file, the line above the field) checks type, size and emptiness at once from `FILE_TYPES` and `MAX_FILE_BYTES`, and hands the client a `WidgetFile` with an empty `type`, so that the name decides. A dropped file is refused on the panel, so the browser does not open it. `src/mount.ts` follows each attempt: what the client refuses before any message goes back into the composer, and `failed`, `unknown` and sent are told once in the announcer's log. A listed message without words is "File sent" or "The team sent a file", because the list has no sign of a file. No preview, object URL or copy of a file is made.
+ 
++**Added by TUI18S18A.** `bundleChat()` makes the script smaller twice: esbuild also shortens the member names of `SHORT_NAMES` (own objects of the two packages only), and the minifier of `@swc/core` goes over its result, without an `unsafe` option and with ASCII output, because the script may be read in the page's own encoding. The metafile is esbuild's. KW2 is made by esbuild alone and keeps its names. Elements are made by the plain functions of `src/dom.ts`, which take the document from the parent. The ending of a file's name is judged in one place, `typeOf` of the client. When the panel opens, a file that was not sent (or of which nobody can know) and what stands in red above the field are told again.
++
+ ## Set-up proposals of an import (track TIMPCB)
+ 
+ From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index b7eb555e0..c27d2813b 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -10745,3 +10745,10 @@ Where the design leaves the first cut or the build report; all decisions with th
+ - TUI18S18: a name over 30 characters is shown as its first 18 and last 12, the whole name for a screen reader; control characters and direction marks are left out of what is shown.
+ - TUI18S18: to stay within 15,360 bytes, sizes read in KB, the button is a plus sign named "Add a file", the file texts are short, and older texts were reworded shorter (reconnecting, cannot connect, wait, the four field errors).
+ - TUI18S18 (review): what was said of a file above the field goes with the next message of any kind and with "Try again", not only when another file is chosen: it stayed below a conversation that had gone on, and "No more files can be sent in this conversation" stood there after a file had made room.
++- TUI18S18A: the second minifier runs over the chat's script only; KW2 is far below its limit and must keep its global name, so it stays esbuild's result.
++- TUI18S18A: the second minifier writes ASCII only. Without that it wrote "…" as it is, which a page in another encoding would show as wrong signs; esbuild alone had escaped it.
++- TUI18S18A: 20 long member names of own objects get short names in the chat's script (125 bytes after the second minifier). Members that may be absent are left out, because a page's own `Object.prototype` could answer for a short name.
++- TUI18S18A: a wait says what there was too much of with two texts: "Too many messages at once." for what is sent, "Too many attempts to connect." for every session call (a new chat, "Try again", an earlier visit).
++- TUI18S18A: at each opening of the panel a file that was not sent, one of which nobody can know, and a refusal in red above the field are told again, for as long as they stand there, as "Not sent." of a text already was.
++- TUI18S18A: words given back: reconnecting, cannot connect (now with "Please try again later."), the waits, the kinds of files, the size, the name of a file, "No more files" (now with "You can still write.") and the fields of the form. "This cannot be sent. At most 2,000 characters." stays.
++- TUI18S18A: the chat judges the ending of a file's name with the client's own `typeOf` instead of a second rule. A name such as `..pdf`, of which the server keeps no ending, is refused when it is chosen and no longer only at "Send", with the same words.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 2336822b2..a2628746b 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -2231,6 +2231,7 @@ await chat.sendFile({ name: file.name, type: file.type, size: file.size, bytes:
+ - `pnpm build:widget` prints its size as `KW3`; the limit is not raised.
+ - To test it (TUI18S16): `openChat(createWorld())` in `packages/inbox-widget-chat/test/world.ts` gives a page with the chat on the fake server, whose time moves only with `world.advance`. `chat.calls` holds every call, `chat.wire.via` stands in the way of one.
+ - Keyboard, screen reader and phone (TUI18S17): `openChat(world, { phone: true })` is a screen narrower than 480 px; `chat.pressKey`, `chat.log()` and `chat.said()` give a key and what is told. The script's budget of this track is tight: run `pnpm build:widget` after every change.
++- A name in `SHORT_NAMES` (`tools/build/widget.mjs`) gets a short one in the chat's script. Add only a member of an own object that is always there; `tools/build/test/widget.test.ts` ("short names") refuses a name of a call, an answer, the stored entry, the catalog or the browser. To read an error of the built script, look at esbuild's result: leave out `shrink` and `mangleProps` in `bundleChat()` for the moment.
+ 
+ ## Add a header to the intake dictionary
+ 
+diff --git a/packages/inbox-widget-chat/locales/en.json b/packages/inbox-widget-chat/locales/en.json
+index 034f91b4c..aed0b893b 100644
+--- a/packages/inbox-widget-chat/locales/en.json
++++ b/packages/inbox-widget-chat/locales/en.json
+@@ -11,9 +11,10 @@
+   "start": "Start the chat",
+   "nameAgain": "Please tell us your name again.",
+   "connecting": "Connecting…",
+-  "reconnecting": "Connection lost. Connecting…",
+-  "down": "Cannot connect right now.",
+-  "wait": "Too many. Try again in {time}.",
++  "reconnecting": "The connection was lost. Connecting again…",
++  "down": "We cannot connect right now. Please try again later.",
++  "wait": "Too many messages at once. Please try again in {time}.",
++  "waitStart": "Too many attempts to connect. Please try again in {time}.",
+   "again": "Try again",
+   "customer": "You",
+   "member": "Team",
+@@ -37,17 +38,17 @@
+   "fileSent": "File sent",
+   "teamFile": "The team sent a file",
+   "files": {
+-    "type": "Only PDF, pictures, text, tables, documents, ZIP.",
+-    "size": "Over 25 MB.",
++    "type": "This file cannot be sent. Only PDF, pictures, text, tables, documents and ZIP.",
++    "size": "This file is too large. At most 25 MB.",
+     "empty": "The file is empty.",
+-    "name": "This name is too long.",
++    "name": "The file name is too long.",
+     "page": "Files cannot be sent here.",
+-    "many": "No more files can be sent in this conversation"
++    "many": "No more files can be sent in this conversation. You can still write."
+   },
+   "errors": {
+     "text": "This cannot be sent. At most 2,000 characters.",
+-    "name": "Enter your name, at most 80 characters.",
+-    "email": "Check the e-mail address.",
+-    "phone": "Check the phone number."
++    "name": "Please enter your name, with at most 80 characters.",
++    "email": "Please check the e-mail address.",
++    "phone": "Please check the phone number."
+   }
+ }
+diff --git a/packages/inbox-widget-chat/src/announce.ts b/packages/inbox-widget-chat/src/announce.ts
+index 5cdd36506..527b02fdc 100644
+--- a/packages/inbox-widget-chat/src/announce.ts
++++ b/packages/inbox-widget-chat/src/announce.ts
+@@ -3,12 +3,12 @@
+ // two, which only a screen reader meets, are.
+ 
+ import type { WidgetMessage } from '@erp/inbox-widget-client';
+-import type { Add, ChatTexts } from './dom.ts';
++import { add, type ChatTexts } from './dom.ts';
+ 
+ /** A page of the server's list, `LIST_LIMIT` of the client: after a full one more history comes. */
+ export const PAGE = 100;
+ 
+-export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
++export function createAnnouncer(parent: Node, texts: ChatTexts) {
+   const log = add(parent, 'div', 'sr');
+   log.setAttribute('role', 'log');
+   const status = add(parent, 'div', 'sr');
+diff --git a/packages/inbox-widget-chat/src/attach.ts b/packages/inbox-widget-chat/src/attach.ts
+index 1a3382991..0fadb6f8d 100644
+--- a/packages/inbox-widget-chat/src/attach.ts
++++ b/packages/inbox-widget-chat/src/attach.ts
+@@ -2,20 +2,22 @@
+ // above the field until it goes with the text or is removed. Nothing of it is read here, and no
+ // preview or address of it is made. Dropping a file is not offered.
+ 
+-import { FILE_TYPES, MAX_FILE_BYTES, type WidgetFile } from '@erp/inbox-widget-client';
+-import { type Add, addButton, addIcon, type ChatTexts } from './dom.ts';
+-
+-/** Control characters and the marks that turn the writing. */
+-const UNSAFE = /[\p{Cc}\p{Bidi_Control}]/gu;
+-const EXTENSIONS = Object.values(FILE_TYPES).flat();
++import {
++  FILE_TYPES,
++  MAX_FILE_BYTES,
++  typeOf,
++  UNSAFE_CHARS,
++  type WidgetFile,
++} from '@erp/inbox-widget-client';
++import { add, addButton, addIcon, type ChatTexts } from './dom.ts';
+ 
+ /**
+  * A file's name as text, in a box of its own direction. The marks that turn the writing are left
+  * out, so that "gnp.exe" cannot pose as "exe.png". Of a long name the two ends are seen, and a
+  * screen reader gets the whole.
+  */
+-export function addName(add: Add, parent: Node, name: string): void {
+-  const whole = name.replace(UNSAFE, '');
++export function addName(parent: Node, name: string): void {
++  const whole = name.replace(UNSAFE_CHARS, '');
+   const cut = whole.replace(/^(.{18}).+(.{12})$/su, '$1…$2');
+   const seen = add(parent, 'bdi', 'file', cut);
+   if (cut === whole) return;
+@@ -28,8 +30,6 @@ export function addName(add: Add, parent: Node, name: string): void {
+  * `row` the button beside it. `say` tells a screen reader, once.
+  */
+ export function createAttach(
+-  document: Document,
+-  add: Add,
+   panel: HTMLElement,
+   composer: HTMLElement,
+   row: HTMLElement,
+@@ -55,9 +55,9 @@ export function createAttach(
+     chosen.textContent = '';
+     chosen.hidden = !next;
+     if (!next) return;
+-    addName(add, chosen, next.name);
++    addName(chosen, next.name);
+     add(chosen, 'span', '', `${Math.ceil(next.size / 1024)} ${texts.kb}`);
+-    addButton(add, chosen, 'link', texts.remove, () => {
++    addButton(chosen, 'link', texts.remove, () => {
+       put(null);
+       field.focus();
+     });
+@@ -66,23 +66,20 @@ export function createAttach(
+   // Both lines are empty and out of sight at first.
+   put(null);
+ 
++  const again = (): void => {
++    if (note.className === 'error') say(note.textContent as string);
++  };
+   const fault = (problem: keyof ChatTexts['files']): void => {
+-    const text = texts.files[problem];
+-    tell(text, true);
+-    say(text);
++    tell(texts.files[problem], true);
++    again();
+   };
+ 
+   // Every refusal of the server is unreadable, so what can be seen here is said here, at once.
+   const choose = (given: File): void => {
+     // Some browsers give a pasted picture no name; of a kind that is not taken it is refused below.
+     const name = given.name || `picture.${FILE_TYPES[given.type]?.[0]}`;
+-    // As the server reads a name: without those marks, and without dots and spaces at its ends.
+-    const kept = name
+-      .replace(UNSAFE, '')
+-      .replace(/[\s.]+$/, '')
+-      .toLowerCase();
+-    // A refused file leaves the one chosen before. A name that is nothing but its ending has none.
+-    if (!EXTENSIONS.some((e) => kept.slice(1).endsWith(`.${e}`))) fault('type');
++    // A refused file leaves the one chosen before.
++    if (!typeOf(name)) fault('type');
+     else if (!given.size) fault('empty');
+     else if (given.size > MAX_FILE_BYTES) fault('size');
+     else {
+@@ -98,10 +95,10 @@ export function createAttach(
+   const input = add(composer, 'input', '');
+   input.type = 'file';
+   input.hidden = true;
+-  input.accept = `.${EXTENSIONS.join(',.')}`;
+-  const button = addButton(add, row, '', '', () => input.click());
++  input.accept = `.${Object.values(FILE_TYPES).flat().join(',.')}`;
++  const button = addButton(row, '', '', () => input.click());
+   button.setAttribute('aria-label', texts.addFile);
+-  addIcon(document, button, 'M12 5v14M5 12h14');
++  addIcon(button, 'M12 5v14M5 12h14');
+   input.onchange = () => {
+     const given = (input.files as FileList)[0];
+     // The same file can be chosen again, and the field keeps nothing of it.
+@@ -130,5 +127,11 @@ export function createAttach(
+   };
+   panel.ondrop = panel.ondragover = refuse;
+ 
+-  return { fault, put, file: () => file };
++  return {
++    fault,
++    /** Says once more what is wrong with a file, while that stands above the field. */
++    again,
++    put,
++    file: () => file,
++  };
+ }
+diff --git a/packages/inbox-widget-chat/src/dom.ts b/packages/inbox-widget-chat/src/dom.ts
+index 5ce190077..103f8adbc 100644
+--- a/packages/inbox-widget-chat/src/dom.ts
++++ b/packages/inbox-widget-chat/src/dom.ts
+@@ -6,36 +6,35 @@ export type ChatTexts = typeof texts;
+ 
+ const SVG = 'http://www.w3.org/2000/svg';
+ 
++const documentOf = (node: Node) => node.ownerDocument as Document;
++
+ /** Appends an element with this class and text to `parent`. */
+-export type Add = <K extends keyof HTMLElementTagNameMap>(
++export function add<K extends keyof HTMLElementTagNameMap>(
+   parent: Node,
+   tag: K,
+   name: string,
+-  text?: string,
+-) => HTMLElementTagNameMap[K];
+-
+-export const createAdd =
+-  (document: Document): Add =>
+-  (parent, tag, name, text = '') => {
+-    const element = document.createElement(tag);
+-    element.className = name;
+-    element.textContent = text;
+-    // Each text reads in its own direction, whatever the page's is.
+-    if (text) element.dir = 'auto';
+-    parent.appendChild(element);
+-    return element;
+-  };
++  text = '',
++): HTMLElementTagNameMap[K] {
++  const element = documentOf(parent).createElement(tag);
++  element.className = name;
++  element.textContent = text;
++  // Each text reads in its own direction, whatever the page's is.
++  if (text) element.dir = 'auto';
++  parent.appendChild(element);
++  return element;
++}
+ 
+ /** A button that never submits a form. */
+-export function addButton(add: Add, parent: Node, name: string, text: string, run: () => void) {
++export function addButton(parent: Node, name: string, text: string, run: () => void) {
+   const button = add(parent, 'button', name, text);
+   button.type = 'button';
+-  button.addEventListener('click', run);
++  button.onclick = run;
+   return button;
+ }
+ 
+ /** A line icon on a field of 24 by 24. */
+-export function addIcon(document: Document, parent: Node, path: string): void {
++export function addIcon(parent: Node, path: string): void {
++  const document = documentOf(parent);
+   const icon = document.createElementNS(SVG, 'svg');
+   icon.setAttribute('viewBox', '0 0 24 24');
+   const line = document.createElementNS(SVG, 'path');
+@@ -45,7 +44,7 @@ export function addIcon(document: Document, parent: Node, path: string): void {
+ }
+ 
+ /** What is wrong with a field, below it. It is shown by the function returned, until the field changes. */
+-export function addFault(add: Add, parent: Node, field: HTMLElement, text: string): () => void {
++export function addFault(parent: Node, field: HTMLElement, text: string): () => void {
+   const line = add(parent, 'p', 'error', text);
+   line.id = `${field.id || 'message'}-error`;
+   line.hidden = true;
+diff --git a/packages/inbox-widget-chat/src/form.ts b/packages/inbox-widget-chat/src/form.ts
+index 9b71b802f..38e1a5524 100644
+--- a/packages/inbox-widget-chat/src/form.ts
++++ b/packages/inbox-widget-chat/src/form.ts
+@@ -1,7 +1,7 @@
+ // The start form: a name, and an e-mail address and a phone number for who wants to give them.
+ 
+ import type { WidgetProfile } from '@erp/inbox-widget-client';
+-import { type Add, addFault, type ChatTexts } from './dom.ts';
++import { add, addFault, type ChatTexts } from './dom.ts';
+ 
+ /** Each with its kind of field; `email` and `tel` are also what a browser fills in by itself. */
+ const FIELDS = [
+@@ -11,7 +11,6 @@ const FIELDS = [
+ ] as const;
+ 
+ export function createForm(
+-  add: Add,
+   parent: Node,
+   texts: ChatTexts,
+   start: (profile: WidgetProfile) => void,
+@@ -29,20 +28,19 @@ export function createForm(
+     input.autocomplete = type === 'text' ? name : type;
+     input.required = type === 'text';
+     label.htmlFor = name;
+-    faults[name] = addFault(add, element, input, texts.errors[name]);
++    faults[name] = addFault(element, input, texts.errors[name]);
+     return input;
+   });
+   const button = add(element, 'button', 'main', texts.start);
+-  let ready = false;
+   element.addEventListener('submit', (event) => {
+     event.preventDefault();
+-    if (!ready) return;
++    if (button.disabled) return;
+     const profile: WidgetProfile = {};
+-    FIELDS.forEach(([name], i) => {
+-      const value = inputs[i]?.value ?? '';
++    for (const { id, value } of inputs) {
++      const name = id as keyof WidgetProfile;
+       // The client refuses an empty text; only the name must be there.
+       if (name === 'name' || value.trim()) profile[name] = value;
+-    });
++    }
+     start(profile);
+   });
+   return {
+@@ -50,7 +48,6 @@ export function createForm(
+     first: inputs[0] as HTMLInputElement,
+     faults,
+     draw(can: boolean): void {
+-      ready = can;
+       button.disabled = !can;
+     },
+   };
+diff --git a/packages/inbox-widget-chat/src/mount.ts b/packages/inbox-widget-chat/src/mount.ts
+index cea541fca..212a44c1a 100644
+--- a/packages/inbox-widget-chat/src/mount.ts
++++ b/packages/inbox-widget-chat/src/mount.ts
+@@ -21,7 +21,7 @@ import type {
+ import { createAnnouncer } from './announce.ts';
+ import { themeRules } from './color.ts';
+ import type { Direction } from './direction.ts';
+-import { addButton, addIcon, type ChatTexts, createAdd } from './dom.ts';
++import { add, addButton, addIcon, type ChatTexts } from './dom.ts';
+ import { composing, gone, trap } from './focus.ts';
+ import { createForm } from './form.ts';
+ import { createTalk } from './talk.ts';
+@@ -72,15 +72,15 @@ export function mount({ document, window, client, css, colors, texts, config }:
+   let starting = false;
+   /** The last start from the form did not connect. */
+   let failed = false;
+-  /** Seconds the server wants us to wait. */
++  /** Seconds the server wants us to wait, and what there was too much of. */
+   let left = 0;
++  let busy = '';
+   let timer: unknown;
+   /** As the client told them last. */
+   let listed: readonly WidgetMessage[] = [];
+ 
+   // --- What is drawn ---------------------------------------------------------------------------
+ 
+-  const add = createAdd(document);
+   const host = document.createElement(HOST);
+   host.dir = config.dir ?? 'ltr';
+   // A key pressed in the chat is none of the page's shortcuts.
+@@ -89,8 +89,8 @@ export function mount({ document, window, client, css, colors, texts, config }:
+   root.adoptedStyleSheets = [sheet];
+   const chat = add(root, 'div', 'chat');
+ 
+-  const bubble = addButton(add, chat, 'bubble', '', () => toggle(!open));
+-  addIcon(document, bubble, 'M4 5h16v11h-9l-4 4v-4H4z');
++  const bubble = addButton(chat, 'bubble', '', () => toggle(!open));
++  addIcon(bubble, 'M4 5h16v11h-9l-4 4v-4H4z');
+   const mark = add(bubble, 'span', 'mark');
+ 
+   const panel = add(chat, 'section', 'panel');
+@@ -103,19 +103,25 @@ export function mount({ document, window, client, css, colors, texts, config }:
+   title.id = 't';
+   panel.setAttribute('aria-labelledby', title.id);
+   bubble.setAttribute('aria-controls', panel.id);
+-  const close = addButton(add, header, 'close', '', () => toggle(false));
++  const close = addButton(header, 'close', '', () => toggle(false));
+   close.setAttribute('aria-label', texts.close);
+-  addIcon(document, close, 'M6 6l12 12M18 6L6 18');
++  addIcon(close, 'M6 6l12 12M18 6L6 18');
+ 
+   const notice = add(panel, 'div', 'notice');
+   // Made with a space so that it has its own direction, whatever it says later.
+   const words = add(notice, 'p', 'words', ' ');
+-  const again = addButton(add, notice, 'link', texts.again, () => void start());
+-  const form = createForm(add, panel, texts, (profile) => void start(profile));
++  const again = addButton(notice, 'link', texts.again, () => void start());
++  const form = createForm(panel, texts, (profile) => void start(profile));
+   const say = (line: string): void => {
+     if (open) announce.say(line);
+   };
+-  const stateOf = (id?: string) => listed.find((message) => message.id === id);
++  const messageOf = (id?: string) => listed.find((message) => message.id === id);
++  /** Of a file that did not arrive, or of which nobody can know. */
++  const sayLost = ({ file, state }: WidgetMessage): void => {
++    if (file && (state === 'failed' || state === 'unknown')) {
++      say(`${file.name}: ${state === 'unknown' ? texts.unknown : texts.fileFailed}`);
++    }
++  };
+ 
+   /** One attempt with a file ends: `first` is what came from the composer. */
+   const follow = (
+@@ -128,7 +134,7 @@ export function mount({ document, window, client, css, colors, texts, config }:
+       (error: WidgetClientError) => {
+         const { code, localId, problem, field } = error;
+         // Gone already where the visitor cancelled it.
+-        const state = stateOf(localId)?.state;
++        const lost = messageOf(localId);
+         const full = code === 'too_many_files';
+         // Nothing of it stays in the list: the words go back, and what can still be sent.
+         if (first && (!localId || full)) {
+@@ -139,14 +145,12 @@ export function mount({ document, window, client, css, colors, texts, config }:
+         }
+         const refused = !localId && field === 'file';
+         if (full || refused) talk.attach.fault(full ? 'many' : (problem ?? 'page'));
+-        else if (state) say(`${name}: ${state === 'unknown' ? texts.unknown : texts.fileFailed}`);
++        else if (lost) sayLost(lost);
+         tell(error);
+       },
+     );
+ 
+   const talk = createTalk(
+-    document,
+-    add,
+     panel,
+     texts,
+     {
+@@ -163,7 +167,7 @@ export function mount({ document, window, client, css, colors, texts, config }:
+         client.discard(id);
+       },
+       retry: (id) => {
+-        const file = stateOf(id)?.file;
++        const file = messageOf(id)?.file;
+         const sent = client.retry(id);
+         if (file) follow(file.name, sent);
+         else void sent.catch(tell);
+@@ -172,7 +176,7 @@ export function mount({ document, window, client, css, colors, texts, config }:
+     },
+     say,
+   );
+-  const announce = createAnnouncer(add, panel, texts);
++  const announce = createAnnouncer(panel, texts);
+ 
+   // --- The keyboard ------------------------------------------------------------------------------
+ 
+@@ -236,7 +240,7 @@ export function mount({ document, window, client, css, colors, texts, config }:
+     let text = '';
+     if (left > 0) {
+       const time = `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')}`;
+-      text = texts.wait.replace('{time}', time);
++      text = busy.replace('{time}', time);
+     } else if (looking || starting) text = texts.connecting;
+     else if (down) text = texts.down;
+     else if (status === 'profile') text = texts.nameAgain;
+@@ -274,8 +278,10 @@ export function mount({ document, window, client, css, colors, texts, config }:
+   };
+ 
+   const tell = ({ code, field, retryAfterMs = 0 }: WidgetClientError): void => {
+-    if (code === 'limited') wait(Math.ceil(retryAfterMs / 1000));
+-    else if (field === 'text') talk.fault();
++    if (code === 'limited') {
++      busy = starting ? texts.waitStart : texts.wait;
++      wait(Math.ceil(retryAfterMs / 1000));
++    } else if (field === 'text') talk.fault();
+     // A fault of a file is said where the file is, and has no field of the form.
+     else form.faults[field as keyof WidgetProfile]?.();
+     draw();
+@@ -333,6 +339,9 @@ export function mount({ document, window, client, css, colors, texts, config }:
+       bubble.focus();
+       return;
+     }
++    // What went wrong with a file while nobody listened; of a text the state says it.
++    listed.forEach(sayLost);
++    talk.attach.again();
+     home().focus();
+     talk.toEnd();
+     // In the status `profile` the client waits for a name, whatever is stored. During the wait of a
+diff --git a/packages/inbox-widget-chat/src/talk.ts b/packages/inbox-widget-chat/src/talk.ts
+index 5bd422430..12cc836bb 100644
+--- a/packages/inbox-widget-chat/src/talk.ts
++++ b/packages/inbox-widget-chat/src/talk.ts
+@@ -3,7 +3,7 @@
+ 
+ import type { WidgetFile, WidgetMessage } from '@erp/inbox-widget-client';
+ import { addName, createAttach } from './attach.ts';
+-import { type Add, addButton, addFault, type ChatTexts } from './dom.ts';
++import { add, addButton, addFault, type ChatTexts } from './dom.ts';
+ import { composing } from './focus.ts';
+ 
+ /** So near to its end, in px, the list follows what comes. */
+@@ -18,8 +18,6 @@ export interface TalkActions {
+ }
+ 
+ export function createTalk(
+-  document: Document,
+-  add: Add,
+   parent: HTMLElement,
+   texts: ChatTexts,
+   act: TalkActions,
+@@ -33,7 +31,7 @@ export function createTalk(
+   scroller.setAttribute('aria-label', texts.messages);
+   const greeting = add(scroller, 'p', 'text greeting');
+   const list = add(scroller, 'ul', 'list');
+-  const newer = addButton(add, element, 'link', texts.newer, () => {
++  const newer = addButton(element, 'link', texts.newer, () => {
+     toEnd();
+     field.focus();
+   });
+@@ -45,11 +43,10 @@ export function createTalk(
+   field.dir = 'auto';
+   field.placeholder = texts.write;
+   field.setAttribute('aria-label', texts.write);
+-  const fault = addFault(add, composer, field, texts.errors.text);
+-  const attach = createAttach(document, add, parent, composer, line, field, texts, say);
++  const fault = addFault(composer, field, texts.errors.text);
++  const attach = createAttach(parent, composer, line, field, texts, say);
+   const button = add(composer, 'button', 'main', texts.send);
+ 
+-  let ready = false;
+   const rows = new Map<string, HTMLElement>();
+   let retries: HTMLButtonElement[] = [];
+ 
+@@ -68,10 +65,11 @@ export function createTalk(
+     scroller.scrollTop = scroller.scrollHeight;
+   };
+ 
+-  const send = (): void => {
++  const send = (event: Event): void => {
++    event.preventDefault();
+     const text = field.value;
+     const file = attach.file();
+-    if (!ready || (!file && !text.trim())) return;
++    if (button.disabled || (!file && !text.trim())) return;
+     field.value = '';
+     // What was said of an earlier file goes too.
+     attach.put(null);
+@@ -79,15 +77,9 @@ export function createTalk(
+     else act.send(text);
+     toEnd();
+   };
+-  composer.addEventListener('submit', (event) => {
+-    event.preventDefault();
+-    send();
+-  });
++  composer.addEventListener('submit', send);
+   field.addEventListener('keydown', (event) => {
+-    if (event.key === 'Enter' && !event.shiftKey && !composing(event)) {
+-      event.preventDefault();
+-      send();
+-    }
++    if (event.key === 'Enter' && !event.shiftKey && !composing(event)) send(event);
+   });
+ 
+   /** A row never changes: with another state or time the message gets a new one. */
+@@ -101,7 +93,7 @@ export function createTalk(
+     // With the day: a page can stay open past midnight.
+     const time = new Date(at).toLocaleString([], { timeStyle: 'short', dateStyle: 'medium' });
+     add(head, 'time', 'time', time).dateTime = at;
+-    if (file) addName(add, add(row, 'p', ''), file.name);
++    if (file) addName(add(row, 'p', ''), file.name);
+     // The list has no sign of a file: a message without words is one.
+     if (body || !file) {
+       add(row, 'p', 'text', body || (author === 'customer' ? texts.fileSent : texts.teamFile));
+@@ -109,7 +101,7 @@ export function createTalk(
+     if (state === 'sending') {
+       const foot = add(row, 'p', 'state', texts.sending);
+       if (file) {
+-        addButton(add, foot, 'link', texts.cancel, () => act.cancel(id));
++        addButton(foot, 'link', texts.cancel, () => act.cancel(id));
+         say(`${file.name}: ${texts.sending}`);
+       }
+     }
+@@ -119,14 +111,14 @@ export function createTalk(
+       // Sent again it might arrive twice.
+       if (state === 'failed') {
+         retries.push(
+-          addButton(add, foot, 'link', texts.again, () => {
++          addButton(foot, 'link', texts.again, () => {
+             // It may make room for a file: what was said of one before goes.
+             attach.put(attach.file());
+             act.retry(id);
+           }),
+         );
+       }
+-      addButton(add, foot, 'link', texts.discard, () => act.discard(id));
++      addButton(foot, 'link', texts.discard, () => act.discard(id));
+     }
+     return row;
+   };
+@@ -162,7 +154,6 @@ export function createTalk(
+     },
+     /** After every change of the panel. */
+     draw(can: boolean): void {
+-      ready = can;
+       for (const each of [button, ...retries]) each.disabled = !can;
+       if (follow) toEnd();
+     },
+diff --git a/packages/inbox-widget-chat/test/announce.test.ts b/packages/inbox-widget-chat/test/announce.test.ts
+index 0a8c84d03..5d6ebb9b8 100644
+--- a/packages/inbox-widget-chat/test/announce.test.ts
++++ b/packages/inbox-widget-chat/test/announce.test.ts
+@@ -187,10 +187,10 @@ describe('the states', () => {
+       new Response('{"error":"rate_limited"}', { status: 429, headers: { 'retry-after': '60' } });
+     chat.type('#name', NAME);
+     await chat.press(texts.start);
+-    const wait = texts.wait.replace('{time}', '1:00');
++    const wait = texts.waitStart.replace('{time}', '1:00');
+     expect(chat.said()).toBe(wait);
+     await world.advance(5 * SECOND);
+-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:55'));
++    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '0:55'));
+     expect(all.filter((text) => text.startsWith('Too many'))).toEqual([wait]);
+     await world.advance(60 * SECOND);
+     expect(chat.said()).toBe('');
+diff --git a/packages/inbox-widget-chat/test/files.test.ts b/packages/inbox-widget-chat/test/files.test.ts
+index a9491e6ac..d07d8e776 100644
+--- a/packages/inbox-widget-chat/test/files.test.ts
++++ b/packages/inbox-widget-chat/test/files.test.ts
+@@ -176,6 +176,8 @@ describe('choosing', () => {
+     ['type', 'setup.exe', 'x'],
+     ['type', 'README', 'x'],
+     ['type', '.pdf', 'x'],
++    // What the server would keep of it is `pdf`, a name without an ending.
++    ['type', '..pdf', 'x'],
+     ['type', 'a.pdf.exe', 'x'],
+     ['empty', 'a.txt', ''],
+   ] as const)('refused at once (%s): %s', async (problem, name, content) => {
+@@ -497,7 +499,7 @@ describe('it did not arrive', () => {
+     expect(chosen(chat)).toBe('');
+   });
+ 
+-  it('nothing is told while the panel is closed', async () => {
++  it('while the panel is closed: nothing is told then, and it is when the panel opens', async () => {
+     const chat = await talking();
+     const held = holdPuts(chat);
+     await pick(chat, fileOf(chat, 'a.txt'));
+@@ -505,6 +507,37 @@ describe('it did not arrive', () => {
+     await chat.toggle();
+     held[0]?.(true);
+     await world.settle();
++    expect(rows(chat)).toEqual([`a.txt||${texts.fileFailed}`]);
++    expect(chat.log()).toEqual([]);
++    await chat.toggle();
++    expect(chat.log()).toEqual([line('a.txt', texts.fileFailed)]);
++    await world.advance(30 * SECOND);
++    expect(chat.log()).toHaveLength(1);
++    // As with a text that was not sent: again at each opening, for as long as it stands there.
++    await chat.toggle();
++    expect(chat.log()).toEqual([]);
++    await chat.toggle();
++    expect(chat.log()).toEqual([line('a.txt', texts.fileFailed)]);
++    await chat.press(texts.discard);
++    await chat.toggle();
++    await chat.toggle();
++    expect(chat.log()).toEqual([]);
++  });
++
++  it('while the panel is closed, a file on its way or sent is no failure when it opens', async () => {
++    const chat = await talking();
++    await chat.write('Hello');
++    const held = holdPuts(chat);
++    await pick(chat, fileOf(chat, 'a.txt'));
++    await send(chat);
++    await chat.toggle();
++    await chat.toggle();
++    expect(chat.log()).toEqual([]);
++    await chat.toggle();
++    held[0]?.(false);
++    await world.settle();
++    await chat.toggle();
++    expect(rows(chat)).toEqual(['|Hello|', 'a.txt||']);
+     expect(chat.log()).toEqual([]);
+   });
+ });
+@@ -527,6 +560,10 @@ describe('nobody can know', () => {
+     expect(told(chat, line('a.txt', texts.unknown))).toBe(1);
+     expect(told(chat, line('a.txt', texts.fileFailed))).toBe(0);
+     expect(chat.said()).toBe('');
++    // Closed and opened again: also this is said again.
++    await chat.toggle();
++    await chat.toggle();
++    expect(chat.log()).toEqual([line('a.txt', texts.unknown)]);
+     await chat.press(texts.discard);
+     expect(rows(chat)).toEqual([`|${texts.fileSent}|`]);
+   });
+@@ -596,6 +633,37 @@ describe('the fourth file', () => {
+     expect(told(chat, texts.files.many)).toBe(1);
+   });
+ 
++  it('refused while the panel is closed: it is told when the panel opens', async () => {
++    const chat = await talking();
++    failPuts(chat);
++    for (const name of ['a.txt', 'b.txt']) {
++      await pick(chat, fileOf(chat, name));
++      await send(chat);
++    }
++    const held = holdPuts(chat);
++    await pick(chat, fileOf(chat, 'c.txt'));
++    await send(chat);
++    await pick(chat, fileOf(chat, 'd.txt'));
++    await send(chat);
++    await chat.toggle();
++    held[0]?.(true);
++    await world.settle();
++    expect(chat.log()).toEqual([]);
++    await chat.toggle();
++    expect(note(chat)).toBe(texts.files.many);
++    expect(told(chat, texts.files.many)).toBe(1);
++    expect(told(chat, line('c.txt', texts.fileFailed))).toBe(1);
++    expect(told(chat, line('d.txt', texts.fileFailed))).toBe(0);
++    // Once it has gone, it is told no more; neither is a good word about a file.
++    await pick(chat, fileOf(chat, 'e.txt'));
++    await pick(chat, fileOf(chat, 'f.txt'));
++    expect(note(chat)).toBe(texts.replaced);
++    await chat.toggle();
++    await chat.toggle();
++    expect(told(chat, texts.files.many)).toBe(0);
++    expect(told(chat, texts.replaced)).toBe(0);
++  });
++
+   it('a retry that would need a fourth place says so and stays', async () => {
+     const chat = await talking();
+     chat.wire.via = async (_kind, go, body) => {
+diff --git a/packages/inbox-widget-chat/test/page.ts b/packages/inbox-widget-chat/test/page.ts
+index 8ce2344a4..ef6e074cd 100644
+--- a/packages/inbox-widget-chat/test/page.ts
++++ b/packages/inbox-widget-chat/test/page.ts
+@@ -69,7 +69,7 @@ export async function openPage(
+               if (!api) return new page.Response('', { status: 404 });
+               const { method, url } = request;
+               const headers = { ...Object.fromEntries(request.headers), origin: SITE };
+-              const body = method === 'POST' ? await request.text() : null;
++              const body = method === 'GET' ? null : new Uint8Array(await request.arrayBuffer());
+               const given = await api(new Request(url, { method, headers, body }));
+               return new page.Response(await given.text(), {
+                 status: given.status,
+diff --git a/packages/inbox-widget-chat/test/start.test.ts b/packages/inbox-widget-chat/test/start.test.ts
+index bc7ede542..12469d582 100644
+--- a/packages/inbox-widget-chat/test/start.test.ts
++++ b/packages/inbox-widget-chat/test/start.test.ts
+@@ -1,8 +1,9 @@
+ // @vitest-environment node
+ // The built script on a page of a customer's website: what its tag says, when it draws, and that
+ // the page is left as it was.
+-import { createFakeWidgetServer } from '@erp/inbox-widget-client/testing';
++import { createFakeWidgetServer, type FakeWidgetServer } from '@erp/inbox-widget-client/testing';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import texts from '../locales/en.json' with { type: 'json' };
+ import { APP, KEY, openPage, type Page, SRC, script, sheetOf } from './page.ts';
+ 
+ const NOT_STARTED = 'Chat not started. Check data-key and tags.';
+@@ -279,50 +280,50 @@ describe('the styles', () => {
+   });
+ });
+ 
+-describe('the page is left alone', () => {
+-  /**
+-   * Remembers the page's globals and every own property of its built-ins and their prototypes; the
+-   * function it returns names what was added, removed or changed since.
+-   */
+-  const WATCH = `(() => {
+-    const { ownKeys, getOwnPropertyDescriptor, getPrototypeOf } = Reflect;
+-    const kept = new Map();
+-    const keep = (object, path) => {
+-      if (object === null || !['object', 'function'].includes(typeof object) || kept.has(object)) return;
+-      const members = new Map(ownKeys(object).map((k) => [k, getOwnPropertyDescriptor(object, k)]));
+-      kept.set(object, { path, members });
+-    };
+-    // Of the window only what a page can name: under symbols happy-dom keeps its own state.
+-    const names = Object.getOwnPropertyNames(globalThis);
+-    const globals = new Map(names.map((k) => [k, getOwnPropertyDescriptor(globalThis, k)]));
+-    for (const [name, { value }] of globals) {
+-      if (typeof value === 'function') {
+-        keep(value, name);
+-        keep(value.prototype, name + '.prototype');
+-      } else if (['JSON', 'Math', 'Reflect', 'Atomics', 'Intl'].includes(name)) keep(value, name);
++/**
++ * Remembers the page's globals and every own property of its built-ins and their prototypes; the
++ * function it returns names what was added, removed or changed since.
++ */
++const WATCH = `(() => {
++  const { ownKeys, getOwnPropertyDescriptor, getPrototypeOf } = Reflect;
++  const kept = new Map();
++  const keep = (object, path) => {
++    if (object === null || !['object', 'function'].includes(typeof object) || kept.has(object)) return;
++    const members = new Map(ownKeys(object).map((k) => [k, getOwnPropertyDescriptor(object, k)]));
++    kept.set(object, { path, members });
++  };
++  // Of the window only what a page can name: under symbols happy-dom keeps its own state.
++  const names = Object.getOwnPropertyNames(globalThis);
++  const globals = new Map(names.map((k) => [k, getOwnPropertyDescriptor(globalThis, k)]));
++  for (const [name, { value }] of globals) {
++    if (typeof value === 'function') {
++      keep(value, name);
++      keep(value.prototype, name + '.prototype');
++    } else if (['JSON', 'Math', 'Reflect', 'Atomics', 'Intl'].includes(name)) keep(value, name);
++  }
++  keep(getPrototypeOf(getPrototypeOf([][Symbol.iterator]())), 'Iterator.prototype');
++  keep(getPrototypeOf(async () => {}), 'AsyncFunction.prototype');
++  const compare = (was, now, get, path, changes) => {
++    for (const key of now) if (!was.has(key)) changes.push('added ' + path + String(key));
++    for (const [key, before] of was) {
++      const is = get(key);
++      const same = is && ['value', 'get', 'set', 'writable', 'enumerable', 'configurable']
++        .every((name) => Object.is(is[name], before[name]));
++      if (!same) changes.push('changed ' + path + String(key));
+     }
+-    keep(getPrototypeOf(getPrototypeOf([][Symbol.iterator]())), 'Iterator.prototype');
+-    keep(getPrototypeOf(async () => {}), 'AsyncFunction.prototype');
+-    const compare = (was, now, get, path, changes) => {
+-      for (const key of now) if (!was.has(key)) changes.push('added ' + path + String(key));
+-      for (const [key, before] of was) {
+-        const is = get(key);
+-        const same = is && ['value', 'get', 'set', 'writable', 'enumerable', 'configurable']
+-          .every((name) => Object.is(is[name], before[name]));
+-        if (!same) changes.push('changed ' + path + String(key));
+-      }
+-    };
+-    return () => {
+-      const changes = [];
+-      compare(globals, Object.getOwnPropertyNames(globalThis),
+-        (k) => getOwnPropertyDescriptor(globalThis, k), '', changes);
+-      for (const [object, { path, members }] of kept) {
+-        compare(members, ownKeys(object), (k) => getOwnPropertyDescriptor(object, k), path + '.', changes);
+-      }
+-      return { text: changes.join(), objects: kept.size };
+-    };
+-  })()`;
++  };
++  return () => {
++    const changes = [];
++    compare(globals, Object.getOwnPropertyNames(globalThis),
++      (k) => getOwnPropertyDescriptor(globalThis, k), '', changes);
++    for (const [object, { path, members }] of kept) {
++      compare(members, ownKeys(object), (k) => getOwnPropertyDescriptor(object, k), path + '.', changes);
++    }
++    return { text: changes.join(), objects: kept.size };
++  };
++})()`;
+ 
++describe('the page is left alone', () => {
+   it('its own DOM, globals and built-ins are the same before and after', async () => {
+     const { document } = page;
+     const changes = page.run<() => { text: string; objects: number }>(WATCH);
+@@ -416,6 +417,152 @@ describe('the built script with a server', () => {
+     (page.chat().querySelector(selector) as unknown as { click(): void }).click();
+   const lines = () => [...page.chat().querySelectorAll('.message .text')].map((m) => m.textContent);
+ 
++  /** The page of a site the fake knows. `via` stands in the way of each call. */
++  const siteOf = (server: FakeWidgetServer) => {
++    const site = {
++      via: (_request: Request, go: () => Promise<Response>): Promise<Response> => go(),
++      open: () =>
++        openPage(undefined, (request) => {
++          const headers = new Headers(request.headers);
++          headers.set('origin', server.site);
++          return site.via(request, () => server.handle(new Request(request, { headers })));
++        }),
++    };
++    return site;
++  };
++  const text = (selector: string) => page.chat().querySelector(selector)?.textContent ?? '';
++  const shown = (selector: string) =>
++    [...page.chat().querySelectorAll(selector)].filter((e) => !e.closest('[hidden]'));
++  /** Each message: its file, its words and what stands below, without the buttons. */
++  const rows = () =>
++    [...page.chat().querySelectorAll('.message')].map((row) =>
++      ['.file', '.text', '.state']
++        .map((part) => row.querySelector(part)?.firstChild?.textContent ?? '')
++        .join('|'),
++    );
++  const pressNamed = (name: string, within: string) => {
++    const found = [...page.chat().querySelectorAll(`${within} button`)].filter(
++      (b) => b.textContent === name,
++    );
++    expect(found).toHaveLength(1);
++    (found[0] as unknown as { click(): void }).click();
++  };
++  const say = (value: string) => {
++    type('textarea', value);
++    press('.composer .main');
++  };
++  /** The page asks for the list now instead of in three seconds. */
++  const ask = () => page.window.dispatchEvent(new page.window.Event('online'));
++
++  it('a whole conversation, a reload in it, and the page keeps its globals and built-ins', async () => {
++    const server = createFakeWidgetServer();
++    const site = siteOf(server);
++    await page.close();
++    page = await site.open();
++    const changes = page.run<() => { text: string }>(WATCH);
++    await page.load({ 'data-key': server.key });
++
++    // The start form: a name that is missing is said, then the chat begins.
++    press('.bubble');
++    press('.form .main');
++    await vi.waitFor(() =>
++      expect(shown('.error').map((e) => e.textContent)).toEqual([texts.errors.name]),
++    );
++    expect(page.calls).toEqual([]);
++    type('#name', 'Nia Example');
++    type('#email', 'nia@example.com');
++    press('.form .main');
++    await vi.waitFor(() => expect(text('.greeting')).toBe('greeting'));
++    expect(shown('.form')).toEqual([]);
++
++    // A message and its answer, which a screen reader is told.
++    say('Hello');
++    await vi.waitFor(() => expect(rows()).toEqual(['|Hello|']));
++    await vi.waitFor(() => expect(server.messages()).toHaveLength(1));
++    const [first] = server.messages();
++    await server.store(first?.id ?? '');
++    await server.reply(first?.id ?? '', 'Good morning', 'member', 'sent');
++    ask();
++    await vi.waitFor(() => expect(rows()).toEqual(['|Hello|', '|Good morning|']));
++    expect(text('[role="log"]')).toBe('Team: Good morning');
++
++    // Refused: by the client, which gives the words back, and by the server.
++    say('x'.repeat(2001));
++    await vi.waitFor(() =>
++      expect(shown('.error').map((e) => e.textContent)).toEqual([texts.errors.text]),
++    );
++    const field = page.chat().querySelector('textarea') as unknown as { value: string };
++    expect(field.value).toHaveLength(2001);
++    server.answerWith(503);
++    say('Lost');
++    await vi.waitFor(() => expect(rows()[2]).toBe(`|Lost|${texts.failed}`));
++    server.answerWith(null);
++    pressNamed(texts.again, '.message');
++    await vi.waitFor(() => expect(rows()[2]).toBe('|Lost|'));
++
++    // Too many: the wait is counted down, and nothing goes out in it.
++    site.via = async (request, go) =>
++      request.method === 'POST'
++        ? new Response('{}', { status: 429, headers: { 'retry-after': '2' } })
++        : go();
++    say('Again');
++    const waiting = (time: string) => texts.wait.replace('{time}', time);
++    await vi.waitFor(() => expect(text('.words')).toBe(waiting('0:02')));
++    expect(rows()[3]).toBe(`|Again|${texts.failed}`);
++    const main = page.chat().querySelector('.composer .main') as unknown as { disabled: boolean };
++    expect(main.disabled).toBe(true);
++    site.via = (_request, go) => go();
++    await vi.waitFor(() => expect(text('.words')).toBe(waiting('0:01')), 3000);
++    await vi.waitFor(() => expect(main.disabled).toBe(false), 3000);
++    expect(shown('.notice')).toEqual([]);
++    pressNamed(texts.again, '.message');
++    await vi.waitFor(() => expect(rows()[3]).toBe('|Again|'));
++
++    // A file: its bytes arrive as they are, at the address that was signed for them.
++    const input = page.chat().querySelector('input[type="file"]') as unknown as EventTarget;
++    const file = new page.window.File(['a note\n'], 'note.txt', { type: 'text/plain' });
++    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
++    input.dispatchEvent(new page.window.Event('change') as unknown as Event);
++    expect(text('.composer > .head')).toBe('note.txt1 KBRemove');
++    say('see this');
++    await vi.waitFor(() => expect(rows()[4]).toBe('note.txt|see this|'));
++    expect(server.uploads()).toMatchObject([{ name: 'note.txt', state: 'sent', stored: true }]);
++    expect(server.messages().map(({ body, author }) => `${author} ${body}`)).toEqual([
++      'customer Hello',
++      'member Good morning',
++      'customer Lost',
++      'customer Again',
++      'customer see this',
++    ]);
++    expect(changes().text).toBe('');
++    expect(page.errors).toEqual([]);
++
++    // A reload: the stored session goes on, and the server has made no second one.
++    for (const { id, author } of server.messages()) {
++      // The first one is stored already.
++      if (author === 'customer' && id !== first?.id) await server.store(id);
++    }
++    const stored = Object.entries({ ...page.window.localStorage } as Record<string, string>);
++    expect(stored).toHaveLength(1);
++    const [name = '', entry = ''] = stored[0] ?? [];
++    expect(name).toBe(`vanyre-widget:${APP}:${server.key}`);
++    expect(Object.keys(JSON.parse(entry)).sort()).toEqual(['seen', 'token', 'v']);
++    await page.close();
++    page = await site.open();
++    page.window.localStorage.setItem(name, entry);
++    await page.load({ 'data-key': server.key });
++    press('.bubble');
++    await vi.waitFor(() =>
++      expect(rows().sort()).toEqual(
++        ['|Hello|', '|Good morning|', '|Lost|', '|Again|', '|see this|'].sort(),
++      ),
++    );
++    expect(shown('.form')).toEqual([]);
++    expect(await server.sessions()).toBe(1);
++    expect(page.warnings).toEqual([]);
++    expect(page.errors).toEqual([]);
++  }, 20_000);
++
+   it('from the form to an answered message, and a new session is never one without a name', async () => {
+     const server = createFakeWidgetServer();
+     const key = server.key;
+diff --git a/packages/inbox-widget-chat/test/states.test.ts b/packages/inbox-widget-chat/test/states.test.ts
+index 280c986f2..5b94b44ef 100644
+--- a/packages/inbox-widget-chat/test/states.test.ts
++++ b/packages/inbox-widget-chat/test/states.test.ts
+@@ -412,7 +412,7 @@ describe('too many', () => {
+     }
+     const chat = openChat(world, { address });
+     await chat.begin();
+-    const wait = (time: string) => texts.wait.replace('{time}', time);
++    const wait = (time: string) => texts.waitStart.replace('{time}', time);
+     expect(chat.notice()).toBe(wait('58:00'));
+     expect(chat.shown('.form')).toBe(true);
+     expect(chat.value('#name')).toBe(NAME);
+@@ -433,13 +433,13 @@ describe('too many', () => {
+     await world.settle();
+     chat.wire.via = answering('session', 429, 60);
+     await chat.toggle();
+-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '1:00'));
++    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '1:00'));
+     const calls = chat.calls.length;
+     await world.advance(10 * SECOND);
+     await chat.toggle();
+     await chat.toggle();
+     expect(chat.calls).toHaveLength(calls);
+-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:50'));
++    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '0:50'));
+     expect(chat.shown('.form')).toBe(true);
+ 
+     chat.wire.via = (_kind, go) => go();
+@@ -457,13 +457,17 @@ describe('too many', () => {
+     await world.advance(3 * SECOND);
+     chat.wire.via = answering('session', 429, 5);
+     await chat.press(texts.again, '.notice');
+-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:05'));
++    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '0:05'));
+     expect(() => chat.button(texts.again)).toThrow('0 buttons');
+     await world.advance(5 * SECOND);
+     expect(chat.notice()).toBe(texts.down);
+     chat.wire.via = (_kind, go) => go();
+     await chat.press(texts.again, '.notice');
+     expect(chat.notice()).toBe('');
++    // The next wait is one for messages, and says so.
++    chat.wire.via = answering('post', 429, 5);
++    await chat.write('Hello');
++    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:05'));
+   });
+ 
+   it('a second wait takes the place of the first; two never run', async () => {
+diff --git a/packages/inbox-widget-client/src/client.ts b/packages/inbox-widget-client/src/client.ts
+index ff86e23a5..38206abd2 100644
+--- a/packages/inbox-widget-client/src/client.ts
++++ b/packages/inbox-widget-client/src/client.ts
+@@ -16,6 +16,7 @@ import { checkFile, type FileFacts } from './files.ts';
+ import {
+   checkProfile,
+   checkText,
++  fault,
+   isWidgetKey,
+   lengthOf,
+   parseBaseUrl,
+@@ -128,7 +129,7 @@ export interface WidgetClient {
+   stop(): void;
+ }
+ 
+-const NOTHING: WidgetPeek = { alive: false, unread: false };
++const nothing = (): WidgetPeek => ({ alive: false, unread: false });
+ 
+ /** One pause of its own length, never a comparison of two readings of the clock. */
+ function createTimer(clock: ClockPort) {
+@@ -191,7 +192,7 @@ interface Run {
+   /** Lists in a row that said there is more. */
+   pages: number;
+   /** The first list of a new session went out without a pause: the next check waits for it. */
+-  owed?: boolean;
++  owed: boolean;
+   /** Lists in a row that ended `unreachable` or `server`, and `unreachable` alone. */
+   failures: number;
+   unreachable: number;
+@@ -200,9 +201,9 @@ interface Run {
+   /** A session call is under way. */
+   checking?: boolean;
+   /** Sends and lists wait for a good session call. */
+-  recovering?: boolean;
++  recovering: boolean;
+   /** The session call stands before a poll or send that was due. */
+-  renewing?: boolean;
++  renewing: boolean;
+   checks: number;
+   checkedAt: number;
+   /** The wait after it is a `retry-after`. */
+@@ -572,8 +573,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
+       return;
+     }
+     pollPause.clear();
+-    if (renewDue()) renew(r);
+-    else void ask(r, token as string);
++    if (ready(r)) void ask(r, token as string);
+   }
+ 
+   async function ask(r: Run, bearer: string): Promise<void> {
+@@ -762,12 +762,12 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
+ 
+   async function look(signal: AbortSignal): Promise<WidgetPeek> {
+     const bearer = store.read();
+-    if (bearer === null) return { ...NOTHING };
++    if (bearer === null) return nothing();
+     const outcome = await transport.list(bearer, store.seen() ?? '', signal);
+     // A conversation that began meanwhile knows better.
+     const known = remembered();
+     if (known) return known;
+-    if (outcome.kind !== 'ok') return { ...NOTHING };
++    if (outcome.kind !== 'ok') return nothing();
+     return { alive: true, unread: outcome.value.items.some((i) => i.author !== 'customer') };
+   }
+ 
+@@ -776,7 +776,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
+   async function begin(given: WidgetProfile | undefined): Promise<WidgetStart> {
+     const checked = checkProfile(given);
+     if (run?.held && !starting && checked.name === undefined) {
+-      throw new WidgetClientError('invalid_input', { field: 'name' });
++      throw fault('name');
+     }
+     if (!isEmpty(checked)) profile = checked;
+     const mine = profile;
+@@ -816,7 +816,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
+         const mine = {
+           abort,
+           answer: look(abort.signal)
+-            .catch(() => ({ ...NOTHING }))
++            .catch(nothing)
+             .finally(() => {
+               if (peeking === mine) peeking = null;
+             }),
+@@ -850,8 +850,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
+       const r = running();
+       const { name, type, size } = checkFile(file);
+       // An empty field beside the file is no text.
+-      const body = `${text}`.trim() === '' ? '' : checkText(text);
+-      if (!options.upload) throw new WidgetClientError('invalid_input', { field: 'file' });
++      const body = `${text}`.trim() && checkText(text);
++      if (!options.upload) throw fault('file');
+       const upload = { type, read: () => file.bytes() };
+       return enqueue(r, compose(body, Object.freeze({ name, size }), upload));
+     },
+diff --git a/packages/inbox-widget-client/src/files.ts b/packages/inbox-widget-client/src/files.ts
+index 2911af3cc..0ecf79b26 100644
+--- a/packages/inbox-widget-client/src/files.ts
++++ b/packages/inbox-widget-client/src/files.ts
+@@ -3,8 +3,7 @@
+ // unreadable one, so the client checks first. The copy is compared with the server's in
+ // packages/server/test/inbox/widget/client-contract.test.ts.
+ 
+-import { WidgetClientError, type WidgetFileProblem } from './errors.ts';
+-import { lengthOf } from './input.ts';
++import { fault, lengthOf } from './input.ts';
+ import { FILE_NAME_MAX, MAX_FILE_BYTES } from './wire.ts';
+ 
+ /** The media types that are taken, each with its extensions: lower case, without the dot. */
+@@ -33,28 +32,30 @@ export interface FileFacts {
+ }
+ 
+ /** Control characters and the marks that turn the writing direction. */
+-const UNSAFE_CHARS = /[\p{Cc}\p{Bidi_Control}]/gu;
++export const UNSAFE_CHARS = /[\p{Cc}\p{Bidi_Control}]/gu;
+ 
+-const fault = (problem: WidgetFileProblem) =>
+-  new WidgetClientError('invalid_input', { field: 'file', problem });
++/** What the server keeps of a name: the last part of a path, without those characters and the edges. */
++const keptOf = (name: string): string =>
++  (name.split(/[/\\]/).pop() as string).replace(UNSAFE_CHARS, '').replace(/^[\s.]+|[\s.]+$/g, '');
++
++/** The media type of a file with this name, if it is taken. One the browser gives must fit the name. */
++export function typeOf(name: string, given = ''): string | undefined {
++  const extension = /\.([^.]+)$/.exec(keptOf(name))?.[1]?.toLowerCase() ?? '';
++  // Without parameters, as in `text/csv; charset=utf-8`.
++  const type = given.replace(/;.*/s, '').trim().toLowerCase();
++  return Object.keys(FILE_TYPES).find(
++    (t) => (given === '' || t === type) && FILE_TYPES[t]?.includes(extension),
++  );
++}
+ 
+ /** What is announced of a file: its name and size as given, and one of the types above. */
+ export function checkFile(file: FileFacts): FileFacts {
+   const { type, size } = file;
+   const name = `${file.name}`;
+-  // The server keeps the last part of a path, without the characters above and the edges.
+-  const kept = (name.split(/[/\\]/).pop() as string)
+-    .replace(UNSAFE_CHARS, '')
+-    .replace(/^[\s.]+|[\s.]+$/g, '');
+-  if (kept === '' || lengthOf(name) > FILE_NAME_MAX) throw fault('name');
+-  const extension = /\.([^.]+)$/.exec(kept)?.[1]?.toLowerCase() ?? '';
+-  // Without parameters, as in `text/csv; charset=utf-8`.
+-  const given = `${type}`.replace(/;.*/s, '').trim().toLowerCase();
+-  const found = Object.keys(FILE_TYPES).find(
+-    (t) => (type === '' || t === given) && FILE_TYPES[t]?.includes(extension),
+-  );
+-  if (!found) throw fault('type');
+-  if (size === 0) throw fault('empty');
+-  if (!(Number.isInteger(size) && size > 0 && size <= MAX_FILE_BYTES)) throw fault('size');
++  if (keptOf(name) === '' || lengthOf(name) > FILE_NAME_MAX) throw fault('file', 'name');
++  const found = typeOf(name, `${type}`);
++  if (!found) throw fault('file', 'type');
++  if (size === 0) throw fault('file', 'empty');
++  if (!(Number.isInteger(size) && size > 0 && size <= MAX_FILE_BYTES)) throw fault('file', 'size');
+   return { name, type: found, size };
+ }
+diff --git a/packages/inbox-widget-client/src/index.ts b/packages/inbox-widget-client/src/index.ts
+index 0e27044bd..ecb2a29e2 100644
+--- a/packages/inbox-widget-client/src/index.ts
++++ b/packages/inbox-widget-client/src/index.ts
+@@ -14,7 +14,7 @@ export {
+   type WidgetErrorField,
+   type WidgetFileProblem,
+ } from './errors.ts';
+-export { FILE_TYPES } from './files.ts';
++export { FILE_TYPES, typeOf, UNSAFE_CHARS } from './files.ts';
+ export type { WidgetProfile } from './input.ts';
+ export type { WidgetMessage, WidgetMessageFile } from './messages.ts';
+ export type {
+diff --git a/packages/inbox-widget-client/src/input.ts b/packages/inbox-widget-client/src/input.ts
+index 95c57606f..dfbb50a6c 100644
+--- a/packages/inbox-widget-client/src/input.ts
++++ b/packages/inbox-widget-client/src/input.ts
+@@ -5,7 +5,7 @@
+ // EMAIL_PATTERN is copied from Zod 4.6.7 (zod/v4/core/regexes.js, `email`), MIT License,
+ // Copyright (c) 2025 Colin McDonnell.
+ 
+-import { WidgetClientError, type WidgetErrorField } from './errors.ts';
++import { WidgetClientError, type WidgetErrorField, type WidgetFileProblem } from './errors.ts';
+ import {
+   EMAIL_MAX,
+   KEY_PATTERN,
+@@ -30,7 +30,9 @@ const TOKEN_PATTERN = /^[\w.-]+$/;
+ const LONE_SURROGATE = /\p{Surrogate}/u;
+ const CONTROL_NOT_SPACE = /(?!\s)\p{Cc}/u;
+ 
+-const fault = (field: WidgetErrorField) => new WidgetClientError('invalid_input', { field });
++/** What was given for a field cannot be sent. */
++export const fault = (field: WidgetErrorField, problem?: WidgetFileProblem) =>
++  new WidgetClientError('invalid_input', { field, ...(problem && { problem }) });
+ 
+ function storable(text: string): boolean {
+   return !text.includes('\u0000') && !LONE_SURROGATE.test(text);
+diff --git a/packages/inbox-widget-client/src/transport.ts b/packages/inbox-widget-client/src/transport.ts
+index 2506e4af1..d09412a2b 100644
+--- a/packages/inbox-widget-client/src/transport.ts
++++ b/packages/inbox-widget-client/src/transport.ts
+@@ -154,14 +154,13 @@ export async function within<T>(
+ ): Promise<Outcome<T>> {
+   if (signal?.aborted) return { kind: 'aborted' };
+   const controller = new AbortController();
+-  let giveUp: (outcome: Outcome<T>) => void = () => {};
++  let stop: (kind: 'aborted' | 'unreachable') => void = () => {};
+   const givenUp = new Promise<Outcome<T>>((resolve) => {
+-    giveUp = resolve;
++    stop = (kind) => {
++      resolve({ kind });
++      controller.abort();
++    };
+   });
+-  const stop = (kind: 'aborted' | 'unreachable') => {
+-    giveUp({ kind });
+-    controller.abort();
+-  };
+   const onAbort = () => stop('aborted');
+   signal?.addEventListener('abort', onAbort);
+   let timer: unknown;
+diff --git a/tools/build/test/widget.test.ts b/tools/build/test/widget.test.ts
+index 61fc65f6d..7183532ed 100644
+--- a/tools/build/test/widget.test.ts
++++ b/tools/build/test/widget.test.ts
+@@ -7,7 +7,10 @@
+ // branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
+ // packages/widget-embed/bundler/bundle.test.ts.
+ import { execFile } from 'node:child_process';
+-import { fileURLToPath } from 'node:url';
++import { readdirSync, readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { dirname, join } from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
+ import { createContext, runInContext } from 'node:vm';
+ import { gzipSync } from 'node:zlib';
+ import { beforeAll, describe, expect, it } from 'vitest';
+@@ -25,7 +28,13 @@ import {
+   createFakeWidgetServer,
+   type FakeWidgetServer,
+ } from '../../../packages/inbox-widget-client/src/testing/index.ts';
+-import { bundleChat, bundleWidget, designValues, GZIP_BUDGET_BYTES } from '../widget.mjs';
++import {
++  bundleChat,
++  bundleWidget,
++  designValues,
++  GZIP_BUDGET_BYTES,
++  SHORT_NAMES,
++} from '../widget.mjs';
+ 
+ interface Script {
+   createClient(options: { baseUrl: string; key: string; nameRequired?: boolean }): WidgetClient;
+@@ -591,7 +600,7 @@ describe('the chat’s script of pnpm build:widget', () => {
+ 
+   it('chat-self-contained: one IIFE without a name, a source map, markup or code from text', () => {
+     expect(chat.code).toMatch(/^"use strict";\(\(\)=>\{/);
+-    expect(chat.code).toMatch(/\}\)\(\);\n$/);
++    expect(chat.code).toMatch(/\}\)\(\);$/);
+     expect(chat.code).not.toMatch(/sourceMappingURL|sourcesContent/);
+     expect(chat.code).not.toMatch(
+       /(inner|outer)HTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\.write|\beval\b|\bFunction\(|\bimport\b|\brequire\s*\(/,
+@@ -599,6 +608,12 @@ describe('the chat’s script of pnpm build:widget', () => {
+     expect(chat.code).not.toContain('__CHAT_');
+   });
+ 
++  it('chat-ascii: it reads the same in whatever encoding the page is', () => {
++    expect(chat.code).not.toMatch(/[^\n\x20-\x7e]/);
++    // Its texts have signs that are not ASCII.
++    expect(chat.code).toContain('\\u2026');
++  });
++
+   it('chat-no-credentials: every call says credentials: omit', () => {
+     // The client's transport and its upload, the only two places that call.
+     expect(chat.code.match(/credentials:/g)).toHaveLength(2);
+@@ -623,6 +638,74 @@ describe('the chat’s script of pnpm build:widget', () => {
+   });
+ });
+ 
++describe('short names of the chat’s script', () => {
++  const packages = fileURLToPath(new URL('../../../packages/', import.meta.url));
++  const read = (path: string) => readFileSync(`${packages}${path}`, 'utf8');
++  const words = (text: string) => new Set(text.match(/[\w$]+/g));
++  /** The sources that go into the script, without their comments. */
++  const sources = ['inbox-widget-chat', 'inbox-widget-client'].flatMap((name) =>
++    readdirSync(`${packages}${name}/src`)
++      .filter((file) => file.endsWith('.ts'))
++      .map((file) => read(`${name}/src/${file}`).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')),
++  );
++
++  it('are members of the sources, and none is left in the script', async () => {
++    expect(SHORT_NAMES.length).toBeGreaterThan(0);
++    expect(new Set(SHORT_NAMES).size).toBe(SHORT_NAMES.length);
++    const { code: script } = await bundleChat();
++    for (const name of SHORT_NAMES) {
++      const member = new RegExp(`\\.${name}\\b`);
++      expect([name, sources.some((source) => member.test(source))]).toEqual([name, true]);
++      expect([name, words(script).has(name)]).toEqual([name, false]);
++    }
++  });
++
++  it('stand in no call, answer, stored entry or catalog, and are written nowhere as a text', () => {
++    // The bodies and answers, what is given to and read of the page, and the entry of the storage.
++    const shared = ['wire', 'ports', 'browser', 'store'].map((file) =>
++      read(`inbox-widget-client/src/${file}.ts`),
++    );
++    const outside = words(shared.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
++    // The rule knows what it is there for.
++    for (const name of ['messageId', 'expiresAt', 'digest', 'token', 'seen']) {
++      expect(outside).toContain(name);
++    }
++    const quoted = new Set(
++      sources.flatMap((source) =>
++        [...source.matchAll(/(['"`])([\w-]+)\1/g)].map((m) => m[2] ?? ''),
++      ),
++    );
++    expect(quoted).toContain('too_many_files');
++    const catalog = words(read('inbox-widget-chat/locales/en.json'));
++    for (const among of [outside, quoted, catalog]) {
++      expect(SHORT_NAMES.filter((name) => among.has(name))).toEqual([]);
++    }
++  });
++
++  it('are the name of nothing a browser has', async () => {
++    // Every declaration of the language and the browser that TypeScript brings.
++    const typescript = createRequire(import.meta.url).resolve('typescript/package.json');
++    const finder = join(dirname(typescript), 'lib', 'getExePath.js');
++    const { default: exePath } = await import(pathToFileURL(finder).href);
++    const lib = dirname(exePath());
++    const files = readdirSync(lib).filter((file) => /^lib\..*\.d\.ts$/.test(file));
++    const browser = words(files.map((file) => readFileSync(join(lib, file), 'utf8')).join('\n'));
++    for (const name of ['adoptedStyleSheets', 'getItem', 'retry', 'flat']) {
++      expect(browser).toContain(name);
++    }
++    expect(SHORT_NAMES.filter((name) => browser.has(name))).toEqual([]);
++  });
++
++  it('are never absent from their object, where a page’s Object.prototype would answer', () => {
++    // An optional member is written `name?:` in a type.
++    const optional = new Set(
++      sources.flatMap((source) => [...source.matchAll(/(\w+)\?:/g)].map((m) => m[1] ?? '')),
++    );
++    expect(optional).toContain('askAgain');
++    expect(SHORT_NAMES.filter((name) => optional.has(name))).toEqual([]);
++  });
++});
++
+ describe('designValues', () => {
+   const pack = {
+     key: 'p',
+diff --git a/tools/build/widget.mjs b/tools/build/widget.mjs
+index e6db35896..324b5afc8 100644
+--- a/tools/build/widget.mjs
++++ b/tools/build/widget.mjs
+@@ -5,7 +5,8 @@
+ //   defines `window.VanyreWidget` with `createClient` and nothing else. No route serves it.
+ // - `bundleChat()`, KW3: `packages/inbox-widget-chat/src/entry.ts`, the chat a customer's website
+ //   loads, client included. It defines no global. The styles (`src/chat.css`) and the design pack's
+-//   values they name go in as constants. No route serves it yet.
++//   values they name go in as constants. No route serves it yet. It is made smaller twice: by
++//   esbuild, which also shortens `SHORT_NAMES`, and by the minifier of `@swc/core` over its result.
+ //
+ // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit
+ // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/bundler/bundle.ts and write.ts.
+@@ -14,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
+ import { fileURLToPath, pathToFileURL } from 'node:url';
+ import { gzipSync } from 'node:zlib';
++import { minify } from '@swc/core';
+ import { build, transform } from 'esbuild';
+ 
+ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+@@ -30,8 +32,42 @@ const DESIGN_PACK = join(repoRoot, 'packages', 'config', 'src', 'design', 'packs
+ /** KW2 and KW3: what travels to a visitor, at most 15 KiB for each script. */
+ export const GZIP_BUDGET_BYTES = 15 * 1024;
+ 
++/**
++ * Members of the client's and the chat's own objects that get a short name in the chat's script. Only
++ * a name that nothing outside these two packages knows: in no body or answer of a call, not in the
++ * stored entry, in no text catalog, and no member of anything a browser has
++ * (test/widget.test.ts, "short names"). And only one its object always has: an absent one would be
++ * looked for in the page's own `Object.prototype`, where a short name may stand.
++ */
++export const SHORT_NAMES = [
++  ...['answered', 'cancelFile', 'checkedAt', 'doubt', 'failures', 'fault', 'forget', 'greet'],
++  ...[
++    'hasStoredSession',
++    'jobs',
++    'onMessages',
++    'owed',
++    'peek',
++    'recovering',
++    'renewing',
++    'sendFile',
++  ],
++  ...['setVisible', 'tick', 'toEnd', 'unlisted'],
++];
++
++/** The chat's second minifier. No `unsafe` option: the script must do what its sources say. */
++async function shrink(code) {
++  const result = await minify(code, {
++    compress: { passes: 3, ecma: 2022 },
++    mangle: { toplevel: true },
++    // The script may be read in the page's own encoding.
++    format: { asciiOnly: true },
++    sourceMap: false,
++  });
++  return result.code;
++}
++
+ /** One script, its sizes and what it was made of; writes nothing. */
+-async function bundle(entry, options) {
++async function bundle(entry, options, finish = (code) => code) {
+   const result = await build({
+     absWorkingDir: repoRoot,
+     entryPoints: [entry],
+@@ -47,13 +83,13 @@ async function bundle(entry, options) {
+     logLevel: 'silent',
+     ...options,
+   });
+-  const code = result.outputFiles[0].text;
++  const code = await finish(result.outputFiles[0].text);
+   return {
+     code,
+     rawBytes: Buffer.byteLength(code),
+     gzipBytes: gzipSync(code, { level: 9 }).length,
+     sha256: createHash('sha256').update(code).digest('hex'),
+-    /** The paths in it are relative to the repository. */
++    /** Of esbuild's result. The paths in it are relative to the repository. */
+     metafile: result.metafile,
+   };
+ }
+@@ -89,10 +125,12 @@ export async function bundleChat() {
+     logLevel: 'silent',
+   });
+   const colors = designValues(css, JSON.parse(readFileSync(DESIGN_PACK, 'utf8')));
+-  return bundle(CHAT_ENTRY, {
++  const options = {
+     // Texts, not objects: esbuild would list an object as an input of its own in the metafile.
+     define: { __CHAT_CSS__: JSON.stringify(css.trim()), __CHAT_COLORS__: JSON.stringify(colors) },
+-  });
++    mangleProps: new RegExp(`^(${SHORT_NAMES.join('|')})$`),
++  };
++  return bundle(CHAT_ENTRY, options, shrink);
+ }
+ 
+ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
