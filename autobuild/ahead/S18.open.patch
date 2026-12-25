@@ -1,0 +1,2744 @@
+diff --git a/autobuild/reports/TUI05S16.review.md b/autobuild/reports/TUI05S16.review.md
+new file mode 100644
+index 000000000..7657273f2
+--- /dev/null
++++ b/autobuild/reports/TUI05S16.review.md
+@@ -0,0 +1,83 @@
++VERDICT: PASS after repair (4 faults repaired, none stored a part of a filter)
++
++Verify: shared run, not run yet
++
++Reviewed: `7d4a922c6` against `8acf3b3b0`. The review's changes are uncommitted.
++
++## Repaired (each with a test that was red on the step's own code)
++
++1. **Medium: an edit put back still overwrote another window.** A name (or filter, or any member) typed and typed back stayed among the "changed" members, unseen, as the screen said "Saved". When another window then changed that member, the next save of anything else sent the old value over it, after the refused save had loaded the new one. A member equal to the stored one is no change any more (`realChanges` in `model.ts`; `set` and `save` in `ViewEditor.tsx`). A value put back while a save is on its way stays a change.
++2. **Low: stuck state.** With a line begun, a discarded draft, or a filter, field or page parameter changed by another window, made the filter's editor start again without the begun line, but the view went on saying "Not saved yet" with Save off and nothing unfinished on screen, until Cancel. `ViewEditor.tsx`: one effect. The line only begun is lost there, as before; nothing is stored.
++3. **Medium: the tab's code cannot be loaded** (new build, no network): the error took the whole builder off the screen. The AI drawer and the formula editor of this track already catch this. New `packages/builder/src/lazy-section.tsx`, used in `sections.ts`: the tab says `common:serviceUnavailable`, the builder stays, opening the tab again asks anew. No new text.
++4. **Low: focus.** "New view" and Cancel, after a view had been created, gave the focus to that view's heading and not to "New view". `ViewsSection.tsx`: one line.
++
++Added without a fault behind it: tests for an untouched view with every member, and for edits and a begun line while a save is on its way. `docs/DECISIONS.md`: one line.
++
++## "Done when" and requirements
++
++- QU05.50 to .53, .56, .63, .64, .66: met, each in a test title. `views.core` or `config.edit.pages` missing: no tab. The server has the same rule by itself (`packages/server/src/config-edit-rules.ts`, read, not run).
++- Unfinished line beside a finished one, whole filter sent afterwards, Cancel: met, also for the filter as text (refused text, and text that parses but does not fit the fields: Save off, words at the filter, Cancel brings the words back).
++- `viewIssues` and `stackIssues`: 6,000 random bodies over every type of `FIELD_TYPES`, the system fields, a field of another type, one that is gone, all operators and variables: no body that one refuses and the other takes; same codes where the stack can be judged. For 632 of them the stack refuses the document as a whole (the filter is no expression); the editor named a problem in each. `stackIssues` gives one `invalid_view` for each view, the editor every one.
++- Late loading: the test of the sources goes red on a static import; `bundle:report` shows `ViewsSection-*.js`, 5.78 kB, as its own chunk.
++- The two browser specs pass unchanged.
++- No unawaited `fc.assert`; no `ExprEditor`, `react-querybuilder` or `expr-rules` in `views-editor`; no left/right.
++
++## Form questions
++
++1. **Opened and saved without touching anything.** New view: Create is off until name, key and type are there; it sends `name` and `typeId` alone, no empty member. Editor: Save and Cancel are off, nothing is sent.
++2. **Does an untouched save change anything?** There is none to make. Run with a view holding filter (one the lines cannot show), sort, columns, grouping, second level and measures: a new name sends exactly the stored body with the new name. The body's shape is strict, so a member this editor does not know can only be `groupBy`, `thenBy`, `measures`, `roles` or `filter`; all are kept.
++3. **Does the procedure read a missing member as "none" or "unlimited"?** Yes: no `filter` is every record, no `roles` everyone, no `columns` the block's own. So a member leaves the body only when a person clears it.
++
++**Change of signed-in user.** Run: A edits without saving, the builder is unmounted, B opens the same view: B sees the stored one, nothing of A's in the page, `localStorage` or `sessionStorage`. All state is component state. Not run: the signed-in user changing in another tab while this one stays open.
++
++**Removing a used view.** Only the settings of list, board, chart and figure name a view (searched); pages are named, at any depth and in slots. Roles do not name views; a view names roles. A view removed by another window while it is edited: the editor closes, the error stands, no leftover question.
++
++**Names.** The tab shows what the draft holds, which a holder of `config.edit.pages` gets whole from `draftGet`. Reported issues of other views are not shown in the editor.
++
++## Faults planted (throw-away copy)
++
++| Fault | Red tests |
++| --- | --- |
++| Save ignores an open line | 5 |
++| an open line is no change | 2 |
++| `incomplete` clears the filter / `empty` not handled | 8 / 1 |
++| Save ignores problems | 1 |
++| Cancel does not mount the filter anew | 1 |
++| nothing reset on a change from outside | 4 |
++| own filter edit taken as one from outside | 0, then 1 after an assertion was added (the box typed in stays the same) |
++| changes dropped while saving / all dropped after a save | 1 / 1 |
++| removal without the pages / without the question / pages by their root only | 1 / 1 / 1 |
++| no question on leaving | 1 |
++| feature taken off / other grant | 2 / 2 |
++| static import of `views-editor` | 1 |
++| issues of all views shown | 1 |
++| unknown field type judged | 1 |
++| `not_sortable` left out / cleared member kept / `indexed` ignored | 2 / 4 / 2 |
++| a tab that failed to load asks without end | 1 |
++
++## Open points
++
++- For S17: a role that is gone is said as "A field of this view no longer exists" (`views:issue.missing_ref`, the text of SPEC B3.6), and until S17 it cannot be taken out here, so such a view cannot be saved. S17 gives the editor.
++- For S17: `ViewEditor.tsx` changed in `set`, `save`, `filterChanged` and one effect; new parts only call `set({ … })`.
++- Leaving the section, opening the preview or publishing with unsaved changes does not ask, as in the field form (the step's DECISIONS line). Publish takes the view as it was stored.
++- When both windows changed the same member, the second Save after the shown conflict overwrites the other's; nothing on screen names the member.
++- The pages named before a removal are those of this window's draft; if another window changed the draft, the removal is refused.
++- Not in this step: the visual page editor (`PuckEditor`, loaded with a bare `lazy`) has fault 3 too, by reading.
++
++## Run
++
++All through `tui05-checks.mjs heavy bash tui05-iso.sh r16`, on the final code unless said.
++
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test packages/builder/test packages/i18n` (holds the step's narrow tests): exit 0, 76 files, 2,661 tests.
++- `pnpm test:e2e e2e/builder-flow.spec.ts e2e/builder-permissions.spec.ts`: exit 0, 3 passed.
++- `pnpm bundle:report`: exit 0. `titles` for both files and `asserts TUI05S16`: exit 0.
++- The attacks (18 tests, not kept): on the step's code red for faults 1, 2 and 4, exit 0 after the repair. `not-loaded.test.tsx` on the step's `sections.ts`: exit 1.
++- The new `editor.test.tsx` on the step's `ViewEditor.tsx` and `ViewsSection.tsx`: exit 1, 7 red.
++- Not run: the full verify; a look in the browser at phone width (the report's own look was not repeated; no class was changed).
++
++## Read
++
++CLAUDE.md, ahead-rules.md, the brief, the step's report, SPEC sections 1, 2, 3 (TUI02), B3.3, B3.5 to B5 and QU05.50 to .69, S17's brief in part; the whole diff; `Builder.tsx`, `store.ts`, `source.ts` (in part), `access.ts`; `forms/{ListEditor,pickers,LocalizedTextEditor,context}.tsx`; `page-editor/lookups.ts`; `views-editor/{ViewFilter.tsx,condition.ts}`; `condition/ConditionEditor.tsx`; `formulas/LazyFormulaEditor.tsx`, `assist/entry.tsx` (in part); `config/src/format/{schema,refs,stack}.ts` (the view parts); `apps/client/src/views/builder.tsx`; `config-edit-rules.ts` (in part).
++
++Changed files: `packages/builder/src/lazy-section.tsx` (new), `packages/builder/src/sections.ts`, `packages/builder/src/views-editor/{ViewEditor.tsx,ViewsSection.tsx,model.ts}`, `packages/builder/test/views-editor/{editor.test.tsx,model.test.ts}`, `packages/builder/test/views-editor/not-loaded.test.tsx` (new), `docs/DECISIONS.md`. No frozen contract file.
+diff --git a/autobuild/reports/TUI05S17.review.md b/autobuild/reports/TUI05S17.review.md
+new file mode 100644
+index 000000000..f4366e9ac
+--- /dev/null
++++ b/autobuild/reports/TUI05S17.review.md
+@@ -0,0 +1,65 @@
++VERDICT: PASS after repair (2 faults repaired; neither stored a wrong view)
++
++Verify: shared run, not run yet
++
++Reviewed: `caaa7f1db` against `7d4a922c6`, judged with the review of S16 (`316be036f`) laid under it. All changes are uncommitted; the list at the end says which are S17's.
++
++## Repaired (each with a test that was red on the step's own code)
++
++1. **Low: a stored field that does not fit opened the picker for its whole type.** A view grouped by a long text offered every other long text field; a sum over a text offered every text field; a sum over "Created" read "createdAt (not found)" and offered "Version". QU05.57 and .58 offer only what can be grouped or totalled. Save stayed off with words, so nothing wrong was stored. Now the stored field keeps its name and no other of its type is offered (`GroupingEditor.tsx`, `MeasuresEditor.tsx`).
++2. **Low: a role that is gone was called a field.** At the roles stood "A field of this view no longer exists.". It could already be removed there. New text `views:issue.missing_role`, "A role of this view no longer exists.", at the roles and in what the server reports: its `missing_ref` does not say what is gone, so after the role was taken out, and before Save, the same wrong words stood at the top (`ViewEditor.tsx`, `en.json`, `ar-XB.json`). `editor.test.tsx` (S16) expected the wrong words: one line corrected.
++
++Tests added in `grouping.test.tsx` (4): the two above; fields calculated only when read are not offered (nothing proved it); a date-time without its period shows "not chosen", with words at the grouping (nothing proved the words there). `docs/DECISIONS.md`: one line.
++
++## "Done when" and requirements
++
++- QU05.57 to .59 and .66: met, each in a test title. `legalEntity` can be grouped by; an unknown type breaks nothing.
++- Clearing the first grouping clears both. Every control has a name and is reached by Tab, in `en` and `ar-XB`.
++- The stored body against the server: 25 random walks of 14 presses through the three parts (146 saves in the run that counted them), from an empty, a full and a broken view: `stackIssues` and the schema took every saved body; the two levels never had the same field.
++- `viewIssues` and `stackIssues` with S17's members: 60 random stored bodies (wrong, gone and system fields, every period, gone roles): shown as stored, nothing sent, words exactly where the server refuses, Save on exactly where it accepts.
++- Can Save go off without a word? No: in the walks there was always a text; each of the seven parts of `viewIssues` is drawn at its own place.
++- A sort names fields, never a measure, so removing or moving a measure touches neither sort nor grouping; the last measure cannot go under a grouping.
++- With S16's review: a level, period or measure put back, and a measure moved and taken out again, is "Saved". Another window takes the measures or the grouping away: words, Save off, one press mends it.
++
++## Form questions
++
++1. **Opened and saved without touching anything:** Save is off and nothing is sent.
++2. **Does an untouched save change anything?** No. A new name alone sends the stored body with that name; grouping, period, measures and roles as they were.
++3. **Does the server read a missing member as "none"?** Yes: no `roles` is everyone, no `measures` no totals. `roles` and `measures` leave the body only when the person empties them.
++
++**Change of signed-in user.** Run: a grouping changed and not saved, unmounted, opened again: the stored one; nothing in `localStorage` or `sessionStorage`. The new parts hold no state.
++
++**Roles the person may not see:** the picker and the check read the same list, the roles of the draft, so a role cannot be "gone" in one and there in the other.
++
++## Faults planted (throw-away copy, final code)
++
++37 faults, 36 red: 16 in the grouping, 17 in measures and roles, 4 in the wording and Save. Among them: clearing keeps the second level; "Number of records" not added, or added over chosen measures; no month for a date-time; `id`, the other level's field, unfit or read-only fields offered; "None" for a date-time; period for every type; no minimum, no maximum; empty lists kept; role limit ignored; errors not drawn in each part; labels taken off; Save ignoring problems.
++One stayed green and is no fault: without the `hasOwn` guard an unknown type name gives `undefined` all the same.
++
++## Open points
++
++- Grouping chosen and cleared again leaves "Number of records" as a change (the step's DECISIONS line). It is seen and can be removed.
++- A role that is gone is shown by its id, as `RolePicker` does everywhere (`forms/` is not this step's).
++- The server puts no limit on the roles of a view (`config/src/ops.ts` checks pages and navigation only); the picker alone keeps `rolesPerItem`.
++- A stored view may have the same field on both levels (year, then month); the server takes it. The editor shows and keeps it, and offers it to nobody anew.
++
++## Run
++
++All tests and verify parts through `tui05-checks.mjs heavy bash tui05-iso.sh r17`.
++
++- The step as delivered, `pnpm test packages/builder/test/views-editor packages/builder/test/forms`: exit 0, 239 tests.
++- Final code, the same with `packages/i18n`: exit 0, 19 files, 262 tests.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, final code.
++- `titles packages/builder/test/views-editor/grouping.test.tsx 57-59 66` and `asserts TUI05S17`: exit 0. No `fc.assert` in `views-editor`.
++- The new tests on the step's code with S16's review under it: exit 1, 4 red. Attacks (not kept): exit 0 for the random bodies, the walks, the two windows and the change of person. Two more only print what is shown and always end red.
++- Not run: the full verify; a browser (the step's own look at 1280 and 390 was not repeated; no class was changed).
++
++## Read
++
++CLAUDE.md, ahead-rules.md, the brief, the step's report, SPEC B3.3, B3.5, B3.6 and QU05.50 to .67; the whole diff and that of S16's review; `views-editor/{model.ts,ViewsSection.tsx,ViewFilter.tsx}`; `forms/{pickers,ListEditor,RolePicker,parts}.tsx`; `page-editor/lookups.ts`; `config/src/format/{schema,refs,stack}.ts` and `ops.ts` (the view and role parts); `records/src/contract.ts` and `store/totals.ts` (in part); the tests of `views-editor`.
++
++## Changed files
++
++- **S17's:** `packages/builder/src/views-editor/{GroupingEditor.tsx,MeasuresEditor.tsx}`; in `ViewEditor.tsx` `wordsOf`, `words`, `said`, `roleGone`, `reported` and one import; `packages/builder/test/views-editor/grouping.test.tsx`; one line of `editor.test.tsx`; `packages/i18n/locales/{en,ar-XB}.json`; the line "TUI05S17, review" of `docs/DECISIONS.md`; this report.
++- **S16's review, laid under, unchanged:** `lazy-section.tsx`, `sections.ts`, `ViewsSection.tsx`, `model.ts`, `model.test.ts`, `not-loaded.test.tsx`, `TUI05S16.review.md`, the rest of `ViewEditor.tsx` and `editor.test.tsx`, its DECISIONS line. Only `docs/DECISIONS.md` conflicted; both lines kept.
++- No frozen contract file.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 95471fde1..275df30df 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12939,7 +12939,9 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S13: `ExprEditor` hands nothing on while an amount line that was begun cannot be read (no currency, or emptied), and says so: the condition stored before stays, never one without the line; other unfinished lines are still left out. Nothing blocks Publish: neither editor has a way for a field to do that.
+ - TUI05S13, review: `ExprEditor` says "This change is not saved yet. Write the currency after each amount" (new text `forms.amountWaits`) while it hands nothing on; the words before asked for a currency and did not say that the stored condition stays. In the filter of a view the first press on "Edit as text" or "Replace" settles the currency as an edit does, and a page parameter first written into the text is offered in the lines only when the filter is opened again: either would otherwise close the text while the person writes.
+ - TUI05S16: the view editor keeps only the members a person changed and puts them on the stored body at Save; `viewIssues(body, type, known?)` takes the draft's `RecordTypeDef` and the ids of fields and roles; problems of grouping, measures and roles stand together above the buttons until S17 gives them editors; only choosing another view or "New view" asks about unsaved changes (leaving the section or opening the preview drops them, as the field form does); that the tab's code loads late is proven by a test of the sources.
++- TUI05S16, review: a member put back to its stored value is no change, so a save never sends it over what another window stored meanwhile; when the filter, the fields or the page parameters change from outside (a discarded draft, another window) the filter's editor starts again and its begun line is gone; a tab whose code cannot be loaded says so (`common:serviceUnavailable`) and asks anew when it is opened again (`packages/builder/src/lazy-section.tsx`).
+ - TUI05S17: the count measure is labelled with `views:count` ("Number of records"), as QU05.57 names it, not with `forms.option.count`; sum and average keep the shared option texts.
+ - TUI05S17: a change of the first or second grouping field starts that level afresh: month for a date-time, no period for every other type; clearing the grouping leaves the measures, which the person can remove once no grouping holds the last one.
+ - TUI05S17: a new sum or average starts with the first totalable field of the record type (none: "Choose a field" and Save off); a stored grouping or measure field of a type the pickers do not offer, also one this build does not know, keeps its name in its own picker and is not changed by showing it.
+ - TUI05S17: the roles of a view are drawn by `ViewRoles`, a second export of `MeasuresEditor.tsx`, so that `ViewEditor.tsx` changes by a few lines only.
++- TUI05S17, review: a role of a view that is gone is said with a text of its own, "A role of this view no longer exists." (`views:issue.missing_role`), at the roles and in what the server reports, whose `missing_ref` does not say what is gone; beside a stored grouping or measure field that does not fit, the pickers offer no other field of its type.
+diff --git a/e2e/zz-s18.spec.ts b/e2e/zz-s18.spec.ts
+new file mode 100644
+index 000000000..7fce4417d
+--- /dev/null
++++ b/e2e/zz-s18.spec.ts
+@@ -0,0 +1,68 @@
++import { expect, type Page, test } from '@playwright/test';
++import { findings } from './a11y/scan';
++import { apiSignIn, signIn, tenantHost } from './helpers';
++
++const HOST = tenantHost('globex');
++const DEAL = '0190f200-0000-7000-8000-000000000103';
++const f = (n: string) => `0190f200-0000-7000-8000-00000001${n}`;
++const VIEW = '0190f200-0000-7000-8000-0000000f0001';
++const look = async (page: Page, name: string) => {
++  const box = page.locator('[data-slot="view-preview"]');
++  await expect(box.locator('[data-row-id]').first()).toBeVisible({ timeout: 20_000 });
++  await box.scrollIntoViewIfNeeded();
++  await page.waitForTimeout(500);
++  await box.screenshot({ path: `.tmp/s18-${name}-box.png` });
++  await page.screenshot({ path: `.tmp/s18-${name}.png`, fullPage: true });
++  console.log(name, 'width', await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]), 'axe', JSON.stringify(await findings(page)));
++};
++test('look', async ({ page }) => {
++  test.setTimeout(180_000);
++  const s = await apiSignIn('admin@globex.test', HOST);
++  const start = (await s.call('builder.draftGet')).data as { draft: { open: boolean; rev: number } };
++  const put = await s.call('builder.draftApply', {
++    expectedRev: start.draft.rev,
++    ops: [{ op: 'add', object: { id: VIEW, kind: 'view', key: 'x_look', body: {
++      name: { en: 'Look' }, typeId: DEAL, columns: [f('1301'), f('1305'), f('1304'), 'ownerId', 'createdAt'],
++      sort: [{ field: f('1301'), dir: 'asc' }],
++      groupBy: { field: 'createdAt', period: 'month' }, thenBy: { field: 'ownerId' },
++      measures: [{ fn: 'count' }, { fn: 'sum', field: f('1304') }],
++    } } }],
++  });
++  console.log('put', put.status, JSON.stringify(put.data).slice(0, 300));
++  const calls: string[] = [];
++  const bad: string[] = [];
++  page.on('request', (r) => { if (r.url().includes('/rpc/') && r.headers()['x-config-preview']) calls.push(`${r.headers()['x-config-preview']} ${r.url().split('/rpc/')[1]}`); });
++  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
++  page.on('console', (m) => { if (m.type() === 'error') bad.push(m.text().slice(0, 300)); });
++  try {
++    await page.setViewportSize({ width: 1280, height: 900 });
++    await signIn(page, 'admin@globex.test', HOST);
++    await page.goto(`http://${HOST}/builder`);
++    await page.getByRole('button', { name: 'Views', exact: true }).click();
++    await page.locator('[data-view-key="x_look"]').first().click();
++    await look(page, 'en-1280');
++    console.log('calls', JSON.stringify(calls));
++    calls.length = 0;
++    const t0 = Date.now();
++    await page.locator('[data-part="sort"] select').last().selectOption('desc');
++    await page.waitForResponse((r) => r.url().includes('records/list') && !!r.request().headers()['x-config-preview']);
++    console.log('edit to answer ms', Date.now() - t0);
++    await page.waitForTimeout(1500);
++    console.log('after one edit', JSON.stringify(calls));
++    console.log('names', JSON.stringify(await page.locator('[data-slot="view-preview"] [data-row-id] td:first-child').allTextContents()));
++    await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption('ar-XB');
++    await page.setViewportSize({ width: 390, height: 844 });
++    await page.waitForTimeout(1500);
++    if (!(await page.locator('[data-slot="view-preview"]').count())) {
++      await page.goto(`http://${HOST}/builder`);
++      await page.waitForTimeout(3000);
++      await page.locator('nav button').filter({ hasText: /./ }).last().scrollIntoViewIfNeeded();
++      console.log('tabs', JSON.stringify(await page.locator('nav button').allTextContents()));
++    }
++    await look(page, 'ar-390');
++    console.log('bad', JSON.stringify([...new Set(bad)]));
++  } finally {
++    const d = (await s.call('builder.draftGet')).data as { draft: { open: boolean; rev: number } };
++    if (d.draft.open) console.log('discard', (await s.call('builder.draftDiscard', { expectedRev: d.draft.rev })).status);
++  }
++});
+diff --git a/packages/builder/src/lazy-section.tsx b/packages/builder/src/lazy-section.tsx
+new file mode 100644
+index 000000000..8024b0e62
+--- /dev/null
++++ b/packages/builder/src/lazy-section.tsx
+@@ -0,0 +1,37 @@
++// A section of the builder whose code loads when its tab is first opened.
++import { useTranslation } from '@erp/i18n';
++import { type ComponentType, lazy, useEffect, useState } from 'react';
++
++/**
++ * The section behind `load`. When its code cannot be loaded the tab says so and the rest of the
++ * builder stays; opening the tab again asks anew (`lazy` keeps what it was answered).
++ */
++export function lazySection(load: () => Promise<ComponentType>): ComponentType {
++  const ask = () =>
++    lazy(async () => {
++      try {
++        return { default: await load() };
++      } catch {
++        return { default: NotLoaded };
++      }
++    });
++  let Current = ask();
++
++  function NotLoaded() {
++    const { t } = useTranslation('common');
++    // Only once it is drawn: a new `lazy` before that would load, fail and load without end.
++    useEffect(() => {
++      Current = ask();
++    }, []);
++    return (
++      <p role="alert" data-slot="section-not-loaded" className="m-0 text-sm text-destructive">
++        {t('serviceUnavailable')}
++      </p>
++    );
++  }
++
++  return function LazySection() {
++    const [Section] = useState(() => Current);
++    return <Section />;
++  };
++}
+diff --git a/packages/builder/src/sections.ts b/packages/builder/src/sections.ts
+index cea96e731..ee3a9acdb 100644
+--- a/packages/builder/src/sections.ts
++++ b/packages/builder/src/sections.ts
+@@ -3,7 +3,8 @@
+ // feature it also needs; a section whose grant the user lacks, or whose feature is off, is not
+ // shown.
+ import { CONFIG_GRANT_KEYS, type GrantKey } from '@erp/config';
+-import { type ComponentType, lazy } from 'react';
++import type { ComponentType } from 'react';
++import { lazySection } from './lazy-section.tsx';
+ import { NavEditor } from './nav-editor/NavEditor.tsx';
+ import { PageEditor } from './page-editor/PageEditor.tsx';
+ import { RolesEditor } from './roles-editor/RolesEditor.tsx';
+@@ -13,8 +14,8 @@ import { ThemeEditor } from './theme-editor/ThemeEditor.tsx';
+ import { VersionsSection } from './versions/VersionsSection.tsx';
+ 
+ // Loaded when the tab is first opened: none of it is in the builder's first chunk.
+-const ViewsSection = lazy(() =>
+-  import('./views-editor/ViewsSection.tsx').then((m) => ({ default: m.ViewsSection })),
++const ViewsSection = lazySection(() =>
++  import('./views-editor/ViewsSection.tsx').then((m) => m.ViewsSection),
+ );
+ 
+ export interface BuilderSection {
+diff --git a/packages/builder/src/views-editor/GroupingEditor.tsx b/packages/builder/src/views-editor/GroupingEditor.tsx
+index 23640941a..ce84ef9bc 100644
+--- a/packages/builder/src/views-editor/GroupingEditor.tsx
++++ b/packages/builder/src/views-editor/GroupingEditor.tsx
+@@ -91,6 +91,8 @@ function Level({
+   const kind = level ? kindOf(level.field) : undefined;
+   const info = infoOf(kind);
+   const period = level?.period;
++  // The stored field keeps its name whatever its type is; no other of such a type is offered.
++  const unfit = (fields ?? []).flatMap((f) => (GROUPING.includes(f.type) ? [] : [f.id]));
+ 
+   function choose(field: string | undefined) {
+     if (field === undefined) return onChange(undefined);
+@@ -108,9 +110,7 @@ function Level({
+             system
+             queryable
+             optional
+-            // The stored field keeps its name, whatever its type is.
+-            types={kind ? [...GROUPING, kind] : GROUPING}
+-            exclude={other === undefined ? ['id'] : ['id', other]}
++            exclude={other === undefined ? ['id', ...unfit] : ['id', other, ...unfit]}
+             value={level?.field}
+             onChange={choose}
+           />
+diff --git a/packages/builder/src/views-editor/MeasuresEditor.tsx b/packages/builder/src/views-editor/MeasuresEditor.tsx
+index 5b868b116..434661298 100644
+--- a/packages/builder/src/views-editor/MeasuresEditor.tsx
++++ b/packages/builder/src/views-editor/MeasuresEditor.tsx
+@@ -34,6 +34,11 @@ export function MeasuresEditor({
+   const errorId = useId();
+   const type = recordTypes.find((r) => r.id === body.typeId);
+   const measures = body.measures ?? [];
++  /** Not offered; a stored one keeps its name whatever its type is. */
++  const unfit = [
++    ...Object.keys(SYSTEM_FIELDS),
++    ...(type?.fields ?? []).flatMap((f) => (TOTALABLE.includes(f.type) ? [] : [f.id])),
++  ];
+   /** The field a new sum or average starts with; '' is reported as "Choose a field". */
+   const firstTotal = () =>
+     type?.fields.find((f) => f.mode !== 'read' && TOTALABLE.includes(f.type))?.id ?? '';
+@@ -75,12 +80,8 @@ export function MeasuresEditor({
+                   label={t('measureField')}
+                   typeId={body.typeId}
+                   queryable
+-                  // A stored field keeps its name, whatever its type is.
+                   system={Object.hasOwn(SYSTEM_FIELDS, item.field)}
+-                  types={[
+-                    ...TOTALABLE,
+-                    ...(type?.fields.filter((f) => f.id === item.field).map((f) => f.type) ?? []),
+-                  ]}
++                  exclude={unfit}
+                   value={item.field}
+                   onChange={(field) => onItem({ fn: item.fn, field: field ?? '' })}
+                 />
+diff --git a/packages/builder/src/views-editor/ViewEditor.tsx b/packages/builder/src/views-editor/ViewEditor.tsx
+index 4e6deda7a..a56892287 100644
+--- a/packages/builder/src/views-editor/ViewEditor.tsx
++++ b/packages/builder/src/views-editor/ViewEditor.tsx
+@@ -19,6 +19,7 @@ import { MeasuresEditor, ViewRoles } from './MeasuresEditor.tsx';
+ import {
+   issueWords,
+   type KnownIds,
++  realChanges,
+   removeViewOps,
+   sameBody,
+   unindexed,
+@@ -26,11 +27,13 @@ import {
+   type ViewChanges,
+   type ViewObject,
+   type ViewPart,
++  type ViewProblem,
+   viewIssues,
+   viewUses,
+   withChanges,
+ } from './model.ts';
+ import { ViewFilter } from './ViewFilter.tsx';
++import { ViewPreview } from './ViewPreview.tsx';
+ 
+ const SORTABLE = FIELD_TYPE_KEYS.filter((k) => FIELD_TYPES[k].sortable);
+ const partClass = 'm-0 flex min-w-0 flex-col gap-1.5 border-0 p-0';
+@@ -80,34 +83,66 @@ export function ViewEditor({
+   const picker = recordTypes.find((r) => r.id === body.typeId);
+   const name = text(view.body.name, i18n.language) || view.key;
+   const problems = viewIssues(body, type, known);
++  const wordsOf = (p: ViewProblem) =>
++    t(
++      `issue.${p.part === 'roles' && p.code === 'missing_ref' ? 'missing_role' : issueWords(p.code)}`,
++    );
+   const words = (part: ViewPart) => [
+-    ...new Set(
+-      problems.filter((p) => p.part === part).map((p) => t(`issue.${issueWords(p.code)}`)),
+-    ),
++    ...new Set(problems.filter((p) => p.part === part).map(wordsOf)),
+   ];
+   // What the server says about the stored view, unless a line here says the same already.
+-  const said = new Set(problems.map((p) => t(`issue.${issueWords(p.code)}`)));
++  const said = new Set(problems.flatMap((p) => [wordsOf(p), t(`issue.${issueWords(p.code)}`)]));
++  // The server does not say what a stored view names that is gone.
++  const roleGone = view.body.roles?.some((id) => !known.roles.has(id));
+   const reported = [
+     ...new Set(
+       (store.state?.issues ?? [])
+         .filter((i) => i.path === `objects.${view.id}` || i.path.startsWith(`objects.${view.id}.`))
+-        .map((i) => t(`issue.${issueWords(i.code, i.message)}`))
++        .map((i) =>
++          i.code === 'missing_ref' && roleGone
++            ? t('issue.missing_role')
++            : t(`issue.${issueWords(i.code, i.message)}`),
++        )
+         .filter((line) => !said.has(line)),
+     ),
+   ];
+   const plain = type ? unindexed(body, type) : [];
+-  const set = (patch: ViewChanges) => setChanges((now) => ({ ...now, ...patch }));
++  // While a save is on its way the stored body is about to be another: nothing is dropped then.
++  const set = (patch: ViewChanges) =>
++    setChanges((now) => {
++      const next = { ...now, ...patch };
++      return store.saving ? next : realChanges(view.body, next);
++    });
++
++  // Another filter, other fields or page parameters from outside (a discarded draft, another
++  // window's change) start the filter's editor again, without the line only begun: nothing is
++  // unfinished then.
++  const filterKey = JSON.stringify(body.filter);
++  const offered = JSON.stringify([
++    picker?.fields.map((f) => [f.id, f.type, f.mode, f.options]),
++    store.pages.map((p) => p.body.params.map((param) => param.name)),
++  ]);
++  const seen = useRef({ filterKey, offered });
++  useEffect(() => {
++    const before = seen.current;
++    seen.current = { filterKey, offered };
++    if (before.filterKey === filterKey && before.offered === offered) return;
++    setOpen(false);
++    setRound((n) => n + 1);
++  }, [filterKey, offered]);
+ 
+   function filterChanged(change: ConditionChange) {
++    if (change.status === 'complete') seen.current.filterKey = JSON.stringify(change.value);
++    if (change.status === 'empty') seen.current.filterKey = JSON.stringify(undefined);
+     setOpen(change.status === 'incomplete');
+     if (change.status === 'complete') set({ filter: change.value });
+     if (change.status === 'empty') set({ filter: undefined });
+   }
+ 
+   async function save() {
+-    const sent = changes;
+-    if (await store.applyOps(updateViewOps(view.id, withChanges(view.body, sent)))) {
+-      setChanges((now) => (now === sent ? {} : now));
++    const sent = body;
++    if (await store.applyOps(updateViewOps(view.id, sent))) {
++      setChanges((now) => realChanges(sent, now));
+     }
+   }
+ 
+@@ -301,6 +336,8 @@ export function ViewEditor({
+           {t('save')}
+         </Button>
+       </div>
++
++      <ViewPreview view={view} body={body} ready={!open && problems.length === 0} />
+     </section>
+   );
+ }
+diff --git a/packages/builder/src/views-editor/ViewPreview.tsx b/packages/builder/src/views-editor/ViewPreview.tsx
+new file mode 100644
+index 000000000..3bd3abae5
+--- /dev/null
++++ b/packages/builder/src/views-editor/ViewPreview.tsx
+@@ -0,0 +1,264 @@
++// The live preview of a view as it is edited, saved or not (QU05.61, .62): its records, drawn by the
++// list block in the real page runtime, and its totals, or why there are none. It asks through the
++// builder's preview client, whose writes are never sent (`readingApi`). A refusal of any read of
++// the view stands in place of the records: the list alone would leave out a sort the server
++// refuses and show records all the same.
++import { type BlockDataError, type TotalsState, useRecords, useTotals } from '@erp/blocks';
++import type { ResolvedConfig, ViewBody } from '@erp/config';
++import { newId } from '@erp/db/id';
++import { useTranslation } from '@erp/i18n';
++import {
++  AppRuntime,
++  COMPUTED_STALE_MS,
++  createRuntimeQueryClient,
++  PageView,
++  pageHref,
++} from '@erp/runtime';
++import { canonicalJson } from '@erp/workflow/canonical';
++import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
++import { useBuilder } from '../context.tsx';
++import type { PreviewApi } from '../preview/Preview.tsx';
++import { pageParamsIn } from './condition.ts';
++import type { ViewObject } from './model.ts';
++import {
++  PREVIEW_ROWS,
++  previewConfig,
++  type Refusal,
++  readingApi,
++  refusalOf,
++} from './preview-config.ts';
++import { ViewTotals } from './ViewTotals.tsx';
++
++/** The pause after an edit before the view is asked for. */
++export const PREVIEW_PAUSE_MS = 400;
++/** The list asks for what was just read for it; within this time the answer is shared. */
++const SHARED_MS = 5_000;
++
++const stay = () => {};
++
++function previewClient() {
++  const client = createRuntimeQueryClient();
++  const defaults = client.getDefaultOptions();
++  client.setDefaultOptions({
++    ...defaults,
++    queries: { ...defaults.queries, staleTime: SHARED_MS },
++  });
++  return client;
++}
++
++/** `value` once it has not changed for a pause while `ready`; before that the last one that was. */
++function useSettled(value: ViewObject, signature: string, ready: boolean): ViewObject | null {
++  const [settled, setSettled] = useState(ready ? { value, signature } : null);
++  const latest = useRef(value);
++  latest.current = value;
++  const same = settled?.signature === signature;
++  useEffect(() => {
++    if (!ready || same) return;
++    const timer = setTimeout(
++      () => setSettled({ value: latest.current, signature }),
++      PREVIEW_PAUSE_MS,
++    );
++    return () => clearTimeout(timer);
++  }, [ready, same, signature]);
++  return settled?.value ?? null;
++}
++
++export interface ViewPreviewProps {
++  view: ViewObject;
++  /** The view as it is edited. */
++  body: ViewBody;
++  /** False while the body is not valid or a line of its filter is unfinished. */
++  ready: boolean;
++}
++
++export function ViewPreview({ view, body, ready }: ViewPreviewProps) {
++  const { t } = useTranslation('views');
++  const { previewApi } = useBuilder();
++  return (
++    <div data-slot="view-preview" className="flex min-w-0 flex-col gap-2 border-t pt-4">
++      <h4 className="m-0 text-sm font-medium">{t('preview.title')}</h4>
++      {previewApi ? (
++        <LivePreview api={previewApi} view={view} body={body} ready={ready} />
++      ) : (
++        <Note>{t('preview.none')}</Note>
++      )}
++    </div>
++  );
++}
++
++function Note({ children }: { children: ReactNode }) {
++  return (
++    <p role="status" className="m-0 text-sm text-muted-foreground">
++      {children}
++    </p>
++  );
++}
++
++function Refused({ children }: { children: ReactNode }) {
++  return (
++    <p role="alert" data-slot="view-preview-refused" className="m-0 text-sm text-destructive">
++      {children}
++    </p>
++  );
++}
++
++function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: PreviewApi }) {
++  const { t } = useTranslation('views');
++  const { store, registry } = useBuilder();
++  const [ids] = useState(() => ({ page: newId(), node: newId() }));
++  const [client] = useState(previewClient);
++  const reading = useMemo(() => readingApi(api), [api]);
++  const shown = useSettled({ id: view.id, key: view.key, body }, canonicalJson(body), ready);
++
++  // The configuration of the person's own preview, read again when the draft is another one.
++  const draft = `${store.state?.baseVersion}:${store.state?.rev}`;
++  const [answer, setAnswer] = useState<{ config: ResolvedConfig } | 'failed' | null>(null);
++  useEffect(() => {
++    let current = true;
++    api.config
++      .resolved()
++      .then(({ config }) => current && setAnswer({ config }))
++      .catch(() => current && setAnswer('failed'));
++    return () => {
++      current = false;
++    };
++  }, [api, draft]);
++
++  const listVersion = registry.get('list')?.version ?? 1;
++  const config = useMemo(
++    () =>
++      shown && answer && answer !== 'failed'
++        ? previewConfig(answer.config, shown, { ...ids, listVersion })
++        : null,
++    [answer, shown, ids, listVersion],
++  );
++
++  let content: ReactNode = null;
++  if (answer === 'failed') content = <Refused>{t('preview.failed')}</Refused>;
++  else if (!shown) content = null;
++  else if (!config) content = <Note>{t('preview.loading')}</Note>;
++  else if ('problem' in config) content = <Refused>{t(`preview.${config.problem}`)}</Refused>;
++  else {
++    // The name is no part of what is read. Everything else is: another view is drawn anew, so that
++    // nothing of the one before stays, such as a sort chosen by a click on a column.
++    const { name: _name, roles: _roles, ...read } = shown.body;
++    content = (
++      <AppRuntime
++        config={config}
++        registry={registry}
++        api={reading}
++        queryClient={client}
++        location={pageHref(ids.page)}
++        navigate={stay}
++        fallback={<Note>{t('preview.loading')}</Note>}
++      >
++        <ViewAnswer key={canonicalJson(read)} view={shown} config={config} />
++      </AppRuntime>
++    );
++  }
++  return (
++    <>
++      {ready ? null : <Note>{t('preview.waiting')}</Note>}
++      {content}
++    </>
++  );
++}
++
++interface AnswerProps {
++  view: ViewObject;
++  config: ResolvedConfig;
++}
++
++/** Reads the first records of the view with the very query of the list, whole. */
++function useViewRecords({ body }: ViewObject) {
++  return useRecords({
++    typeId: body.typeId,
++    ...(body.filter ? { filter: body.filter } : {}),
++    sort: body.sort ?? [],
++    limit: PREVIEW_ROWS,
++  });
++}
++
++function ViewAnswer(props: AnswerProps) {
++  return props.view.body.measures ? <WithTotals {...props} /> : <RecordsOnly {...props} />;
++}
++
++function RecordsOnly(props: AnswerProps) {
++  return <Shown {...props} reads={[useViewRecords(props.view)]} />;
++}
++
++function WithTotals(props: AnswerProps) {
++  const records = useViewRecords(props.view);
++  const totals = useTotals({ viewId: props.view.id });
++  return <Shown {...props} reads={[records, totals]} totals={totals} />;
++}
++
++interface Read {
++  status: 'pending' | 'success' | 'error';
++  error: BlockDataError | null;
++  refetch?(): void;
++}
++
++/** The refusals of the reads; those of before while a refused read is asked again. */
++function useRefusals(reads: readonly Read[]): { refusals: readonly Refusal[]; pending: boolean } {
++  const now = [
++    ...new Set(reads.filter((r) => r.status === 'error' || r.error).map((r) => refusalOf(r.error))),
++  ];
++  const pending = reads.some((r) => r.status === 'pending');
++  const held = useRef<readonly Refusal[]>([]);
++  useEffect(() => {
++    if (now.length > 0) held.current = now;
++    else if (!pending) held.current = [];
++  });
++  const refusals = now.length === 0 && pending ? held.current : now;
++
++  // A field that is being calculated is ready by itself: asked again as the blocks do.
++  const again = useRef(() => {});
++  again.current = () => {
++    for (const read of reads) if (read.error) read.refetch?.();
++  };
++  const filling = refusals.includes('fieldNotReady');
++  useEffect(() => {
++    if (!filling) return;
++    const timer = setInterval(() => {
++      if (document.visibilityState !== 'hidden') again.current();
++    }, COMPUTED_STALE_MS);
++    return () => clearInterval(timer);
++  }, [filling]);
++  return { refusals, pending };
++}
++
++/** The records and totals once every read of the view was answered; until then none of them. */
++function Shown({
++  view,
++  config,
++  reads,
++  totals,
++}: AnswerProps & { reads: readonly Read[]; totals?: TotalsState }) {
++  const { t } = useTranslation('views');
++  const { refusals, pending } = useRefusals(reads);
++  const type = config.recordTypes.find((r) => r.id === view.body.typeId);
++  if (refusals.length > 0) {
++    return refusals.map((why) => <Refused key={why}>{t(`preview.refused.${why}`)}</Refused>);
++  }
++  if (pending || !type) return <Note>{t('preview.loading')}</Note>;
++  return (
++    <>
++      {pageParamsIn(view.body.filter).length > 0 ? (
++        <p data-slot="view-preview-param" className="m-0 text-sm text-muted-foreground">
++          {t('preview.pageParam')}
++        </p>
++      ) : null}
++      <section
++        aria-label={t('preview.title')}
++        // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls must be focusable
++        tabIndex={0}
++        data-slot="view-preview-records"
++        className="min-w-0 overflow-x-auto contain-inline-size [&_[data-slot=table-container]]:overflow-visible"
++      >
++        <PageView />
++      </section>
++      {totals ? <ViewTotals body={view.body} type={type} totals={totals} /> : null}
++    </>
++  );
++}
+diff --git a/packages/builder/src/views-editor/ViewTotals.tsx b/packages/builder/src/views-editor/ViewTotals.tsx
+new file mode 100644
+index 000000000..3a684ef2b
+--- /dev/null
++++ b/packages/builder/src/views-editor/ViewTotals.tsx
+@@ -0,0 +1,172 @@
++// The totals of the previewed view (QU05.61): one row for each group, one column for each level
++// of the grouping and for each measure.
++import {
++  FieldValue,
++  hasPeople,
++  type TotalsState,
++  useLabels,
++  usePeopleNames,
++  type WidgetField,
++} from '@erp/blocks';
++import type { ResolvedRecordType, ViewBody, ViewGroupBy, ViewMeasure } from '@erp/config';
++import { text, useTranslation } from '@erp/i18n';
++import { SYSTEM_FIELDS } from '@erp/records/model';
++import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
++import { useId } from 'react';
++
++/** The groups drawn at most. */
++export const GROUPS_SHOWN = 50;
++
++type Group = TotalsState['groups'][number];
++type Key = Group['key'];
++type Value = Group['values'][number];
++
++const NONE: readonly string[] = [];
++const NUMBER: WidgetField = { id: 'value', key: 'value', type: 'number' };
++const MONEY: WidgetField = { id: 'value', key: 'value', type: 'money' };
++const DAY: WidgetField = { id: 'period', key: 'period', type: 'date' };
++
++function fieldOf(type: ResolvedRecordType, id: string): WidgetField {
++  if (Object.hasOwn(SYSTEM_FIELDS, id)) {
++    return { id, key: id, type: SYSTEM_FIELDS[id as keyof typeof SYSTEM_FIELDS].type };
++  }
++  return type.fields.find((f) => f.id === id) ?? { id, key: id, type: 'text' };
++}
++
++export function ViewTotals({
++  body,
++  type,
++  totals,
++}: {
++  body: ViewBody;
++  type: ResolvedRecordType;
++  totals: TotalsState;
++}) {
++  const { t, i18n } = useTranslation('views');
++  const { t: tb } = useTranslation('builder');
++  const { t: tr } = useTranslation('records');
++  const lang = i18n.language;
++  const heading = useId();
++  const levels = body.groupBy ? [body.groupBy, ...(body.thenBy ? [body.thenBy] : [])] : [];
++  const measures = body.measures ?? [];
++  const groups = totals.groups.slice(0, GROUPS_SHOWN);
++
++  const nameOf = (id: string) => {
++    if (Object.hasOwn(SYSTEM_FIELDS, id)) return tr(`list.system.${id}`);
++    const field = type.fields.find((f) => f.id === id);
++    return (field && text(field.name, lang)) || id;
++  };
++  const levelName = ({ field, period }: ViewGroupBy) =>
++    period ? `${nameOf(field)} (${tb(`forms.option.${period}`)})` : nameOf(field);
++  const measureName = (m: ViewMeasure) =>
++    m.fn === 'count' ? t('count') : `${tb(`forms.option.${m.fn}`)}: ${nameOf(m.field)}`;
++
++  return (
++    <div data-slot="view-totals" className="flex min-w-0 flex-col gap-2">
++      <h4 id={heading} className="m-0 text-sm font-medium">
++        {t('preview.totals')}
++      </h4>
++      {/* The box scrolls, not the page, and by the keyboard too. */}
++      <section
++        aria-labelledby={heading}
++        // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls must be focusable
++        tabIndex={0}
++        className="min-w-0 overflow-x-auto contain-inline-size [&_[data-slot=table-container]]:overflow-visible"
++      >
++        <Table>
++          <TableHeader>
++            <TableRow>
++              {levels.map((level) => (
++                <TableHead key={level.field} scope="col">
++                  {levelName(level)}
++                </TableHead>
++              ))}
++              {measures.map((m, i) => (
++                <TableHead key={i} scope="col">
++                  {measureName(m)}
++                </TableHead>
++              ))}
++            </TableRow>
++          </TableHeader>
++          <TableBody>
++            {groups.length === 0 ? (
++              <TableRow>
++                <TableCell colSpan={levels.length + measures.length}>
++                  {tr('chart.noData')}
++                </TableCell>
++              </TableRow>
++            ) : null}
++            {groups.map((group) => (
++              <TableRow key={JSON.stringify([group.key, group.key2])}>
++                {levels.map((level, i) => (
++                  <TableCell key={level.field}>
++                    <GroupKey
++                      field={level.period ? DAY : fieldOf(type, level.field)}
++                      value={(i === 0 ? group.key : group.key2) ?? null}
++                      all={groups.map((g) => (i === 0 ? g.key : g.key2) ?? null)}
++                    />
++                  </TableCell>
++                ))}
++                {measures.map((m, i) => (
++                  <TableCell key={i}>
++                    <MeasureValue
++                      value={group.values[i] ?? null}
++                      capped={totals.capped === true && m.fn === 'count'}
++                    />
++                  </TableCell>
++                ))}
++              </TableRow>
++            ))}
++          </TableBody>
++        </Table>
++      </section>
++      {totals.groups.length > groups.length || totals.truncated ? (
++        <p className="m-0 text-sm text-muted-foreground">
++          {t('preview.moreGroups', { count: groups.length })}
++        </p>
++      ) : null}
++    </div>
++  );
++}
++
++/**
++ * The key of a group as its field shows a value. The names of records and people are asked for
++ * all groups in one call: `FieldValue` alone would make one call for each.
++ */
++function GroupKey({ field, value, all }: { field: WidgetField; value: Key; all: readonly Key[] }) {
++  const { t } = useTranslation('records');
++  const people = hasPeople();
++  const ids = all.filter((key) => typeof key === 'string');
++  const target = field.type === 'reference' ? field.targetTypeId : undefined;
++  const { labels } = useLabels(target ?? '', target ? ids : NONE);
++  const names = usePeopleNames(field.type === 'user' ? ids : NONE);
++  if (typeof value === 'string') {
++    if (target) return <span>{labels[value] || value}</span>;
++    if (field.type === 'user' && people) {
++      return <span>{value in names ? names[value] || value : t('user.unknown')}</span>;
++    }
++  }
++  return <FieldValue field={field} value={value} />;
++}
++
++/** The one place where a total becomes text: a number, or one line for each currency. */
++function MeasureValue({ value, capped }: { value: Value; capped: boolean }) {
++  const { t, i18n } = useTranslation('records');
++  if (Array.isArray(value) && value.length > 0) {
++    return (
++      <span className="flex flex-col">
++        {value.map((money) => (
++          <FieldValue key={money.currency} field={MONEY} value={money} />
++        ))}
++      </span>
++    );
++  }
++  if (typeof value !== 'number') return <FieldValue field={NUMBER} value={null} />;
++  // The server stopped counting: the real number is larger.
++  if (capped) {
++    return (
++      <span>{t('count.capped', { count: value.toLocaleString(i18n.language) as never })}</span>
++    );
++  }
++  return <FieldValue field={NUMBER} value={value} />;
++}
+diff --git a/packages/builder/src/views-editor/ViewsSection.tsx b/packages/builder/src/views-editor/ViewsSection.tsx
+index 869a91c11..762baca39 100644
+--- a/packages/builder/src/views-editor/ViewsSection.tsx
++++ b/packages/builder/src/views-editor/ViewsSection.tsx
+@@ -113,7 +113,10 @@ export function ViewsSection() {
+               variant="outline"
+               aria-expanded={creating}
+               onClick={() => {
+-                if (!creating && leave()) setCreating(true);
++                if (creating || !leave()) return;
++                // The heading of the view made before takes no focus when this form is cancelled.
++                setCreated(null);
++                setCreating(true);
+               }}
+             >
+               {t('new')}
+diff --git a/packages/builder/src/views-editor/model.ts b/packages/builder/src/views-editor/model.ts
+index 656d4750f..12e473dd4 100644
+--- a/packages/builder/src/views-editor/model.ts
++++ b/packages/builder/src/views-editor/model.ts
+@@ -64,6 +64,20 @@ export function withChanges(stored: ViewBody, changes: ViewChanges): ViewBody {
+   return next as unknown as ViewBody;
+ }
+ 
++/**
++ * The changes that still differ from the stored body. A member put back is no change: a save must
++ * not send it over what another window stored meanwhile. Compared as text, as the filter's editor
++ * does: a filter with its members in another order would make that editor start again.
++ */
++export function realChanges(stored: ViewBody, changes: ViewChanges): ViewChanges {
++  const was: ViewChanges = stored;
++  return Object.fromEntries(
++    Object.entries(changes).filter(
++      ([key, value]) => JSON.stringify(value) !== JSON.stringify(was[key as keyof ViewBody]),
++    ),
++  );
++}
++
+ export const sameBody = (a: ViewBody, b: ViewBody): boolean =>
+   canonicalJson(a) === canonicalJson(b);
+ 
+diff --git a/packages/builder/src/views-editor/preview-config.ts b/packages/builder/src/views-editor/preview-config.ts
+new file mode 100644
+index 000000000..d527f0d56
+--- /dev/null
++++ b/packages/builder/src/views-editor/preview-config.ts
+@@ -0,0 +1,153 @@
++// What the live preview of a view is made of (QU05.61, .62): the configuration of a small app with
++// one page that lists the view, a client that can only read, and the words of a refusal. No React.
++import type { BlockDataError } from '@erp/blocks';
++import { type ResolvedConfig, type ResolvedView, viewFieldRefs } from '@erp/config';
++import { SYSTEM_FIELDS } from '@erp/records/model';
++import type { RuntimeApi } from '@erp/runtime';
++import type { PreviewApi } from '../preview/Preview.tsx';
++import type { ViewObject } from './model.ts';
++
++/** How many records the preview shows. */
++export const PREVIEW_ROWS = 10;
++
++/** What the page is made with: ids of its own, and the version of the list block. */
++export interface PreviewIds {
++  page: string;
++  node: string;
++  listVersion: number;
++}
++
++/** The view as the configuration of a user holds it: its body without `roles`. */
++export function resolvedView({ id, key, body }: ViewObject): ResolvedView {
++  const { roles: _roles, ...rest } = body;
++  return { id, key, ...rest };
++}
++
++/**
++ * The configuration of the preview: this view alone, on one page that is the home page, in which
++ * nothing can be made or changed. `type`: the person's configuration does not have the record
++ * type. `field`: the view names a field it does not have, or one only the draft has. The runtime
++ * asks the server as if such a field were empty, so its rows would ignore that part of the view.
++ */
++export function previewConfig(
++  config: ResolvedConfig,
++  view: ViewObject,
++  ids: PreviewIds,
++): ResolvedConfig | { problem: 'type' | 'field' } {
++  const type = config.recordTypes.find((t) => t.id === view.body.typeId);
++  if (!type) return { problem: 'type' };
++  const known = new Set(type.fields.filter((f) => !f.unpublished).map((f) => f.id));
++  const named = viewFieldRefs(view.body).map((ref) => ref.field);
++  if (named.some((field) => !Object.hasOwn(SYSTEM_FIELDS, field) && !known.has(field))) {
++    return { problem: 'field' };
++  }
++  const closed = {
++    ...type,
++    access: { ...type.access, create: { allow: false }, update: { allow: false } } as const,
++  };
++  return {
++    ...config,
++    recordTypes: config.recordTypes.map((t) => (t === type ? closed : t)),
++    navigation: [],
++    homePageId: ids.page,
++    views: [resolvedView(view)],
++    pages: [
++      {
++        id: ids.page,
++        key: 'view_preview',
++        title: view.body.name,
++        params: [],
++        vars: [],
++        root: {
++          id: ids.node,
++          type: 'list',
++          v: ids.listVersion,
++          settings: {
++            typeId: type.id,
++            viewId: view.id,
++            columns: [],
++            pageSize: PREVIEW_ROWS,
++            userFilter: false,
++          },
++        },
++      },
++    ],
++  };
++}
++
++/** The features whose tools the preview does not show: the files of a list. */
++const NOT_SHOWN: ReadonlySet<string> = new Set(['records.csv']);
++
++const refuse = async (): Promise<never> => {
++  throw new Error('the preview of a view only reads');
++};
++
++/**
++ * The preview client with its reads alone. Every write is refused here and never sent; a
++ * procedure that is not named here is not there. The client of an app is an oRPC proxy, which has
++ * every name, so nothing is copied from it.
++ */
++export function readingApi(api: PreviewApi): RuntimeApi {
++  const { records, people, org, formulas, money } = api;
++  const rates = money?.rates;
++  return {
++    me: {
++      get: async (...args) => {
++        const me = await api.me.get(...args);
++        return { ...me, features: me.features.filter((f) => !NOT_SHOWN.has(f)) };
++      },
++    },
++    records: {
++      list: (...args) => records.list(...args),
++      get: (...args) => records.get(...args),
++      totals: (...args) => records.totals(...args),
++      labels: (...args) => records.labels(...args),
++      computed: (...args) => records.computed(...args),
++      search: refuse,
++      uniqueStatus: refuse,
++      uniqueRecheck: refuse,
++      exportCsv: refuse,
++      importCsv: refuse,
++      create: refuse,
++      update: refuse,
++      remove: refuse,
++    },
++    ...(people ? { people: { list: (...args) => people.list(...args) } } : {}),
++    ...(org ? { org: { unitsList: (...args) => org.unitsList(...args) } } : {}),
++    ...(formulas ? { formulas: { plans: (...args) => formulas.plans(...args) } } : {}),
++    ...(money
++      ? {
++          money: {
++            context: (...args) => money.context(...args),
++            ...(rates ? { rates: { table: (...args) => rates.table(...args) } } : {}),
++          },
++        }
++      : {}),
++  };
++}
++
++export type Refusal =
++  | 'fieldNotReady'
++  | 'unknownField'
++  | 'filter'
++  | 'queryLimit'
++  | 'forbidden'
++  | 'other';
++
++/** Why the server refused a read of the view: the end of `views:preview.refused.<…>`. */
++export function refusalOf(error: Pick<BlockDataError, 'code' | 'issues'> | null): Refusal {
++  switch (error?.code) {
++    case 'VALIDATION': {
++      const codes = error.issues?.map((issue) => issue.code) ?? [];
++      // Before "try again": trying again does not help while a field can never be used.
++      if (codes.includes('unknown_field')) return 'unknownField';
++      return codes.includes('field_not_ready') ? 'fieldNotReady' : 'filter';
++    }
++    case 'QUERY_LIMIT':
++      return 'queryLimit';
++    case 'FORBIDDEN':
++      return 'forbidden';
++    default:
++      return 'other';
++  }
++}
+diff --git a/packages/builder/test/views-editor/editor.test.tsx b/packages/builder/test/views-editor/editor.test.tsx
+index ceae168f1..a85f707df 100644
+--- a/packages/builder/test/views-editor/editor.test.tsx
++++ b/packages/builder/test/views-editor/editor.test.tsx
+@@ -447,7 +447,7 @@ describe('the tab "Views"', () => {
+     await openView();
+     expect(errorsOf(work())).toEqual([
+       t('views:issue.group_without_measure'),
+-      t('views:issue.missing_ref'),
++      t('views:issue.missing_role'),
+     ]);
+   });
+ 
+@@ -601,6 +601,175 @@ describe('the tab "Views"', () => {
+   });
+ });
+ 
++/** The builder on a draft that refuses a stale save, as the server does; `d.apply` is another window. */
++async function openShared(given: Options = {}) {
++  const d = draft(given);
++  /** While set, a save waits for it. */
++  const way: { wait?: Promise<void> | undefined } = {};
++  await open(
++    {},
++    {
++      load: async () => structuredClone(d.state()),
++      apply: async (now, ops) => {
++        await way.wait;
++        if (now.rev !== d.state().rev) {
++          throw Object.assign(new Error('conflict'), { code: 'CONFLICT' });
++        }
++        return d.apply(ops);
++      },
++      discard: async (now) => ({
++        ...now,
++        open: false,
++        rev: now.rev + 1,
++        doc: { schemaVersion: 2, objects: [] },
++      }),
++      publish: async () => undefined,
++    },
++  );
++  await openTab();
++  await openView();
++  /** Holds the next save back until the answer is called. */
++  const hold = () => {
++    let go = () => {};
++    way.wait = new Promise((r) => {
++      go = r;
++    });
++    return async () => {
++      go();
++      way.wait = undefined;
++      await settle();
++    };
++  };
++  const last = () => sentBody(d.calls, d.calls.length - 1);
++  return { d, hold, last };
++}
++const change = (body: ViewBody): DraftOp[] => [{ op: 'update', id: VIEW, body }];
++const lineCount = () => work().querySelectorAll('select.rule-fields').length;
++
++describe('a view that changes while it is edited', () => {
++  it('QU05.51 an untouched view with every member has nothing to save, and a new name keeps the rest', async () => {
++    const full = {
++      ...OPEN,
++      // Not one the lines can show.
++      filter: { v: 1, root: { op: 'eq', left: { value: 'a' }, right: { field: TITLE } } },
++      sort: [{ field: AMOUNT, dir: 'desc' }],
++      groupBy: { field: TITLE },
++      thenBy: { field: 'createdAt', period: 'month' },
++      measures: [{ fn: 'count' }, { fn: 'sum', field: AMOUNT }],
++    } as ViewBody;
++    const { d } = await openShared({ views: [full] });
++    expect(errorsOf(work())).toEqual([]);
++    expect(status()).toBe(t('views:saved'));
++    expect(save().disabled).toBe(true);
++    await setValue(nameBox(work()), 'Named');
++    await press(t('views:save'));
++    expect(d.calls).toEqual([change({ ...full, name: { en: 'Named' } })]);
++  });
++
++  it('QU05.51 sends over another window only what differs: a member put back is no change', async () => {
++    const { d, last } = await openShared();
++    await setValue(nameBox(work()), 'Open items!');
++    await setValue(nameBox(work()), 'Open items');
++    const box = work().querySelector('input.rule-value');
++    await lineValue('ab');
++    await lineValue('a');
++    // The same box all along: typing does not start the filter's editor again.
++    expect(work().querySelector('input.rule-value')).toBe(box);
++    expect(status()).toBe(t('views:saved'));
++    const theirs = { ...OPEN, name: { en: 'Theirs' }, filter: title('b') } as ViewBody;
++    d.apply(change(theirs));
++    await press(t('builder:forms.add'), part('sort'));
++    await press(t('views:save'));
++    expect(shown?.host.querySelector('[data-slot="builder-error"]')?.textContent).toBe('conflict');
++    expect(status()).toBe(t('views:unsaved'));
++    await press(t('views:save'));
++    expect(last()).toEqual({ ...theirs, sort: [{ field: TITLE, dir: 'asc' }] });
++  });
++
++  it('keeps what is typed while a save is on its way, also a value put back', async () => {
++    const { hold, last } = await openShared();
++    await setValue(nameBox(work()), 'First');
++    const go = hold();
++    await press(t('views:save'));
++    await setValue(nameBox(work()), 'Open items');
++    await go();
++    expect(nameBox(work()).value).toBe('Open items');
++    expect(status()).toBe(t('views:unsaved'));
++    await press(t('views:save'));
++    expect(last()).toEqual(OPEN);
++  });
++
++  it('keeps Save off for a line begun while a save is on its way (QU05.54)', async () => {
++    const { d, hold } = await openShared();
++    await lineValue('b');
++    const go = hold();
++    await press(t('views:save'));
++    await addLine();
++    await go();
++    expect(d.calls).toHaveLength(1);
++    expect(lineCount()).toBe(2);
++    expect(status()).toBe(t('views:unsaved'));
++    expect(save().disabled).toBe(true);
++  });
++
++  it('has nothing unfinished when the draft is discarded under a line begun', async () => {
++    const { d } = await openShared();
++    await lineValue('b');
++    await press(t('views:save'));
++    await addLine();
++    await press(t('builder:discard'));
++    expect(d.calls).toHaveLength(1);
++    expect(lineCount()).toBe(1);
++    expect(status()).toBe(t('views:saved'));
++  });
++
++  it.each([
++    ['the filter', () => change({ ...OPEN, filter: title('b') } as ViewBody)],
++    [
++      'the fields',
++      () => [
++        {
++          op: 'add',
++          object: {
++            id: id(60),
++            kind: 'field',
++            key: 'x_new',
++            body: { typeId: TYPE, type: 'text', name: { en: 'New' }, order: 60 },
++          },
++        },
++      ],
++    ],
++    [
++      'the parameters of a page',
++      () => [
++        {
++          op: 'update',
++          id: PAGE,
++          body: {
++            title: { en: 'Deals page' },
++            params: [{ name: 'q', type: 'text' }],
++            vars: [],
++            root: { id: id(22), type: 'list', v: 2, settings: { typeId: TYPE, viewId: VIEW } },
++          },
++        },
++      ],
++    ],
++  ])(
++    'has nothing unfinished when another window changed %s under a line begun',
++    async (_what, ops) => {
++      const { d } = await openShared();
++      await addLine();
++      expect(save().disabled).toBe(true);
++      d.apply(ops() as DraftOp[]);
++      answer(true);
++      // Refused, as the draft is another one by now: it is loaded.
++      await press(t('views:remove'));
++      expect(lineCount()).toBe(1);
++      expect(status()).toBe(t('views:saved'));
++    },
++  );
++});
++
+ describe('QU05.66 every control has its role and name, and the focus goes where it should', () => {
+   it.each(['en', 'ar-XB'])('in %s', async (lang) => {
+     if (lang !== 'en') {
+@@ -652,7 +821,12 @@ describe('QU05.66 every control has its role and name, and the focus goes where
+     expect(byRole('status', t('views:unsaved'))).toBeTruthy();
+     expect(unnamed()).toEqual([]);
+ 
++    // The form cancelled: not the heading of the view made before.
+     answer(true);
++    await press(t('views:new'));
++    await press(t('views:cancel'));
++    expect(document.activeElement).toBe(byRole('button', t('views:new')));
++
+     await press(t('views:remove'));
+     expect(document.activeElement).toBe(byRole('button', t('views:new')));
+   });
+diff --git a/packages/builder/test/views-editor/grouping.test.tsx b/packages/builder/test/views-editor/grouping.test.tsx
+index 22ee98380..d787677e8 100644
+--- a/packages/builder/test/views-editor/grouping.test.tsx
++++ b/packages/builder/test/views-editor/grouping.test.tsx
+@@ -35,6 +35,9 @@ const DUE = id(14);
+ const SEEN = id(15);
+ const NOTES = id(16);
+ const ENTITY = id(17);
++const MEMO = id(18);
++const LATE = id(19);
++const GONE = id(99);
+ const VIEW = id(31);
+ const SALES = id(41);
+ const STAFF = id(42);
+@@ -78,6 +81,7 @@ function layerOf(view: ViewBody): ConfigLayer {
+         field(SEEN, 'dateTime', 'Seen', 50),
+         field(NOTES, 'longText', 'Notes', 60),
+         field(ENTITY, 'legalEntity', 'Entity', 70),
++        field(MEMO, 'longText', 'Memo', 80),
+         object(SALES, 'role', 'x_sales', { name: { en: 'Sales' }, grants: {}, rules: {} }),
+         object(STAFF, 'role', 'x_staff', { name: { en: 'Staff' }, grants: {}, rules: {} }),
+         object(VIEW, 'view', 'x_open', view),
+@@ -143,9 +147,15 @@ const values = (select: HTMLSelectElement | undefined) =>
+ const functions = () => allByRole<HTMLSelectElement>('combobox', t('views:measureFn'));
+ const measureFields = () => allByRole<HTMLSelectElement>('combobox', t('views:measureField'));
+ const measures = () => group(t('views:measures'));
++const errorsOf = (part: string) =>
++  [...host().querySelectorAll(`[data-part="${part}"] [role="alert"] li`)].map((e) => e.textContent);
+ const save = () => byRole<HTMLButtonElement>('button', t('views:save'));
+ 
+-async function open(view: ViewBody = PLAIN, limits?: DraftState['limits']) {
++async function open(
++  view: ViewBody = PLAIN,
++  limits?: DraftState['limits'],
++  issues: DraftState['issues'] = [],
++) {
+   const layer = layerOf(view);
+   let state: DraftState = {
+     open: false,
+@@ -153,7 +163,7 @@ async function open(view: ViewBody = PLAIN, limits?: DraftState['limits']) {
+     rev: 0,
+     doc: { schemaVersion: 2, objects: [] },
+     layers: [layer],
+-    issues: [],
++    issues,
+     grants: allGrants(),
+     ...(limits ? { limits } : {}),
+   };
+@@ -317,6 +327,86 @@ describe('the grouping of a view', () => {
+   });
+ });
+ 
++describe('a stored grouping or measure that does not fit', () => {
++  it('QU05.57 names the field, offers no other of its type and says what is wrong', async () => {
++    const d = await open({
++      ...PLAIN,
++      groupBy: { field: NOTES },
++      thenBy: { field: SEEN },
++      measures: [{ fn: 'count' }],
++    });
++    expect(groupBy().selectedOptions[0]?.textContent).toBe('Notes');
++    expect(values(groupBy())).not.toContain(MEMO);
++    // The date-time lacks the period it needs: not chosen, and "None" is no choice.
++    expect(periodOf('views:groupBy')).toBeUndefined();
++    const period = periodOf('views:thenBy');
++    expect([period?.value, period?.selectedOptions[0]?.disabled]).toEqual(['', true]);
++    expect(errorsOf('groupBy')).toEqual([t('views:issue.not_groupable')]);
++    await setValue(groupBy(), TITLE);
++    expect(save().disabled).toBe(true);
++    await setValue(period, 'day');
++    expect(errorsOf('groupBy')).toEqual([]);
++    await press(t('views:save'));
++    expect(d.sent()).toMatchObject({
++      groupBy: { field: TITLE },
++      thenBy: { field: SEEN, period: 'day' },
++    });
++  });
++
++  it('QU05.58 offers beside a measure over another type only what can be totalled', async () => {
++    await open({
++      ...PLAIN,
++      measures: [
++        { fn: 'sum', field: NOTES },
++        { fn: 'avg', field: 'createdAt' },
++      ],
++    });
++    expect(measureFields().map((f) => f.selectedOptions[0]?.textContent)).toEqual([
++      'Notes',
++      t('records:list.system.createdAt'),
++    ]);
++    expect(measureFields().map((f) => values(f).sort())).toEqual([
++      [AMOUNT, PRICE, NOTES],
++      [AMOUNT, PRICE, 'createdAt'],
++    ]);
++    expect(errorsOf('measures')).toEqual([t('views:issue.measure_needs_number')]);
++  });
++
++  it('QU05.57 and .58 offer no field that is only calculated when it is read', async () => {
++    const lookups = {
++      recordTypes: [
++        {
++          id: TYPE,
++          name: { en: 'Item' },
++          fields: [
++            { id: LATE, name: { en: 'Late' }, type: 'number' as const, mode: 'read' as const },
++            { id: AMOUNT, name: { en: 'Amount' }, type: 'number' as const },
++          ],
++        },
++      ],
++      pages: [],
++      languages: ['en'],
++    };
++    const changed = vi.fn();
++    const body = {
++      ...PLAIN,
++      measures: [{ fn: 'sum' as const, field: AMOUNT }, { fn: 'count' as const }],
++    };
++    shown = mount();
++    await shown.render(
++      <FormLookupsProvider lookups={lookups}>
++        <GroupingEditor body={body} errors={[]} onChange={() => {}} />
++        <MeasuresEditor body={body} errors={[]} onChange={changed} />
++      </FormLookupsProvider>,
++    );
++    expect(values(groupBy())).toContain(AMOUNT);
++    expect(values(groupBy())).not.toContain(LATE);
++    expect(values(measureFields()[0])).toEqual([AMOUNT]);
++    await setValue(functions()[1], 'avg');
++    expect(changed).toHaveBeenCalledWith([body.measures[0], { fn: 'avg', field: AMOUNT }]);
++  });
++});
++
+ describe('the measures of a view', () => {
+   it('QU05.58 offers count, sum and average, the last two over totalable fields only', async () => {
+     const d = await open();
+@@ -378,6 +468,22 @@ describe('the roles of a view', () => {
+     expect(d.sent()).toEqual(PLAIN);
+   });
+ 
++  it('QU05.59 says that a role is gone and lets it be taken out', async () => {
++    const d = await open({ ...PLAIN, roles: [SALES, GONE] }, undefined, [
++      { path: `objects.${VIEW}`, code: 'missing_ref' },
++    ]);
++    const words = () => (host().textContent ?? '').split(t('views:issue.missing_role')).length - 1;
++    expect(errorsOf('roles')).toEqual([t('views:issue.missing_role')]);
++    expect(words()).toBe(1);
++    await press(t('builder:rolePicker.remove', { name: GONE }));
++    expect(errorsOf('roles')).toEqual([]);
++    // The stored view still names it, and no field is said to be gone.
++    expect(words()).toBe(1);
++    expect(host().textContent).not.toContain(t('views:issue.missing_ref'));
++    await press(t('views:save'));
++    expect(d.sent()).toEqual({ ...PLAIN, roles: [SALES] });
++  });
++
+   it('QU05.59 takes no more roles than the draft allows', async () => {
+     await open(PLAIN, { ...DEFAULT_CONFIG_LIMITS, rolesPerItem: 1 });
+     await act(async () => box().focus());
+diff --git a/packages/builder/test/views-editor/model.test.ts b/packages/builder/test/views-editor/model.test.ts
+index 89ae35671..60996a8c0 100644
+--- a/packages/builder/test/views-editor/model.test.ts
++++ b/packages/builder/test/views-editor/model.test.ts
+@@ -17,6 +17,7 @@ import { viewFilterFields, viewFilterNames } from '../../src/views-editor/condit
+ import {
+   addViewOps,
+   issueWords,
++  realChanges,
+   removeViewOps,
+   sameBody,
+   unindexed,
+@@ -270,6 +271,15 @@ describe('the operations and the uses', () => {
+     expect(sameBody(stored, next)).toBe(false);
+   });
+ 
++  it('drops a change that was put back, and keeps a cleared member as a change', () => {
++    const stored = simple({ columns: [TEXT] });
++    expect(
++      realChanges(stored, { name: { en: 'Simple' }, sort: undefined, columns: undefined }),
++    ).toEqual({ columns: undefined });
++    expect('columns' in realChanges(stored, { columns: undefined })).toBe(true);
++    expect(realChanges(stored, { columns: [TEXT, NUMBER] })).toEqual({ columns: [TEXT, NUMBER] });
++  });
++
+   it('finds the pages that use a view, at any depth and in slots (QU05.52)', () => {
+     const node = (n: number, more = {}) => ({
+       id: id(n),
+diff --git a/packages/builder/test/views-editor/not-loaded.test.tsx b/packages/builder/test/views-editor/not-loaded.test.tsx
+new file mode 100644
+index 000000000..b31afd654
+--- /dev/null
++++ b/packages/builder/test/views-editor/not-loaded.test.tsx
+@@ -0,0 +1,74 @@
++// The code of a section cannot be loaded: the tab says so, the builder stays, and opening the tab
++// again asks anew.
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import { act } from 'react';
++import { expect, it, vi } from 'vitest';
++import {
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type DraftSource,
++  type DraftState,
++} from '../../src/index.tsx';
++import { click, i18n, mount } from '../forms/helpers.tsx';
++
++const loads = vi.hoisted(() => ({ count: 0 }));
++vi.mock('../../src/views-editor/ViewsSection.tsx', () => {
++  loads.count += 1;
++  if (loads.count === 1) throw new TypeError('Failed to fetch dynamically imported module');
++  return { ViewsSection: () => <p data-slot="views-editor">views</p> };
++});
++
++it('QU05.50 says that the tab could not be loaded, keeps the builder, and loads it when it is opened again', async () => {
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  const state: DraftState = {
++    open: false,
++    baseVersion: 1,
++    rev: 0,
++    doc: { schemaVersion: 2, objects: [] },
++    layers: [],
++    issues: [],
++    grants: allGrants(),
++  };
++  const source = { load: async () => state } as unknown as DraftSource;
++  const api = {
++    me: { get: async () => ({ features: ['views.core'] }) },
++    builder: {},
++  } as unknown as BuilderApi;
++  const shown = mount();
++  await shown.render(<Builder api={api} registry={registry} source={source} />);
++  const tab = async (key: string) => {
++    const name = String(i18n.t(`builder:sections.${key}`));
++    await vi.waitFor(async () => {
++      const button = [...shown.host.querySelectorAll('nav button')].find(
++        (b) => b.textContent === name,
++      );
++      expect(button).toBeDefined();
++      await click(button);
++    });
++  };
++  const slot = (name: string) => shown.host.querySelector(`[data-slot="${name}"]`);
++  const until = (name: string) =>
++    vi.waitFor(async () => {
++      await act(async () => {
++        await new Promise((r) => setTimeout(r, 10));
++      });
++      expect(slot(name)).not.toBeNull();
++    });
++
++  await tab('views');
++  await until('section-not-loaded');
++  expect(slot('section-not-loaded')?.getAttribute('role')).toBe('alert');
++  expect(slot('section-not-loaded')?.textContent).toBe(String(i18n.t('common:serviceUnavailable')));
++  expect(slot('builder')).not.toBeNull();
++  // Drawn, it does not go on asking.
++  expect(loads.count).toBe(1);
++
++  await tab('data');
++  await tab('views');
++  await until('views-editor');
++  expect(slot('section-not-loaded')).toBeNull();
++  expect(loads.count).toBe(2);
++  shown.unmount();
++});
+diff --git a/packages/builder/test/views-editor/preview-config.test.ts b/packages/builder/test/views-editor/preview-config.test.ts
+new file mode 100644
+index 000000000..8cc70dd76
+--- /dev/null
++++ b/packages/builder/test/views-editor/preview-config.test.ts
+@@ -0,0 +1,206 @@
++// What the live preview of a view is made of, apart from the screen: its small configuration, the
++// client that only reads and the words of a refusal.
++import type { ResolvedConfig, ViewBody } from '@erp/config';
++import { openablePages } from '@erp/runtime';
++import { describe, expect, it, vi } from 'vitest';
++import type { PreviewApi } from '../../src/index.tsx';
++import {
++  previewConfig,
++  readingApi,
++  refusalOf,
++  resolvedView,
++} from '../../src/views-editor/preview-config.ts';
++
++const field = (id: string, more: object = {}) => ({
++  id,
++  key: id,
++  typeId: 'task',
++  type: 'text',
++  name: { en: id },
++  order: 1,
++  readonly: false,
++  ...more,
++});
++const allow = { allow: true };
++const typeOf = (id: string, fields: object[]) => ({
++  id,
++  key: id,
++  name: { en: id },
++  pluralName: { en: id },
++  storage: 'json',
++  fields,
++  access: { read: allow, create: allow, update: allow, delete: allow },
++});
++const config = {
++  recordTypes: [
++    typeOf('task', [field('title'), field('new', { unpublished: true }), field('due')]),
++    typeOf('other', [field('elsewhere')]),
++  ],
++  navigation: [{ id: 'n', key: 'n', label: { en: 'N' }, pageId: 'home', children: [] }],
++  pages: [{ id: 'home', key: 'home', title: { en: 'Home' }, params: [], vars: [], root: {} }],
++  roles: [],
++  heldRoleIds: ['r1'],
++  grants: {},
++  homePageId: 'home',
++  views: [{ id: 'old', key: 'old', name: { en: 'Old' }, typeId: 'task' }],
++} as unknown as ResolvedConfig;
++const ids = { page: 'p1', node: 'b1', listVersion: 2 };
++const view = (more: Partial<ViewBody> = {}) => ({
++  id: 'v1',
++  key: 'x_v1',
++  body: { name: { en: 'Mine' }, typeId: 'task', ...more } as ViewBody,
++});
++const filter = (left: string, right: object = { value: 'a' }) =>
++  ({ v: 1, root: { op: 'eq', left: { field: left }, right } }) as unknown as ViewBody['filter'];
++
++describe('previewConfig', () => {
++  it('has one page, which opens, with a list of the view and nothing to make or change', () => {
++    const before = structuredClone(config);
++    const v = view({ sort: [{ field: 'title', dir: 'asc' }], roles: ['r1'] });
++    const out = previewConfig(config, v, ids);
++    if ('problem' in out) throw new Error(out.problem);
++    expect(out.pages).toHaveLength(1);
++    expect(out.pages[0]).toMatchObject({ id: 'p1', title: { en: 'Mine' } });
++    expect(out.pages[0]?.root).toEqual({
++      id: 'b1',
++      type: 'list',
++      v: 2,
++      settings: { typeId: 'task', viewId: 'v1', columns: [], pageSize: 10, userFilter: false },
++    });
++    expect([...openablePages(out)]).toEqual(['p1']);
++    expect(out.navigation).toEqual([]);
++    // The view alone, without its roles: whoever edits it sees it.
++    expect(out.views).toEqual([resolvedView(v)]);
++    expect(out.views?.[0]).not.toHaveProperty('roles');
++    expect(out.recordTypes[0]?.access).toEqual({
++      read: allow,
++      create: { allow: false },
++      update: { allow: false },
++      delete: allow,
++    });
++    expect(out.recordTypes[1]).toEqual(config.recordTypes[1]);
++    expect(config).toEqual(before);
++  });
++
++  it('says that the record type is not there', () => {
++    expect(previewConfig(config, view({ typeId: 'gone' }), ids)).toEqual({ problem: 'type' });
++  });
++
++  it.each<[string, Partial<ViewBody>]>([
++    ['sort', { sort: [{ field: 'BAD', dir: 'asc' }] }],
++    ['columns', { columns: ['title', 'BAD'] }],
++    ['filter', { filter: filter('BAD') }],
++    ['the other side of a filter', { filter: filter('title', { field: 'BAD' }) }],
++    ['groupBy', { groupBy: { field: 'BAD' }, measures: [{ fn: 'count' }] }],
++    [
++      'thenBy',
++      { groupBy: { field: 'title' }, thenBy: { field: 'BAD' }, measures: [{ fn: 'count' }] },
++    ],
++    ['measures', { measures: [{ fn: 'sum', field: 'BAD' }] }],
++  ])('refuses a field that is hidden, of another type or unpublished: %s', (_place, body) => {
++    for (const bad of ['hidden', 'elsewhere', 'new']) {
++      const named = JSON.parse(JSON.stringify(body).replaceAll('BAD', bad));
++      expect(previewConfig(config, view(named), ids), bad).toEqual({ problem: 'field' });
++    }
++    const good = JSON.parse(JSON.stringify(body).replaceAll('BAD', 'due'));
++    expect(previewConfig(config, view(good), ids)).not.toHaveProperty('problem');
++  });
++
++  it('takes the system fields', () => {
++    const v = view({
++      columns: ['id', 'ownerId'],
++      sort: [{ field: 'createdAt', dir: 'desc' }],
++      groupBy: { field: 'updatedAt', period: 'month' },
++      measures: [{ fn: 'count' }],
++    });
++    expect(previewConfig(config, v, ids)).not.toHaveProperty('problem');
++  });
++});
++
++describe('readingApi', () => {
++  /** As an oRPC client: every name is there and is a function. */
++  const proxy = (calls: string[], path: string[] = []): unknown =>
++    new Proxy(() => {}, {
++      get: (_t, name) =>
++        typeof name === 'string' && name !== 'then' ? proxy(calls, [...path, name]) : undefined,
++      apply: async () => {
++        calls.push(path.join('.'));
++        return { features: ['core', 'records.csv', 'ai.chat'] };
++      },
++    });
++
++  it('sends the reads on and never a write', async () => {
++    const calls: string[] = [];
++    const api = readingApi(proxy(calls) as PreviewApi);
++    type Call = (input?: unknown) => Promise<unknown>;
++    const records = api.records as unknown as Record<string, Call>;
++    for (const name of ['create', 'update', 'remove', 'importCsv', 'exportCsv', 'uniqueRecheck']) {
++      await expect(records[name]?.({}), name).rejects.toThrow('only reads');
++    }
++    expect(calls).toEqual([]);
++    for (const name of ['list', 'get', 'totals', 'labels', 'computed']) await records[name]?.({});
++    await api.people?.list({ ids: [] });
++    await api.org?.unitsList();
++    await api.formulas?.plans();
++    await api.money?.context();
++    await api.money?.rates?.table();
++    expect(calls).toEqual([
++      'records.list',
++      'records.get',
++      'records.totals',
++      'records.labels',
++      'records.computed',
++      'people.list',
++      'org.unitsList',
++      'formulas.plans',
++      'money.context',
++      'money.rates.table',
++    ]);
++  });
++
++  it('has no other procedure, although the client has every name', () => {
++    const api = readingApi(proxy([]) as PreviewApi);
++    expect(Object.keys(api).sort()).toEqual([
++      'formulas',
++      'me',
++      'money',
++      'org',
++      'people',
++      'records',
++    ]);
++    for (const name of ['importStart', 'history', 'importCancel']) {
++      expect(api.records).not.toHaveProperty(name);
++    }
++  });
++
++  it('leaves the files of a list out of the features', async () => {
++    const me = await readingApi(proxy([]) as PreviewApi).me.get();
++    expect(me.features).toEqual(['core', 'ai.chat']);
++  });
++
++  it('offers no lookup the client does not have (the staff app)', () => {
++    const own = { me: { get: vi.fn() }, records: {}, config: {} } as unknown as PreviewApi;
++    expect(Object.keys(readingApi(own)).sort()).toEqual(['me', 'records']);
++  });
++});
++
++describe('refusalOf', () => {
++  const issue = (...codes: string[]) => ({
++    code: 'VALIDATION',
++    issues: codes.map((code) => ({ path: 'sort', code })),
++  });
++  it('tells the refusals apart', () => {
++    expect(refusalOf(issue('field_not_ready'))).toBe('fieldNotReady');
++    expect(refusalOf(issue('unknown_field'))).toBe('unknownField');
++    // To try again would not help.
++    expect(refusalOf(issue('field_not_ready', 'unknown_field'))).toBe('unknownField');
++    expect(refusalOf(issue('too_complex'))).toBe('filter');
++    expect(refusalOf({ code: 'VALIDATION' })).toBe('filter');
++    expect(refusalOf({ code: 'QUERY_LIMIT' })).toBe('queryLimit');
++    expect(refusalOf({ code: 'FORBIDDEN' })).toBe('forbidden');
++    for (const code of ['NOT_FOUND', 'UNKNOWN', 'RATE_LIMITED']) {
++      expect(refusalOf({ code })).toBe('other');
++    }
++    expect(refusalOf(null)).toBe('other');
++  });
++});
+diff --git a/packages/builder/test/views-editor/preview.test.tsx b/packages/builder/test/views-editor/preview.test.tsx
+new file mode 100644
+index 000000000..e615fc580
+--- /dev/null
++++ b/packages/builder/test/views-editor/preview.test.tsx
+@@ -0,0 +1,824 @@
++// The live preview of a view (QU05.61, .62), in the real page runtime. The preview client is the
++// app's real oRPC client with only its link faked, so every call that would be sent is seen, and
++// one that is not sent shows nothing.
++import { readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { join } from 'node:path';
++import { createRegistry, loadBlock, registerStandardBlocks } from '@erp/blocks';
++import {
++  applyOps,
++  type ConfigDoc,
++  type ConfigLayer,
++  type ConfigObject,
++  type DraftOp,
++  resolveConfig,
++  type ViewBody,
++} from '@erp/config';
++import { I18nextProvider } from '@erp/i18n';
++import { act, type ReactNode, useState } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { BuilderProvider } from '../../src/context.tsx';
++import {
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type DraftSource,
++  type DraftState,
++  type PreviewApi,
++} from '../../src/index.tsx';
++import { ViewPreview } from '../../src/views-editor/ViewPreview.tsx';
++import { click, i18n, type Mounted, mount, setValue } from '../forms/helpers.tsx';
++
++const id = (n: number) => `0190f518-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const [TYPE, COMPANY, VIEW, ROLE, ME_ID] = [id(1), id(2), id(31), id(41), id(71)];
++const [TITLE, AMOUNT, PRICE, CUSTOMER] = [id(11), id(12), id(13), id(14)];
++const [STAGE, AGE, ENTITY, DUE] = [id(15), id(16), id(17), id(18)];
++
++const object = (objectId: string, kind: string, key: string, body: unknown) =>
++  ({ id: objectId, kind, key, rev: 1, body }) as ConfigObject;
++const field = (objectId: string, type: string, name: string, more: object = {}) =>
++  object(objectId, 'field', `x_${name.toLowerCase()}`, {
++    typeId: TYPE,
++    type,
++    name: { en: name },
++    order: Number(objectId.slice(-2)),
++    ...more,
++  });
++const names = (one: string) => ({ name: { en: one }, pluralName: { en: `${one}s` } });
++const allow = { allow: true };
++const eq = (left: string, right: object) =>
++  ({ v: 1, root: { op: 'eq', left: { field: left }, right } }) as unknown as ViewBody['filter'];
++
++const PLAIN: ViewBody = { name: { en: 'Open items' }, typeId: TYPE, columns: [TITLE, AMOUNT] };
++
++const layerOf = (view: ViewBody): ConfigLayer => ({
++  templateId: id(9),
++  version: 1,
++  doc: {
++    schemaVersion: 2,
++    objects: [
++      object(TYPE, 'record_type', 'x_item', { ...names('Item'), storage: 'json' }),
++      object(COMPANY, 'record_type', 'x_company', { ...names('Company'), storage: 'json' }),
++      field(TITLE, 'text', 'Title', { indexed: true }),
++      field(AMOUNT, 'number', 'Amount'),
++      field(PRICE, 'money', 'Price'),
++      field(CUSTOMER, 'reference', 'Customer', { targetTypeId: COMPANY, onDelete: 'clear' }),
++      field(STAGE, 'choice', 'Stage', { options: [{ id: 'won', label: { en: 'Won' } }] }),
++      field(AGE, 'number', 'Age', { computed: { formula: '1' } }),
++      field(ENTITY, 'legalEntity', 'Entity'),
++      field(DUE, 'date', 'Due'),
++      object(ROLE, 'role', 'x_all', {
++        name: { en: 'All' },
++        order: 1,
++        grants: {},
++        rules: { [TYPE]: { read: allow, create: allow, update: allow, delete: allow } },
++      }),
++      object(VIEW, 'view', 'x_open', view),
++    ],
++  } as ConfigDoc,
++});
++
++const ME = {
++  user: { id: ME_ID, email: 'a@b.c', name: 'A' },
++  tenant: { id: id(72), name: 'T', subdomain: 't' },
++  roles: [],
++  grants: allGrants(),
++  features: ['core', 'builder', 'views.core', 'records.csv'],
++  permissionsVersion: 1,
++  configVersion: 1,
++  billingAlert: null,
++  locked: false,
++  support: null,
++};
++const at = '2030-01-01T00:00:00.000Z';
++const row = (n: number, title: string) => ({
++  id: id(1000 + n),
++  typeId: TYPE,
++  ownerId: null,
++  createdAt: at,
++  createdBy: ME_ID,
++  updatedAt: at,
++  updatedBy: ME_ID,
++  version: 1,
++  values: { [TITLE]: title, [AMOUNT]: n },
++});
++const refusal = (code: string, data?: unknown) => Object.assign(new Error(code), { code, data });
++const issue = (code: string, path = 'sort') => refusal('VALIDATION', { issues: [{ path, code }] });
++
++type Input = Record<string, unknown> & { sort?: { field: string }[] };
++type Answer = (input: Input) => unknown;
++
++const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
++const { createORPCClient } = app('@orpc/client') as {
++  createORPCClient(link: {
++    call(path: readonly string[], input: unknown): Promise<unknown>;
++  }): unknown;
++};
++
++/** The server behind the link of the preview client: what is asked, and what it answers. */
++function server(given: Record<string, Answer> = {}) {
++  const calls: { name: string; input: Input }[] = [];
++  const answers: Record<string, Answer> = {
++    'me.get': () => ME,
++    'config.resolved': () => ({
++      version: 1,
++      config: resolveConfig(
++        {
++          layers: [layerOf(PLAIN)],
++          doc: { schemaVersion: 2, objects: [] },
++          features: ME.features,
++        },
++        [ROLE],
++        { id: ME_ID },
++      ),
++    }),
++    'formulas.plans': () => ({ types: {} }),
++    'records.list': (q) => ({
++      rows: [row(1, `by ${q.sort?.map((s) => s.field).join() || 'none'}`)],
++      nextCursor: null,
++    }),
++    'records.totals': () => ({ groups: [{ key: null, values: [3] }], truncated: false }),
++    'records.computed': () => ({}),
++    ...given,
++  };
++  const api = createORPCClient({
++    call: async (path, input) => {
++      const name = path.join('.');
++      calls.push({ name, input: input as Input });
++      const answer = answers[name];
++      if (!answer) throw refusal('FORBIDDEN');
++      return answer(input as Input);
++    },
++  }) as PreviewApi;
++  const of = (name: string) => calls.filter((c) => c.name === name).map((c) => c.input);
++  return { api, calls, answers, of };
++}
++type Server = ReturnType<typeof server>;
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++beforeAll(async () => {
++  const list = registry.get('list');
++  if (list) await loadBlock(list);
++});
++
++let shown: Mounted | undefined;
++let watch: MutationObserver | undefined;
++afterEach(async () => {
++  watch?.disconnect();
++  vi.useRealTimers();
++  shown?.unmount();
++  shown = undefined;
++  await i18n.changeLanguage('en');
++});
++const t = (key: string, values?: Record<string, unknown>) => String(i18n.t(key, values ?? {}));
++const host = () => shown?.host as HTMLElement;
++const settle = async (ms = 0) => {
++  for (let i = 0; i < 6; i++) {
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, ms));
++    });
++  }
++};
++const FAKED = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] as const;
++/** Time goes by in slices: what a timer changed is drawn at the end of its slice. */
++const pass = async (ms: number) => {
++  for (let left = ms; left > 0; left -= 100) {
++    await act(async () => {
++      await vi.advanceTimersByTimeAsync(Math.min(left, 100));
++    });
++  }
++};
++/** The text of each record shown. */
++const rows = () => [...host().querySelectorAll('[data-row-id]')].map((r) => r.textContent);
++const refused = () =>
++  [...host().querySelectorAll('[data-slot="view-preview-refused"]')].map((p) => p.textContent);
++const notes = () => [...host().querySelectorAll('[role="status"]')].map((p) => p.textContent);
++/** The totals, cell by cell; the lines of a cell joined. */
++const table = () =>
++  [...host().querySelectorAll('[data-slot="view-totals"] tr')].map((r) =>
++    [...r.children].map((cell) => {
++      const lines = [...cell.querySelectorAll('span span')].map((line) => line.textContent);
++      return lines.length > 0 ? lines.join(' | ') : cell.textContent;
++    }),
++  );
++
++interface Edit {
++  body?: ViewBody;
++  ready?: boolean;
++  rev?: number;
++}
++/** The preview alone, in the builder's context: `edit` is what the editor hands it. */
++async function preview(
++  s: Server | null,
++  first: Edit = {},
++  draw = async (page: Mounted, node: ReactNode) => {
++    await page.render(node);
++    await settle();
++  },
++) {
++  let change: (next: Edit) => void = () => {};
++  function Harness() {
++    const [now, setNow] = useState({ body: PLAIN, ready: true, rev: 1, ...first });
++    change = (next) => setNow((held) => ({ ...held, ...next }));
++    const value = {
++      registry,
++      store: { state: { baseVersion: 1, rev: now.rev } },
++      ...(s ? { previewApi: s.api } : {}),
++    };
++    return (
++      <BuilderProvider value={value as never}>
++        <ViewPreview
++          view={{ id: VIEW, key: 'x_open', body: PLAIN }}
++          body={now.body}
++          ready={now.ready}
++        />
++      </BuilderProvider>
++    );
++  }
++  // Every record that was in the page at any moment.
++  const seen = new Set<string>();
++  shown = mount();
++  watch?.disconnect();
++  watch = new MutationObserver(() => {
++    if (shown) for (const text of rows()) seen.add(text ?? '');
++  });
++  watch.observe(shown.host, { childList: true, subtree: true });
++  await draw(shown, <Harness />);
++  return { edit: (next: Edit) => act(async () => change(next)), seen };
++}
++/** The same under faked timers, from the first drawing on (`mount` waits on real ones). */
++async function previewOnFakeTime(s: Server, first: Edit = {}) {
++  vi.useFakeTimers({ toFake: [...FAKED] });
++  return preview(s, first, async (page, node) => {
++    const root = createRoot(page.host.appendChild(document.createElement('div')));
++    page.unmount = () => {
++      act(() => root.unmount());
++      page.host.remove();
++    };
++    await act(async () => root.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>));
++    await pass(50);
++  });
++}
++const sortBy = (...fields: string[]): ViewBody => ({
++  ...PLAIN,
++  sort: fields.map((f) => ({ field: f, dir: 'asc' as const })),
++});
++
++describe('QU05.61 the live preview shows the view as it is edited', () => {
++  it('its records with one call, and nothing that writes', async () => {
++    const s = server();
++    const filter = eq(TITLE, { value: 'a' });
++    await preview(s, { body: { ...sortBy(TITLE), filter } });
++    expect(rows()).toEqual([`by ${TITLE}1`]);
++    expect(s.of('records.list')).toEqual([
++      { typeId: TYPE, filter, sort: [{ field: TITLE, dir: 'asc' }], limit: 10 },
++    ]);
++    // The person may create and import: the preview offers neither.
++    expect([...host().querySelectorAll('button')].map((b) => b.textContent)).toEqual([
++      'Title↑',
++      'Amount',
++    ]);
++    expect(host().querySelector('[data-slot="view-totals"]')).toBeNull();
++    expect(new Set(s.calls.map((c) => c.name))).toEqual(
++      new Set(['config.resolved', 'me.get', 'formulas.plans', 'records.list']),
++    );
++  });
++
++  it('within one second of the last edit, once for each pause', async () => {
++    const s = server();
++    const { edit } = await previewOnFakeTime(s);
++    expect(s.of('records.list')).toHaveLength(1);
++    for (const f of [TITLE, AMOUNT, DUE]) {
++      await edit({ body: sortBy(f) });
++      await pass(300);
++    }
++    // Still being edited: the view of before.
++    expect(s.of('records.list')).toHaveLength(1);
++    expect(rows()).toEqual(['by none1']);
++    await pass(700);
++    expect(s.of('records.list').map((q) => q.sort?.[0]?.field)).toEqual([undefined, DUE]);
++    expect(rows()).toEqual([`by ${DUE}1`]);
++    await pass(5_000);
++    expect(s.of('records.list')).toHaveLength(2);
++
++    // An edit taken back within the pause asks nothing.
++    await edit({ body: sortBy(TITLE) });
++    await pass(200);
++    await edit({ body: sortBy(DUE) });
++    await pass(1_000);
++    expect(s.of('records.list')).toHaveLength(2);
++    // The name is shown and not read.
++    await edit({ body: { ...sortBy(DUE), name: { en: 'Due soon' } } });
++    await pass(1_000);
++    expect(host().querySelector('h1')?.textContent).toBe('Due soon');
++    expect(s.of('records.list')).toHaveLength(2);
++    expect(s.of('config.resolved')).toHaveLength(1);
++  });
++
++  it('drops the late answer of a view that was edited since', async () => {
++    const waiting = new Map<string, () => void>();
++    const s = server({
++      'records.list': (q) =>
++        new Promise((done) => {
++          const by = q.sort?.[0]?.field ?? 'none';
++          waiting.set(by, () => done({ rows: [row(1, `by ${by}`)], nextCursor: null }));
++        }),
++    });
++    const { edit, seen } = await preview(s, { body: sortBy(TITLE) });
++    expect(notes()).toEqual([t('views:preview.loading')]);
++    await edit({ body: sortBy(DUE) });
++    await settle(100);
++    expect([...waiting.keys()]).toEqual([TITLE, DUE]);
++    await act(async () => waiting.get(DUE)?.());
++    await settle();
++    expect(rows()).toEqual([`by ${DUE}1`]);
++    await act(async () => waiting.get(TITLE)?.());
++    await settle();
++    expect(rows()).toEqual([`by ${DUE}1`]);
++    expect([...seen]).toEqual([`by ${DUE}1`]);
++  });
++
++  it('keeps the last whole view while a line is unfinished or a part is not valid', async () => {
++    const s = server();
++    const { edit } = await preview(s, { body: sortBy(TITLE) });
++    await edit({ body: sortBy(DUE), ready: false });
++    await settle(100);
++    expect(notes()).toEqual([t('views:preview.waiting')]);
++    expect(rows()).toEqual([`by ${TITLE}1`]);
++    expect(s.of('records.list')).toHaveLength(1);
++    await edit({ ready: true });
++    expect(notes()).toEqual([]);
++    await settle(100);
++    expect(rows()).toEqual([`by ${DUE}1`]);
++    shown?.unmount();
++
++    // A view that is not valid from the start has no preview to keep.
++    const other = server();
++    await preview(other, { ready: false });
++    expect(notes()).toEqual([t('views:preview.waiting')]);
++    expect(rows()).toEqual([]);
++    expect(other.of('records.list')).toEqual([]);
++  });
++
++  it('reads the configuration again when the draft is another one, and the records not', async () => {
++    const s = server();
++    const { edit } = await preview(s);
++    await edit({ rev: 2 });
++    await settle();
++    expect(s.of('config.resolved')).toHaveLength(2);
++    expect(s.of('records.list')).toHaveLength(1);
++    expect(rows()).toHaveLength(1);
++    // The answer for an older draft comes too late.
++    const late: ((value: unknown) => void)[] = [];
++    s.answers['config.resolved'] = () => new Promise((done) => late.push(done));
++    await edit({ rev: 3 });
++    await edit({ rev: 4 });
++    expect(late).toHaveLength(2);
++    await act(async () => late[0]?.({ version: 1, config: { recordTypes: [], pages: [] } }));
++    await settle();
++    expect(refused()).toEqual([]);
++    expect(rows()).toHaveLength(1);
++    s.answers['config.resolved'] = () => Promise.reject(refusal('INTERNAL'));
++    await edit({ rev: 5 });
++    await settle();
++    expect(refused()).toEqual([t('views:preview.failed')]);
++    expect(rows()).toEqual([]);
++  });
++
++  it('sorts by the view again after an edit, not by the column that was clicked', async () => {
++    const s = server();
++    const { edit } = await preview(s, { body: sortBy(TITLE) });
++    await click([...host().querySelectorAll('th button')].find((b) => b.textContent === 'Amount'));
++    await settle();
++    expect(rows()).toEqual([`by ${AMOUNT}1`]);
++    await edit({ body: sortBy(DUE) });
++    await settle(100);
++    expect(rows()).toEqual([`by ${DUE}1`]);
++    // A view whose records are still known: they are not the clicked ones either.
++    await edit({ body: sortBy(TITLE) });
++    await settle(100);
++    expect(rows()).toEqual([`by ${TITLE}1`]);
++  });
++
++  it('its totals, with both groupings, names in one call and a line for each currency', async () => {
++    const [ANNA, ONE, TWO] = [id(81), id(91), id(92)];
++    const euro = (amount: number) => ({ currency: 'EUR', amount });
++    const s = server({
++      'records.totals': () => ({
++        groups: [
++          { key: '2026-12-01', key2: ONE, values: [2, [euro(1250)], 1.5] },
++          {
++            key: '2026-12-01',
++            key2: TWO,
++            values: [1, [euro(100), { currency: 'USD', amount: 250 }], 0],
++          },
++          { key: null, key2: null, values: [4, [], null] },
++        ],
++        truncated: false,
++      }),
++      'records.labels': () => ({ [ONE]: 'Acme', [TWO]: 'Globex' }),
++      'people.list': () => ({ people: [{ id: ANNA, name: 'Anna' }] }),
++    });
++    const measures: ViewBody['measures'] = [
++      { fn: 'count' },
++      { fn: 'sum', field: PRICE },
++      { fn: 'avg', field: AMOUNT },
++    ];
++    const body: ViewBody = {
++      ...PLAIN,
++      groupBy: { field: DUE, period: 'month' },
++      thenBy: { field: CUSTOMER },
++      measures,
++    };
++    const { edit } = await preview(s, { body });
++    expect(s.of('records.totals')).toEqual([
++      { typeId: TYPE, groupBy: body.groupBy, thenBy: body.thenBy, measures },
++    ]);
++    expect(table()).toEqual([
++      ['Due (Month)', 'Customer', 'Number of records', 'Sum: Price', 'Average: Amount'],
++      ['Dec 1, 2026', 'Acme', '2', '€12.50', '1.5'],
++      ['Dec 1, 2026', 'Globex', '1', '€1.00 | $2.50', '0'],
++      ['—', '—', '4', '—', '—'],
++    ]);
++    expect(s.of('records.labels')).toHaveLength(1);
++    expect(rows()).toHaveLength(1);
++
++    // People, with one call too; one the lookup leaves out has left.
++    s.answers['records.totals'] = () => ({
++      groups: [
++        { key: ANNA, values: [2] },
++        { key: id(82), values: [1] },
++      ],
++      truncated: false,
++    });
++    await edit({ body: { ...PLAIN, groupBy: { field: 'ownerId' }, measures: [{ fn: 'count' }] } });
++    await settle(100);
++    expect(table()).toEqual([
++      ['Owner', 'Number of records'],
++      ['Anna', '2'],
++      [t('records:user.unknown'), '1'],
++    ]);
++    expect(s.of('people.list')).toHaveLength(1);
++  });
++
++  it('shows the first 50 groups and says so', async () => {
++    const s = server({
++      'records.totals': () => ({
++        groups: Array.from({ length: 51 }, (_, i) => ({ key: `key ${i}`, values: [i] })),
++        truncated: false,
++      }),
++    });
++    const by = (f: string): ViewBody => ({
++      ...PLAIN,
++      groupBy: { field: f },
++      measures: [{ fn: 'count' }],
++    });
++    const { edit } = await preview(s, { body: by(ENTITY) });
++    expect(table()).toHaveLength(51);
++    expect(table()[50]).toEqual(['key 49', '49']);
++    const more = () => host().textContent?.includes(t('views:preview.moreGroups', { count: 50 }));
++    expect(more()).toBe(true);
++
++    s.answers['records.totals'] = () => ({
++      groups: [{ key: 'won', values: [1] }],
++      truncated: false,
++    });
++    await edit({ body: by(STAGE) });
++    await settle(100);
++    expect(table()).toEqual([
++      ['Stage', 'Number of records'],
++      ['Won', '1'],
++    ]);
++    expect(more()).toBe(false);
++  });
++
++  it('a field type this build does not know breaks neither the records nor the totals', async () => {
++    const s = server({
++      'records.totals': () => ({ groups: [{ key: 'odd one', values: [1] }], truncated: false }),
++    });
++    const resolved = s.answers['config.resolved'] as Answer;
++    s.answers['config.resolved'] = (q) => {
++      const answer = JSON.stringify(resolved(q));
++      expect(answer).toContain('"legalEntity"');
++      return JSON.parse(answer.replace('"legalEntity"', '"fromTomorrow"'));
++    };
++    await preview(s, {
++      body: {
++        ...PLAIN,
++        columns: [TITLE, ENTITY],
++        groupBy: { field: ENTITY },
++        measures: [{ fn: 'count' }],
++      },
++    });
++    expect(rows()).toHaveLength(1);
++    expect(table()[1]).toEqual(['odd one', '1']);
++  });
++
++  it('says when the count stopped, and that there is nothing to total', async () => {
++    const s = server({
++      'records.totals': () => ({
++        groups: [{ key: null, values: [10_000] }],
++        truncated: false,
++        capped: true,
++      }),
++    });
++    const { edit } = await preview(s, { body: { ...PLAIN, measures: [{ fn: 'count' }] } });
++    expect(table()).toEqual([['Number of records'], ['10,000+']]);
++    s.answers['records.totals'] = () => ({ groups: [], truncated: false });
++    await edit({ body: { ...PLAIN, groupBy: { field: STAGE }, measures: [{ fn: 'count' }] } });
++    await settle(100);
++    expect(table()[1]).toEqual([t('records:chart.noData')]);
++  });
++
++  it('without a preview client says so; without records too', async () => {
++    await preview(null);
++    expect(notes()).toEqual([t('views:preview.none')]);
++    shown?.unmount();
++    await preview(server({ 'records.list': () => ({ rows: [], nextCursor: null }) }));
++    expect(host().querySelector('[data-slot="list-empty"]')?.textContent).toBe(
++      t('records:list.noMatches'),
++    );
++  });
++
++  it('says that a page parameter of the filter is empty here', async () => {
++    const { edit } = await preview(server(), {
++      body: { ...PLAIN, filter: eq(TITLE, { var: 'page.title' }) },
++    });
++    const said = () => host().querySelector('[data-slot="view-preview-param"]')?.textContent;
++    expect(said()).toBe(t('views:preview.pageParam'));
++    await edit({ body: PLAIN });
++    await settle(100);
++    expect(rows()).toHaveLength(1);
++    expect(said()).toBeUndefined();
++  });
++});
++
++describe('QU05.62 a refused view shows why and no records', () => {
++  const REFUSALS: [string, () => unknown][] = [
++    ['fieldNotReady', () => issue('field_not_ready')],
++    ['unknownField', () => issue('unknown_field')],
++    ['filter', () => issue('invalid_operand', 'filter')],
++    ['queryLimit', () => refusal('QUERY_LIMIT', { code: 'FILTER_NOT_INDEXED', typeId: TYPE })],
++    ['forbidden', () => refusal('FORBIDDEN')],
++    ['other', () => refusal('INTERNAL_SERVER_ERROR')],
++  ];
++  const fail = (error: () => unknown): Answer => {
++    return () => Promise.reject(error());
++  };
++
++  it.each(REFUSALS)('the records are refused: %s', async (key, error) => {
++    const { seen } = await preview(server({ 'records.list': fail(error) }));
++    expect(refused()).toEqual([t(`views:preview.refused.${key}`)]);
++    expect(refused()[0]).not.toContain('preview.refused');
++    expect(host().querySelector('[data-slot="list-block"]')).toBeNull();
++    expect([...seen]).toEqual([]);
++  });
++
++  it.each(REFUSALS)('the totals are refused, the records are not: %s', async (key, error) => {
++    const { seen } = await preview(server({ 'records.totals': fail(error) }), {
++      body: { ...PLAIN, groupBy: { field: STAGE }, measures: [{ fn: 'count' }] },
++    });
++    expect(refused()).toEqual([t(`views:preview.refused.${key}`)]);
++    expect(host().querySelector('[data-slot="view-totals"]')).toBeNull();
++    expect([...seen]).toEqual([]);
++  });
++
++  it('a filter that is too large is one that does not fit', async () => {
++    // The runtime itself refuses it for the totals; the server for the records.
++    const args = Array.from({ length: 199 }, (_, i) => ({
++      op: 'eq',
++      left: { field: TITLE },
++      right: { value: `v${i}` },
++    }));
++    const s = server({ 'records.list': fail(() => issue('too_complex', 'filter')) });
++    const root = { op: 'and', args };
++    await preview(s, {
++      body: {
++        ...PLAIN,
++        filter: { v: 1, root } as unknown as ViewBody['filter'],
++        measures: [{ fn: 'count' }],
++      },
++    });
++    expect(refused()).toEqual([t('views:preview.refused.filter')]);
++    expect(rows()).toEqual([]);
++  });
++
++  /** A server that knows `AGE` is calculated when it is read, as the real one. */
++  function calculated() {
++    const guard = (then: Answer): Answer => {
++      return (q) => {
++        const named = JSON.stringify([q.sort, q.filter, q.groupBy, q.measures]).includes(AGE);
++        return named ? Promise.reject(issue('unknown_field')) : then(q);
++      };
++    };
++    const computed = { [AGE]: { mode: 'read', plan: {} } };
++    const s = server({
++      'formulas.plans': () => ({
++        types: { [TYPE]: { computed, defaults: {}, rules: [], showWhen: {} } },
++      }),
++    });
++    for (const name of ['records.list', 'records.totals']) {
++      s.answers[name] = guard(s.answers[name] as Answer);
++    }
++    return s;
++  }
++
++  it.each<[string, Partial<ViewBody>]>([
++    ['sort', { sort: [{ field: AGE, dir: 'asc' }] }],
++    ['filter', { filter: eq(AGE, { value: 1 }) }],
++    ['grouping', { groupBy: { field: AGE }, measures: [{ fn: 'count' }] }],
++    ['measure', { measures: [{ fn: 'sum', field: AGE }] }],
++  ])(
++    'a %s on a field calculated when it is read: the reason and never a record',
++    async (_p, more) => {
++      const s = calculated();
++      const { edit, seen } = await preview(s, { body: { ...PLAIN, ...more } });
++      expect(refused()).toEqual([t('views:preview.refused.unknownField')]);
++      expect([...seen]).toEqual([]);
++      // The list block alone would have asked once more, without that part.
++      expect(s.of('records.list')).toHaveLength(1);
++      // The field may be a column.
++      await edit({ body: { ...PLAIN, columns: [TITLE, AGE] } });
++      await settle(100);
++      expect(refused()).toEqual([]);
++      expect(rows()).toHaveLength(1);
++    },
++  );
++
++  it.each<[string, Partial<ViewBody>, string]>([
++    ['the record type is not there', { typeId: COMPANY }, 'type'],
++    ['a column is not there', { columns: [TITLE, id(99)] }, 'field'],
++    ['the field of the sort is not there', { sort: [{ field: id(99), dir: 'asc' }] }, 'field'],
++  ])('%s: nothing is asked', async (_case, more, key) => {
++    const s = server();
++    await preview(s, { body: { ...PLAIN, ...more } });
++    expect(refused()).toEqual([t(`views:preview.${key}`)]);
++    expect(rows()).toEqual([]);
++    expect(s.of('records.list')).toEqual([]);
++  });
++
++  it('a field only the draft has: the reason, not records without that part', async () => {
++    const s = server();
++    const resolved = s.answers['config.resolved'] as Answer;
++    s.answers['config.resolved'] = (q) => {
++      const out = structuredClone(resolved(q)) as {
++        config: { recordTypes: { fields: { id: string; unpublished?: true }[] }[] };
++      };
++      for (const type of out.config.recordTypes) {
++        for (const f of type.fields) if (f.id === DUE) f.unpublished = true;
++      }
++      return out;
++    };
++    const filter = eq(DUE, { value: '2030-01-01' });
++    const { edit } = await preview(s, { body: { ...PLAIN, filter } });
++    expect(refused()).toEqual([t('views:preview.field')]);
++    expect(s.of('records.list')).toEqual([]);
++    await edit({ body: PLAIN });
++    await settle(100);
++    expect(rows()).toHaveLength(1);
++  });
++
++  it('asks again by itself while a field is being calculated, and keeps the reason', async () => {
++    let ready = false;
++    let release: (() => void) | undefined;
++    const s = server({
++      'records.list': () =>
++        ready
++          ? new Promise((done) => {
++              release = () => done({ rows: [row(1, 'ready')], nextCursor: null });
++            })
++          : Promise.reject(issue('field_not_ready')),
++    });
++    await previewOnFakeTime(s);
++    const why = [t('views:preview.refused.fieldNotReady')];
++    expect(refused()).toEqual(why);
++    const before = s.of('records.list').length;
++    ready = true;
++    await pass(5_100);
++    expect(s.of('records.list')).toHaveLength(before + 1);
++    expect(refused()).toEqual(why);
++    await act(async () => release?.());
++    await pass(10);
++    expect(refused()).toEqual([]);
++    expect(rows()).toEqual(['ready1']);
++  });
++
++  it('records that were shown go when a later read of them is refused', async () => {
++    const s = server();
++    await previewOnFakeTime(s);
++    expect(rows()).toHaveLength(1);
++    s.answers['records.list'] = fail(() => refusal('FORBIDDEN'));
++    await pass(31_000);
++    expect(refused()).toEqual([t('views:preview.refused.forbidden')]);
++    expect(rows()).toEqual([]);
++  });
++});
++
++describe('the preview in the editor', () => {
++  const part = (name: string) => host().querySelector(`[data-part="${name}"]`) as HTMLElement;
++  const press = async (key: string, root: ParentNode = host()) => {
++    const found = [...root.querySelectorAll('button')].find(
++      (b) => (b.getAttribute('aria-label') ?? b.textContent) === t(key),
++    );
++    expect(found, key).toBeDefined();
++    await click(found);
++    await settle();
++  };
++  /** The pause after an edit, and the answer. */
++  const follow = () => settle(90);
++
++  it.each(['en', 'ar-XB'])('QU05.61 and .62 follow the edits of the person in %s', async (lang) => {
++    if (lang !== 'en') {
++      const catalog = JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8'));
++      for (const [ns, texts] of Object.entries(catalog)) {
++        i18n.addResourceBundle(lang, ns, texts as object, true, true);
++      }
++    }
++    await i18n.changeLanguage(lang);
++    const layer = layerOf(PLAIN);
++    const state: DraftState = {
++      open: false,
++      baseVersion: 1,
++      rev: 0,
++      doc: { schemaVersion: 2, objects: [] },
++      layers: [layer],
++      issues: [],
++      grants: allGrants(),
++    };
++    const writes: DraftOp[][] = [];
++    const source: DraftSource = {
++      load: async () => structuredClone(state),
++      apply: async (_now, ops) => {
++        writes.push(ops);
++        const base = { schemaVersion: 2 as const, objects: [] };
++        const doc = applyOps({ owner: 'tenant', layers: [layer], base, doc: state.doc }, ops);
++        return { ...structuredClone(state), open: true, rev: state.rev + 1, doc };
++      },
++      discard: async () => state,
++      publish: async () => undefined,
++    };
++    const s = server();
++    shown = mount();
++    await shown.render(
++      <Builder
++        api={{ me: { get: async () => ME }, builder: {} } as unknown as BuilderApi}
++        registry={registry}
++        source={source}
++        previewApi={s.api}
++      />,
++    );
++    await settle();
++    await press('builder:sections.views');
++    await vi.waitFor(async () => {
++      await settle();
++      expect(host().querySelector('[data-view-key="x_open"]')).not.toBeNull();
++    });
++    await click(host().querySelector('[data-view-key="x_open"]'));
++    await settle();
++    expect(rows()).toHaveLength(1);
++    expect(rows()[0]).toContain('by none');
++    const box = host().querySelector('[data-slot="view-preview"]') as HTMLElement;
++    expect(box.querySelector('h4')?.textContent).toBe(t('views:preview.title'));
++
++    // A sort and a measure: the preview follows, nothing is saved.
++    await press('builder:forms.add', part('sort'));
++    await follow();
++    expect(rows()[0]).toContain(`by ${TITLE}`);
++    await press('builder:forms.add', part('measures'));
++    await follow();
++    expect(table()).toEqual([[t('views:count')], [(3).toLocaleString(lang)]]);
++    // Every box that scrolls has a name and is reached by the keyboard.
++    const regions = [...box.querySelectorAll('section[tabindex="0"]')];
++    expect(regions).toHaveLength(2);
++    for (const region of regions) {
++      const by = region.getAttribute('aria-labelledby');
++      const name =
++        region.getAttribute('aria-label') ?? document.getElementById(by ?? '')?.textContent;
++      expect(name).toBeTruthy();
++    }
++
++    // A line of the filter is only begun: the last whole view stays.
++    const asked = s.of('records.list').length;
++    await press('records:list.editor.addRule');
++    await follow();
++    expect(notes()).toContain(t('views:preview.waiting'));
++    expect(rows()[0]).toContain(`by ${TITLE}`);
++    expect(s.of('records.list')).toHaveLength(asked);
++    await press('views:cancel');
++    expect(notes()).not.toContain(t('views:preview.waiting'));
++
++    // The server refuses the next edit.
++    s.answers['records.list'] = () => Promise.reject(issue('unknown_field'));
++    await press('builder:forms.add', part('sort'));
++    await setValue([...part('sort').querySelectorAll('select')].at(-1), 'desc');
++    await follow();
++    expect(refused()).toEqual([t('views:preview.refused.unknownField')]);
++    expect(rows()).toEqual([]);
++
++    const reads = /^(config\.resolved|me\.get|formulas\.plans|records\.(list|totals))$/;
++    expect(s.calls.map((c) => c.name).filter((name) => !reads.test(name))).toEqual([]);
++    expect(writes).toEqual([]);
++  });
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 64421624d..68de8d8f7 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -3908,6 +3908,7 @@
+       "type": "⟦Çĥööšé á ŕéçöŕð ţýþé.⟧",
+       "field": "⟦Çĥööšé á ƒíéļð.⟧",
+       "missing_ref": "⟦Å ƒíéļð öƒ ţĥíš ṽíéŵ ñö ļöñĝéŕ éẋíšţš.⟧",
++      "missing_role": "⟦Å ŕöļé öƒ ţĥíš ṽíéŵ ñö ļöñĝéŕ éẋíšţš.⟧",
+       "invalid_condition": "⟦Ţĥé ƒíļţéŕ ðöéš ñöţ ƒíţ ţĥé ƒíéļðš.⟧",
+       "field_of_other_type": "⟦Å ƒíéļð ƀéļöñĝš ţö áñöţĥéŕ ŕéçöŕð ţýþé.⟧",
+       "measure_needs_number": "⟦Šüɱ áñð áṽéŕáĝé ñééð á ñüɱƀéŕ öŕ ɱöñéý ƒíéļð.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 11380a7f0..8da3ce20c 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -3908,6 +3908,7 @@
+       "type": "Choose a record type.",
+       "field": "Choose a field.",
+       "missing_ref": "A field of this view no longer exists.",
++      "missing_role": "A role of this view no longer exists.",
+       "invalid_condition": "The filter does not fit the fields.",
+       "field_of_other_type": "A field belongs to another record type.",
+       "measure_needs_number": "Sum and average need a number or money field.",
+diff --git a/packages/runtime/src/data/views.ts b/packages/runtime/src/data/views.ts
+index f5d3f0bd1..bc6d6a861 100644
+--- a/packages/runtime/src/data/views.ts
++++ b/packages/runtime/src/data/views.ts
+@@ -66,11 +66,12 @@ export function expandView(
+       ...(limit !== undefined ? { limit } : {}),
+     };
+   }
+-  // `records.totals` groups by one field: a view's `thenBy` is not sent.
++  // A second grouping stands only beside a first one (`records.totals` refuses it alone).
+   return {
+     typeId: view.typeId,
+     ...(filter ? { filter } : {}),
+     ...(view.groupBy ? { groupBy: { ...view.groupBy } } : {}),
++    ...(view.groupBy && view.thenBy ? { thenBy: { ...view.thenBy } } : {}),
+     measures: view.measures ? view.measures.map((m) => ({ ...m })) : [{ fn: 'count' }],
+   };
+ }
+diff --git a/packages/runtime/test/views.test.ts b/packages/runtime/test/views.test.ts
+index 5d894a963..0c144eec2 100644
+--- a/packages/runtime/test/views.test.ts
++++ b/packages/runtime/test/views.test.ts
+@@ -55,7 +55,7 @@ describe('expandView', () => {
+     });
+   });
+ 
+-  it('turns a totals view into its records.totals query, without thenBy', () => {
++  it('turns a totals view into its records.totals query, with both groupings', () => {
+     const v = view({
+       filter: VIEW_FILTER,
+       sort: [{ field: 'title', dir: 'asc' }],
+@@ -68,9 +68,30 @@ describe('expandView', () => {
+       typeId: 'task',
+       filter: VIEW_FILTER,
+       groupBy: { field: 'due', period: 'month' },
++      thenBy: { field: 'status' },
+       measures: [{ fn: 'sum', field: 'amount' }, { fn: 'count' }],
+     });
+-    expect(out).not.toHaveProperty('thenBy');
++  });
++
++  it('sends thenBy only beside groupBy, and never in a list', () => {
++    const one = view({ groupBy: { field: 'status' }, measures: [{ fn: 'count' }] });
++    expect(expandView({ views: [one] }, { viewId: 'v1' }, 'totals')).toEqual({
++      typeId: 'task',
++      groupBy: { field: 'status' },
++      measures: [{ fn: 'count' }],
++    });
++    // The store refuses a second grouping without a first; the format does not take such a view.
++    const alone = view({ thenBy: { field: 'status' }, measures: [{ fn: 'count' }] });
++    expect(expandView({ views: [alone] }, { viewId: 'v1' }, 'totals')).toEqual({
++      typeId: 'task',
++      measures: [{ fn: 'count' }],
++    });
++    const both = view({
++      groupBy: { field: 'status' },
++      thenBy: { field: 'owner' },
++      measures: [{ fn: 'count' }],
++    });
++    expect(expandView({ views: [both] }, { viewId: 'v1' }, 'list')).toEqual({ typeId: 'task' });
+   });
+ 
+   it('counts when the view has no measures', () => {
+@@ -260,6 +281,7 @@ describe('expandView', () => {
+     // Changing the answers leaves the view alone too.
+     list.sort?.push({ field: 'x', dir: 'asc' });
+     totals.measures.push({ fn: 'count' });
++    if (totals.thenBy) totals.thenBy.field = 'x';
+     expect({ config, listQuery, totalsQuery, scope }).toEqual(before);
+   });
+ });
+@@ -277,6 +299,9 @@ describe('the view parts are the query parts', () => {
+     expectTypeOf<NonNullable<ResolvedView['groupBy']>>().toExtend<
+       NonNullable<TotalsQuery['groupBy']>
+     >();
++    expectTypeOf<NonNullable<ResolvedView['thenBy']>>().toExtend<
++      NonNullable<TotalsQuery['thenBy']>
++    >();
+     expectTypeOf<NonNullable<ResolvedView['measures']>>().toExtend<TotalsQuery['measures']>();
+     expectTypeOf<NonNullable<ResolvedView['filter']>>().toExtend<
+       NonNullable<TotalsQuery['filter']>

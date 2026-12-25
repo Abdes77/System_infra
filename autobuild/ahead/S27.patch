@@ -1,0 +1,1296 @@
+From 9c4886f8617b34cc6891a52967fc92c3839f1839 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 10:19:58 +0000
+Subject: [PATCH] local only: S27a
+
+---
+ autobuild/reports/TUI05S27a.md                |  66 +++
+ docs/DECISIONS.md                             |   4 +
+ .../builder/src/forms/ExprWithFormula.tsx     |  12 +-
+ packages/builder/src/formulas/names.ts        |   5 +-
+ packages/builder/src/formulas/shown.ts        | 202 ++++++++
+ .../src/schema-editor/FormulaSection.tsx      | 129 +++--
+ .../builder/src/schema-editor/RulesEditor.tsx |  23 +-
+ packages/builder/src/source.ts                |   7 +-
+ .../builder/src/views-editor/ViewFilter.tsx   |  25 +-
+ packages/builder/test/formulas/shown.test.tsx | 485 ++++++++++++++++++
+ .../test/views-editor/view-filter.test.tsx    |   2 +-
+ .../ui/src/formula-editor/FormulaEditor.tsx   |   9 +
+ .../formula-editor/formula-editor.test.tsx    |  50 ++
+ 13 files changed, 944 insertions(+), 75 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S27a.md
+ create mode 100644 packages/builder/src/formulas/shown.ts
+ create mode 100644 packages/builder/test/formulas/shown.test.tsx
+
+diff --git a/autobuild/reports/TUI05S27a.md b/autobuild/reports/TUI05S27a.md
+new file mode 100644
+index 000000000..7e2fa0cd9
+--- /dev/null
++++ b/autobuild/reports/TUI05S27a.md
+@@ -0,0 +1,66 @@
++STATUS: DONE
++
++Two owed repairs ahead of TUI05S27: TUI05-F4 (hidden fields in the suggestion list) and TUI05-F5 (the chosen suggestion out of sight).
++Verify: shared run, not run yet
++
++## TUI05-F4: what changed
++
++- New `packages/builder/src/formulas/shown.ts`: `useShownTypes(typeId, cross)` gives the draft's record types with only what the person may be offered. The three callers of `formulaNames` use it in place of the whole draft.
++- How hidden is told from new, without a new procedure:
++  1. What `config.resolved` gives the person is offered. With no open draft nothing else is asked.
++  2. With an open draft, every field it does not give, and every calculated field, is named in a question to the existing `formulas.check` (`ISBLANK(id) OR ISBLANK(x_a) OR ...`, at most 50 fields). The server answers by `draftPolicy`: a new field is known; a hidden one is not, also when the draft moved it; a shown field now calculated from a hidden one is not either.
++  3. Without the formula tools (the view filter only) the preview's mark `unpublished` proves a new field, for a holder of `config.publish`.
++  4. What nothing proves is left out.
++- Cost when an editor opens: one `config.resolved`; with an open draft also one check per record type in reach that has something unsure, plus one for each hidden field, one after the other. A save of a page asks nothing.
++- Nothing is kept on the client beyond the open editor (component state, names and ids only, no record values).
++
++**What the client cannot tell** (left out, as the task says; no text on the screen says so): in the view filter, without `records.formulas` or `config.edit.data`, a new field is not offered to a person without `config.publish`, and a field of a record type that stands only in the draft is offered to nobody until it is published. `ViewFilter` has no caller yet; whoever wires it in should know this.
++
++## Every list of field names from the draft
++
++| List | Showed a hidden field | Now |
++| --- | --- | --- |
++| Suggestions: computed, default, show when (`FormulaSection`), rule (`RulesEditor`), condition (`ExprWithFormula`) | yes | mended |
++| "Show the message at" of a rule (`RulesEditor`) | yes | mended |
++| Date field and "count per" of a number pattern (`FormulaSection`) | yes | mended |
++| Filter of a view (`ViewFilter`) | yes | mended |
++| "Rules" tab of a block's condition (`ExprEditor`), beside our mended formula tab | yes | older, not touched |
++| `FieldPicker` and the other pickers of `forms/pickers.tsx`, `ActionEditor` | yes | older, not touched |
++| Fields and conditions of a role (`RolesEditor`), field list of a type (`SchemaEditor`) | yes | older, not touched |
++| `workflowNameSchema` (TUI04) | yes, by the finding; it is not in this tree | TUI04's |
++
++A field that a stored rule, pattern or filter already names keeps its name there. `builder.draftGet` still sends the whole draft (recorded residual, `docs/THREAT_MODEL.md`).
++
++## TUI05-F5: what changed
++
++`FormulaEditor.tsx` calls `scrollIntoView({ block: 'nearest' })` on the chosen option when the list opens, after a key and after typing. The pointer chooses nothing in this editor, so it scrolls nothing. TUI04's own code for this can go once it has this version.
++
++Looked at in Chromium with a temporary spec (deleted), all three callers at 1280x500 and 390x560, the text area at the lower edge: the chosen option was visible after typing, ArrowDown and PageDown; no sideways scroll; moving the mouse over the list scrolled nothing. All three stand in the page, none in a drawer, so a drawer was not tried. On the real server the same run offered the new field and not a hidden one.
++
++## Tests
++
++- `packages/builder/test/formulas/shown.test.tsx` (new, 12 tests): the lists above, moved, recalculated and new fields, a type the person may not read, `config.resolved` or the check failing, 120 fields at once.
++- `packages/ui/test/formula-editor/formula-editor.test.tsx`: 2 tests more.
++- `packages/builder/test/views-editor/view-filter.test.tsx`: its context has an empty `api` now; no expectation changed.
++- Failed before: with the four callers and the editor as in HEAD, 7 of these tests are red (6 for F4, 1 for F5).
++- Guards taken out one at a time in a throw-away copy (no open draft, calculated fields asked, readable types, fields before the unknown one, hidden types, files known): each turned at least one test red.
++
++## Commands (through `heavy` and `tui05-iso.sh`)
++
++| Command | Exit |
++| --- | --- |
++| `npx vitest run packages/builder packages/ui` (84 files, 2727 tests) | 0 |
++| `node tools/verify.mjs --only typecheck` | 0 |
++| `node tools/verify.mjs --only lint` | 0 |
++| `node tools/verify.mjs --only check` | 0 |
++| `pnpm test:e2e e2e/zz-s27a-look.spec.ts` (temporary, deleted) | 0 |
++| `pnpm test:a11y` (the file argument was ignored, so the whole suite ran: 38 passed) | 0 |
++
++The first four ran on the final tree. The two browser runs came before the last changes to `shown.ts`: after the temporary spec, files became known to the check; after both, the types are asked one after the other instead of together.
++
++## Deviations
++
++- `packages/builder/src/source.ts`: `BuilderApi` has an optional `config`. The client app passes its whole API client already, so no caller changes.
++- Rule 14: nothing generic was built, so nothing was searched.
++
++Skipped: none.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 31ae03195..1d064f456 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12938,3 +12938,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S13: the view's filter offers no field of a type this build has no operators for (its stored line is kept in words), and keeps every page parameter it has seen while it is open. No unit or people lookup (TUI02 brought none to the builder): an id is typed.
+ - TUI05S13: `ExprEditor` hands nothing on while an amount line that was begun cannot be read (no currency, or emptied), and says so: the condition stored before stays, never one without the line; other unfinished lines are still left out. Nothing blocks Publish: neither editor has a way for a field to do that.
+ - TUI05S13, review: `ExprEditor` says "This change is not saved yet. Write the currency after each amount" (new text `forms.amountWaits`) while it hands nothing on; the words before asked for a currency and did not say that the stored condition stays. In the filter of a view the first press on "Edit as text" or "Replace" settles the currency as an edit does, and a page parameter first written into the text is offered in the lines only when the filter is opened again: either would otherwise close the text while the person writes.
++- TUI05S27: the formula editor's suggestions, the field of a rule, the two field lists of a number pattern and the filter of a view offer only what the person may see (`packages/builder/src/formulas/shown.ts`, TUI05-F4). What `config.resolved` gives is offered. What it does not give, and every calculated field, is put to `formulas.check` of the open draft, so the server's own rule (`draftPolicy`) tells a hidden field from a new, moved or remade one; no new procedure. The check names one unknown name at a time, so each hidden field of a type costs one more small request when an editor opens.
++- TUI05S27: where `formulas.check` cannot be asked (without `records.formulas` or `config.edit.data`), a new field is offered only to a holder of `config.publish`, by the mark `unpublished` of their preview, and a field of a record type only the draft has to nobody before it is published: nothing tells it from a hidden one. This concerns the filter of a view alone; the formula editor is not drawn there.
++- TUI05S27: a field that a stored rule, number pattern or view filter names already keeps its name there, also when it is hidden: calling it removed would be wrong. It is offered to no other. A source without `config.resolved` is the staff's, and nothing is hidden from it.
++- TUI05S27: the formula editor brings the chosen suggestion into sight when the list opens, after a key and after typing (`scrollIntoView`, `block: 'nearest'`, TUI05-F5); what is visible already does not move, and the pointer chooses nothing, so it scrolls nothing.
+diff --git a/packages/builder/src/forms/ExprWithFormula.tsx b/packages/builder/src/forms/ExprWithFormula.tsx
+index 0de66dbb1..f98f9e28b 100644
+--- a/packages/builder/src/forms/ExprWithFormula.tsx
++++ b/packages/builder/src/forms/ExprWithFormula.tsx
+@@ -5,11 +5,10 @@ import { text, useTranslation } from '@erp/i18n';
+ import { FIELD_TYPES } from '@erp/records/model';
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
+ import { type SyntheticEvent, useMemo, useRef, useState } from 'react';
+-import { useBuilder } from '../context.tsx';
+ import { type FormulaCheckResult, LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
+ import { formulaNames } from '../formulas/names.ts';
++import { useShownTypes } from '../formulas/shown.ts';
+ import { type FormulaTools, useFormulaTools } from '../formulas/tools.tsx';
+-import { typesOf } from '../schema-editor/model.ts';
+ import { useLookups, useTypeScope } from './context.tsx';
+ import { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
+ import { parseExprText } from './expr-rules.ts';
+@@ -121,20 +120,19 @@ function FormulaTab({
+ }) {
+   const { t, i18n } = useTranslation('builder');
+   const { t: tr } = useTranslation('records');
+-  const { store } = useBuilder();
+   const [formula, setFormula] = useState('');
+   const [refused, setRefused] = useState(false);
+ 
++  const types = useShownTypes(typeId, false);
+   const names = useMemo(() => {
+-    const types = typesOf(store.objects, new Set());
+-    const fields = types.find((r) => r.id === typeId)?.fields ?? [];
++    const fields = types?.find((r) => r.id === typeId)?.fields ?? [];
+     const left = new Set(fields.filter((f) => omit?.has(f.id)).map((f) => f.key));
+-    return formulaNames(types, typeId, {
++    return formulaNames(types ?? [], typeId, {
+       cross: false,
+       lang: i18n.language,
+       systemLabel: (field) => tr(`list.system.${field}`, { defaultValue: field }),
+     }).filter((n) => n.kind !== 'field' || !left.has(n.name));
+-  }, [store.objects, typeId, omit, i18n.language, tr]);
++  }, [types, typeId, omit, i18n.language, tr]);
+ 
+   function answer(result: FormulaCheckResult | null) {
+     setRefused(false);
+diff --git a/packages/builder/src/formulas/names.ts b/packages/builder/src/formulas/names.ts
+index 6c0527247..5b2828d4d 100644
+--- a/packages/builder/src/formulas/names.ts
++++ b/packages/builder/src/formulas/names.ts
+@@ -8,7 +8,7 @@ import type { FormulaName } from './LazyFormulaEditor.tsx';
+ type Field = TypeView['fields'][number];
+ 
+ /** A system name of a formula and the system field it stands for. */
+-const SYSTEM_NAMES: readonly (readonly [string, SystemFieldName])[] = [
++export const SYSTEM_NAMES: readonly (readonly [string, SystemFieldName])[] = [
+   ['id', 'id'],
+   ['owner', 'ownerId'],
+   ['created_at', 'createdAt'],
+@@ -39,7 +39,8 @@ const usable = ({ body }: Field): boolean =>
+ /**
+  * The names a formula on record type `typeId` may use: its fields by key, the system names, and with
+  * `cross` its relations and the records that point to it. Where two names are the same the field
+- * wins over the system name, and both over a reverse name. An unknown type has none.
++ * wins over the system name, and both over a reverse name. An unknown type has none. `types` are
++ * those the person may be offered (`useShownTypes`): the draft itself holds hidden fields too.
+  */
+ export function formulaNames(
+   types: readonly TypeView[],
+diff --git a/packages/builder/src/formulas/shown.ts b/packages/builder/src/formulas/shown.ts
+new file mode 100644
+index 000000000..0e0d53fe3
+--- /dev/null
++++ b/packages/builder/src/formulas/shown.ts
+@@ -0,0 +1,202 @@
++// Which record types and fields of the draft a list may offer this person. The draft holds the
++// fields hidden from them too, so its names alone say nothing. What is published is judged by
++// `config.resolved`; what it does not give is either hidden or only in the draft, and the server's
++// own rule for the draft (`formulas.check`) tells the two apart, also for a field the draft moved,
++// made again or calculates from another formula. What nothing proves is not offered.
++import { useEffect, useMemo, useRef, useState } from 'react';
++import { canPublish } from '../access.ts';
++import { useBuilder } from '../context.tsx';
++import { type TypeView, typesOf } from '../schema-editor/model.ts';
++import { SYSTEM_NAMES } from './names.ts';
++import { type FormulaTools, useFormulaTools } from './tools.tsx';
++
++type Field = TypeView['fields'][number];
++/** The part of a resolved configuration that is read here. */
++interface Resolved {
++  recordTypes: readonly {
++    id: string;
++    access: { read: { allow: boolean } };
++    fields: readonly { id: string; unpublished?: true | undefined }[];
++  }[];
++}
++
++export interface Shown {
++  types: ReadonlySet<string>;
++  fields: ReadonlySet<string>;
++}
++
++/** Fields asked about at once: with keys of 40 characters the text stays under its 4,000. */
++const ASKED = 50;
++/** What the check says of a name it knows and a formula may not read. */
++const UNUSABLE = 'not_allowed_here';
++
++/**
++ * Which of `fields` the check knows on the type, or null when it does not know the type. The check
++ * names one thing at a time, the first in the text: the fields before it are known, and those after
++ * it are asked about again.
++ */
++export async function knownFields(
++  check: FormulaTools['check'],
++  typeId: string,
++  fields: readonly Field[],
++): Promise<Field[] | null> {
++  const ask = async (part: readonly Field[]): Promise<Field[]> => {
++    const starts: number[] = [];
++    let formula = 'ISBLANK(id)';
++    for (const { key } of part) {
++      formula += ' OR ISBLANK(';
++      starts.push(formula.length);
++      formula += `${key})`;
++    }
++    const answer = await check({ typeId, formula, purpose: 'rule' });
++    if (answer.ok) return [...part];
++    const issue = answer.issues[0];
++    const at = starts.indexOf(issue?.from ?? -1);
++    if (at < 0 || !issue || !(issue.code === 'unknown_name' || issue.code === UNUSABLE)) return [];
++    // A field the language cannot use, such as a file, is known all the same.
++    const known = part.slice(0, issue.code === UNUSABLE ? at + 1 : at);
++    return [...known, ...(await some(part.slice(at + 1)))];
++  };
++  const some = async (part: readonly Field[]) => (part.length > 0 ? ask(part) : []);
++  try {
++    const found = await ask(fields.slice(0, ASKED));
++    for (let i = ASKED; i < fields.length; i += ASKED) {
++      found.push(...(await ask(fields.slice(i, i + ASKED))));
++    }
++    return found;
++  } catch {
++    // No such type for this person, or no answer.
++    return null;
++  }
++}
++
++/**
++ * The types a formula on `typeId` can read: with `cross` those that point to it, and two references
++ * onward from each (the language walks no further).
++ */
++function reachedFrom(types: readonly TypeView[], typeId: string, cross: boolean): Set<string> {
++  const reached = new Set([typeId]);
++  if (!cross) return reached;
++  const targets = (type: TypeView) =>
++    type.fields.flatMap(({ body }) =>
++      body.type === 'reference' && body.targetTypeId ? [body.targetTypeId] : [],
++    );
++  for (const type of types) if (targets(type).includes(typeId)) reached.add(type.id);
++  for (let step = 0; step < 2; step += 1) {
++    for (const type of types.filter((t) => reached.has(t.id))) {
++      for (const target of targets(type)) reached.add(target);
++    }
++  }
++  return reached;
++}
++
++export interface ShownInput {
++  types: readonly TypeView[];
++  typeId: string;
++  cross: boolean;
++  /** Whether a draft is open; without one there is nothing that is only in the draft. */
++  open: boolean;
++  resolved(): Promise<{ config: Resolved }>;
++  /** Without it (no formula tools) only `previewed` can prove a field of the draft. */
++  check?: FormulaTools['check'] | undefined;
++  /** The preview of a holder of `config.publish`: it marks the fields only the draft has. */
++  previewed?: (() => Promise<{ config: Resolved }>) | undefined;
++}
++
++/** What may be offered (see the head of the file); never rejects. */
++export async function shownIn(input: ShownInput): Promise<Shown> {
++  const { types, typeId, cross, open, check, previewed } = input;
++  const readable = (config: Resolved) => config.recordTypes.filter((t) => t.access.read.allow);
++  const published = await input
++    .resolved()
++    .then(({ config }) => readable(config))
++    .catch(() => null);
++  const shown = {
++    types: new Set(published?.map((t) => t.id)),
++    fields: new Set(published?.flatMap((t) => t.fields.map((f) => f.id))),
++  };
++  if (!open && published) return shown;
++  if (check) {
++    const reached = reachedFrom(types, typeId, cross);
++    // One after the other: a workspace has only a few places at the database at a time.
++    for (const type of types) {
++      if (!reached.has(type.id)) continue;
++      // The draft may calculate a field it shows from one it hides.
++      const unsure = type.fields.filter((f) => !shown.fields.has(f.id) || f.body.computed);
++      if (unsure.length === 0 && shown.types.has(type.id)) continue;
++      // Under the key of a system name the check would answer for that name.
++      const asked = unsure.filter((f) => !SYSTEM_NAMES.some(([name]) => name === f.key));
++      const known = await knownFields(check, type.id, asked);
++      if (known) shown.types.add(type.id);
++      for (const { id } of unsure) shown.fields.delete(id);
++      for (const { id } of known ?? []) shown.fields.add(id);
++    }
++  } else if (previewed) {
++    const drawn = await previewed()
++      .then(({ config }) => readable(config))
++      .catch(() => []);
++    for (const type of drawn) {
++      for (const f of type.fields) if (f.unpublished) shown.fields.add(f.id);
++    }
++  }
++  return shown;
++}
++
++/**
++ * The record types of the draft with only what the person may be offered; null until that is known.
++ * It is asked when the list is first drawn and again when a type or a field of the draft changes,
++ * and kept no longer than the list is there. A source without `config.resolved` is the staff's:
++ * nothing is hidden from it.
++ */
++export function useShownTypes(typeId: string, cross: boolean): TypeView[] | null {
++  const { api, store, previewApi } = useBuilder();
++  const tools = useFormulaTools();
++  const { state } = store;
++  const types = useMemo(() => typesOf(store.objects, new Set()), [store.objects]);
++  const config = useMemo(() => api.config, [api]);
++  const [shown, setShown] = useState<Shown | null>(null);
++
++  const input: Omit<ShownInput, 'resolved'> = {
++    types,
++    typeId,
++    cross,
++    open: state?.open === true,
++    check: tools?.check,
++    previewed:
++      previewApi && state && canPublish(state.grants)
++        ? () => previewApi.config.resolved()
++        : undefined,
++  };
++  const latest = useRef(input);
++  latest.current = input;
++  // What the answer depends on (`latest` holds the rest): a save of a page asks nothing.
++  const about = JSON.stringify([
++    typeId,
++    cross,
++    state?.open,
++    state?.baseVersion,
++    tools !== null,
++    types.map((t) => [
++      t.id,
++      t.fields.map((f) => [f.id, f.key, f.body.type, f.body.targetTypeId, f.body.computed]),
++    ]),
++  ]);
++  useEffect(() => {
++    if (!config) return;
++    let old = false;
++    void shownIn({ ...latest.current, resolved: () => config.resolved() }).then((next) => {
++      if (!old) setShown(next);
++    });
++    return () => {
++      old = true;
++    };
++  }, [config, about]);
++
++  return useMemo(() => {
++    if (!config) return types;
++    if (!shown) return null;
++    return types
++      .filter((t) => shown.types.has(t.id))
++      .map((t) => ({ ...t, fields: t.fields.filter((f) => shown.fields.has(f.id)) }));
++  }, [config, types, shown]);
++}
+diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
+index c2ce4629d..6126c4994 100644
+--- a/packages/builder/src/schema-editor/FormulaSection.tsx
++++ b/packages/builder/src/schema-editor/FormulaSection.tsx
+@@ -28,6 +28,7 @@ import {
+   LazyFormulaEditor,
+ } from '../formulas/LazyFormulaEditor.tsx';
+ import { formulaNames } from '../formulas/names.ts';
++import { useShownTypes } from '../formulas/shown.ts';
+ import type { FormulaCheckInput, FormulaTools } from '../formulas/tools.tsx';
+ import {
+   COMPUTED_TYPES,
+@@ -240,15 +241,15 @@ function Editor({
+   ask?: Pick<FormulaCheckInput, 'fieldType' | 'stored'>;
+ } & Pick<FormulaEditorProps, 'label' | 'value' | 'onChange' | 'onResult'>) {
+   const { t, i18n } = useTranslation(['builder', 'records']);
+-  const { store } = useBuilder();
++  const types = useShownTypes(typeId, purpose === 'computed');
+   const names = useMemo(
+     () =>
+-      formulaNames(typesOf(store.objects, new Set()), typeId, {
++      formulaNames(types ?? [], typeId, {
+         cross: purpose === 'computed',
+         lang: i18n.language,
+         systemLabel: (field) => t(`records:list.system.${field}`),
+       }),
+-    [store.objects, typeId, purpose, i18n.language, t],
++    [types, typeId, purpose, i18n.language, t],
+   );
+   return (
+     <LazyFormulaEditor
+@@ -457,44 +458,35 @@ export function ValueSection({
+   );
+ }
+ 
+-export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
++/** The fields a numbering reads: only those the person may be offered, and the one it has. */
++function PatternFields({
++  typeId,
++  fields,
++  numbering,
++  dated,
++  change,
++}: {
++  typeId: string;
++  /** Every field of the type. */
++  fields: TypeView['fields'];
++  numbering: NonNullable<FieldDraft['autoNumber']>;
++  /** Whether the pattern counts per day, month or year. */
++  dated: boolean;
++  change(patch: { dateFieldId?: string; perFieldId?: string }): void;
++}) {
+   const { t, i18n } = useTranslation('builder');
+-  const { store } = useBuilder();
+   const id = useId();
+-  const last = useLast(initial?.autoNumber);
+-  const numbering = draft.computed ? undefined : draft.autoNumber;
+-  // Settings that exclude a numbering; one that is there all the same can be turned off.
+-  const reason = draft.computed
+-    ? t('data.formula.computed.excludes')
+-    : draft.unique && !numbering
+-      ? t('data.formula.pattern.unique')
+-      : null;
+-  const off = reason !== null;
+-  const fields = typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [];
+-  const pattern = numbering?.pattern ?? '';
+-  const parsed = parsePattern(pattern);
+-  const invalid = pattern !== '' && !parsed;
+-  const entityMissing = numbering !== undefined && lacksEntity(draft, fields);
+-  const entityHint =
+-    ENTITY_TOKEN.test(pattern) || fields.some((f) => f.body.type === 'legalEntity');
+-  // The server's days are UTC days.
+-  const today = new Date().toISOString().slice(0, 10);
+-
+-  const change = (patch: { pattern?: string; dateFieldId?: string; perFieldId?: string }) => {
+-    const next = { ...numbering, ...patch };
+-    if (next.pattern === '') delete next.pattern;
+-    if (next.dateFieldId === '') delete next.dateFieldId;
+-    if (next.perFieldId === '') delete next.perFieldId;
+-    set({ autoNumber: next });
+-  };
++  const shown = useShownTypes(typeId, false)?.find((x) => x.id === typeId)?.fields;
+   const select = (
+     member: 'dateFieldId' | 'perFieldId',
+     label: string,
+     none: string,
+     types: readonly string[],
+   ) => {
+-    const value = numbering?.[member] ?? '';
+-    const offered = fields.filter((f) => types.includes(f.body.type));
++    const value = numbering[member] ?? '';
++    const offered = fields.filter(
++      (f) => types.includes(f.body.type) && (f.id === value || shown?.some((x) => x.id === f.id)),
++    );
+     return (
+       <div className="flex min-w-0 flex-col gap-1.5">
+         <Label htmlFor={`${id}-${member}`}>{label}</Label>
+@@ -518,6 +510,56 @@ export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
+       </div>
+     );
+   };
++  return (
++    <>
++      {dated
++        ? select(
++            'dateFieldId',
++            t('data.formula.pattern.dateField'),
++            t('data.formula.pattern.created'),
++            ['date'],
++          )
++        : null}
++      {select(
++        'perFieldId',
++        t('data.formula.pattern.perField'),
++        t('data.formula.pattern.oneCounter'),
++        ['choice', 'reference', 'legalEntity'],
++      )}
++    </>
++  );
++}
++
++export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
++  const { t } = useTranslation('builder');
++  const { store } = useBuilder();
++  const id = useId();
++  const last = useLast(initial?.autoNumber);
++  const numbering = draft.computed ? undefined : draft.autoNumber;
++  // Settings that exclude a numbering; one that is there all the same can be turned off.
++  const reason = draft.computed
++    ? t('data.formula.computed.excludes')
++    : draft.unique && !numbering
++      ? t('data.formula.pattern.unique')
++      : null;
++  const off = reason !== null;
++  const fields = typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [];
++  const pattern = numbering?.pattern ?? '';
++  const parsed = parsePattern(pattern);
++  const invalid = pattern !== '' && !parsed;
++  const entityMissing = numbering !== undefined && lacksEntity(draft, fields);
++  const entityHint =
++    ENTITY_TOKEN.test(pattern) || fields.some((f) => f.body.type === 'legalEntity');
++  // The server's days are UTC days.
++  const today = new Date().toISOString().slice(0, 10);
++
++  const change = (patch: { pattern?: string; dateFieldId?: string; perFieldId?: string }) => {
++    const next = { ...numbering, ...patch };
++    if (next.pattern === '') delete next.pattern;
++    if (next.dateFieldId === '') delete next.dateFieldId;
++    if (next.perFieldId === '') delete next.perFieldId;
++    set({ autoNumber: next });
++  };
+ 
+   return (
+     <Section
+@@ -578,20 +620,13 @@ export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
+               </p>
+             ) : null}
+           </div>
+-          {parsed && parsed.period !== 'none'
+-            ? select(
+-                'dateFieldId',
+-                t('data.formula.pattern.dateField'),
+-                t('data.formula.pattern.created'),
+-                ['date'],
+-              )
+-            : null}
+-          {select(
+-            'perFieldId',
+-            t('data.formula.pattern.perField'),
+-            t('data.formula.pattern.oneCounter'),
+-            ['choice', 'reference', 'legalEntity'],
+-          )}
++          <PatternFields
++            typeId={typeId}
++            fields={fields}
++            numbering={numbering}
++            dated={parsed !== null && parsed.period !== 'none'}
++            change={change}
++          />
+         </>
+       ) : null}
+     </Section>
+diff --git a/packages/builder/src/schema-editor/RulesEditor.tsx b/packages/builder/src/schema-editor/RulesEditor.tsx
+index a21f3ede0..5cd00d04c 100644
+--- a/packages/builder/src/schema-editor/RulesEditor.tsx
++++ b/packages/builder/src/schema-editor/RulesEditor.tsx
+@@ -19,15 +19,9 @@ import { LocalizedTextEditor } from '../forms/index.ts';
+ import { ErrorList, selectClass } from '../forms/parts.tsx';
+ import { LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
+ import { formulaNames } from '../formulas/names.ts';
++import { useShownTypes } from '../formulas/shown.ts';
+ import { type FormulaTools, useFormulaTools } from '../formulas/tools.tsx';
+-import {
+-  type RuleDraft,
+-  rebasedRule,
+-  TEXT_MAX,
+-  type TypeView,
+-  textValid,
+-  typesOf,
+-} from './model.ts';
++import { type RuleDraft, rebasedRule, TEXT_MAX, type TypeView, textValid } from './model.ts';
+ import { useRebased } from './useRebased.ts';
+ 
+ export const RULES_MAX = 50;
+@@ -272,7 +266,6 @@ function RuleForm({
+   onCancel(): void;
+ }) {
+   const { t, i18n } = useTranslation(['builder', 'records']);
+-  const { store } = useBuilder();
+   const id = useId();
+   // `initial` is always the newest state of the rule; the draft stays when somebody removed it.
+   const [{ check, message, fieldId }, set] = useRebased<RuleDraft>(
+@@ -288,14 +281,18 @@ function RuleForm({
+   const messageErrors = Object.values(message).some((v) => v.length > TEXT_MAX)
+     ? [t('theme.tooLong', { max: TEXT_MAX })]
+     : [];
++  const types = useShownTypes(type.id, true);
++  // The field the rule names already stays among them, whoever may see it.
++  const shown = new Set(types?.find((x) => x.id === type.id)?.fields.map((f) => f.id));
++  const fields = type.fields.filter((f) => shown.has(f.id) || f.id === fieldId);
+   const names = useMemo(
+     () =>
+-      formulaNames(typesOf(store.objects, new Set()), type.id, {
++      formulaNames(types ?? [], type.id, {
+         cross: true,
+         lang: i18n.language,
+         systemLabel: (field) => t(`records:list.system.${field}`),
+       }),
+-    [store.objects, type.id, i18n.language, t],
++    [types, type.id, i18n.language, t],
+   );
+   return (
+     <div data-slot="rule-form" className="flex min-w-0 flex-col gap-3 rounded-md border p-3">
+@@ -326,13 +323,13 @@ function RuleForm({
+           onChange={(e) => set({ fieldId: e.target.value })}
+         >
+           <option value="">{t('data.rules.wholeRecord')}</option>
+-          {type.fields.map((f) => (
++          {fields.map((f) => (
+             <option key={f.id} value={f.id}>
+               {text(f.body.name, i18n.language) || f.key}
+             </option>
+           ))}
+           {/* A field that was removed is still named by the rule until another is chosen. */}
+-          {fieldId !== '' && !type.fields.some((f) => f.id === fieldId) ? (
++          {fieldId !== '' && !fields.some((f) => f.id === fieldId) ? (
+             <option value={fieldId}>{t('forms.unknownOption', { id: fieldId })}</option>
+           ) : null}
+         </select>
+diff --git a/packages/builder/src/source.ts b/packages/builder/src/source.ts
+index f0b55f204..874fa593b 100644
+--- a/packages/builder/src/source.ts
++++ b/packages/builder/src/source.ts
+@@ -17,9 +17,12 @@ import { noGrants } from './access.ts';
+ 
+ type TenantApi = ContractRouterClient<TenantContract>;
+ 
+-/** The part of the tenant API the builder calls. */
++/**
++ * The part of the tenant API the builder calls. `config` says what of the published configuration
++ * the person sees; without it (the staff app) nothing is hidden from them.
++ */
+ export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
+-  Partial<Pick<TenantApi, 'members' | 'aiBuilder' | 'formulas'>>;
++  Partial<Pick<TenantApi, 'config' | 'members' | 'aiBuilder' | 'formulas'>>;
+ 
+ type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
+ 
+diff --git a/packages/builder/src/views-editor/ViewFilter.tsx b/packages/builder/src/views-editor/ViewFilter.tsx
+index ea4a3b34e..b5b786cda 100644
+--- a/packages/builder/src/views-editor/ViewFilter.tsx
++++ b/packages/builder/src/views-editor/ViewFilter.tsx
+@@ -1,6 +1,7 @@
+ // The filter of a view (QU05.54, .55, .60): TUI02's condition editor over the fields of the view's
+ // record type. It never makes an expression itself: the editor's answer goes to the caller as it
+ // is, and an `incomplete` one has none, so a view is never stored with a part of its filter.
++// It offers only the fields the person may see; a stored line on another one is kept in words.
+ import { BlockRuntimeContext, useMoney } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import type { Expr } from '@erp/records/expr';
+@@ -8,6 +9,7 @@ import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState
+ import { ConditionEditor } from '../condition/ConditionEditor.tsx';
+ import type { ConditionChange } from '../condition/types.ts';
+ import { useBuilder } from '../context.tsx';
++import { useShownTypes } from '../formulas/shown.ts';
+ import { draftModes, lookupsOf } from '../page-editor/lookups.ts';
+ import {
+   pageParamsIn,
+@@ -34,7 +36,23 @@ function MoneyWatch({ report }: { report(currency: string | undefined): void })
+   return null;
+ }
+ 
+-export function ViewFilter({ typeId, value, onChange, errors }: ViewFilterProps): ReactNode {
++export function ViewFilter(props: ViewFilterProps): ReactNode {
++  const { t } = useTranslation('common');
++  const types = useShownTypes(props.typeId, false);
++  // Drawn with the fields at once: when they came later, the editor would start again without the
++  // lines only begun.
++  if (!types) return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
++  const fields = types.find((x) => x.id === props.typeId)?.fields ?? [];
++  return <Filter {...props} offered={new Set(fields.map((f) => f.id))} />;
++}
++
++function Filter({
++  typeId,
++  value,
++  onChange,
++  errors,
++  offered,
++}: ViewFilterProps & { offered: ReadonlySet<string> }) {
+   const { t, i18n } = useTranslation('builder');
+   const { t: tr } = useTranslation('records');
+   const { store } = useBuilder();
+@@ -71,10 +89,11 @@ export function ViewFilter({ typeId, value, onChange, errors }: ViewFilterProps)
+   // Outside a page's runtime (the staff's editors) there is nobody to ask.
+   const runtime = useContext(BlockRuntimeContext);
+   const currency = money?.currency;
+-  const hasMoney = type.fields.some((f) => f.type === 'money' && f.mode !== 'read');
++  const own = { ...type, fields: type.fields.filter((f) => offered.has(f.id)) };
++  const hasMoney = own.fields.some((f) => f.type === 'money' && f.mode !== 'read');
+ 
+   const variables = viewFilterVariables([...seen.current], undefined, translate);
+-  const fields = viewFilterFields(type, translate, lang).map((field) =>
++  const fields = viewFilterFields(own, translate, lang).map((field) =>
+     field.type === 'money' && currency ? { ...field, options: [{ id: currency }] } : field,
+   );
+ 
+diff --git a/packages/builder/test/formulas/shown.test.tsx b/packages/builder/test/formulas/shown.test.tsx
+new file mode 100644
+index 000000000..fb26359f9
+--- /dev/null
++++ b/packages/builder/test/formulas/shown.test.tsx
+@@ -0,0 +1,485 @@
++// Which fields of the draft the lists offer (TUI05-F4): the draft holds the fields hidden from the
++// person, and none of the lists may name one. The API is the app's own oRPC client with only its
++// link faked; the check behind it is the language's own, on the draft without what is hidden, as
++// `draftPolicy` and `visibleSchema` of the server leave it.
++import { createRequire } from 'node:module';
++import { join } from 'node:path';
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import { type DraftOp, effectiveConfig, type FieldBody, toSchemaView } from '@erp/config';
++import { planFormula } from '@erp/records/formula/server';
++import type { SchemaView } from '@erp/records/model';
++import { act, useState } from 'react';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { useBuilder } from '../../src/context.tsx';
++import { FormLookupsProvider } from '../../src/forms/context.tsx';
++import { ExprWithFormula } from '../../src/forms/ExprWithFormula.tsx';
++import { knownFields, shownIn } from '../../src/formulas/shown.ts';
++import type { FormulaTools } from '../../src/formulas/tools.tsx';
++import {
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type BuilderSection,
++  noGrants,
++} from '../../src/index.tsx';
++import { lookupsOf } from '../../src/page-editor/lookups.ts';
++import { ComputedSection, PatternSection } from '../../src/schema-editor/FormulaSection.tsx';
++import { emptyDraft, type TypeView, typesOf } from '../../src/schema-editor/model.ts';
++import { RulesEditor } from '../../src/schema-editor/RulesEditor.tsx';
++import type { DraftStore } from '../../src/store.ts';
++import { ViewFilter } from '../../src/views-editor/ViewFilter.tsx';
++import { type Mounted, mount } from '../forms/helpers.tsx';
++import { COMPANY, id, live, memorySource, type Source, settle } from '../schema-editor/helpers.tsx';
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++// Published: `x_open`, `x_total` (calculated) and `x_deal` are shown; `x_secret` and the type
++// `x_vault` with its field are hidden. Only in the draft: `x_new` and the type `x_fresh`.
++const [OPEN, SECRET, TOTAL, NEW, DEAL_REF, KIND, SECRET_KIND] = [50, 51, 52, 53, 54, 55, 56].map(
++  id,
++) as [string, string, string, string, string, string, string];
++const [DEAL, DEAL_NAME, DEAL_SECRET] = [60, 61, 62].map(id) as [string, string, string];
++const [VAULT, VAULT_REF] = [70, 71].map(id) as [string, string];
++const [FRESH, FRESH_NAME, FRESH_REF] = [80, 81, 82].map(id) as [string, string, string];
++
++const type = (typeId: string, key: string): DraftOp => ({
++  op: 'add',
++  object: {
++    id: typeId,
++    kind: 'record_type',
++    key,
++    body: { name: { en: key }, pluralName: { en: key }, storage: 'json' },
++  },
++});
++let order = 20;
++const field = (
++  fieldId: string,
++  key: string,
++  typeId = COMPANY,
++  more: Partial<FieldBody> = {},
++): DraftOp => ({
++  op: 'add',
++  object: {
++    id: fieldId,
++    kind: 'field',
++    key,
++    body: { typeId, type: 'number', name: { en: key }, order: ++order, ...more },
++  },
++});
++const choice: Partial<FieldBody> = { type: 'choice', options: [{ id: 'a', label: { en: 'A' } }] };
++const PUBLISHED: DraftOp[] = [
++  type(DEAL, 'x_deal_type'),
++  type(VAULT, 'x_vault'),
++  field(OPEN, 'x_open'),
++  field(SECRET, 'x_secret'),
++  field(TOTAL, 'x_total', COMPANY, { computed: { formula: 'x_open + 1' } }),
++  field(DEAL_REF, 'x_deal', COMPANY, { type: 'reference', targetTypeId: DEAL }),
++  field(KIND, 'x_kind', COMPANY, choice),
++  field(SECRET_KIND, 'x_secret_kind', COMPANY, choice),
++  field(DEAL_NAME, 'x_deal_open', DEAL),
++  field(DEAL_SECRET, 'x_deal_secret', DEAL),
++  field(VAULT_REF, 'x_company', VAULT, { type: 'reference', targetTypeId: COMPANY }),
++];
++const DRAFT: DraftOp[] = [
++  type(FRESH, 'x_fresh'),
++  field(NEW, 'x_new'),
++  field(FRESH_NAME, 'x_fresh_open', FRESH),
++  field(FRESH_REF, 'x_company', FRESH, { type: 'reference', targetTypeId: COMPANY }),
++];
++
++/** A server for one person. */
++function server(source: Source) {
++  const hidden = new Set([SECRET, SECRET_KIND, DEAL_SECRET]);
++  const unreadable = new Set([VAULT]);
++  const schemaOf = (): SchemaView =>
++    toSchemaView(effectiveConfig({ layers: source.state().layers, doc: source.state().doc }));
++  const published = schemaOf();
++  const asked: string[] = [];
++  const resolvedOf = (all: SchemaView, unpublished: (fieldId: string) => boolean) => ({
++    version: 1,
++    config: {
++      recordTypes: all.types.map((t) => ({
++        id: t.id,
++        access: { read: { allow: !unreadable.has(t.id) } },
++        fields: t.fields
++          .filter((f) => !hidden.has(f.id))
++          .map((f) => ({ id: f.id, ...(unpublished(f.id) ? { unpublished: true as const } : {}) })),
++      })),
++    },
++  });
++  const check = async (input: { typeId: string; formula: string }) => {
++    const schema = {
++      types: schemaOf()
++        .types.filter((t) => !unreadable.has(t.id))
++        .map((t) => ({ ...t, fields: t.fields.filter((f) => !hidden.has(f.id)) })),
++    };
++    if (!schema.types.some((t) => t.id === input.typeId)) {
++      throw Object.assign(new Error('unknown record type'), { code: 'NOT_FOUND' });
++    }
++    const planned = planFormula(schema, input.typeId, input.formula, 'rule');
++    return planned.ok ? { ok: true, issues: [] } : { ok: false, issues: planned.issues };
++  };
++  return {
++    asked,
++    hidden,
++    refuse: false,
++    resolved: () => resolvedOf(published, () => false),
++    /** The preview of who may publish: the published types, with what only the draft has. */
++    previewed: () => {
++      const known = new Set(published.types.flatMap((t) => t.fields.map((f) => f.id)));
++      const drawn = resolvedOf(schemaOf(), (fieldId) => !known.has(fieldId));
++      const types = new Set(published.types.map((t) => t.id));
++      drawn.config.recordTypes = drawn.config.recordTypes.filter((t) => types.has(t.id));
++      return drawn;
++    },
++    check,
++    client() {
++      const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
++      const { createORPCClient } = app('@orpc/client') as {
++        createORPCClient(link: {
++          call(path: readonly string[], input: unknown): Promise<unknown>;
++        }): unknown;
++      };
++      return createORPCClient({
++        call: async (path, input) => {
++          const name = path.join('.');
++          asked.push(name);
++          if (name === 'me.get') return { features: this.features };
++          if (name === 'config.resolved') {
++            if (this.refuse) throw new Error('offline');
++            return this.resolved();
++          }
++          if (name === 'formulas.functions') return { functions: [] };
++          if (name === 'formulas.check') return check(input as never);
++          throw new Error(`unexpected call ${name}`);
++        },
++      }) as BuilderApi;
++    },
++    features: ['core', 'builder', 'records.formulas'],
++  };
++}
++type Server = ReturnType<typeof server>;
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++async function open(
++  Drawn: BuilderSection['Component'],
++  given: { draft?: DraftOp[]; prepare?(at: Server): void; publisher?: boolean } = {},
++) {
++  const source = memorySource(
++    given.publisher === false ? { ...noGrants(), 'config.edit.data': true } : allGrants(),
++  );
++  await source.apply(source.state(), PUBLISHED);
++  const at = server(source);
++  const draft = given.draft ?? DRAFT;
++  if (draft.length > 0) await source.apply(source.state(), draft);
++  given.prepare?.(at);
++  view = mount();
++  await view.render(
++    <Builder
++      api={at.client()}
++      registry={registry}
++      source={source}
++      previewApi={{ config: { resolved: async () => at.previewed() } } as never}
++      sections={[{ key: 'pages', Component: Drawn, grant: 'config.edit.data' }]}
++    />,
++  );
++  await settle(40);
++  return { host: view.host, source, at };
++}
++
++const areaOf = (host: HTMLElement) => host.querySelector('textarea[aria-autocomplete="list"]');
++/** The names the editor offers for what is typed. */
++async function offered(host: HTMLElement, typed: string) {
++  await vi.waitFor(() => expect(areaOf(host)).not.toBeNull());
++  const area = areaOf(host) as HTMLTextAreaElement;
++  await act(async () => {
++    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(area, typed);
++    area.setSelectionRange(typed.length, typed.length);
++    area.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
++    // The list opens with a letter or a dot; the keys open it anywhere.
++    area.dispatchEvent(
++      new KeyboardEvent('keydown', { key: ' ', ctrlKey: true, bubbles: true, cancelable: true }),
++    );
++  });
++  await settle(40);
++  return [...host.querySelectorAll('[role="listbox"]:not([hidden]) [role="option"]')]
++    .map((o) => o.querySelector('span')?.textContent)
++    .sort();
++}
++const values = (select: Element | null | undefined) =>
++  [...(select?.querySelectorAll('option') ?? [])].map((o) => o.getAttribute('value'));
++const button = (host: HTMLElement, name: string) =>
++  [...host.querySelectorAll('button')].find((b) => b.textContent === name);
++const press = async (el: HTMLElement | undefined) => {
++  await act(async () => el?.click());
++  await settle(40);
++};
++
++function Rules() {
++  const { store } = useBuilder();
++  const found = typesOf(store.objects, new Set()).find((x) => x.id === COMPANY);
++  return found ? <RulesEditor type={found} /> : null;
++}
++function Condition() {
++  const { store } = useBuilder();
++  return (
++    <FormLookupsProvider lookups={lookupsOf(store.objects)}>
++      <ExprWithFormula typeId={COMPANY} label="Filter" value={undefined} onChange={() => {}} />
++    </FormLookupsProvider>
++  );
++}
++const section = (Drawn: typeof ComputedSection | typeof PatternSection, start: object) =>
++  function Section() {
++    const [draft, setDraft] = useState({ ...emptyDraft(), ...start });
++    return (
++      <Drawn
++        draft={draft}
++        initial={undefined}
++        set={(patch) => setDraft((now) => ({ ...now, ...patch }))}
++        typeId={COMPANY}
++        tools={{ functions: [], check: async () => ({ ok: true, issues: [] }) } as never}
++        checked={{}}
++        onOk={() => {}}
++      />
++    );
++  };
++
++describe('TUI05-F4 the lists of names', () => {
++  it('a rule offers what is shown and what is new, never what is hidden', async () => {
++    const { host } = await open(Rules, { publisher: false });
++    await press(button(host, 'Add a rule'));
++    expect(await offered(host, 'x_')).toEqual([
++      'x_deal',
++      'x_fresh',
++      'x_kind',
++      'x_new',
++      'x_open',
++      'x_total',
++    ]);
++    // Behind a relation and in the records that point here as well.
++    expect(await offered(host, 'x_deal.')).toContain('x_deal_open');
++    expect(await offered(host, 'x_deal.x_')).toEqual(['x_deal_open']);
++    expect(await offered(host, 'SUM(x_fresh.x_')).toEqual(['x_company', 'x_fresh_open']);
++    const fields = values(host.querySelector('[data-slot="rule-form"] select'));
++    expect(fields).toContain(NEW);
++    expect(fields).toContain(OPEN);
++    expect(fields).not.toContain(SECRET);
++  });
++
++  it('a relation to a record type the person may not read leads nowhere', async () => {
++    const draft = [
++      field(id(90), 'x_to_vault', COMPANY, { type: 'reference', targetTypeId: VAULT }),
++      field(id(91), 'x_to_deal', COMPANY, { type: 'reference', targetTypeId: DEAL }),
++    ];
++    const { host } = await open(Rules, { draft });
++    await press(button(host, 'Add a rule'));
++    expect(await offered(host, 'x_to_deal.')).toContain('x_deal_open');
++    expect(await offered(host, 'x_to_v')).toEqual(['x_to_vault']);
++    expect(await offered(host, 'x_to_vault.')).toEqual([]);
++  });
++
++  it('a calculated field and a condition offer the same', async () => {
++    const Computed = section(ComputedSection, { type: 'number', computed: { formula: '' } });
++    const { host } = await open(Computed);
++    expect(await offered(host, 'x_')).toEqual([
++      'x_deal',
++      'x_fresh',
++      'x_kind',
++      'x_new',
++      'x_open',
++      'x_total',
++    ]);
++    view?.unmount();
++
++    const condition = (await open(Condition)).host;
++    const tab = [...condition.querySelectorAll('[role="tab"]')].find(
++      (x) => x.textContent === 'Formula',
++    );
++    await act(async () => {
++      tab?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
++    });
++    expect(await offered(condition, 'x_')).toEqual([
++      'x_deal',
++      'x_kind',
++      'x_new',
++      'x_open',
++      'x_total',
++    ]);
++  });
++
++  it('the number pattern offers no hidden field to count per', async () => {
++    const { host } = await open(section(PatternSection, { autoNumber: { pattern: '{seq}' } }));
++    const [select] = host.querySelectorAll('select');
++    expect(values(select)).toEqual(['', DEAL_REF, KIND]);
++  });
++
++  it('the filter of a view offers no hidden field, with and without the formula tools', async () => {
++    const Drawn = () => <ViewFilter typeId={COMPANY} value={undefined} onChange={() => {}} />;
++    const fieldsOf = async (given: Parameters<typeof open>[1]) => {
++      const { host, at } = await open(Drawn, given);
++      await press(
++        [...host.querySelectorAll('button')].find((b) =>
++          /rule|condition/i.test(b.textContent ?? ''),
++        ),
++      );
++      const all = values(host.querySelector('select.rule-fields')).filter((v) => v?.includes('-'));
++      view?.unmount();
++      return { all, asked: at.asked };
++    };
++    const everything = [OPEN, TOTAL, DEAL_REF, KIND, NEW];
++    const withTools = await fieldsOf({ publisher: false });
++    expect(withTools.all).toEqual(expect.arrayContaining(everything));
++    expect(withTools.all).not.toContain(SECRET);
++    // Without the tools the preview of who may publish names what is new.
++    const off = { prepare: (at: Server) => void at.features.splice(2) };
++    const previewed = await fieldsOf(off);
++    expect(previewed.all).toEqual(expect.arrayContaining(everything));
++    expect(previewed.all).not.toContain(SECRET);
++    expect(previewed.asked).not.toContain('formulas.check');
++    // Nothing tells such a person a new field from a hidden one: neither is offered.
++    const neither = await fieldsOf({ ...off, publisher: false });
++    expect(neither.all).toContain(OPEN);
++    expect(neither.all).not.toContain(NEW);
++    expect(neither.all).not.toContain(SECRET);
++  });
++
++  it('when `config.resolved` fails the check alone decides', async () => {
++    const { host } = await open(Rules, {
++      prepare: (at) => void Object.assign(at, { refuse: true }),
++    });
++    await press(button(host, 'Add a rule'));
++    const names = await offered(host, 'x_');
++    expect(names).toContain('x_open');
++    expect(names).toContain('x_new');
++    expect(names).not.toContain('x_secret');
++  });
++
++  it('a field added while the editor is open is offered, and a save of a page asks nothing', async () => {
++    let store: DraftStore | undefined;
++    const Watched = () => {
++      store = useBuilder().store;
++      return <Rules />;
++    };
++    const { host, at } = await open(Watched, { draft: [] });
++    await press(button(host, 'Add a rule'));
++    expect(await offered(host, 'x_n')).toEqual([]);
++    const page = store?.pages[0];
++    at.asked.length = 0;
++    const body = { ...page?.body, title: { en: 'Changed' } } as never;
++    await act(
++      async () => void (await store?.applyOps([{ op: 'update', id: page?.id ?? '', body }])),
++    );
++    await settle(40);
++    expect(at.asked).toEqual([]);
++    await act(async () => void (await store?.applyOps(DRAFT)));
++    await settle(40);
++    expect(at.asked).toContain('config.resolved');
++    expect(await offered(host, 'x_n')).toEqual(['x_new']);
++  });
++});
++
++describe('TUI05-F4 what is shown of the draft', () => {
++  const typesNow = (source: Source) => typesOf(live(source), new Set());
++  /** What is shown once `draft` is written on what is published; `later` changes the check alone. */
++  async function shownAfter(
++    draft: DraftOp[],
++    given: { later?(at: Server): void; open?: boolean } = {},
++  ) {
++    const source = memorySource();
++    await source.apply(source.state(), PUBLISHED);
++    const at = server(source);
++    const resolved = at.resolved();
++    if (draft.length > 0) await source.apply(source.state(), draft);
++    given.later?.(at);
++    const check = vi.fn(at.check as unknown as FormulaTools['check']);
++    const shown = await shownIn({
++      types: typesNow(source),
++      typeId: COMPANY,
++      cross: true,
++      open: given.open ?? true,
++      resolved: async () => resolved,
++      check,
++    });
++    return { shown, check };
++  }
++  const bodyOf = (ops: DraftOp[], fieldId: string) =>
++    ops.flatMap((op) => (op.op === 'add' && op.object.id === fieldId ? [op.object.body] : []))[0];
++
++  it('without an open draft the published configuration decides and nothing is asked', async () => {
++    const { shown, check } = await shownAfter([], { open: false });
++    expect(shown.fields.has(OPEN)).toBe(true);
++    expect(shown.fields.has(SECRET)).toBe(false);
++    expect(check).not.toHaveBeenCalled();
++  });
++
++  it('a hidden field the draft moved to a type the person reads stays out', async () => {
++    const { shown } = await shownAfter([
++      { op: 'update', id: SECRET, body: { ...bodyOf(PUBLISHED, SECRET), typeId: DEAL } as never },
++    ]);
++    expect(shown.types.has(DEAL)).toBe(true);
++    expect(shown.fields.has(SECRET)).toBe(false);
++  });
++
++  it('a shown field the draft now calculates from a hidden one goes, as the check has it', async () => {
++    // The server hides what is calculated from a hidden field (`effectivePolicy`).
++    const { shown } = await shownAfter(DRAFT, { later: (at) => void at.hidden.add(TOTAL) });
++    expect(shown.fields.has(TOTAL)).toBe(false);
++    expect(shown.fields.has(OPEN)).toBe(true);
++  });
++
++  it('a check that cannot be asked leaves out what is not published', async () => {
++    const { shown } = await shownAfter(DRAFT, {
++      later: (at) => {
++        at.check = async () => {
++          throw new Error('offline');
++        };
++      },
++    });
++    expect(shown.fields.has(OPEN)).toBe(true);
++    for (const out of [NEW, SECRET, FRESH_NAME]) expect(shown.fields.has(out)).toBe(false);
++    expect(shown.types.has(FRESH)).toBe(false);
++  });
++
++  it('finds every known field among many, whatever stands between them', async () => {
++    const many: TypeView['fields'] = Array.from({ length: 120 }, (_, n) => ({
++      id: id(1000 + n),
++      // The longest keys there are: the question stays within what the API takes.
++      key: `x_${String(n).padStart(38, 'f')}`,
++      body: { typeId: COMPANY, type: 'text', name: { en: 'f' }, order: n } as FieldBody,
++    }));
++    const hidden = new Set([0, 1, 48, 49, 50, 77, 119].map((n) => id(1000 + n)));
++    // A file is no value of a formula, but a field like any other.
++    const file = id(1060);
++    const schema = {
++      types: [
++        {
++          id: COMPANY,
++          key: 'company',
++          fields: many
++            .filter((f) => !hidden.has(f.id))
++            .map((f) => ({
++              id: f.id,
++              key: f.key,
++              type: f.id === file ? 'attachment' : 'text',
++            })),
++        },
++      ],
++    } as unknown as SchemaView;
++    let longest = 0;
++    const check = async ({ formula }: { formula: string }) => {
++      longest = Math.max(longest, formula.length);
++      const planned = planFormula(schema, COMPANY, formula, 'rule');
++      return planned.ok ? { ok: true, issues: [] } : { ok: false, issues: planned.issues };
++    };
++    const known = await knownFields(check as unknown as FormulaTools['check'], COMPANY, many);
++    expect(known?.map((f) => f.id)).toEqual(many.map((f) => f.id).filter((x) => !hidden.has(x)));
++    expect(longest).toBeLessThanOrEqual(4000);
++    expect(await knownFields(check as never, COMPANY, [])).toEqual([]);
++  });
++});
+diff --git a/packages/builder/test/views-editor/view-filter.test.tsx b/packages/builder/test/views-editor/view-filter.test.tsx
+index b41f0098f..6ccf68024 100644
+--- a/packages/builder/test/views-editor/view-filter.test.tsx
++++ b/packages/builder/test/views-editor/view-filter.test.tsx
+@@ -93,7 +93,7 @@ async function show({ value, money: answer }: Options = {}) {
+     };
+     return shown.render(
+       <BlockRuntimeContext.Provider value={(runtime ?? null) as unknown as BlockRuntime | null}>
+-        <BuilderProvider value={{ store } as unknown as BuilderContextValue}>
++        <BuilderProvider value={{ store, api: {} } as unknown as BuilderContextValue}>
+           <Caller />
+         </BuilderProvider>
+       </BlockRuntimeContext.Provider>,
+diff --git a/packages/ui/src/formula-editor/FormulaEditor.tsx b/packages/ui/src/formula-editor/FormulaEditor.tsx
+index 9d2d1fa51..fe137bb1f 100644
+--- a/packages/ui/src/formula-editor/FormulaEditor.tsx
++++ b/packages/ui/src/formula-editor/FormulaEditor.tsx
+@@ -140,6 +140,15 @@ export function FormulaEditor(props: FormulaEditorProps) {
+     pending.current = null;
+   });
+ 
++  // The list stands under the text, often below the visible part of a drawer or of the page. The
++  // chosen suggestion is brought into sight when the list opens, after a key and after typing;
++  // `nearest` moves nothing that is visible already, and the pointer chooses nothing by itself.
++  // `value` is here because a longer text moves what stands under it.
++  useEffect(() => {
++    if (!shown) return;
++    document.getElementById(`${listId}-${index}`)?.scrollIntoView?.({ block: 'nearest' });
++  }, [shown, listId, index, value]);
++
+   // Escape belongs to the open list alone. A drawer or dialog listens on the document while the
+   // event goes down, so it is stopped one step earlier, on the window.
+   useEffect(() => {
+diff --git a/packages/ui/test/formula-editor/formula-editor.test.tsx b/packages/ui/test/formula-editor/formula-editor.test.tsx
+index ce8a4a7ef..813ad81cc 100644
+--- a/packages/ui/test/formula-editor/formula-editor.test.tsx
++++ b/packages/ui/test/formula-editor/formula-editor.test.tsx
+@@ -162,6 +162,56 @@ describe('suggestions', () => {
+   });
+ });
+ 
++describe('the chosen suggestion in sight (TUI05-F5)', () => {
++  /** What was brought into sight, by its place in the list, and how. */
++  const scrolled: [string | null, unknown][] = [];
++  const proto = Element.prototype as { scrollIntoView?: unknown };
++  const own = proto.scrollIntoView;
++  beforeEach(() => {
++    scrolled.length = 0;
++    proto.scrollIntoView = function (this: Element, how: unknown) {
++      scrolled.push([this.getAttribute('aria-posinset'), how]);
++    };
++  });
++  afterEach(() => {
++    proto.scrollIntoView = own;
++  });
++  // `nearest`: nothing moves when the option is visible already.
++  const nearest = (n: number) => [String(n), { block: 'nearest' }];
++
++  it('brings it into sight when the list opens, after a key and after typing', () => {
++    mount();
++    expect(scrolled).toEqual([]);
++    press(' ', { ctrlKey: true });
++    expect(scrolled).toEqual([nearest(1)]);
++    press('ArrowDown');
++    press('PageDown');
++    // Fewer than a page are left, so this is the last one.
++    const last = names.length + functions.length;
++    expect(scrolled.slice(1)).toEqual([nearest(2), nearest(last)]);
++    expect(selected()?.getAttribute('aria-posinset')).toBe(String(last));
++    scrolled.length = 0;
++    type('gro');
++    expect(scrolled.at(-1)).toEqual(nearest(1));
++  });
++
++  it('moves nothing for the pointer, a drawing without a change or a closed list', () => {
++    mount();
++    press(' ', { ctrlKey: true });
++    scrolled.length = 0;
++    act(() => {
++      for (const kind of ['mouseover', 'mousemove', 'pointermove', 'mousedown'])
++        options()[3]?.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
++    });
++    mount();
++    expect(options()).toHaveLength(8);
++    press('Escape');
++    type('1 + 2');
++    expect(options()).toHaveLength(0);
++    expect(scrolled).toEqual([]);
++  });
++});
++
+ describe('checking', () => {
+   it('QU05.19 calls check once per pause of 300 ms and not for an empty text', async () => {
+     const check = vi.fn(async () => ok());
+-- 
+2.43.0
+

@@ -1,0 +1,224 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 180138b3d..5c6613ec7 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13132,3 +13132,4 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI02-F1: the check of `applyDraftOps` may answer with a promise and is given `published` and `lastHeld` (`DraftOpsTarget`), both read in the transaction of the write under its lock, the same in both storages. The versions are read only when one of the two keys is off and an operation names an id that needs them (`historyIds`); with the keys on nothing more is read. No migration, and no sentence of `docs/contracts/` changes.
+ - TUI02-F1: without `access.rules`, the role variables and links of a member role stay with its id, whatever the audience of the body written under it. Where the last body known under an id is a member role's and has such members, no body with the audience `portal` is written under that id without the key, with the feature `portal` on or off: `portal` stands in for `access.rules` only for a role whose last body known is a portal role's or has none of them, and for a new id. Chosen because the rule of TUI02-F1 is about the id, and the audience of a body is no exception to it; with `access.rules` on nothing changes. Held by `builder-access-rules.test.ts` and `builder-portal-roles.test.ts`.
+ - TUI02-F1 (independent review, 25 December 2026): the same holds for a portal role where `portal` is off as well. Where the last body known under an id is a portal role's with role variables or links, and neither `access.rules` nor `portal` is on, no member role's body and no object of another kind is written under that id; a portal body with the same members passes. With `portal` on a portal role stays free and nothing of it carries over to a member role, as before; a portal role without such members may change its audience under either setting. Chosen because the rule of TUI02-F1 is about the id in both directions; with `access.rules` or `portal` on nothing changes. Held by `builder-access-rules.test.ts` and `builder-portal-roles.test.ts`.
++- TUI05S23 (review TUI05-fable-1, 25 December 2026): `resolveProposed`, full preview: a field also has to show with each role that the proposal makes a member's role and the draft did not have as one (a removal undone, a portal role turned back, a new role), added one at a time to the roles held. Chosen because permissions.md 2.3 hides a field only when every held role that reads its type hides it, so where no held role reads a type (it may only create), such a role, once the server holds it again for an assigned person, hides a field that only the draft has; the browser is not told who is assigned and kept drawing that field, marked and empty. The third review of the step named the case and left it ("the browser cannot know"); taking the role as held is the side that shows less. This corrects "this can only take away" in the TUI05S23 line on roles the proposal removes: a role coming back takes away too. No value and no field of the published version was concerned. Held by "a role the proposal brings back" in `packages/config/test/resolve-proposed.test.ts` (four of its tests fail on the code before).
+diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
+index 3e7694ee4..82cfd8a39 100644
+--- a/packages/config/src/resolve.ts
++++ b/packages/config/src/resolve.ts
+@@ -1075,7 +1075,8 @@ function proposedSources(
+  * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
+  * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
+  * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
+- * and grants; the proposal's own roles, rules and data sources can only take something away.
++ * and grants; the proposal's own roles, rules and data sources can only take something away. A
++ * role it adds or brings back, which the person may hold or not, counts where it hides a field.
+  * Pages, menu and views come from the proposal; for someone who may not publish only pages and
+  * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
+  *
+@@ -1131,14 +1132,41 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+     return schemaView;
+   };
+   const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
+-  const policy = buildAccessPolicy(heldRoles, { id: user.id });
+-  const afterTypes = new Map(
+-    resolveRecordTypes(after, heldRoles, policy, schemaOf).map((t) => [t.id, t.fields]),
+-  );
++  const fieldsFor = (roles: readonly RoleDef[]): Map<string, ResolvedField[]> =>
++    new Map(
++      resolveRecordTypes(after, roles, buildAccessPolicy(roles, { id: user.id }), schemaOf).map(
++        (t) => [t.id, t.fields],
++      ),
++    );
++  const afterTypes = fieldsFor(heldRoles);
+ 
+   const entries = entriesOf(layers, input.doc);
+   const known = new Set(entries.map((e) => e.id));
+   for (const o of objects) if (o.rev > 1) known.add(o.id);
++
++  // A role the proposal makes a member's role (a removal undone, a portal role turned back, a new
++  // one) may be assigned to the person: the server would then hold it, and the browser cannot
++  // know. A field is hidden when every held role that reads its type hides it (permissions.md
++  // §2.3), so where no held role reads a type, such a role hides fields that the others show. A
++  // field counts only when it also shows with each such role. One at a time is enough: what
++  // several hide together, each hides alone. A member's role of the draft that the server's answer
++  // does not hold is not assigned, so it is not asked.
++  if (full && user.id !== null) {
++    const wereMembers = new Set(
++      ofKind(before.objects, 'role').flatMap((r) => (isMemberRole(r.body) ? [r.id] : [])),
++    );
++    const back = [...roleIds].filter((id) => !wereMembers.has(id));
++    for (const role of rolesOf(after, back, schemaOf)) {
++      const withIt = fieldsFor([...heldRoles, role]);
++      for (const [typeId, fields] of afterTypes) {
++        const there = new Set((withIt.get(typeId) ?? []).map((f) => f.id));
++        afterTypes.set(
++          typeId,
++          fields.filter((f) => there.has(f.id)),
++        );
++      }
++    }
++  }
+   const drawnFields = new Map(drawn.recordTypes.flatMap((t) => t.fields.map((f) => [f.id, f])));
+   const knownKeys = fieldKeysOf(entries, drawnFields);
+ 
+diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
+index aabbc5327..f937e790b 100644
+--- a/packages/config/test/resolve-proposed.test.ts
++++ b/packages/config/test/resolve-proposed.test.ts
+@@ -1274,3 +1274,150 @@ describe('a proposal and the roles of the customer portal (QU05.83)', () => {
+     expect(() => propose(() => odd, fixture)).toThrow(ConfigFormatError);
+   });
+ });
++
++// Review TUI05-fable-1. A field is hidden when every held role that reads its type hides it
++// (permissions.md §2.3), so a role that comes back can hide what the roles held without it show:
++// where none of them reads the type. The server would hold such a role when it is assigned; the
++// browser cannot know whether it is.
++describe('a role the proposal brings back (QU05.83)', () => {
++  const T_ROLE = id(23);
++  const hidesNew = { [ITEM]: { ...all, fields: { [NEW]: 'hidden' } } };
++  /** Of the template: reads items, without the field that only the draft has. */
++  const reader = object(T_ROLE, 'role', 't_reader', {
++    name: { en: 'Reader' },
++    grants: {},
++    rules: hidesNew,
++  });
++  const layers: ConfigLayer[] = [{ ...layer, doc: docOf([...layer.doc.objects, reader]) }];
++  /** Makes items without reading them, so no rule of it hides a field. */
++  const maker = role({ [ITEM]: { read: { allow: false }, create: allow } });
++  const published = [...PUBLISHED.filter((o) => o.id !== ROLE), maker];
++  /** The draft took the template's role out of the workspace. */
++  const removed = {
++    id: T_ROLE,
++    kind: 'role',
++    key: 't_reader',
++    rev: 1,
++    base: { layer: TEMPLATE, rev: 1 },
++    removed: true,
++  } as ConfigObject;
++  const draft = [
++    ...published,
++    removed,
++    field(NEW, ITEM, 'x_new'),
++    page(PAGE_2, ITEM, [NAME, NEW], ['x_new']),
++  ];
++  const fixture: Case = { published, draft, layers, assigned: [ROLE, T_ROLE] };
++
++  it('draws no field of the draft that such a role hides, as the server', () => {
++    const r = propose([{ op: 'restore', id: T_ROLE }], fixture);
++    // Without the role, the one that is left shows the field: the server drew it for the draft.
++    expect(r.drawn.heldRoleIds).toEqual([ROLE]);
++    expect(fieldIds(r.drawn)).toContain(NEW);
++    expect(pageOf(r.drawn, PAGE_2)).toEqual({
++      columns: [NAME, NEW],
++      figures: [NAME],
++      formulas: ['x_new'],
++    });
++    // With it again, the server would not.
++    expect(r.wanted.heldRoleIds).toEqual([ROLE, T_ROLE]);
++    expect(fieldIds(r.wanted)).not.toContain(NEW);
++    expect(pageOf(r.wanted, PAGE_2)).toEqual({ columns: [NAME], figures: [NAME], formulas: [] });
++    // The browser does not know that the person holds it, and draws as if they did.
++    expect(r.got.heldRoleIds).toEqual([ROLE]);
++    expect(r.got.recordTypes).toEqual(r.wanted.recordTypes);
++    expect(pageOf(r.got, PAGE_2)).toEqual(pageOf(r.wanted, PAGE_2));
++    expect(JSON.stringify(r.got.pages)).not.toContain(NEW);
++  });
++
++  it('so too when the person does not hold it: less than the server, never more', () => {
++    const r = propose([{ op: 'restore', id: T_ROLE }], { ...fixture, assigned: [ROLE] });
++    expect(fieldIds(r.wanted)).toContain(NEW);
++    expect(fieldIds(r.got)).not.toContain(NEW);
++  });
++
++  it('draws the field while the role stays away, also beside a role of the draft that is not held', () => {
++    const more = [add(page(ROLE_PAGE, ITEM, [NAME, NEW], ['x_new']))];
++    const kept = propose(more, fixture);
++    same(kept);
++    expect(fieldIds(kept.got)).toContain(NEW);
++    // The server's answer for the draft says that the person does not hold this one.
++    const other = object(OTHER_ROLE, 'role', 'x_other_role', roleBody(hidesNew));
++    const beside = propose(more, { ...fixture, draft: [...draft, other] });
++    same(beside);
++    expect(fieldIds(beside.got)).toContain(NEW);
++  });
++
++  it('draws it when a held role reads the type and shows it, whatever the role that is back hides', () => {
++    const reads = role({ [ITEM]: all });
++    const open = (objects: ConfigObject[]) => objects.map((o) => (o.id === ROLE ? reads : o));
++    const r = propose([{ op: 'restore', id: T_ROLE }], {
++      ...fixture,
++      published: open(published),
++      draft: open(draft),
++    });
++    expect(r.wanted.heldRoleIds).toEqual([ROLE, T_ROLE]);
++    expect(fieldIds(r.wanted)).toContain(NEW);
++    expect(r.got.recordTypes).toEqual(r.wanted.recordTypes);
++    expect(pageOf(r.got, PAGE_2)).toEqual(pageOf(r.wanted, PAGE_2));
++  });
++
++  it('counts a new role too: an id says nothing about who is assigned', () => {
++    const fresh = [add(object(OTHER_ROLE, 'role', 'x_other_role', roleBody(hidesNew)))];
++    // Assigned under that id already: the server would hold it.
++    const held = propose(fresh, { ...fixture, assigned: [ROLE, OTHER_ROLE] });
++    expect(held.wanted.heldRoleIds).toEqual([ROLE, OTHER_ROLE]);
++    expect(fieldIds(held.wanted)).not.toContain(NEW);
++    expect(fieldIds(held.got)).not.toContain(NEW);
++    expect(pageOf(held.got, PAGE_2)).toEqual(pageOf(held.wanted, PAGE_2));
++    // Not assigned: less than the server, never more.
++    const free = propose(fresh, fixture);
++    expect(fieldIds(free.wanted)).toContain(NEW);
++    expect(fieldIds(free.got)).not.toContain(NEW);
++  });
++
++  it('counts a role that is a member role again as one that may be held', () => {
++    // Published as a member role and assigned; the draft made it a role of the portal.
++    const other = (more: Body = {}) =>
++      object(OTHER_ROLE, 'role', 'x_other_role', { ...roleBody(hidesNew), grants: {}, ...more });
++    const made = [
++      ...published,
++      other({ audience: 'portal' }),
++      field(NEW, ITEM, 'x_new'),
++      page(PAGE_2, ITEM, [NAME, NEW], ['x_new']),
++    ];
++    const r = propose([update(other())], {
++      published: [...published, other()],
++      draft: made,
++      assigned: [ROLE, OTHER_ROLE],
++    });
++    expect(r.drawn.heldRoleIds).toEqual([ROLE]);
++    expect(fieldIds(r.drawn)).toContain(NEW);
++    expect(fieldIds(r.wanted)).not.toContain(NEW);
++    expect(fieldIds(r.got)).not.toContain(NEW);
++    expect(pageOf(r.got, PAGE_2)).toEqual(pageOf(r.wanted, PAGE_2));
++  });
++});
++
++// Review TUI05-fable-1: the guard that no test held (a fault planted there passed all of them). A
++// person who may not publish is drawn no field of the proposal, so the key of a new one explains no
++// word of a formula: it may be the key of a hidden field that the draft removed without a trace.
++describe('a new field of the proposal and the words of a formula, pages only (QU05.83)', () => {
++  it('keeps no formula for the key of a new field of a new type', () => {
++    const draft = DRAFT.filter((o) => o.id !== SECRET);
++    const ops = [
++      add(type(NEW_TYPE, 'x_new_type')),
++      add(field(ADDED, NEW_TYPE, 'x_secret')),
++      update(role({ ...OPEN, [NEW_TYPE]: all })),
++      add(page(ROLE_PAGE, NEW_TYPE, [ADDED], ['x_secret', 'x_name'])),
++    ];
++    const r = propose(ops, { draft, pagesOnly: true });
++    // The server knows the published field of that key, and that it is hidden.
++    expect(pageOf(r.wanted, ROLE_PAGE)).toEqual({
++      columns: [ADDED],
++      figures: [ADDED],
++      formulas: ['x_name'],
++    });
++    expect(pageOf(r.got, ROLE_PAGE)).toEqual(pageOf(r.wanted, ROLE_PAGE));
++  });
++});

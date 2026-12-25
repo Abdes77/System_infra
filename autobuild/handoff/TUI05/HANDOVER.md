@@ -1,19 +1,16 @@
 # TUI05 hand-over
 
-**WAKE RULE (chain D, 25 Dec 05:19 UTC). First wake after a stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If the track is claimed by another chain, or this branch or a copy of it (name ending -b, -e, -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as you left it: go on from here, first merging main (8bd90d915 or later; chain D's bundle is in it) between two steps.
+**Chain F builds this track** (session_016RdqYjbC8paE51AJYa3d73, branch claude/final-build-tui05-f, board 851); chain D stopped at TUI05S13.
 
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (08:30 UTC, 25 December; chain F takes over on a copy, board 826)
-- Closed (gated, reviewed, pushed; 26 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b S24 S30. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
-- In the branch as merges: main 9d38f8b31 (f77cb9a3d; K1 --gate 0 leaks in 3,953 cases); TUI02S01 to S04b (162a21b79, merge 5b1a18792); TUI09S01 to S07 (a133c6562). Both of today's merges independently reviewed: sound (autobuild/reports/TUI05-merges.review.md); typecheck, lint, check 0; 10,704 tests of the touched packages and 16 browser tests green. A full verify on the merges has NOT run yet: it comes with S25.
-- Built AND reviewed, good, not gated, in autobuild/ahead (`git am -3` in this order on the branch): S25.patch, S13.patch. Their shared full verify V12 runs since 08:28 (ends about 09:25; it gates and pushes by itself unless the track is claimed). If the log of this branch has no `TUI05S25:`/`TUI05S13:` commit, do that anew (verify-and-close.sh in tools.tar.gz). On both together types, lint, check are green. S16.patch/S16.open.patch: HALF BUILT, on top of S13; its report file says how far. Last full verify: exit 0, 98,217 passed (S24 and S30), before the merges of main and TUI02.
-- Not begun: S31, S17, S18, S19, S26, S27, S29, S28 (in this order, S16 after S31).
-- Next three things: (1) S25 and S13 closed, if they are not; (2) S31; (3) S16 finished and reviewed, then verify S31 and S16 together.
-- K1 for S11b and S11c is measured (25 Dec, exit 0, 0 leaks in 3,831 cases; docs/KPI_LOG.md); again at the closing.
+## Where it stands (11:00 UTC, 25 December, chain F)
+- Closed: 28 of 37, up to S25 and S13. `ab.mjs` is paused ("merge of main"): the merge of main 0f415bde3 was tried (three append-only documents conflict: keep both sides), tests green, a Fable review of it and of S23, S11b, S11c runs in wt-base.
+- Built and reviewed, not gated: S16, S17 (wt-R17). S31: built, in review (wt-R31). S18: being built on S17 (wt-S18). S27a (repairs F4 and F5): built, not reviewed (wt-S27), goes into S27.
+- Next: main merged, S31 and S16 closed on one full verify; S17 with S18; S19; S26; S27; S29; S28.
 
 ## Where the unfinished work lies: autobuild/ahead/
-`<step>.patch` = its commits (built, then review) for `git am -3` in the order of the plan, on the branch as it is; `<step>.open.patch` = uncommitted work of a running agent (`git apply -3` after the .patch). Reports and DECISIONS lines lie in the patches. `tools.tar.gz` = the scripts of the session.
+See its README. The scripts of chain D's session are in the tools.tar.gz of commit 85ebd97cd.
 
 ## How to go on
 1. `node autobuild/ab.mjs status`, `takeover`, `git fetch --unshallow origin` if shallow, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `ab.mjs resume`.
