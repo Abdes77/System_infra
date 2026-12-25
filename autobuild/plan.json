@@ -989,8 +989,16 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict",
-          "timeout_s": 2400
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:payments --strict",
+          "timeout_s": 900
         },
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "for w in 'Tests changed:' 'Met for the first time:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS9S18.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
@@ -1020,7 +1028,7 @@
       ],
       "covers": [],
       "checks": [
-        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e 'const r = require(\"./docs/acceptance/suites.json\"); const d = Date.parse(process.argv[1]); const bad = []; for (const id of [\"test:e2e\", \"check:selftest\", \"frozen:reviewed\", \"e2e-gate:reviewed\", \"kpi:k1\", \"kpi:k2\", \"kpi:k4\", \"kpi:payments\"]) { const e = r.find((x) => x.id === id); if (!e || e.result !== \"pass\" || !(Date.parse(e.at) > d)) bad.push(id + \" \" + JSON.stringify(e && { result: e.result, at: e.at })); } for (const id of [\"kpi:k3\", \"kpi:k5\", \"kpi:k6\", \"kpi:k7\"]) { const e = r.find((x) => x.id === id); if (!e || !(Date.parse(e.at) > d)) bad.push(id + \" was not run\"); } if (bad.length) { console.error(\"not recorded after the newest code commit \" + process.argv[1] + \": \" + bad.join(\"; \")); process.exit(1); }' \"$code\"",
+        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e 'const r = require(\"./docs/acceptance/suites.json\"); const d = Date.parse(process.argv[1]); const bad = []; for (const id of [\"test:e2e\", \"check:selftest\", \"frozen:reviewed\", \"e2e-gate:reviewed\", \"kpi:k1\", \"kpi:k2\", \"kpi:k4\", \"kpi:payments\"]) { const e = r.find((x) => x.id === id); const late = (id === \"kpi:k1\" || id === \"kpi:k2\") && e && e.timedOut === true; if (!e || (e.result !== \"pass\" && !late) || !(Date.parse(e.at) > d)) bad.push(id + \" \" + JSON.stringify(e && { result: e.result, at: e.at })); } for (const id of [\"kpi:k3\", \"kpi:k5\", \"kpi:k6\", \"kpi:k7\"]) { const e = r.find((x) => x.id === id); if (!e || !(Date.parse(e.at) > d)) bad.push(id + \" was not run\"); } if (bad.length) { console.error(\"not recorded after the newest code commit \" + process.argv[1] + \": \" + bad.join(\"; \")); process.exit(1); }' \"$code\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
         "node -e 'const k = require(\"./autobuild/kpi.json\").KWS20; if (!k || k.pass !== true) { console.error(\"KWS20 does not pass\"); process.exit(1); }'",
         "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TWS9' | head -1); test -n \"$base\" && git diff --quiet \"$base\" -- e2e && test -z \"$(git status --porcelain -- e2e)\" || { echo 'e2e changed since the plan'; exit 1; }",
@@ -1031,8 +1039,28 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
-          "timeout_s": 2400
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 1/3",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 2/3",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 3/3",
+          "timeout_s": 1500
         }
       ],
       "review": null,

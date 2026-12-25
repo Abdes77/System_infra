@@ -9,10 +9,10 @@
     "phase": "review",
     "attempt": 1,
     "base": "22443240ca403284853466d761ea0eae4629079f",
-    "issued": false,
-    "issued_at": "2026-12-24T06:56:37Z",
+    "issued": true,
+    "issued_at": "2026-12-25T00:45:17Z",
     "idle": 0,
-    "review_try": 2,
+    "review_try": 3,
     "built": "b8629ad02cc9137fcdda92cc6e41edef19590b35"
   },
   "steps": {
@@ -219,18 +219,18 @@
     "TWS9S10",
     "TWS9S10b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_0111kNixByECZZXbMopdWXBG",
   "runner_started_at": "2026-12-23T04:38:35Z",
   "last_failure": {
     "id": "TWS9S18",
     "phase": "review",
     "attempt": 1,
-    "review_try": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only kpi:k1,kpi:k2,kpi:payments --strict\n\nfail        240.2 s  kpi:k1\npass           88 s  kpi:k2\npass        213.8 s  kpi:payments\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/TWS9S18.review.1.r1.log",
+    "review_try": 2,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only kpi:k1,kpi:k2,kpi:payments --strict\n\nfail        240.2 s  kpi:k1\npass         90.1 s  kpi:k2\npass          231 s  kpi:payments\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TWS9S18.review.1.r2.log",
     "no_report": false,
-    "at": "2026-12-24T07:49:29Z"
+    "at": "2026-12-25T00:45:17Z"
   },
-  "reason": "Account pause of 24 December 2026, about 08:30 UTC (chain A); resumes on 29 December after 16:00 UTC",
-  "taken_over_at": "2026-12-24T21:38:28Z"
+  "taken_over_at": "2026-12-24T21:38:28Z",
+  "reason": "gate corrected by order 327 (K1 and K2 miss on time alone)"
 }

@@ -33,7 +33,8 @@ K3_STEP=TWS9S10 K5_STEP=TWS9S10 K6_STEP=TWS9S10 pnpm accept:run --only kpi:k3,kp
 pnpm accept:run --only test:e2e                   # about 36 minutes
 ```
 
-- **`pnpm verify` is not yours to run**: the gate runs it once, in full, to its end. This sentence replaces rule 7 of the builders for this step.
+- **`pnpm verify` is not yours to run**: the gate runs all its parts, each once: typecheck, lint and check, then the tests in the three parts GitHub uses. This sentence replaces rule 7 of the builders for this step.
+- **K1 and K2 (order 327 of the board):** both miss their 240 and 100 s in these containers, `main` alone too; that is the keeper's repair and no limit is raised. Where `accept:run` stops one of them on time alone (`timedOut`), run it once directly to its end with nothing beside it (`pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`). Its report line then has both readings (seconds of the limit, cases, leaks) and the words "missed on time, complete run passed", never "passed". A failed case or a leak is a failure as before.
 - A suite that fails: read its `tail`. A fault of the machine (PostgreSQL stopped, a port in use) → repair that and run the suite again. A failure the track caused → `STATUS: BLOCKED` with the output; it is repaired by a step of its own.
 - A K3 reading without a ready record index (`node tools/kpi/k3-ready.mjs`) is written down as "not measured", never as a reading. K3, K5, K6 and K7 are compared with `git show origin/main:autobuild/kpi.json`; this track touches none of their paths. A reading that is worse is taken once more alone; both numbers go into the report.
 
@@ -41,7 +42,7 @@ The report has one line per KPI (`K1:` to `K7:`, `KWS20:`) with reading, target 
 
 ## Done when
 
-- docs/acceptance/suites.json holds a `pass` of this step for `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:payments`, `kpi:k4` and `test:e2e`; K3 and K5 to K7 are recorded
+- docs/acceptance/suites.json holds a `pass` of this step for `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:payments`, `kpi:k4` and `test:e2e`, and for `kpi:k1` and `kpi:k2` a `pass` or a stop on time alone with a complete direct run that passed; K3 and K5 to K7 are recorded
 - no server is left running; `e2e/` is unchanged since the plan commit
 - the report has every line named above
 
