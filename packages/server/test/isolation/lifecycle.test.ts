@@ -1074,8 +1074,10 @@ describe('K1, the lifecycle procedures (T11F)', () => {
     removed: [
       'lifecycle.archiveLink',
       'lifecycle.archives',
+      'lifecycle.cancel',
       'lifecycle.certificate',
       'lifecycle.operations',
+      'lifecycle.setRetention',
     ],
   };
 
@@ -1163,6 +1165,17 @@ describe('K1, the lifecycle procedures (T11F)', () => {
   it('lifecycle: no lifecycle procedure answers a record value of a deleted tenant; only the files behind the links hold them', async () => {
     const t = removed;
     const { call, done } = askingAbout(t);
+    // Its operations outlive it: an export cancelled where the one of the first case stood (its
+    // position is written here, not reached), a whole export, and a longer retention.
+    const cancelled = await createOperation(t.id, 'export');
+    await platform(
+      'update platform.tenant_operations set cursor = $2::text::jsonb where id = $1::uuid',
+      [cancelled.id, JSON.stringify({ after: [`1.${t.marker}@example.test`] })],
+    );
+    await call('lifecycle.cancel', { operationId: cancelled.id, reason: 'k1' });
+    const exported = await staff.call('tenants.export', { tenantId: t.id });
+    expect(exported.status).toBe(200);
+    await call('lifecycle.setRetention', { tenantId: t.id, auditKeepYears: 8, reason: 'k1' });
     await setStatus(t.id, 'closed');
     const deleted = await staff.call('tenants.delete', {
       tenantId: t.id,

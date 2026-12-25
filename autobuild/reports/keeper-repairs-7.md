@@ -24,7 +24,7 @@ State: built, first review "accept with points", the points repaired, second loo
 
 ## Item 3: the lifecycle case near its 5 s limit (order 634)
 
-State: built (e4dff2396), independent review under way.
+State: reviewed, "accept with points"; the one point repaired as the reviewer tested it, and a little more: the deleted tenant has a cancelled export, a whole export and a longer retention before it goes, as the one tenant of the old case had. The reviewer's two plants that had stayed green (an exported or cancelled operation leaks only once its tenant is deleted) are red now; its other 21 were red. The deleted case takes 1.1 s.
 
 - Measured under load (load average 9 to 13): stopped export 1.2 to 2.0 s, whole export 1.1 to 1.9 s, deletion 0.5 s, all calls of the procedures together under 0.2 s. The procedures cost nothing; three long jobs in one case did.
 - Repair: three cases, a tenant each, 1.2, 1.5 and 0.7 s in the same load; no limit raised.
