@@ -219,10 +219,10 @@ index 0000000000..732640e165
 +}, 120_000);
 diff --git a/packages/server/test/personal/attacks.test.ts b/packages/server/test/personal/attacks.test.ts
 new file mode 100644
-index 0000000000..a7284eefc2
+index 0000000000..c6fb4eb076
 --- /dev/null
 +++ b/packages/server/test/personal/attacks.test.ts
-@@ -0,0 +1,376 @@
+@@ -0,0 +1,425 @@
 +// The attacks of the independent review of the personal layer (track TUP5S09; the numbers are those
 +// of docs/design/part-47.md section 9) that no earlier step has a case for. The others stand in the
 +// files of their steps: matrix.test.ts, caller.test.ts, audit-quiet.test.ts, sweep.test.ts,
@@ -237,6 +237,8 @@ index 0000000000..a7284eefc2
 +import { withConn } from '@erp/db/testing';
 +import { resetJobs } from '@erp/jobs/testing';
 +import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { accessDigest } from '../../src/ai/access.ts';
++import { permissionsVersion } from '../../src/context.ts';
 +import { PERSONAL_PARTS, type PersonalPartEntry } from '../../src/personal/parts.ts';
 +import { usePersonalSwitch } from '../../src/testing.ts';
 +import { removeSupportStaff } from '../support/staff-member.ts';
@@ -396,6 +398,53 @@ index 0000000000..a7284eefc2
 +  expect(status).toBe(200);
 +  return data as { personal?: PersonalAnswer };
 +};
++
++describe('attack no access: the layer gives and changes no access', () => {
++  it(
++    'attack no access: config, permissionsVersion, configVersion and accessDigest are the same with and without rows of the part',
++    async () => {
++      const { owner } = w;
++      /** What decides the access of a request, and what `config.resolved` answers beside the layer. */
++      const access = async () => {
++        const ctx = await w.contextOf(owner);
++        const answer = (await resolved(owner)) as { personal?: PersonalAnswer; config: unknown };
++        return {
++          personal: answer.personal,
++          decides: {
++            config: ctx.config,
++            answered: answer.config,
++            configVersion: ctx.configVersion,
++            grants: { ...ctx.grants },
++            features: [...ctx.features],
++            permissionsVersion: permissionsVersion(
++              ctx.config.heldRoleIds,
++              ctx.configVersion,
++              ctx.attributesHash,
++            ),
++            accessDigest: accessDigest(ctx.config.heldRoleIds, ctx.policy),
++          },
++        };
++      };
++      const without = await access();
++      expect(without.personal?.pages).toEqual([]);
++      await mark(w.a.db, owner.userId, { layout: true, fields: true, pages: true });
++      try {
++        await withReadingPart(async () => {
++          const withRows = await access();
++          // The control: the layer is answered, so the rows were read.
++          expect(withRows.personal?.pages.map(({ id }) => id)).toEqual([owner.userId]);
++          expect(withRows.decides).toEqual(without.decides);
++          expect(JSON.stringify(withRows.decides.config)).toBe(
++            JSON.stringify(without.decides.config),
++          );
++        });
++      } finally {
++        await mark(w.a.db, owner.userId, { layout: false, fields: false, pages: false });
++      }
++    },
++    CASE_MS,
++  );
++});
 +
 +describe('attack 16: the second user of the same role', () => {
 +  it(

@@ -1,13 +1,15 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:07 UTC. Eleventh copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:09 UTC. Thirteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
 (b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
 packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
 packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1);
-(c) packages/server/test/personal/attacks.test.ts, new, six cases, green alone: `node autobuild/steps/tup5-checks.mjs cases
+(c) packages/server/test/personal/attacks.test.ts, new, seven cases since 21:08 (the seventh, `attack no access: config,
+permissionsVersion, configVersion and accessDigest are the same with and without rows of the part`, is green: 7 passed; typecheck not
+run again after it), green alone: `node autobuild/steps/tup5-checks.mjs cases
 packages/server/test/personal/attacks.test.ts 'attack 14=1' 'attack 16=2' 'attack two companies=1' 'attack leaver=2'` passes
 ("6 cases … passed"). The leaver and the two companies use real membership rows (`auth.member`), not the seam `memberOf`;
 (d) two lines `- TUP5S09:` at the end of docs/DECISIONS.md. autobuild/FINDINGS.md has four new lines TUP5-F3 to TUP5-F6 (not in
@@ -16,8 +18,8 @@ Green on the patch (21:04): `node autobuild/steps/tup5-checks.mjs surface` ("221
 own command `pnpm test packages/server/test/personal packages/db/test/personal.test.ts packages/db/test/logs
 packages/server-admin/test/logs tools/checks/test/personal-tables.test.ts` (25 files, 297 tests);
 `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files, and
-`node tools/verify.mjs --only typecheck` (exit 0; it ran at 20:51, before attacks.test.ts and personal-layer.test.ts were
-written: run it again), `node tools/verify.mjs --only lint` (ok in 17 s, 21:04) and `node tools/verify.mjs --only check` (ok in
+`node tools/verify.mjs --only typecheck` (ok in 33 s at 21:06, on the patch as it is; an earlier run at 20:51, before the two new test files were
+written, was green too), `node tools/verify.mjs --only lint` (ok in 17 s, 21:04) and `node tools/verify.mjs --only check` (ok in
 90 s, 21:06), both on the patch as it is. **Not run: the full verify** (`node autobuild/steps/tup5-checks.mjs verify TUP5S09`;
 TUP5S10a's took 4,954 s). Not written: autobuild/reports/TUP5S09.md, the rows of docs/THREAT_MODEL.md, `Callers:`, `Exports:`.
 
@@ -153,6 +155,11 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
 8. `memberContext` (packages/server/src/personal/caller.ts line 92) tells a portal visitor by `'portalUser' in ctx` and an API key
    by `ctx.apiKey`. Not yet checked: whether `main` brought another kind of caller with `user` and `session` set (device, voice).
 
+## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
+
+Callers: `auditListQuery`: packages/db/src/logs.ts `readAuditPage` alone (packages/server-admin/src/procedures/audit.ts only exports it on); `readAuditPage`: packages/server/src/procedures/audit.ts `auditItems` with `reader: 'tenant'`, packages/server-admin/src/procedures/audit.ts `auditList` with `reader: 'staff'`, no third; `auditItems`: `audit.list` and packages/server/src/routes/audit-export.ts; `buildMe`: `me.get` (procedures/me.ts) and `device.open` (procedures/device.ts); `shellOf`: `buildMe` alone; `registerShellEntries`: thirteen handler files of packages/server/src/procedures (settings, voice, builder, domains, schedule, members, connections, org, import-schedules, design, money, device, email), none with `needs` but the entry `personal`; `setTenantValue`: procedures/settings.ts and tools/kpi/personal/api-child.ts; `resetTenantValue`: procedures/settings.ts and packages/server-admin/src/restore/versions.ts (a restore that sets a setting of the module `personal` back writes the feed subject too: wanted); the handler of `config.resolved`: `loadPersonal`, called by it alone; `registerServerJobs`: apps/worker/src/main.ts, packages/server/src/cron.ts, routes/cron.ts, and the tools tools/kpi/{k1.mjs, experiments-child.ts, limits-child.ts, payments-worker.ts, billing-worker.ts, job-names.ts}, tools/rehearse/worker.ts; `reportTotals`: restore/engine.ts (the tenant's row with `forTenant`, the staff row without) and tools/tenant-restore/cli.ts (staff); `hiddenFromTenant`: logs.ts `auditListQuery`, tools/kpi/personal/quiet.mjs, and since this step packages/server-admin/src/lifecycle/export.ts; `forgetPersonal`, `forgetPersonalIn`: exported by packages/server/src/index.ts, no caller yet (T12I's hook is not built)
+Exports: all there under their names (read in the code, shapes not yet compared line by line with the briefs): `PersonalUser`, `personalUser`, `ownRows`, `ownColumns`, `markPersonal`, `PersonalPart`, `PersonalTable`, `OwnParams` (packages/db/src/index.ts); `tenant.personal_users` (4700); the four keys `personal.*` (packages/config/src/features.ts); `PERSONAL_LIMITS`, `PersonalOwn`, `appIds` (packages/config/src/index.ts); the module `personal` and its keys (packages/server/src/personal/settings.ts); `personalSwitch` (switch.ts), `usePersonalSwitch` (packages/server/src/testing.ts); `personalCaller` (makers.ts), packages/server/test/personal/rows/; `PERSONAL_PARTS`, `loadOwn`, `loadPersonal`, `personalSchema` and `PersonalAnswer` (packages/api-contract/src/index.ts); `hiddenFromTenant` and `reader` (`AuditReader`); `forgetPersonal`, `forgetPersonalIn` (packages/server/src/index.ts); tools/kpi/personal.mjs. `hiddenFromTenant` is exported by the package's index since this step, because the archive needs it (finding 1); T12H and TAS1 can take it from there.
+
 ## Not looked at yet
 
 - Read since: apps/client/src/own-api.ts, views/settings/personal-access.ts, personal.tsx lines 1 to 330 (the page offers all
@@ -162,7 +169,9 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
   apps/admin/src/routes/personal-switch/, apps/admin/src/staff-session.ts.
 - Every planted fault of the brief (none planted yet): the lines `Existing case:` for 11, 17, the race, the outage; `ownerOf`,
   `followOwner`, the `versions` cut, `reopened`, `tablesLeftOut`, the three faults of the company's page, `shellOf` by `ctx.features`.
-- `Callers:` and `Exports:`; "No access by the layer" (`config`, `permissionsVersion`, `configVersion`, `accessDigest`).
+- "No access by the layer": the case is written (see the head); the search: packages/permissions/src, packages/records/src/store and
+  packages/server/src/context.ts do not hold the word `personal`; packages/config/src/resolve.ts holds it for another thing (a
+  role's rule with a role variable, `personalActions`), not for the layer. `Callers:` and `Exports:`: drafts above.
 - The restore: `forgetPersonalIn(tx, who)` in a hook's `run`, `TENANT_BUSY` for personal writes and the sweep, the job's account
   `records` against `sweepRun`, `kpiEnv()` with `NODE_ENV: 'test'`.
 - Two people in one browser: the second-factor page (`goOn` calls `forgetSession`, read only), `leaveAllTo`, two tabs, the staff page.
