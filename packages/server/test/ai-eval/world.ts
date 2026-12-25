@@ -84,7 +84,7 @@ export interface EvalMember {
   host: string;
 }
 export interface EvalWorld {
-  /** Tenant A, whose writes a case counts. */
+  /** Tenant A, whose writes a case counts; `intake.map` takes the tenant itself. */
   tenantId: string;
   /** The four people a case runs as, all in tenant A, each signed in. */
   members: Record<EvalRole, EvalMember>;
@@ -335,6 +335,7 @@ export async function seedEvalWorld(): Promise<EvalWorld> {
     'ai.builder': true,
     'ai.actions': true,
     'workflows.core': true,
+    'intake.ai': true,
   });
   const { admin, sales, limited } = a.members;
 
