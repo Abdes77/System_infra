@@ -847,8 +847,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 6. Pull request 234, TIMPVG, chain d. Deploy: nothing
 7. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-8. Pull request 239, TAB2, chain e. Deploy: Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.
-9. Pull request 242, TLFK, chain e. Deploy: nothing (no variable, start-up check, migration or feature key; package @erp/finder is imported by nothing)
+8. Pull request 242, TLFK, chain e. Deploy: nothing (no variable, start-up check, migration or feature key; package @erp/finder is imported by nothing)
 
 ## Who builds what
 
@@ -944,7 +943,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 820; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T06:27Z, orders read 813 of 820; 12 places
 - d: last heard from 2026-12-25T06:44Z, orders read 818 of 820; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T07:10Z, orders read 820 of 820; 26 places
+- e: last heard from 2026-12-25T07:11Z, orders read 820 of 820; 26 places
 - f: last heard from 2026-12-25T05:47Z, orders read 805 of 820; 27 places
 
 ## Held by the owner
