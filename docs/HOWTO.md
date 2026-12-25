@@ -661,6 +661,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `pnpm deletions:check [--url <platform database>] [--local]` | names the workspaces that were deleted and stand in the platform database again, after a restore (`docs/RUNBOOK.md`, "After a restore: deleted workspaces that stand again"); reads only |
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |

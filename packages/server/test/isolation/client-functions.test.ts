@@ -88,6 +88,7 @@ const SURFACE: Record<string, Surface> = {
   auth_subscription_by_stripe_id: at('CF-3', 'recommended'),
   auth_subscription_seats: at('CF-3', 'recommended'),
   auth_customer_of_tenant: at('CF-3', 'recommended'),
+  billing_subscription_ids: at('CF-3', 'recommended'),
   auth_verification_by_identifier: at('CF-3', 'recommended'),
   auth_verification_get: at('CF-3', 'recommended'),
   // CF-4: the rows those keys reach, changed in any tenant.

@@ -52,8 +52,20 @@ export function defineQuota(def: QuotaDefinition): QuotaDefinition {
 /** The quota of a key, when one is defined. */
 export const quotaByKey = (key: string): QuotaDefinition | undefined => QUOTAS.get(key);
 
-/** Every quota defined in this process, in the order of definition. */
-export const definedQuotas = (): QuotaDefinition[] => [...QUOTAS.values()];
+/** The quotas of this file, which come first in every list. */
+const FIRST: readonly string[] = ['records.count', 'storage.bytes', 'ai.tokens_month'];
+
+/**
+ * Every quota defined in this process, in one order whatever file was loaded first: those of this
+ * file, then the others by key.
+ */
+export const definedQuotas = (): QuotaDefinition[] => {
+  const rank = (q: QuotaDefinition): number => {
+    const at = FIRST.indexOf(q.key);
+    return at < 0 ? FIRST.length : at;
+  };
+  return [...QUOTAS.values()].sort((a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1));
+};
 
 // The three quotas of track T06C. Later parts call `defineQuota` from their own files.
 export const RECORDS_COUNT = defineQuota({

@@ -4,8 +4,18 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
-import { decimalSign, moneyWithTwoReadings } from '../../fields/index.ts';
+import {
+  type CombinatorSelectorProps,
+  type Field,
+  type FieldSelectorProps,
+  type OperatorSelectorProps,
+  QueryBuilder,
+  type RuleGroupType,
+  ValueEditor,
+  type ValueEditorProps,
+  ValueSelector,
+} from 'react-querybuilder';
+import { decimalSign, moneyWithTwoReadings, named } from '../../fields/index.ts';
 import {
   type FilterField,
   type FilterGroup,
@@ -19,6 +29,14 @@ import type { ListField } from './query.ts';
 export const FILTER_DELAY_MS = 300;
 
 const EMPTY_QUERY: RuleGroupType = { combinator: 'and', rules: [] };
+
+/** Every control says its name to a screen reader. */
+const CONTROLS = {
+  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
+  fieldSelector: named<FieldSelectorProps>(ValueSelector),
+  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
+  valueEditor: named<ValueEditorProps>(ValueEditor),
+};
 
 export interface FilterEditorProps {
   fields: readonly ListField[];
@@ -127,6 +145,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         query={query}
         onQueryChange={setQuery}
         combinators={combinators}
+        controlElements={CONTROLS}
         translations={translations}
       />
       {moneyWithTwoReadings(query as FilterGroup, filterFields, lang) ? (

@@ -2,6 +2,7 @@
 // pay. It is cleared only by proof that nothing is owed, and whoever has paid everything never
 // keeps one. Every case runs through the stand-in's own invoices, whose states follow Stripe's.
 import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { onBillingEvent } from '../../src/billing/events.ts';
@@ -194,8 +195,6 @@ describe('the clock of a customer who does not pay', () => {
       const made = await rig.hold(() => rig.mock.renew(id, 'paid'));
       await done(about('invoice.paid', made.id));
     };
-    await paidOf(byHand(sub, 'active', { tenantId }));
-    expect(await clockOf(tenantId), 'the own one is unpaid').toEqual(since);
     // The customer comes back through billing.checkout while the old one is still `unpaid`.
     await rig.mock.pay(await comeBack(tenantId));
     expect(await subscriptionsOf(tenantId)).toHaveLength(2);
@@ -203,11 +202,29 @@ describe('the clock of a customer who does not pay', () => {
     await rig.mock.payInvoice(invoice);
     expect(await clockOf(tenantId)).toBeNull();
 
+    // The same with a new one made by hand that names the workspace.
+    const hand = await overdue();
+    held(hand.sub).status = 'unpaid';
+    await done(buildEvent('customer.subscription.updated', held(hand.sub)));
+    await paidOf(byHand(hand.sub, 'active', { tenantId: hand.tenantId }));
+    expect(await clockOf(hand.tenantId), 'the own one is unpaid').toEqual(hand.since);
+    await rig.mock.cancel(hand.sub);
+    expect(await clockOf(hand.tenantId), 'the old one cancelled, the new one paid').toBeNull();
+
     // Without a running one of its own: a subscription for something else at Stripe.
     const ended = await overdue();
     await rig.mock.cancel(ended.sub);
-    await paidOf(byHand(ended.sub, 'active'));
+    const stray = byHand(ended.sub, 'active');
+    await paidOf(stray);
     expect(await clockOf(ended.tenantId), 'it names nobody').toEqual(ended.since);
+    await done(buildEvent('customer.subscription.updated', held(stray)));
+    expect(await clockOf(ended.tenantId), 'nor by its own events').toEqual(ended.since);
+    expect(await subscriptionsOf(ended.tenantId)).toMatchObject([{ status: 'canceled' }]);
+    // Staff name the workspace in its metadata (docs/RUNBOOK.md): that is an update, and it counts.
+    held(stray).metadata = { tenantId: ended.tenantId };
+    await done(buildEvent('customer.subscription.updated', held(stray)));
+    expect(await clockOf(ended.tenantId)).toBeNull();
+    expect(await subscriptionsOf(ended.tenantId)).toHaveLength(2);
   });
 
   it('an old subscription, settled, clears nothing of the one the workspace runs on now', async () => {
@@ -246,25 +263,35 @@ describe('the clock of a customer who pays', () => {
     const id = await comeBack(tenantId);
     const session = await rig.hold(() => rig.mock.pay(id));
     await done(about('invoice.paid', session.invoice as string));
-    expect(await subscriptionsOf(tenantId)).toHaveLength(1);
     expect(await clockOf(tenantId)).toBeNull();
+    // The payment gave it its row, the attach finds it there.
+    expect(await subscriptionsOf(tenantId)).toHaveLength(2);
+    const attach = rig.held.map((p) => JSON.parse(p) as { id: string; type: string });
+    await done(attach.findLast((e) => e.type === 'checkout.session.completed') as { id: string });
+    expect(await subscriptionsOf(tenantId)).toHaveLength(2);
   });
 
-  it('before the attach only a payment counts, of a subscription that is active and names the workspace or its signup', async () => {
+  it('a payment that comes before the attach counts only for a subscription that runs, and was paid more than nothing', async () => {
     const { signup, tenantId, sub, since } = await overdue();
     await rig.mock.cancel(sub);
     const next = byHand(sub, 'active', { signupId: signup.id });
     const invoice = await rig.hold(() => rig.mock.renew(next, 'paid'));
-    for (const status of ['trialing', 'past_due', 'unpaid', 'canceled']) {
+    for (const status of ['incomplete', 'incomplete_expired', 'canceled']) {
       held(next).status = status;
       await done(about('invoice.paid', invoice.id));
+      await done(buildEvent('customer.subscription.updated', held(next)));
       expect(await clockOf(tenantId), status).toEqual(since);
+      expect(await subscriptionsOf(tenantId), status).toHaveLength(1);
     }
+    // A trial begins with a paid invoice of nothing.
+    const first = rig.mock.state.invoices.get(invoice.id);
+    const { total } = first ?? {};
+    Object.assign(first ?? {}, { total: 0 });
+    held(next).status = 'trialing';
+    await done(about('invoice.paid', invoice.id));
+    expect(await clockOf(tenantId), 'a trial').toEqual(since);
+    Object.assign(first ?? {}, { total });
     held(next).status = 'active';
-    for (const type of ['invoice.voided', 'invoice.marked_uncollectible']) {
-      await done(about(type, invoice.id));
-      expect(await clockOf(tenantId), type).toEqual(since);
-    }
     await done(about('invoice.paid', invoice.id));
     expect(await clockOf(tenantId)).toBeNull();
   });
@@ -279,7 +306,7 @@ describe('the clock of a customer who pays', () => {
     expect(await clockOf(tenantId)).toBeNull();
   });
 
-  it('a lost invoice.paid is healed by the next subscription event that reads active, not by one that reads the end', async () => {
+  it('a lost invoice.paid is healed by the next subscription event, one that reads the end too', async () => {
     const { tenantId, sub, invoice, since } = await overdue();
     // The event says active while the invoice is still open: Stripe follows the newest invoice.
     held(sub).status = 'active';
@@ -292,11 +319,17 @@ describe('the clock of a customer who pays', () => {
     expect(await clockOf(tenantId)).toBeNull();
 
     const other = await overdue();
-    await rig.hold(() => rig.mock.payInvoice(other.invoice));
-    await rig.mock.cancel(other.sub);
-    expect(await clockOf(other.tenantId), 'an end clears nothing').toEqual(other.since);
-    await done(about('invoice.paid', other.invoice));
-    expect(await clockOf(other.tenantId)).toBeNull();
+    const cancelled = await rig.hold(async () => {
+      await rig.mock.payInvoice(other.invoice);
+      return rig.mock.cancel(other.sub);
+    });
+    expect(await clockOf(other.tenantId)).toEqual(other.since);
+    // The end itself, and where that was lost too: a note staff leave in its metadata.
+    await done(buildEvent('customer.subscription.deleted', cancelled));
+    expect(await clockOf(other.tenantId), 'the end').toBeNull();
+    await platformApi().billing_set_past_due(other.tenantId, other.since);
+    await done(buildEvent('customer.subscription.updated', held(other.sub)));
+    expect(await clockOf(other.tenantId), 'a note on the ended one').toBeNull();
   });
 
   it('the next invoice, made but not tried yet, holds no clock', async () => {
@@ -357,6 +390,141 @@ describe('the clock of a customer who pays', () => {
     await done(about('invoice.payment_failed', declined.invoice.id));
     expect(await clockOf(tenantId)).toBeNull();
     expect(await stateOf(tenantId)).toBe('trialing');
+  });
+});
+
+describe('a workspace whose subscriptions are not all as usual', () => {
+  /** It runs on a subscription by debit: `active` at once, before any payment came through. */
+  async function debit() {
+    const { signup, tenantId, sub } = await paidSignup();
+    await rig.mock.cancel(sub);
+    const next = byHand(sub, 'active', { tenantId });
+    await done(buildEvent('customer.subscription.updated', held(next)));
+    expect(await subscriptionsOf(tenantId)).toHaveLength(2);
+    return { signup, tenantId, sub, next };
+  }
+  const invoiceOf = (sub: string) =>
+    [...rig.mock.state.invoices.values()].find(
+      (i) => i.parent?.subscription_details?.subscription === sub,
+    )?.id as string;
+
+  it('one that ran and was never paid is still its own after the end: owed, and given up, as any other', async () => {
+    const { tenantId, sub, next } = await debit();
+    const invoice = await rig.mock.renew(next, 'failed');
+    const since = await clockOf(tenantId);
+    expect(since).not.toBeNull();
+    await rig.mock.cancel(next);
+    await done(about('invoice.paid', invoiceOf(sub)));
+    expect(await clockOf(tenantId), 'an event of the older, paid one').toEqual(since);
+    await rig.mock.voidInvoice(invoice.id);
+    expect(await clockOf(tenantId), 'given up').toBeNull();
+
+    const late = await debit();
+    const failed = await rig.hold(() => rig.mock.renew(late.next, 'failed'));
+    await rig.mock.cancel(late.next);
+    await done(about('invoice.payment_failed', failed.id));
+    expect(await clockOf(late.tenantId), 'the failure read after the end').not.toBeNull();
+    await rig.mock.writeOff(failed.id, 'user_forgiven');
+    expect(await clockOf(late.tenantId), 'forgiven').toBeNull();
+  });
+
+  it('nothing owed before the end, and the only invoice after it given up: no clock', async () => {
+    const { tenantId, next } = await debit();
+    const invoice = await rig.mock.renew(next, 'failed');
+    await rig.mock.voidInvoice(invoice.id);
+    held(next).status = 'active';
+    await done(buildEvent('customer.subscription.updated', held(next)));
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('a subscription that names nobody starts no clock, nor does one that names no workspace of ours', async () => {
+    const { tenantId, sub } = await paidSignup();
+    await rig.mock.cancel(sub);
+    for (const metadata of [{}, { tenantId: 'none-of-ours' }] as Record<string, string>[]) {
+      const stray = byHand(sub, 'active', metadata);
+      if (metadata.tenantId) held(stray).customer = 'cus_of_nobody';
+      const invoice = await rig.hold(() => rig.mock.renew(stray, 'failed'));
+      await done(about('invoice.payment_failed', invoice.id));
+      expect(await clockOf(tenantId)).toBeNull();
+    }
+  });
+
+  it('its own subscriptions are judged whatever Stripe customer they hang on', async () => {
+    const { tenantId, sub, next } = await debit();
+    held(next).customer = `cus_other_${next}`;
+    const invoice = await rig.mock.renew(next, 'failed');
+    const since = await clockOf(tenantId);
+    expect(since).not.toBeNull();
+    await done(about('invoice.paid', invoiceOf(sub)));
+    expect(await clockOf(tenantId)).toEqual(since);
+    await rig.mock.payInvoice(invoice.id);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it("a subscription of another workspace's customer gets no row, whatever it names", async () => {
+    const { tenantId, sub, since } = await overdue();
+    await rig.mock.cancel(sub);
+    const other = await paidSignup();
+    const theirs = byHand(other.sub, 'active', { tenantId });
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await done(buildEvent('customer.subscription.updated', held(theirs)));
+    expect(warned.mock.calls.flat().join(' ')).toContain(theirs);
+    warned.mockRestore();
+    expect(await subscriptionsOf(tenantId)).toHaveLength(1);
+    expect(await clockOf(tenantId)).toEqual(since);
+  });
+
+  it('more subscriptions than are read: the clock stands, and the log names the workspace', async () => {
+    const { tenantId, sub, invoice, since } = await overdue();
+    await withConn('migrator', 'platform', async (c) => {
+      for (let n = 0; n < 20; n += 1) {
+        await c.query(
+          `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+           values ($1::uuid, 'standard', $2::uuid, $3, 'canceled')`,
+          [newId(), tenantId, byHand(sub, 'canceled')],
+        );
+      }
+    });
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await rig.mock.payInvoice(invoice);
+    expect(warned.mock.calls.flat().join(' ')).toContain(tenantId);
+    warned.mockRestore();
+    expect(await clockOf(tenantId)).toEqual(since);
+    // One fewer can be read, and nothing is owed on any of them.
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `delete from auth.subscription where id =
+           (select id from auth.subscription where reference_id = $1::uuid and
+              stripe_subscription_id <> $2 limit 1)`,
+        [tenantId, sub],
+      ),
+    );
+    await done(about('invoice.paid', invoice));
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it("Stripe's list still shows the paid invoice as open: the event is not done, and its repeat clears", async () => {
+    const { tenantId, invoice, since } = await overdue();
+    const before = structuredClone(rig.mock.state.invoices.get(invoice));
+    await rig.hold(() => rig.mock.payInvoice(invoice));
+    const invoices = new Proxy(rig.stripe.invoices, {
+      get: (t, k) =>
+        k === 'list'
+          ? async (p: { status: string }) => ({
+              data: p.status === 'open' ? [before] : [],
+              has_more: false,
+            })
+          : Reflect.get(t, k),
+    });
+    const stripe = new Proxy(rig.stripe, {
+      get: (t, k) => (k === 'invoices' ? invoices : Reflect.get(t, k)),
+    });
+    const event = about('invoice.paid', invoice);
+    await expect(onBillingEvent(event, { stripe })).rejects.toThrow(invoice);
+    expect(await clockOf(tenantId)).toEqual(since);
+    expect(await recorded(event.id)).toBe(false);
+    await done(event);
+    expect(await clockOf(tenantId)).toBeNull();
   });
 });
 

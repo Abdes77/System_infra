@@ -173,6 +173,12 @@ table, by primary key, and returns how many). The function accepts only a table 
 `tenant` found in the catalog (`relkind` in `r`, `p`), quotes every name with `format('%I')`, and
 sets and restores `app.tenant_id` as `purge_tenant` does. `purge_tenant` stays (frozen §2.5) and
 runs last as a safety net, now on empty tables.
+Past its line (`beginRemoval`, before the tail of the audit log is written) a deletion sets the
+tenant's row of `hosting.tenants` to `read_only` with `tenant_fn.close_tenant_writes(p_tenant_id
+uuid) returns boolean` (`erp_admin` only): no write enters through `hosting.enter` any more. The row
+stays, whether the deletion ends or fails. A move between databases uses the same state (part 30,
+2.21): it refuses a tenant for which `removalBegun` holds and never sets `active` over a `read_only`
+that it did not set.
 
 **2.11 What a deletion keeps (B4).** The owner decided the audit log is kept 7 years after an
 account closes; today's `tenants.delete` deletes it. A deletion therefore writes every audit row

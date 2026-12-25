@@ -180,6 +180,7 @@
   "EXECUTE on platform_api.meter_item_noted",
   "EXECUTE on platform_api.meter_claim",
   "EXECUTE on platform_api.meter_reported",
+  "EXECUTE on platform_api.billing_subscription_ids",
   "EXECUTE on platform_api.design_default",
   "EXECUTE on platform_api.finder_catalogue_active",
   "EXECUTE on platform_api.finder_catalogue_in_use",

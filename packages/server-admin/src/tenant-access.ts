@@ -10,7 +10,9 @@
 // While a deletion of the tenant runs it refuses (`CONFLICT` `deletion_running`, T11F): a row
 // written after the deletion kept the log's tail would be purged without being kept. It looks
 // before the row and again after it committed, so a database is handed out only for a row that a
-// deletion beginning later still finds. The deletion itself opens the tenant with `getTenantDb`.
+// deletion beginning later still finds. A deletion past its line has closed the tenant's database for
+// every write (`hosting.tenants`), also when it failed: the row cannot be written, so the answer is the
+// same `CONFLICT`, reason `deletion_begun`. The deletion itself opens the tenant with `getTenantDb`.
 import { ADMIN_ERRORS } from '@erp/api-contract-admin';
 import {
   authDb,
@@ -19,10 +21,11 @@ import {
   getTenantDb,
   type JsonObject,
   type TenantDb,
+  TenantMovingError,
 } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { staffDisplayName } from './auth/names.ts';
-import { deletionRunning } from './lifecycle/operations.ts';
+import { deletionRunning, removalBegunSql } from './lifecycle/operations.ts';
 import type { AdminContext } from './procedures/base.ts';
 
 /** Why a staff request opens a tenant database; the row's action is `staff_access.<access>`. */
@@ -100,17 +103,29 @@ const isAccess = (value: unknown): value is StaffTenantAccess =>
   (STAFF_TENANT_ACCESS as readonly unknown[]).includes(value);
 
 /** The `CONFLICT` every staff procedure's contract has, as `tenants.export` answers it. */
-function deletionRunningError(): ORPCError<'CONFLICT', { reason: string }> {
+function deletionError(reason = 'deletion_running'): ORPCError<'CONFLICT', { reason: string }> {
   const { status, message } = ADMIN_ERRORS.CONFLICT;
-  const data = { reason: 'deletion_running' };
+  const data = { reason };
   return new ORPCError('CONFLICT', { defined: true, status, message, data });
+}
+
+/** What the caller is told when the row cannot be written: a deletion closed the tenant, else the error itself. */
+async function refusalOf(error: unknown, tenantId: string): Promise<unknown> {
+  if (!(error instanceof TenantMovingError)) return error;
+  const [begun] = await authDb('admin').query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
+  );
+  return begun ? deletionError('deletion_begun') : error;
 }
 
 /**
  * Writes the tenant's `staff_access.<access>` row for this request (once per request and tenant),
  * then returns `getTenantDb(tenantId, role)`. Throws, having handed out nothing, when the row
  * cannot be written; a tenant that is gone throws `TenantNotFoundError` unchanged; one whose
- * deletion is `running` is refused with `CONFLICT` `deletion_running`.
+ * deletion is `running` is refused with `CONFLICT` `deletion_running`, one whose deletion began to
+ * remove its data and failed with `deletion_begun`.
  */
 export async function staffTenantDb(
   context: AdminContext,
@@ -134,7 +149,7 @@ export async function staffTenantDb(
     staffId: context.staff.staffId,
     requestId: context.requestId,
   };
-  if (await deletionRunning(tenantId)) throw deletionRunningError();
+  if (await deletionRunning(tenantId)) throw deletionError();
   const key = tenantId.toLowerCase();
   if (!logged.get(context)?.has(key)) {
     const staffName = await staffDisplayName(authDb('admin'), context.staff.staffId);
@@ -151,13 +166,15 @@ export async function staffTenantDb(
       },
       audit: () => detail,
       events: () => [{ topic: STAFF_ACCESS_TOPIC, payload: { access } }],
+    }).catch(async (error: unknown) => {
+      throw await refusalOf(error, tenantId);
     });
     const done = logged.get(context) ?? new Set<string>();
     done.add(key);
     logged.set(context, done);
     // Looked at again now that the row is there: a deletion claimed since the look above may
     // have kept the log's tail before the row committed. One claimed after this finds the row.
-    if (await deletionRunning(tenantId)) throw deletionRunningError();
+    if (await deletionRunning(tenantId)) throw deletionError();
   }
   const db = getTenantDb(tenantId, role);
   seam?.opened?.(entry);

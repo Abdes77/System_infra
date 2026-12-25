@@ -857,6 +857,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The Stripe ids of a tenant's subscriptions (migration 0648), keyed as the two above.
+  billing_subscription_ids: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 20 },
+    ],
+  },
   // Tenant mail (T09CS01). The world plants for each tenant the verified sending domain
   // `k1-<subdomain>.example.test` and the noted send `k1-send-<tenant id>` (of its record).
   // The reading functions trust the tenant id, as tenant_runtime does (tenancy.md §3), and the

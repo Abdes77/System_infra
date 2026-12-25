@@ -341,7 +341,7 @@ describe('deleteClosedTestTenants: hosting rows (design part 30, 2.4)', () => {
     }
   });
 
-  it('deletes the active hosting row of a deleted tenant and keeps a moved one', async () => {
+  it('deletes the active or closed hosting row of a deleted tenant and keeps a moved one', async () => {
     active = await seedTenant();
     moved = await seedTenant();
     for (const db of tenantDbNames()) {
@@ -354,6 +354,10 @@ describe('deleteClosedTestTenants: hosting rows (design part 30, 2.4)', () => {
     const every = Object.fromEntries(tenantDbNames().map((db) => [db, 'moved']));
     expect(hostingStates(moved)).toEqual(every);
     expect(Object.values(hostingStates(active))).toEqual(tenantDbNames().map(() => 'active'));
+    // As a deletion past its line leaves it, in one of the databases.
+    psql(`update hosting.tenants set state = 'read_only' where tenant_id = ${literal(active)}`, {
+      db: tenantDbNames()[0] as string,
+    });
     await age(active, 10 * YEARS, 10 * YEARS - 60);
     await age(moved, 10 * YEARS, 10 * YEARS - 60);
 

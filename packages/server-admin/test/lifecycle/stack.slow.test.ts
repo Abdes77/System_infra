@@ -566,7 +566,13 @@ describe.each([
     const retained = await sql<{ key: string }>(
       'select object_key as key from platform.retained_archives where removed_at is null order by 1',
     );
-    expect(filesUnder(stores.opsDir)).toEqual(retained.map((r) => r.key).sort());
+    // Beside them only the entry of each deletion on the list outside the databases.
+    const entries = await sql<{ key: string }>(
+      `select 'deletions/' || tenant_id || '/' || operation_id || '.json.gz' as key
+         from platform.deletion_certificates`,
+    );
+    expect(entries).toHaveLength(2);
+    expect(filesUnder(stores.opsDir)).toEqual([...entries, ...retained].map((r) => r.key).sort());
     const keys = retained.map((r) => r.key);
     // B may have been deleted before the copy reached it; its deletion kept the month as well.
     for (const t of [a, c]) {

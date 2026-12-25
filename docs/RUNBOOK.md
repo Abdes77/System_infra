@@ -36,6 +36,16 @@ into a new branch, look at it, and only then switch to it.
    ```
    pg_dump --format=custom --file restore.dump "$RESTORE_URL"
    ```
+
+   Then ask which workspaces were deleted since that moment, with the variables of the admin project's
+   ops store set (`OPS_S3_BUCKET`, `OPS_S3_REGION` and its keys):
+
+   ```
+   pnpm deletions:check --url "$RESTORE_URL"
+   ```
+
+   Each one it names is in the restored copy again, with its people and its data. See "After a
+   restore: deleted workspaces that stand again" and do its step 2 before you switch.
 5. Switch to it. In Vercel, open each of the two projects, then Settings, then Environment
    Variables. Replace `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (and every
    `TENANT_DATABASE_URL_<ID>`) with the pooled address of the new branch. Redeploy both projects.
@@ -523,6 +533,7 @@ no code is shown.
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty, or `FILES_S3_BUCKET` is set and `FILES_SCAN` is not `guardduty`: no upload is scanned then, and every file stays `scanning`. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 | `client-address-missing` | A sign-in request reached the client app without a usable client address and its count still runs (ten minutes for an emailed code, one minute for a password). Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). Let no automation act on this code: whoever can reach the app past the proxy can raise it. |
+| `mail-missing` | No emailed sign-in code reaches anybody: on a production deployment `RESEND_API_KEY` is empty, or `EMAIL_FROM` is empty or an address at the provider's test domain (`resend.dev`). Codes then only land in a folder of the server, or the provider refuses them, and the sign-in page does not say so. | Set both in the client project and redeploy; the domain of `EMAIL_FROM` must be verified at the provider. The names are in the logs (`health: mail_missing`), never in the answer. That the key works, and that a mail arrives, no code says: sign in once. |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
@@ -936,6 +947,9 @@ checks that the cron runs: do that check only then), or AI use is lost or billed
    ```
    pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
    ```
+   Then run `pnpm deletions:check --url "<DIRECT_URL>"` on the platform database, with `OPS_S3_BUCKET`,
+   `OPS_S3_REGION` and the keys of the ops store set: it names the workspaces that were deleted after the
+   copy was made and stand in it again. Do step 2 of "After a restore: deleted workspaces that stand again" before step 7.
    Before the application is pointed at the copy, run on each restored database as `erp_migrator`
    (the copy carries the old database's standby role, and with it `standby:cleanup` or `standby:init --rebuild` could close or empty the live database):
    `drop publication if exists erp_standby; update standby.state set role = 'none', pair = null, changed_at = now() where id = 1;`
@@ -2633,7 +2647,7 @@ resend by hand does not stop Stripe's own repeats of an event that failed; they 
 For an older row of list 1 change nothing in
 the database: any change of the subscription in Stripe (for example a metadata note) makes a new
 `customer.subscription.updated` event, which writes the row and the seat limit of the workspace
-of the signup that the subscription's metadata names. An older row of list 2, 3 or 4 goes to a
+of the signup that the subscription's metadata names, unless that subscription has ended. An older row of list 2, 3 or 4 goes to a
 developer.
 
 ## A payment event that is never done
@@ -2677,7 +2691,7 @@ then gone from this list although its work may have failed; that case is the fir
 
 The non-payment clock (`platform.tenant_billing.past_due_since`) is the only thing that ever shuts
 a workspace that does not pay. It is cleared only when Stripe shows that nothing is owed: of the
-workspace's subscription no invoice whose payment was tried is open, and none is written off
+workspace's subscriptions no invoice whose payment was tried is open, and none is written off
 ("uncollectible") for another reason than that a person forgave it. Stripe is less strict: by
 default the subscription's status follows its most recent invoice, so a customer who pays the
 newest invoice (with a new card, say) while an older one that failed is still open reads
@@ -2718,7 +2732,9 @@ For each row:
    not arrive. Look whether the endpoint sends all eight events (next section) and whether the
    event is in "A payment event that is never done". Then change something harmless on the
    subscription in Stripe (a metadata note): the `customer.subscription.updated` this sends reads
-   the invoices again and clears the clock when the subscription is `active` and nothing is owed.
+   the invoices again and clears the clock when nothing is owed. It works on a subscription that
+   ended, too. The clock still stands: look for a line `billing: workspace <id> has more than` in the
+   log; then there is more at Stripe than the server reads, and a developer decides.
    An event that was answered as done is not applied again when it is resent. There is no staff
    procedure that writes the clock.
 5. A payment that is with the bank (a SEPA debit, "Processing" in the dashboard) is not paid yet: it
@@ -2732,11 +2748,19 @@ the old invoices are paid or voided, or when the customer pays a new subscriptio
 Stripe for a person to follow up. The billing page has no button for a new subscription yet, only
 the one to Stripe's payment page: until it has, send the customer the old invoice's page. A Checkout that was begun and not paid changes nothing. When the
 old subscription still stands in Stripe as `unpaid`, paying a new one does not end the clock: settle
-the old invoices, or cancel the old subscription and then do as in step 4 on the new one.
+the old invoices, or cancel the old subscription: that clears the clock when the new one is paid.
 
 **A second subscription of the same customer** (made by hand at Stripe, or paid twice) is not the
 workspace's: while the workspace runs on one, the second one gets no row, gives no seats, and none of
 its invoices starts or clears the clock. Cancel and refund the one that is too many.
+
+**A subscription made by hand for a workspace** (a replacement, an offer of its own) counts only when it
+names the workspace: in Stripe, on the subscription (not on the customer), add the metadata `tenantId`
+with the workspace's id (`platform.tenants.id`). End the old subscription first. The metadata can be
+added later: that change sends the event that makes the row, gives the seats and looks at the clock.
+Without it the subscription changes nothing here, and the workspace has no seats of it. Use the
+workspace's own Stripe customer or a new one; one that belongs to another workspace is refused, with
+a line in the log.
 
 ## The events the Stripe endpoint must send
 
@@ -2747,8 +2771,8 @@ must have these eight events selected; the server does nothing with any other
 | Event | What the server does on it |
 |---|---|
 | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
-| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one. An update that reads `active` also clears the clock, when nothing is owed |
-| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one; not for the first payment of a Checkout that never went through |
+| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one, nor for one that names no workspace. They also clear the clock, the end too, when nothing is owed |
+| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one that was paid; not for the first payment of a Checkout that never went through |
 | `invoice.paid` | clears the clock, when nothing of the workspace is owed (the section above) |
 | `invoice.voided` | the same: staff voided the invoice that was owed |
 | `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself, for any reason, clears nothing |
@@ -3396,6 +3420,7 @@ If any plan or tenant has had `ai.overage`: the standby knows what was reported 
    - The old primary did not answer when the standby was opened (lost after `detach`): it had been fenced; run `pnpm standby:cleanup --old-primary <name>` before it serves again. A database brought back from a copy older than the fence is not fenced at all.
    - The standby lacks rows its applied migrations seed (a `standby:migrate` had not finished): add the rows of the named migration files by hand.
    - Tables the standby did not copy are named: their rows are missing there.
+   - A workspace deleted after "data up to" stands there again: run `pnpm deletions:check --url "<platform database>"` ("After a restore: deleted workspaces that stand again").
 7. Change by hand what the switch does not reach:
    - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
    - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
@@ -3846,6 +3871,8 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 **The line after which nothing stops a deletion.** A deletion looks at the tenant when it starts, again while it writes the audit log to files, and a last time right before it removes the first file. During the last look nobody else can change the tenant. If the tenant is open again, or was closed anew since the deletion was asked for, the deletion ends `cancelled` with `not_closed`, and every row and file is still there. If the last look finds nothing against it, the deletion has crossed the line: it goes on to its end, whatever anyone changes afterwards. Reopening, switching the feature off or giving more time no longer helps, and there is no undo. Its mark is `removalStartedAt` in the operation's `progress`.
 
+From the line on the tenant's database takes no write of the tenant any more, from no process: its row in `hosting.tenants` of the tenant database is `read_only` (reads go on). So no row and no line of the audit log can come after the deletion looked. The row stays, also after the deletion failed or is done, and nothing in the product takes it away. A deletion that ends before the line never sets it.
+
 **Before you reopen a tenant,** read `lifecycle.operations { tenantId, kind: "delete" }`. There is no button for reopening yet; it is done by hand in the database, and the database does not refuse it, so this look is yours to take. One deletion in the list that says "do not reopen" is enough.
 
 - No deletion, or only `cancelled` ones: reopen it.
@@ -3860,9 +3887,11 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 **While a deletion runs** staff cannot open the tenant: `audit.list`, `tenantConfig.*`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
 
+After a deletion that failed past the line the same calls answer `CONFLICT` `deletion_begun`, because each would write a row in the tenant's log. Delete the tenant again (below).
+
 **Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
 
-**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, `purge_refused` or `rows_left` (something kept writing rows of the tenant while they were removed, however often the removal started again; the platform rows still stand: find the writer in the retained files of the run that end in `-tail`, `-tail-2` and so on: the audit log itself is emptied by then), anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours, as a new one with a new email and 7 full days, as long as the feature is on for the tenant.
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, `purge_refused` or `rows_left` (something kept writing rows of the tenant while they were removed, however often the removal started again; the platform rows still stand: find the writer in the retained files of the run that end in `-tail`, `-tail-2` and so on: the audit log itself is emptied by then), anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them). If the failed run had begun to remove data, the new certificate also counts its rows and files and names the files it kept; else it names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours, as a new one with a new email and 7 full days, as long as the feature is on for the tenant.
 
 **A deletion that failed half-way** (`failed` with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`). Part of the data may be gone. This tenant can never be reopened, not even after a restore: the record that a removal began stays. The only way out is to delete it again:
 
@@ -3873,6 +3902,25 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 Nobody else finishes it: with the automatic deletion off for the tenant nothing starts by itself. The alert `lifecycle_failed` stays open until a later deletion is done, whoever asked for it.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+**A deleted workspace put back.** When rows of a workspace whose deletion passed the line are to be used again (its data is put back from a backup, or "Restore one tenant to a past moment" is run on it to save data for the customer), its database still refuses every write: people read `TENANT_MOVING` (the workspace is being moved), and a restore run answers `CONFLICT` `deletion_begun`. After the rows are back, and only by decision of the owner, open it as `erp_migrator` on that workspace's tenant database, for this one id:
+
+```
+psql "<direct address, erp_migrator, tenant database>" -c "select hosting.set_state('<tenant id>', null, null)"
+```
+
+The first write makes the row `active` again. Do not do it while a deletion of the workspace is `running` or `queued`. It changes nothing else: a workspace whose deletion failed past the line still cannot be reopened, and the next deletion closes it again by itself. A workspace that only stands in the list again, because the platform database was put back, is not opened but deleted again.
+
+## After a restore: deleted workspaces that stand again
+
+A restore puts the platform database back to an earlier moment. A workspace deleted after that moment is in it again, as it was then: open or closed, with its people. The certificate of its deletion is gone, for it was written later. Its records are back too when its tenant database was restored with it. The law and the customer's wish still ask for the deletion, so it has to be done again.
+
+The list of finished deletions outlives a restore: each deletion writes a copy of its certificate (without the Stripe ids) to the ops store, `deletions/<workspace id>/<operation id>.json.gz`, right before its last step. Nothing removes these files. Deletions done before 25 December 2026 have no entry; for those, compare the restored list of workspaces with the folders `retained/<workspace id>/audit/` that hold a `-deletion-` file.
+
+1. **Find them.** `pnpm deletions:check [--url "<platform database>"]` compares the list with the database and changes nothing. It prints one line per workspace that stands again, how many deletions have no certificate in this database, and the counts. It ends with 1 when it found one, 2 when it could not compare (then nothing is known: mend the cause and run it again), else 0. If the step was forgotten, the alert `deletion_undone` (critical, by email like the others) names each one within the hour after the restored database serves.
+2. **Shut them before anybody signs in.** When the restored copy serves nobody yet and a workspace on the list is `active`, close it there as `erp_migrator`: `update platform.tenants set status = 'closed', closed_at = now() where id = '<workspace id>' and status <> 'closed';`. In a database that serves already, choose Close in the admin app.
+3. **Delete them again.** Look at the name and the day in the entry, then delete the workspace in the admin app as ever ("Delete a tenant"): a person decides it. One exception: a deletion that the backup itself holds as waiting and due, or as running, goes on by itself once the restored database serves; `lifecycle.retention` of the workspace shows it as `pending`. That is right for a workspace on this list, which had been deleted already: let it finish, then look at step 4. It runs through also when the records are gone already. The new certificate counts what the second deletion removed (and any failed one before it that this database knows); the entry of the first one keeps its counts.
+4. Run the command once more: it names nobody. Deletions "without a certificate in this database" may remain, for workspaces that did not come back; their proof is the entry in the store. Files that the first deletion kept (`retained/<workspace id>/`) are not known to the restored database, so they are not removed by themselves when their years are over: note the workspace ids and the year with the restore.
 
 ## Automatic deletion of closed tenants, and how to hold it
 
@@ -4200,8 +4248,8 @@ bring an offer or a withdrawn text back, also not when a deleted workspace is pu
 operation is `running` (`lifecycle.operations { tenantId }`, `errorCode` `SHELF_BUSY`, `progress.phase` `platform`) there is nothing to do: the
 tick tries again after a minute, five times in all. When it is `failed` with `SHELF_BUSY` (also the alert `lifecycle_failed`), the subscriptions are cancelled and the
 workspace's files and records are gone, and only its platform and sign-in rows are left, so it still stands in the list as closed. Do not
-leave it at that: send `tenants.delete { tenantId, confirmSubdomain }` again. That makes a new operation, which finishes what is left. Its certificate counts only the rows
-and files that the new operation removed; the counts of the first one are in its `progress`. See "Delete a tenant".
+leave it at that: send `tenants.delete { tenantId, confirmSubdomain }` again. That makes a new operation, which finishes what is left. Its certificate counts the rows
+and files that both operations removed; what each one did is in its `progress`. See "Delete a tenant".
 
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.

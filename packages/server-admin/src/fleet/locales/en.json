@@ -83,6 +83,10 @@
     "experiment_figures_missing": {
       "title": "A test is missing {{percent}} % of its results",
       "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
+    },
+    "deletion_undone": {
+      "title": "A deleted tenant stands in the list again",
+      "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
     }
   },
   "reasons": {
