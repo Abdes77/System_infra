@@ -26,3 +26,7 @@ ok: node tools/verify.mjs --only lint
 ok: node tools/verify.mjs --only check
 ALL-END
 ```
+
+## What the independent review covered
+
+The independent review of 25 December 2026 ran on Fable (read from the transcript of its session) on the tree of be390b6c2, whose code is that of 729bacfda; it read the step (22443240c..b8629ad02), the merge 4cc55fcb5 and the first review's repairs in 729bacfda, which its reviewer had not written. Between 729bacfda and 432d55034 nothing changed outside `autobuild/` and `docs/`: `git diff --stat 729bacfda..432d55034 -- . ':!autobuild' ':!docs'` prints nothing. No further review of code is owed for this step.
