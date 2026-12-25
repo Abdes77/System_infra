@@ -50,6 +50,8 @@ what was rejected, are the two entries of 25 December 2026 in `docs/DECISIONS.md
   in the role `sales` drop their owner condition, so that whoever may change a quote may change
   all its lines and a handed-over quote takes its lines along. Template only, not built. To be
   decided before the first caller of `setRecordOwner`.
-- Open, not built (DECISIONS, review R8, M1): nothing tells the seed command which build the
-  servers run, so the release order is a rule of the runbook, not a check.
+- Built for M1: `pnpm seed:templates` refuses a version with a new one-way member (`via.action`)
+  over a published one without it until it is run with `--new-build-serves`. It asks, it does not
+  look: nothing records which build serves. Open, not built: a reader level in the health answer
+  of both apps that the seed could ask, which would make the refusal a real check.
 

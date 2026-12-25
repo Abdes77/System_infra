@@ -609,8 +609,12 @@ such a role itself. So the change is one-way for readers, and the order of the r
 2. Deploy the new build of **both** apps, `client` and `admin`, and wait until the production
    deployment of each is the new one. Do not seed while a deployment of the older build still
    serves.
-3. Only then `pnpm seed:templates` (with the two database variables, `docs/HUMAN_TODO.md` 6.2). It
-   publishes the new `crm` version; new customers get it at once.
+3. Only then `pnpm seed:templates --new-build-serves` (with the two database variables,
+   `docs/HUMAN_TODO.md` 6.2). It publishes the new `crm` version; new customers get it at once.
+   Without `--new-build-serves` the command refuses this version and writes nothing ("refused,
+   nothing was written ... cannot read"): it cannot see which build serves, so the argument is
+   your statement that step 2 is done. Check step 2 before you give it. A version that adds no
+   such member, and the first version of a template, need no argument.
 4. In the staff app open Upgrades, plan for the customers on the older `crm` version and apply. A
    customer that left the role `sales` alone is offered exactly that one change. A customer that
    replaced the role is listed as `kept`, `overridden`: it keeps its own, wider rule (its sellers can
