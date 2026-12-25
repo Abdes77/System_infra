@@ -1959,7 +1959,7 @@ function capRole(bodies: Bodies, merged: Obj, units: Judged[], whole: ReadonlySe
   let { kept, tags } = cap();
   if (tags.length > 0) {
     // With the tenant's tag rules too, the tenant's rule is exactly what the tenant had, and one
-    // the template removed is that or narrower: nothing is left that gives more. The types that
+    // the template removed is that or narrower. The types that
     // asked for it are units as well, so that staff can give rule and tag rules away together.
     const asked = tags;
     for (const typeId of types) {
@@ -1974,6 +1974,10 @@ function capRole(bodies: Bodies, merged: Obj, units: Judged[], whole: ReadonlySe
     unit(unitOf(typeId));
     for (const u of ofType(typeId)) toTenant(u);
   }
+  // What is still not covered cannot be said by a rule: it gives nothing. No input is known that
+  // gets here, and nobody proved that none does; this guard is the only thing between a later change
+  // of `exceeds` or `narrowest` and a wider role.
+  for (const typeId of types) if (more(typeId)) setPath(merged, rule(typeId), undefined);
   units.sort((a, b) => byCodeUnit(a.unit.name, b.unit.name));
 }
 
