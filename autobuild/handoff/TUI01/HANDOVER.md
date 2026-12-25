@@ -14,6 +14,7 @@ Chain F, branch `claude/final-build-tui01-f`, session session_016RdqYhPNveq7C5s6
 
 ## Next
 1. DONE 25 December: the branch is one again (the merge of S11a and main c235e15c79 with S10). On the joined code nothing has run yet but what stands below.
+1b. The first-load step is in main (pull request 270, 9786017356, GitHub all green; the chain session, 25 December 21:22 UTC): merge that main first, then read the first load again.
 2. Before S11's agent starts (paused): the first load of the joined code is read and stands in `shell-now.json` (written by hand with the script's own command, because the script refuses while S11
    is issued). Plan the budgets anew: S11's MINUS 1.8 kB was needed only while 2.0 kB were left; the late sign-in page is still wanted. Budgets in tui01-checks.mjs (`BUDGET`), the design's section 7,
    SPEC.md and plan.json (K6), S11's brief. Then `validate`, commit, `resume`.
