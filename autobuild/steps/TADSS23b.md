@@ -35,11 +35,19 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
   or `platform`.
 - The table is data, one cause a line, and takes more: TADF2 adds the cause that an account's share is used up.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Each start has a basis from `runnerBasis` with the id of the safety pause it ends as `cause` (contract section 12); a start that was cancelled does not hold the next one back.
+- The table also reads `reason.code`: `last_day` and `no_end_day` never end by themselves; `cap_full` ends with the next applied cap.
+- The funds came back: a cap is made due (`end_days`) before the start is proposed, so that the campaign does not start against a
+  used-up cap.
+
 ## Done when
 
+- two pauses and two goings-on of one campaign on one day: two starts; the same going-on asked ten times: one
 - each cause ends as the table says over 40 days on the set clock; a limit that fits two of three campaigns: two start; at most 4
   starts of one account in a day
-- an unknown cause, and each of the three above: no start in 40 days
+- an unknown cause, each of the three above, `last_day` and `no_end_day`: no start in 40 days; `cap_full`: a start after the next applied cap
 - an ad paused for `claim_gone` stays paused when its campaign goes on
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/resume.test.ts` passes, and so do the other
   commands of the plan for this step
@@ -54,10 +62,11 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Make it flap; make it start something a person or a rule paused. A
+By an agent that did not see the work, on Fable at high effort. Make it flap; make it start something a person or a rule paused. A
 reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: starting again after a safety pause (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS23b | second look at starting again after a safety pause (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS23b'` |

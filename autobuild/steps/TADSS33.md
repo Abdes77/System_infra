@@ -11,14 +11,13 @@ Who works on the next tracks, runs the system or must decide something finds it 
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
-- autobuild/SPEC.md: Q41.1199, "Screens for later"
+- autobuild/SPEC.md: Q41.1199 (its `UI_DEFERRED.md` and "Screens for later" are withdrawn: contract section 9)
 - the lines `Provides:`, `Deviations:`, `Open points:` of the reports (one `grep`); docs/ARCHITECTURE.md, the section of this track
-- docs/HUMAN_TODO.md lines 1061 to 1100; docs/RUNBOOK.md (form of an entry); autobuild/UI_DEFERRED.md (form)
+- docs/HUMAN_TODO.md lines 1061 to 1100; docs/RUNBOOK.md (form of an entry)
 
 ## Owns
 
-- docs/{ARCHITECTURE,HOWTO,RUNBOOK,THREAT_MODEL,DECISIONS,BUILD_REPORT,HUMAN_TODO}.md, autobuild/UI_DEFERRED.md: added sections and
-  lines
+- docs/{ARCHITECTURE,HOWTO,RUNBOOK,THREAT_MODEL,DECISIONS,BUILD_REPORT,HUMAN_TODO}.md: added sections and lines
 
 ## Do not change
 
@@ -38,8 +37,8 @@ Who works on the next tracks, runs the system or must decide something finds it 
 - For TADI: LinkedIn's lead ids are reused, so its receipt key needs the submission's own instant. For TADM:
   `registerManagedAccount(db, actor, input)`.
 - BUILD_REPORT without the KPI readings, which TADSS32 adds.
-- `autobuild/UI_DEFERRED.md` gets, with the lines of the reports, the terms screen of TADSS07a's report: every paragraph of
-  `termsText(feeBp)` in order, before `advertising.start`; the same screen for newer terms while it runs (TADSS19d).
+- **No row goes into `autobuild/UI_DEFERRED.md`.** docs/ARCHITECTURE.md gets the table "screen → procedures" for TADU1 and TADU2 (autobuild/PLAN_REVIEW.md has it), the
+  terms before `advertising.start` and for newer terms while it runs (TADSS19d) among them.
 - RUNBOOK also: a stop for everything needs the worker, how long it takes (TADSS30), and that repeating it wakes the tenants again;
   `budget_unreadable` and `change_stuck`: what staff do.
 - RUNBOOK: "A workspace lost advertising": it stops, reads and books its last days by itself. Only when the alarm says that a read
@@ -49,6 +48,20 @@ Who works on the next tracks, runs the system or must decide something finds it 
 **From the finished steps (23 December 2026, chain C):**
 
 - (on line 15 and 32) The section "Advertising: the server core (track TADS)" and the runbook entry "Stop, seal or start advertising" exist: add to them. For TADM: after registerManagedAccount, openLimit in a commit under lockSettings, then budgetShareChanged. (Review of TADSS00.)
+
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- ARCHITECTURE and HOWTO: contract section 11 as a section of its own ("A platform's own fee is our cost"), with "Add or change a rate"
+  (one row in `platform-fees/rates.ts`, page and day read) and "Change of a rate on a day".
+- HUMAN_TODO: read the fee pages of the five platforms again every quarter and before 1 January 2027; which address our company has with
+  TikTok and Microsoft (tax). Point to TADF2-9 (the first bill of Meta), do not write it again.
+- The report has `For the chain session:` with the lines on docs/design/part-41.md 14.5 and 14.7 (`AdsPlatform`; 2,200 and 25).
+
+- **HUMAN_TODO, live checks**, each with what it does to `shareLeft`: whether Meta's `spend` holds the country fee (it does: the fee would be booked against the customer's money and held back a second time in `shareLeft`, so it must be taken off what is booked before a managed account runs outside the United States; it does not: as built); which tax the address of our company brings at TikTok and
+  Microsoft (until then the dearest rate is held back); whether LinkedIn bills anything on top (until then 5 % are held back out of caution: an account gets 95.23 of 100.00).
+- HOWTO and RUNBOOK name the interval of the watch (180, 60 or 15 minutes) after which a lost feature pauses, that coming back starts nothing, and that a key off and on in between does nothing.
+- **NOT MET, said so in BUILD_REPORT** when TADY's quote does not hold the tax in `main` yet: "what it costs with fee **and tax**" is then answered with "plus tax, not known yet" and the card is not charged, the customer pays on the page that shows the tax (contract section 14).
+- While this step is written, `proof KAD1 TADSS32`, `proof KAD2 TADSS32` and `proof KAD3 TADSS32` run one after another in the background, never beside `phases.mjs`; TADSS32 takes the records while the hash is the same.
 
 ## Done when
 

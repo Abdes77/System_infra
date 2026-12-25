@@ -58,10 +58,11 @@ does not run.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Make the server create a campaign twice, or leave one running that
+By an agent that did not see the work, on Fable at high effort. Make the server create a campaign twice, or leave one running that
 nobody confirmed. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: killed processes, and objects a platform made differently: paused at once and counted until then (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS17b | second look at killed processes, and objects a platform made differently: paused at once and counted until then (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS17b'` |

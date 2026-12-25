@@ -4,6 +4,7 @@
 // free                  no file of the track imports @erp/ads or advertising/transport (free steps only)
 // needs <tadk|tadh>...  the named tracks are in origin/main and in this checkout (steps that need them)
 // scope                 only files the track may touch were changed since the plan commit
+// only <step>           a step that can land on main alone changed nothing but its own files
 // contract              advertising/wire.ts is autobuild/specs/part-41/wire.ts.txt byte for byte
 // tests <path>...       `pnpm test` of these files or folders: each exists and ran, all green; nothing skipped in a file that
 //                       is named here or belongs to the track
@@ -15,7 +16,9 @@
 // save <step>           (builder) runs the full `pnpm verify` to its end and records exit, time, counts and a hash of
 //                       the changed code in autobuild/reports/<step>.verify.json
 // verified <step>       that record says exit 0 and is of the code as it is now (or as the reviewer left it)
-// owed <step>           after the review, autobuild/FABLE_OWED.md has the step's line
+// owed <step>           after the review: a review planned on fable says which model it ran on (`Review model:`), and one that ran on
+//                       Opus has its line in autobuild/FABLE_OWED.md; any other review asked here says `Fable owed:`, `none` or files
+//                       with that line
 // clean                 no file outside autobuild/archive was deleted since origin/main
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -85,6 +88,7 @@ const ALLOWED = [
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
+  /^packages\/server\/src\/connectors\/uses\.ts$/,
   /^packages\/server\/src\/notifications\/locales\/en\.json$/,
   /^packages\/server\/test\/(isolation|isolation-inputs|isolation-jobs|permissions|billing-stage|notifications|jobs)\//,
   /^packages\/server\/package\.json$/, /^\.dependency-cruiser\.cjs$/, /^pnpm-lock\.yaml$/, /^\.env\.example$/,
@@ -97,13 +101,33 @@ const ALLOWED = [
   /^packages\/db\/migrations\/(tenant|platform)\/411\d_[a-z_]+\.sql$/,
   /^packages\/db\/src\/(tenant-tables|platform-api|contract|ads-lists|index)\.ts$/, /^packages\/db\/src\/schema\/(tenant|platform)\.ts$/,
   /^packages\/db\/test\//, /^packages\/permissions\/test\/matrix\//, /^packages\/i18n\/locales\/(en|ar-XB)\.json$/,
+  // TADSS02c and TADSS02d, each held to its own files by `only`. No other step touches the kernel (plan.json protects it).
+  /^packages\/ads\/(src\/(capabilities|plan-rules|guard|index)|test\/(capabilities|plan-rules|spend-effect|exports)\.test)\.ts$/,
   /^tools\/(ads|kpi|seed|accept)\//, /^tools\/test\//, /^vitest\.config\.ts$/, /^package\.json$/,
   /^tools\/contract-(frozen|pending)\.json$/, /^THIRD_PARTY\.md$/,
   /^docs\/(ARCHITECTURE|HOWTO|RUNBOOK|THREAT_MODEL|DECISIONS|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\.md$/, /^docs\/acceptance\/suites\.json$/,
   /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/)/,
 ];
 
+/** Steps that can land on `main` alone (contract section 16): what each may change, reports and FINDINGS.md aside. */
+const ONLY = {
+  TADSS02c: /^packages\/ads\/(src\/(capabilities|plan-rules)|test\/(capabilities|plan-rules)\.test)\.ts$/,
+  TADSS02d: /^packages\/ads\/(src\/(guard|index)|test\/(spend-effect|exports)\.test)\.ts$/,
+  TADSS25a: /^(packages\/api-contract\/(src\/(schemas\/(advertising|index)|contract\/advertising\/core|index)|test\/advertising-schemas\.test)|packages\/api-contract-admin\/(src\/(advertising\/(schemas|tenant|plans|changes)|index)|test\/advertising-schemas\.test))\.ts$/,
+};
+
 const commands = {
+  /** The step changed nothing but its own files: its commits and what is not committed yet. */
+  only(step) {
+    const mine = ONLY[step];
+    if (!mine) { bad.push(`${step} is no step that lands alone`); return; }
+    const files = new Set(lines(git('log', '--first-parent', '--no-merges', '--format=', '--name-only', `--grep=^${step}\\b`, `${base()}..HEAD`)));
+    for (const l of lines(git('status', '--porcelain', '--untracked-files=all', '--no-renames'))) files.add(l.slice(3));
+    const code = [...files].filter((f) => !f.startsWith('autobuild/')).sort();
+    for (const f of code) need(mine.test(f), `${step} lands alone and may not change ${f}`);
+    if (bad.length === 0) console.log(`only ${step}: ${code.length} files, all its own`);
+  },
+
   req(...ids) {
     const text = read('autobuild/SPEC.md');
     for (const id of ids) {
@@ -279,8 +303,23 @@ const commands = {
   owed(step) {
     const current = existsSync('autobuild/state.json') ? json('autobuild/state.json')?.current : null;
     const has = lines(read('autobuild/FABLE_OWED.md')).some((l) => l.startsWith(`| TADS | ${step} |`));
-    if (current?.id === step && current?.phase === 'review') need(has, `autobuild/FABLE_OWED.md has no line "| TADS | ${step} | ..." (the reviewer adds it)`);
-    else console.log(`owed ${step}: ${has ? 'line present' : 'asked for after the review'}`);
+    const planned = json('autobuild/plan.json')?.steps?.find((x) => x.id === step)?.review?.model;
+    if (current?.id !== step || current?.phase !== 'review') {
+      console.log(`owed ${step}: ${has ? 'line present' : 'asked for after the review'}`);
+      return;
+    }
+    const file = `autobuild/reports/${step}.review.md`;
+    const answer = (label) => new RegExp(`^[\\s>*_\`-]*${label}:[\\s*_\`]*(\\S.*)$`, 'im').exec(read(file))?.[1];
+    const line = `autobuild/FABLE_OWED.md has no line "| TADS | ${step} | ..." (the reviewer adds it)`;
+    if (planned === 'fable') {
+      const model = answer('Review model');
+      need(/^(fable|opus)\b/i.test(model ?? ''), `${file} has no line "Review model: Fable" or "Review model: Opus" with the reason`);
+      if (/^opus\b/i.test(model ?? '')) need(has, line);
+    } else {
+      const owed = answer('Fable owed');
+      need(owed !== undefined, `${file} has no line "Fable owed: none" or "Fable owed:" with the files`);
+      if (owed !== undefined && !/^none\b/i.test(owed)) need(has, line);
+    }
   },
 
   clean() {

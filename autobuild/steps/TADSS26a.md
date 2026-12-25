@@ -1,6 +1,6 @@
-# TADSS26a · Staff: the permission, tenant and limits
+# TADSS26a · Staff: tenant and limits
 
-- Mark: needs TADK and TADH. Exactly: `advertising.read`, `advertising.money` in `STAFF_PERMISSIONS`; the router
+- Mark: needs TADK and TADH. Exactly: `advertising.read`, `advertising.manage`, `advertising.money` in `STAFF_PERMISSIONS`; the router
   `advertisingManagers` and migration 4101 (TADH). Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
   specs") first; the merged code wins over this brief.
 - Requirements: Q41.1118, Q41.1187, Q41.1188. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1118 Q41.1187
@@ -8,25 +8,21 @@
 
 ## Outcome
 
-Staff can hold the right to manage a tenant's advertising; they see a tenant's advertising, set mode, limits and ceiling, stop and
+Staff see a tenant's advertising, set mode, limits and ceiling, stop and
 start it, each with its own permission and two audit rows, and never wait for a platform.
 
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - autobuild/SPEC.md: Q41.1118 and the table of Q41.1187
-- docs/HOWTO.md, "Add a staff permission"; packages/db/migrations/platform/1205_fleet_staff_permissions.sql;
-  packages/api-contract-admin/src/roles.ts; packages/db/test/platform/staff-roles.test.ts lines 1 to 60 and the cases of 1201, 1205
-  and 4101
-- packages/api-contract-admin/src/advertising/{schemas,managers}.ts, contract.ts (end);
-  packages/server-admin/src/procedures/tenant-config.ts, advertising/managers.ts, index.ts; packages/server-admin/src/audit.ts
+- packages/api-contract-admin/src/roles.ts and the cases of 3901 and 4101 in packages/db/test/platform/staff-roles.test.ts (nothing to change there)
+- packages/api-contract-admin/src/advertising/{schemas,tenant,managers}.ts, contract.ts (end); packages/server-admin/src/procedures/{tenant-config,advertising/managers,index}.ts; packages/server-admin/src/audit.ts
 - packages/server-admin/test/staff-roles/matrix.test.ts, test/coverage.test.ts, test/gate/gate.test.ts
 
 ## Owns
 
-- packages/db/migrations/platform/4116_ads_staff_permission.sql; packages/api-contract-admin/src/roles.ts, test/contract.test.ts;
-  packages/db/test/platform/staff-roles.test.ts; packages/i18n/locales/en.json and ar-XB.json (`permissions`)
-- packages/api-contract-admin/src/advertising/tenant.ts, contract.ts, index.ts (added lines);
+- packages/api-contract-admin/test/contract.test.ts (the new groups)
+- packages/api-contract-admin/src/contract.ts (mounting `advertising/tenant.ts` of TADSS25a);
   packages/server-admin/src/procedures/advertising/tenant.ts, procedures/index.ts, audit.ts (added lines)
 - packages/server-admin/test/advertising/tenant.test.ts; rows in the matrix, coverage and gate tests; packages/server/src/index.ts
   (exports)
@@ -38,10 +34,8 @@ start it, each with its own permission and two audit rows, and never wait for a 
 
 ## Interfaces and what is settled
 
-- **The permission.** `advertising.manage` stands in `STAFF_PERMISSIONS` before TADH's `advertising.read` and `advertising.money`,
-  which its test wants last. `4116` writes it into the row `owner` only, once and repeatable, as 1205; numbered below 4117 and 4118,
-  it runs after them, which the migrator allows. Label "Manage advertising", description "Plan, start, stop and undo a workspace's
-  advertising. Does not change limits or money." It does not give `advertising.money`.
+- **The permission exists.** `advertising.manage` came with `main` (migration 3901, track TLFC): the row `owner` holds it, `support` does not, its label is "Manage
+  advertising". It is held for lead finding too. No migration, no role and no text is changed here; it does not give `advertising.money`.
 - Router `advertising` with `tenant.get`, `.setMode`, `.stop`, `.start`, `limits.set`, `.setCeiling`, and `managers` and (when
   merged) `funds` mounted; the old router names stay as aliases until no caller is left. `plans` and `changes` are TADSS26b's.
 - A staff procedure writes rows and queues a job. The staff side holds no key and never waits for a platform; a test proves no
@@ -54,13 +48,24 @@ start it, each with its own permission and two audit rows, and never wait for a 
 
 **From the finished steps (23 December 2026, chain C):**
 
-- `limits.setCeiling` has no currency in the table, but `setCeiling` needs one (TADSS25b): the input names it, or it is the account's currency; settle it with a test. The answers of the staff procedures and the inputs of `plans.*`, `changes.decide` and `.undo` in packages/api-contract-admin/src/advertising/schemas.ts were made from the design, not from a table: correct them where this step needs it.
-- Owns also packages/api-contract-admin/src/advertising/schemas.ts: limits.setCeiling takes { tenantId, ceiling: { amountMinor, currency } | null }; null gives back the ceiling every tenant has. (Review of TADSS00.)
+- The forms are settled by TADSS25a (`limits.setCeiling` with its currency among them): this step changes none.
+
+
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `tenant.get` shows **what the platforms' own fees cost us** (`platformFees`, TADSS22d): per month the sum and the part that rests on
+  the dearest rate, null when nobody can say; it is staff's to see and no tenant's.
+- Every member of TADSS25a's form of `tenant.get` is filled whole, `funds` from the port's `summary`, so that the screen "One tenant"
+  needs no second call.
+- **Names beside staff ids** (TADSS25a): `staffNames` of packages/server-admin/src/auth/names.ts, read once per answer; it falls back to the email address, so a name with an `@` is answered as null. Only for ids the answer holds anyway.
+- **The money is mounted as `funds`**, `{ ...advertisingFunds.funds, fees: advertisingFunds.fees }`, the old name stays (TADSS25a). Without TADY in `main`: a line under `Open points:` with this very text.
 
 ## Done when
 
+- a stop, a limit and a mode set by two staff members: each name beside its id for the role `support`, which may not list staff; a member whose name is empty or an address: null, and no address anywhere in the answer; and: `tenant.get` with fees of two platforms, with a month without a reading (null), without the funds port
 - a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none
-- `owner` holds the right in row and code, `support` in neither; `4116` twice changes nothing; an edit of staff stays
+- `support` can read and do nothing else; a staff member with `advertising.manage` alone changes no limit and no ceiling
+
 - the matrix rows first; each procedure without its permission
 - an account of tenant B under tenant A's id: not found
 - the tenant's audit row and the staff audit row of each change
@@ -80,11 +85,12 @@ start it, each with its own permission and two audit rows, and never wait for a 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Permissions: use each procedure one right short, and across tenants;
-who holds the new name in a fresh database, in one of `main` before the track, and after an edit by staff. A reviewer does not run
+By an agent that did not see the work, on Fable at high effort. Permissions: use each procedure one right short, and across tenants;
+who holds `advertising.manage` because of lead finding and gets more than before. A reviewer does not run
 the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the staff procedures for tenant and limits, and what `advertising.manage` opens (permissions). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS26a | second look at `advertising.manage` and the staff procedures for tenant and limits (permissions) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS26a'` |

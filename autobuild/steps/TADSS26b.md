@@ -18,7 +18,7 @@ Staff can list, save, preview, launch and end a tenant's plans, and list, decide
 
 ## Owns
 
-- packages/api-contract-admin/src/advertising/{plans,changes}.ts, contract.ts;
+- packages/api-contract-admin/src/contract.ts (mounting `advertising/{plans,changes}.ts` of TADSS25a);
   packages/server-admin/src/procedures/advertising/{plans,changes}.ts, procedures/index.ts, audit.ts (added lines)
 - packages/server-admin/test/advertising/{plans,changes}.test.ts; rows in the matrix, coverage and gate tests;
   packages/server/src/index.ts (exports)
@@ -38,10 +38,19 @@ Staff can list, save, preview, launch and end a tenant's plans, and list, decide
 
 **From the finished steps (23 December 2026, chain C):**
 
-- The answers of the staff procedures in packages/api-contract-admin/src/advertising/schemas.ts were made from the design, not from a table (TADSS25b): correct them where this step needs it.
+- The forms are settled by TADSS25a: this step changes none; `changes.list` fills `guard`, `basis`, `from`, `to`, `undoable`, `needsApproval`, `plans.preview` the difference as `from` and `to`.
+
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **`changes.get { tenantId, changeId }`**: one change in the form of the list, permission `advertising.read`, the same one engine
+  function and the same filter as `changes.list`, so that neither shows more than the other. A change of another tenant, and an id
+  nobody has: `NOT_FOUND`, the same answer. It is a read: `READ_ONLY_PROCEDURES`, the matrix, the coverage and the gate tests get its
+  row.
+- Who saved, launched, decided or undid is `{ id, name }` by `staffNames`, as in TADSS26a: a name with an `@` is null.
 
 ## Done when
 
+- `changes.get` of every state equals its row in `changes.list`; without the permission; tenant B's change under A's id
 - the matrix rows first; each procedure without its permission
 - a plan, version and change of tenant B under tenant A's id: not found
 - both audit rows of each change, without the plan's text
@@ -59,10 +68,11 @@ Staff can list, save, preview, launch and end a tenant's plans, and list, decide
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Permissions: use each procedure one right short, and across tenants.
+By an agent that did not see the work, on Fable at high effort. Permissions: use each procedure one right short, and across tenants.
 A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the staff procedures for plans and changes (permissions, money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS26b | second look at the staff procedures for plans and changes (permissions, money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS26b'` |

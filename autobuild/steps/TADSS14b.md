@@ -49,6 +49,7 @@ name and a way to end it.
 
 ## Done when
 
+- after a read that failed (wrong digits, an unknown currency, a lost answer) neither `budget_unknown` nor `budget_unreadable` comes; after an answer without a budget word both do
 - managed and connected treatment of a changed status, budget and end day
 - an ad with a lead form and another address: no difference, with another status: one; an ad without a form and another address:
   one; a budget whose word vanishes at one platform: need and alarm within one structure read, one alarm a day over three days, both
@@ -68,10 +69,12 @@ name and a way to end it.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Raise the spending of an account by hand in five ways and see who
-hears of it. A reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Raise the spending of an account by hand in five ways and see who hears
+of it. Then let a read fail and see whether anybody is told that a budget is missing. A reviewer does not run the full `pnpm verify`
+(contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: changes by others, budgets nobody can read, a late second object (what the guard believes; money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS14b | second look at changes by others, budgets nobody can read, a late second object (what the guard believes; money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS14b'` |

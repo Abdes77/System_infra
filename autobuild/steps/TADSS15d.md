@@ -41,8 +41,19 @@ Whatever became of a change, the mirror and the budget days say what the platfor
 
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- The record of a create keeps the places that were really sent, each with the platform's own country, in `ads_objects.data.places` of
+  the ad group (at most 200 places; what is longer is kept as null, "nobody can say"). TADSS09b gives them to the binding at every later
+  start.
+- `since` is written by `itemAfter` alone, with `end_day_moved`, and nothing sets it back to null before its week and month are over
+  (TADK, point 4). A change sent again after a lost answer is told to `itemAfter` once, with the first sending and the last confirmation
+  (21).
+
 ## Done when
 
+- places of a create, of one half done and of one found by its marker (null, when the sent ones are not known); a change confirmed at
+  its second sending changes the budget days once
 - 1 of 3 ad groups moved, then a refusal, a stop, a lowered limit: the guard counts the later end day, nothing is `changed_outside`
 - after `open_group`: `failed`, `refused`, `cancelled`: the group counts as active and one safety change waits
 - an object of another account in what a step kept: left out
@@ -60,10 +71,11 @@ Whatever became of a change, the mirror and the budget days say what the platfor
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Find a half-done change after which the guard believes less than the
+By an agent that did not see the work, on Fable at high effort. Find a half-done change after which the guard believes less than the
 platform was told. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the effect of half-done changes, `open_group` included (money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS15d | second look at the effect of half-done changes, `open_group` included (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15d'` |

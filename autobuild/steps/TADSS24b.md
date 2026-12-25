@@ -38,8 +38,8 @@ stage and in every plan.
 - `tenants.close`: `CONFLICT` `advertising_running` while a campaign of ours may be active or a change is in flight, and makes the
   staff stop itself, so that a second try a minute later works.
 - `advertisingSettled(db)`; else `advertising_not_settled`, the code TADY uses.
-- **Stopping never depends on the billing stage or the plan** (decision of the chain session, 23 December; contract section 8 has
-  the whole of it; replaces the last point but one of Q41.1143; a DECISIONS line).
+- **Stopping never depends on the billing stage or the plan** (decision of the chain session, 23 and 25 December; contract section 8 has
+  the whole of it, and Q41.1143 is corrected; a DECISIONS line with the reason: the old rule stood only because the door stopped with the key).
 - **A feature lost while campaigns run** (`advertising.core`, taken by the plan or an override): the next watch, at most 3 hours
   later, stops the tenant itself with `stopIn`, cause `stopped`, reason `feature_off`, and raises the alarm `feature_off_running`.
   Only a key of one platform, or `advertising.managed`, lost: `stopIn` for the accounts that need it, the same reason. The keys an
@@ -56,8 +56,19 @@ stage and in every plan.
   the door refuses a read: it stays unsettled, which is said and not guessed, with one alarm to staff; giving the key back by an
   override is then the way, and starts nothing.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `main` has eight keys `advertising.*`; `advertising.text` is TADW's and is asked by no stop.
+- **The feature key off: contract section 8 is the rule**, decided on 25 December 2026, and Q41.1143 of the spec says it now. The same `stopIn` as for unpaid, reason `feature_off`; **every change it writes is `set_status` `paused`, none is `removed`**, no budget and no end day. The alarm `feature_off_running` stands from
+  that stop until each pause is confirmed, and again once a day while one is not (a pause that fails, an account nobody can stop: TADH-F8).
+- Coming back is `start` alone (TADSS19d), as after `restricted`: terms, stage, money anew. Off and on between two watch runs: nothing.
+- **Attack case A4-20** says "no request is sent for T1" and that only the end day protects: the rule of before. This step changes that one case: from the next watch on only pauses leave, nothing is spent after them, a raise and a read of structure stay in, the month ends lower. Stricter; a DECISIONS line, and the reviewer checks that
+  nothing else in the file changed.
+
 ## Done when
 
+- **off and on**: the key gone for one watch run and back: paused, and nothing runs before `start`, which refuses with old terms and without money; gone and back between two runs: nothing paused, nothing written; the report names the interval
+- **two planted faults are found**: a key off whose campaigns go on, and a pause that is sent as a removal; the customer's own `stop` without the key: procedure, job, claim and door, until the simulated platform says paused
 - **`stages.test.ts`**, a table: stage `ok`, `past_due`, `restricted`, `shut`, a trial 40 hours before its close, each with a policy
   without and with `readonly_features` that names no advertising key; the plan without the keys; an override that takes them:
   `advertising.stop`, the pause of the watchdog and a safety pause each reach the simulated platform, and a raise, a lower budget,
@@ -84,10 +95,11 @@ stage and in every plan.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Close, delete and lock a tenant in the middle of every state. A
+By an agent that did not see the work, on Fable at high effort. Close, delete and lock a tenant in the middle of every state. A
 reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: `tenants.close`, `delete` and unpaid tenants (money path, isolation); **permissions: that a stop works at every stage and without the feature, and that nothing else does**. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS24b | second look at `tenants.close`, `delete` and unpaid tenants (money path, isolation); **permissions: that a stop works at every stage and without the feature, and that nothing else does** (independent review done on Opus at high) | `git log --oneline --grep '^TADSS24b'` |

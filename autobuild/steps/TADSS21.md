@@ -49,10 +49,11 @@ Staff can approve, reject and undo changes, and nothing they do goes round the g
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Use an undo to spend more than a limit allows. A reviewer does not
+By an agent that did not see the work, on Fable at high effort. Use an undo to spend more than a limit allows. A reviewer does not
 run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: undo and approvals (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS21 | second look at undo and approvals (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS21'` |

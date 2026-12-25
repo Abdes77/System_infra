@@ -17,6 +17,7 @@ kernel.
 - docs/design/part-41.md lines 2268 to 2286
 - packages/server/src/advertising/transport/{wire-types,platforms,index}.ts and
   packages/server/test/advertising/transport/wire-types.test.ts
+- `git show origin/claude/final-build-tadt2:autobuild/steps/TADT2S02b.md` (the types of its spending by country)
 - .dependency-cruiser.cjs lines 155 to 185; packages/server/package.json (dependencies)
 
 ## Owns
@@ -25,8 +26,10 @@ kernel.
 - packages/server/src/advertising/binding.ts, core/objects.ts (the row type `AdsObjectRow` only), transport/wire-types.ts (it
   becomes one re-export)
 - packages/server/test/advertising/binding.test.ts, contract-copy.test.ts (added), transport/wire-types.test.ts
-- .dependency-cruiser.cjs (`T('ads')`, and `T('ads-text')` when it is in `main` without the line), packages/server/package.json,
-  pnpm-lock.yaml
+- .dependency-cruiser.cjs (`T('ads')` in the row `packages/server`), packages/server/package.json (`@erp/ads`), pnpm-lock.yaml. `@erp/ads-text` has
+  both already (TADW)
+- every file of this track that names `AdsPlatform`, for its import line alone
+- packages/server/test/advertising/{text-lengths,wrapped-only,seams}.test.ts; docs/DECISIONS.md: also the `Decision line:` of TADSS25a, 02d and 02c
 
 ## Do not change
 
@@ -53,11 +56,53 @@ kernel.
 - `core/refuse.ts`: `class AdsRefusal extends Error` with `code` and `field`, and `refuse(code, field?): ApplyStep`, a step whose
   `build` throws it. It is another thing than a `TypeError` with a `WireError` as cause, which is a wire's mistake.
 - Start-up also throws for `markerSettleMinutes` outside 1 to 60 and for a `tieConversion` whose `effect` is not `change`.
-- `@erp/ads-text` is in `main` when this is built: add `T('ads-text')` to .dependency-cruiser.cjs and the package to
-  packages/server/package.json unless TADW did.
+- `@erp/ads/simulate` is for tests only: no file below `src/` may import it.
+
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **This step fixes the interface nine tracks wait for.** Beside the block of Q41.1103 and Part A it has the following; where they
+  differ from `TADS-part-a.md` these win:
+- `objectIds: readonly ObjectId[]` in place of `readonly string[]` (orders 510 and 456): `interface ObjectId { kind: ObjectIdKind; id:
+  string }`, `type ObjectIdKind = 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form' | 'conversion' | 'identity' | 'place' |
+  'target' | 'image' | 'video' | 'dataset' | 'lead' | 'report' | 'task'`. Required and not optional, so that no binding can forget the
+  kind; nothing is built on the old form yet.
+- `ApplyFacts.account` is **always there, for every kind of change** (TADT2, point 1: `nextStep` is pure and must know whether the row
+  is managed): `{ origin: 'managed' | 'connected'; currency: string; spentMinor: number | null; shareLeftMinor: number | null }`.
+  `shareLeftMinor` is **after** the reserve for the platform's fee (contract section 11): a binding takes nothing off again.
+- `ApplyFacts.places?: readonly GroupPlaces[]` (TADT2, point 2; all five need it for a managed start): `interface GroupPlaces {
+  adGroupId: string | null; planKey: string | null; places: readonly FactPlace[] | null }` has **every** ad group of the campaign that
+  is not removed, also one that is still to be made; `places` null: nobody can say what was sent, and a binding refuses a managed row
+  then. `interface FactPlace { kind: 'platform' | 'radius'; id: string | null; label: string; country: string | null; planCountry:
+  string; latitude: number | null; longitude: number | null; km: number | null; excluded: boolean }`; `country` is the platform's own
+  word, never the plan's.
+- `AdsBinding.placeFound?(found: { id: string; label: string }, asked: { place: PlanPlace; origin: 'managed' | 'connected' }): {
+  country: string | null } | { refused: string }` (TADT2, point 3), pure: reads the platform's own country out of the one answer that
+  was taken (TikTok: the last word of the label), or refuses the place. `findPlace` may answer `country?: string | null` beside `id` and
+  `label`.
+- `AdsBinding.countrySpend?: { days: number; wire: { read: WireOperation<CountrySpendInput, CountrySpendPage> } | { submit: …; poll: …;
+  download: WireOperation<…, CountrySpendRow[]> } }`, the two ways figures have in `wire.ts`. `interface CountrySpendRow { country:
+  string | null; day: string; spendMinor: number; known: boolean }`; `CountrySpendPage extends Paged<CountrySpendRow>` with
+  `unassigned?: readonly { day: string; unassignedMinor: number }[]`. The operation `tiktokAds.readSpendByCountry` of TADT2 and Meta's
+  of the same shape fit it as they are.
+- **`ApplyFacts.effect: SpendEffect | null`** of `@erp/ads` (contract section 13); **`ApplyFacts.foundPlaces`** (section 15). `FactPlace.label` is the platform's stored answer too. `loadFacts` fills `campaign` with `targeting.places` as the plan has them, `account`, `effect`, `places` and
+  `foundPlaces` **before the first `nextStep`** (TADSS09b, 16): the comment of each member says so.
+- `readBack` of a step holds for `after: 'repeat'` too: a pause is confirmed with it when it is given (LinkedIn's `readState`).
+- **Registering and the seam for tests**: contract section 15, `markWrapped`, `bareOf`, `registerAdsBinding` that throws `bare_binding`, `setAdsBindingForTests`. The entry `{ binding, live, raising, isUsPlace, start?, hardLimit? }` is TADR's type, in TADR's file.
+- `text-lengths.test.ts` is the test of Q41.1197, word for word: all pairs that `@erp/ads` and `@erp/ads-text` both have are equal (26 today), the first rule of a field counts; it lists the three second rules by name, so that a fourth shows.
+  It also gives each address `checkUrl` accepts to Meta's `webLink`.
+- **One `AdsPlatform`** (design 14.3; order 513). `@erp/ads` declares it; every file of `packages/server/src/advertising/` outside
+  `transport/` imports it from there, none from `wire.ts`. `wire.ts` stays the contract file byte for byte, `@erp/ads-text` and
+  `@erp/db` may import nothing of ours: a type test says that `AdsPlatform` of `@erp/ads`, of `wire.ts`, of `transport/wire-types.ts`
+  (now one with `wire.ts`), of `@erp/ads-text`, `AdsPlatformKey` of `@erp/db` and the enum of the API are equal, and a test over the
+  sources refuses a further declaration in the server.
+- Start-up also throws for `countrySpend.days` outside 1 to 90. Main's eighth key `advertising.text` is no platform's: run
+  `packages/server/test/connectors` too (it reads `FEATURE_KEYS`).
 
 ## Done when
 
+- a planted bare registration throws `bare_binding`, and so does a second one of a platform; `wrapped-only.test.ts` finds a planted call outside `platforms/`; `seams.test.ts`: the seam works with `APP_ENV=test`, throws in a child process with `APP_ENV=production`, and no file
+  below `src/` calls it; `text-lengths.test.ts`; and: type tests: a bare text in `objectIds` does not compile; facts without `account` do not; the operation of TADT2S02b (its types copied
+  into the test) fits `countrySpend`; the six declarations of the platform are one set, and a planted seventh in the server fails
 - a binding with every new member and one with none are both accepted; a type test holds the names of all members of Q41.1103 and
   Q41.1519; `refuse` throws `AdsRefusal` with its code when it is built
 - `binding.test.ts`: each refusal; the simplest binding (no optional member) is accepted
@@ -65,7 +110,8 @@ kernel.
 - `pnpm test packages/server/test/advertising/transport` passes unchanged but for `wire-types.test.ts`
 - `pnpm install --frozen-lockfile` and `pnpm check` pass
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/binding.test.ts
-  packages/server/test/advertising/contract-copy.test.ts packages/server/test/advertising/transport/wire-types.test.ts` passes, and
+  packages/server/test/advertising/contract-copy.test.ts packages/server/test/advertising/transport/wire-types.test.ts
+  packages/server/test/advertising/text-lengths.test.ts packages/server/test/advertising/wrapped-only.test.ts packages/server/test/advertising/seams.test.ts` passes, and
   so do the other commands of the plan for this step: `node autobuild/steps/tads-checks.mjs contract`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS07b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS07b` (the full `pnpm verify`;
@@ -78,5 +124,6 @@ kernel.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Compare the interface with Q41.1103 member by member, comments
-included. A reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Opus at high effort. Compare the interface with Q41.1103 member by member, comments included.
+Then write, on paper, a managed start for each of the five platforms from `facts` alone: what is missing? And look for a platform type declared once more in the server. A reviewer does not run the
+full `pnpm verify` (contract section 1).

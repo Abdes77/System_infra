@@ -65,10 +65,11 @@ that waits for a person says for whom and does not wait in silence.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Put a stop between any two requests and look for one that raises
+By an agent that did not see the work, on Fable at high effort. Put a stop between any two requests and look for one that raises
 after it. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the stops between two steps, the pause of what a newer plan dropped and after a failed check, and what holds an account (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS16b | second look at the stops between two steps, the pause of what a newer plan dropped and after a failed check, and what holds an account (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS16b'` |

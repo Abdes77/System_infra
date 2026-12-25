@@ -16,8 +16,7 @@ without any real wire.
 - packages/ads/src/simulate/index.ts and world.ts
 - packages/server/src/advertising/wire.ts, binding.ts, transport/{fake,accounts,request}.ts; the lines of TADSS01 on what passes the
   door
-- docs/ARCHITECTURE.md: "Wire: Meta"; packages/ads-wire-meta/src/notes.ts; for Google packages/ads-wire-google/src/notes.ts
-  (`WIRE_NOTES`) and its section in docs/ARCHITECTURE.md when merged, else on origin/claude/final-build-tadg with `git show`
+- docs/ARCHITECTURE.md: "Wire: Meta"; packages/ads-wire-meta/src/notes.ts; for Google packages/ads-wire-google/src/notes.ts (`WIRE_NOTES`) and its section in docs/ARCHITECTURE.md
 
 ## Owns
 
@@ -46,8 +45,15 @@ without any real wire.
 - For Part A (`autobuild/steps/TADS-part-a.md`): at Google a swapped budget seen by a read; at every platform a person's copy of a
   campaign, marker included, that shows up at once or 20 minutes late, and `paced` after any step.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Two traits for every platform: **places outside the plan** (a share of the spending is served in another country, with the platform's
+  fee on top, which `spent` never holds and a separate `billed` does) and **an answer in the wrong currency digits** (the wire refuses
+  it, class `invalid`). TADSS14, 18c, 22c and 22d use them.
+
 ## Done when
 
+- both new traits, on and off; `billed` less `spent` is the fee to the last minor unit
 - `frame.test.ts`: every fate; the same seed gives the same requests; a swapped account id is refused by the door, not by the
   simulator; the truth equals `createSimPlatform`'s
 - `google.test.ts`: one test per trait, on and off

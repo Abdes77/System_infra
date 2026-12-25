@@ -52,10 +52,20 @@ A plan is launched, launched again as a new version, and ended, without a second
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 - ads_plans is locked last, after ads_changes and ads_objects (docs/ARCHITECTURE.md; clearOld does so too): read the plan without a lock under lockSettings, write changes and objects, then lock and write the plan. savePlan takes lockSettings first as well. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- A new ad group in a running campaign gets the **earliest** of the plan's end day, the account's and the campaign's present one (TADK,
+  point 7).
+- `planChanges` pauses the campaigns of a dropped account by itself; `account_unknown` comes only for an object of a platform that is
+  none of the six (5): its campaigns are paused with `pauseCampaign`, and `account_malformed` tells staff.
+- Two keywords that differ only in capitals: another spelling in a new version makes one and pauses the other (8); a test shows it,
+  nothing is built for it.
+
 ## Done when
 
-- version 2 drops an ad whose create is ready, waiting, proposed, sending, unknown and partial: the first three are cancelled, the
-  others end paused; a change both versions want is kept
+- **the preview equals what a launch writes**, change by change, for a first version, a second with less and more, and one refused by the guard (from TADSS18a); and: a third ad group added to a campaign whose end day is nearer than the plan's; a keyword written in capitals in version 2; and: version
+  2 drops an ad whose create is ready, waiting, proposed, sending, unknown and partial: the first three are cancelled, the others end
+  paused; a change both versions want is kept
 - an ad paused by the basis `test`, then version 2 with that ad: it stays paused
 - version 2 saved with another last day and not launched: nothing moves
 - launch, repeat after a stop at every write (a fault seam), version 2 with less, more, another ad, no campaign for one account
@@ -75,10 +85,11 @@ A plan is launched, launched again as a new version, and ended, without a second
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Launch twice in every way you can think of and count the objects. A
+By an agent that did not see the work, on Fable at high effort. Launch twice in every way you can think of and count the objects. A
 reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: launching and ending a plan (money path), and what a newer version cancels. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS18b | second look at launching and ending a plan (money path), and what a newer version cancels (independent review done on Opus at high) | `git log --oneline --grep '^TADSS18b'` |

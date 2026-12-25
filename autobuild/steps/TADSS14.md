@@ -59,8 +59,17 @@ word is handed on.
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 - Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **A read that fails is no reading** (TADT2, point 6): class `invalid`, wrong currency digits among them, ends the page with nothing
+  written; the row keeps its budget, status and `structure_read_at`. Only an answer that was read and shows no budget leads to
+  "unknown".
+- A campaign of a person that is seen for the first time gets a row of `ads_budget_days` for every day since `from` on which it may have
+  run, with its present budget (TADK, point 17; Q41.1135, 5).
+
 ## Done when
 
+- wrong digits, an unknown currency and a lost answer while an active campaign has a known budget: budget, status and `structure_read_at` are as before; then an answer without a budget word: the budget is null and `onDifference` hands it on
 - an object with an empty address, one of 9,000 characters and reasons of 70 KiB: the page is stored, the other objects too
 - a waiting `stale` change is taken up right after the read; a `conversion` row stays as it is
 - on all five simulated platforms: a full read, stopped at every page and resumed, an object gone in one list and in two, a value
@@ -79,10 +88,11 @@ word is handed on.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Interleave a claim, a record and a page of structure in every order.
+By an agent that did not see the work, on Fable at high effort. Interleave a claim, a record and a page of structure in every order.
 A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the mirror (what the guard believes). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS14 | second look at the mirror (what the guard believes) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS14'` |

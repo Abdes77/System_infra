@@ -14,7 +14,7 @@ stops spending, restarts its count and lags.
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - packages/server/test/advertising/sim/ (TADSS08a)
 - docs/ARCHITECTURE.md: "Wire: Meta"; packages/ads-wire-meta/src/notes.ts
-- `git show origin/claude/specs-bindings:autobuild/specs/TADF2/SPEC.md`: the requirements on the account cap (`grep -n "cap"`)
+- autobuild/specs/TADF2/SPEC.md (in `main`): the requirements on the account cap (`grep -n "cap"`)
 
 ## Owns
 

@@ -1,0 +1,64 @@
+# TADSS04b · Tables for the platforms' fees and for the country of a place
+
+- Mark: needs nothing but `main` and the free half. The number 4116 is free: `advertising.manage` came with `main` (3901, TLFC).
+- Requirements: Q41.1115, Q41.1116. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1115 Q41.1116`
+
+## Outcome
+
+There is a place for what a platform's fee cost us per day and country, and for the country a platform itself gives to a place it found.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/db/migrations/tenant/{4113_ads_objects,4114_ads_figures}.sql; docs/HOWTO.md: "Add a table" for tenants
+- the shared lists of contract section 5; packages/server/src/advertising/core/keep.ts; packages/server/test/advertising/{locks,linear}.test.ts
+
+## Owns
+
+- packages/db/migrations/tenant/4116_ads_platform_fees.sql; the shared lists (added lines); packages/db/test/tenant-rows.ts (a factory)
+- packages/server/src/advertising/core/keep.ts (one table more), core/owned.ts (`noteAsset` takes `country`), their tests
+- packages/db/test/ads-platform-fees.test.ts
+
+## Do not change
+
+- 4110 to 4114.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `tenant.ads_platform_fee_days`: `tenant_id, account_id, day, country, spend_minor, known, rate_ppm, fee_minor, currency, read_at`, `created_at`,
+  `updated_at`; key `(tenant_id, account_id, day, country)`; `country` is `^[A-Z]{2}$` or `unassigned`; amounts from 0; `rate_ppm` 0 to 1,000,000; no default for an amount
+  or a rate. `tenant_fn.protect`. `erp_client` may delete (a day is written anew as a whole, and cleaning); `erp_admin` may not.
+- `tenant.ads_assets.country text` with `^[A-Z]{2}$`: the platform's own word for a place, null when it says none. `ads_reads.kind` also takes `country`.
+  Additive: a new column, a wider check (add `not valid`, validate, drop the old).
+- `clearOld` clears fee days after 25 months like figures; the order of locks gets the table after `ads_figures`, under the account's lock.
+- `noteAsset` keeps its signature with one optional member `country?: string | null`. **For the kind `place` the label is the platform's own answer, word for word** (contract section 15): today `shortLabel` cuts every label to 500 characters and drops what cannot be stored; for a place
+  that is refused instead (`place_unclear`), because a binding reads the country out of it. For the other kinds it stays.
+
+## Done when
+
+- `ads-platform-fees.test.ts`: every check of the table with one row that breaks it; another tenant's rows are not seen, not written, not deleted
+- `pnpm test packages/db`; both `db:migrate` commands twice; `pnpm check:migrations`; `pnpm kpi:k1 --gate`
+- a place's label of 500 characters is kept letter by letter, one of 501 or with a lone surrogate is refused and no row is written, a picture's is cut as before
+- cleaning of fee days 24 and 26 months old; `linear.test.ts` and `locks.test.ts` with the new table
+- `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-fees.test.ts packages/server/test/advertising/keep.test.ts
+  packages/server/test/advertising/locks.test.ts packages/server/test/advertising/linear.test.ts` passes
+- `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS04b` exit 0; last, **builder only**,
+  `node autobuild/steps/tads-checks.mjs save TADSS04b` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Who writes the rows (TADSS22d, 09b).
+
+## Review
+
+By an agent that did not see the work, on Fable at high effort. A new tenant table: read it as another tenant, as staff, through a restore and through
+the deletion of a tenant. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**On `fable`/`high`** (contract section 2). Look first at: the new tenant table `ads_platform_fee_days` (tenant isolation, rights). The review report has the line `Review model:`. Only when it ran on
+Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS04b | second look at the new tenant table `ads_platform_fee_days` (tenant isolation, rights) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS04b'` |
+```

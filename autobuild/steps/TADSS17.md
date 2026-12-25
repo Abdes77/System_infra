@@ -46,7 +46,8 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - A create found here passes `plan_moved_on` of TADSS16b.
 - **The step in doubt is rebuilt, never guessed** (TADF2): `nextStep` is asked with `ctx.now` = `open_step.at`, the entries that
   stood in `done` at that moment and, for `doneFor`, the row's `sent_at` as the start of that run. It must have the same key as
-  `open_step`. Another key, null or a throw: alarm `our_mistake`, once, the row stays `unknown`, so its money is counted; **no other
+  `open_step`. `nextStep` is that of the **bare** binding (`bareOf`), and `build` of the step in doubt is never called
+  (contract section 15). Another key, null or a throw: alarm `our_mistake`, once, the row stays `unknown`, so its money is counted; **no other
   step is ever sent in its place**. A pause is excepted as always: it is sent again.
 - Without an `open_step` no changing request had left: the change goes back to `ready` and nothing is counted as unapplied.
 - **Without the feature the read-back still works** (TADHS16e; contract section 8): the door lets the reads of one object, its list
@@ -62,8 +63,16 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - A row with a finished changing step has `partial` true (see TADSS10c); a read-back that finds it false on such a row must not let it be cancelled.
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- A second attempt that is refused is read back after 60 seconds at the earliest: the first may still have worked (TADK, point 21). The
+  second start and the second cap of one day have keys of their own (TADSS15b); their read-back looks at the object, so each is told
+  from the other by its `open_step` and `sent_at`.
+
 ## Done when
 
+- **a rule of places cannot hide a start**: a start whose answer is lost, then the places can no longer be vouched for (the wrapper refuses, its `build` throws): the read-back finds it active and records it; found not started: the change goes back to the claim and the refusal ends
+  it there; no `build` of a step in doubt is called and no changing request leaves under a read-back, at all five platforms (counted by the observer of `core/send.ts`); LinkedIn's pause read with `readState`; and: two caps of one day, the first answer lost, the second sent: each row ends with what the platform holds
 - `start` lost at LinkedIn with the group active: not `applied` before the campaign itself is; a step whose key or input depends on
   the clock, killed after the send and read back an hour later, across midnight too: the same step is rebuilt; a `nextStep` that
   gives another key: the alarm, `unknown`, nothing sent
@@ -85,10 +94,11 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Make the server create a campaign twice. A reviewer does not run the
+By an agent that did not see the work, on Fable at high effort. Make the server create a campaign twice. A reviewer does not run the
 full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: reading back (a change sent twice or lost), and what is removed when a marker is found twice. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS17 | second look at reading back (a change sent twice or lost), and what is removed when a marker is found twice (independent review done on Opus at high) | `git log --oneline --grep '^TADSS17'` |

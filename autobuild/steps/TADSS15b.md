@@ -27,9 +27,7 @@ uses.
 
 ## Interfaces and what is settled
 
-- `writeChanges(tx, { changes, state, by, now, planId? })`: `ready`, or `waiting` with `parent` when its parent is not applied; the
-  row's `raising` is set by Q41.120's rule as the kernel exports it, else by action kind (budget up, active, later end day, create
-  of a running campaign counted as raising); a row with that key is not written again, and is set back to `ready` only as `setBack`
+- `writeChanges(tx, { changes, state, by, now, planId? })`: `ready`, or `waiting` with `parent` when its parent is not applied; the row's `raising` is true but for a pause or a removal: "not judged yet", the claim says it (contract section 13); a row with that key is not written again, and is set back to `ready` only as `setBack`
   allows. It queues `advertising.apply` with `jobEvent` in the same commit (a plain name: the job comes with TADSS16; until then the
   event has no taker).
 - `proposeChanges(db, actor, changes)`: at most 200; each key computed again with `changeKey` and compared; accounts and `objectId`s
@@ -59,8 +57,21 @@ uses.
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 - Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **A key of its own for a second change of one day**: `runnerBasis(tx, { accountId, action, day, cause })` by contract section 12, whole: the row with the highest number, the same `cause`, not
+  `cancelled`; n above the highest; the table of kinds. `cause` is kept in `reason.figures.cause`, a text of at most 200 characters. The form of the basis is checked by the zod schema here: a day, or a day with
+  `:<n>` from 2 to 99. The caller holds the tenant's lock.
+- `proposeChanges` with the basis `runner` (a pause of our ad, TADA): the key given is the one with the plain day; the writer changes it for the next number when an ended row stands under it and the ad may be active,
+  and answers the key it wrote. **A pause, `pauseCampaign` and `stopIn` above all, is never held back by a key of the same day**, only by one that is open or under way.
+- **Every pause for money has the basis `safety`, cause `funds`, `limit` or `total`**, and its finer reason in `reason.code` (contract section 12): the kernel's list of causes is closed.
+
 ## Done when
 
+- the same proposal written ten times, also at once and after a stop: one row; **one case for each kind of the table in contract section 12**, each with a repeat (nothing new),
+  a second true one (a new key) and one after a cancelled row: a cap paid, refunded and paid again to the same sum: three; stop, on, stop before sending, on: the second start is written; a pause of an ad started again in
+  between; W to X to W to X for an end day; a pause with the plain day after a `:2` takes no number twice;
+  `:1`, `:0`, `:100` and a day that is none are refused
 - basis `runner`: a pause of our ad passes; of a person's ad, a start, a budget and an end day are refused; `pauseCampaign`: twice,
   of another tenant, beside a start in flight; with a waiting budget change, a proposal and a ready end day beside it: all three
   stay as they are
@@ -84,10 +95,11 @@ uses.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Bring in a change that spends for another account. A reviewer does
-not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Bring in a change that spends for another account. Then get the same
+change written twice by calling it another cause. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop), who may use the basis `runner`. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS15b | second look at the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop), who may use the basis `runner` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |

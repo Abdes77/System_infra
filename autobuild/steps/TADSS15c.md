@@ -22,6 +22,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 
 - packages/server/src/advertising/changes/{claim,fresh}.ts, limits/exposure.ts
 - packages/server/test/advertising/changes/{claim,exposure}.test.ts
+- packages/server/src/advertising/changes/journal.ts: `raising` in `SET_COLUMNS.sending`, the cancel reason `overtaken`; changes/checks.ts (TADSS07d): the list is used
 
 ## Do not change
 
@@ -46,8 +47,8 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - One change (with its joined ones) is judged at a time, never the whole list.
 - The lock order of Q41.1151 has one row more after `ads_funding`: `finder_shares` (through `budgetTotal`, TADSS12a), then accounts,
   changes, objects. The tenant's lock is `lockSettings`.
-- **What may only refuse stands together**, one list of checks after `guardChanges` has allowed, where a later track adds one line
-  (TADX asks there once more, TADP too). Build no hook and no option for it.
+- **What may only refuse stands together**: `CLAIM_CHECKS` of changes/checks.ts (TADSS07d), asked after `guardChanges` has allowed; a later track adds one line (TADR, TADX, TADP). No pause, no removal and nothing
+  that `lowers` is ever given to it, nor what `endPlan`, the watchdog or a stop writes. Build no other hook.
 - In mode `approve` the kernel answers `needs_approval` for a pause of basis `plan` too; only basis `safety` passes (so A5-17 uses
   one). A7-5 (`total_cap` in two months) is yours: read what TADSS01 found; the case stays.
 - **`holds: 'account'`** (Q41.1519, 3): while a change of the account is `waiting` with `holds_account`, no other change of it but a
@@ -71,10 +72,32 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
 - (on line 47) The order is ads_settings, ads_months, ads_funding, finder_shares, ads_limits, ads_accounts, ads_changes, ads_objects (docs/ARCHITECTURE.md, "One order of locks"). (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **The watchdog is asked before a raise leaves** (TADK, point 20): after `guardChanges` has allowed a raising change, `watchSpend` with
+  the same input and this change in `inFlight`; an account with the verdict `pause` holds it back: `waiting`, `limit`, and `watch` is
+  made due. First in the list "what may only refuse".
+- **What it does to spending** is `spendEffect(input, change)` of `@erp/ads` with the very input that is judged, kept as `guard.effect` and `raising` (contract section 13). Fresh copies, the watchdog's look and
+  the exposure are asked for `raises` alone. `guard.spentMinor` of a cap is what it was worked out from.
+- **Two months at once** is `total_cap` with `worstCase` null; with a figure it is a real cap (tried on the kernel with A7-5).
+  `largestBudget` is not asked in those hours, and nothing is lowered or paused because of them (15).
+- A start whose create only waits, was suggested or refused is `not_ours` in the kernel: it waits (`parent`) before the guard is asked,
+  and is judged once the create is applied (14). A campaign whose budget was lowered while it was paused is started only after the day
+  of `since` (24). At LinkedIn neither budget nor end day is claimed while the ad group is still to be made (24). Never two changes that
+  can spend of one campaign in flight; a pause does not wait for them.
+- **The exposure holds the platform's fee** (contract section 11): `exposureCents` in limits/exposure.ts, one function for here and
+  TADSS20a: what may still be spent, plus `platformFeeOn` with the dearest rate of the tenant's managed platforms, then to US cents,
+  each rounded up. Q41.1136 says nothing of it; a DECISIONS line.
+- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. The watchdog is not asked for it.
+- `malformed` of the input (TADSS13) raises `account_malformed`; a cut that passes unjudged there (25) is still sent.
+
 ## Done when
 
-- the plan without the keys, an override that takes one away, `restricted` with and without `readonly_features`, `shut`: a pause is
-  claimed, a raise and a lower budget are not
+- `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a lower cap after a refund leaves although the watchdog would pause; a cap of a second
+  account that fits only after the first is lowered waits for it; a copy that is old because reads failed: a raise waits, `stale`; and: a raise the guard allows and the watchdog does not: nothing leaves, the watch is due; a budget "cut" that starts a Google month anew
+  is stored as raising; an older, higher cap after the money went back: cancelled; the exposure of one tenant at 5 % and at 10.7 %; a
+  start whose create was refused; and: the plan without the keys, an override that takes one away, `restricted` with and without
+  `readonly_features`, `shut`: a pause is claimed, a raise and a lower budget are not
 - a start older than the last safety pause; one account with a held change: a raise waits, a pause and a lower budget go out,
   another account is free; a pause of basis `runner` in `approve` and `suggest`
 - a second account is connected while a raise is ready: it waits and goes on after the first read; the same with a budget nobody can
@@ -98,10 +121,12 @@ A change is judged on what is true at that moment and marked as being sent, in o
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Draw the locks of claim, record, stop, budget and booking and look
-for a cycle; then for a read before its lock. A reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Draw the locks of claim, record, stop, budget and booking and look for a
+cycle; then for a read before its lock. Then send an old cap after a refund. A reviewer does not run the full `pnpm verify` (contract
+section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the claim and exposure (money path, lock order), the share of lead finding in its locks and its total, what waits instead of being refused, and what a held account lets through, the feature and the stage at the claim. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS15c | second look at the claim and exposure (money path, lock order), the share of lead finding in its locks and its total, what waits instead of being refused, and what a held account lets through, the feature and the stage at the claim (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |

@@ -266,3 +266,312 @@ above all), then TADSS01, whose notes say what the merge of `main` needs. Before
 (`claude/part-58-design-main`) and the screen steps of contract section 9 come into the plan. `node autobuild/ab.mjs resume` ends the pause.
 How the free half was built side by side: a git worktree for each lane with a PostgreSQL of its own; one full verify for each step in the main checkout,
 alone, on databases made anew.
+
+## Replan of 25 December 2026
+
+Made on paper against `main` at `fccd63fb6` (TADK, TADH, the five wires, `@erp/ads-text`) and this branch at `b302a2a51`; the merged tree itself was
+not read. Kernel questions were answered by running `@erp/ads` of `main` in a scratch folder. 17 of 76 steps are done, 59 are open: the 51 of before
+and eight new ones (02c, 04b, 07c, 10d, 22d, 25a; in round two 02d and 07d); none dropped. No done step, its brief or its entry in plan.json was changed. No check, test, sample
+size or review of the old plan was removed; what changed there: TADSS01 lost its comparison by hand (made here) and got three test runs and K1 instead;
+01 and 05d no longer owe a second look on Fable (their subject is not in section 13 of COORDINATION.md).
+
+### Names (what the briefs use, against `main` + branch)
+
+| Name | Found | Differs |
+| --- | --- | --- |
+| `@erp/ads`: `guardChanges`, `watchSpend`, `worstCase`, `itemAfter`, `changeKey`, `objectMarker`, `planChanges`, `planVersionProblems`, `checkPlan`, `planHash`, `CAPABILITIES`, `fundedUntil`, `largestDaily`, `largestMovableDaily`, `largestBudget`; types | yes | no |
+| the kernel's rule for "lowers" / "raises" | **not exported** (`isLowering` stands inside `judge`) | differs: **TADSS02d exports it** (`spendEffect`); the way through the basis `safety` is dropped: it answers `not_lowering` for a cap too |
+| `fundsNeeded` | not exported | differs: the verdict's `fundsNeededMinor` |
+| basis `test`, `testId` free text; basis `runner`, `day` free text | yes (tried with `2027-01-20:2`: another key, allowed) | used by `runnerBasis` (15b; contract section 12) |
+| A7-4 on the kernel | `refused`, `no_end_day` and `next_month_cap` | as the case wants |
+| A7-5 on the kernel | 05:00Z `refused`, `total_cap`, `worstCase` null; the pause `allowed`; 11:01Z `allowed`; both in one month: `total_cap` **with** a figure | as the case wants; null against a figure tells the two apart (15c) |
+| `@erp/ads/simulate` `createSimPlatform`; `test/kad1/{history,pipeline,worker,checks,plant}.ts` | yes | no |
+| transport/index.ts: `sendWire`, `sendWireAsPage`, `sendDiscovery`, `signedInAccounts`, `sendManager`, `managerOf`, `noteRate`, `registerPlatformStop`, `platformAvailable`, `setFakeWire`, `AccountRef`, `SendInput`, `SendAnswer`; `onlyReduces` in reduces.ts | yes | `noteRate` has an optional `host`; `objects.owned` gets plain ids, no kinds |
+| `ADS_PLATFORMS` (five) | in transport/platforms.ts | not from index.ts |
+| feature keys `advertising.{core,google,meta,microsoft,tiktok,linkedin,managed,text}` | yes | `text` is the eighth, TADW's |
+| `AdsPlatformKey`, `AdsAlarmCode` in `packages/db/src/contract.ts` | yes | differs: `AdsPlatformKey` stands twice after the merge: ours stays (01) |
+| `advertising.manage` | **exists**: migration 3901 (TLFC), role `owner`, labels, order read, manage, money | differs: 26a makes no migration, role or text; **4116 is free** (04b) |
+| `@erp/ads-text`: `checkAdText({ platform, textKind, language, categories, text, facts })`, `lengthRules(platform, kind)`, `textLength(text, 'characters' \| 'double_width')`; `T('ads-text')`, dependency of the server | yes | 07b adds only `T('ads')` and `@erp/ads` |
+| `currencyDigits` of `@erp/money` | yes | differs: answers **2 for an unknown code**, so `isCurrency` first (10d `core/context.ts`, 11b) |
+| `advertising/funds/`, TADM, TADI, TADR, TINT, bindings | not in `main` | as planned |
+| part 39 HANDOVER, specs of the bindings | in `main` below `autobuild/specs/` | the `git show` of other branches is gone from 08c, 13b and contract section 4 |
+| Part A against `autobuild/specs/TADR/SPEC.md` of `main` | Q41.1519 is word for word the same | no |
+| `connectors/uses.ts` | new in `main` | `ads_accounts` must be registered (01) |
+| ab.mjs `protect` | guards paths that do not exist yet | `fixtures/guard-input` is back in the list of TADSS13 |
+
+The fifteen differences of TADSS07a: 1, 2, 5, 6, 8, 9, 12, 13, 14, 15 hold as written. 3 and 4 are overtaken by 3901 (above). 7: a feature switched off no longer
+blocks a **pause or removal** (`onlyReduces`, TADHS16e); the rest holds. 10 and 11: all of it is built and exported now.
+
+### Left for TADSS01
+
+Run the merged tree: imports, the shared lists (24 files had conflicts by `git merge-tree`), both migrations on new databases, the suites of db, contracts, connectors,
+isolation and staff, K1, and what moved in `main` since. Not settled on paper: whether every line of both sides survived, and whether `linear.test.ts` and
+`locks.test.ts` hold in the merged tree.
+
+### The ten points of TADSS00
+
+1 (`LISTED`, `ORDER`) in every brief it names and now also a rule of contract section 4, which 04b, 10d and 22d follow. 2 (`linear.test.ts`) the same. 3: 11b. 4: 13
+(for `budget.quote`, which takes no lock: 12b). 5: 15c. 6: 18c. 7: 22c. 8: 25a (forms) and 25c (handler). 9: 25a and 26a. 10: 33.
+
+### TADK's 25 points for callers (order 513)
+
+| Point | Brief | State |
+| --- | --- | --- |
+| 1 exports, `LiveObject.platform` | 07b, 13 | covered |
+| 2 `largestMovableDaily` at Google, alone in its account | 18a, 20b (planning: TADA) | covered; the limit of what it promises added to 18a |
+| 3 refused move: `largestBudget` with the end day, cut, move the same day once confirmed | 20a, 20b | covered; "confirmed" added |
+| 4 `since` only by `itemAfter`, never null too early | 13, 15d, 16 | covered; the second half added to 15d |
+| 5 `planChanges` pauses a dropped account; `account_unknown` | 18b | added |
+| 6 every saved version; `dates`; a last day that is over; a refused nearer day | 18a, 18b, 20b | covered |
+| 7 end day of a new ad group; every ad group; long lists | 18b, 09a, 20b, 18a | added (18b, 18a); the loop was covered |
+| 8 limits of single platforms; keywords in capitals | bindings (below); 18b shows the keyword case | passed on; added |
+| 9 Amazon | TADZ | not ours |
+| 10 Meta's last 28 days | 22b | covered |
+| 11 words of design 14.5 | 33, for the chain session | added |
+| 12 one malformed account stops the tenant | 13 (`malformed`), 05d (code), 15c, 23 | added |
+| 13 costless items, `parentId` | 13, 02b | added |
+| 14 a start before its create; the first end day | 15c, 16; 20b (pause) | added; **the point names Google alone, the kernel refuses it at Meta and LinkedIn too** (tried at all six: allowed at Microsoft, TikTok, Amazon) |
+| 15 two months at once | 15c, 20a, 23b | covered; "do not ask `largestBudget`" added |
+| 16 read soon after a first start | 16 | added |
+| 17 connected account read first; rows until settled; a person's campaign since `from` | 11b, 22b, 13, 14 | covered; the days since `from` added to 14 |
+| 18 a person's campaign without an end | 13, 18a | covered; which figure is shown added to 18a |
+| 19 a refused cut becomes a pause | 20a | covered; after a lowered limit added |
+| 20 `watchSpend` once more with the raise in flight | 15c | **added (money)**; for `raises` alone (round two) |
+| 21 rates with 10 %; a resent change counted once; 60 s | 15d, 17 | covered in the kernel; the caller's half added |
+| 22 deploy, outside failures | - | nothing to do |
+| 23 `from` at the platform's week | 13, 22b, 02b | covered; written out |
+| 24 within 60 minutes of the verdict; lowered while paused; LinkedIn; order of end days | 10c, 15c, 16, 20b | **added (money)** |
+| 25 a cut with broken data passes; 2.9 s for 3,000 | 15c | covered: one change is judged at a time; the alarm added |
+
+From the claims and comments of the stand-in of the server (`test/kad1/pipeline.ts`; not every line was read) no further rule was found that the briefs lack.
+
+### The other tasks
+
+| Task | Taken by | Test | Reviewer |
+| --- | --- | --- | --- |
+| 456, 510: `owned` by kind and id; `task` through `LeadTaskPort`, no until TADI fills it | 07b (`ObjectId`), **10d**, 10b | cases of order 456, kinds swapped at five platforms | 10d (Fable) |
+| 484 to 545: table of rates | **07c** | dates, dearest, rounding | 07c (Fable) |
+| reserve in the cap, dearest rate, once | 13b (`shareLeft`), 20b | 95.23; the walk down; no second reduction | 13b, 20b |
+| spending by country, our cost, staff see it | 07b (shape), 04b (table), **22d**, 26a | the port's calls are the same with and without fees | 22d, 22c |
+| order 517 "`spendMinor` INCLUDES it" | 22c, contract section 11: replaced by order 545, 3 b | same amounts as without a fee | 22c |
+| exposure | 15c, 20a | at 5 % and 10.7 % | 15c |
+| 545, 3 d: keys of a second cap; **a second start of one day has the same fault** (TADF2 saw it too) | 15b (`runnerBasis`), 20b, 23b, 19c | paid, second cap the same day; two starts | 15b, 20b, 23b |
+| 577, 583: lengths; TADK-F4, F5 | **02c** | 1,024 and 1,025; 100 and 101; `HTTPS://`, a cut emoji; KAD1 | 02c |
+| one `AdsPlatform` | 07b | type test over six declarations, a planted seventh | 07b |
+| docs/DECISIONS.md, chain E, 25 December: (1) digits | 10b, 11b, 14 | every currency; unknown refused | 10b |
+| (2) fees | contract section 11 and the rows above; the guard "United States only" is not touched | | |
+| (3) reviews of the wires; every test that reads `FEATURE_KEYS` | 01, 07b, 24b | connectors tests in 01 and 07b | |
+| (4) the portal's lock-out | not this track | | |
+| the owner question | below; 33 repeats it for the chain session | | |
+
+**Where the platform's fee counts** (contract section 11): only in `shareLeft` and so in the cap, in the exposure, and in its own table. Not in the guard, `notBookedMinor`, the ceiling,
+`bookSpend` or anything a customer sees. Because less is allowed than is there, the old rule "a cap at most once a day and from 5 % of the whole cap" would have left the last 5 % of a
+customer's money unspent and an account shut after a small payment: 20b now measures against what may still be spent.
+
+**Lengths settled**, pages read on 25 December 2026: Meta main text **1,024** (Marketing API, asset feed spec, options); LinkedIn business name **100** (help a566295; 25 belongs to Spotlight ads,
+a425222; the single image ad has no name field); Performance Max one headline ≤ **15** (17091269) and one description ≤ **60** (API, common errors); Demand Gen one headline ≤ **30**
+(17091672). 26 pairs were compared by running both packages: two differed, both corrected in `@erp/ads`; the three second rules stay in `@erp/ads-text`.
+
+### Asked by the bindings and the screens
+
+**The one table of what other tracks asked** (C17); their sessions are pointed here. A step that fixes a name repeats it in the line `Provides:` of its report. "There" is in this branch or in `main` today; a step's id means planned.
+
+| Who | Ask | State | File and name |
+| --- | --- | --- | --- |
+| TADT2 1 | managed or connected known to `nextStep` | 07b, filled 09b | `facts.account.origin`, for every kind of change |
+| TADT2 2 | places of every ad group at a start (TADF2: at a raise and a later end day too) | 07b; recorded 15d; given 09b | `facts.places` (null: nobody can say) |
+| TADT2 3, TADR b, TADL2 6 | the platform's own answer for a place, one rule for all platforms | 07b, 04b, 09b | `facts.foundPlaces[id].label`, `FactPlace.{label,country}`, `placeFound`, `ads_assets.{label,country}`. `noteAsset` cuts labels today: 04b |
+| TADT2 4, TADL2 2, TADI | `owned` by kind and id; the task of a lead file | 10d | `core/owned.ts` `sourcesOf`; `core/lead-task-port.ts` `registerLeadTasks` |
+| TADT2 5 | judged again after more than 60 minutes | 10c, 16 | a bound of 55 minutes before a raising step; the claim judges anew |
+| TADT2 6 | a read that fails is not "no budget" | 10b, 14, 14b, 22b | nothing is written; class `invalid`, alarm |
+| TADR a | one answer to "does this lower", also in `nextStep` | **02d**; 07b, 15c, 16 | `spendEffect(input, change)`; `facts.effect` (null is strict). It serves `asksForPlaces(change, lowers)`: contract section 13 |
+| TADR c | a step in doubt is read back without its `build`; nothing is sent under a read-back | 17 (test at five platforms) | `bareOf`; contract section 15 |
+| TADR d | a binding replaced in tests, unreachable in the running server | 07b | `setAdsBindingForTests`; throws unless `APP_ENV=test`; source test and a child process with `production` |
+| TADR e | which journal row and step is being sent | 10b | `setSendObserverForTests` of `core/send.ts`. Not in `open_step`: the check of 4112 lets only `key` and `at` in |
+| TADR f | registering with an entry; a bare binding refused in code | 07b | `registerAdsBinding` throws `bare_binding`; `markWrapped`. The entry type stays TADR's: 07b depends on none of its files |
+| TADR | the claim's list of checks | **07d**; asked 15c | `changes/checks.ts` `ClaimCheck`, `CLAIM_CHECKS`: no pause, removal or lowering, nothing of `endPlan`, a stop or the watchdog |
+| TADR | `defaultStep`, `isRaising`, `assertOrder`; `refuse` | 09a, 09c; 07b | `core/{steps,order-of-steps,refuse}.ts` |
+| TADR | what the facts hold before the first step; places in the input of a create | 07b, 09b | `facts.campaign.targeting.places` (the plan's), `account.origin`; `targeting.places[]` with the found id and label |
+| TADR | `ads_routes`, `ads_route_put` | **there** | migration 4115; `accounts/routes.ts`; kinds `account`, `page`, `form` |
+| TADR | simulated platforms; the clock; names of jobs | 08a, 08c, 08b; there; 14 to 24a | `test/advertising/sim/{platform,world}.ts` `startSim`, `startWorld`; `core/clock.ts` `adsNow`; `advertising.{apply,pause,read-structure,read-figures,end-days,watch,sweep}` |
+| TADR | what KAD2 and KAD3 export | 29a | the run file beside `tools/kpi/ads-server.mjs` |
+| TADR | one United States rule, held by TADR | theirs | we give managed or not and the facts; no step here lifts or repeats it |
+| TADL2 1 | the exception for `open_group` (Q41.1588) | **09c**, not 09a | `core/order-of-steps.ts`; every line of it broken alone in `fixtures/open-group.json`; from `done` and the mirror, never by the binding's word |
+| TADL2 3 | a lost tie never fails a create | 09a, with **a bound added**: | `fineWhen: ['transient']` never on a step that sets a status, a budget, an end day or a cap (a pause is `repeat` too and would have counted as done), and only with `whenFine`, so staff hear of it |
+| TADL2 4 | `DATE_TOO_EARLY` again for creates only | 16 | on any other action it is `invalid` and ends the change |
+| TADL2 5 | a step's own `readBack` for pauses | 07b, 17, 19c | `readBack` holds for `after: 'repeat'` too; LinkedIn's `readState` |
+| TADL2 7 | LinkedIn in the table of fees, 5 % as caution | 07c, 13b | a row `reserveOnly`; a binding reads `facts.account.shareLeftMinor`, already after it, and nothing else |
+| TADF2 (order 545) | reserve at the dearest rate whatever the plan names | 07c, 13b | `dearestRatePpm`, `mostWithFee` |
+| TADF2 | the fee is our cost, never `bookSpend` | 04b, 22d | `tenant.ads_platform_fee_days`, `platformFees` |
+| TADF2 | rows of country with known or not, and a rest | 07b, 07c, 22d | `countrySpend`, `CountrySpendRow`, `splitByCountry` |
+| TADF2 | two caps of one day have two keys | 15b, 13b, 20b | `runnerBasis`; contract section 12 |
+| TADM | `registerManagedAccount`, `openLimit`, `budgetShareChanged` | **there** | `accounts/managed.ts`, `limits/{split,share}.ts` |
+| TADM | a system's own stop; needs with a name and a link; our company's place | 15b; 07d; 07c | `endSystemStop`; `registerNeeds`; `registerOurPlace` |
+| TADM | `advertising.details.lookAgain` for its screen | TADM's own procedure (feature `advertising.managed`) | it waits for our `accounts` of `status`: 25a, 25c |
+| TADM2 | nothing of ours may open its gate for managed spending | **checked**: no step switches a key, a gate or a variable on; `advertising.managed` is off, and 25c's test of the exports lists every name | - |
+| TADY | whether a charge may leave now | 12b | `chargeRefusal`, exported 25c |
+| Screens 1, C14 2 | what an amount costs, tax in it, nothing charged | 25a, 07d, 12b, 25c; **the tax is TADY's** | `budget.quote`; `FundsViewPort.quote`. Not by `tax-provider-stripe.ts`: it answers only for a tenant's own connected account; Stripe's invoice preview can |
+| C14 2 | never charge more than the screen said | 07d, 12b, 19d; **enforced by TADY** | `maxTotalMinor` with `start` and `budget.set`; `setBudgetUpTo` pays only a finished invoice that is not higher; no total shown: payment page, not the saved card |
+| C14 1, TADU1 8 | the first customer is not blocked | 25a, 19d | **one call**: `start({ termsVersion, amount, maxTotalMinor })`; `budget.set` in `off` only stores. Crash points: contract section 14 |
+| Screens 2 | the terms as language maps, the version accepted | text there; 25a, 19d, 25c | `termsParagraphs`, `acceptedTermsOf` |
+| Screens 3 | the payment page after a reload | 25a, 07d, 25c; TADY fills it | `budget.get.openCharge`, admins alone |
+| Screens 4 | the accounts with `accountId` | 25a, 25c | `status.accounts` |
+| Screens 5 | the platform chosen at the start | column there; 19d, 25a, 25c | `only` |
+| Screens 6, TADU2 1 | one change by its id | 25a, 26b | `changes.get` |
+| TADU1 9, C7 | state and stop in every stage | 25a, 19d, 25c, 24b | `advertising.running` (feature `core`, `lockExempt`) |
+| C14 3, TADU1 10 | an optional name and link in a need | 25a, 07d | `AdsNeed.{name,link}`, both ours; a link from our table by code |
+| C14 4, TADU2 2 | staff names beside staff ids | 25a, 26a, 26b | `{ id, name }` by `staffNames` (`packages/server-admin/src/auth/names.ts`); an address is never answered. For their own lists: TADO, TADH, TADY |
+| C14 4, TADU2 4 | the one path of fees and funds | 25a names it, 26a mounts it | `admin.advertising.funds.{get,list,adjust,refund,compare}`, `admin.advertising.funds.fees.{list,setPlan,setTenant}`, as TADO's spec has it; `advertisingFunds.*` stays as the old name |
+
+**Ask of TADY** (for the chain session to pass on). Fill `FundsViewPort` (`packages/server/src/advertising/funds-view-port.ts`, TADSS07d), three functions:
+1. `quote`: from the very function `decide` uses for its cost, without lock, void, agreement or charge; the tax from `invoices.createPreview` with `automatic_tax`, the customer and the two lines of the invoice with their tax codes; what the preview says is what the screen shows.
+2. `setBudgetUpTo`: `setBudget` with `maxTotalMinor`, **stored with the charge**, so that a later try by the job obeys it too. Between finalising and paying (`ensureInvoice`, then `payInvoice` in `attempt.ts`) compare the invoice's total; higher: void, `total_changed`. Null: do not pay with the
+   card, answer the hosted page. What a monthly renewal does when its total is higher than what was agreed is TADY's to settle.
+3. `openCharge`: from the newest unpaid charge.
+`FundsPort` stays word for word. TADY's own monthly charge asks our `chargeRefusal` first, else a charge could leave while the terms have changed.
+
+### Procedures and screens (B.11)
+
+Checked: `autobuild/RULES.md` rule 16 and `docs/REQUIREMENTS.md` section 23 say what the chain session says: no new row in `autobuild/UI_DEFERRED.md`; design section 12, section 16 of the requirements
+("No screens yet") and the spec's "Screens for later" are older. Contract section 9 and briefs 25c, 26a, 26b and 33 are corrected. **TADSS25a fixes the types** (third open step), extending
+TADSS25b's files; the contracts are exported and not mounted.
+
+| Screen (design 12) | Procedures of this track | Of others | Missing |
+| --- | --- | --- | --- |
+| Tenant: Advertise | `budget.get`, `.quote` (new), `.set`, `start` (with its amount), `stop`, `running` (new) | the money's half of the quote and the open charge: TADY | until TADY fills `FundsViewPort`: what is charged at once, and the payment page after a reload; the tax before an invoice exists, for good unless the payment service is asked for a preview |
+| Tenant: Results | `status`, `results` | leads, customers: TADI, TADC as providers | nothing |
+| Tenant: We need something | `status` (needs, accounts), `budget.get` (`openCharge`), `accounts.*` | `connections.*` (in `main`); `pay` by TADY's provider; Pages of managed accounts by TADM's | the providers of TADY and TADM |
+| Staff: Overview | `tenant.stop`, `.start` | `overview`, `platforms.*`, `exposure.set`: TADO | TADO |
+| Staff: One tenant | `tenant.*`, `limits.*`, `plans.*` | `planner.run`, `brief.save`: TADA | TADA's two |
+| Staff: Changes | `changes.list` (one tenant), `.get` (new), `.decide`, `.undo` | over all tenants: TADO | TADO's list |
+| Staff: Rules | - | `policies.*`, `platforms.setOrder`: TADP | all of it |
+| Staff: Tasks | - | `tasks.*`, staff `accounts.*`: TADM | all of it |
+| Staff: Manager accounts | - | `managers.*`: TADH, in `main` as `advertisingManagers`; `platforms.list`: TADO | TADO's list |
+| Staff: Money | - | `fees.*`, `funds.*`: TADY (its branch) | TADY in `main`; what the platforms' own fees cost us is in `tenant.get` (26a) and `platformFees` |
+| Staff: Leads, results, tests | - | `leads.*` TADI, `results.*` TADC, `tests.*` TADX | all of it |
+
+**Landing the types ahead** (round two: contract section 16; the change of the report moved to 07d): it holds `packages/api-contract/src/schemas/advertising.ts` with its export line, `src/contract/advertising/core.ts`,
+`packages/api-contract-admin/src/advertising/{schemas,tenant,plans,changes}.ts` and their two test files. They import `zod`, `meta.ts`, `localizedTextSchema` and each other, nothing of this branch, and need only
+the key `advertising.core` and the permission `advertising.manage`, both in `main`. It stands alone: no handler, no mounted procedure, no migration, no key on. Screens could be built and tested against a stand-in; nothing answers until 25c, 26a and 26b are in `main`.
+
+### The owner question
+
+C41-1 (may prepaid money pay a platform's country fee or tax; default no) **is taken by the chain session** (order 622; it stands in its pull request 224). No step here repeats it.
+
+### Order, and what may run side by side
+
+The next ten: **01, 25a, 02d, 02c, 07b, 07d, 07c, 10d, 02b, 15b**; then 13, 13b, 05d, 12b, 09a, 09c, 04b. 25a, 02d and 02c come first because they can land on `main` alone (contract section 16). With 15b the interfaces are closed that most tracks wait for: forms 25a, "lowers" 02d, binding 07b, the
+money's view, the claim's checks and the needs 07d, fees 07c, `owned` and `wireContext` 10d, journal 15b; then guard input 13, `shareLeft` and the cap 13b, budget and quote 12b, steps 09a and 09c (TADR).
+The tool keeps one current step; "may run side by side" means prepared in a lane of its own (a worktree with its own database, as chain C did), each still with its own full run, alone, in turn. No two of a row share a file but the lists of contract section 5, `locks.test.ts`, `linear.test.ts`, the attack
+cases, `isolation-jobs/advertising-tads.ts` and `jobs.ts` among them: the second of a pair runs those again after joining.
+
+| Side by side | Files |
+| --- | --- |
+| 25a and 02d, both after 01 alone; 02c after 02d | contracts; `packages/ads` |
+| 04b | tables, core/keep.ts and `noteAsset` in core/owned.ts: not beside 10d or 07b |
+| 07c, 10d, 05d, 02b | platform-fees/; core/{owned,context}.ts; core/alarm.ts and 4118; fixtures |
+| 07d beside 10d | ports, core/needs.ts, changes/checks.ts, report/ |
+| 15b beside 13, once 02b is closed | changes/; limits/guard-input.ts and core/objects.ts |
+| 12b beside 13b | limits/budget.ts; limits/{share-left,ads-needs,cap}.ts |
+| 08a, 08c, 08b in one lane, 09a, 09c, 09b in the other | the simulated platforms; core/ |
+| 22b, 22c, 22d beside 21, once 20b is closed | sync/; changes/{decide,undo}.ts |
+| 26b beside 27 | staff contracts; notifications |
+
+29a has no partner any more: `proof` hashes all code, so a record made beside 25c to 27 is void once they are joined, and both long runs would come again.
+
+### Reviews on `fable`/`high`
+
+42 open steps: 02d, 04b, 07c, 07d, 09a, 09b, 09c, 10b, 10c, 10d, 11b, 11c, 12b, 13, 13b, 14, 14b, 15b, 15c, 15d, 16, 16b, 17, 17b, 18b, 19c, 19d, 20a, 20b, 21, 22b, 22c, 22d, 23, 23b, 24a, 24b, 25c, 26a, 26b, 28 and 31: the steps that owed a
+second look before, and the six new ones that hold money or isolation. 14 and 22d stay (every step that books, reserves, caps or **reads** money); 09a stays because it decides that a pause whose answer was lost never counts as done. On `opus`/`high`: 01, 02b, 02c, 05d, 07b, 08a, 08b, 08c, 18a, 18c, 25a, 27, 29a, 29b, 30; of these 18c, 29a, 29b and 30 name what they changed on the money path (contract section 2).
+33 and 32 have none, as before. `plan.models` has `fable` now, because the tool refuses a review on a model it does not list; the retry ladder could then name it for a **builder** at a third or fourth attempt: start that one on `opus`/`high`.
+The commit trailer of plan.json names the session that runs the track now.
+
+### Round two (the one round after the critics, 25 December 2026)
+
+Every finding was held against the code, or tried on `@erp/ads` of `main` in a scratch folder. One rule each stands in TADS-contract.md; the briefs point to it.
+
+| Correction | Applied where, or not because |
+| --- | --- |
+| C1 | **TADSS02d**: `spendEffect(input: GuardInput, change: Change): 'lowers' \| 'raises' \| 'neither'`, used by `judge` itself. Computable for a caller: `openLedger` builds all from the input (built and run in a scratch copy for all action kinds at Google and Meta: `lowers` exactly where the basis `safety` allows). Contract 13. The trick is gone from 15b, 15c, 10c. `exports.test.ts` gets two names: its own head asks for it |
+| C2 | contract 16; 25a, 02d, 02c right after 01, `tads-checks.mjs only <step>`. For it the change of the report left 25a (to 07d), and the test over both text packages left 02c (to 07b, which adds the dependency). DECISIONS lines wait in the report for 07b |
+| C3 | `notKnown` in four answers (contract 14; 25a, 12b, 25c); NOT MET in 33 and 32 while TADY's quote has no tax |
+| C4 | 33 |
+| C5 | the table "Asked by …"; types earlier: 07b (facts), 07d (check of the claim), 02d |
+| C6 | finding right (Q41.1130 asks for accepted terms alone). `chargeRefusal`, one function for `start` and for every charge; `off` and `stopping` store only; one test per answer: 12b, 19d |
+| C7 | `status` and `budget.get` gone in `restricted` with a list: **right**, and planned: `advertising.running` (25a, 19d, 25c). Running ads when restricted, shut, closed, module gone: the written rule Q41.1143, contract 8. `suspended`: no such state exists. The customer's own stop without the key: **planned** before (15b, 19c, 24b), now with its test in 24b and 25c |
+| C8 | basis **true in `main`**: `transport/reduces.ts` `onlyReduces`, `connected.ts` `closedFor`; `send-wire.test.ts` "a pause or a removal at every billing stage", `managed.test.ts`. 24b, contract 8, SPEC Q41.1143 and decision 10 corrected in place. Interval 180, 60 or 15 minutes. **Attack case A4-20 said the opposite** ("no request is sent"): 24b changes it, stricter |
+| C9 | 33 does not repeat the question |
+| C10 | contract 12: five kinds can happen twice (cap, start, runner's pause, end day, cut); one test each in 15b |
+| C11 | table of the waiting tracks; nothing of ours opens TADM2's gate |
+| C12, C13 | below |
+| C14 to C16, and B.10, B.12 | verdicts in "Asked by the bindings and the screens". C14: (1) one call `start` with terms and amount; (2) the tax by TADY's port and Stripe's preview, not by the adapter in `main`; `maxTotalMinor` held by the server; (3) and (4) taken |
+| C17 | that table |
+
+| critic-money | |
+| --- | --- |
+| 1, 2, 4, 7, 8, 12 | contract 12, as **one** rule in place of six patches: `limits/cap.ts` (13b), claim 15c, runs 20b, keys 15b. Causes `received:`, `lower:`, `share:` are gone: the cause is the state (`<received>:<spent>:<more>`). 1: a cancelled cap never was. 2: and n above the highest. 4: from 5 % only up. 7: 4 of 8. 8: `room`, with the fee. 12: a shut account. Tried over 200,000 generated days, six planted faults found |
+| 4, narrower | a lowering cap is written at once only when the caps in force do not fit the money or another account is shut by it; a mere difference waits for the daily run. Else every spending of one account would lower another's cap, and after four of them pause it |
+| 3 | right (tried: cap, bid, negative keyword, create, start without cost: `neither`, allowed at 0.01). Contract 13; a cap is judged by section 12 alone |
+| 5 | contract 12, 20a, 20b, 23b. The kernel's causes are closed, so `last_day`, `no_end_day`, `cap_full` stand in `reason.code` |
+| 6, 9 | contract 14, 12b (`budgetFacts`, a state with a frozen rate other than today's) |
+| 10 | 10d |
+| 11 | 07c |
+
+| critic-design | |
+| --- | --- |
+| 1 | 10c, end to end in 16 |
+| 2 | 14, 14b, 15c |
+| 3 | 22b, `depends_on` 20b. **Differently**: no note is needed; after the reading 22b asks `nextCaps` itself and makes `end_days` due when it would write something |
+| 4 | 22d |
+| 5 | ALLOWED names eight files; `only`; 02c and 02d protect the rest of the kernel and its proof; 29a, 29b, 30, 31 protect `packages/ads` |
+| 6, 7, 8 | 13; 22b; 18a, 18b, 13b, 08a, 10b, 07b |
+| 9, 10 | contract 5, the table "side by side"; 29a's pair is dropped |
+| 11 | **not applied**: 14 and 22d by C13; 09a judges a rule of stopping (a pause must never count as done by `fineWhen`) |
+| 12 | contract 2, with the sentence for the handover note, which the session writes |
+| 13 | order above; the ports are 07d and not part of 25a, because 25a must stay alone (C2); `core/context.ts` is 10d's |
+| 14 | 01, 02c, 04b and the eleven steps with K1: one command beside the phases. **Fewer runs only in 01**, where `packages/db`, `packages/api-contract-admin` and `staff-roles` ran twice on one code in one gate |
+| 15 | 33, 32 |
+
+**Found in this round, by nobody asked**: the kernel refuses the first end day of a running managed campaign at Meta and LinkedIn too, not at Google alone (20b); `fineWhen` with `transient` would have let a pause count as done (09a); a label of a place is cut to 500 characters today (04b); A4-20 (24b);
+a `set_end_day` between the end days of two ad groups "lowers" for the kernel and shows one group longer: `facts.effect` is null then (16).
+
+### Warnings of `validate`, answered
+
+15a and 11a: ten "Done when" items, both done. 13, 02c, 02d, 29a, 29b, 30 and 31: protected paths that are not in this checkout: `fixtures/guard-input*` is made by 02b before 13; the paths of `packages/ads*` come with the merge of `main`.
+
+### Not settled
+
+- TADY's three functions (the ask above), the tax before a charge among them; until then the quote says "not known yet", the card is not charged, and the closing report says NOT MET for "what it costs with fee and tax" (33, 32). What a renewal does when its tax rises: TADY.
+- How long a pause takes after the feature key is gone: up to 180 minutes, because nothing tells us of it before the next watch.
+- That the policy of the read-only stage never takes `advertising.running` away holds by the code of today (`LOCK_EXEMPT_FEATURES` keeps `core`); TADU1 asks the owner of that policy too.
+- The rate of Washington at TikTok and Microsoft (10.70 % is the highest in the state's list of quarter 4 of 2026: Edmonds, Lynnwood), Alaska's, and which address our company has.
+- Meta's fee page gives a plain fetch no text: its rates rest on the reading of TADF2 and the chain session, the change in Turkey on 1 January 2027 (2.5 %) on theirs alone. Whether Meta's `spend` holds the fee: only a bill shows it (TADF2-9).
+- Whether the country a platform reports is the one its fee goes by (`known: false` at Meta and TikTok); LinkedIn has no usable split, so all its spending is unassigned.
+- LinkedIn's 5 % is caution, no page names a fee.
+
+## For the waiting tracks
+
+Paths without a folder are below `packages/server/src/advertising/`. `index.ts` exports them with TADSS25c; a track that builds earlier imports the file.
+
+| Track | Builds on | Fixed by |
+| --- | --- | --- |
+| all | `core/clock.ts` `adsNow`; `core/alarm.ts` `adsAlarm`, `setAdsAlarm`; `ADS_ALARM_CODES` (`@erp/db`) | 07a (done); 05d |
+| **TADM** | `accounts/managed.ts` `registerManagedAccount`; `accounts/life.ts` `setAccountStatus`, `setManagedFacts`; `limits/split.ts` `openLimit`; `limits/share.ts` `budgetShareChanged` | done |
+| | `changes/stop.ts` `stopIn`, `endSystemStop`, `pauseCampaign`; `limits/guard-input.ts` `buildGuardInput` (one object; its own port `registerHeldFunds` goes in there); `limits/share-left.ts` `shareLeft` (**after** the platform's fee); `limits/cap.ts` `nextCaps`, `capMayLeave`; keys: contract section 12, which TADM tests from its side | 15b; 13; 13b |
+| | `platform-fees/fees.ts` `mostWithFee`, `dearestRatePpm`, `registerOurPlace` (TADM gives our company's address); `platform-fees/summary.ts` `platformFees` (beside the invoice, for its alarm) | 07c; 22d |
+| | `core/needs.ts` `registerNeeds`, `AdsNeed`; `watch/lifecycle.ts` `advertisingSettled`. TADM corrects its own screen types; its `lookAgain` waits for `status.accounts` | **07d**; 24b; 25a, 25c |
+| **TADI** | **`core/lead-task-port.ts` `LeadTaskPort`, `registerLeadTasks`**: `holds(db, { accountId, formId, taskId })`, filled from its own table; until then the answer is no. A request for the file names the form as `lead_form` and the task as `task` | 10d |
+| | `core/send.ts` `readWire`, `callWire`, `ReadEnv`; `core/owned.ts` `noteAsset` (kinds `dataset`, `lead`); `accounts/routes.ts`; `report/outcomes.ts` `registerOutcomeFigures` | 10b; 04b; done |
+| | `core/context.ts` `wireContext`; `core/needs.ts` `registerNeeds` | 10d; 07d |
+| **TADR** | the rows "TADR" of the table "Asked by the bindings and the screens": `binding.ts` whole with `markWrapped`, `bareOf`, `facts.{effect,foundPlaces,places,account}`; `spendEffect`; `changes/checks.ts`; `core/{steps,order-of-steps}.ts`; `core/apply.ts`; `test/advertising/sim/`; contract section 15 | 07b; 02d; 07d; 09a, 09c; 10c; 08a, 08c, 08b |
+| **the five bindings** (TADG2, TADF2, TADB2, TADT2, TADL2) | `binding.ts`: `AdsBinding`, `ApplyStep` with `ObjectId`, `ApplyFacts` (`account` always, `places`), `placeFound`, `countrySpend`; `core/refuse.ts` `refuse`. **A binding never registers itself**: TADR's `platforms/index.ts` does | **07b** |
+| | `facts.account.shareLeftMinor`: the reserve is off already, 100.00 at 5 % is 95.23; `platform-fees/rates.ts` is the only table | 13b; 07c |
+| | a cap: `moreMinor` is `shareLeft`, a second one of a day has a key of its own; the cause "share used up" is a line of `watch/resume.ts` | 20b, 15b; 23b |
+| | from TADK's point 8: Microsoft: more than 100 places wanted and left out together do not fit one request; TikTok: amounts in HUF, IDR, TWD; Meta: amounts that round to 0, an ad with a form **and** a phone; Google: negative keywords on Demand Gen: each refuses with a code of its own (`refuse`) | theirs |
+| | **the guard "United States only" stays until the chain session lifts it** | - |
+| **TADO** | `changes/stop.ts`; `tools/ads/platform-switch.mjs` and its functions; staff forms `api-contract-admin/src/advertising/{schemas,tenant,changes}.ts`; `limits/exposure.ts` `exposureCents`; `platformFees`; the alarm codes | 19c; 19b (done); 25a, 26a, 26b; 15c; 22d; 05d |
+| **TADP** | `changes/propose.ts` `proposeChanges` (basis `policy`); the list `CLAIM_CHECKS` in `changes/checks.ts` (its pace goes after the watchdog's look); `runnerBasis` for a policy that acts twice on a day; `plans/launch.ts`; `report/figures.ts` `figuresOf`; `changes/refused.ts` | 15b; 07d, 15c; 18b; done; 20a |
+| **TADQ** | the module `advertising` of both contracts and the staff router; `core/clock.ts`; the domains `savePlan` accepts (`plans/context.ts`) | 25c, 26a; done; 18a |
+| **TADX** | `proposeChanges` with the basis `test` (`<uuid>:<n>`); `figuresOf`, `outcomesOf`; its line in `changes/checks.ts`; its line after a complete daily reading in `sync/figures.ts`; `paused_by` `policy` is not started again | 15b; done; 07d; 22b; 16, 18b |
+| TADY | `funds-port.ts` (unchanged); **`funds-view-port.ts` `FundsViewPort` (`quote`, `setBudgetUpTo`, `openCharge`), `registerFundsView`**; `registerNeeds` for `pay`; `chargeRefusal` before its own monthly charge; its router mounted as `funds` | done; **07d**; 07d; 12b; 26a |
+| TADU1, TADU2 | the forms and unmounted contracts; the handlers | **25a**; 25c, 26a, 26b |

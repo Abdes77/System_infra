@@ -42,8 +42,19 @@ worked out by hand from the rules.
   switched on as costless items; (12) no funds row, no rate, no figures ever.
 - `platform` of every account and object comes from the account's row.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Of the 25 points of TADK (`autobuild/archive/TADK/reports/TADKS19.md`, "Ready message") these are states here: `from` reaches back to
+  the first day of the platform's week that holds the 1st (Meta Sunday, LinkedIn Monday; point 23), and every row begins there; costless
+  items stand only beside their campaign as an item of its own (13); a person's campaign seen first has a row for every day since `from`
+  on which it may have run (17).
+- The kernel was tried on the states of A7-4 and A7-5 (25 December 2026): `no_end_day` and `next_month_cap`; `total_cap` with
+  `worstCase` null while the accounts stand in two months, with a figure when they stand in one.
+
 ## Done when
 
+- states 2 and 3 have their `from` on the Sunday and the Monday of that week, worked out in `why`; one state has an ad switched on
+  beside its campaign
 - `guard-input.test.ts`: every file has its members; `guardChanges` and `watchSpend` accept each `expect` as computable, or, where
   the state is meant to be not computable, say so
 - the report has `Worked out:` with one state written out in full, from the rows to each number
