@@ -35,7 +35,19 @@ import {
   setEmailSettings,
 } from '../email/settings.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'email',
+  place: 'settings',
+  labelKey: 'shell:email.menu',
+  icon: 'mail',
+  opens: { route: '/settings/email' },
+  feature: 'email.domains',
+  right: 'customize',
+  order: 80,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

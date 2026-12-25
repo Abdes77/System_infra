@@ -1,0 +1,43 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: every sample of the page names a person. A row that names none could be ours or another's, so nothing is said.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "identityId": "2414183"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "role": "DIRECT_SPONSORED_CONTENT_POSTER",
+          "organization": "urn:li:organization:2414183",
+          "state": "APPROVED"
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 500,
+        "links": []
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "message": "A page role names no person",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

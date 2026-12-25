@@ -2057,7 +2057,8 @@ export const knowledgeSources = tenantSchema.table(
 /**
  * A fact of the tenant's business (a module row, not a record). A website fact carries its
  * source, quote and stable `key`; `editedBy` marks a fact a person edited or archived, which a
- * crawl never changes. `search` is generated from title and content.
+ * crawl never changes. `audience` says who may know the fact (`public`: anyone, `internal`:
+ * members only), `takenAt` when its source was read. `search` is generated from title and content.
  */
 export const knowledgeItems = tenantSchema.table(
   'knowledge_items',
@@ -2084,10 +2085,16 @@ export const knowledgeItems = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     createdBy: uuid('created_by'),
     updatedBy: uuid('updated_by'),
+    audience: text('audience').notNull().default('public'),
+    takenAt: at('taken_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('knowledge_items_origin_check', sql`${t.origin} in ('manual', 'website', 'import')`),
+    check(
+      'knowledge_items_origin_check',
+      sql`${t.origin} in ('manual', 'website', 'import', 'file', 'public', 'answer')`,
+    ),
+    check('knowledge_items_audience_check', sql`${t.audience} in ('public', 'internal')`),
     check(
       'knowledge_items_category_check',
       sql`${t.category} in ('services', 'service_area', 'hours', 'licenses', 'warranties', 'financing', 'team', 'brands', 'reviews', 'differentiators', 'pricing', 'policies', 'faq', 'other')`,
@@ -2108,6 +2115,64 @@ export const knowledgeItems = tenantSchema.table(
     uniqueIndex('knowledge_items_key_idx')
       .on(t.tenantId, t.sourceId, t.key)
       .where(sql`${t.key} is not null`),
+  ],
+);
+
+/**
+ * The business profile, one row per tenant. `fields` holds per field `{ value, from, url, at }`;
+ * `saveProfile` of the server is its only writer and decides which origin may replace which.
+ */
+export const knowledgeProfile = tenantSchema.table(
+  'knowledge_profile',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fields: jsonb('fields').notNull().default({}),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('knowledge_profile_fields_object', sql`jsonb_typeof(${t.fields}) = 'object'`),
+    check('knowledge_profile_fields_size', sql`octet_length(${t.fields}::text) <= 65536`),
+    check('knowledge_profile_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+/** A picture of the business: where its stored file lies and what it shows, never the bytes. */
+export const knowledgeImages = tenantSchema.table(
+  'knowledge_images',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    source: text('source').notNull(),
+    pageUrl: text('page_url'),
+    objectKey: text('object_key').notNull(),
+    /** Hash of the stored bytes, lower-case hex. */
+    sha256: text('sha256').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    role: text('role').notNull(),
+    alt: text('alt'),
+    hidden: boolean('hidden').notNull().default(false),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('knowledge_images_source_check', sql`${t.source} in ('website', 'file')`),
+    check('knowledge_images_page_url_len', sql`char_length(${t.pageUrl}) <= 300`),
+    check('knowledge_images_object_key_len', sql`char_length(${t.objectKey}) between 1 and 300`),
+    check('knowledge_images_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('knowledge_images_width_check', sql`${t.width} between 1 and 20000`),
+    check('knowledge_images_height_check', sql`${t.height} between 1 and 20000`),
+    check('knowledge_images_role_check', sql`${t.role} ~ '^[a-z][a-z_]{0,31}$'`),
+    check('knowledge_images_alt_len', sql`char_length(${t.alt}) <= 300`),
+    check('knowledge_images_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('knowledge_images_sha256_idx').on(t.tenantId, t.sha256),
   ],
 );
 
@@ -3193,6 +3258,65 @@ export const totalsRollupMembers = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.rollupId, t.recordId] }),
     index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
+  ],
+);
+
+/**
+ * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
+ * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days
+ * after it was made.
+ */
+export const voiceRecordings = tenantSchema.table(
+  'voice_recordings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    seconds: integer('seconds').notNull(),
+    language: text('language').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull().default(sql`now() + interval '30 days'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('voice_recordings_seconds_check', sql`${t.seconds} between 0 and 600`),
+    check('voice_recordings_language_len', sql`char_length(${t.language}) <= 35`),
+    index('voice_recordings_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
+    index('voice_recordings_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = tenantSchema.table(
+  'experiment_totals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
   ],
 );
 

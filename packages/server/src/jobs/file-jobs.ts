@@ -118,8 +118,8 @@ interface RemoveFailures {
  * Never rejects: an object the store failed to remove is answered in `failed`, so one object
  * that cannot be removed does not keep the others (or the sweep's later rules) from their turn.
  */
-async function removeObjects(
-  store: ObjectStore,
+export async function removeObjects(
+  store: Pick<ObjectStore, 'remove'>,
   tenantId: string,
   fileIds: readonly string[],
 ): Promise<RemoveFailures> {

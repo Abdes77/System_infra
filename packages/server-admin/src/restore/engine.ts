@@ -49,6 +49,7 @@ import { staffAudit } from '../audit.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
+import './knowledge-replay.ts';
 import { checkRestoreGuards } from './replay.ts';
 import { accessToReview } from './roles.ts';
 import {

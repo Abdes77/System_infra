@@ -29,6 +29,7 @@ import {
 import { archiveItem, createItem, updateItem } from '../../src/knowledge/items.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
+import { billedBeyond, subscribe } from '../billing/subscribed.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import {
   asMigrator,
@@ -629,6 +630,32 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
       await extractAll(t, fourth);
       expect(model.asked).toHaveLength(4);
       expect(await pageRow(t, about)).toMatchObject({ error_code: null });
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
+  // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+  it('reads the pages of a tenant billed beyond its allowance; without a subscription they wait', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      await platformApi().usage_add([
+        { tenantId: t.tenantId, day, metric: 'ai_tokens', value: 500 },
+      ]);
+      extractHooks.runtime = runtimeWith({ limits: billedBeyond(500) });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      const about = pageOf(site, '/about');
+      await extract(t, about);
+      expect(await pageRow(t, about)).toMatchObject({ error_code: 'knowledge_ai_month_limit' });
+      expect(model.asked).toHaveLength(0);
+      await subscribe(t.tenantId);
+      await extract(t, pageOf(await seedSite(t, PAGES, site.sourceId), '/about'));
+      expect(await pageRow(t, about)).toMatchObject({ error_code: null });
+      expect(model.asked).toHaveLength(1);
     } finally {
       setQuotaUsage(was);
     }

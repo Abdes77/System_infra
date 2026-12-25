@@ -1,5 +1,5 @@
 // The settings pages that are chunks of their own (members, groups, domain, email, connections,
-// legal entities, scheduling, personal changes)
+// legal entities, scheduling, voice, personal changes)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,6 +48,7 @@ const HOSTNAME = 'shop.acme.test';
 const MAIL_DOMAIN = 'mail.acme.test';
 const CONNECTION = 'shop';
 const COMPANY = 'ACME';
+const SECONDS = 65;
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
   'members.list': {
@@ -158,6 +161,19 @@ const ANSWERS: Record<string, unknown> = {
     binding: { bound: true, issues: [] },
     calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
   },
+  'voice.recordingList': {
+    recordings: [
+      {
+        id: 'r1',
+        seconds: SECONDS,
+        lang: 'en',
+        createdAt: '2026-12-20T10:00:00.000Z',
+        expiresAt: '2027-01-19T10:00:00.000Z',
+      },
+    ],
+    nextCursor: null,
+    keeping: true,
+  },
 };
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
@@ -242,24 +258,29 @@ const FEATURES = [
   'connectors.core',
   'money.entities',
   'schedule.core',
-  'settings.module',
-  'personal.layout',
+  'assistant.voice',
 ];
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: GRANTS,
-  features: FEATURES,
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: GRANTS,
+    features: FEATURES,
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
+// The page of the personal changes alone needs these two: with `settings.module` the voice page
+// would ask for its setting too.
+const PERSONAL = [...FEATURES, 'settings.module', 'personal.layout'];
 const withoutFeature = (feature: string) =>
   meOf({ features: FEATURES.filter((f) => f !== feature) });
+const personalWithout = (feature: string) =>
+  meOf({ features: PERSONAL.filter((f) => f !== feature) });
 const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });
 
 type Texts = { loading: string; loadFailed: string };
@@ -275,11 +296,14 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   connectors: Texts & { add: string };
   money: { entities: Texts };
   meetings: Texts;
+  assistant: { voice: { page: Texts } };
 };
 
 type PageSpec = {
   name: string;
   path: string;
+  /** What `me` has for this page and not for the others. */
+  over?: Record<string, unknown>;
   /** The module the route imports, as the test mocks it. */
   module: string;
   /** The data calls the page draws at first paint. */
@@ -402,8 +426,24 @@ const PAGES: PageSpec[] = [
     ],
   },
   {
+    name: 'voice',
+    path: '/settings/voice',
+    module: '../src/views/settings/voice.tsx',
+    // The workspace has no `settings.module`: the list alone, never the setting.
+    calls: ['voice.recordingList'],
+    page: section('voice-title'),
+    hasData: (host) =>
+      host
+        .querySelector('[data-slot="voice-recording"]')
+        ?.textContent?.includes(`${SECONDS} sec`) === true,
+    loading: en.assistant.voice.page.loading,
+    failed: en.assistant.voice.page.loadFailed,
+    refused: [{ name: 'assistant.voice off', me: withoutFeature('assistant.voice') }],
+  },
+  {
     name: 'personal changes',
     path: '/settings/personal',
+    over: { features: PERSONAL },
     module: '../src/views/settings/personal.tsx',
     calls: ['settings.module.get', 'members.list'],
     page: section('personal-title'),
@@ -417,9 +457,12 @@ const PAGES: PageSpec[] = [
     failed: en.shell.personal.loadFailed,
     failedPart: { 'members.list': en.shell.personal.membersFailed },
     refused: [
-      { name: 'settings.module off', me: withoutFeature('settings.module') },
-      { name: 'no personal feature', me: withoutFeature('personal.layout') },
-      { name: 'no customize', me: withoutGrant('customize') },
+      { name: 'settings.module off', me: personalWithout('settings.module') },
+      { name: 'no personal feature', me: personalWithout('personal.layout') },
+      {
+        name: 'no customize',
+        me: meOf({ features: PERSONAL, grants: { ...GRANTS, customize: false } }),
+      },
     ],
   },
 ];
@@ -563,13 +606,16 @@ async function unmount(): Promise<void> {
   mounted = null;
 }
 
-/** A new app for the next case of a loop: modules afresh, state reset, `setup` applied. */
-async function restart(setup: () => void = () => {}): Promise<void> {
+/**
+ * A new app for the next case of a loop: modules afresh, state reset, `me` as the page needs it,
+ * `setup` applied.
+ */
+async function restart(setup: () => void = () => {}, opened?: PageSpec): Promise<void> {
   await unmount();
   vi.resetModules();
   for (const spec of PAGES) vi.doMock(spec.module, heldModule(spec));
   fake.host.app = false;
-  fake.me = meOf();
+  fake.me = meOf(opened?.over);
   fake.sessionEnded = false;
   fake.signedOut = false;
   fake.failures = {};
@@ -599,6 +645,9 @@ beforeAll(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   await import('../src/router.tsx');
+  // The files of these screens are chunks before the pages' modules.
+  await import('../src/screens/settings.connections.tsx');
+  await import('../src/screens/settings.scheduling.tsx');
   for (const spec of PAGES) await vi.importActual(spec.module);
   vi.unstubAllGlobals();
 }, 30_000);
@@ -622,14 +671,15 @@ afterEach(async () => {
 describe('the settings pages that are their own chunks load chunk and data in their loaders', () => {
   it("keeps the previous page visible until the next page's chunk and data have loaded", async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const shell = app.shell();
 
       await app.go(spec.path);
-      // The chunk is held: the welcome page and the shell stay; no data is asked for yet.
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      // The chunk is held: the welcome page and the shell stay; no data is asked for yet. The
+      // own file of a screen (connections, scheduling) comes before it: asked for a moment later.
+      await vi.waitFor(() => expect(fake.chunkRequests[spec.name], spec.name).toBe(1));
       expect(dataCalls(), spec.name).toEqual([]);
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();
@@ -656,7 +706,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
   it('draws each settings page with its data on first paint, without a loading text', async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const from = app.seen.length;
@@ -724,7 +774,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
       // A locked workspace is sent from the page to /billing.
       await restart(() => {
-        fake.me = meOf({ locked: true });
+        fake.me = meOf({ ...spec.over, locked: true });
       });
       await releaseAll();
       app = await mountApp(spec.path, spec);
@@ -742,7 +792,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         const failed = spec.failedPart?.[call] ?? spec.failed;
         await restart(() => {
           fake.failures[call] = 'INTERNAL_SERVER_ERROR';
-        });
+        }, spec);
         const app = await mountApp('/', spec);
         await vi.waitFor(() => expect(visible(app.welcome()), label).toBe(true));
         const from = app.seen.length;
@@ -776,7 +826,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
   it('asks the API once for each query of a navigation', async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const meBefore = fake.counts['me.get'] ?? 0;
@@ -792,7 +842,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
   it('waits again for the data on a second visit', async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       await app.go(spec.path);
@@ -852,7 +902,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         const label = `${spec.name}: ${call}`;
         await restart(() => {
           fake.failures[call] = 'UNAUTHENTICATED';
-        });
+        }, spec);
         await releaseAll();
         const app = await mountApp(spec.path, spec);
         await vi.waitFor(() => expect(app.resolved(), label).toBe('/login'));
