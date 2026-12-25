@@ -23,15 +23,15 @@ Before writing a piece that is not special to this product, look for an installe
 
 - **Q46.100 Table and key.** Tenant `4640`; `assistant.share`, off; group `screens` gains `share`, `sharedGet`, `sharedList`, `sharedRevoke` (design 4.6).
 - **Q46.101 Sharing.** `screens.share` checks the screen for the sender (`checkScreen`), so nothing the sender may not see is stored; only ids of the tenant's published configuration pass, so personal fields fall out. `title` is what the sender types in the share form (at most 120 characters, default the catalog text "Shared screen"); the screen's own title is not taken over, and the assistant leaves `title` empty. A repeated `commandId` answers the first share. At most 50 a user a day (`share_day`), 5 addresses each.
-- **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in, by whatever way of signing in, a person and never an API key (tenancy.md 6.8, 6.9); not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, no typed filter value), the number of parts missing, the typed title and the owner's name. No value of a record, ever. Nothing left: `removed` and an empty screen.
+- **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in, by whatever way of signing in, a person and never an API key (tenancy.md 6.8, 6.9); not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, and none whose filter holds a typed value other than a date, a time, a yes or no, an option they see or a record they can read, D15; of a calendar only that entry goes), the number of parts missing, the typed title and the owner's name. Nothing is read out of a record for it. Nothing left: `removed` and an empty screen.
 - **Q46.103 The screens.** The path `/shared/<id>` in the client app: signed in as everywhere, draws `AnswerScreen`, says how many parts this person may not see. Not signed in: the normal sign-in, then the page. Outside the workspace nothing is shown (TAS5S18).
-  The share form, a component of `@erp/runtime` that any place with a screen mounts; one's own shares with their state and take back at `/settings/shared` (TAS5S19). One browser test with two people of different roles, with the accessibility scans (TAS5S20).
+  The share form, a component of `@erp/runtime` that any place with a screen mounts; one's own shares with their state and take back at `/settings/shared` (TAS5S28). One browser test with two people of different roles, with the accessibility scans (TAS5S20).
 - **Q46.104 The fixed copy.** `mayExport(ctx)` (tenant has `records.csv` or `reports.export`) and `mayExportTypes` (the sender may export records of at least one type on the screen), else `share_no_export`. The copy holds only what the sender may export at the moment of sending, built with `exportAccess` as report files are; it says so when that is less than they may read, and records left out are not counted as missing parts. Job `screens.share.send`: access of the sender as of now; `permissionsVersion` differs from the one at the request: nothing sent, state `rights_changed`, the sender is notified. The screen becomes a report page in memory (`figure` and `chart` and `list` to their report blocks, `board`, `calendar` and `detail` to a list, `text` as text; a block without a counterpart is named in the copy); the PDF is attached; no copy is kept.
 - **Q46.105 The mail.** Catalog texts in the sender's language: who shares, the title, the note as plain text, the link or the PDF. A member's address goes as `member`, any other as `external`. A link to an outside address says that only users of the workspace can open it.
 - **Q46.106 Once each.** One send per address with `idempotencyKey` `screen-share:<id>:<n>`; the job killed at any point and run twice sends each once; state per address in the row. Addresses in the row are emptied 30 days after sending by `screens.share.expire` (daily), which also removes expired shares.
 - **Q46.107 Audit.** `screen.share`: id, kind, record types, number of addresses, their domains and hashes (as the e-mail log), never the title's or note's text; `screen.share_open` once a day per viewer; `screen.share_revoke`.
 - **Q46.108 The assistant may offer it**, class `always`: rows in `assistant/rules/screens.ts` when TAS8 is in `main` (its check asks for them; if it comes later, TAS8 adds them). The address on the card is written out in full.
-- **Q46.109 Clause 5.7** of `docs/contracts/permissions.md`, wording in design section 6. Isolation inputs, attack cases 4, 12, 13, 18. Documents: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Add another way to share"), `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`.
+- **Q46.109 Clause 5.7** of `docs/contracts/permissions.md`, wording in design section 6, made exact on what stays in a filter (D15) in the brief of TAS5S11r. Isolation inputs, attack cases 4, 12, 13, 18. Documents: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Add another way to share"), `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`.
 
 ## KPIs of this track
 
@@ -82,7 +82,7 @@ and the static phases) and TAS5S16b (the brief and checks of TAS5S16r with the n
 
 ## Frozen clauses changed
 
-`docs/contracts/permissions.md`, new clause 5.7 (design section 6), with a `- CONTRACT` line. 5.6 is main's (the device copy without a connection); TAS8's clause, 5.6 in the design, takes a later number.
+`docs/contracts/permissions.md`, new clause 5.7 (design section 6, with the exact words on filters in the brief of TAS5S11r), with a `- CONTRACT` line. 5.6 is main's (the device copy without a connection); TAS8's clause, 5.6 in the design, takes a later number.
 
 ## Out of scope
 
@@ -90,7 +90,7 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 ## Decisions taken by default
 
-- A live link carries no text of the screen, captions and typed filter values included: they may repeat what only the sender may see (design D15). A list filtered by an amount or a typed text is therefore missing for others; the fixed copy has it.
+- A live link carries no text of the screen, captions and the typed texts, numbers, amounts and chosen persons of a filter included: they may repeat what only the sender may see (design D15). A list filtered by an amount or a typed text is therefore missing for others; the fixed copy has it. A typed date, a time and a yes or no stay (D15).
 - 90 days, can be taken back at once; a link stops when its owner leaves the workspace.
 - A copy cannot be called back once sent; the card and the share form say so.
 - The sign-in page never takes an address from its search string: it knows one member, `shared`, a UUID, and leads to `/shared/<that id>` or to the first page. Company sign-on, a second factor and passkeys have no screen in the app yet; whoever builds one carries the way back along (`next` of `/api/sso/start`).
@@ -102,17 +102,17 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 ## Screens for later
 
-Planned on 24 December 2026, after the rule of 9 December (no new screen before the mock-ups) had ended (`docs/REQUIREMENTS.md` section 23, order 79): three steps between TAS5S13r and the independent review TAS5S14r, which covers them too. No other track names these screens.
+Planned on 24 December 2026, after the rule of 9 December (no new screen before the mock-ups) had ended (`docs/REQUIREMENTS.md` section 23, order 79): four steps between TAS5S13r and the independent review TAS5S14r, which covers them too. No other track names these screens.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
 | The shared page `/shared/<id>`, and the way back to it after sign-in | `screens.sharedGet` | TAS5S18 |
 | "Share": copy or live link, addresses, a note; what a copy means | `screens.share` | TAS5S19 |
-| Own shares, take back: `/settings/shared` | `screens.sharedList`, `screens.sharedRevoke` | TAS5S19 |
+| Own shares, take back: `/settings/shared` | `screens.sharedList`, `screens.sharedRevoke` | TAS5S28 |
 | One browser test and the scans of all three | all four | TAS5S20 |
 
 **What other tracks add.** No page of the app shows a screen the assistant made before TAS7 (Q46.143), which waits for TAS1 and TAS3. So the form is mounted on `/shared/<id>` for the owner today, and TAS7 adds `<ShareScreen screen={screen} />` beside `AnswerScreen`: until then
-a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S19 is done.
+a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S28 is done.
 
 **The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 2,090 of 2,400 s and 377 of 566 s. No limit is raised and no suite is added.
 
@@ -130,11 +130,11 @@ Four early readings of the code of 24 December 2026 (requirements, security; the
 | TAS5S27 | A chart in a copy shows every currency and says when groups are missing (`screen.chart`; `report.chart` stays as it is); a calendar holds the period the screen opens with | Q46.104 |
 | TAS5S25 | The two notifications lead to `/settings/shared` and say what is true when some mails were out, or when only the set-up of the workspace changed | Q46.103, Q46.104 |
 
-A repair the merge of main asked for came with TAS5S11r: the register of files that name `owner_id` (`packages/records/test/owner/callers.test.ts`) got this track's two, the only change of the track under `packages/records`.
+TAS5S11m is no hardening but a repair the merge of main asked for: the register of files that name `owner_id` (`packages/records/test/owner/callers.test.ts`) gets this track's two, the only change of the track under `packages/records`.
 
-TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, two small duplications, the chart of report pages, the columns of a board on paper, a row that slips between two pages of a list, what a press can tell about who is a member, and the write rights of the client login (`autobuild/FINDINGS.md`, F-TAS5-5 to F-TAS5-11).
+TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, two small duplications, the chart of report pages, the columns of a board on paper, a row that slips between two pages of a list, what a press can tell about who is a member, the write rights of the client login, a page that stays open after a take back, and other writes of the app that wait for a connection (`autobuild/FINDINGS.md`, F-TAS5-5 to F-TAS5-13).
 
 ## Steps
 
 `autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10r to S14 do. The path
-`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later"). Order from here: S12r, S21, S22, S23, S26, S24, S27, S13r, S18, S19, S20, S25, S14r, S16r, S17r. TAS5S21 to S24, S26 and S27 stand before the measurements of S13r (S27 changes what a copy draws); TAS5S25 needs the page of S19 and stands after S20, whose checks compare the tree with the commit of S19.
+`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 and TAS5S28 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later"). Order from here: S11m, S11r, S12r, S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r, S16r, S17r. TAS5S21 to S24, S26 and S27 stand before the measurements of S13r (S27 changes what a copy draws); TAS5S25 needs the page of S28 and stands after S20, whose checks compare the tree with the commit of S28.

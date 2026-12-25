@@ -44,7 +44,7 @@ When a call to the provider timed out, was cut off or got a 5xx, the mail may be
 
 ## Out of scope
 
-- Asking the provider what became of a mail, other callers of `sendEmail` (F-TAS5-3), a new state. The words of the notice and of the badge, which count `unconfirmed` as not sent today: TAS5S25 and TAS5S19.
+- Asking the provider what became of a mail, other callers of `sendEmail` (F-TAS5-3), a new state. The words of the notice and of the badge, which count `unconfirmed` as not sent today: TAS5S25 and TAS5S28.
 
 ## Rules for this step
 

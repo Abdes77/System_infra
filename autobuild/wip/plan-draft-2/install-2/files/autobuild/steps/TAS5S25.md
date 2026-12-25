@@ -9,7 +9,7 @@ the notification says is true also when some of the mails were out already.
 
 - the two kinds `screens.share.*` and `outputsLink` in `packages/server/src/notifications/kinds.ts`; their texts in `packages/server/src/notifications/locales/en.json`
 - `packages/server/test/notifications/kinds.test.ts`; "stops at the next run when the rights change after two of four were sent" in `packages/server/test/share/send.test.ts`
-- the route `/settings/shared` in `apps/client/src/router.tsx` (TAS5S19)
+- the route `/settings/shared` in `apps/client/src/router.tsx` (TAS5S28)
 
 ## Owns
 

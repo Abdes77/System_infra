@@ -10,7 +10,7 @@ repaired.
 - `autobuild/SPEC.md`: "KPIs of this track"
 - the checks of TAS5S16r in `autobuild/plan.json`: `node -e 'for(const c of JSON.parse(require("fs").readFileSync("autobuild/plan.json")).steps.find((s)=>s.id==="TAS5S16r").checks)console.log(c.cmd??c)'`
 - `docs/KPI_LOG.md` lines 1 to 8 (the form of a row)
-- `autobuild/reports/TAS5S01.md` to `TAS5S14r.md` (with `TAS5S06a.md`) and `TAS5S18.md` to `TAS5S27.md`: only the lines `STATUS`, `Deviations:`, `Rows for TAS8:`, `For TAS7:`, `For TUI01:`, `Suites:`, `For the chain session:`; `TAS5S14r.review.md`: the line `Verdict:`
+- `autobuild/reports/TAS5S01.md` to `TAS5S14r.md` (with `TAS5S06a.md` and `TAS5S11m.md`) and `TAS5S18.md` to `TAS5S28.md`: only the lines `STATUS`, `Deviations:`, `Rows for TAS8:`, `For TAS7:`, `For TUI01:`, `Suites:`, `For the chain session:`; `TAS5S14r.review.md`: the line `Verdict:`
 
 ## Owns
 
