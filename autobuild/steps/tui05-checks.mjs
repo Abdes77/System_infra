@@ -201,10 +201,12 @@ function shared() {
   const steps = args.map((a) => {
     const [id, commit] = a.split('=');
     if (!commit) stop(`"${a}" is not <step>=<commit>`);
-    const names = git('diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', commit)
-      .filter((f) => /^(packages|apps|tools|e2e)\//.test(f));
+    const all = git('diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', commit);
+    const names = all.filter((f) => /^(packages|apps|tools|e2e)\//.test(f));
     git('merge-base', '--is-ancestor', commit, 'HEAD');
-    if (names.length === 0) stop(`${commit} changes nothing the full verify reads`);
+    // A step of documents alone has no file to compare; the run still reads its documents (`check`).
+    const documents = all.some((f) => f.startsWith('docs/')) && all.every((f) => /^(docs|autobuild)\//.test(f));
+    if (names.length === 0 && !documents) stop(`${commit} changes nothing the full verify reads`);
     return { id: stepId(id), names };
   });
   const owner = new Map();
