@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T14:06:00.285Z",
+   "beat": "2026-12-25T14:06:04.911Z",
    "slots": 26,
-   "read": 911
+   "read": 912
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -8012,6 +8012,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, 908 and 909 followed: 245 (TS10S) IS PUSHED at a360809e41, joined with 254's head 215b525ba6 (row: 254, 245, 250, 256). Own checks green: typecheck, lint, check, both gates, 1,268 tests of its areas on 244 and 765 on this head. Deploy: platform migration 3310, additive. Bundle 2 keeps 250's account-of.ts whole. TO THE TRACK OF TAB1: migration 4303's four functions experiments_open, experiment_unit_note, experiment_index_put and experiment_off have no row in docs/THREAT_MODEL.md (found by TAB6). TAB6 parks (it waits for TAB2 and TAB3); its place goes to TS7C."
+  },
+  {
+   "n": 912,
+   "at": "2026-12-25T14:06:04.911Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 14:06 UTC: 254 (keeper's repairs 10 to 12: sign-in and permissions, low, in main until now) IS IN MAIN: dc560ea14e; GitHub all green on 215b525ba6. Deploy: nothing. CHANGES OTHERS MEET: apps/client src/own-api.ts (ownWork(): a screen that goes on after an await asks whose turn it is), src/api.ts, views/builder.tsx, settings/scheduling; packages/runtime data/cache.ts (endOwnWork, leaveAllTo), RuntimeDataProvider.tsx, print; server procedures/csv.ts importStatus (names only fields the importer may see now); the tests of the settings pages are one test a page. SCREENS TRACKS: use ownWork() in a new screen that writes after a wait. NEXT: 250 (its last local tests run on exactly this content), then 256; 245 when chain F says which head it took."
   }
  ],
  "parts": {
