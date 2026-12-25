@@ -292,6 +292,12 @@ describe('dispute: withdrawn, won, lost', () => {
     expect(targetOf(1_000, [-1_100, 1.1], [600, 1.2])).toBe(500);
     expect(targetOf(1_000, [-1_100, 1.1], [1_050, 1.05])).toBe(0);
     expect(targetOf(1_000, [-1_100, 1.1], [1_100, 1.1], [-1_200, 1.2])).toBe(1_000);
+    // Three times 5 and the rest: each is rounded to 6 dollars, yet all of it is back. So too at a
+    // rate below 1, where one dollar is several units.
+    const threeFives: [number, number][] = [1, 2, 3].map(() => [6, 1.1]);
+    expect(targetOf(104_155, [-114_571, 1.1], ...threeFives)).toBe(104_140);
+    expect(targetOf(104_155, [-114_571, 1.1], ...threeFives, [114_553, 1.1])).toBe(0);
+    expect(targetOf(1_001, [-300, 0.3], [300, 0.3])).toBe(0);
     // An account in the currency of the payment has no rate.
     expect(targetOf(1_000, [-1_000, null], [333, null])).toBe(667);
   });

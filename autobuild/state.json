@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "cf18b1d7dcf7193108d42d9308adad3df712fa40",
-    "issued": false,
-    "issued_at": "2026-12-24T23:27:40Z",
+    "issued": true,
+    "issued_at": "2026-12-25T02:08:14Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "8121a5835ba4372ab8db5e729e7cd2e48e89ade3"
   },
   "steps": {
     "TADYS01": {
@@ -269,5 +270,6 @@
   ],
   "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "taken_over_at": "2026-12-23T16:37:04Z"
+  "taken_over_at": "2026-12-23T16:37:04Z",
+  "reason": "Before the review gate of TADYS14c: add open points to the brief of TADYS15"
 }

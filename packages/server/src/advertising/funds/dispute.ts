@@ -96,7 +96,8 @@ function movedBy(
  *
  * The first withdrawal is the amount of the dispute. What moved after it is in the currency of our
  * Stripe account and rounded there, each at its own rate, so the proportion of the two sums can be a
- * unit off; it is used only when a transaction does not say its rate.
+ * unit off; it is used only when a transaction does not say its rate. What each one is rounded by
+ * adds up, so when all came back at one rate the sum there decides: nothing is gone.
  */
 function withdrawnBy({ amount, currency, status, balance_transactions }: Stripe.Dispute): number {
   if (status === 'won') return 0;
@@ -105,6 +106,8 @@ function withdrawnBy({ amount, currency, status, balance_transactions }: Stripe.
     .toSorted((a, b) => a.created - b.created || a.amount - b.amount);
   const out = moved.find((one) => one.amount < 0);
   if (!out) return 0;
+  const isOneRate = moved.every((one) => one.exchange_rate === out.exchange_rate);
+  if (isOneRate && sum(moved.map((one) => one.amount)) >= 0) return 0;
   let goneMinor = amount;
   for (const one of moved) {
     const minor = one === out ? 0 : movedBy(one, currency);

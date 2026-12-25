@@ -32,7 +32,7 @@ import {
   contractToJson,
   STAFF_ROLES,
 } from '../../../api-contract-admin/src/index.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
+import { adminTestApp, staffApp } from '../../../server-admin/src/testing.ts';
 import { type FundsAlarm, setFundsAlarm } from '../../src/advertising/funds/alarm.ts';
 import { beginRefunds } from '../../src/advertising/funds/refund.ts';
 import { setBudget } from '../../src/advertising/funds/set-budget.ts';
@@ -469,23 +469,23 @@ describe('advertising funds: attack cases', () => {
     expect(support.audited).toEqual([]);
   });
 
-  // Guard: the staff API knows staff sessions alone.
+  // Guard: the staff API knows staff sessions alone. It reads the cookies here as in the product, and
+  // the member's own also under the name of the staff's.
   it('TADY attack 10: a member of a tenant, or nobody, at every procedure of the staff', async () => {
     expect(procedures.length).toBeGreaterThanOrEqual(8);
     const fees = await planFees();
     const { cookie } = await signInAs(`tady.${newId()}@example.test`, APP_HOST);
-    const staff = staffAs(null);
+    const token = /session_token=([^;]+)/.exec(cookie)?.[1];
+    expect(token).toEqual(expect.any(String));
+    const renamed = ['', '__Secure-'].map((p) => `${p}erp_admin.session_token=${token}`).join('; ');
+    const staff = staffApp();
     const work = async () => {
       for (const { path } of procedures) {
-        const res = await staff.fetch(
-          new Request(`https://admin.erp.test/api/rpc/${path.split('.').join('/')}`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', cookie },
-            body: JSON.stringify({ json: inputOf(path, b) }),
-          }),
-        );
-        expect(res.status, path).toBe(401);
-        expect(await res.text()).not.toContain(b.tenantId);
+        for (const sent of ['', cookie, renamed]) {
+          const { status, data } = await staff.call(path, inputOf(path, b), sent);
+          expect(status, path).toBe(401);
+          expect(JSON.stringify(data)).not.toContain(b.tenantId);
+        }
       }
     };
     expect(await changedBy(work)).toEqual(NOTHING);
@@ -552,7 +552,10 @@ describe('advertising funds: attack cases', () => {
         lines: [{ ...line, tenantId: a.tenantId }],
       });
       expect(compared.status).toBe(200);
-      expect(JSON.stringify(compared.data)).not.toContain('2700');
+      // What A spent, and not the 2,700 of B on the same account and day.
+      expect(compared.data).toMatchObject({
+        lines: [{ tenantId: a.tenantId, ledgerMinor: 1_300 }],
+      });
       // An id that is a charge, a refund or a row of B, and one of nobody, is no tenant.
       for (const tenantId of [b.paid[0].chargeId, b.refund.id, secrets[0], newId()]) {
         for (const [name, more] of [
