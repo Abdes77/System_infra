@@ -40,12 +40,14 @@ import {
   snapshotTenantDb,
   TENANT_TABLES,
   type TenantDb,
+  TenantMovingError,
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { removalBegunSql } from '../lifecycle/operations.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
@@ -376,6 +378,16 @@ async function tenantOf(tenantId: string): Promise<TenantRow | null> {
 const isRealRequest = (input: DryRunRequest | RealRunRequest): input is RealRunRequest =>
   typeof input === 'object' && input !== null && 'previewRunId' in input;
 
+/** Whether a deletion of the tenant, not cancelled, began to remove its data. */
+async function deletionBegun(tenantId: string): Promise<boolean> {
+  const rows = await platform().query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
+  );
+  return rows.length > 0;
+}
+
 /**
  * Requests a dry run (`{ tenantId, at, reason }`) or a real run of a finished dry run
  * (`{ previewRunId, confirmSubdomain, ... }`, which takes `at` and `reason` from it). Refused with a
@@ -485,14 +497,21 @@ export async function requestRun(
       { userId: null, staffId: actor.staffId, requestId: actor.requestId },
       more,
     );
-  } catch (error) {
+  } catch (caught) {
+    // The database takes no write any more because a deletion began to remove the tenant's data:
+    // said as such, for "being moved, try again" would never come true.
+    const error =
+      caught instanceof TenantMovingError && (await deletionBegun(tenant.id).catch(() => false))
+        ? new RestoreError('CONFLICT', 'deletion_begun')
+        : caught;
+    const code = error === caught ? 'internal' : 'deletion_begun';
     // No run is left open without its entry.
     const [ended] = await platform().query(
       `update platform.tenant_restore_runs
-          set state = 'failed', error_code = 'internal', finished_at = $2::timestamptz
+          set state = 'failed', error_code = $3, finished_at = $2::timestamptz
         where id = $1::uuid and state = 'requested'
         returning ${COLUMNS}`,
-      [runId, now.toISOString()],
+      [runId, now.toISOString(), code],
     );
     // A run that ends here still leaves its end in both logs (design 4.4), as every failed run
     // does: the tenant's `tenant.restore.failed` entry when its database takes it (the request's
@@ -500,13 +519,10 @@ export async function requestRun(
     // error the request answers with.
     if (ended) {
       const run = runOf(ended);
-      await tenantEntry(
-        run,
-        'tenant.restore.failed',
-        { runId, code: 'internal' },
-        requesterOf(run),
-      ).catch(() => {});
-      await finishedRow(run, newId(), 'failed', 'internal').catch(() => {});
+      await tenantEntry(run, 'tenant.restore.failed', { runId, code }, requesterOf(run)).catch(
+        () => {},
+      );
+      await finishedRow(run, newId(), 'failed', code).catch(() => {});
     }
     throw error;
   }

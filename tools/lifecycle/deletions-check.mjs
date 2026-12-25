@@ -28,6 +28,18 @@ export function readArgs(argv) {
   return out;
 }
 
+/** The connection to `url`; an address that is none is said without it. */
+function open(url) {
+  try {
+    return connect(url);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error('deletions:check: the URL is not a database URL');
+    }
+    throw error;
+  }
+}
+
 /** Runs the tool; answers what `returnedTenants` found. `sql` and `store` are seams of the tests. */
 export async function runDeletionsCheck({
   argv = [],
@@ -44,9 +56,12 @@ export async function runDeletionsCheck({
   }
   const list = store ?? opsStore();
   if (!list) throw new Error('deletions:check: there is no store to read the list from');
-  const db = sql ?? connect(url ?? loadDbEnv('admin', commandEnv(undefined, env)).platformUrl);
+  const target = url ?? loadDbEnv('admin', commandEnv(undefined, env)).platformUrl;
+  const db = sql ?? open(target);
   try {
     const runner = { query: async (text, params = []) => [...(await db.unsafe(text, params))] };
+    // Also with an empty list the answer is about a database that was reached and holds workspaces.
+    await runner.query('select 1 from platform.tenants limit 1');
     const found = await returnedTenants(list, runner);
     for (const t of found.returned) {
       log(`deleted before, stands again: ${t.subdomain} (${t.tenantId}), ${t.status}`);
@@ -69,9 +84,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   runDeletionsCheck({ argv: process.argv.slice(2) }).then(
     (found) => process.exit(found.returned.length > 0 ? 1 : 0),
     (error) => {
-      // A driver's message may name the host and the user, never the password; an invalid URL is quoted whole.
-      const text = error instanceof TypeError ? 'the URL is not a database URL' : error?.message;
-      console.error(String(text ?? 'error'));
+      // A driver's message may name the host and the user, never the password.
+      console.error(String(error?.message || error?.code || 'error'));
       process.exit(2);
     },
   );

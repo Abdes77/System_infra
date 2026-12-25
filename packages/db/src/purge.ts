@@ -80,12 +80,17 @@ export async function closeTenantToChanges(tenantId: string, env?: Env): Promise
     throw new TypeError('closeTenantToChanges: the tenant id must be a UUID');
   }
   const databaseId = await databaseIdOf(tenantId, 'admin', env);
-  const sql = await openTenantPool(databaseId, 'admin', env);
-  const rows = await sql.begin(async (tx) => {
-    await tx.unsafe(`select set_config('lock_timeout', $1, true)`, [`${CLOSE_WRITES_WAIT_MS}ms`]);
-    return tx.unsafe('select tenant_fn.close_tenant_writes($1::uuid) as closed', [tenantId]);
-  });
-  return rows[0]?.closed === true;
+  // One statement, its own transaction: `case` sets the wait, for this transaction only, before the call.
+  const [row] = await tenantStatement(
+    await openTenantPool(databaseId, 'admin', env),
+    databaseId,
+    'admin',
+    env,
+    `select case when set_config('lock_timeout', $2, true) is not null
+                 then tenant_fn.close_tenant_writes($1::uuid) end as closed`,
+    [tenantId, `${CLOSE_WRITES_WAIT_MS}ms`],
+  );
+  return row?.closed === true;
 }
 
 /** The most `tenantRowsLeft` waits for the tenant's writes under way (and for any one table). */

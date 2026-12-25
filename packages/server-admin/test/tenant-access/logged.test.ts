@@ -1263,7 +1263,14 @@ describe('while the deletion of the tenant runs', () => {
       const res = await ask();
       expect(res.status, JSON.stringify(res.data)).toBe(409);
       expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_begun' } });
+      // Any other failure of the row stays what it is.
+      setStaffTenantAccessForTests({
+        write: () => Promise.reject(new Error('no row')),
+        opened: (entry) => void opened.push(entry),
+      });
+      expect((await ask()).data).not.toMatchObject({ code: 'CONFLICT' });
     } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
       await setState('active');
       await withConn('migrator', 'platform', (conn) =>
         conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),

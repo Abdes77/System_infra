@@ -30,6 +30,7 @@ import {
   registered,
   retainedLines,
   runToEnd,
+  setStatus,
   stubStores,
 } from './delete-support.ts';
 
@@ -292,6 +293,35 @@ describe('a write that commits while the tenant is purged', () => {
     expect((await run(tenantId)).state).toBe('done');
     expect(await keptActions(tenantId)).toContain('test.late');
   }, 90_000);
+
+  it('marks before the files go, and again before each table does', async () => {
+    const { tenantId } = await newTenant('plm');
+    const marks: unknown[] = [];
+    hooks.beforeBatch = async () => {
+      if (marks.length < 2) marks.push(await mark(tenantId));
+    };
+    const { state } = await run(tenantId, {
+      afterPhase: async (next) => {
+        if (next !== 'purge') return;
+        marks.push(await mark(tenantId));
+        // As a deletion of a release without the mark enters its purge.
+        await inTenant(tenantId, (q) => q('select hosting.set_state($1, null, null)', [tenantId]));
+      },
+    });
+    expect([state, marks]).toEqual(['done', ['read_only', 'read_only']]);
+  }, 60_000);
+
+  it('does not mark a tenant that was reopened right before the line', async () => {
+    const { tenantId } = await newTenant('pln');
+    const { state, row } = await run(tenantId, {
+      afterPhase: async (next) => {
+        if (next === 'objects') await setStatus(tenantId, 'active');
+      },
+    });
+    expect([state, row?.error_code]).toEqual(['cancelled', 'not_closed']);
+    expect(await mark(tenantId)).not.toBe('read_only');
+    await appWrite(tenantId);
+  }, 60_000);
 
   it('goes back to the look when the tenant still took writes in the last phase', async () => {
     const { tenantId } = await newTenant('pll');

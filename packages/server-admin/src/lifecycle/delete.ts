@@ -761,6 +761,40 @@ async function readCertificate(tenantId: string): Promise<CertificateRow | null>
   return row ?? null;
 }
 
+/** What was removed and kept of a tenant: the counts of a certificate. */
+interface Removed {
+  rows: Record<string, number>;
+  filesRemoved: number;
+  retained: { key: string; rows: number; bytes: number; sha256: string }[];
+}
+
+/**
+ * What the certificate of `operation` counts: its own cursor and that of every earlier deletion of
+ * the same tenant that failed past its line, for a deletion that ends `done` may find nothing left to
+ * count. Each cursor holds only its own run, so nothing is counted twice; of the files an earlier one
+ * counted at its start, those whose rows it did not remove are in a later count.
+ */
+async function removedInAll(operation: Operation, c: DeleteCursor): Promise<Removed> {
+  const earlier = await authDb('admin').query<{ cursor: Record<string, unknown> | null }>(
+    `select o.cursor from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.id <> $2::uuid and o.state = 'failed'
+        and ${removalBegunSql('o')}
+      order by o.created_at, o.id`,
+    [operation.tenantId, operation.id],
+  );
+  const rows: Record<string, number> = {};
+  const retained = new Map<string, Removed['retained'][number]>();
+  let filesRemoved = c.filesRemoved ?? 0;
+  for (const one of [...earlier.map((e) => cursorOf(e.cursor ?? {})), c]) {
+    for (const [table, n] of Object.entries(one.rows)) rows[table] = (rows[table] ?? 0) + n;
+    if (one !== c) filesRemoved += Math.min(one.filesRemoved ?? 0, one.rows.file_objects ?? 0);
+    for (const f of one.retained) {
+      retained.set(f.key, { key: f.key, rows: f.rows, bytes: f.bytes, sha256: f.sha256 });
+    }
+  }
+  return { rows, filesRemoved, retained: [...retained.values()] };
+}
+
 /** From here on nobody writes for the tenant: a deletion past its line only. True: until now somebody could. */
 async function endWrites(tenantId: string): Promise<boolean> {
   return closeTenantToChanges(tenantId);
@@ -1075,17 +1109,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // A fresh lease for the platform transaction, and the proof this holder still has it.
           await save();
-          const result = resultOf({
-            rows: c.rows,
-            filesRemoved: c.filesRemoved ?? 0,
-            retained: c.retained,
-          });
-          const retained = c.retained.map((f) => ({
-            key: f.key,
-            rows: f.rows,
-            bytes: f.bytes,
-            sha256: f.sha256,
-          }));
+          const removed = await removedInAll(operation, c);
+          const result = resultOf(removed);
           // On the list outside the databases first: a restore of the platform database brings the
           // tenant back and takes the certificate away.
           const store = opsStore();
@@ -1097,9 +1122,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             subdomain: tenant.subdomain,
             closedAt: tenant.closedAt,
             at: (await ctx.databaseNow()).toISOString(),
-            rows: c.rows,
-            filesRemoved: c.filesRemoved ?? 0,
-            retained,
+            ...removed,
           });
           try {
             await deleteTenant(
@@ -1121,9 +1144,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                     tenant.name,
                     tenant.subdomain,
                     tenant.closedAt,
-                    JSON.stringify(c.rows),
-                    c.filesRemoved ?? 0,
-                    JSON.stringify(retained),
+                    JSON.stringify(removed.rows),
+                    removed.filesRemoved,
+                    JSON.stringify(removed.retained),
                     JSON.stringify(stripe),
                   ],
                 );

@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { createLocalObjectStore } from '@erp/server/adapters';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
 import { alertText } from '../../src/fleet/text.ts';
@@ -23,10 +24,13 @@ import {
 import {
   newTenant,
   operationRow,
+  plantAudit,
   platformCount,
   quietly,
+  registered,
   runToEnd,
   setStatus,
+  storeTenantFile,
   stubStores,
 } from './delete-support.ts';
 import { fakeS3, tempDir } from './support.ts';
@@ -46,6 +50,10 @@ async function remove(tenantId: string, options: Parameters<typeof createDeleteR
   const { state } = await quietly(() => runToEnd(op.id, { runner }));
   return { id: op.id, state, row: await operationRow(op.id) };
 }
+const entryOf = async (tenantId: string, operationId: string): Promise<Record<string, unknown>> => {
+  const bytes = await store().readDeletion({ tenantId, operationId });
+  return JSON.parse(gunzipSync(bytes as Uint8Array).toString());
+};
 const named = async (tenantIds: string[]) =>
   (await DELETION_UNDONE_RULE.evaluate({ now: NOW, tenantIds })).map((c) => c.subjectId);
 
@@ -76,14 +84,21 @@ describe('a deleted tenant that a restore of the platform database brings back',
       uncertified: [],
     });
     expect(await named(ids)).toEqual([]);
-    const bytes = await store().readDeletion({ tenantId, operationId: first.id });
-    expect(JSON.parse(gunzipSync(bytes as Uint8Array).toString())).toMatchObject({
+    const entry = await entryOf(tenantId, first.id);
+    expect(entry).toMatchObject({
       version: 1,
       tenantId,
       operationId: first.id,
       subdomain,
       filesRemoved: 0,
     });
+    // When, and what the certificate holds, but nothing of Stripe.
+    expect(Math.abs(Date.parse(String(entry.at)) - Date.now())).toBeLessThan(60_000);
+    expect(Object.keys(entry).sort()).toEqual(
+      'at closedAt filesRemoved name operationId retained rows subdomain tenantId version'.split(
+        ' ',
+      ),
+    );
 
     // The backup: made before the deletion was asked for, so it knows neither it nor its certificate.
     await platform(
@@ -122,6 +137,117 @@ describe('a deleted tenant that a restore of the platform database brings back',
       returned: [],
       uncertified: [],
     });
+  }, 60_000);
+
+  it('is named when the backup holds its own deletion as queued, and only for the tenants asked about', async () => {
+    const { tenantId, subdomain } = await newTenant('dle');
+    const op = await createOperation(tenantId, 'delete');
+    const backup = await Promise.all(
+      [
+        ['tenants', 'id'],
+        ['tenant_operations', 'tenant_id'],
+      ].map(async ([table, column]) => {
+        const [row] = await platform(
+          `select to_jsonb(t)::text as row from platform.${table} t where ${column} = $1::uuid`,
+          [tenantId],
+        );
+        return [table, row?.row] as const;
+      }),
+    );
+    const runner = createDeleteRunner({
+      cancelSubscriptions: false,
+      onlyTables: ['file_objects'],
+    });
+    expect((await quietly(() => runToEnd(op.id, { runner }))).state).toBe('done');
+    await platform('delete from platform.deletion_certificates where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
+    await platform('delete from platform.tenant_operations where tenant_id = $1::uuid', [tenantId]);
+    for (const [table, row] of backup) {
+      await platform(
+        `insert into platform.${table} select * from jsonb_populate_record(null::platform.${table}, $1::text::jsonb)`,
+        [row],
+      );
+    }
+    expect((await operationRow(op.id))?.state).toBe('queued');
+    expect(await returnedTenants(store(), authDb('admin'), [tenantId])).toEqual({
+      listed: 1,
+      returned: [{ tenantId, subdomain, status: 'closed' }],
+      uncertified: [tenantId],
+    });
+    expect(await named([tenantId])).toEqual([tenantId]);
+    expect(await named([newId()])).toEqual([]);
+    expect((await quietly(() => runToEnd(op.id, { runner }))).state).toBe('done');
+    expect(await named([tenantId])).toEqual([]);
+  }, 60_000);
+
+  it('counts in the last certificate and entry what the failed deletions before it removed and kept', async () => {
+    const { tenantId } = await newTenant('dlf');
+    const objects = createLocalObjectStore(process.env.FILES_DIR as string);
+    for (const text of ['one', 'two']) await storeTenantFile(objects, tenantId, text);
+    await plantAudit(tenantId, [
+      { table: 'audit_log_v2', id: newId(), at: '2025-03-05T10:00:00Z' },
+    ]);
+    const opsDir = process.env.OPS_DIR as string;
+    const away = (value: string) => async (next: string) => {
+      if (next === 'platform') vi.stubEnv('OPS_DIR', value);
+    };
+    const first = await remove(tenantId, { afterPhase: away('/dev/null/none') });
+    vi.stubEnv('OPS_DIR', opsDir);
+    // No store at all in the last phase: it does not end without the entry either.
+    const second = await remove(tenantId, {
+      afterPhase: async (next) => {
+        if (next === 'platform') vi.stubEnv('APP_ENV', 'production');
+      },
+    });
+    vi.stubEnv('APP_ENV', 'test');
+    expect([first.state, second.state, second.row?.error_code]).toEqual([
+      'failed',
+      'failed',
+      'no_store',
+    ]);
+    // Failed before it removed anything: its files are none of the certificate's.
+    vi.stubEnv('APP_ENV', 'production');
+    expect((await remove(tenantId)).row?.error_code).toBe('no_store');
+    vi.stubEnv('APP_ENV', 'test');
+    const last = await remove(tenantId);
+    expect(last.state).toBe('done');
+    const [certificate] = await platform(
+      'select rows, files_removed::int as files, retained from platform.deletion_certificates where tenant_id = $1::uuid',
+      [tenantId],
+    );
+    const kept = (await registered(tenantId)).map((f) => f.object_key).sort();
+    const rows = certificate?.rows as Record<string, number>;
+    const retained = certificate?.retained as { key: string; rows: number }[];
+    expect(certificate?.files).toBe(2);
+    expect(rows.file_objects).toBe(2);
+    expect(rows.audit_log_v2).toBeGreaterThanOrEqual(1);
+    expect(retained.map((f) => f.key).sort()).toEqual(kept);
+    expect(kept.some((key) => key.includes(first.id))).toBe(true);
+    expect(await entryOf(tenantId, last.id)).toMatchObject({ rows, filesRemoved: 2, retained });
+    expect(last.row?.result).toMatchObject({ filesRemoved: 2, retainedFiles: kept.length });
+  }, 90_000);
+
+  it('counts a file once when the first deletion failed before its row went', async () => {
+    const { tenantId } = await newTenant('dlg');
+    const objects = createLocalObjectStore(process.env.FILES_DIR as string);
+    await storeTenantFile(objects, tenantId, 'one');
+    // Files counted and gone, no table touched: the purge begins without a store for the audit log.
+    const first = await remove(tenantId, {
+      afterPhase: async (next) => {
+        if (next === 'purge') vi.stubEnv('APP_ENV', 'production');
+      },
+    });
+    vi.stubEnv('APP_ENV', 'test');
+    expect([first.state, first.row?.error_code]).toEqual(['failed', 'no_store']);
+    expect(first.row?.cursor).toMatchObject({ filesRemoved: 1, rows: {} });
+    expect((await remove(tenantId)).state).toBe('done');
+    const [certificate] = await platform(
+      `select rows->'file_objects' as rows, files_removed::int as files
+         from platform.deletion_certificates where tenant_id = $1::uuid`,
+      [tenantId],
+    );
+    expect(certificate).toEqual({ rows: 1, files: 1 });
   }, 60_000);
 
   it('does not name one whose own deletion is still under way or failed, and ends done only with its entry', async () => {

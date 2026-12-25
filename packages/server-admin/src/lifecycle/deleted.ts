@@ -53,7 +53,9 @@ const BATCH = 1_000;
 
 /**
  * Compares the list with the platform database of `db` (reads only): which tenants stand again,
- * by subdomain, and which certificates are missing. `tenantIds`: only these tenants.
+ * by subdomain, and which certificates are missing. `tenantIds`: only these tenants. An entry whose
+ * own operation is `running` or `failed` here says nothing yet. One that is `queued` here does: only a
+ * running deletion writes its entry, so the database is older than the entry.
  */
 export async function returnedTenants(
   store: OpsStore,
@@ -80,7 +82,7 @@ export async function returnedTenants(
         where not exists (
                 select 1 from platform.tenant_operations o
                  where o.id = d.operation_id and o.tenant_id = d.tenant_id
-                   and o.state in ('queued', 'running', 'failed'))`,
+                   and o.state in ('running', 'failed'))`,
       [some.map((d) => d.tenantId), some.map((d) => d.operationId)],
     );
     for (const row of rows) {
