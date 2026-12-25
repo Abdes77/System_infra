@@ -12,9 +12,8 @@
 // `procedures/experiments.ts` lock the same row first with SQL of their own. Of `platform_api`, the
 // functions that claim something for a tenant take the tenant first and `billing_advance` skips
 // locked rows; `domain_request`, `handoff_create`, `signin_handoff_create`, `usage_add` and
-// `email_tenant_pause` take no lock on it, nor does the insert of a run in `restore/engine.ts`: one
-// of them during a deletion can fail, or make the deletion fail, which is then run again
-// (autobuild/FINDINGS.md, K4-F5). `ads_pace_take` takes none either and needs none: its rows have no
+// `email_tenant_pause` take no lock on it: one of them during a deletion can fail, or make the
+// deletion fail, which is then run again (autobuild/FINDINGS.md, K4-F5). `ads_pace_take` takes none either and needs none: its rows have no
 // foreign key, and it holds no row of the tenant while it waits for one.
 import type { SqlRunner } from '@erp/db';
 

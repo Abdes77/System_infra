@@ -44,6 +44,7 @@ function pathOf(code: string, idPath: string): string {
       return 'reason';
     case 'preview_required':
     case 'preview_expired':
+    case 'preview_used':
       return 'previewRunId';
     case 'subdomain_mismatch':
       return 'confirmSubdomain';

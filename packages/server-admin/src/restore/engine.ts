@@ -46,6 +46,7 @@ import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
@@ -454,22 +455,39 @@ export async function requestRun(
   const runId = newId();
   const dryRun = previewId === null;
   try {
-    await platform().query(
-      `insert into platform.tenant_restore_runs
+    await authDb('admin').transaction(async (tx) => {
+      // The tenant's row first (../tenant-lock.ts): a deletion of the tenant that is under way ends
+      // before this run exists, and one that comes now finds the run.
+      if (!(await lockTenant(tx, tenant.id))) {
+        throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+      }
+      if (previewId !== null) {
+        // A restore made from the preview has undone what it counted; all work since is in no
+        // preview. One whose run changed nothing can be started again.
+        const used = await tx.query(
+          `select 1 as one from platform.tenant_restore_runs r
+            where r.preview_id = $1::uuid and r.swapped_at is not null limit 1`,
+          [previewId],
+        );
+        if (used.length > 0) throw refuse('preview_used');
+      }
+      await tx.query(
+        `insert into platform.tenant_restore_runs
          (id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via)
        values ($1::uuid, $2::uuid, $3::timestamptz, $4, $5::uuid, $6, $7::text::jsonb, $8::uuid, $9)`,
-      [
-        runId,
-        tenant.id,
-        at.toISOString(),
-        dryRun,
-        previewId,
-        reason,
-        JSON.stringify(options),
-        actor.staffId,
-        actor.via,
-      ],
-    );
+        [
+          runId,
+          tenant.id,
+          at.toISOString(),
+          dryRun,
+          previewId,
+          reason,
+          JSON.stringify(options),
+          actor.staffId,
+          actor.via,
+        ],
+      );
+    });
   } catch (error) {
     if ((error as { code?: unknown }).code === '23505') {
       throw new RestoreError('CONFLICT', 'run_open');
