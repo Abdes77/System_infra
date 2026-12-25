@@ -27,9 +27,9 @@ const SHARED = [
 ];
 /** The track's other files, its tests too: a change after the run is named in the report. */
 const OWN = [
-  ...['notion', 'notion-cells', 'notion-ids', 'notion-window'].map((f) => `${S}/intake/sources/${f}.ts`),
+  ...['notion', 'notion-cells', 'notion-ids', 'notion-lists', 'notion-window'].map((f) => `${S}/intake/sources/${f}.ts`),
   `${T}/intake/sources/fakes/notion.ts`,
-  ...['connector', 'fake', 'cells', 'window', 'fake-tables', 'harden'].map(
+  ...['connector', 'fake', 'cells', 'window', 'fake-tables', 'lists', 'harden'].map(
     (f) => `${T}/intake/sources/notion-${f}.test.ts`,
   ),
   `${T}/intake/sources/notion.test.ts`,

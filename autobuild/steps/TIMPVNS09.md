@@ -42,7 +42,7 @@ Skipped means: exit 0, no connection made, no request, no database. The function
 - **a table with more than 100 columns and several rows of one minute: do two queries with different properties give the same order**
 - characters of property ids and cursors that our patterns do not take, and **the longest cursor seen** against our 2,048 (the vendor says length and format may change); `request_status` present on an ordinary answer or not; whether `time_zone` is ever filled (the vendor's pages disagree); whether the items of a rollup carry its id or another, and whether the pieces of one text are one item there; whether times are on the minute
 - how long 100 rows of the widest table take against our 3,000 ms
-- only by hand, before a second run: a row archived, a column renamed, a relation whose table is not shared
+- only by hand, before a second run: a row archived, a row restored from the trash (does its `last_edited_time` move), a column renamed, a relation whose table is not shared
 
 **Readings** (the day's date, step `TIMPVNS09`): KIMP20, KIMP21, KIMP22, one row each, from `.tmp/intake-sources/notion.json`, with the words "fake only: Notion was not called"; K6 by its command, which writes the row itself. K6 runs **once**; the start is autobuild/kpi.json before this step (navigation p95 139.4 ms, shell 319.4 kB). "Not worse" is judged on the shell's
 kB; the p95 of one run moves and is held to its limit of 150 ms. If it alone is over, wait until nothing else runs, repeat once, report both.

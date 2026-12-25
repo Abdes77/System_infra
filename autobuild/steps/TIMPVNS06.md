@@ -13,8 +13,8 @@ The fake holds one table for each odd thing Notion does, with the cells and coun
 
 ## Read
 
-- autobuild/reports/TIMPVNS01.md, headings "Notion facts" (value shapes) and "Not stated"; the brief autobuild/steps/TIMPVNS04.md, "Interfaces" (the rules for cells); of autobuild/steps/TIMPVNS07.md the parts "read", "objects", "fields"
-- fakes/notion.ts and notion-fake.test.ts; kit.ts lines 60 to 195 and the case `notices` (line 1664)
+- autobuild/reports/TIMPVNS01.md, headings "Notion facts" (value shapes) and "Not stated"; the brief autobuild/steps/TIMPVNS04.md, "Interfaces" (the rules for cells) with the change of autobuild/steps/TIMPVNS02b.md, last paragraph of "Interfaces"; of autobuild/steps/TIMPVNS07.md the part "read", of autobuild/steps/TIMPVNS06b.md the parts "objects", "fields", "users"
+- fakes/notion.ts (with the options TIMPVNS02b added, autobuild/reports/TIMPVNS02b.md) and notion-fake.test.ts; kit.ts lines 60 to 195 and the case `notices` (line 1664)
 
 ## Owns
 
@@ -34,7 +34,7 @@ Each table has 2 to 40 rows, a `since` of its own that names some of them, and `
 - `Projects`, a database with three data sources, two of the same name and one with an empty name; one database that answers 404 while its data source is found by search; a data source whose parent is a page; a search page that repeats a data source of the page before; a table that search does not name and only a page in it shows (`parent.data_source_id`)
 - **every column type** of "Notion facts" with empty, long (over 2,000 characters), right-to-left, emoji and `|` values; two options of one name; a date, one with a time and offset, one with an end; the number formats `euro`, `dollar`, `krona`, `bitcoin`; an unknown column type
 - column names `id`, `created_time`, `Due` (date) beside `Due (end)`, `__proto__` (in `values` and `cells` as the computed key `['__proto__']`: a plain `__proto__:` in a literal makes no member and the cell is never looked at), an empty name, two that differ by case; ids that are encoded (`%3AUP%3C`, `f%5C%5C%3Ap`, one with `%2F`, one with `!`), and by option one that no rule takes (`%2e%2e`)
-- **cuts at 25:** a relation with 26 and one with 60 links, `has_more: true` and only 25 of them in the row; 25 people, exactly, and 27 cut to 25 without a sign; a group (one with `name: null`) and a bare id among people; a `unique_id` without prefix and one without number; the property endpoint has the whole lists, in pages of `page_size`. More of them on one page than there are calls, so that some stay cut
+- **cuts at 25:** a relation with 26 and one with 60 links, `has_more: true` and only 25 of them in the row; 25 people, exactly, and 27 cut to 25 without a sign; a text with 40 page mentions, in both forms of TIMPVNS02b; a group (one with `name: null`) and a bare id among people; a `unique_id` without prefix and one without number; the property endpoint has the whole lists, in pages of `page_size`. More of them on one page than there are calls, so that some stay cut
 - **a synced table**: its parent is `{type:'data_source_id', data_source_id, database_id}`, its title's id is not `title`, and its rows carry `_external_object_url`, a property the schema does not name (no field, no notice)
 - a relation to a table that is not shared: its column is left out of the schema; one whose target is shared; a rollup whose relation is left out; a formula of each type, `unsupported`; a rollup `array` of 25 entries, more on the property endpoint, one of numbers (filled) and one of texts (stays cut); on that endpoint also
   a calculated rollup that is `incomplete` and gives relation items (the connector asks for 100 a page and the fake says `incomplete` only while more follow: more than 100 items), and one that is `unsupported` with items: neither's items are its values
@@ -43,7 +43,7 @@ Each table has 2 to 40 rows, a `since` of its own that names some of them, and `
 - users: a person with e-mail, one without, `name: null`, a bot; pages outside databases (3) in the search for pages
 
 **Filler rows come from a loop without `cells`.** Hand-written `cells` stand on the named odd rows only, at least one for each column. **`notices` are the sums of the pages of rows only**, each `{ code, object, column?, count }` with `object` the table's key and `column` its column name, and a comment that says which rows make it. Notices of the
-lists (`pages_outside`, `bots_left_out`, `relation_hidden`, `computed_columns`, …) do **not** belong there: the kit counts only those of `read`. They are exported as `listNotices`, by list, for the tests of TIMPVNS07.
+lists (`pages_outside`, `bots_left_out`, `relation_hidden`, `computed_columns`, …) do **not** belong there: the kit counts only those of `read`. They are exported as `listNotices`, by list, for the tests of TIMPVNS06b.
 
 ## Done when
 
