@@ -13,6 +13,7 @@ import {
 } from '../../../src/intake/sources/index.ts';
 import { callsFor, cursorOf, placeIn, waitBefore } from '../../../src/intake/sources/monday.ts';
 import { savedTypes, sumNotices } from '../../../src/intake/sources/monday-cells.ts';
+import { newCourse } from '../../../src/intake/sources/monday-long.ts';
 import { askSource } from '../../../src/intake/sources/run.ts';
 import {
   type Asked,
@@ -54,7 +55,7 @@ afterEach(() => s.close());
 // ---------- small ways to ask ----------
 
 const { orders } = BOARDS;
-const PAGES = ['page', 'page_levels'] as const;
+const PAGES = ['page', 'page_levels', 'page_group'] as const;
 const MINUTE = 60_000;
 
 const fakeOf = (object: string) => {
@@ -556,10 +557,11 @@ describe('sizes', () => {
     };
     const d = await s.drive(orders, {
       maxPages: 5,
-      ...after(1, () => failPages(50)),
+      ...after(2, () => failPages(50)),
     });
     expect(stoppedWith(d)).toBe('too_large');
-    expect(limits().slice(0, 5)).toEqual([100, 8, 4, 2, 1]);
+    // At 8 rows a page the board is long: it is read by groups, each from a page of 100 on.
+    expect(limits().slice(0, 6)).toEqual([100, 100, 8, 4, 2, 1]);
     expect(new Set(repeated())).toEqual(new Set([1]));
   });
 
@@ -787,7 +789,8 @@ describe('cursors', () => {
     const from = s.handed.length;
     const now = Date.now();
     for (const { key: of } of mondayFake.objects) {
-      const cursor = cursorOf({ object: of, at: 'TVN3', from: now, cap: 500, types: 'x' });
+      const course = newCourse(1, new Date(now));
+      const cursor = cursorOf({ object: of, at: 'TVN3', from: now, cap: 500, types: 'x', course });
       for (const [object, fields] of saved) {
         if (object === of) continue;
         const answer = await s.page(open, { object, fields, cursor });
@@ -859,7 +862,7 @@ describe('cursors', () => {
   it('that this source did not write are cursor_expired without a request', async () => {
     const { fields, cursor } = await started(orders);
     const good = JSON.parse(cursor) as JsonObject;
-    expect(Object.keys(good).sort()).toEqual(['at', 'cap', 'from', 'object', 'types']);
+    expect(Object.keys(good).sort()).toEqual(['at', 'cap', 'course', 'from', 'object', 'types']);
     const wrong: Json[] = [
       ...Object.keys(good).map((name) =>
         Object.fromEntries(Object.entries(good).filter(([key]) => key !== name)),

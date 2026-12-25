@@ -15,7 +15,8 @@
 // the time of its first request, the largest limit the budget allows and a digest of the types of the
 // columns. The first page asks for a fifth of the size: it shows what a row costs before a large page
 // is asked for. A cursor is refused without a request under another object, and 60 minutes after its
-// first request.
+// first request. What a read over many cursors counts, and when a board is read group by group or
+// refused, is in monday-long.ts with its own known limits; its state (`course`) stands in the cursor.
 //
 // Known limits:
 // - What changed is `full`: each read of changes costs a whole read.
@@ -58,6 +59,16 @@ import {
   savedTypes,
   sumNotices,
 } from './monday-cells.ts';
+import {
+  COURSE,
+  COURSE_LIMITS,
+  newCourse,
+  type Refused,
+  type Seen,
+  type Step,
+  stepAfter,
+  stepAfterDeath,
+} from './monday-long.ts';
 import type { Cell } from './table.ts';
 
 /** Rows of a page, and the largest page the vendor gives. */
@@ -66,8 +77,6 @@ const PAGE = 500;
 const FIRST_PART = 5;
 /** Parents of one call for subitems. */
 const PARENTS = 100;
-/** More calls than this for one object are told before the read. */
-const MANY_CALLS = 100;
 /** The vendor's cursor dies 60 minutes after the first request of its list. */
 const CURSOR_LIFE_MS = 3_600_000;
 /** The most points one query may cost at the vendor. */
@@ -103,17 +112,26 @@ function keyIn(object: string): Key | null {
 
 // ---------- the cursors ----------
 
-const PLACE = z.strictObject({
-  object: z.string(),
-  /** The vendor's own cursor; the connector checks it once more before it is sent. */
-  at: z.string().min(1),
-  /** When the first request of the vendor's cursor was made, in milliseconds. */
-  from: z.int(),
-  /** The largest limit a request may have, by the cost of the first page. */
-  cap: z.int().min(1).max(PAGE),
-  /** A digest of the vendor's types of the saved columns. */
-  types: z.string().min(1),
-});
+const PLACE = z
+  .strictObject({
+    object: z.string(),
+    /**
+     * The vendor's own cursor; the connector checks it once more before it is sent. `null`: a first
+     * page is asked for, of the next group or of what begins anew, or nothing more at all.
+     */
+    at: z.string().min(1).nullable(),
+    /** When the first request of the vendor's cursor was made, in milliseconds. */
+    from: z.int(),
+    /** The largest limit a request may have, by the cost of the first page. */
+    cap: z.int().min(1).max(PAGE),
+    /** A digest of the vendor's types of the saved columns. */
+    types: z.string().min(1),
+    /** What was counted, and which part of the board is read. */
+    course: COURSE,
+  })
+  .refine(({ at, course: { refused, group, died } }) =>
+    at === null ? refused || group !== null || died > 0 : !refused,
+  );
 /** Where the read of a board stands. It holds no text of the customer's. */
 export type Place = z.infer<typeof PLACE>;
 
@@ -137,8 +155,8 @@ export function placeIn(object: string, cursor: string): Outcome<Place> {
 export const cursorOf = (place: Place): string => JSON.stringify(place);
 
 /** A clock that ran backwards by as much says no more about the cursor than one that ran on. */
-const isDead = ({ from }: Place, now: Date): boolean =>
-  Math.abs(now.getTime() - from) >= CURSOR_LIFE_MS;
+const isDead = ({ at, from }: Place, now: Date): boolean =>
+  at !== null && Math.abs(now.getTime() - from) >= CURSOR_LIFE_MS;
 
 // ---------- one answer ----------
 
@@ -243,15 +261,15 @@ export function callsFor(rows: number, cap: number): number {
 function objectsOf(board: JsonObject): Outcome<{ items: SourceObject[]; notices: MondayNotice[] }> {
   const id = board.id as string;
   const label = textIn(board.name) || id;
-  const { items_count: given } = board;
-  const count = Number.isSafeInteger(given) && (given as number) >= 0 ? (given as number) : null;
+  const count = countIn(board.items_count);
   const items: SourceObject[] = [];
   const notices: MondayNotice[] = [];
   const add = (key: string, name: string, rows: number | null, cap: number) => {
     items.push({ key, label: name, idField: ID_FIELD, count: rows, changes: 'full' });
     const calls = callsFor(count ?? 0, cap);
     // The one more asks for its fields.
-    if (calls > MANY_CALLS) notices.push({ code: 'calls_needed', object: key, count: calls + 1 });
+    if (calls > COURSE_LIMITS.long)
+      notices.push({ code: 'calls_needed', object: key, count: calls + 1 });
   };
   add(id, label, count, PAGE);
 
@@ -282,6 +300,8 @@ function objectsOf(board: JsonObject): Outcome<{ items: SourceObject[]; notices:
 
 const textIn = (value: Json | undefined): string =>
   typeof value === 'string' ? cleanText(value) : '';
+const countIn = (value: Json | undefined): number | null =>
+  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 
 // ---------- the rows of a board ----------
 
@@ -319,6 +339,33 @@ export function waitBefore(answer: JsonObject, asked: number, next: number): num
 const digestOf = (types: readonly string[]): string =>
   createHash('sha256').update(JSON.stringify(types)).digest('base64url').slice(0, 22);
 
+/** The groups of a board, each once; `null` when one has an id that cannot be asked for. */
+function groupsIn(value: Json | undefined): string[] | null {
+  const ids = new Set<string>();
+  for (const { id } of listIn(value) ?? []) {
+    // The connector takes no other: a longer one, or one that looks like a placeholder.
+    if (typeof id !== 'string' || id === '' || id.length > 200 || id.includes('{{')) return null;
+    ids.add(id);
+  }
+  return [...ids];
+}
+
+/** The rows of a page as they are counted. */
+const seenIn = (rows: readonly JsonObject[]): Seen[] => {
+  const byId = new Map<string, Seen>();
+  for (const { id: given, created_at: created, updated_at: updated, parent_item: over } of rows) {
+    const id = idText(given);
+    if (id === null) continue;
+    byId.set(id, {
+      id,
+      created: isoTime(created),
+      updated: isoTime(updated),
+      top: !isObject(over),
+    });
+  }
+  return [...byId.values()];
+};
+
 /** The rows of a page as cells; one that came twice counts once, as it came last. */
 function pageOf(
   q: ReadQuery,
@@ -348,36 +395,82 @@ function pageOf(
   });
 }
 
-/** One page of a board, whole or with every level. `since` changes nothing: the caller compares. */
+/** A page without rows, after which the read goes on at `place`; `null`: it is finished. */
+function emptyPage(
+  q: ReadQuery,
+  place: Place | null,
+  notices: MondayNotice[] = [],
+): Outcome<SourcePage> {
+  const page = pageOf(q, [], []);
+  if (!page.ok) return page;
+  const cursor = place === null ? null : cursorOf(place);
+  return good({ ...page.value, cursor, ...(notices.length > 0 && { notices }) });
+}
+
+/** The answer for a board that is too long: why, and a place where only `too_large` follows. */
+const tooLong = (q: ReadQuery, place: Place, step: Refused) =>
+  emptyPage(q, { ...place, at: null, course: step.course }, [
+    { code: 'board_too_long', object: q.object, count: step.calls },
+  ]);
+
+/** What the end of a read has to say of its rows. */
+const endNotices = (object: string, step: Step): MondayNotice[] => {
+  if (step.to !== 'end') return [];
+  const { moved, notCompared } = step;
+  return [
+    ...(moved > 0 ? [{ code: 'rows_moved' as const, object, count: moved }] : []),
+    ...(notCompared > 0
+      ? [{ code: 'rows_not_compared' as const, object, count: notCompared }]
+      : []),
+  ];
+};
+
+/**
+ * One page of a board, whole or with every level, or of one of its groups. `since` changes nothing:
+ * the caller compares.
+ */
 async function readBoard(
   ctx: SourceContext,
   q: ReadQuery,
   id: string,
   place: Place | null,
 ): Promise<Outcome<SourcePage>> {
-  const limit = limitOf(q.size, place?.cap ?? null);
+  const at = place?.at ?? null;
+  const group = place?.course.group ?? null;
+  const limit = limitOf(q.size, at === null ? null : (place?.cap ?? null));
   const allLevels = q.fields.some((field) => field.key === PARENT_FIELD);
+  // Only a classic board is read by groups, so the fields are of another time.
+  if (group !== null && allLevels) return failed('cursor_expired');
   const answer = await ctx.call('import_page', {
     board: id,
     limit,
     columns: askedColumns(q.fields),
     ...(allLevels && { all_levels: true }),
-    ...(place !== null && { cursor: place.at }),
+    ...(group !== null && { group }),
+    ...(at !== null && { cursor: at }),
   });
   const given = answered(answer, limit, place === null);
-  if (!given.ok) return given;
-  if (given.value === null) {
-    const page = pageOf(q, [], []);
-    return page.ok ? good({ ...page.value, cursor: null }) : page;
+  if (!given.ok) {
+    if (given.code !== 'cursor_expired' || place === null || at === null) return given;
+    const step = stepAfterDeath(place.course, limit);
+    if (step === null) return given;
+    if (step.to === 'refused') return tooLong(q, place, step);
+    // One call a page: the next question asks for the first page.
+    return emptyPage(q, { ...place, at: null, course: step.course });
   }
+  if (given.value === null) return emptyPage(q, null);
 
   const board = ownBoardIn(given.value.board, id);
   if (!board.ok) return board;
-  const rows = listIn(given.value.rows, limit);
-  const { next } = given.value;
+  // A group that is gone has no page: it is passed over.
+  const gone = group !== null && given.value.group_gone === true;
+  const rows = gone ? [] : listIn(given.value.rows, limit);
+  const next = gone ? null : given.value.next;
   if (rows === null || (next !== null && typeof next !== 'string')) return failed('bad_answer');
+  // Another group's page, an empty one too, would pass for the end of this one.
+  if (!gone && given.value.group !== (group ?? undefined)) return failed('bad_answer');
   // The place just used would be read without end.
-  if (next !== null && next === place?.at) return failed('bad_answer');
+  if (next !== null && next === at) return failed('bad_answer');
   // A cursor of another board, taken by the vendor, would give its rows under this name.
   if (!rows.every((row) => isObject(row.board) && row.board.id === id)) return failed('bad_answer');
   if ((board.value.hierarchy_type === 'multi_level') !== allLevels) return failed('cursor_expired');
@@ -385,16 +478,45 @@ async function readBoard(
   if (!saved.ok) return saved;
   const types = digestOf(saved.value);
   if (place !== null && place.types !== types) return failed('cursor_expired');
+  const groups = groupsIn(board.value.groups);
+  if (groups === null && group !== null) return failed('bad_answer');
 
   const page = pageOf(q, rows, board.value.columns);
   if (!page.ok) return page;
-  const cap = place?.cap ?? capBy(given.value, limit);
-  const from = place?.from ?? ctx.now.getTime();
-  // After the last page no request follows here: only the connector's own wait is left.
-  const waitMs = waitBefore(given.value, limit, next === null ? 0 : limitOf(q.size, cap));
+  const now: Omit<Place, 'at' | 'course'> = {
+    object: q.object,
+    from: at === null || place === null ? ctx.now.getTime() : place.from,
+    // The first page of a later group may name no cost: that does not lift what is known.
+    cap: Math.min(place?.cap ?? PAGE, at === null && !gone ? capBy(given.value, limit) : PAGE),
+    types,
+  };
+  const following = limitOf(q.size, now.cap);
+  const step = stepAfter(place?.course ?? newCourse(countIn(board.value.items_count), ctx.now), {
+    rows: seenIn(rows),
+    more: next !== null,
+    first: at === null,
+    groups: allLevels ? [] : (groups ?? []),
+    levels: allLevels,
+    limit: following,
+  });
+  if (step.to === 'refused') return tooLong(q, { ...now, at: null, course: step.course }, step);
+
+  const asked = { next: following, start: limitOf(q.size, null), end: 0 }[step.to];
+  const waitMs = waitBefore(given.value, limit, asked);
+  const kept = step.to === 'start' && !step.rowsKept ? pageOf(q, [], []) : page;
+  if (!kept.ok) return kept;
+  const notices = [
+    ...((kept.value.notices ?? []) as MondayNotice[]),
+    ...endNotices(q.object, step),
+  ];
+  const cursor =
+    step.to === 'end'
+      ? null
+      : cursorOf({ ...now, at: step.to === 'next' ? next : null, course: step.course });
   return good({
-    ...page.value,
-    cursor: next === null ? null : cursorOf({ object: q.object, at: next, from, cap, types }),
+    ...kept.value,
+    cursor,
+    ...(notices.length > 0 && { notices }),
     ...(waitMs !== undefined && { waitMs }),
   });
 }
@@ -475,12 +597,19 @@ export const monday = defineIntakeSource({
   async read(ctx, q) {
     const key = keyIn(q.object);
     if (key === null) return failed('not_found');
-    const place = q.cursor === null ? null : placeIn(q.object, q.cursor);
-    if (place !== null && !place.ok) return place;
-    if (place !== null && isDead(place.value, ctx.now)) return failed('cursor_expired');
+    const read = q.cursor === null ? null : placeIn(q.object, q.cursor);
+    if (read !== null && !read.ok) return read;
+    const place = read?.value ?? null;
     // Never rows of the parent under the name of its subitems.
     if (key.child !== null) return failed('refused');
-    return readBoard(ctx, q, key.board, place?.value ?? null);
+    if (place === null) return readBoard(ctx, q, key.board, null);
+    if (place.course.refused) return failed('too_large');
+    if (!isDead(place, ctx.now)) return readBoard(ctx, q, key.board, place);
+    const step = stepAfterDeath(place.course, limitOf(q.size, place.cap));
+    if (step === null) return failed('cursor_expired');
+    if (step.to === 'refused') return tooLong(q, place, step);
+    // Nobody was asked yet, so this question asks for the new first page.
+    return readBoard(ctx, q, key.board, { ...place, at: null, course: step.course });
   },
 
   /** Also those who left. One who was asked in and has not come yet is not active. */
