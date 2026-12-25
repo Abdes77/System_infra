@@ -1,8 +1,8 @@
 STATUS: BLOCKED
 
-Everything this step builds is finished and its own checks pass. One "Done when" item does not hold: no full `pnpm verify` has ended with exit 0. The only run that completed on the present code ended with exit 1, with one failed test: `packages/server/test/inbox/ai/kpi.test.ts` (KINB9). The coordinator names it as a known unstable test of main (order 453) and told this step not to repair it and to start no further full run. What is missing is one full verify with exit 0.
+Everything this step builds is finished and its own checks pass. One "Done when" item does not hold: no full `pnpm verify` has ended with exit 0. Three ran to their end (runs 4, 5 and 6 below), each red. Run 4 failed on `packages/server/test/inbox/ai/kpi.test.ts` (KINB9), whose repair is main's by now. Runs 5 and 6 failed only on time limits, on a machine about half as fast as the keeper's. The coordinator stopped run 7 and asks for another machine. What is missing is one full verify with exit 0.
 
-Verify: exit 1 (4,317 s; 2,400 test files passed, 1 failed, 34 skipped; 97,374 tests passed, 1 failed, 63 skipped)
+Verify: exit 1 (run 6, the merged tree 80e664de5e: 5,791 s; 2,647 test files passed, 5 failed, 34 skipped; 114,563 tests passed, 6 failed, 63 skipped)
 
 ## Every full verify that was run
 
@@ -11,7 +11,14 @@ Verify: exit 1 (4,317 s; 2,400 test files passed, 1 failed, 34 skipped; 97,374 t
 | 1 | first version of 3120 | no exit code of its own: the container restarted after 346 s | none up to then |
 | 2 | first version of 3120 | exit 143: stopped by the builder with SIGTERM after about 28 minutes, because it was already red | 14 files of `packages/server/test/isolation`: schedule, jobs, inbox, platform-api, procedures-2, procedures, print, advertising-transport, part-03, procedures-valid, portal, experiments, cross-cutting, notifications |
 | 3 | present code | no exit code: stopped at the builder's own limit of 60 minutes; more than 1,230 files had passed | `packages/server/test/inbox/ai/kpi.test.ts` (KINB9) |
-| 4 | present code | exit 1, complete | the same one test, KINB9 |
+| 4 | this step's code, before main was merged | exit 1, complete, 4,317 s; 97,374 passed, 1 failed | the same one test, KINB9 |
+| 5 | df2c69e728: the same with the keeper's repair of KINB9 | exit 1, complete, 5,014 s; 97,372 passed, 3 failed | by time: `packages/intake/test/profile-edge.test.ts` (50 tables of 500 columns), `packages/workflow/test/schedule.test.ts` (Europe/Stockholm hour :30, 5,203 ms), `packages/server-admin/test/export-delete/export-delete.test.ts` (records_v2 for a split tenant, 5,012 ms) |
+| 6 | 80e664de5e: main 8a8fd3a7b merged | exit 1, complete, 5,791 s; 114,563 passed, 6 failed | by time: `packages/ads-wire-microsoft/test/report-file.test.ts` (two: 5,861 and 6,386 ms), `packages/server/test/permissions/harden-t12d.test.ts` (5,203 ms), `packages/inbox-widget-client/test/attacks.test.ts` (5,003 ms), `packages/intake/test/profile-edge.test.ts` (10,392 ms of its 10 s), `packages/server-admin/test/export-delete/export-delete.test.ts` (another region's tenant, 5,006 ms) |
+| 7 | fb1edec915 | no result: stopped by the coordinator after 494 s | none up to then |
+
+"Present code" below means the code of run 4: migration 3120 and this step's tests are the same after the merge. The merge and its proof are in `TS7E-merge-main-1.md`. On the merged code `packages/db/test/regions` and `packages/server/test/regions` pass (in a run of 36 files, 505 tests, exit 0), all of `packages/server/test/isolation` (3,996 tests, exit 0) and all of `packages/db` with the contract tests (in a run of 458 files, 10,480 tests, exit 0).
+
+The five files of run 6's six tests ran once by themselves, together in one run: exit 0, 191 tests. By then the slow case of `export-delete.test.ts`, a test of TS7B, was split into three with every assertion kept. The other four files are not touched by this track. No file was run three times alone.
 
 In run 4 typecheck, lint and check were ok; the log is `.tmp/ts7e-verify.log`. In runs 2 and 3 the verify log says the same of the three phases.
 
