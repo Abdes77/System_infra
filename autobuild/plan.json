@@ -397,7 +397,7 @@
       ],
       "checks": [
         {
-          "cmd": "for f in packages/server-admin/test/experiments/texts.test.ts packages/server-admin/test/experiments/texts-procedures.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "cmd": "for f in packages/server-admin/test/experiments/texts.test.ts packages/server-admin/test/experiments/texts-race.test.ts packages/server-admin/test/experiments/texts-procedures.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done && grep -q 'texts-race.test.ts' vitest.config.ts",
           "timeout_s": 60
         },
         {
@@ -700,7 +700,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for f in packages/server/test/experiments/text-kind.test.ts packages/server-admin/test/experiments/text-life.test.ts packages/server-admin/test/experiments/text-goals.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "cmd": "for f in packages/server/test/experiments/text-kind.test.ts packages/server-admin/test/experiments/text-life.test.ts packages/server-admin/test/experiments/text-goals.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done && grep -q 'text-life.test.ts' vitest.config.ts",
           "timeout_s": 60
         },
         {
@@ -781,11 +781,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for f in packages/server/test/experiments/text-stories/stories.ts packages/server/test/experiments/text-stories/kit.ts packages/server/test/experiments/text-stories/reference-home.ts packages/server/test/experiments/text-stories/reference.test.ts packages/server/test/experiments/text-stories/wrong-homes.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "cmd": "for f in packages/server/test/experiments/text-stories/stories.ts packages/server/test/experiments/text-stories/kit.ts packages/server/test/experiments/text-stories/reference-home.ts packages/server/test/experiments/text-stories/reference.test.ts packages/server/test/experiments/text-stories/wrong-homes.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done && grep -q 'text-stories/reference.test.ts' vitest.config.ts && grep -q 'text-stories/wrong-homes.test.ts' vitest.config.ts",
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-stories",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-stories tools/test/vitest-projects.test.ts",
           "timeout_s": 900
         },
         {
@@ -849,7 +849,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for f in packages/server/test/experiments/text-stories/job.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "cmd": "for f in packages/server/test/experiments/text-stories/job.test.ts packages/server/test/isolation/jobs-texts.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done && grep -q 'text-stories/job.test.ts' vitest.config.ts",
           "timeout_s": 60
         },
         {
@@ -857,7 +857,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/experiments.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/jobs-texts.test.ts packages/server/test/isolation/experiments.test.ts",
           "timeout_s": 900
         },
         {
@@ -1159,7 +1159,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/email packages/server/test/billing packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/experiments.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/email packages/server/test/billing packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/jobs-texts.test.ts packages/server/test/isolation/experiments.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle",
           "timeout_s": 900
         },
         {

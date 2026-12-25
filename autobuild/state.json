@@ -4,16 +4,7 @@
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": {
-    "id": "TAB6S03a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1fa2def2585e7227be604a63b16f324114dab9d7",
-    "issued": false,
-    "issued_at": "2026-12-25T00:50:53Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB6S01a": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TAB6S03a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:49:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAB6S04a": {
       "status": "todo",
@@ -109,5 +104,5 @@
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
   "runner_started_at": "2026-12-25T00:31:33Z",
-  "reason": "a sonnet builder works; its gate decides the model of a second try (TAB6-session.md, 5)"
+  "reason": "S11 gets one more item before S04a is issued"
 }

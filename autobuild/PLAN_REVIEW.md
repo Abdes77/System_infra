@@ -73,3 +73,35 @@ baseline.ts, goals/revenue.ts and row.ts were compared with 314955bcb. No signat
 | `protect` names 4350_text_versions.sql (from S05a on) | Right: TAB6S02 makes it; a migration is not edited after that |
 | `protect` names five files of text-stories (S04b, S06, S09b, S07, S12) | Right: TAB6S01b makes them; S04b adds a sixth file beside them |
 | The last step should be kind "accept" | Meant so: TAB6S08a is the acceptance, and the documents (TAB6S08b) copy its readings. S08b may touch no code |
+
+## While S03a was built: eight findings (25 December 2026, commit 1fa2def25)
+
+| # | Finding | Result |
+| --- | --- | --- |
+| 1 | S03a names `heldTo` and not how `checkFacts` is told which version it judges | Applied: limits.ts, `checkFacts` and `holds`; last argument `'skip'` for the version in use, `{ waived: [] }` for others |
+| 2 | S03a: nobody exports the languages of the email catalogs | Applied: `EMAIL_LANGUAGES` in emails/text.ts, used by `builtInSum` and `speaks` |
+| 3 | S03a: the rules package may not be imported on `main`, and TAB3 drops the exported types | Applied: types taken from `TestKind`; only the test calls `checkFacts`, by a relative path |
+| 4 | S03a: the texts of `WORD_CASES` are no valid versions, so a fault is answered before the word | Applied: `checkFacts` with `faults: []` and the true `words` |
+| 5 | S04a: two cases of provider-fake.test.ts repeat a key with another subject | Applied: S04a may change these two, and only these |
+| 6 | S04a: what the fake's marker holds, and tenant mail with a new tag at each try | Applied: compared are the members it holds; tenant-mail.ts stays, written under `Settled details:` |
+| 7 | S05a: the origin stored without a test, or for a test of a kind | Applied: `ai` for a test of the AI, else `staff`, with cases |
+| 8 | S09a: an empty field fell back to the built-in words when a stored wording was in use | Applied: `texts` starts from the words in use |
+
+## Round 2: the briefs that wait, read against TAB2, TAB3 and TAB4 (25 December 2026)
+
+Compared with 085b19193, 7c2bc94f3 and 8e91e2f53, by reading. The evidence of all seven holds.
+
+| # | Finding | Result |
+| --- | --- | --- |
+| 1 MUST | The watcher does not end a test when a deployment changes a built-in word; A7 above was wrong there | Applied: common page (`builtIn`), S05b with three cases, HOWTO rule in S08b. The engine is not changed |
+| 2 MUST | Test files side by side share two subjects and the words in use | Applied, with less in the last lane than proposed: rolled back is the rule (S02, S05a, S11, text-kind); only five files that must commit are in `ALONE_FILES`, one of them new (texts-race, S05a). jobs-texts.test.ts (new, S04b) stays out: it stores no wording and no list, and K1 runs it beside others in any case. plan.json names the new files |
+| 3 MUST | "The built-in words" is wrong when a stored wording is in use and the tests cannot be read | Applied: story 7, common page, S04b. Also: the read before `armFor` gets 400 ms and its failure still asks `armFor`; story 7 waits 2,000 ms as `wordsFor` does, not 1,500 |
+| 4 MUST | KTB13's judge contradicts its own cases | Applied: judged per reader with the run's record; `forgetOpenTests()` after every change, in S01b's stories too; the fault `mixed` only where the wording did not change |
+| 5 SHOULD | Three sentences for six verdicts and three states | Applied. Also: `units` of the report counts companies whose result is known, not those that got the wording, so the page says that |
+| 6 SHOULD | A key left out goes back to the built-in text, and the words in use pass as a proposal | Applied, one rule in `prepare`: refused when the effective words are those in use. `shape` allows `{}`, so the built-in words can be proposed while a stored wording is in use |
+| 7 SHOULD | Story 10 passes with the feature broken | Applied: a control where `sv` takes part, and a wrong home |
+
+From TAB4, the same day:
+
+- **Past figures** (`Proposer.past`, orders 564, 569 and 571 of the board; planned as TAB4S03d, not yet in TAB4's pushed plan): S05b makes `textPast` when the member is in the tree, S06 hangs it in; else the baseline stays where it is and the report says so.
+- **Facts and the thing behind a `ref`** (a message of TAB4; of its pushed plan only the rule for `proposal:<id>` could be checked, TAB4S04b): nothing changes. The `ref` of a text is the check sum of its content, so a content that differs is the fault `text_ref`, refused for `use` and `send` with a clearer code than `fact_missing`. Texts have no `amounts`. A group always has words in use (`textInUse` is null for an unknown group only). `current` and the proposer's `facts` make one small read, far under 5 seconds. No step gives a test a `key`.

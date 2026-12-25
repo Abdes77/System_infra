@@ -27,7 +27,7 @@ What the further readings of the merge and of the kind `text` found, and what th
 
 ## Done when
 
-- `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/email packages/server/test/billing packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/experiments.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle` passes
+- `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/email packages/server/test/billing packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/jobs-texts.test.ts packages/server/test/isolation/experiments.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle` passes
 - `KTB_STEP=TAB6S12 node tools/kpi/experiments.mjs --only KTB13 --gate` exits 0
 - `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --report` exit 0
 - `node autobuild/steps/tab6-checks.mjs phases` exits 0; one full `pnpm verify` ends with exit 0 (TAB6-common.md)

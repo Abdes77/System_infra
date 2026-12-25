@@ -17,7 +17,7 @@ In a transaction it is given, the platform can put a wording into use and take i
 
 - packages/server-admin/src/experiments/texts.ts (new); packages/server-admin/src/procedures/experiments-texts.ts (new), its entries in procedures/index.ts; packages/server-admin/src/audit.ts (two lines); the group `experiments.texts` in packages/api-contract-admin/src/contract.ts with its types
 - packages/server/src/experiments/kinds/text-in-use.ts (new) with its export in ../index.ts
-- packages/server-admin/test/experiments/{texts.test.ts,texts-procedures.test.ts} (new); added names in the lists above
+- packages/server-admin/test/experiments/{texts.test.ts,texts-race.test.ts,texts-procedures.test.ts} (new); added names in the lists above; vitest.config.ts: `texts-race.test.ts` in `ALONE_FILES` (TAB6-common.md, "Tests that share the texts")
 - tools/checks/experiments-imports.mjs: one line for `procedures/experiments-texts.ts` with its reason
 
 The new handlers stand in a file of their own because TAB3S10a is changing procedures/experiments.ts on its own branch at the same time.
@@ -48,7 +48,8 @@ These are the members of TAB3's `ApplyFns<SqlRunner>`, quoted from packages/serv
 
 ## Done when
 
-- `texts.test.ts` passes: apply from built-in, from another version, of the built-in words, the same version twice (one row); a foreign group, a faulty text, a wrong `ref` write nothing; undo to built-in and to a version, after somebody else changed it, twice; two applies at once on one group in two transactions end in one order with right `before` (the lock on the pointer row, also when there is no row yet); a transaction that breaks leaves nothing; the origin stored for a test of the AI, of staff and of a kind, and for `testId: null`; a key holding `'` and `$1`
+- `texts.test.ts` passes: apply from built-in, from another version, of the built-in words, the same version twice (one row); a foreign group, a faulty text, a wrong `ref` write nothing; undo to built-in and to a version, after somebody else changed it, twice; a transaction that breaks leaves nothing; the origin stored for a test of the AI, of staff and of a kind, and for `testId: null`; a key holding `'` and `$1`. Every case runs in a transaction that is rolled back
+- `texts-race.test.ts` passes, with the only cases that must commit: two applies at once on one group in two transactions end in one order with right `before` (the lock on the pointer row, also when there is no row yet)
 - `texts-procedures.test.ts` passes: both procedures as owner and support, a role without `experiments.read` refused; the answer of `check` for five cases of packages/server/test/experiments/text-cases/cases.ts; the `version` of `check` is accepted by `textApply.apply`
 - `pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/staff-roles` passes; the lists only grew
 - `packages/server-admin/test/tenant-access/logged.test.ts` passes as it is: the new handlers import nothing of `../experiments/` yet

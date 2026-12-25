@@ -20,7 +20,7 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 
 ## What to do
 
-1. **The seams**, in `text-seams.test.ts`, on the real modules and the test database: a wording goes through `experiments.texts.check`, into use with `textApply.apply` in a transaction, is read by `texts_in_use()` in the client role and `textInUse`, is laid over by `billingNoticeMessage`, and comes back with `undo` to the golden mail; `ref`, `builtIn` and content are the same at each place (canonical JSON, after the way through `jsonb`); a content of 16,384 bytes fits the table; the two groups never mix.
+1. **The seams**, in `text-seams.test.ts`, on the real modules and the test database, in one transaction that is rolled back (TAB6-common.md, "Tests that share the texts"): a wording goes through `experiments.texts.check`, into use with `textApply.apply`, is read in the same transaction by `texts_in_use()` and `textInUse` (that the client role may call the function is shown in TAB6S02), is laid over by `billingNoticeMessage`, and comes back with `undo` to the golden mail; `ref`, `builtIn` and content are the same at each place (canonical JSON, after the way through `jsonb`); a content of 16,384 bytes fits the table; the two groups never mix.
 2. **The further readings**: for every finding that says MUST and shows how it goes wrong, repair it with a case that failed before; one that does not hold gets its reason in the report. Copy each file unchanged to autobuild/reports/<step>.fable.md. A file that is not there: say so in the report, line `Fable:`, with the line of autobuild/FABLE_OWED.md that stands for it.
 3. **The later briefs**: compare every name, signature and file of TAB6's own code that they quote with the code. Differences go under `Plan changes needed:`, one line each: brief, what it says, what is true. Nothing to change: `Plan changes needed: none`.
 4. Look at the diff of the milestone as a whole (`git diff <commit before TAB6S01a> -- packages apps e2e tools`): two ways of doing one thing, code nobody calls and nobody will, a text without a catalog key.
@@ -40,6 +40,7 @@ This is the independent review of the **whole of milestone M1**, and the only on
 - Is each procedure refused without `experiments.read`? Does either write anything, or say anything of a company?
 - After every order of two applies, an undo and a transaction that breaks: is what is in use exactly one of the wordings asked for, and `before` right? Can a wording with a fault, or of the other group, get into use?
 - Is a lock held while something waits for a second connection?
+- Does a test commit words in use, a list or an open test of `text` without its entry in `ALONE_FILES`, or stand there although it could roll back?
 
 ## Out of scope
 

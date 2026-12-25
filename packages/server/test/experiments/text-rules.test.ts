@@ -105,6 +105,29 @@ describe('further texts', () => {
     ['text_characters', 'Your trial\u00a0ends soon\u2028now.'],
     ['text_characters', 'Your trial ends\u2800soon, choose.'],
     ['text_marks', 'Your trial of {{{workspace}}} ends.'],
+    ['text_link', 'Choose a plan on example.co\u0332m today.'],
+    ['text_phone', 'Call 08:00 12:34 56 to go on.'],
+    ['text_phone', 'Call 0701 23:45 67 to go on.'],
+    ['text_phone', 'Call 0800:123:4567 to go on.'],
+    ['text_phone', 'Call 0800|123|4567 to go on.'],
+    ['text_phone', 'Call 0800,123,4567 to go on.'],
+    ['text_phone', 'Call [0800] [123] [4567] to go on.'],
+    ['text_phone', 'Call 0\u20e38\u20e30\u20e30\u20e31\u20e32\u20e33\u20e3 to go on.'],
+    ['text_phone', 'Call \u277d\u24ff\u24ff\u2776\u2777\u2778\u2779 to go on.'],
+    ['text_money', 'Go on for 49 US dollars every month.'],
+    ['text_money', 'Go on for 49 US$ every month.'],
+    ['text_money', 'Go on for 49 Swedish kronor every month.'],
+    ['text_money', 'We saved them 3 million euros last year.'],
+    ['text_money', 'Go on for 49,\u2013 \u20ac every month.'],
+    ['text_money', 'Go on for 49:\u2013 every month.'],
+    ['text_money', 'Go on for 49 \u2013 \u20ac every month.'],
+    ['text_money', 'Go on for 49 (EUR) every month.'],
+    ['text_money', 'Price in EUR: 49 every month.'],
+    ['text_money', 'Go on for $: 49 every month.'],
+    ['text_money', 'Go on for 49/\u20ac every month.'],
+    ['text_money', 'Go on for \u2779\u277e \u20ac every month.'],
+    ['text_money', 'Go on for 4\u03329\u0332 \u20ac every month.'],
+    ['text_characters', 'Your trial\u{1d159} ends soon.'],
   ])('%s: %s', (code, text) => {
     expect(codesOf({ group: TRIAL, texts: { [HEADING]: { en: text } } })).toContain(code);
   });
@@ -127,6 +150,16 @@ describe('further texts', () => {
     'There are 5. Euros are welcome here.',
     'Come on 30.12.2026 10.30 and choose.',
     'Join us 10.30 - 16.45 (2 days only).',
+    'Your trial ends soon. Note:: choose a plan.',
+    'Come between 30.12.2026-31.12.2026 and choose.',
+    'Come between 2026-12-01/2026-12-30 and choose.',
+    'Come on 2026-12-30 08:00-12:00 and choose.',
+    'Open 08:00\u201312:00 13:00\u201317:00 on working days.',
+    'It ends on 2026-12-30 23:59:59 at the latest.',
+    'Plans for 1,000,000-2,000,000 records are here.',
+    'Used in 2024, 2025 and 2026 by many teams.',
+    'Step 2: TRY it. Step 3 - ALL your work is kept.',
+    'Tell the 3 American teams about the trial.',
   ])('allowed: %s', (text) => {
     expect(faultsOfTexts(heading(text))).toEqual([]);
   });
@@ -356,7 +389,7 @@ describe('hostile contents', () => {
       return [[`600 of ${JSON.stringify(unit)}`, heading(unit.repeat(600).slice(0, 600))]];
     }),
     // The longest text a content can hold: an expression that grows with the square shows here.
-    ...['a.', 'a@', '((', '. '].map((unit): [string, unknown] => [
+    ...['a.', 'a@', '((', '. ', '$ '].map((unit): [string, unknown] => [
       `15,900 of ${JSON.stringify(unit)}`,
       heading(unit.repeat(7_950)),
     ]),
