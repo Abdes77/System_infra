@@ -1523,6 +1523,116 @@
       "skip_verify": true
     },
     {
+      "id": "TUI19S14b",
+      "title": "Payment alerts to the end: every kind, closing with a note, the closed ones, the count",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Money: a wrong sentence costs a customer a refund; it touches the menu of every page: opus at high; an opus review.",
+      "depends_on": [
+        "TUI19S10c"
+      ],
+      "covers": [
+        "QU19.22",
+        "QU19.1",
+        "QU19.13",
+        "QU19.14",
+        "QU19.15",
+        "QU19.16",
+        "QU19.17",
+        "QU19.20"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S14b",
+        {
+          "cmd": "pnpm test --project browser apps/admin/test/alerts.test.tsx apps/admin/test/billing-alert.test.tsx apps/admin/test/tenant-health.test.tsx apps/admin/src/views/shell.test.tsx packages/i18n",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/alerts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S14b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S14b-browser.json e2e/a11y/staff-care.spec.ts",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14b-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run catalogue",
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "tools/accept",
+        "tools/checks",
+        "apps/client/src/views/shell.tsx",
+        "apps/client",
+        ".dependency-cruiser.cjs",
+        ".env.e2e",
+        "e2e/admin",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI19S11",
       "title": "The client app as an entry that another app can mount",
       "milestone": "M5",
@@ -2040,116 +2150,6 @@
         ".dependency-cruiser.cjs",
         ".env.e2e",
         "tools/dev/stack.mjs",
-        "apps/admin/test/page-parts.test.tsx",
-        "apps/admin/test/staff-page.tsx"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TUI19S14b",
-      "title": "Payment alerts to the end: every kind, closing with a note, the closed ones, the count",
-      "milestone": "M5",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Money: a wrong sentence costs a customer a refund; it touches the menu of every page: opus at high; an opus review.",
-      "depends_on": [
-        "TUI19S14"
-      ],
-      "covers": [
-        "QU19.22",
-        "QU19.1",
-        "QU19.13",
-        "QU19.14",
-        "QU19.15",
-        "QU19.16",
-        "QU19.17",
-        "QU19.20"
-      ],
-      "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S14b",
-        {
-          "cmd": "pnpm test --project browser apps/admin/test/alerts.test.tsx apps/admin/test/billing-alert.test.tsx apps/admin/test/tenant-health.test.tsx apps/admin/src/views/shell.test.tsx packages/i18n",
-          "timeout_s": 600
-        },
-        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/alerts",
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S14b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
-          "timeout_s": 1800
-        },
-        "node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S14b-browser.json e2e/a11y/staff-care.spec.ts",
-        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14b-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run catalogue",
-        {
-          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/designs",
-        "autobuild/kit",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "packages/db/migrations",
-        "packages/db/online",
-        "packages/server/src",
-        "packages/server-admin/src",
-        "packages/api-contract/src",
-        "packages/api-contract-admin/src",
-        "packages/config/src/features.ts",
-        "packages/ui/src/layout",
-        "packages/ui/src/styles.css",
-        "templates",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "vitest.config.ts",
-        "tools/kpi",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/e2e-gate-allow.json",
-        "e2e/a11y/scan.ts",
-        "apps/admin/src/views/tenants/plan.tsx",
-        "autobuild/UI_DEFERRED.md",
-        "tools/accept",
-        "tools/checks",
-        "apps/client/src/views/shell.tsx",
-        "apps/client",
-        ".dependency-cruiser.cjs",
-        ".env.e2e",
-        "e2e/admin",
         "apps/admin/test/page-parts.test.tsx",
         "apps/admin/test/staff-page.tsx"
       ],

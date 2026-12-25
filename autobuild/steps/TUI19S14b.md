@@ -2,7 +2,7 @@
 
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
-Depends on: TUI19S14.
+Depends on: TUI19S10c.
 Requirements: QU19.22, QU19.1, QU19.17, QU19.18, QU19.13, QU19.14, QU19.16, QU19.20.
 
 ## Gate note
@@ -39,7 +39,7 @@ No payment that needs a person is missed: staff see from every page that somethi
 ## Read
 
 - autobuild/SPEC.md: QU19.1, QU19.22; autobuild/steps/TUI19S10a.md and TUI19S10b.md, their parts about the billing alerts and `alerts.resolve` (shapes as of 24 December)
-- packages/api-contract-admin/src/contract.ts: `alerts` and `alertSchema` AS THEY ARE in the tree; docs/RUNBOOK.md: the query over `platform.alerts`, where TUI08 is in the tree (its words for what to do per kind are taken)
+- `autobuild/handoff/TUI19/alerts-resolve-contract.md`: the exact codes, params, limits and refusals of TUI08; packages/api-contract-admin/src/contract.ts: `alerts` and `alertSchema` AS THEY ARE in the tree; docs/RUNBOOK.md: the query over `platform.alerts`, where TUI08 is in the tree (its words for what to do per kind are taken)
 - apps/admin/src/routes/alerts/**, views/care/{billing-alert.tsx,nav.ts}, views/shell.tsx (the one line of `careNav`)
 
 ## Owns
@@ -57,8 +57,8 @@ No payment that needs a person is missed: staff see from every page that somethi
 - **Four rules** (chain D, 25 December, 00:37 UTC). `billing_duplicate` (codes `billing_duplicate`, `billing_duplicate_late`; `params.state` `cancelled` or `not_cancelled_yet`): somebody paid twice, the second subscription is cancelled, the money is NOT returned by itself: the invoice and "refund at Stripe by hand". `billing_unattached` (`reason` `workspace_closed`, `other_customer`, `customer_of_another_workspace`). `billing_unmatched`, new (`reason` `other_reference`, `unknown_signup`, `other_subscription`, `other_purchase`; a payment for a workspace that staff deleted comes as `other_reference` with the signup `none`). `billing_unprovisioned` (`reason` `address_taken`, `failed`). A sentence per rule and reason: what happened, what to do. A state or reason nobody knows is shown as it came.
 - **Every open alert of every rule is shown**, newest first; a rule the page does not know with the server's title and text, its code and its params, never dropped.
 - **Links** to the workspace and the sign-up where the row names them; `none` is said in words and is no link. A sign-up has a link only if a page for it exists.
-- **"Close with a note"**: only if `alerts.resolve` is in the contract of the tree. Shown by `resolvable` alone (missing: no), through `ConfirmCare`, note 3 to 500 characters, beside it the hint: no name, e-mail address or card number, because the note cannot be erased. `already_resolved` and `not_allowed` in words, and the list is read again. Where the server does not let a person close it (`not_cancelled_yet`, `failed`), the row says why, and "Acknowledge" is all it offers. Not in the tree: no button, no cast, no copy of the contract; the report says so, `autobuild/FINDINGS.md` has the line already.
-- **Tabs "Open" and "Closed"** (`alerts.list` with `state: 'resolved'`), in the address. A closed alert says when, and who closed it: the system, or "staff" when `params.resolvedBy` says so, with the way to the staff audit log. The person and the note are shown only if the answer of `alerts.list` carries them.
+- **"Close with a note"**: only if `alerts.resolve` is in the contract of the tree. Shown by `resolvable` alone (missing: no), through `ConfirmCare`, note 3 to 500 characters, beside it the hint: no name, e-mail address or card number, because the note cannot be erased. Every refusal of the contract file in words (422 on `note` at the field, 409 `already_resolved` and `not_allowed`, 404, 403); after a 409 the list is read again. Where the server does not let a person close it (`not_cancelled_yet`, `failed`), the row says why, and "Acknowledge" is all it offers. Not in the tree: no button, no cast, no copy of the contract; the report says so, `autobuild/FINDINGS.md` has the line already.
+- **Tabs "Open" and "Closed"** (`alerts.list` with `state: 'resolved'`), in the address. A closed alert says when, and who closed it: the system, or "staff" when `params.resolvedBy` says so, with the way to the staff audit log. The person and the note come with the answer of `alerts.list` as `closedBy?: { staffId, name: string | null, note }`, only for a caller with `audit.read` and only once TUI08 is in the tree: shown when present (`name` null: a staff member who no longer exists); absent on a closed alert: "closed by staff" when `params.resolvedBy` is `staff`, else that it ended by itself. While the field is not in the contract of the tree it is not read, and the report says so.
 - **A count in the navigation** beside "Alerts": the open alerts of `fleet.overview` (`openAlerts`, a stored figure), for roles with `fleet.read`, read again every 60 s and not in a hidden window, read out as "Alerts, 3 open"; 0 or a failed read shows no number. It adds no reading to the first screen's wait and nothing to a role that may not see it.
 - Nothing about a payment beyond what the row holds.
 
@@ -66,7 +66,7 @@ No payment that needs a person is missed: staff see from every page that somethi
 
 - `pnpm verify` was run as the gate note says, and its one line stands in the report
 - component tests on planted rows: each rule with each state and reason, open and closed; an unknown rule, state and reason; `none`; the links; "refund by hand" on every duplicate that is cancelled
-- with the contract in the tree: closing (note too short, too long, `already_resolved`, `not_allowed`, no grant, two fast clicks, once on the real client with `fetch` faked); no button without `resolvable`. Without it: a test that no button is there
+- with the contract in the tree: `closedBy` present, absent and with `name` null; closing (note too short, too long, `already_resolved`, `not_allowed`, no grant, two fast clicks, once on the real client with `fetch` faked); no button without `resolvable`. Without it: a test that no button is there
 - the count: a number, 0, a failed read, a role without `fleet.read`, no reading in a hidden window; every existing test of the shell passes unchanged but for lists that name the entry exactly
 - the staff journey stays within 52 s and passes alone on a fresh database; the pictures of `alerts` are taken again and looked at
 
@@ -100,3 +100,5 @@ This replaces any sentence above that lets the reviewer run nothing. The reviewe
 3. Does the procedure read a missing or empty member as "none", "all" or "unlimited"? Then the form never sends or leaves out that member by accident (an empty choice is refused, not sent as "everybody").
 
 **State kept on the client (order 387).** What a screen keeps in the browser is never served to another staff member in the same browser: keyed by the signed-in user's id, or dropped when that id changes; nothing in localStorage. The gap of the shared query cache is not ours: do not repair it.
+
+**Browser time (S10c's second review, 25 December).** The staff journey takes 47 to 48.5 s of its 52 on this container: this step adds no page load and no new state to it. Reads go through `standsStill` in `e2e/care-pages.ts`. The closed tab, the links and the refusals are proven in the component tests; the journey only looks at what already stands on `/alerts` when it is there. Do not touch `apps/admin/src/routes/plans/page.tsx` and `routes/credits/month.tsx` (TUI08 repaired both).
