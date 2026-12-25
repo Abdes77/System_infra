@@ -6,7 +6,7 @@ What the track adds: a command that creates a tenant database at a host (a local
 
 **Write your own findings first.** Other agents have read this code and left two lists of open points: `autobuild/reports/TS6B-hardening-list.md` and `autobuild/reports/TS6B-isolation-candidates.md`. Before the parts "Read", "Findings" and "Answers" of your report are on the disk, open none of these, by path, and let no search print from them (`git grep … -- ':!autobuild'`):
 - those two lists
-- autobuild/steps/TS6BS14.md, autobuild/steps/TS6BS14a.md, autobuild/steps/TS6BS14b.md, autobuild/steps/TS6B-dispatch-keys.md and every other file of autobuild/steps/ but this one; autobuild/PLAN_REVIEW.md
+- autobuild/steps/TS6BS14.md, autobuild/steps/TS6BS14a.md, autobuild/steps/TS6BS14b.md, autobuild/steps/TS6BS14c.md, autobuild/steps/TS6BS14d.md and every other file of autobuild/steps/ but this one; autobuild/PLAN_REVIEW.md
 - autobuild/FINDINGS.md, whose `TS6B-F…` lines hold open points of this track
 - the reports of the steps and the merge reviews: everything in autobuild/reports/ but your own report
 

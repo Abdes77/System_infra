@@ -15,7 +15,8 @@
 //   node autobuild/steps/ts6b-checks.mjs frozen           tools/checks/frozen.mjs --reviewed on a full history (T11F's one review that is not here is read in its commit)
 //   node autobuild/steps/ts6b-checks.mjs join <step>      the join with track TS7B: the target regions, the seven fixtures, the list of connections
 //   node autobuild/steps/ts6b-checks.mjs regions <step>   Neon's North America, migration 3115, what keeps the region closed
-//   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered (`findings review`: its form alone)
+//   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered (`findings review`: its form alone);
+//                                                         what is main's or another track's is handed on, not built, and what chain F repairs names that repair
 //   node autobuild/steps/ts6b-checks.mjs fullrun <step>   the record of the builder's full pnpm verify
 //   node autobuild/steps/ts6b-checks.mjs suites           the acceptance suites, their records, the time caps
 //   node autobuild/steps/ts6b-checks.mjs docs             the added lines of Q30.32
@@ -113,13 +114,16 @@ function early() {
 
 /**
  * The newest commits of other tracks and of main in this branch: main's own (the merge base) and
- * every head that a merge of this branch brought in, without those another one contains.
+ * every head that a merge in this branch brought in, without those another one contains.
  */
 function foreignHeads() {
   fullHistory();
   const heads = new Set(linesOf(git('merge-base', '--all', 'origin/main', 'HEAD')));
-  for (const line of linesOf(git('rev-list', '--first-parent', '--merges', '--parents', 'HEAD', '^origin/main'))) {
-    for (const parent of line.split(' ').slice(2)) heads.add(parent);
+  // A merge can be prepared on a branch of this track and joined later: that head holds this track's
+  // own steps, so it is none, and the merges inside it name the foreign ones.
+  const ownWork = (head) => git('rev-list', '-1', '-E', '--grep=^TS6BS[0-9]+[a-z]?: ', head, '^origin/main').trim() !== '';
+  for (const line of linesOf(git('rev-list', '--merges', '--parents', 'HEAD', '^origin/main'))) {
+    for (const parent of line.split(' ').slice(2)) if (!ownWork(parent)) heads.add(parent);
   }
   return heads.size > 1 ? linesOf(git('merge-base', '--independent', ...heads)) : [...heads];
 }
@@ -197,19 +201,25 @@ function ci() {
   // Since track TS7A the job migrates a standby before its primary (`standby:migrate`); without
   // that track it is `db:migrate`. One of the two, exactly, and never both.
   const command = existsSync(at('tools/standby/migrate.mjs')) ? 'standby:migrate' : 'db:migrate';
+  const [head, ...steps] = job.replace(/^\s*#.*$/gm, '').split(/\n(?= {6}- )/);
+  const stepWith = (run) => steps.find((s) => s.trimEnd().split('\n').some((l) => l.trim().replace(/^- /, '') === `run: ${run}`)) ?? '';
   const all = job.search(new RegExp(`run: pnpm ${command} --all\\s*$`, 'm'));
   const gate = job.search(/run: pnpm db:versions --gate\s*$/m);
   if (all < 0) bad.push(`job migrate does not run "pnpm ${command} --all"`);
   if (command === 'standby:migrate') {
     if (/pnpm[^\n]*\bdb:migrate(?![\w:-])/.test(job.replace(/^\s*#.*$/gm, ''))) bad.push('job migrate runs "pnpm db:migrate" beside standby:migrate');
     for (const s of ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS']) {
-      if (!job.includes(`${s}: \${{ secrets.${s} }}`)) bad.push(`job migrate lost ${s}`);
+      if (!stepWith(`pnpm ${command} --all`).includes(`${s}: \${{ secrets.${s} }}`)) bad.push(`the migration step of job migrate lost ${s}`);
     }
     if (!(text('tools/standby/migrate.mjs') ?? '').includes('migrateFlagsFromArgs')) bad.push('tools/standby/migrate.mjs does not read --all (migrateFlagsFromArgs)');
   }
   if (gate < 0) bad.push('job migrate does not run "pnpm db:versions --gate"');
   if (all >= 0 && gate >= 0 && gate < all) bad.push('job migrate runs the gate before the migration');
-  if (!job.includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push('job migrate has no DATABASE_SECRET_KEYS from the secrets');
+  // Finding F11 of the security review: the two commands have the keys, the installation and the actions do not.
+  for (const run of [`pnpm ${command} --all`, 'pnpm db:versions --gate']) {
+    if (!stepWith(run).includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push(`the step "${run}" of job migrate has no DATABASE_SECRET_KEYS from the secrets`);
+  }
+  if (/\bsecrets\b/.test(head)) bad.push('a secret stands in the env of the whole job migrate: only the steps that need it get it');
   for (const f of ['migrate-without-all', 'migrate-without-gate', 'migrate-gate-first']) {
     if (!existsSync(at(`tools/checks/fixtures/ci-workflow/${f}/expect.txt`))) bad.push(`tools/checks/fixtures/ci-workflow/${f} is missing`);
   }
@@ -446,6 +456,12 @@ const POINTS = {
 };
 /** Repaired whatever verdict the review gives it (decision of chain F's chain session, 25 December 2026). */
 const ALWAYS = ['C23'];
+/** Main with track TS6C (pull request 220), merged into this branch between TS6BS14 and TS6BS14a. */
+const TS6C_IN_MAIN = '25691b4a5';
+/** One finding and its point that the merge of TS6C may have settled already; TS6BS14b answers them at the latest. */
+const BY_MERGE = ['F29', 'C23'];
+/** Points of main's or T11F's code that chain F builds in a repair of its own on main: their line names it. */
+const CHAIN_F = { repair: 'claude/chain-f-repairs-18', points: ['C12', 'C17', 'C19', 'C21'] };
 /** The case that is red in the last days of a month, on main too (FINDINGS TS6B-F9; order 542). */
 const DATED = 'drops the old month with finishArchiveRuns once C is gone';
 const STACK = 'packages/server-admin/test/lifecycle/stack.slow.test.ts';
@@ -457,6 +473,30 @@ function baseOf(step) {
   fullHistory();
   const first = linesOf(git('log', '--first-parent', '--no-merges', '--reverse', '--format=%H', '-E', `--grep=^${step}: `, 'HEAD', '^origin/main'))[0];
   return first ? `${first}^` : 'HEAD';
+}
+
+/** What this branch was before the merge that brought `commit` in (that merge's first parent), or null. */
+function beforeMergeOf(commit) {
+  fullHistory();
+  const holds = (head) => spawnSync('git', ['merge-base', '--is-ancestor', commit, head], { cwd: root }).status === 0;
+  for (const line of linesOf(git('rev-list', '--first-parent', '--merges', '--parents', 'HEAD', '^origin/main'))) {
+    const [merge, first] = line.split(' ');
+    if (holds(merge) && !holds(first)) return first;
+  }
+  return null;
+}
+
+/**
+ * The merge reviews the security review had to read: those that were there when it was last written.
+ * A merge that came later (main with TS6C) has an independent review of its own.
+ */
+function mergeReviews() {
+  const all = readdirSync(at('autobuild/reports')).filter((f) => /^TS6Bmerge.*\.review\.md$/.test(f)).map((f) => `autobuild/reports/${f}`);
+  fullHistory();
+  const written = linesOf(git('log', '-1', '--format=%H', '--', SECURITY))[0];
+  if (!written || git('status', '--porcelain', '--', SECURITY).trim() !== '') return all;
+  const then = new Set(linesOf(git('ls-tree', '--name-only', written, 'autobuild/reports/')));
+  return all.filter((f) => then.has(f));
 }
 
 /**
@@ -482,12 +522,12 @@ function gateFiles(step) {
 
 /**
  * Why `title` of `test` proves no repair of this step, or null. The case exists, is new or changed
- * in this step, and was run: a slow file only by a check of the step, any other by the full
+ * since each commit of `bases` (the one the step began at), and was run: a slow file only by a check of the step, any other by the full
  * `pnpm verify`, whose line the check `gate` asks for.
  */
-function noProof(step, base, test, title) {
+function noProof(step, bases, test, title) {
   if (!/\.test\.ts$/.test(test) || title.length < 10 || !(text(test) ?? '').includes(title)) return `"${title}" is not a case of "${test}"`;
-  if (!writtenSince(base, test, title)) return `the case "${title}" of ${test} stood there, word for word, before this step began`;
+  if (![bases].flat().every((base) => writtenSince(base, test, title))) return `the case "${title}" of ${test} stood there, word for word, before this step began`;
   if (/\.slow\.test\.ts$/.test(test) && !gateFiles(step).some((f) => test === f || test.startsWith(`${f}/`))) return `${test} is a slow file that no check of ${step} runs`;
   return null;
 }
@@ -514,6 +554,45 @@ function stackProblems(own) {
   });
   const [before, after] = runs;
   if (before && after) for (const t of after) if (!before.includes(t) && !t.includes(DATED)) bad.push(`stack.slow: "${t}" is red after this step and was not before it`);
+  return bad;
+}
+
+/** ci.yml without what the accepted findings F11 and F28 change: comments, `env` blocks and `timeout-minutes`. */
+function pipelineOf(body) {
+  const out = [];
+  let env = -1;
+  for (const line of body.split('\n')) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    const indent = line.search(/\S/);
+    if (env >= 0 && indent > env) continue;
+    env = /^\s*env:\s*$/.test(line) ? indent : -1;
+    if (env < 0 && !/^\s*timeout-minutes:/.test(line)) out.push(line);
+  }
+  return out.join('\n');
+}
+
+/**
+ * The points the review calls another track's or main's (`FINDINGS`): the step of their row repairs
+ * none and hands each on as a line under `For FINDINGS:`. Four of them chain F builds on main
+ * (CHAIN_F), and their line names that repair. C17 is main's own pipeline: this step changes nothing
+ * of it. What the review accepted as a finding of
+ * this track is not touched by this; `findings` asks for its answer as before.
+ */
+function foreignProblems(step, own, review, base) {
+  const bad = [];
+  const mine = OPEN_POINTS.filter((id) => (POINTS[step] ?? []).includes(id) && new RegExp(`^[-*]?\\s*${id} \\| *FINDINGS\\b`, 'm').test(review));
+  const part = own.split(/^[#*\s]*For FINDINGS:?\**:?/m)[1]?.split(/^(?:#+ |[#*\s]*For [A-Z][A-Z0-9_]+:?)/m)[0] ?? '';
+  for (const id of mine) {
+    const line = new RegExp(`^[-*]?\\s*${id} \\| *(high|medium|low)\\b[^|]*\\| *[^|]*\\S *\\| *\\S.{29,}`, 'm').exec(part)?.[0];
+    if (line !== undefined && CHAIN_F.points.includes(id) && !line.includes(CHAIN_F.repair)) bad.push(`autobuild/reports/${step}.md: the line of ${id} does not name ${CHAIN_F.repair}, where chain F builds it`);
+    if (line === undefined) bad.push(`autobuild/reports/${step}.md, "For FINDINGS:", has no line "${id} | <severity> | <for whom> | <the line>": the review calls it not this track's`);
+    if (new RegExp(`^[-*]?\\s*${id}: *repaired\\b`, 'm').test(own)) bad.push(`${id} is called repaired, but the review calls it not this track's`);
+  }
+  if (!mine.includes('C17')) return bad;
+  const file = '.github/workflows/ci.yml';
+  const now = pipelineOf(text(file) ?? '');
+  // Main's own repair can be merged in while the step runs.
+  if (![base, 'origin/main'].some((commit) => pipelineOf(fileAt(commit, file) ?? '') === now)) bad.push(`${file} changed in more than \`env\` and \`timeout-minutes\`: the pipeline is main's (C17)`);
   return bad;
 }
 
@@ -549,7 +628,7 @@ function findings(step) {
   for (const head of ['Read:', 'Findings:', 'Answers:', 'Open points:', 'Not checked:']) {
     if (!new RegExp(`^#*\\s*${head}`, 'm').test(review)) bad.push(`${SECURITY} has no part "${head}"`);
   }
-  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts', 'packages/db/src/generated/apply.ts', 'packages/server-admin/src/tenant-access.ts', 'packages/server-admin/src/procedures/export.ts', 'packages/server-admin/src/procedures/lifecycle.ts', 'packages/db/src/regions.ts', 'packages/db/src/region-scope.ts', 'packages/db/src/region-sweep.ts', 'packages/db/src/registry.ts', 'packages/db/src/tenant-db.ts', 'packages/db/src/role-safety.ts', 'packages/db/src/role-check.ts', 'tools/db/regions-target.mjs', 'tools/regions/set.mjs', ...readdirSync(at('autobuild/reports')).filter((f) => /^TS6Bmerge.*\.review\.md$/.test(f)).map((f) => `autobuild/reports/${f}`)]) {
+  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts', 'packages/db/src/generated/apply.ts', 'packages/server-admin/src/tenant-access.ts', 'packages/server-admin/src/procedures/export.ts', 'packages/server-admin/src/procedures/lifecycle.ts', 'packages/db/src/regions.ts', 'packages/db/src/region-scope.ts', 'packages/db/src/region-sweep.ts', 'packages/db/src/registry.ts', 'packages/db/src/tenant-db.ts', 'packages/db/src/role-safety.ts', 'packages/db/src/role-check.ts', 'tools/db/regions-target.mjs', 'tools/regions/set.mjs', ...mergeReviews()]) {
     if (!review.includes(file)) bad.push(`${SECURITY} does not say that ${file} was read`);
   }
   const found = [...review.matchAll(/^[-*]?\s*(F\d+) \| *(critical|high|medium|low)\b/gim)].map((m) => ({ id: m[1], severity: m[2].toLowerCase() }));
@@ -599,7 +678,9 @@ function findings(step) {
     if (answer[1] === 'repaired') {
       const [, , test = '', title = ''] = answer[2].split('|').map((p) => p.trim().replace(/^[`"]|[`"]$/g, ''));
       if (severity === 'low' && !ALWAYS.includes(id) && /^no test: /.test(test)) continue;
-      const why = noProof(step, base, test, title);
+      // A case the merge of TS6C or its repair wrote counts for these two, one that main brought does not.
+      const merged = BY_MERGE.includes(id) ? beforeMergeOf(TS6C_IN_MAIN) : null;
+      const why = noProof(step, merged ? [merged, TS6C_IN_MAIN] : base, test, title);
       if (why) bad.push(`${id} is called repaired, but ${why}`);
       if (id.startsWith('F')) continue;
       const other = caseOf.get(`${test}\n${title}`);
@@ -608,6 +689,13 @@ function findings(step) {
     }
   }
   if (step === 'TS6BS14a') bad.push(...stackProblems(own));
+  // Decided on 25 December 2026: the command refuses what `db:create` no longer stores (F29).
+  if (step === 'TS6BS14b') {
+    const [, test = '', title = ''] = (/^[-*]?\s*set-credential: repaired *\|(.*)$/m.exec(own)?.[1] ?? '').split('|').map((p) => p.trim().replace(/^[`"]|[`"]$/g, ''));
+    const why = noProof(step, base, test, title);
+    if (why) bad.push(`${report} has no proven line "set-credential: repaired | <file> | <test file> | <title>": ${why}`);
+  }
+  bad.push(...foreignProblems(step, own, review, base));
   finish(bad, `${found.length} finding(s), each answered${handed ? `, ${handed} answer(s) handed on` : ''}; ${OPEN_POINTS.length} open points judged, ${points.length} to repair`);
 }
 
@@ -670,11 +758,17 @@ function suites() {
     const entry = entries.find((e) => e.id === id);
     if (entry && suite.timeout < entry.seconds * 1.5) bad.push(`suite ${id}: its timeout ${suite.timeout} s is under 1.5 times the measured ${entry.seconds} s`);
   }
-  for (const id of ['migrate-all', 'hosts', 'regions-guard', 'regions-signup', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
+  for (const id of ['migrate-all', 'hosts', 'registry', 'regions-guard', 'regions-signup', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
     const entry = entries.find((e) => e.id === id);
     if (missedOnTime(entry, bad)) continue;
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
     else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the last commit`);
+  }
+  // Their files grew with the merge of TS6C and the repairs: the limit follows the measured time.
+  for (const id of ['registry', 'regions-guard']) {
+    const limit = list.find((s) => s.id === id)?.timeout ?? 0;
+    const seconds = entries.find((e) => e.id === id)?.seconds ?? 0;
+    if (limit < seconds * 1.5) bad.push(`suite ${id}: its timeout ${limit} s is under 1.5 times the measured ${seconds} s`);
   }
   for (const id of ['kpi:k3', 'kpi:k5', 'kpi:k6', 'kpi:k7']) {
     const entry = entries.find((e) => e.id === id);
@@ -713,6 +807,12 @@ function docs() {
   const waits = [...(/OPENING_WAITS_FOR = \[([^\]]*)\]/.exec(text('tools/regions/set.mjs') ?? '')?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => `\`${m[1]}\``).join(', ');
   const said = `Still in \`OPENING_WAITS_FOR\`: ${waits}.`;
   if (!(text('docs/RUNBOOK.md') ?? '').includes(said)) bad.push(`docs/RUNBOOK.md does not say "${said}"`);
+  // Finding F12 of the security review: a heading that a command or its code names is there.
+  const headings = (text('docs/RUNBOOK.md') ?? '').split('\n').filter((l) => /^#+ /.test(l));
+  for (const file of linesOf(git('grep', '-lF', 'docs/RUNBOOK.md', '--', 'packages/db/src', 'tools/db')).filter((f) => !/\.test\.ts$/.test(f))) {
+    const body = (text(file) ?? '').replace(/\n\s*(?:\/\/|\*)\s?/g, ' ');
+    for (const [, name] of body.matchAll(/docs\/RUNBOOK\.md, "([^"]+)"/g)) if (!headings.some((h) => h.includes(name))) bad.push(`docs/RUNBOOK.md has no heading "${name}", which ${file} names`);
+  }
   // Against what other tracks and main wrote, not against the last commit: a reviewer may correct
   // this step's own lines, and TS6A's lines count as theirs before and after TS6A is in main.
   const heads = foreignHeads();

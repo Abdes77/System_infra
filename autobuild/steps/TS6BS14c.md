@@ -1,6 +1,6 @@
-# TS6B-dispatch-only-workers · On a host only the workers can become erp_dispatch
+# TS6BS14c · On a host only the workers need the queue's login
 
-**This is no step of autobuild/plan.json yet.** It waits for track TS6C (pull request 220) in `main`, which rewrites most of the files below; autobuild/steps/ORCHESTRATOR_NOTES.md, "The queue's role on a host", says when and how it becomes step TS6BS14c, before the key ring (`TS6B-dispatch-keys.md`, TS6BS14d). Read on 25 December 2026 in 220's head 8cbf1905f and this branch at 5e6b4e11e; no code was run. Where the merged code differs, the code wins and the difference goes under "Deviations".
+Track TS6C (pull request 220) is in `main` since 25691b4a5 and was merged into this branch between TS6BS14 and TS6BS14a; the key ring is the next step, TS6BS14d. Look first: `git merge-base --is-ancestor 25691b4a5 HEAD` exits 0, else `STATUS: BLOCKED`. This text was read on 25 December 2026 in 220's head 8cbf1905f and this branch at 5e6b4e11e, and compared again with main at 25691b4a5: the product files of the table are the same there, and so are clauses 1.7, 1.8 and 5.5 of tenancy.md; 1.4 has one more exception (`tenant.tax_vat_checks`). No code was run. The line numbers were read again in the prepared merge (759e126ee); TS6BS14 is joined to it afterwards, and TS6BS14a and TS6BS14b follow. Where the code differs, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -14,19 +14,19 @@ The third way to that role, a sealed `dispatch` credential opened with `DATABASE
 
 ## Where the login is used outside the workers
 
-`B` = this branch at 5e6b4e11e, `C` = 220's head 8cbf1905f. Search again on the merged tree: `git grep -nE "openQueue\(|jobsQueueOf|dispatchConfigured\(|dispatchDatabaseIds\(|localDispatchIds\(|queueDatabases\(|drainOnce\(" -- packages apps ':!*/test/*'`. The report lists every hit with its owner.
+Lines of the prepared merge of main (759e126ee); TS6BS14's repairs move those of alert-rules.ts a little. `C` in this text is 220's code. Search again on this tree: `git grep -nE "openQueue\(|jobsQueueOf|dispatchConfigured\(|dispatchDatabaseIds\(|localDispatchIds\(|queueDatabases\(|drainOnce\(" -- packages apps ':!*/test/*'`. The report lists every hit with its owner.
 
-| Use | B | C | What it needs |
-| --- | --- | --- | --- |
-| Readiness, packages/server/src/health/facts.ts | :167, :168, :173, :195 | :167, :168, :173, :195 | per database: the age of the oldest due pointer; the age of the oldest ready job of `interactive`, `automation`, `bulk`, `pdf` (not `webhooks`, `staff`, `dead`); the open failures of the last hour outside `staff`. And whether the queue is configured at all (`JOB_QUEUE_MISSING`) |
-| Client cron, packages/server/src/routes/cron.ts | :52, :64, :135 | :49, :61, :131 | the whole role: the stand-in drain. **Stays** |
-| Staff cron, packages/server-admin/src/app.ts | :389, :392 | :409, :412 | the same for queue `staff`. **Stays** |
-| Alerts, fleet/alert-rules.ts, `worker_down` | :78, :177, :182, :183 | :103, :123, :124, :279, :280 | per database and kind (`worker`, `staff`): seen within 24 hours, seen within 5 minutes, at `ctx.now`; in C also which databases a worker cannot serve (`unserved`) |
-| Alerts, `jobs_failing` | :205, :207 | :103, :123, :311, :315 | per database: the number of open failures |
-| Tenant health, fleet/health.ts | :204, :226 | :204, :226 | the open failures of a page's tenants, by tenant |
-| Rollout gate, fleet/rollouts/gate.ts | :121 (`openCountsSince`) | :121 | the open failures of named tenants, each since a time of its own |
-| Operations, procedures/jobs.ts, `jobs.overview` | :42, :72, :87, :90, :141 | :55, :227, :250, :254, :358 | the workers seen in 24 hours (id, kind, queues, build, time); per queue the waiting and active jobs and the age of the oldest ready one; count and age of the due pointers; the open failures |
-| Operations, `jobs.failures`, `.retry`, `.discard` | :236, :284, :317, :341 | :468, :515, :543, :578, :608 | **rows**, not figures: a page of failures, one failure by id, and one write: `open` to `retried` or `discarded` |
+| Use | Lines | What it needs |
+| --- | --- | --- |
+| Readiness, packages/server/src/health/facts.ts | :167, :168 (`localDispatchIds`, the region's own), :173, :195 | per database: the age of the oldest due pointer; the age of the oldest ready job of `interactive`, `automation`, `bulk`, `pdf` (not `webhooks`, `staff`, `dead`); the open failures of the last hour outside `staff`. And whether the queue is configured at all (`JOB_QUEUE_MISSING`) |
+| Client cron, packages/server/src/routes/cron.ts | :52, :64, :135 | the whole role: the stand-in drain. **Stays** |
+| Staff cron, packages/server-admin/src/app.ts | :409, :412 | the same for queue `staff`. **Stays** |
+| Alerts, fleet/alert-rules.ts, `worker_down` | :106, :126, :127, :282, :283 | per database and kind (`worker`, `staff`): seen within 24 hours, seen within 5 minutes, at `ctx.now`; in C also which databases a worker cannot serve (`unserved`) |
+| Alerts, `jobs_failing` | :106, :126, :318 | per database: the number of open failures |
+| Tenant health, fleet/health.ts | :204, :226 | the open failures of a page's tenants, by tenant |
+| Rollout gate, fleet/rollouts/gate.ts | :96 (`openCountsSince`), :121 | the open failures of named tenants, each since a time of its own |
+| Operations, procedures/jobs.ts, `jobs.overview` | :55, :227, :250, :254, :275, :358 | the workers seen in 24 hours (id, kind, queues, build, time); per queue the waiting and active jobs and the age of the oldest ready one; count and age of the due pointers; the open failures |
+| Operations, `jobs.failures`, `.retry`, `.discard` | :468, :515, :543, :578, :608 | **rows**, not figures: a page of failures, one failure by id, and one write: `open` to `retried` or `discarded` |
 
 Not deployed, stays as it is: `tools/kpi/*`, `tools/dev/lib.mjs`, `tools/rehearse/*`, `packages/db/src/testing.ts`, `packages/jobs/src/testing.ts`, `e2e/db.ts`.
 
@@ -34,7 +34,7 @@ Not deployed, stays as it is: `tools/kpi/*`, `tools/dev/lib.mjs`, `tools/rehears
 
 ## 1. The functions
 
-Tenant migration `packages/db/migrations/tenant/3011_queue_figures.sql` (3010 to 3019 are this track's block, docs/DECISIONS.md "TS6A plan (review round 1)"; 3010 is taken, 3011 is free in every branch at GitHub on 25 December 2026; look again: `git ls-tree -r --name-only <ref> packages/db/migrations | grep /301`). Additive. All functions in schema `jobs`, `security definer`, `set search_path = pg_catalog, pg_temp`, every table and type with its schema (packages/db/test/security/definer-rules.ts), `stable` but for the write, no dynamic SQL and **no schema argument**: they read `pgboss.job` and no other queue schema. `revoke all … from public`, then one grant each.
+Tenant migration `packages/db/migrations/tenant/3011_queue_figures.sql` (3010 to 3019 are this track's block, docs/DECISIONS.md "TS6A plan (review round 1)"; 3010 to 3013 and what TS6BS14b took of 3016 on are files of the folder `platform`; in `tenant` 3011 was free in every branch at GitHub and in main 25691b4a5 on 25 December 2026; look again: `git ls-tree -r --name-only <ref> packages/db/migrations | grep /301`). Additive. All functions in schema `jobs`, `security definer`, `set search_path = pg_catalog, pg_temp`, every table and type with its schema (packages/db/test/security/definer-rules.ts), `stable` but for the write, no dynamic SQL and **no schema argument**: they read `pgboss.job` and no other queue schema. `revoke all … from public`, then one grant each.
 
 **The order's "counts and ages only" holds for the functions 1 to 4. It cannot hold for the page of failed jobs**, which shows rows today, retries and discards. Those three (5 to 7) are for `erp_admin` alone and give exactly what the page gets today. None answers a pointer, the data of a job, or a tenant's name.
 
@@ -58,16 +58,16 @@ Tenant migration `packages/db/migrations/tenant/3011_queue_figures.sql` (3010 to
 
 - For the staff process it answers the part of `Queue` that process uses (`databaseId`, `liveWorker`, `stats`, `failures.list/get/resolve/openCounts/openCountsSince`), so the rules, the health pass, the gate and the procedures change where they get it and not what they do with it. The cursor of `failures.list` keeps its form.
 - **A hanging read must not hold a connection of the app.** Today a queue is opened for one readiness read and closed after the deadline; now the read runs on the pool that serves requests. Give the statement a limit in the database (`set local statement_timeout` in a read-only transaction of its own), not only a timer in the process.
-- **A database whose migration is behind** has no such function (SQLSTATE 42883, `isUndefinedFunction`): the figure is *not known*, one log line with the database id per process. It is no `worker_down`, no "0 failures" and no 503.
+- **A database whose migration is behind** has no such function (SQLSTATE 42883, `isUndefinedFunction`): the figure is *not known*, one log line with the database id per process. It is no `worker_down`, no "0 failures" and no 503. In `worker_down` and `jobs_failing` such a database is named once in the log and goes to `ctx.notReached` (TS6BS14, finding F8), so its open alerts stay, and `jobs_failing` ends none while one is missing. A database that does **not answer** still opens `worker_down`, as 220 built it.
 
 ## 3. Who uses it
 
 1. **procedures/jobs.ts**: `jobsQueueOf` answers the reader. The databases are the registry's shared and dedicated ones in service (`queueMayRunOn`), `main` first, no longer `queueDatabases()`; a sleeping one is still not opened, its note speaks for it. What closed queues for idleness or for a refused password in C goes out where the pool does it already; look that a dedicated database without use still gets no statement from this process. `dispatch_not_configured` is never answered any more; the code stays in the contract, the texts and the page. The seam `setJobsQueueOpener` stays: tests put scratch queues in.
-2. **fleet/alert-rules.ts, health.ts, rollouts/gate.ts**: no `dispatchConfigured()` in front of them any more. The one thing the login told and the reader does not is `unserved`, "a worker cannot open this database's credential". Judge it by what the workers write themselves, for `worker` and `staff` each:
+2. **fleet/alert-rules.ts, health.ts, rollouts/gate.ts**: no `dispatchConfigured()` in front of them any more; the two queue rules keep 220's form (`DATABASES_AT_ONCE`, `DATABASE_WAIT_MS`, a sleeping database is not asked) with what the join carried over from TS6BS14's F8. The one thing the login told and the reader does not is `unserved`, "a worker cannot open this database's credential". Judge it by what the workers write themselves, for `worker` and `staff` each:
    - a heartbeat of the kind in 24 hours: as today, `worker_down` when there is none in 5 minutes;
-   - none in 24 hours: `worker_down` only when a worker of that kind lives elsewhere, by a platform note `jobs.serves:<kind>` (packages/jobs/src/lane.ts) as fresh as `servedByWorker` of drain.ts asks that does not name this database, **and** no heartbeat of kind `drain` was seen here in 5 minutes. Without a fresh note nothing is raised, as today for a kind nobody ran.
+   - none in 24 hours: `worker_down` only when a worker of that kind lives elsewhere, by a platform note `jobs.serves:<kind>` **of the database's region** (packages/jobs/src/lane.ts) as fresh as `servedByWorker` of drain.ts asks that does not name this database, **and** no heartbeat of kind `drain` was seen here in 5 minutes. Without a fresh note nothing is raised, as today for a kind nobody ran.
 
-   **A fresh note that does not name a database proves nothing alone:** there is one note per kind for the whole platform, so the workers of two regions, or an old and a new one during a deployment, overwrite each other's; and a database registered a minute ago is in no note yet. Cases: both workers live and the other's note is the last one; a region whose cron still stands in while the EU has workers; a database just registered (the workers read their list every `DATABASES_EVERY_MS`); a database whose sealed credential no worker can open, which must be raised. 220 has the same overwritten note in the drain, where it costs only a connection: one line under `For FINDINGS:` when that is so. A sleeping database keeps its own rule.
+   **A fresh note that does not name a database proves nothing alone:** there is one note per kind and region (the merge put `servesCursor` through `regionCursor`), so an old and a new worker overwrite each other's during a deployment, and `servesCursor` in the staff process, which has no region, names the EU's: read the note of the region that serves the database (`servingRegion`, `regionCursor` of packages/db/src/regions.ts), and for kind `staff` the one there is; and a database registered a minute ago is in no note yet. Cases: an old and a new worker live and the other's note is the last one; a database of another region, served by that region's worker, with the EU's note not naming it (no alert); a region whose cron still stands in while the EU has workers; a database just registered (the workers read their list every `DATABASES_EVERY_MS`); a database whose sealed credential no worker can open, which must be raised. 220's one note for all regions was finding TS6C-L2-4; the merge settled it, and the orchestrator closes it. The note itself is not changed here. A sleeping database keeps its own rule.
 3. **facts.ts**: function 1 on every **shared** database in service that the deployment's region serves (`localDatabaseIds`, the registry's kind; `main` when the list cannot be read). A dedicated one is left out also when a variable names it: readiness is asked every few seconds and would never let it sleep; `worker_down` and `jobs_failing` watch it. That is the one difference in what is shown, and it gets a line in docs/DECISIONS.md. Restored copies fall out with it.
 4. The drain in both cron routes: no change of code. `dispatchConfigured()` in front of it is right.
 
@@ -97,21 +97,20 @@ Then, each failing before its part is built:
 - **Same as before**: on the same rows the reader and `openQueue` give the same `stats()`, counts, pages and `liveWorker`, with a delayed job, a job waiting to retry, a pointer claimed three times, a pointer with a past time, a failure without a tenant and more failures than one page. Shared tables: count differences or own tenants, never absolute totals.
 - a pointer of another tenant is counted (the row-level security trap); a database without the function; a function that hangs holds no connection past the deadline; a dedicated database that sleeps gets no connection; the notes, each alone and neither in development; no `DISPATCH_*` name is read by the reader.
 
-Two existing cases state the old rule and change with it, recorded in docs/DECISIONS.md: jobs.test.ts "without the dispatch URL every procedure answers dispatch_not_configured" (C :621) and alert-rules.test.ts "returns no condition without the dispatch URL" (C :319). They get the opposite and stronger claim. No other assertion is loosened.
+These existing cases state the old rule and change with it, recorded in docs/DECISIONS.md: jobs.test.ts "without the dispatch URL every procedure answers dispatch_not_configured" (C :621) and alert-rules.test.ts "returns no condition without the dispatch URL" (C :319); and registry-rows.slow.test.ts "worker_down opens for main and for an active row without a dispatch URL, which no worker serves; …" (:154): its database `nourl` has no admin connection either, so it cannot be asked. No worker serves it, and the alert must still open for it: through the workers' note when a fresh one leaves it out, else because it does not answer. The log line is then no longer that of the credential. They get the opposite and stronger claim. No other assertion is loosened.
 
 ## Contracts and texts
 
 - **docs/contracts/tenancy.md** (frozen; the owner's standing consent, CLAUDE.md), three clauses: §1.4, `jobs`: `EXECUTE` on `jobs.readiness_figures`; §1.7: `EXECUTE` on the six `jobs.staff_*`; §5.5 (b): only `erp_dispatch` reads, claims and deletes pointers, and their count and age leave through those functions. §1.8 does not change. The added text is short: the functions, their roles, "no pointer and no job data". Then `pnpm contract:record` and one `- CONTRACT <date> | file | sha256 | clause | reason` line in docs/DECISIONS.md, in the form docs/HOWTO.md gives ("How to change a frozen contract"); the step's review is the review it names. `packages/*/test/contract/**` needs no change by this reading: when one is needed, the same rule and a line each.
 - The lists that name grants and functions: packages/db/test/client-role.extras.json, jobs-roles.test.ts, `SURFACE` and `ThreatRow` of packages/server/test/isolation/client-functions.test.ts where they list schema `jobs`, packages/db/test/write-path/exports.test.ts, docs/THREAT_MODEL.md: a row each for function 1, for the six and for the migrator's policy.
 - **docs/RUNBOOK.md**: "When no worker is alive (drain mode)": on a host this is a state that ends at go-live; its item 1 gets the new rule. "Run the job workers", a last item: when Operations shows both workers, take `DISPATCH_TENANT_DATABASE_URL` and every `DISPATCH_TENANT_DATABASE_URL_<ID>` out of the client projects (each region's) and the staff project, redeploy, and look that `/api/health/ready` with the token names neither note. **Should the workers fail later**, the way back is to restart them; putting the variable back is the emergency way and is said as such. "Readiness": the notes, and the changed meaning of the job queue in `configuration-missing`.
-- **docs/HUMAN_TODO.md** 2.10 and 3.2: an added line each: the variable is in the client and staff projects only until the workers run; the variables of the client project for the first worker are those **plus** this one. `.env.example` line 27 on: which processes hold it, and until when. docs/ARCHITECTURE.md 20.9 and the list of variables. Lines of other tracks are not rewritten: an added line beside each says what holds now.
+- **docs/HUMAN_TODO.md** 2.10 and 3.2: an added line each: the variable is in the client and staff projects only until the workers run; the variables of the client project for the first worker are those **plus** this one. `.env.example` line 27 on: which processes hold it, and until when. docs/ARCHITECTURE.md 20.9 and the list of variables. Two sentences of 220 are no longer true and get such a line too: `/api/health/ready` asks every database a variable names and so wakes a sleeping one (docs/HOWTO.md "Register a database and its credentials"; docs/RUNBOOK.md, item 5 of the list on a sleeping database). Lines of other tracks are not rewritten: an added line beside each says what holds now.
 
 ## Read
 
 - autobuild/coord.mjs orders 606, 615 and 748 (`node autobuild/coord.mjs orders | grep -E '^(606|615|748)\. '`)
-- the files of the table; packages/db/src/queue.ts (its head, `stats`, `failures`, `liveWorker`), tenant-db.ts (`openTenantPool`, `tenantStatement`), region-sweep.ts (`localDatabaseIds`); packages/jobs/src/lane.ts and drain.ts (`parseServesNote`, `servedByWorker`), sleep.ts
-- packages/db/migrations/tenant/0200_jobs_queue.sql, 0201_jobs_tables.sql; 0600_change_feed.sql for a policy and a definer function of the same kind
-- docs/HOWTO.md: "a migration", "How to change a frozen contract"
+- autobuild/reports/TS6BS14.md (F8, "Design"), the review of the merge of 25691b4a5 (`autobuild/reports/TS6Bmerge*.review.md`, the newest); the files of the table; packages/db/src/queue.ts (its head, `stats`, `failures`, `liveWorker`), tenant-db.ts (`openTenantPool`, `tenantStatement`), region-sweep.ts (`localDatabaseIds`); packages/jobs/src/lane.ts and drain.ts (`parseServesNote`, `servedByWorker`), sleep.ts
+- packages/db/migrations/tenant/0200_jobs_queue.sql, 0201_jobs_tables.sql; 0600_change_feed.sql for a policy and a definer function of the same kind; docs/HOWTO.md: "a migration", "How to change a frozen contract"
 
 ## Owns
 
@@ -127,7 +126,7 @@ Two existing cases state the old rule and change with it, recorded in docs/DECIS
 - the failing lines of the red tests on the unchanged code stand in the report, and the tests pass
 - the search of the table's section shows, in packages/server and packages/server-admin, the two cron routes as the only code that uses the login; readiness and the notes only look whether the variable is set
 - `pnpm db:migrate` run twice changes nothing the second time; the packages/db/test/security files pass
-- `node autobuild/steps/ts6b-checks.mjs frozen` prints ok; the files of the gate named in ORCHESTRATOR_NOTES.md pass with `node autobuild/steps/ts6b-checks.mjs tests <files>`; `pnpm kpi:k1 --gate` reads 0 leaks
+- `node autobuild/steps/ts6b-checks.mjs frozen` prints ok; the files this step's check `gate` names in autobuild/plan.json pass with `node autobuild/steps/ts6b-checks.mjs tests <files>`; `pnpm kpi:k1 --gate` reads 0 leaks
 - the report has `For HUMAN_TODO:`, `For THREAT_MODEL:`, `For FINDINGS:` and the `<ref> → <owner>` list of the search
 - `pnpm verify` exits 0 in one full run, with the line `Verify: exit 0 in <seconds> s` in the report
 
@@ -135,6 +134,6 @@ Two existing cases state the old rule and change with it, recorded in docs/DECIS
 
 The key ring (next step); hosting the workers and taking the variable out of a real project (go-live, HUMAN_TODO 2.10); new pages or new figures; removing drain mode from the code.
 
-## For the reviewer (Fable, high)
+## For the reviewer
 
 Read the code before this brief's reasons. As `erp_client`, then as `erp_admin`, call every function with every argument you can think of: is there an answer that is not in its row of the table, a pointer, job data, an error text beyond what the page shows, another role that may call it? Does the new policy on `jobs.due` open anything to a login that a deployed process holds? Take the login out of both processes and walk through each page, alert, gate and fact: which one is silent, zero or green where it was right before? Do the same for a database that sleeps, one behind on migrations, one registered a minute ago, a region other than the EU with workers of its own, and workers that died an hour ago. Can a slow count starve the requests of the client process? You repair what you find, and say it.

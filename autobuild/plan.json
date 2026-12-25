@@ -946,7 +946,7 @@
         "node autobuild/steps/ts6b-checks.mjs ci",
         "node autobuild/steps/ts6b-checks.mjs hourly",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14a packages/db/test/migrate/env.test.ts packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/online.test.ts packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/regions/guard.test.ts packages/server/test/isolation/regions.test.ts tools/db/test/regions-target.slow.test.ts tools/checks/test/ci-workflow/ci-workflow.test.ts tools/standby/test/migrate.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/lifecycle/branch.test.ts tools/standby/test/migrate-all.slow.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14a tools/db/databases.test.ts tools/db/typemoves.test.ts packages/db/test/generated/apply.test.ts packages/db/test/migrate/env.test.ts packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/online.test.ts packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/regions/guard.test.ts packages/server/test/isolation/regions.test.ts tools/db/test/regions-target.slow.test.ts tools/checks/test/ci-workflow/ci-workflow.test.ts tools/standby/test/migrate.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/lifecycle/branch.test.ts tools/standby/test/migrate-all.slow.test.ts",
           "timeout_s": 2400
         },
         {
@@ -991,7 +991,82 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14b packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/server-admin/test/databases.test.ts packages/db/test/registry/placement.test.ts packages/db/test/registry/functions.test.ts packages/db/test/regions/add-database.slow.test.ts packages/db/test/regions/guard.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts tools/db/databases.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14b packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/server-admin/test/databases.test.ts packages/db/test/registry/placement.test.ts packages/db/test/registry/functions.test.ts packages/db/test/registry/dispatch.test.ts packages/db/test/regions/add-database.slow.test.ts packages/db/test/regions/guard.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts tools/db/databases.test.ts",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "autobuild/reports/TS6B-security-review.md"
+      ]
+    },
+    {
+      "id": "TS6BS14c",
+      "title": "On a host only the workers need the queue's login",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Order 748: decides which deployed process can become the queue's role and what an app role may learn of a whole database, through new security-definer functions and three clauses of a frozen contract (tenant isolation, docs/REQUIREMENTS.md section 12). An independent review on opus at high reads it; the one Fable reading of the track before it lands covers it too (orders 871, 874, 877).",
+      "depends_on": [
+        "TS6BS14b"
+      ],
+      "covers": [
+        "Q30.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14c packages/db/test/jobs-roles.test.ts packages/db/test/queue.test.ts packages/db/test/queue-tables.test.ts packages/db/test/queue-lag.test.ts packages/db/test/queue-figures.test.ts packages/db/test/security/definer-functions.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/write-path/exports.test.ts packages/db/test/regions/guard.test.ts packages/server/test/health/queue-lag.test.ts packages/server/test/health/readiness.test.ts packages/server/test/health/ready-route.test.ts packages/server/test/isolation/health-ready.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/background/cron-drain.test.ts packages/server/test/background/cron-drain-default.test.ts packages/server-admin/test/jobs.test.ts packages/server-admin/test/cron/cron.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "autobuild/reports/TS6B-security-review.md"
+      ]
+    },
+    {
+      "id": "TS6BS14d",
+      "title": "A key ring of its own for the queue's credential",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Orders 606, 615 and 625, finding TS6C-L2-1: the credential that sees every tenant's job pointers opens in the two workers only (tenant isolation, docs/REQUIREMENTS.md section 12). It stands alone because every reader and writer of a sealed credential changes; an independent review on opus at high reads it; the one Fable reading of the track before it lands covers it too (orders 871, 874, 877).",
+      "depends_on": [
+        "TS6BS14c"
+      ],
+      "covers": [
+        "Q30.27"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs ci",
+        "node autobuild/steps/ts6b-checks.mjs hourly",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14d packages/db/test/registry/seal.test.ts packages/db/test/registry/registry.test.ts packages/db/test/registry/dispatch.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/registry/grants.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/regions/guard.test.ts packages/server/test/isolation/client-functions.test.ts tools/db/databases.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/jobs/test/registry-databases.test.ts packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts packages/jobs/test/drain.test.ts packages/server/test/isolation/registry-worker.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/health/ready-route.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/jobs.test.ts",
           "timeout_s": 2400
         }
       ],
@@ -1017,7 +1092,7 @@
       "effort": "medium",
       "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (full pnpm verify, strict run, readings, caps) and repeats only the cheap parts, so no review.",
       "depends_on": [
-        "TS6BS14b"
+        "TS6BS14d"
       ],
       "covers": [
         "Q30.20",

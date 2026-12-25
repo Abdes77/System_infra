@@ -261,3 +261,89 @@ Three agents read deletion, roles and migrations at 3c9b4882b without the lists 
 **Where the plan differs from the critic.** N1 asks for `DISPATCH_TENANT_DATABASE_URL_<ID>` in the two workers' environment only. Order 615, which holds for every chain, and TS6BS16 name the client and staff projects too, because their drain pass does the background work while no worker is hosted. The briefs follow the order; a URL there gives that project the queue's role on that one database, not on all. Changing it needs a new order.
 
 **Seen and left.** TS6BS15.md also says "about 30 minutes" for the full run; it is not in the critic's list.
+
+### Sixth round: the security review against the repair briefs (25 December 2026)
+
+autobuild/reports/TS6B-security-review.md (a9fb2fa15; it read 743aee5a8) has 29 findings: 2 high, 13 medium, 14 low. TS6BS14 was being built, so its brief is unchanged; TS6BS14a.md and TS6BS14b.md, two gates in plan.json and three checks are. Each finding was compared with the code. Nothing was run but `validate`, `node --check`, `ci`, `docs` and `findings`, the last on a scratch copy with made-up reports (green, and red for each new rule); no test, server or database.
+
+**Who owns what**, by the table of TS6BS14.md: a point by its row; a finding without a point by its file; one in two columns, when it is not high, by the first later step that fits.
+
+| Finding | Severity | Point | Files | Step |
+| --- | --- | --- | --- | --- |
+| F1 | high | C9 | packages/db/src/create.ts | TS6BS14b |
+| F2 | medium | A9 | registry-write.ts (and what staff open) | TS6BS14 |
+| F3 | medium | C2 | server-admin procedures/databases.ts | TS6BS14 |
+| F4 | medium | A5 | registry-write.ts, tools/db/databases.mjs | TS6BS14 |
+| F5 | medium | A3 | platform migrations 3000, 3113 | TS6BS14 (new migration) |
+| F6 | medium | A2 | create.ts | TS6BS14b |
+| F7 | low | A1 | env.ts; the `--note` of databases.mjs and create.mjs; typemoves.mjs | TS6BS14a |
+| F8 | medium | none | server-admin fleet/alert-rules.ts, fleet/alerts.ts, lifecycle/alert-rules.ts | TS6BS14, **not in its brief** |
+| F9 | medium | none | hosts/roles.ts (TS6BS14) and create.ts (TS6BS14b) | TS6BS14b, **between two columns** |
+| F10 | low | none | generated/apply.ts | TS6BS14a |
+| F11 | low | none | ci.yml, job `migrate` | TS6BS14a |
+| F12 | low | none | create.ts, tools/db/create.mjs, docs/RUNBOOK.md | TS6BS14b answers, TS6BS16 writes |
+| F13 | low | A4 | archive-drop.ts | TS6BS14a |
+| F14 | low | A6 | hosts/postgres.ts | TS6BS14b |
+| F15 | medium | C1 | migrate.ts, versions.ts | TS6BS14a |
+| F16 | medium | C3 | registry-write.ts, migrate.ts, create.ts | TS6BS14; its second sequence goes with C17 |
+| F17 | low | C4 | create.ts (stage `active`), registry-write.ts | TS6BS14 |
+| F18 | low | C5 | server-admin procedures/databases.ts | TS6BS14 |
+| F19 | low | C6 | create.ts, registry-write.ts | TS6BS14b |
+| F20 | low | C7 | `resealCredentials`, databases.mjs | TS6BS14b |
+| F21 | low | C8 | create.ts | TS6BS14b |
+| F22 | medium | C10 | create.ts, hosts/neon.ts | TS6BS14b |
+| F23 | medium | C11 | hosts/neon.ts, create.ts | TS6BS14b |
+| F24 | medium | C13 | registry-write.ts, databases.mjs | TS6BS14 |
+| F25 | low | C14 | registry-write.ts | TS6BS14 |
+| F26 | medium | C15 | isolation-probe.ts | TS6BS14 |
+| F27 | high | C16 | registry-write.ts, migration 3002, migrate-targets.ts | TS6BS14 |
+| F28 | low | C20 | migrate.ts, ci.yml | TS6BS14a |
+| F29 | low | C23 | hosts/roles.ts, create.ts | TS6BS14b, in any case |
+
+TS6BS14 hands on 17: F7, F10, F11, F13, F15 and F28 to TS6BS14a; F1, F6, F9, F12, F14, F19 to F23 and F29 to TS6BS14b. **Where two steps meet:** F4 and F15 look at the same wrong credential, when it is stored (TS6BS14) and at each release (TS6BS14a); F5 and F19/F22/F23: the note of TS6BS14b must be closed to `erp_admin` as TS6BS14 closes the mark; F7's `--note` lies in files of the two other columns and is TS6BS14a's by its row. No repair is asked for twice.
+
+**What changed in TS6BS14a.** F10 and F11 are new. F10 rewrites two cases that pin the opposite; the contract's sentence on a lost lock stays true, so nothing frozen changes. F11 replaces a rule of ci-workflow.test.ts that asked for the job's `env` by a stricter one. F7 has two places more, F15 a second case for the gate, F13 "or none". C1 stays narrower than the review's repair, with the reason; its own test passes. A7 and A8 are out: "no defect" is not built.
+
+**What changed in TS6BS14b.** F9 is new, with the way to test it on the one server all tests share. F1 has the review's own test with two registries, F19, F22 and F23 one note that only the migrator writes, F6 its exact look, F21 a lock that refuses instead of waiting, F12 its answer. The corrected entries of C9 and C11 stay where the review asks for less ("nothing found, go on as today").
+
+**C17.** The verdict is `FINDINGS`, high, main's code. The fifth round's rule "accepted as high is repaired here" has no case any more and is out: chain F brings it to the keeper, TS6BS14a writes the line and touches no group, `needs`, `if`, step or command. F16's second sequence hangs on the same line.
+
+**The checks, all stricter than before.** `findings` asks TS6BS14a for a line under `For FINDINGS:` for each point of its row with that verdict (C12, C17, C18, C19, C21, C22), refuses one that is called repaired, and refuses a change of ci.yml beyond `env`, `timeout-minutes` and comments (compared with the step's base, or with main when its repair came in); what it asks for this track's own findings is unchanged. `ci` looks for the secrets in the steps that need them and refuses one in the job's `env`; it is red until F11 is repaired, and no check of a step before TS6BS14a that is still to run names it. `docs` asks that each RUNBOOK heading the code names is there (F12).
+
+**For the reviewer of TS6BS14**, because its brief does not say it, or says it for less: F8 as a whole; F5's column rights for `erp_admin` (the brief has only the guard on the mark); F4 is medium, so A5 may not be `left` as a low point, and it covers `dispatch`, `backup` and `verify-full` in `set-credential`; F16 also for as many files with another digest, and by checksum; F24's list of allowed query parameters.
+
+### Seventh round: pull request 220 is in main, two steps more (25 December 2026)
+
+Main 25691b4a5 holds track TS6C. It is merged into this branch after TS6BS14 and before TS6BS14a (ORCHESTRATOR_NOTES.md, "After TS6BS14"). Compared by reading and with `git merge-tree`; no test, server or database was run.
+
+**The two waiting briefs are steps.** autobuild/steps/TS6B-dispatch-only-workers.md is TS6BS14c, TS6B-dispatch-keys.md is TS6BS14d, between TS6BS14b and TS6BS15 (which now depends on TS6BS14d); build `opus` high, review `fable` high as the briefs say, so `fable` is in `plan.models`; at 70 % of the week's Fable usage the reviews are `opus` high with a line in FABLE_OWED.md. "Leave it to a repair track" (the ready line for TS6B-F12) is out: the id was never written into FINDINGS.md and is free.
+
+**Their claims against main as merged** (they were written from 8cbf1905f). The product files they name (queue.ts, registry.ts, seal.ts, migration 3023, worker.ts, lane.ts, drain.ts, facts.ts, both cron routes, alert-rules.ts, health.ts, gate.ts, procedures/jobs.ts) did not change between the two commits, so the line numbers and the names hold in main. What did change the briefs:
+
+| What | Where |
+| --- | --- |
+| the overwritten note `jobs.serves:<kind>` is already main's finding TS6C-L2-4 | TS6BS14c asks for no line |
+| 220's documents say "do not store this one yet" and that readiness wakes a sleeping database | an added line beside each: TS6BS14d, TS6BS14c |
+| TS6BS14 asks each database on its own (F8, `askEach`, `notReached`) | TS6BS14c keeps it; a database behind on migrations is one that could not be asked |
+| TS6BS14's gate opens every stored credential with the old ring, `dispatch` too | TS6BS14d gives it the new ring; without it such a database does not come into service |
+| registry-rows.slow.test.ts pins `no_dispatch_url` | named in TS6BS14c, in the gates of both |
+| tools/db/regions-target.mjs stores no `dispatch` credential, it sets the variable | out of TS6BS14d |
+
+**Chain F's own repair.** C12, C17, C19 and C21 are built on main in `claude/chain-f-repairs-18` (not at GitHub yet when this was written). TS6BS14a builds none of them and names that repair in their lines; C18 and C22 stay plain lines. Both change migrate.ts, online.ts, archive-drop.ts and ci.yml: TS6BS14a changes the lines of its findings only, and the notes say what the join has to keep.
+
+**F29 (C23)** is settled by the merge or its repair, at the latest in TS6BS14b, which looks first. TS6BS14d takes the exception out again.
+
+**The checks.** `findings` asks the four lines of chain F for the name of that repair. For F29 and C23 a case counts that was written since before the merge of 25691b4a5 and that main does not have; every other finding is still held to the commit its step began at. The merge reviews the security review must name are those that were there when it was last written: a later merge has its own review, and one that is written again, on Fable, has to name that one too. TS6BS16's paragraph "Put no tenant on a database that only the registry knows" no longer waits for TS6C but for the workers, the ring and the copy.
+
+**Not settled here.** TS6BS14c is a long brief at the limit of one step; when its builder runs out of room, sections 1 to 3 come first and section 4 (the notes of readiness) is the part that can stand alone.
+
+### Eighth round: the prepared merge of main (25 December 2026)
+
+Read: autobuild/reports/TS6BmergeMain25691.md and the code at 759e126ee. No test was run, there or here.
+
+- **Decided: the second way is closed too.** TS6BS14b makes `pnpm db:databases set-credential --role dispatch` refuse a server that is not a loopback one, red test first in tools/db/databases.test.ts; `findings` asks for its line. `reseal` gets no refusal: `resealCredentials` only seals rows that are there. TS6BS14d takes this refusal and the exception of `db:create` out together.
+- **`worker_down`.** An active database without a usable `dispatch` access raises it, critical. `db:create` ends `active`, so the alert can come before anybody could set the variable: its line, TS6BS14d's and the runbook (TS6BS16) say to set `DISPATCH_TENANT_DATABASE_URL_<ID>`, or store the credential, before the database is opened to tenants, and that the alert is expected until then.
+- **The acceptance run.** `registry` (36 s) and `regions-guard` (83 s) are measured first in TS6BS15; `suites` asks for a pass of `registry` and for a limit of at least 1.5 times the reading of both. The core sum has 4 s of room.
+- **The join with TS6BS14**, with the tests its migrations 3012 and 3013 break and `OPENING_WAITS_FOR`, stands in ORCHESTRATOR_NOTES.md. The report numbers no points across its parts, so all its open points were taken in.
+- **Line numbers** in TS6BS14c are those of 759e126ee; TS6BS14a, TS6BS14b and TS6BS14d cite none. What the merge changed in meaning: the workers' note is one per region now, so the staff process has to read that of the database's region (TS6BS14c), and `no_dispatch_url` is gone.
+- **The check `docs`** read the lines of other tracks from the heads merged on the first-parent line. A merge prepared on a branch of this track would have made its own lines count as foreign ones: such a head is left out, and the merges inside it are read.
