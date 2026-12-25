@@ -13,7 +13,7 @@ sends the same bytes as before.
 
 ## Owns
 
-- packages/server/src/connectors/oauth/flow.ts, callback.ts, refresh.ts; registry.ts (the two members and their checks), index.ts
+- packages/server/src/connectors/oauth/flow.ts, callback.ts, refresh.ts; registry.ts (the two members and their checks), index.ts; revoke.ts (its header comment only: the token may travel in a JSON body)
 - packages/server/test/connectors/oauth-token-body.test.ts (new); docs/DECISIONS.md: `- TIMPVHS05: ...`
 
 ## Do not change
@@ -32,7 +32,7 @@ must compile and behave as before).
   member nothing changes, also where that is wrong (Q40.228): 3,600 s with a refresh token, no end without one, and a useless `expires_in` stays `oauth_bad_answer` (`oauth-golden.json` pins it); S09 writes it down.
   **With the member no token is ever stored without an end:** also for a refresh answer that names neither a lifetime nor a new refresh token (else the connection is never renewed again), and an `expires_in` that is
   there but is no lifetime (0, negative, a fraction, other text, too large) takes the default too: the vendor may have rotated the refresh token already, and refusing the answer would lose the connection. It reaches `readTokenAnswer` as one added optional argument, the fifth, after the dialect,
-  **from the finish and from the refresh**. `tokenRequest(def, client, grant)` and `readTokenAnswer(res, now, scopes)` keep working as advertising calls them.
+  **from the finish and from the refresh**. It is an object with the one member `defaultLifetimeSeconds`: the open branch `claude/chain-f-repairs-7` adds an object of its own (`TokenAnswerContext`) at the same place, and so the two become one. `tokenRequest(def, client, grant)` and `readTokenAnswer(res, now, scopes)` keep working as advertising calls them.
 - **The code flow without a refresh token** (B06): such a token now has an end and nobody can renew it. Wanted: calls use it until 60 seconds before its end; the job marks the
   connection `oauth_no_refresh_token` up to an hour earlier, as it does today for a vendor that names a lifetime. So the member is not for a vendor whose tokens never end:
   write that at the member and as a decision line.

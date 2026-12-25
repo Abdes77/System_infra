@@ -18,8 +18,9 @@ app's lists do not show them. The import runner tells "limit reached" from "not 
 - packages/server/src/procedures/connections.ts (`types`: the operations); packages/server/src/intake/sources/run.ts (`callVendor`)
 - packages/server/test/connectors/operation-sources.test.ts, packages/server/test/intake/sources/read-error.test.ts (new); docs/DECISIONS.md: `- TIMPVHS06: ...`
 
-Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
-cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call; TIMPVG a linear
+cleaning of answers (`cleanOf`, `cleanData`); TADQ (`autobuild/specs/TADQ/SPEC.md`, Q41.2301) an operation member `internal?: true`, also checked in `prepare` and left out of
+`connections.types`. Keep your change there small and in a function of its own; build none of the three.
 
 ## Do not change
 
@@ -33,8 +34,8 @@ Every existing test, the test files of S01 to S05, the staff list, both API cont
 - `callConnector` answers `invalid_input` for a caller not listed, in `prepare`: before secrets, refresh and request; no call record, as for an unknown operation today.
 - `connections.types` leaves an operation out when its list lacks `workflow`. The staff list shows all of them.
 - Every `import_*` operation in `main` (today seven, all in pipedrive.ts; look again) gets `sources: ['import']`. `current_user`, Pipedrive's connection test, stays open.
-- **Two open branches add `import_*` operations without `sources`:** TIMPVG (types/google.ts) and TIMPVM (types/microsoft.ts). P03 walks `connectorTypes()` on purpose, so it
-  turns red where they meet this track: the one that merges second adds `sources: ['import']`. The report says so in a line `For TIMPVG and TIMPVM:`, for the pull request.
+- **Six open branches add `import_*` operations without `sources`:** TIMPVA (types/airtable.ts), TIMPVD (monday.ts), TIMPVG (google.ts), TIMPVJ (jobber.ts), TIMPVM (microsoft.ts) and TIMPVN (notion.ts). P03 walks `connectorTypes()` on purpose, so it
+  turns red where they meet this track: the one that merges second adds `sources: ['import']`. The report says so in a line `For TIMPVA, TIMPVD, TIMPVG, TIMPVJ, TIMPVM and TIMPVN:`, for the pull request, and in a line `For TADQ:` that `internal` and `sources` are two members for one purpose.
 - The runner: `{ error }` inside a **200** is mapped already (TIMPV1). New is only the failed call: when `result.detail` is an object with its own member `error` that
   `isSourceCode` accepts, that code is used in place of `codeOfCall(result)`. **Except `bad_answer`, which counts as no detail:** `readAnswer`, the safe reader a vendor will build its `readError` on, gives it for every error body nobody can read, and a
   passing 502 with HTML would end the import instead of waiting. Any other detail is ignored and never logged or shown. `timedOut` stays as it is.
@@ -70,7 +71,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - P01 to P08 have passing tests; all earlier cases still pass
 - all tests of the intake, of `connections`, of the workflow step and of data sources pass unchanged
 - the type check above exits 0; no contract changed
-- `- TIMPVHS06:` lines: the error detail and why `bad_answer` is none, the staff list, the two branches
+- `- TIMPVHS06:` lines: the error detail and why `bad_answer` is none, the staff list, the open branches
 - the three phases and one full verify
 
 ## Review
