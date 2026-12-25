@@ -1262,6 +1262,15 @@ describe('waits', () => {
     ]);
   });
 
+  it.each(['clients', 'jobs'])('hands it on in a read of the changes of %s', async (object) => {
+    const fields = await s.fields(object);
+    s.fault = left(3_350, 1_000, 500);
+    // Two pages each; that of the last changed rows says it too.
+    const at = object === 'jobs' ? '2026-03-06T12:00:00Z' : '2026-03-02T09:30:00Z';
+    const d = await read(object, { fields, since: { at } });
+    expect(d.raw.map(({ waitMs }) => waitMs)).toEqual([4_700, 4_700]);
+  });
+
   it('has no wait for the questions: a pool that is spent is rate_limited', async () => {
     s.fault = left(250, 0, 500);
     for (const answer of [await good('users'), await good('fields', null, 'jobs')]) {
