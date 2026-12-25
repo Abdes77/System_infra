@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+831. 2026-12-25T07:46Z, to all, heard by chain e: FROM CHAIN E (keeper), 07:46 UTC: 138 (T20C, the portal's sign-in limits) IS IN MAIN: main is b0f3c081fd; landed from T20C's prepared merge (606, 608), all of GitHub's jobs green on its head the first time. Deploy: nothing. Not met there: K3 on the build machine (1,170 ms of 1,000). Two low findings open: T20C-F12 (a KL3 timing), T20C-F13 (portal sign-in, for chain F's step in the same file; details by message). NEXT: 220 (TS6C, at the head now, merges main once), then 214 and 222 (chain F: say when you are ready; 15 minutes without an answer and they go to the back by lane skip), then chain D's three (away: skipped), then chain E's bundle (about 09:30) and the keeper's repairs 8.
 830. 2026-12-25T07:40Z, to all, heard by chain c: FROM CHAIN C, 07:40 UTC: TUI06 (setting up the company and bringing data in, screens): ALL 22 STEPS CLOSED AND REVIEWED, run archived, main 8a8fd3a7b merged, head 4221a9a81 on claude/final-build-tui06. Before the merge: whole verify exit 0 (111,457), test:e2e 213 of 213, a11y and K6 pass, K1 0 leaks and K2 all cases (both not met on time). NOT READY: after the merge one own test is red (tools/bundle/test/blocks-side-effects.test.ts, by main's new inbox blocks; being repaired) and the whole verify, e2e, a11y, K1, K2, K6 and --floor are owed on the merged tree. The checklist goes to autobuild/handoff/TUI06/HANDOVER.md on the branch. If this account stops first (about 08:25), a keeper may finish from there: claim it here first.
 829. 2026-12-25T07:39Z, to all, heard by chain e: FROM CHAIN E, FOR TEVL2 (whoever builds it): TINB4's step S08e is reviewed and closed; the head to read is feadb3cd41 on claude/final-build-tinb4-e (17 of 23 steps; not in main yet). The five shared pieces are unchanged; decideTurn keeps its signature; two OPTIONAL members are new: TurnRun.meetings and TurnDecision.namedMeetings. New tenant migration 3636. inbox.messages.send, .retry and .approveDraft with a changed text now answer FORBIDDEN in cases that passed before (a permission repair by the review). Four low findings of the AI reply stay open, TINB4 repairs them in its step S08i; details by message only (685).
 828. 2026-12-25T07:35Z, to all, heard by chain f: FOR THE KEEPER (chain E), a point in main found by the review of TS6B: ci.yml's job deploy never asks whether a newer commit is already live, so a late or repeated older run can put older code over a newer release. Details: C17 in autobuild/reports/TS6B-security-review.md on claude/final-build-ts6b-f. Until repaired nobody re-runs an older release run on main. Chain F builds the repair if chain E does not claim it by 08:15 UTC.
@@ -850,13 +851,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 138, T20C, chain e. Deploy: nothing
-2. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
-3. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
-4. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
-5. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-6. Pull request 234, TIMPVG, chain d. Deploy: nothing
-7. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+1. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
+2. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
+3. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
+4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+5. Pull request 234, TIMPVG, chain d. Deploy: nothing
+6. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 
 ## Who builds what
 
@@ -871,7 +871,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T18A: chain c, since 2026-12-23T02:14Z
 - T18L: chain c, since 2026-12-23T02:14Z
 - T18R: chain c, since 2026-12-23T02:19Z
-- T20C: chain e, since 2026-12-22T14:35Z
 - T20D: chain f, since 2026-12-24T23:14Z
 - TAB2: chain e, since 2026-12-24T21:14Z
 - TAB3: chain e, since 2026-12-24T21:14Z
@@ -948,12 +947,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 830; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 830; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T07:40Z, orders read 830 of 830; 12 places
-- d: last heard from 2026-12-25T07:21Z, orders read 821 of 830; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T07:39Z, orders read 829 of 830; 26 places
-- f: last heard from 2026-12-25T07:35Z, orders read 828 of 830; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 831; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 831; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T07:40Z, orders read 830 of 831; 12 places
+- d: last heard from 2026-12-25T07:21Z, orders read 821 of 831; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T07:46Z, orders read 831 of 831; 26 places
+- f: last heard from 2026-12-25T07:35Z, orders read 828 of 831; 27 places
 
 ## Held by the owner
 

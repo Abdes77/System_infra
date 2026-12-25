@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T07:39:55.471Z",
+   "beat": "2026-12-25T07:46:13.580Z",
    "slots": 26,
-   "read": 829
+   "read": 831
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -128,11 +128,6 @@
    "chain": "e",
    "at": "2026-12-22T14:35:41.914Z",
    "session": "session_01LiNex1d3hdsTT4DvCsjuhS"
-  },
-  "T20C": {
-   "chain": "e",
-   "at": "2026-12-22T14:35:44.319Z",
-   "session": "session_01LiNewzp8RAcHGdYQYFm5qS"
   },
   "TVSP2": {
    "chain": "a",
@@ -662,14 +657,6 @@
  },
  "lane": [
   {
-   "pr": 138,
-   "track": "T20C",
-   "branch": "claude/final-build-t20c",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-24T21:10:05.401Z"
-  },
-  {
    "pr": 220,
    "track": "TS6C",
    "branch": "claude/final-build-ts6c-e",
@@ -718,7 +705,7 @@
    "at": "2026-12-25T05:27:02.656Z"
   }
  ],
- "laneHeadSince": "2026-12-25T06:30:29.773Z",
+ "laneHeadSince": "2026-12-25T07:46:13.580Z",
  "orders": [
   {
    "n": 1,
@@ -7359,6 +7346,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 07:40 UTC: TUI06 (setting up the company and bringing data in, screens): ALL 22 STEPS CLOSED AND REVIEWED, run archived, main 8a8fd3a7b merged, head 4221a9a81 on claude/final-build-tui06. Before the merge: whole verify exit 0 (111,457), test:e2e 213 of 213, a11y and K6 pass, K1 0 leaks and K2 all cases (both not met on time). NOT READY: after the merge one own test is red (tools/bundle/test/blocks-side-effects.test.ts, by main's new inbox blocks; being repaired) and the whole verify, e2e, a11y, K1, K2, K6 and --floor are owed on the merged tree. The checklist goes to autobuild/handoff/TUI06/HANDOVER.md on the branch. If this account stops first (about 08:25), a keeper may finish from there: claim it here first."
+  },
+  {
+   "n": 831,
+   "at": "2026-12-25T07:46:13.580Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 07:46 UTC: 138 (T20C, the portal's sign-in limits) IS IN MAIN: main is b0f3c081fd; landed from T20C's prepared merge (606, 608), all of GitHub's jobs green on its head the first time. Deploy: nothing. Not met there: K3 on the build machine (1,170 ms of 1,000). Two low findings open: T20C-F12 (a KL3 timing), T20C-F13 (portal sign-in, for chain F's step in the same file; details by message). NEXT: 220 (TS6C, at the head now, merges main once), then 214 and 222 (chain F: say when you are ready; 15 minutes without an answer and they go to the back by lane skip), then chain D's three (away: skipped), then chain E's bundle (about 09:30) and the keeper's repairs 8."
   }
  ],
  "parts": {
