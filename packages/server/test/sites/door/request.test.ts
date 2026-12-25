@@ -97,6 +97,28 @@ describe('the origin', () => {
     }
   });
 
+  it('of a host with an umlaut is answered the same the 20,000th time as the first (order 679)', () => {
+    // `URL.canParse` of Node 22 answers false for a text with an umlaut after some thousand calls,
+    // for good, when the text lies in memory in one piece. `https://` and a host of 5 characters or
+    // more do not, once joined; a host of 4 characters and a header do.
+    for (const [host, sent, headers] of [
+      ['www.müller.test', 'an ordinary host', { origin: 'https://www.xn--mller-kva.test' }],
+      ['ü.de', 'a host of 4 characters', { origin: 'https://xn--tda.de' }],
+      ['www.müller.test', 'a Referer as typed', { referer: 'https://www.müller.test/a' }],
+    ] as const) {
+      const right = new Request('https://internal.invalid/', { method: 'POST', headers });
+      const evil = { origin: 'https://evil.test' };
+      const wrong = new Request('https://internal.invalid/', { method: 'POST', headers: evil });
+      let refused = 0;
+      let taken = 0;
+      for (let i = 0; i < 20_000; i += 1) {
+        if (!isFromHost(right, host)) refused += 1;
+        if (isFromHost(wrong, host)) taken += 1;
+      }
+      expect({ refused, taken }, sent).toEqual({ refused: 0, taken: 0 });
+    }
+  }, 30_000);
+
   it('is the Referer header without one, and refused without both', () => {
     expect(from({ referer: 'https://www.shop.test/contact?x=1' })).toBe(true);
     expect(from({ origin: 'null', referer: 'https://www.shop.test/' })).toBe(true);

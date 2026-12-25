@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "01LiNex3BzcP5vB2KJ1Livz8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS18S14b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "777af6a32507608b367e8d750a5ed0d2a4e88b5a",
+    "issued": false,
+    "issued_at": "2026-12-25T03:39:24Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS18S01": {
       "status": "done",
@@ -155,7 +164,7 @@
     },
     "TWS18S14b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS18S15": {
       "status": "todo",
@@ -215,6 +224,5 @@
   ],
   "watchdog": "trig_01EhsP3omexQZDsC6vRYb7D3",
   "runner_started_at": "2026-12-23T04:03:48Z",
-  "taken_over_at": "2026-12-24T21:38:10Z",
-  "reason": "brief corrections for migration 4579 before S14b"
+  "taken_over_at": "2026-12-24T21:38:10Z"
 }

@@ -387,6 +387,33 @@ describe('what a commit waits for', () => {
   });
 });
 
+describe('what a flood leaves in the table (TWS18-F11)', () => {
+  it('weighs no more than docs/DECISIONS.md says: 200 bytes a used ticket, 280 a counter, under 4 GiB after a day of 200 sendings a second', async () => {
+    const rows = 100_000;
+    /** The bytes a row takes, the indexes included. */
+    const weight = async (insert: postgres.PendingQuery<postgres.Row[]>): Promise<number> => {
+      await owner`truncate platform.door_marks`;
+      await insert;
+      await owner`vacuum analyze platform.door_marks`;
+      const [size] = await owner`
+        select pg_total_relation_size('platform.door_marks')::float8 as bytes`;
+      return Number(size?.bytes) / rows;
+    };
+    // As `door_use` notes a ticket, and a counter under the 64 hex of its stored key.
+    const ticket = await weight(owner`insert into platform.door_marks (key, count, expires_at)
+      select gen_random_uuid()::text, 1, now() + interval '25 hours'
+        from generate_series(1, ${rows})`);
+    const counter = await weight(owner`insert into platform.door_marks (key, count, expires_at)
+      select encode(sha256(g::text::bytea), 'hex'), 3, now() + interval '1 hour'
+        from generate_series(1, ${rows}) g`);
+    expect(ticket).toBeLessThanOrEqual(200);
+    expect(counter).toBeLessThanOrEqual(280);
+    // A used ticket stays 25 hours; the two counters of an address its window, here an hour.
+    const day = 200 * 90_000 * ticket + 200 * 3600 * 2 * counter;
+    expect(day / 2 ** 30).toBeLessThan(4);
+  }, 60_000);
+});
+
 describe('door_clean', () => {
   /** 25,000 rows past their end, `old-1` the oldest, and 1,000 live ones. */
   const flood = async (): Promise<void> => {

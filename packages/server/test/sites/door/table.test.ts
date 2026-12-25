@@ -232,6 +232,34 @@ describe('a sending that is let through', () => {
     }
   });
 
+  it('by any rule the door takes is counted: what the table would refuse is a TypeError (TWS18-F12)', async () => {
+    const site = newSite();
+    const [first, ...above] = [
+      2_147_483_647,
+      2_147_483_648,
+      1_999_999_999_999_999,
+      2_000_000_000_000_000,
+      Number.MAX_SAFE_INTEGER,
+    ];
+    const open = async (max: number | undefined, ip: string): Promise<string> => {
+      const name = `t-${newId()}`;
+      const ticket = await ticketFor(site, newRule({ name }));
+      const rule = newRule({
+        name,
+        perAddress: { window: 600, max: max as number },
+        perSite: { window: 600, max: Number.MAX_SAFE_INTEGER },
+      });
+      const result = await caught(openDoor(sending(site, { ticket, ip }), site, rule, deps));
+      if (result instanceof Error) return result.name;
+      return JSON.stringify(result).includes('"ok":true') ? 'through' : JSON.stringify(result);
+    };
+    // The networks of an IPv6 sender have the largest multiples of `perAddress.max`.
+    for (const ip of ['203.0.113.1', '2001:db8:1:2::1']) {
+      expect(await open(first, ip), ip).toBe('through');
+      for (const max of above) expect(await open(max, ip), `${ip} ${max}`).toBe('TypeError');
+    }
+  });
+
   it('and cannot be counted at the site is DoorUnavailable, and its address is not counted either', async () => {
     const [site, rule] = [newSite(), newRule({ proofAfter: 0 })];
     const open = async (ip: string) =>

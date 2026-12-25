@@ -6,7 +6,10 @@
 //           over all sites by its /56, and at the site also by its /48.
 //   lane    how many sendings of one ticket kind were let through for this address? This refuses.
 //   passed  how many were let through at the site (`perSite`)? Above it all are suspect, whatever
-//           they proved, and nobody is refused.
+//           they proved, and nobody is refused. Once half of that number is taken, the /56 and the
+//           /48 of an IPv6 sender are counted before the site, each with a part of the number:
+//           above it that network alone is suspect and the site does not count it, so that one
+//           line cannot make everybody suspect. Below half they cost no statement and no row.
 // Lane and passed are what every sending of a flood with solved sums pays, so they go to the table
 // in one call, in this order and with the same end as one by one; when it fails none is counted.
 // Two more are counted in the memory of this process, because they protect it and must write
@@ -35,16 +38,24 @@ import type { SiteRef, TicketKind } from './ticket.ts';
 /** The limits of one public endpoint. One name always goes with the same numbers. */
 export interface DoorRule {
   name: string;
-  /** Let through for one address in each lane, and 5 times that over all sites; then `too_many`. */
+  /**
+   * Let through for one address in each lane, and 5 times that over all sites; then `too_many`. At
+   * most `MAX_PER_ADDRESS`: a limit nobody reaches is written with that number.
+   */
   perAddress: WindowRule;
   /**
    * Let through at the site; above it everything passes as `suspect`. It stops nothing by itself:
-   * the caller says what suspect means for it, or caps its own writes with `countDoor`.
+   * the caller says what suspect means for it, or caps its own writes with `countDoor`. Once half
+   * of it is taken one IPv6 network can be suspect before the site is: a /56 above 5 x
+   * `perAddress.max` or a quarter of this number, a /48 above 25 x or a third, whichever is less,
+   * but never below `perAddress.max`.
    */
   perSite: WindowRule;
   /**
    * The trusted sendings of the whole site in `perSite.window`. Above it a script solves a sum and
    * a sending without script is suspect. 0: always, also for one sending of a caller that wants it.
+   * One IPv6 /48 gets 25 x `addressTrust` of it or half, whichever is less, but never less than
+   * `addressTrust`.
    */
   proofAfter: number;
   /** A tighter number of these for one address, in `perAddress.window`; absent: `perAddress.max`. */
@@ -60,8 +71,15 @@ export interface DoorRule {
 const RULE_NAME = /^[a-z0-9-]{1,40}$/;
 /** What an address may do over all sites, as a multiple of what it may do at one. */
 const ALL_SITES_FACTOR = 5;
-/** What the 256 networks of /56 in one /48 may do at a site, as a multiple of an address's trust. */
+/** What the 256 networks of /56 in one /48 may do at a site, as a multiple of an address's. */
 const BLOCK_FACTOR = 25;
+/**
+ * What an IPv6 network may have of a number of the site: `factor` times what `one` address may, and
+ * at most that number divided by `part`. Without the second a /56, which one home line has, would
+ * have all of it wherever the site's number is not far above that of an address.
+ */
+const partOf = (ofSite: number, part: number, one: number, factor: number): number =>
+  Math.min(one * factor, Math.max(one, Math.floor(ofSite / part)));
 /** The sums made for an address in `perAddress.window`, as a multiple of `perAddress.max`. */
 const SUMS_FACTOR = 50;
 /**
@@ -70,6 +88,8 @@ const SUMS_FACTOR = 50;
  * count too, so that one address cannot keep the turns of ./table.ts taken while it is slow.
  */
 const ASKS_FACTOR = 4;
+/** What the table counts to; `door_count_all` refuses a limit of more than 16 digits. */
+export const MAX_PER_ADDRESS = 2_147_483_647;
 
 /** Throws `TypeError` for limits that cannot be meant: the caller's mistake, never a sender's. */
 export function checkRule(rule: DoorRule): void {
@@ -86,6 +106,9 @@ export function checkRule(rule: DoorRule): void {
     if (!isWhole(rule[part].max, 1)) {
       throw new TypeError(`openDoor: ${part}.max must be a whole number from 1`);
     }
+  }
+  if (rule.perAddress.max > MAX_PER_ADDRESS) {
+    throw new TypeError(`openDoor: perAddress.max must be at most ${MAX_PER_ADDRESS}`);
   }
   if (!isWhole(rule.proofAfter, 0, rule.perSite.max)) {
     throw new TypeError('openDoor: proofAfter must be a whole number from 0 to perSite.max');
@@ -150,7 +173,8 @@ export interface DoorCounters {
   mayAsk(): boolean;
   /**
    * Counts a sending in its lane and, when the lane lets it through, at the site. `entered`: false
-   * above the lane's limit; `inside`: false above `perSite`, too.
+   * above the lane's limit; `inside`: false above `perSite`, or above the part of it that the
+   * networks of an IPv6 sender have, too.
    */
   enter(kind: TicketKind): Promise<{ entered: boolean; inside: boolean }>;
   /** Whether the lane is already known to be full; counts nothing. */
@@ -190,15 +214,24 @@ export function doorCounters(options: {
     { key: keyOf(`${what}-here`, here), rule: { window, max } },
     { key: keyOf(`${what}-everywhere`, whole), rule: { window, max: max * ALL_SITES_FACTOR } },
   ];
+  /**
+   * What a network has of a number of the site runs for the longer of the two windows: it does not
+   * get it again while the site's still counts.
+   */
+  const networkWindow = Math.max(window, rule.perSite.window);
   const addressTrust = rule.addressTrust ?? rule.perAddress.max;
   const trust: Counter[] = [
     // The /56 in place of the /64: the narrower network never has more than the wider one.
     ...ofAddress('trust', addressTrust, networks ? everywhereOf(networks.line) : everywhere),
+    // It bounds the /56 at the site, too.
     ...(networks
       ? [
           {
             key: keyOf('trust-block', hereOf(networks.block)),
-            rule: { window, max: addressTrust * BLOCK_FACTOR },
+            rule: {
+              window: networkWindow,
+              max: partOf(rule.proofAfter, 2, addressTrust, BLOCK_FACTOR),
+            },
           },
         ]
       : []),
@@ -207,7 +240,24 @@ export function doorCounters(options: {
       rule: { window: rule.perSite.window, max: rule.proofAfter },
     },
   ];
-  const passed: Counter = { key: keyOf('passed-site', siteHash), rule: rule.perSite };
+  const passedSite: Counter = { key: keyOf('passed-site', siteHash), rule: rule.perSite };
+  const [siteMax, addressMax] = [rule.perSite.max, rule.perAddress.max];
+  // The parts are less than the half that is left: a network alone does not reach the end, unless
+  // the site's number is so small that one address could.
+  const passedNetworks: Counter[] = networks
+    ? [
+        {
+          key: keyOf('passed-line', hereOf(networks.line)),
+          rule: { window: networkWindow, max: partOf(siteMax, 4, addressMax, ALL_SITES_FACTOR) },
+        },
+        {
+          key: keyOf('passed-block', hereOf(networks.block)),
+          rule: { window: networkWindow, max: partOf(siteMax, 3, addressMax, BLOCK_FACTOR) },
+        },
+      ]
+    : [];
+  /** Remembered in this process, never written: half of the site's number is taken. */
+  const halfTaken = keyOf('passed-half', siteHash);
   const lane = (kind: TicketKind): Counter[] => ofAddress(kind, rule.perAddress.max);
   const sums = {
     key: keyOf('sums', everywhere),
@@ -249,16 +299,23 @@ export function doorCounters(options: {
     enter: async (kind) => {
       const own = lane(kind);
       if (known(own)) return { entered: false, inside: false };
-      const counters = known([passed]) ? own : [...own, passed];
+      const passed = isOver(halfTaken, now()) ? [...passedNetworks, passedSite] : [passedSite];
+      const counters = known(passed) ? own : [...own, ...passed];
       const counted = await countAll(counters);
       // Without an `addressTrust` the lane is the address's one limit: after its last place the next
       // sending is `too_many` at once, and not asked for a sum that would be solved in vain.
       const held = counters.filter((counter, i) => {
         const one = counted[i];
-        const last = counter !== passed && rule.addressTrust === undefined;
+        const last = own.includes(counter) && rule.addressTrust === undefined;
         return one !== undefined && note(counter, one, last);
       });
-      return { entered: own.every((one) => held.includes(one)), inside: held.includes(passed) };
+      const atSite = counted[counters.indexOf(passedSite)];
+      if (atSite !== undefined && atSite.count > siteMax / 2) {
+        const left = atSite.left ?? atSite.retryAfter ?? rule.perSite.window;
+        remember(halfTaken, now() + left * 1000);
+      }
+      const all = (of: Counter[]): boolean => of.every((one) => held.includes(one));
+      return { entered: all(own), inside: all(passed) };
     },
     laneIsFull: (kind) => known(lane(kind)),
     maySolve: () => countInProcess(sums, now()),
