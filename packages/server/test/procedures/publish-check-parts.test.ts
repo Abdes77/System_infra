@@ -28,14 +28,14 @@ const type = {
   rev: 1,
   body: { name: en('Ticket'), pluralName: en('Tickets'), storage: 'json' },
 };
-const field = (fieldId: string, key: string) => ({
+const field = (fieldId: string, key: string, more: object = {}) => ({
   id: fieldId,
   kind: 'field',
   key,
   rev: 1,
-  body: { typeId: TYPE, type: 'text', name: en(key), order: 1 },
+  body: { typeId: TYPE, type: 'text', name: en(key), order: 1, ...more },
 });
-const role = (fields: object) => ({
+const role = (fields: object, more: object = {}) => ({
   id: ROLE,
   kind: 'role',
   key: 'x_editor',
@@ -44,6 +44,7 @@ const role = (fields: object) => ({
     name: en('Editor'),
     grants: { 'config.publish': true },
     rules: { [TYPE]: { read: { allow: true }, fields } },
+    ...more,
   },
 });
 const stack = (...objects: object[]): ConfigStack => ({
@@ -52,7 +53,7 @@ const stack = (...objects: object[]): ConfigStack => ({
 });
 
 /** The issues of a write, as `path message`, and which reads of the past the check asked for. */
-async function judged(before: ConfigStack, after: ConfigStack) {
+async function judged(before: ConfigStack, after: ConfigStack, held?: ConfigStack) {
   const asked: string[] = [];
   const input: PublishCheckInput = {
     before,
@@ -67,7 +68,7 @@ async function judged(before: ConfigStack, after: ConfigStack) {
     },
     lastFields: async () => {
       asked.push('lastFields');
-      return new Map();
+      return new Map(held === undefined ? [] : [[SECRET, [held]]]);
     },
   };
   const check = publishCheck({ userId: USER, staffId: null }, {}, {} as TenantDb);
@@ -99,5 +100,16 @@ describe('publishCheck', () => {
     expect(await judged(before, more)).toEqual({ issues: [], asked: ['lastFields'] });
     expect(await judged(more, before)).toEqual({ issues: [], asked: [] });
     expect(await judged(more, more)).toEqual({ issues: [], asked: [] });
+  });
+
+  it('a field that comes back was hidden when the roles of then or those of today hide it', async () => {
+    const back = field(SECRET, 'x_secret');
+    const gone = `objects.${SECRET} field_shown`;
+    expect((await judged(stack(role({})), stack(role({}), back), opens)).issues).toEqual([]);
+    expect((await judged(stack(role({})), stack(role({}), back), before)).issues).toEqual([gone]);
+    // The rule of today speaks of a tag the field had then.
+    const byTag = role({}, { tagRules: { secret: 'hidden' } });
+    const then = stack(field(SECRET, 'x_secret', { tags: ['secret'] }), role({}));
+    expect((await judged(stack(byTag), stack(byTag, back), then)).issues).toEqual([gone]);
   });
 });

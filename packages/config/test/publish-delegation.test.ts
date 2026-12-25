@@ -876,8 +876,12 @@ describe('a condition over what is hidden from the publisher', () => {
     expect(issuesOf(at(flag('x_name'), r(FLAG)), at(flag('x_name')))).toEqual([]);
     // Published before, hidden then: a new formula in the same write does not open the condition.
     expect(issuesOf(at(flag('x_name'), r(FLAG)), at(flag('x_note')))).toEqual(refused(R));
-    // Seen before, hidden by the same write: what the new schema hides counts for the new role.
-    expect(issuesOf(at(flag('x_note'), r(FLAG)), at(flag('x_name')))).toEqual(refused(R));
+    // Hidden by the same write only, and by nothing that changes a stored value: a default over the
+    // hidden field hides its own. What the new schema hides counts for the new role.
+    const plain = field(FLAG, T1, 'x_flag', 9);
+    const filled = field(FLAG, T1, 'x_flag', 9, { defaultValue: { formula: 'x_note' } });
+    expect(issuesOf(at(plain, r(FLAG)), at(plain))).toEqual([]);
+    expect(issuesOf(at(filled, r(FLAG)), at(plain))).toEqual(refused(R));
     // The role stays as written and the write makes its condition speak of the hidden field.
     expect(issuesOf(at(flag('x_note'), r(FLAG)), at(flag('x_name'), r(FLAG)))).toEqual(refused(R));
     // An unrelated write beside it is not refused.
