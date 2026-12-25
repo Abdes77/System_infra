@@ -1,5 +1,11 @@
 # TUI10: hand-over, renewed after each piece (the account may stop at any time)
 
+**The wake rule (chain D, 25 December 2026). For chain D's own track session, at its first wake after a stop of more than two
+hours, before any work:** (1) `git fetch origin`, `node autobuild/coord.mjs board`, `node autobuild/coord.mjs orders --chain d`.
+(2) The track is claimed by another chain, or this branch or a copy of it (a name ending -b, -e or -f) holds commits that are not
+yours: change nothing, push nothing, send the chain session two lines (what you saw) and wait. (3) Only when the track is still
+chain D's and the branch is as you left it: go on from here, first merging main between two steps.
+
 Branch `claude/final-build-tui10-d` (chain D's copy; chain A's branch is not touched). All work pushed.
 
 ## Where it stands (25 December 2026, 05:18 UTC)
@@ -16,7 +22,8 @@ Branch `claude/final-build-tui10-d` (chain D's copy; chain A's branch is not tou
 
 ## Next three
 
-1. Read `merge-verify.txt`. Look for own copies of a time cursor in this track's code (order 705: import `utcText` from
+1. Read `merge-verify.txt`. `packages/server/src/print/outputs.ts` line 377 makes its own
+   microsecond time text for the list of made files: compare it with main's (order 705: import `utcText` from
    packages/records/src/store/get.ts and `afterSql` from store/cursor.ts). S09's review reads the merge `c4da0cdb7` too.
 2. `node autobuild/ab.mjs resume`, `next`: S09 (builder menu "New page").
 3. S10 (document preview of the draft); then S11 to S20 as in `plan.json`.
