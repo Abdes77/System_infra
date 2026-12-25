@@ -9,11 +9,11 @@ the notification says is true also when some of the mails were out already.
 
 - the two kinds `screens.share.*` and `outputsLink` in `packages/server/src/notifications/kinds.ts`; their texts in `packages/server/src/notifications/locales/en.json`
 - `packages/server/test/notifications/kinds.test.ts`; "stops at the next run when the rights change after two of four were sent" in `packages/server/test/share/send.test.ts`
-- the route `/settings/shared` in `apps/client/src/router.tsx` (TAS5S19)
+- the route `/settings/shared` in `apps/client/src/router.tsx` (TAS5S28)
 
 ## Owns
 
-- `packages/server/src/notifications/kinds.ts` (the two kinds and the comment above them), `packages/server/src/notifications/locales/en.json` (the keys `screens.share.*`), `packages/server/test/notifications/kinds.test.ts`
+- `packages/server/src/notifications/kinds.ts` (the two kinds and the comment above them), `packages/server/src/notifications/locales/en.json` (the keys `screens.share.*`), `packages/server/test/notifications/kinds.test.ts`; one new case in `packages/server/test/share/send.test.ts`
 
 ## Do not change
 
@@ -22,12 +22,15 @@ the notification says is true also when some of the mails were out already.
 ## Interfaces
 
 - `link: () => '/settings/shared'` on both kinds, in the form of `outputsLink`; the comment no longer says that they lead nowhere. The link names no share: the page lists them.
-- `rights_changed`: the text said "the copy was not sent" also when two of four had it, and following it sent those two the copy again. Title and title without a record: "Your shared copy was not sent to everyone". Body: "What you may see changed after you shared it, so a mail that had not gone out yet was not sent. Share it again with those who do not have it." No address, title, number or reason, as today. `not_sent` keeps its texts.
-- Line for `docs/DECISIONS.md`: "both notifications of a share lead to `/settings/shared`, and `rights_changed` speaks of the mails that had not gone out, because a copy can be stopped between two addresses."
+- `rights_changed`: the text said "the copy was not sent" also when two of four had it, and following it sent those two the copy again. Title and title without a record: "Your shared copy was not sent to everyone". Body: "Your rights or the set-up of the workspace changed after you shared it, so a mail that had not gone out yet was not sent. Share it again with those who do not have it." No address, title, number or reason, as today.
+- `not_sent` is also sent when an address is `unconfirmed` (`sentCounts` counts it as not sent; that stays), and its texts said that the mail did not go out: somebody who then shares again mails it twice, which TAS5S26 exists to stop. Title and title without a record: "Not every mail of your share is confirmed". Body: "Some or all of the mails of something you shared did not go out, or we do not know whether they did. Look at each address before you share it again." Label: "Shares whose mails did not all go out for certain". The pattern of today for its body still fits.
+- Why "or the set-up": `permissionsVersion` (`packages/server/src/context.ts`) also holds the version of the published set-up, so a label renamed between two mails stops a copy too. That is safe and stays; the text must not say that the sender lost a right when nobody took one away.
+- Line for `docs/DECISIONS.md`: "both notifications of a share lead to `/settings/shared`, and `rights_changed` speaks of the mails that had not gone out, because a copy can be stopped between two addresses."; "`rights_changed` also comes when only the set-up of the workspace was published anew, because `permissionsVersion` holds its version: the texts say 'your rights or the set-up', and comparing the rights alone is not built."; "the notice `not_sent` says that mails did not go out or that nobody knows, because `unconfirmed` counts as not sent and a mail that may be out must not be shared again on our word."
 
 ## Done when
 
-- `pnpm test packages/server/test/notifications/kinds.test.ts` passes: `describe('the kinds')`, at least 8 tests; the case of the two kinds asks for the link `/settings/shared` where it asked for none (the one thing that changes in it; its pattern for the body fits the new text and stays as it is), one case more: neither text of `rights_changed` claims that nobody got the copy.
+- `pnpm test packages/server/test/notifications/kinds.test.ts` passes: `describe('the kinds')`, at least 8 tests; the case of the two kinds asks for the link `/settings/shared` where it asked for none and for a body of the new words (`/rights or the set-up.*was not sent.*Share it again/` in place of `/may see changed.*was not sent.*Share it again/`); nothing else changes in it. One case more, which also asserts that the texts of `not_sent` do not claim of every missing mail that it was not sent: neither text of `rights_changed` claims that nobody got the copy.
+- `packages/server/test/share/send.test.ts`: one case more in `describe('the send job')` (40 with it): a renamed label is published between asking and sending a copy: nothing is sent, the share is `rights_changed`, and the text the sender gets does not say that they lost a right.
 - The report names the line of the route in `apps/client/src/router.tsx` the link leads to.
 - `pnpm test packages/server/test/notifications packages/server/test/share` passes with no other case edited.
 - `pnpm verify` exits 0 (last section).

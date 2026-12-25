@@ -1,10 +1,10 @@
-# TAS5S19 · The share form, and one's own shares with take back
+# TAS5S19 · The share form
 
 ## Outcome
 
 A person who has a screen before them can share it: as a live link or as a fixed copy, with up to five addresses, a title and a note, and
-reads before pressing what each of the two means. They find everything they shared on one page, see whether the mails went out, and take
-a share back. The form is one component that any part of the app can put beside a screen.
+reads before pressing what each of the two means. A press shares once or fails at once, never later by itself. The form is one component
+that any part of the app can put beside a screen. The page of one's own shares, with take back, is the step after this one (TAS5S28).
 
 ## Where the form stands
 
@@ -14,20 +14,20 @@ A colleague gets no "Share" there: a new share of theirs would go on working aft
 
 ## Read
 
-- `packages/api-contract/src/contract/screens-shared.ts` (all four procedures and what their states mean), `SCREENS_SHARE_REFUSALS` in `packages/server/src/procedures/screens-shared.ts`, the group `records` `share.error` in `packages/i18n/locales/en.json` (a text for each refusal, TAS5S10r)
+- `packages/api-contract/src/contract/screens-shared.ts` (`share`), `SCREENS_SHARE_REFUSALS` in `packages/server/src/procedures/screens-shared.ts`, `shareAddresses` in `packages/server/src/share/addresses.ts` (what `emails.<n>` counts), the group `records` `share.error` in `packages/i18n/locales/en.json` (a text for each refusal, TAS5S10r)
 - `packages/runtime/src/index.ts` (how `AnswerScreen` is exported lazy), `RuntimeApi` in `packages/runtime/src/data/RuntimeDataProvider.tsx`, `useRuntime` in `render/context.tsx`, `data/errors.ts`, `packages/runtime/test/render/helpers.tsx` (`mountApp`) and `packages/runtime/test/render/answer-screen.test.tsx` lines 60 to 200 (a stand-in that notes every call)
-- `apps/client/src/views/shared-screen.tsx` (TAS5S18), `apps/client/src/views/settings/connections.tsx` lines 330 to 700 (a form in a `Dialog`, issues at their fields, `useInfiniteQuery`, a confirmation), `settings/email/common.tsx` lines 60 to 100 (a copy button that says whether it worked)
-- for the look: `autobuild/designs/vanyre/mockups/BlockForm.dc.html` (form), `NavSettingsV2.dc.html` (a settings page), `Components.dc.html` (badges, buttons, states)
+- `apps/client/src/views/shared-screen.tsx` (TAS5S18), `apps/client/src/views/settings/connections.tsx` lines 330 to 700 (a form in a `Dialog`, issues at their fields, `dir` of a field), `settings/email/common.tsx` lines 60 to 100 (a copy button that says whether it worked)
+- for the look: `autobuild/designs/vanyre/mockups/BlockForm.dc.html` (form), `Components.dc.html` (badges, buttons, states)
 
 ## Owns
 
 - `packages/runtime/src/share/ShareScreen.tsx`, `packages/runtime/src/share/form.ts` (new), `packages/runtime/test/share/share-screen.test.tsx` (new); in `packages/runtime/src/index.ts` the lazy export, in `RuntimeDataProvider.tsx` the member `screens` of `RuntimeApi`, nothing else there
-- `apps/client/src/views/settings/shared.tsx` (new, a chunk of its own), its route in `apps/client/src/router.tsx`, the title row of `apps/client/src/views/shared-screen.tsx`, `apps/client/test/shared-list.test.tsx` (new), new cases in `apps/client/test/shared-screen.test.tsx`
+- the title row of `apps/client/src/views/shared-screen.tsx`, new cases in `apps/client/test/shared-screen.test.tsx`
 - `packages/i18n/locales/en.json` (group `sharing`) and `ar-XB.json` (`pnpm i18n:test-language`)
 
 ## Do not change
 
-- The shell, the navigation and the tokens (`views/shell.tsx`, `packages/ui`): track TUI01. **No menu entry**; the page is reached from the form and from `/shared/<id>`, and the entry is asked from TUI01 on the board by the track session.
+- The shell, the navigation and the tokens (`views/shell.tsx`, `packages/ui`): track TUI01. No route and no menu entry.
 - `RuntimeApi.ai`, which main b069e2035 widened (`actionConfirm`, `actionDismiss`): the member for screens stands beside it.
 - `AnswerScreen` and everything in `packages/runtime/src/render`; `packages/server`, `packages/api-contract`; the texts under `records` `share.error`; `e2e` (TAS5S20).
 
@@ -41,35 +41,37 @@ export const ShareScreen: ComponentType<{ screen: ScreenDoc; ownSharesHref?: str
 
 **The form** (a `Dialog`; full width less its margin on a telephone, its content scrolls):
 
-1. What: two radios, "Live link" (chosen first) and "Fixed copy (PDF)", each with its sentence. Link: "Only people of this workspace can open it. Each sees what they may see. They see your name and the title you give it here. The texts written on the screen are not in it, nor any part filtered by a number, an amount or a typed text. It works for 90 days, and you can take it back." Copy: "A PDF with the figures of the moment it is made, of what you may export, and the texts of the screen. Anybody you send it to can read it. It cannot be called back once it is sent."
+1. What: two radios, "Live link" (chosen first) and "Fixed copy (PDF)", each with its sentence. Link: "Only people of this workspace can open it. Each sees what they may see. They see your name and the title you give it here. The texts written on the screen are not in it, nor any part filtered by a number, an amount, a typed text or a chosen person; a date in a filter stays. It works for 90 days, and you can take it back." Copy: "A PDF with the figures of the moment it is made, of what you may export, and the texts of the screen. Anybody you send it to can read it. It cannot be called back once it is sent."
 2. For a link, how: "Get the address" (`to: 'link'`) or "Send by e-mail" (`to: 'email'`). A copy always goes by e-mail.
 3. By e-mail: one field for the addresses, one a line or parted by commas or semicolons, up to 5, with the number left; a note (500). A title in every case (120), empty by default, its hint says that "Shared screen" stands there otherwise. **The title of the screen itself is never put in** (Q46.101).
 4. "Share", "Cancel". What the browser can say itself (no address, a sixth, too long) is said at the field before anything is sent; whether an address is right is judged by the server alone.
-5. `lang` is the language of the app, `timeZone` that of the browser. `commandId` from `newId()`: the same for a second press with nothing changed after an error or no answer, a new one as soon as any field changed. While it is sent both the button and Enter do nothing more.
-6. An answer of `VALIDATION`: the text of `records:share.error.<path>.<code>`, `<path>` up to its first dot or number, at the field it names (`emails`, `note`, `kind`) and else above the buttons; a code without a text gives the general one. After `share_no_export` or `share_unavailable` the link stays to be chosen. `FORBIDDEN`, `NOT_FOUND`, `TENANT_READ_ONLY` and anything else: one general text; the input is kept.
+5. `lang` is the language of the app, `timeZone` that of the browser. While it is sent both the button and Enter do nothing more.
+   **`commandId`** from `newId()`: a new one each time the form is opened, after every answer that made a share, and as soon as a field, the language or the `screen` handed in changed (compared by what it holds: a parent may hand in a new object with the same content at every render); the same only for a further press in the same opening after an error or no answer, with nothing changed. The server answers a known command with the first share without comparing the screen or the texts, also when that share was taken back: an id used too long shows a dead link, or that of another screen, as a success.
+   **Sent at once or failed at once:** `networkMode: 'always'` on the mutation. The default would keep the press without a connection and send it when the connection returns, also after the dialog was closed. Nothing is sent later by itself. An answer that comes after the dialog was closed changes nothing in a form opened since.
+6. An answer of `VALIDATION`: the text of `records:share.error.<path>.<code>`, `<path>` up to its first dot or number, at the field it names (`emails`, `note`, `kind`) and else above the buttons; a code without a text gives the general one. For `emails.<n>` the address the form sent at that place stands before the text, on the page only. After `share_no_export` or `share_unavailable` the link stays to be chosen.
+   `FORBIDDEN`, `NOT_FOUND`, `TENANT_READ_ONLY` and any other answer of the server below 500: one general text; the input is kept. **No answer at all** (the network), **or a 5xx** (also of a proxy: the share may exist all the same; `endedWithoutAnswer` in `data/errors.ts` calls that an answer, so look at the status too): "It is not known whether this was shared. Press Share again without changing anything: nothing is sent twice." and, with `ownSharesHref`, "Or look at what you have shared first." with the link.
 7. Done: for a link its whole address in a read-only field with "Copy" (which says whether it worked; without a clipboard the address is selected); by e-mail "The mails are being sent", never "sent". With `ownSharesHref` a link "What you have shared". Focus goes to that text.
 
+The field for the addresses, the read-only address and an address in an error have `dir="ltr"`; the title and the note `dir="auto"`.
 Closing the dialog drops everything typed; nothing of it is kept in the browser, put into the address or logged. Escape closes it, and the focus returns to the button.
 
-**One's own shares**: route `/settings/shared`, for every member with the feature (no grant), `NotFound` without it or on the app host. `screens.sharedList` a page at a time with "Show more". A list, newest first, as rows that wrap; no table that scrolls sideways on a telephone. Each: title, "Link" or "Copy", when, until when, a `Badge` with the state in words (all eight of the contract; `rights_changed`: "Stopped, because what you may see changed", never "not sent", because some addresses may have it), each address with its state in words; for a link (`path` is there) in any state but `taken_back` and `expired` "Copy address" and "Open": a mailed link works as well while its mails are `sending`, and when they are `sent`, `partly_sent` or `not_sent`; `open` only says that no mail is to be told of.
-While a share on the screen is `sending` the list is asked again every 5 s, and only while the page is visible. Empty: "You have not shared anything yet." with a sentence on how. Loading, error with "Try again", and for `FORBIDDEN` (a support session): "Shares are private to the person who made them."
-
-**Take back**: on each share that has not ended, a button whose name holds the title; a confirmation says, for a link, that it stops working at once, also for those who have the mail; for a copy, that a copy that went out cannot be called back (nothing of a link); for both, that mails not begun are not sent. "Not ended" is any state but `taken_back` and `expired`. Afterwards the row says "Taken back" and a status line says how many mails were out already (`alreadySent`, `_one` and `_other`; none at 0). `NOT_FOUND` (gone meanwhile): the list is asked again. Focus goes to the row.
-
-On `/shared/<id>`, when `mine`: the link "What you have shared", and, unless `screen` is null, `<ShareScreen screen={screen} ownSharesHref="/settings/shared" />`. The features come from `useBlockRuntime().features` of `@erp/blocks` (the runtime's own context has none).
+**On `/shared/<id>`**, when `mine` and unless `screen` is null: `<ShareScreen key={shareId} screen={screen} />`. None in a read-only workspace (`me.stage` is `restricted`: `share` answers `TENANT_READ_ONLY` there although the features may stay on) and none in a support session (`me.support`: `mine` can be true there, and `share` is `FORBIDDEN`). `ownSharesHref` is handed in by TAS5S28, which builds the page behind it. The features come from `useBlockRuntime().features` of `@erp/blocks` (the runtime's own context has none).
 
 ## Done when
 
-- `pnpm test packages/runtime/test/share` passes, with the real catalog and a stand-in that notes every call: `describe('the share form')`, at least 18 tests: the exact input for a link, a mailed link and a copy (a field not shown is not sent); no title of the screen in it; each of the two features off and a client without `screens`: nothing drawn; empty, five and six addresses, with commas and line breaks; each path of a refusal at its place, an unknown code; `share_no_export` and then a link; the same command after an error, a new one after a change; two quick presses give one call; the address and its copy, also without a clipboard; the words after a mail; opened, filled in, sent and closed by keyboard alone, focus back on the button; closed and opened again: empty; labels, descriptions and errors tied to their fields.
-- `pnpm test apps/client/test/shared-list.test.tsx` passes: `describe('own shares')`, at least 12 tests: all eight states and four of an address; a second page; asked again while `sending`, not when hidden and not afterwards; empty, loading, error, support session, feature off (no request); take back with 0, 1 and 2 mails out, cancelled, `NOT_FOUND`; the confirmation names the share and, for a copy, no link; a mailed link that is `sent` can be copied and opened. New cases in `describe('the shared page')`: "Share" for the owner, none for a colleague, none without a screen (at least 16 in all).
-- `pnpm bundle:report` says at most 350 kB for the shell, and `ShareScreen` and both pages are in lazy files.
+- `pnpm test packages/runtime/test/share` passes, with the real catalog and a stand-in that notes every call: `describe('the share form')`, at least 24 tests: the exact input for a link, a mailed link and a copy (a field not shown is not sent); no title of the screen in it; each of the two features off and a client without `screens`: nothing drawn; empty, five and six addresses, with commas and line breaks; each path of a refusal at its place, an unknown code; the third of four addresses refused: that one and no other is named; `share_no_export` and then a link; two quick presses give one call; the address and its copy, also without a clipboard; the words after a mail; opened, filled in, sent and closed by keyboard alone, focus back on the button; closed and opened again: empty; labels, descriptions and errors tied to their fields; `ownSharesHref` given and left out.
+  The command: the same after an error, also when the parent hands in an equal screen as a new object; a new one after a change of a field and after another `screen`; shared, closed, opened and shared again with the same fields: two different ones.
+  The network: `onlineManager.setOnline(false)` and a stand-in that rejects: one call at once and the text for no answer, which a refusal does not show; closed, then `setOnline(true)`: still one call; a stand-in that answers 503: the same text, and the same command at the next press.
+  In `ar-XB`: the `dir` of the fields named above.
+- `pnpm test apps/client/test/shared-screen.test.tsx`: new cases in `describe('the shared page')`: "Share" for the owner; none for a colleague, without a screen, in a read-only workspace, in a support session; from the address of one share to that of another with the form open: the form of the second is closed and empty (at least 23 in all).
+- `pnpm bundle:report` says at most 350 kB for the shell, and `ShareScreen` is in a lazy file.
 - `pnpm test packages/runtime/test/render packages/runtime/test/assistant apps/client/test packages/i18n/test` passes.
-- The report has the lines `Rule 14:`, `Reuse:`, `Screens:` (parts and boards used), `For TAS7:` (the line that mounts the form) and `For TUI01:` (the menu entry: address `/settings/shared`, text `sharing:own.title`, feature `assistant.share`, no grant).
+- The report has the lines `Rule 14:`, `Reuse:`, `Screens:` (parts and boards used) and `For TAS7:` (the line that mounts the form, and that a second screen at the same place gets a `key`).
 - `pnpm verify` exits 0 (last section).
 
 ## Out of scope
 
-- The assistant's panel (TAS7), sharing an ordinary page of the app, "Keep as page" (TAS11), pages shown to named people (TUP4), the browser test (TAS5S20).
+- `/settings/shared`, take back and the link "What you have shared" on `/shared/<id>` (TAS5S28); the assistant's panel (TAS7), sharing an ordinary page of the app, "Keep as page" (TAS11), pages shown to named people (TUP4), the browser test (TAS5S20); other writes of the app that wait for a connection (F-TAS5-13).
 
 ## Rules for this step
 

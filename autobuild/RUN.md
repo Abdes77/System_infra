@@ -1,12 +1,11 @@
-# Track TAS5: where the run stands (25 December 2026, 02:40 UTC, chain F)
+# Track TAS5: where the run stands (25 December 2026, 08:05 UTC, chain F)
 
-Chain F builds this track on `claude/final-build-tas5-f`. Main b069e2035 is merged and reviewed. 11 of 25 steps are done.
+Chain F builds this track on `claude/final-build-tas5-f`. 13 of 29 steps are done and reviewed (S11m and S11r with them).
+Main b069e2035 is merged and reviewed; the merge of a newer main comes now, before TAS5S12r (`autobuild/reports/merge-main-*.md`).
 
-- **Rescue of TAS5S11r** (03:35 UTC): it is built, but the merge of main brought the register `packages/records/test/owner/callers.test.ts`, which lacks this
-  track's two files and is protected for it. The reviewed step **TAS5S11m** completes the register first; then S11r starts from `autobuild/failed/TAS5S11r.patch`
-  and `TAS5S11r.decisions.txt` with a brief that also answers the independent reading of `sharedGet`.
-- **After S11r is done** and no step is open: install `autobuild/wip/plan-draft-2/install-2` (its COMMANDS.md; the paths there name the old scratchpad, use this
-  folder). It adds TAS5S26 to S28 and corrects briefs; reviewed three times, all findings applied. Then delete `autobuild/wip/`.
+- Order of the rest: S12r, S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
+- The plan change of 25 December (S26 to S28) was reviewed three times by an agent that did not write it: `autobuild/PLAN_REVIEW.md`.
+- Findings outside the steps: F-TAS5-1 to F-TAS5-13 in `autobuild/FINDINGS.md`.
 - Check-in: `trig_01K5ouqBah5roK3tsKCYxYvF`, minute 6.
 
 New container: `git fetch --unshallow origin`, `pg_ctlcluster 16 main start`, `pnpm install`, `pnpm db:setup`, then `pnpm db:migrate` and `pnpm db:migrate --target test`

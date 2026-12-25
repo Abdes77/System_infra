@@ -25,7 +25,7 @@ Before writing a piece that is not special to this product, look for an installe
 - **Q46.101 Sharing.** `screens.share` checks the screen for the sender (`checkScreen`), so nothing the sender may not see is stored; only ids of the tenant's published configuration pass, so personal fields fall out. `title` is what the sender types in the share form (at most 120 characters, default the catalog text "Shared screen"); the screen's own title is not taken over, and the assistant leaves `title` empty. A repeated `commandId` answers the first share. At most 50 a user a day (`share_day`), 5 addresses each.
 - **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in, by whatever way of signing in, a person and never an API key (tenancy.md 6.8, 6.9); not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, and none whose filter holds a typed value other than a date, a time, a yes or no, an option they see or a record they can read, D15; of a calendar only that entry goes), the number of parts missing, the typed title and the owner's name. Nothing is read out of a record for it. Nothing left: `removed` and an empty screen.
 - **Q46.103 The screens.** The path `/shared/<id>` in the client app: signed in as everywhere, draws `AnswerScreen`, says how many parts this person may not see. Not signed in: the normal sign-in, then the page. Outside the workspace nothing is shown (TAS5S18).
-  The share form, a component of `@erp/runtime` that any place with a screen mounts; one's own shares with their state and take back at `/settings/shared` (TAS5S19). One browser test with two people of different roles, with the accessibility scans (TAS5S20).
+  The share form, a component of `@erp/runtime` that any place with a screen mounts; one's own shares with their state and take back at `/settings/shared` (TAS5S28). One browser test with two people of different roles, with the accessibility scans (TAS5S20).
 - **Q46.104 The fixed copy.** `mayExport(ctx)` (tenant has `records.csv` or `reports.export`) and `mayExportTypes` (the sender may export records of at least one type on the screen), else `share_no_export`. The copy holds only what the sender may export at the moment of sending, built with `exportAccess` as report files are; it says so when that is less than they may read, and records left out are not counted as missing parts. Job `screens.share.send`: access of the sender as of now; `permissionsVersion` differs from the one at the request: nothing sent, state `rights_changed`, the sender is notified. The screen becomes a report page in memory (`figure` and `chart` and `list` to their report blocks, `board`, `calendar` and `detail` to a list, `text` as text; a block without a counterpart is named in the copy); the PDF is attached; no copy is kept.
 - **Q46.105 The mail.** Catalog texts in the sender's language: who shares, the title, the note as plain text, the link or the PDF. A member's address goes as `member`, any other as `external`. A link to an outside address says that only users of the workspace can open it.
 - **Q46.106 Once each.** One send per address with `idempotencyKey` `screen-share:<id>:<n>`; the job killed at any point and run twice sends each once; state per address in the row. Addresses in the row are emptied 30 days after sending by `screens.share.expire` (daily), which also removes expired shares.
@@ -102,35 +102,39 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 ## Screens for later
 
-Planned on 24 December 2026, after the rule of 9 December (no new screen before the mock-ups) had ended (`docs/REQUIREMENTS.md` section 23, order 79): three steps between TAS5S13r and the independent review TAS5S14r, which covers them too. No other track names these screens.
+Planned on 24 December 2026, after the rule of 9 December (no new screen before the mock-ups) had ended (`docs/REQUIREMENTS.md` section 23, order 79): four steps between TAS5S13r and the independent review TAS5S14r, which covers them too. No other track names these screens.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
 | The shared page `/shared/<id>`, and the way back to it after sign-in | `screens.sharedGet` | TAS5S18 |
 | "Share": copy or live link, addresses, a note; what a copy means | `screens.share` | TAS5S19 |
-| Own shares, take back: `/settings/shared` | `screens.sharedList`, `screens.sharedRevoke` | TAS5S19 |
+| Own shares, take back: `/settings/shared` | `screens.sharedList`, `screens.sharedRevoke` | TAS5S28 |
 | One browser test and the scans of all three | all four | TAS5S20 |
 
 **What other tracks add.** No page of the app shows a screen the assistant made before TAS7 (Q46.143), which waits for TAS1 and TAS3. So the form is mounted on `/shared/<id>` for the owner today, and TAS7 adds `<ShareScreen screen={screen} />` beside `AnswerScreen`: until then
-a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S19 is done.
+a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S28 is done.
 
 **The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 2,090 of 2,400 s and 377 of 566 s. No limit is raised and no suite is added.
 
 ## Hardening before the independent review
 
-Two early readings of the code of 24 December 2026 (requirements, security) found what no planned step owned. Five small steps repair it, all in `packages/server` and all before TAS5S14r, which depends on them and reads them. They change no requirement: each makes the code keep what a requirement above already says.
+Four early readings of the code of 24 December 2026 (requirements, security; then races and what paper leaves out, and the wall between tenants) found what no planned step owned. Seven small steps repair it, in `packages/server` and, for the chart, `packages/print`, all before TAS5S14r, which depends on them and reads them. They change no requirement: each makes the code keep what a requirement above already says.
 
 | Step | What | Requirement |
 | --- | --- | --- |
-| TAS5S21 | A list, record, label or formula that could not be read stops the copy, and the job comes again; before, a copy could go out with an empty list and no word. Pages printed by id and templates stay as they are | Q46.104 |
-| TAS5S22 | The job asks for the features (less what a trial's offer or a read-only policy takes away), the membership and, for a copy, the rights again before each mail; no platform call under the lock of the row; the line on exporting looks at the types of the screen only | Q46.104, Q46.106 |
+| TAS5S21 | A list, record, label or formula that could not be read stops the copy, and the job comes again; before, a copy could go out with an empty list and no word. Pages printed by id and templates stay as they are. No list shows a record twice | Q46.104 |
+| TAS5S22 | The job asks for the features (less what a trial's offer or a read-only policy takes away), the membership and, for a copy, the rights again before each mail; no platform call under the lock of the row; the line on exporting looks at the types of the screen only; a run that never gets to a mail uses up an attempt, so it ends and the sender is told | Q46.104, Q46.106 |
+| TAS5S26 | A mail nobody answered for ends as `sent` or `unconfirmed`, never as "not sent", whatever a later attempt is told | Q46.109 (each address once), Q46.106 |
 | TAS5S23 | The daily job removes openings in slices; the rule on old addresses uses its index; lists and locks no longer read the screen | Q46.101, Q46.106 |
-| TAS5S24 | The words of the mail: the headline is ours, the title stands quoted under the sender's name, a web address is in no subject; one part missing; a title of nothing to see; one rule for what the database can hold (main's `unstorableText`) | Q46.105 |
-| TAS5S25 | The two notifications lead to `/settings/shared` and say what is true when some mails were out | Q46.103, Q46.104 |
+| TAS5S24 | The words of the mail: the headline is ours, the title stands quoted under the sender's name, a web address is in no subject, also not one written with invisible or look-alike characters; one part missing; a title of nothing to see; one rule for what the database can hold (main's `unstorableText`) | Q46.105 |
+| TAS5S27 | A chart in a copy shows every currency and says when groups are missing (`screen.chart`; `report.chart` stays as it is); a calendar holds the period the screen opens with | Q46.104 |
+| TAS5S25 | The two notifications lead to `/settings/shared` and say what is true when some mails were out, or when only the set-up of the workspace changed | Q46.103, Q46.104 |
 
-TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, and two small duplications (`autobuild/FINDINGS.md`, F-TAS5-5 and F-TAS5-6).
+TAS5S11m is no hardening but a repair the merge of main asked for: the register of files that name `owner_id` (`packages/records/test/owner/callers.test.ts`) gets this track's two, the only change of the track under `packages/records`.
+
+TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, two small duplications, the chart of report pages, the columns of a board on paper, a row that slips between two pages of a list, what a press can tell about who is a member, the write rights of the client login, a page that stays open after a take back, and other writes of the app that wait for a connection (`autobuild/FINDINGS.md`, F-TAS5-5 to F-TAS5-13).
 
 ## Steps
 
 `autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10r to S14 do. The path
-`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later"). Order from TAS5S11r on: S11r, S12r, S21, S22, S23, S24, S13r, S18, S19, S20, S25, S14r, S16r, S17r. TAS5S21 to S24 stand before the measurements of S13r; TAS5S25 needs the page of S19 and stands after S20, whose checks compare the tree with the commit of S19.
+`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 and TAS5S28 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later"). Order from here: S11m, S11r, S12r, S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r, S16r, S17r. TAS5S21 to S24, S26 and S27 stand before the measurements of S13r (S27 changes what a copy draws); TAS5S25 needs the page of S28 and stands after S20, whose checks compare the tree with the commit of S28.
