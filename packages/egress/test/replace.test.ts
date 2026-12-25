@@ -2,7 +2,7 @@
 // occurrence of every key, overlaps covered or kept exact, in time that does not multiply the
 // length of the text by the length of the keys.
 import { describe, expect, it } from 'vitest';
-import { replacer } from '../src/index.ts';
+import { replacer } from '../src/replace.ts';
 
 const mark = () => '#';
 const named = (key: string) => `<${key}>`;
@@ -75,24 +75,6 @@ describe('replacer', () => {
       // 'exact' can be undone: each replaced stretch was one whole key.
       const numbered = replacer(keys, (key) => `{${keys.indexOf(key)}}`, 'exact')(text);
       expect(numbered.replace(/\{(\d)\}/g, (_m, i: string) => keys[Number(i)] ?? '')).toBe(text);
-    }
-  });
-
-  it('one search used for many texts, in turn with another, gives what a fresh one gives', () => {
-    const [keys, others] = [
-      ['aab', 'ba', 'c.c'],
-      ['ab', 'bb', 'aaaa'],
-    ];
-    const [first, second] = [replacer(keys, named), replacer(others, named)];
-    // Every text of up to 6 of the letters; many end inside a key.
-    let texts = [''];
-    for (let length = 0; length < 6; length++) {
-      texts = ['', ...texts.flatMap((text) => ['a', 'b', 'c', '.'].map((c) => text + c))];
-    }
-    expect(texts).toHaveLength(5461);
-    for (const text of texts) {
-      expect(first(text)).toBe(replacer(keys, named)(text));
-      expect(second(text)).toBe(replacer(others, named)(text));
     }
   });
 

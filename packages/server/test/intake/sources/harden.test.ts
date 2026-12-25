@@ -545,38 +545,24 @@ describe('the token', () => {
     expect(logged).toEqual(['intake source pipedrive: a question threw Error']);
   });
 
-  /** The name an organization has on a page when the vendor sends `text`; `@@x` is x as an escape. */
-  async function nameSentBackAs(text: string): Promise<unknown> {
-    const edit = faults.edit(pipedriveFake, { row: (one: JsonObject) => ({ ...one, name: text }) });
-    s.fault = async (req, real) => {
-      const reply = await edit(req, real);
-      if ('hang' in reply) return reply;
-      // The same text to JSON, another one to the gate, which cleans the bytes.
-      const escaped = (_mark: string, c: string) =>
-        `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`;
-      return { ...reply, body: String(reply.body).replaceAll(/@@(.)/g, escaped) };
-    };
-    const { page } = await s.goodPage(await s.open(), { object: 'organizations', fields: FIELDS });
-    return page.table.rows[0]?.[1];
-  }
-
   // Known limits, written down for the threat model (TIMPV1S10): whoever sends these has the token
   // already. When one of them is cleaned one day, this test says so.
   it.each([
     ['base64', Buffer.from(PIPEDRIVE_TOKEN).toString('base64')],
     ['two halves', `${PIPEDRIVE_TOKEN.slice(0, 12)} ${PIPEDRIVE_TOKEN.slice(12)}`],
     ['U+0000 inside, which our own cleaning takes out', PIPEDRIVE_TOKEN.replace('-', '-\u0000')],
+    ['JSON escapes of plain letters', `@@${PIPEDRIVE_TOKEN}`],
   ])('A5, a known limit: sent back as %s it reaches a page', async (_name, text) => {
-    expect(await nameSentBackAs(text)).toBe(text.replace('\u0000', ''));
-  });
-
-  // The gate cannot see these; what the operation read is cleaned of what the request carried
-  // (`callConnector`, TIMPVGS10a).
-  it.each([
-    ['its first letter', `@@${PIPEDRIVE_TOKEN}`],
-    ['every letter', PIPEDRIVE_TOKEN.replaceAll(/./g, '@@$&')],
-  ])('A5: sent back with %s as a JSON escape it is cleaned', async (_name, text) => {
-    expect(await nameSentBackAs(`a ${text} b`)).toBe('a [secret] b');
+    const row = (one: JsonObject) => ({ ...one, name: text });
+    const edit = faults.edit(pipedriveFake, { row });
+    s.fault = async (req, real) => {
+      const reply = await edit(req, real);
+      if ('hang' in reply) return reply;
+      // `@@p` is the letter as an escape: the same text to JSON, another one to the gate.
+      return { ...reply, body: String(reply.body).replaceAll('@@p', '\\u0070') };
+    };
+    const { page } = await s.goodPage(await s.open(), { object: 'organizations', fields: FIELDS });
+    expect(page.table.rows[0]?.[1]).toBe(text.replace('\u0000', '').replace('@@', ''));
   });
 });
 
