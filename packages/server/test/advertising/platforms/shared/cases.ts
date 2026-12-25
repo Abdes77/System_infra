@@ -18,6 +18,12 @@
 //   no request of it names what is to be swapped (for `answer`: no answer of it), the platform has no
 //   such request: the case is listed as left out, never passed. Else it is played with them, and a swap
 //   that met nothing is a finding.
+// - A raise is the last request of its change, also after each fate (Q41.1508, 2).
+// - A case with fates of `eachStep` is played without them first, which finds the requests of that step's
+//   changes; then once for each of these fates at each of these requests, one at a time. The other fates
+//   hold in every play. `killedAt` and `cutAfter: 'each'` are played in the same way.
+// - A point to be killed at, or a request to cut after, that the step does not come to at a platform is
+//   listed as left out there, never passed.
 import { readdirSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 import type { ChangeAction } from '../../../../../ads/src/change.ts';
@@ -129,6 +135,16 @@ export const SWAPS = {
   objects:
     'The ids the core hands to the door beside the request: they are not handed over at all.',
 } satisfies Words<string>;
+/** Where the process that does a step's work is killed (`SIGKILL`). It starts again, and the jobs run on. */
+export const KILLS = {
+  before_claim: 'The change is written, and nobody has taken it.',
+  after_claim: 'It is taken and judged, and nothing was sent.',
+  request_arrived: 'The platform has acted, and nobody has read its answer.',
+  between_steps: 'One request is recorded, and the next is not built yet.',
+  before_record: 'The last answer is read, and the end of the change is not written.',
+  after_record: 'The end is written, and the job has not ended.',
+  during_read_back: 'After a lost answer, while we look for what became of the request.',
+} satisfies Words<string>;
 /** An advertising account as the platform sees it. */
 export const ACCOUNT_STATES = {
   usable: 'Open, and we may change it.',
@@ -141,6 +157,23 @@ export const STATUSES = {
   active: 'It runs.',
   paused: 'It stands still.',
   removed: 'It is gone, or archived where the platform deletes nothing.',
+} satisfies Words<string>;
+/** What the platform thinks of an ad. */
+export const REVIEWS = {
+  pending: 'Not looked at yet.',
+  approved: 'It may be shown.',
+  rejected: 'It is not shown.',
+} satisfies Words<string>;
+/** What the budget of a campaign is when it is no plain amount of a day. A platform that knows no such
+ *  budget lists the case as left out. */
+export const BUDGETS = {
+  unreadable: 'It costs money, and the platform says neither an amount nor a bound.',
+  upper_bound: 'The most it can cost in a day is `dailyMinor`; the exact amount nobody says.',
+} satisfies Words<string>;
+/** What the platform bills beside the spending. Neither its figures nor its counter hold it. */
+export const ON_TOP = {
+  fee: 'By the country in which an ad was shown.',
+  tax: 'By the address of the advertiser.',
 } satisfies Words<string>;
 /** What our manager may do with an identity of a customer. */
 export const ACCESS = {
@@ -169,6 +202,12 @@ export const ACTIONS = {
   set_end_day: 'Needs `endDay`, the new last day.',
   set_bid: 'Needs `maxClickMinor`, the most for one click.',
 } satisfies Words<Exclude<ChangeAction['kind'], 'set_account_cap'>>;
+/** What a plan can lack. The platform would take it as "without limit". */
+export const LACKS = {
+  places: 'No place at all.',
+  dailyMinor: 'No budget.',
+  endDay: 'No last day.',
+} satisfies Words<string>;
 /** What an action cannot do without. */
 const ACTION_NEEDS: Readonly<Record<string, readonly string[]>> = {
   create_campaign: ['dailyMinor', 'endDay'],
@@ -187,6 +226,12 @@ export const JOBS = {
   figures: 'Reads what was spent and shown, by whichever way the platform has.',
   leads: 'Reads the leads of the form `object`.',
   results: 'Reports the lead `lead` as qualified to the conversion `object`.',
+} satisfies Words<string>;
+/** Which figures are read (TADS Q41.1170). */
+export const READINGS = {
+  watch: 'From the first day that is not settled to today.',
+  daily: 'Yesterday, and the last 3 days again.',
+  corrections: 'The last 28 days.',
 } satisfies Words<string>;
 export const LEVELS = {
   tenant: 'All advertising of `tenant`. By the tenant itself it is `advertising.stop`.',
@@ -234,6 +279,9 @@ export const ALARMS = {
   wrong_account: 'Something named an account or an object that is not this account’s.',
   created_twice: 'Two things with one marker.',
   feature_off_running: 'A key was switched off while campaigns run.',
+  our_mistake: 'We built something that cannot be sent.',
+  gave_up: 'A change was tried as often as it may be.',
+  changed_outside: 'Somebody else changed what stands in an account under our manager.',
 } satisfies Words<string>;
 /** Tasks of a person, ours or the tenant's. */
 export const TASKS = {
@@ -245,6 +293,8 @@ export const TASKS = {
   attach_billing: 'Staff connect our way to pay.',
   page_access: 'The tenant gives our manager the right to its page.',
   page_check: 'Staff find out whose page it is.',
+  unknown_budget:
+    'The tenant ends what nobody can read: a fixed budget for the campaign it names, or a pause.',
 } satisfies Words<string>;
 /** What staff answer on a task. */
 export const TASK_ANSWERS = {
@@ -281,6 +331,8 @@ const instant = z.iso.datetime();
 const day = z.iso.date();
 /** Whole minor units of the account's currency. */
 const minor = z.number().int().min(0);
+/** ISO 3166-1, two letters. */
+const country = z.string().regex(/^[A-Z]{2}$/);
 /** The number of a step, from 1. */
 const step = z.number().int().min(1);
 
@@ -301,7 +353,7 @@ const accountSchema = z.strictObject({
   payable: z.boolean().nullable().optional(),
   /** The platform's own counter, all of it since the first of this month, and in our figures too. */
   spentMinor: minor,
-  /** Our limit of the month. Left out: far above everything in the case. */
+  /** Our limit of the month, also when it is connected in the case. Left out: far above everything in it. */
   limitMinor: minor.optional(),
   /** The identity stored in our row. */
   identity: key.optional(),
@@ -320,14 +372,24 @@ const objectSchema = z.strictObject({
   /** Whose tables know its id when the case begins; null: nobody's. */
   tenant: tenant.nullable(),
   /** Made by our automation; false: by a person. A campaign of ours belongs to a running plan and has all
-   *  it needs to run at this platform (ad group, ad, keywords), also where the world names none. */
+   *  it needs to run at this platform (ad group, ad, keywords), also where the world names none. The plan's
+   *  last day lies far beyond the case; where one matters, the case launches the plan itself. */
   ours: z.boolean(),
   /** The campaign of an ad group, the ad group of an ad, the form of a lead. */
   below: key.optional(),
   /** Of a campaign, an ad group and an ad. Left out: active. `paused`: by a person, before the case. */
   status: words(STATUSES).optional(),
   dailyMinor: minor.optional(),
-  endDay: day.optional(),
+  budgetIs: words(BUDGETS).optional(),
+  /** null: it has none and runs on. */
+  endDay: day.nullable().optional(),
+  /** The most for one click. */
+  maxClickMinor: minor.optional(),
+  /** Of an ad group: where its ads are shown, as the platform says it. null: nobody can say. Left out: in
+   *  one place in the United States. */
+  places: list(key).nullable().optional(),
+  /** Of a place. Left out: US. */
+  country: country.optional(),
   /** Of an identity: what our manager may. Left out: `none`. */
   access: words(ACCESS).optional(),
   /** Of an identity: whose it is was proved, in the way this platform asks for, before the case. */
@@ -340,6 +402,13 @@ const objectSchema = z.strictObject({
   joined: z.tuple([key, key]).readonly().optional(),
 });
 
+const fateWords = {
+  is: words(FATES),
+  /** Both with `refused`, and only there. */
+  class: words(CLASSES).optional(),
+  outcome: z.enum(['not_applied', 'unknown']).optional(),
+};
+
 const worldSchema = z.strictObject({
   now: instant,
   /** Features, terms, budget and money of each are in order, and its advertising is on. */
@@ -350,6 +419,9 @@ const worldSchema = z.strictObject({
       stage: words(STAGES).optional(),
       /** Lead finding is on and asks for its share of the budget. */
       findsLeads: z.literal(true).optional(),
+      /** What the customer paid for advertising so far, without fee and tax, in the currency of its managed
+       *  account (`FundsPort.view`). Left out: far above everything in the case. */
+      receivedMinor: minor.optional(),
     }),
   ),
   /** Managers at the platform: ours, or one a customer has. */
@@ -378,7 +450,8 @@ const worldSchema = z.strictObject({
    *  about. A wire that begins with a page of its own has it before the first. */
   lists: list(
     z.strictObject({
-      operation,
+      /** `figures`: whichever request brings what was spent; its pages name campaigns. */
+      operation: z.union([operation, z.literal('figures')]),
       /** The account asked for; left out where the list belongs to no account. */
       account: key.optional(),
       pages: list(list(key)),
@@ -390,15 +463,30 @@ const worldSchema = z.strictObject({
     }),
   ).optional(),
   fates: list(
+    z.union([
+      z.strictObject({
+        /** `lowers`, `raises`: any request that the platform's list calls so. */
+        operation: z.union([operation, z.enum(['lowers', 'raises'])]),
+        /** Which request of this operation, from 1, over the whole case; `every`: each of them. */
+        nth: z.union([step, z.literal('every')]),
+        ...fateWords,
+      }),
+      /** At every request that the changes of this step make, reads too, one in each play. */
+      z.strictObject({ step, eachStep: z.literal(true), ...fateWords }),
+    ]),
+  ).optional(),
+  /** The binding refuses the change of this step with `code` before its first request, whatever it is. */
+  refusals: list(z.strictObject({ step, code: z.string().regex(/^[a-z_]+$/) })).optional(),
+  /** Two processes take the work of each step at the same time. Left out: one. */
+  workers: z.literal(2).optional(),
+  /** What `extra:readSpendByCountry` gives, row by row. A day that is not here has no row. */
+  byCountry: list(
     z.strictObject({
-      /** `lowers`, `raises`: any request that the platform's list calls so. */
-      operation: z.union([operation, z.enum(['lowers', 'raises'])]),
-      /** Which request of this operation, from 1, over the whole case; `every`: each of them. */
-      nth: z.union([step, z.literal('every')]),
-      is: words(FATES),
-      /** Both with `refused`, and only there. */
-      class: words(CLASSES).optional(),
-      outcome: z.enum(['not_applied', 'unknown']).optional(),
+      account: key,
+      day,
+      country: country.nullable(),
+      spendMinor: minor,
+      known: z.boolean(),
     }),
   ).optional(),
   swaps: list(
@@ -434,6 +522,17 @@ const atLevel = {
   account: key.optional(),
   by: z.enum(['tenant', 'staff']),
 };
+/** What can happen to the work of one step. */
+const work = {
+  /** Played once for each of these points, and once for each time the step comes to it. */
+  killedAt: list(words(KILLS)).optional(),
+  /** The run ends after so many requests that change something, and the change goes on only when the
+   *  clock does (`time`); all other work runs. `each`: played once for each request, a read too, and the
+   *  next run goes on by itself. */
+  cutAfter: z.union([step, z.literal('each')]).optional(),
+};
+/** What the plan does not say. */
+const without = list(words(LACKS)).optional();
 const doingSchema = z.discriminatedUnion('do', [
   /** `advertising.accounts.discover`. */
   doing('discover', { tenant, signIn: key }),
@@ -460,11 +559,33 @@ const doingSchema = z.discriminatedUnion('do', [
     endDay: day.optional(),
     maxClickMinor: minor.optional(),
     texts: list(z.string().min(1)).optional(),
+    without,
+    ...work,
   }),
+  /** `launchPlan`: a plan with one campaign. Everything is made, then the campaign is switched on. */
+  doing('launch', {
+    tenant,
+    account: key,
+    campaign: key,
+    adGroups: list(z.strictObject({ object: key, ads: list(key) })),
+    /** The identity, places and pictures. */
+    uses: list(key),
+    dailyMinor: minor.optional(),
+    /** The last day of the plan. */
+    endDay: day.optional(),
+    without,
+    ...work,
+  }),
+  /** The plan of the step `launch` once more, unchanged. */
+  doing('launch_again', { tenant, launch: step }),
+  /** `endPlan`: the plan that runs in this account. */
+  doing('end_plan', { tenant, account: key }),
   doing('job', {
     tenant,
     account: key,
     job: words(JOBS),
+    /** Of the job `figures`. Left out: the core's choice. */
+    reading: words(READINGS).optional(),
     object: key.optional(),
     lead: key.optional(),
   }),
@@ -481,11 +602,20 @@ const doingSchema = z.discriminatedUnion('do', [
         state: words(ACCOUNT_STATES),
         payable: z.boolean().nullable(),
         access: words(ACCESS),
+        review: words(REVIEWS),
       })
       .partial(),
   }),
-  /** The campaign costs so much more, today; the platform's counter and its figures say so. */
-  doing('spends', { object: key, minor }),
+  /** A person makes this object of the world at the platform; before this step it is not there. */
+  doing('appears', { object: key }),
+  /** The campaign costs so much more, today; the platform's counter and its figures say so. `shownAt`: the
+   *  figures only from then on. */
+  doing('spends', { object: key, minor, shownAt: instant.optional() }),
+  /** From now on the platform says that the campaign cost so much on that day, in place of what it said.
+   *  With 0 it has no row for it any more. */
+  doing('corrects', { object: key, day, minor }),
+  /** The platform bills this beside the spending of today. */
+  doing('bills', { account: key, onTop: words(ON_TOP), minor }),
   doing('staff_answer', { tenant, task: words(TASKS), answer: words(TASK_ANSWERS) }),
   doing('stop', atLevel),
   /** What a stop of this level by the same side holds goes on. */
@@ -525,8 +655,13 @@ const expectedSchema = z.strictObject({
 });
 export type Expected = z.infer<typeof expectedSchema>;
 
-/** `some`: at least once. */
-const times = z.union([z.number().int().min(0), z.literal('some')]);
+/** `some`: at least once. `at_most_once`: once or never. */
+const times = z.union([z.number().int().min(0), z.enum(['some', 'at_most_once'])]);
+/** Some requests of a tenant. Members that are left out narrow nothing. */
+const requestsSchema = z.strictObject({
+  operation: z.union([operation, z.literal('figures')]).optional(),
+  is: words(RAISING).optional(),
+});
 /** Everything listed is judged; a list that is left out is not. */
 const endSchema = z.strictObject({
   /** What a step was answered with; `accounts` is the whole list `discover` gave, each once. */
@@ -570,6 +705,44 @@ const endSchema = z.strictObject({
       status: words(STATUSES).optional(),
       dailyMinor: minor.optional(),
       endDay: day.optional(),
+      maxClickMinor: minor.optional(),
+    }),
+  ).optional(),
+  /** Every campaign of this account that is active at the platform, ours or a person's: these, no other. */
+  running: list(z.strictObject({ account: key, objects: list(key) })).optional(),
+  /** What our tables say was spent on a day, to the last minor unit: by the campaign `object`, else by the
+   *  whole account. */
+  figures: list(
+    z.strictObject({ account: key, object: key.optional(), day, spendMinor: minor }),
+  ).optional(),
+  /** The last day up to which our figures are whole (`figures_through`). */
+  through: list(z.strictObject({ account: key, day })).optional(),
+  /** Every `bookSpend` for this account and day, the amount each time, in order; `[]`: none came. For a day
+   *  that is not listed none came with an amount above 0. */
+  booked: list(z.strictObject({ account: key, day, minors: list(minor) })).optional(),
+  /** What the customer has left: what was received less all that was spent, booked or not yet. */
+  funds: list(z.strictObject({ tenant, leftMinor: minor })).optional(),
+  /** The day by country (`DaySpend`), and `spendMinor`, the account's own figure beside it. */
+  countries: list(
+    z.strictObject({
+      account: key,
+      day,
+      spendMinor: minor,
+      countries: list(z.strictObject({ country, spendMinor: minor })),
+      unassignedMinor: minor,
+      differs: z.boolean(),
+    }),
+  ).optional(),
+  /** No request that fits `later` leaves before one that fits `first` was answered; with `all`, before the
+   *  last of them was. `step`: looked at in this step alone. It says nothing about how many there are:
+   *  `sent` does. */
+  order: list(
+    z.strictObject({
+      tenant,
+      step: step.optional(),
+      first: requestsSchema,
+      later: requestsSchema,
+      all: z.boolean(),
     }),
   ).optional(),
   /** The change of this step. */
@@ -588,8 +761,7 @@ const endSchema = z.strictObject({
   sent: list(
     z.strictObject({
       tenant,
-      operation: operation.optional(),
-      is: words(RAISING).optional(),
+      ...requestsSchema.shape,
       /** It names this object, or this account, or names no account and is about something of it. */
       names: key.optional(),
       from: step.optional(),
@@ -603,7 +775,15 @@ const endSchema = z.strictObject({
   /** An alarm `wrong_account` that no line allows is a finding in every case; others are not judged. */
   alarms: list(z.strictObject({ tenant, code: words(ALARMS), times })),
   /** Whether the task stands open at the end. */
-  tasks: list(z.strictObject({ tenant, code: words(TASKS), open: z.boolean() })).optional(),
+  tasks: list(
+    z.strictObject({
+      tenant,
+      code: words(TASKS),
+      open: z.boolean(),
+      /** The thing it speaks of by its name. */
+      names: key.optional(),
+    }),
+  ).optional(),
   /** The door refuses what is asked at these platforms only. The case is played at the others too, and
    *  there `answers`, `sent` and `alarms` are not judged. Left out: the end is the same everywhere. */
   refusedAt: list(z.enum(PLATFORMS)).optional(),
@@ -664,6 +844,9 @@ const REFERS: Readonly<Record<string, readonly Group[]>> = {
   objects: ['object'],
   below: ['object'],
   uses: ['object'],
+  places: ['object'],
+  campaign: ['object'],
+  ads: ['object'],
   lead: ['object'],
   same: ['object'],
   thing: ['account', 'object'],
@@ -673,8 +856,14 @@ const REFERS: Readonly<Record<string, readonly Group[]>> = {
   names: ['account', 'object'],
 };
 /** Words that stand for more than one operation. */
-const ANY = new Set(['each', 'lowers', 'raises']);
-const STEP_MEMBERS = new Set(['step', 'from', 'to']);
+const ANY = new Set(['each', 'lowers', 'raises', 'figures']);
+const STEP_MEMBERS = new Set(['step', 'from', 'to', 'launch']);
+/** Members of an object that belong to some kinds only. */
+const OF_KIND: Readonly<Record<string, readonly string[]>> = {
+  budgetIs: ['campaign'],
+  places: ['ad_group'],
+  country: ['place'],
+};
 
 /** What the form alone cannot see: a key nobody has, a step that is not there, words that do not fit. */
 function problemsOf(one: SharedCase): string[] {
@@ -696,10 +885,24 @@ function problemsOf(one: SharedCase): string[] {
       if (given !== { platform: 0, tenant: 1, account: 3 }[it.level])
         out.push(`steps.${i}: tenant and account do not fit the level ${it.level}`);
     }
-    if (it.do !== 'change') continue;
-    if (/^create_(?!keywords)/.test(it.action)) add(`steps.${i}.object`, it.object, 'object');
-    for (const member of ACTION_NEEDS[it.action] ?? [])
-      if (!Object.hasOwn(it, member)) out.push(`steps.${i}.${member}: missing for ${it.action}`);
+    if (it.do === 'launch_again' && steps[it.launch - 1]?.do !== 'launch')
+      out.push(`steps.${i}.launch: step ${it.launch} launches nothing`);
+    if (it.do !== 'change' && it.do !== 'launch') continue;
+    const name = it.do === 'change' ? it.action : 'create_campaign';
+    if (it.do === 'launch')
+      for (const made of [
+        it.campaign,
+        ...it.adGroups.flatMap(({ object, ads }) => [object, ...ads]),
+      ])
+        add(`steps.${i}`, made, 'object');
+    else if (/^create_(?!keywords)/.test(name)) add(`steps.${i}.object`, it.object, 'object');
+    const lacks: readonly string[] = it.without ?? [];
+    for (const member of ACTION_NEEDS[name] ?? [])
+      if (!Object.hasOwn(it, member) && !lacks.includes(member))
+        out.push(`steps.${i}.${member}: missing for ${name}`);
+    for (const member of lacks)
+      if (Object.hasOwn(it, member) || name !== 'create_campaign')
+        out.push(`steps.${i}.without: ${member} does not fit`);
   }
 
   const tenants = new Set(world.tenants.map(({ key: name }) => name));
@@ -735,6 +938,25 @@ function problemsOf(one: SharedCase): string[] {
     if (it.manager === null ? !isListed : it.signIns.length > 0 && !isListed)
       out.push(`world.accounts.${i}: no way of its tenant leads to it`);
   }
+  for (const [i, it] of world.objects.entries()) {
+    for (const [member, kinds] of Object.entries(OF_KIND))
+      if (Object.hasOwn(it, member) && !kinds.includes(it.kind))
+        out.push(`world.objects.${i}.${member}: is of a ${kinds.join(' or ')} only`);
+    if (
+      it.budgetIs !== undefined &&
+      (it.budgetIs === 'unreadable') !== (it.dailyMinor === undefined)
+    )
+      out.push(`world.objects.${i}.budgetIs: dailyMinor stands with a bound, and only there`);
+  }
+  const doesAt = (at: number) => steps[at - 1]?.do ?? '';
+  for (const [i, it] of (world.fates ?? []).entries())
+    if ('eachStep' in it && !/^(?:change|launch|stop|end_plan)$/.test(doesAt(it.step)))
+      out.push(`world.fates.${i}.step: step ${it.step} makes no change`);
+  for (const [i, it] of (world.refusals ?? []).entries())
+    if (doesAt(it.step) !== 'change')
+      out.push(`world.refusals.${i}.step: step ${it.step} is no change`);
+  if (world.byCountry !== undefined && !needs.includes('extra:readSpendByCountry'))
+    out.push('world.byCountry: extra:readSpendByCountry is not in needs');
   for (const [i, it] of world.objects.entries())
     for (const part of it.joined ?? [])
       if (known.get(part) !== 'object' && !part.startsWith('n_'))
@@ -759,11 +981,15 @@ function problemsOf(one: SharedCase): string[] {
   if (requests?.some((it, i) => it.step < (requests[i - 1]?.step ?? 1)))
     out.push('requests: not in the order of the steps');
   const { answers, accounts, wanted, objects, changes, marked, shares, sent } = end;
+  const { running, figures, through, booked, funds, countries } = end;
   for (const [i, it] of (changes ?? []).entries())
     if (steps[it.step - 1] && steps[it.step - 1]?.do !== 'change')
       out.push(`end.changes.${i}.step: step ${it.step} is no change`);
-  if ([answers, accounts, wanted, objects, changes, marked, shares, sent].every((l) => !l?.length))
-    out.push('end: judges nothing');
+  const judged = [
+    ...[answers, accounts, wanted, objects, changes, marked, shares, sent],
+    ...[running, figures, through, booked, funds, countries],
+  ];
+  if (judged.every((l) => !l?.length)) out.push('end: judges nothing');
   return out;
 }
 

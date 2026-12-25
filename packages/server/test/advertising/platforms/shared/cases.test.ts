@@ -1,9 +1,18 @@
 // @vitest-environment node
-// The reader of the shared cases, and what the cases must hold: every point of the four requirements has
+// The reader of the shared cases, and what the cases must hold: every point of the requirements has
 // at least one. Playing them is the runner's work (`run.test.ts`).
 import { describe, expect, it } from 'vitest';
 import { ADS_PLATFORMS } from '../../../../src/advertising/transport/platforms.ts';
-import { caseFiles, casesFor, parseCases, type SharedCase, sharedCases } from './cases.ts';
+import {
+  CLASSES,
+  caseFiles,
+  casesFor,
+  FATES,
+  KILLS,
+  parseCases,
+  type SharedCase,
+  sharedCases,
+} from './cases.ts';
 import type { AnyOperation, SpeakerKit } from './kit.ts';
 
 type Loose = Record<string, unknown>;
@@ -56,8 +65,11 @@ describe('the reader of the shared cases', () => {
     expect(caseFiles()).toEqual(
       expect.arrayContaining([
         'attacks.json',
+        'changes.json',
         'connected.json',
+        'figures.json',
         'managed.json',
+        'spending.json',
         'switching-off.json',
       ]),
     );
@@ -73,6 +85,11 @@ describe('the reader of the shared cases', () => {
 
   const swap = { step: 1, in: ['input'], operation: null, what: 'page', for: 'account' };
   const pause = { do: 'change', tenant: 'a', account: 'account', action: 'set_status' };
+  const campaign = { key: 'page', kind: 'campaign', account: 'account', tenant: 'a', ours: false };
+  const launch = {
+    ...{ do: 'launch', tenant: 'a', account: 'account', campaign: 'camp', adGroups: [], uses: [] },
+    endDay: '2027-03-28',
+  };
   it.each<[string, string, unknown, string]>([
     ['a member nobody knows', 'extra', 1, 'case: Unrecognized key: "extra"'],
     ['a member of the world nobody knows', 'world.moon', 1, 'world: Unrecognized key: "moon"'],
@@ -142,6 +159,70 @@ describe('the reader of the shared cases', () => {
       'steps.0',
       { ...pause, action: 'set_account_cap', object: 'page' },
       'steps.0.action: ',
+    ],
+    [
+      'a fate at each step of what makes no change',
+      'world.fates',
+      [{ step: 1, eachStep: true, is: 'slow' }],
+      'world.fates.0.step: step 1 makes no change',
+    ],
+    [
+      'a refusal at each step without a class',
+      'world.fates',
+      [{ step: 1, eachStep: true, is: 'refused' }],
+      'world.fates.0: class and outcome',
+    ],
+    [
+      'a fate at each step and at one request',
+      'world.fates',
+      [{ step: 1, eachStep: true, is: 'slow', operation: 'setBudget', nth: 1 }],
+      'world.fates.0: ',
+    ],
+    [
+      'our own refusal of what is no change',
+      'world.refusals',
+      [{ step: 1, code: 'toy' }],
+      'world.refusals.0.step: step 1 is no change',
+    ],
+    [
+      'spending by country that is not needed',
+      'world.byCountry',
+      [],
+      'world.byCountry: extra:readSpendByCountry is not in needs',
+    ],
+    ['places of an identity', 'world.objects.0.places', null, 'places: is of a ad_group only'],
+    ['a country of an identity', 'world.objects.0.country', 'US', 'country: is of a place only'],
+    [
+      'a bound without its amount',
+      'world.objects.0',
+      { ...campaign, budgetIs: 'upper_bound' },
+      'world.objects.0.budgetIs: ',
+    ],
+    [
+      'an amount nobody can read',
+      'world.objects.0',
+      { ...campaign, budgetIs: 'unreadable', dailyMinor: 5 },
+      'world.objects.0.budgetIs: ',
+    ],
+    ['a point nobody is killed at', 'steps.0', { ...launch, killedAt: ['later'] }, 'killedAt.0: '],
+    ['a launch without its budget', 'steps.0', launch, 'steps.0.dailyMinor: missing for create'],
+    [
+      'a budget that is there and lacks',
+      'steps.0',
+      { ...launch, dailyMinor: 5, without: ['dailyMinor'] },
+      'steps.0.without: dailyMinor does not fit',
+    ],
+    [
+      'a launch of an ad that is there already',
+      'steps.0',
+      { ...launch, dailyMinor: 5, adGroups: [{ object: 'group', ads: ['page'] }] },
+      'steps.0: the key page is there twice',
+    ],
+    [
+      'the second launch of nothing',
+      'steps.0',
+      { do: 'launch_again', tenant: 'a', launch: 1 },
+      'steps.0.launch: step 1 launches nothing',
     ],
   ])('refuses %s, with file, case and member', (_, path, value, says) => {
     const id = path === 'id' ? String(value) : 'toy_case';
@@ -307,6 +388,201 @@ describe('the cases', () => {
       'a read-only billing stage': ['stop_while_read_only', 'stop_while_shut'],
       'a limit reached there': ['limit_reached_while_read_only', 'limit_reached_while_shut'],
     },
+    'Q41.1507.1': {
+      'made paused, then switched on': [
+        'launch_paused_then_switched_on',
+        'launch_with_two_ad_groups',
+      ],
+      'nothing twice': ['launch_again_makes_nothing'],
+      'an end day in any case': ['launch_without_a_last_day_gets_one'],
+    },
+    'Q41.1507.2': {
+      'budget up': ['budget_up_changes_only_that'],
+      'budget down': ['budget_down_changes_only_that'],
+      'end day later': ['end_day_later_changes_only_that'],
+      bid: ['bid_changes_only_that'],
+      'pause, resume': ['pause_and_resume'],
+      stop: ['stop_pauses_every_campaign_of_ours', 'stop_between_two_runs_of_a_launch'],
+      'the plan’s end': ['plan_ended_by_a_person', 'plan_ends_on_its_last_day'],
+    },
+    'Q41.1507.3': {
+      'the new ad beside the old one': ['ad_replaced_new_one_first'],
+      'the old one paused at once': ['ad_replaced_old_one_paused_at_once'],
+    },
+    'Q41.1507.4': {
+      'in an account of the tenant': [
+        'changed_by_hand_in_an_own_account',
+        'paused_by_a_person_stays_paused',
+        'changed_by_hand_while_ours_is_in_doubt',
+      ],
+      'in a managed account': [
+        'budget_raised_by_hand_in_a_managed_account',
+        'end_day_moved_by_hand_in_a_managed_account',
+        'campaign_started_by_hand_in_a_managed_account',
+      ],
+    },
+    'Q41.1507.5': {
+      watch: ['watch_reads_today'],
+      daily: ['daily_reads_yesterday', 'days_add_up_to_the_last_minor_unit'],
+      corrections: ['corrections_reach_back'],
+      'a late day': ['late_day', 'days_of_an_outage_are_read_later'],
+      'a corrected day': ['corrected_day_up', 'corrected_day_down', 'corrected_day_to_nothing'],
+      'a read that breaks off': [
+        'read_that_breaks_off_changes_nothing',
+        'read_again_after_it_broke_off',
+        'raise_waits_for_figures',
+      ],
+      'the day and the unit of the account': [
+        'day_of_the_accounts_zone',
+        'currency_without_small_units',
+      ],
+      booking: ['days_booked_once_and_in_order', 'corrected_day_is_booked_anew'],
+      'by country, known and not': ['countries_that_are_known', 'countries_in_part'],
+      'by country, a row without one': ['row_without_a_country'],
+      'by country, a day without rows': ['day_without_rows'],
+      'by country, rows that are more': [
+        'rows_that_are_more',
+        'rows_that_are_more_with_one_unknown',
+        'countries_do_not_change_the_booking',
+      ],
+    },
+    'Q41.1507.6': {
+      'every step of a launch': [
+        'launch_after_each_fate',
+        'launch_refused_for_good',
+        'launch_with_each_class_of_error',
+      ],
+      'every step of a budget': [
+        'budget_up_after_each_fate',
+        'budget_up_refused_for_good',
+        'budget_down_after_each_fate',
+        'budget_up_with_each_class_of_error',
+      ],
+      'every step of the others': [
+        'end_day_later_after_each_fate',
+        'end_day_later_refused_for_good',
+        'bid_after_each_fate',
+        'bid_refused_for_good',
+        'resume_after_each_fate',
+        'resume_refused_for_good',
+        'stop_after_each_fate',
+        'plan_end_after_each_fate',
+      ],
+    },
+    'Q41.1507.7': {
+      'a second tenant': [
+        'second_tenant_launches',
+        'second_tenant_changes',
+        'second_tenant_stops',
+        'second_tenant_replaces_its_ad',
+        'second_tenant_beside_a_change_by_hand',
+        'figures_of_a_second_tenant',
+      ],
+      'with fates, kills and two workers': [
+        'second_tenant_launches_after_each_fate',
+        'second_tenant_with_kills',
+        'second_tenant_with_two_workers',
+      ],
+    },
+    // That a binding imports no door and lists what raises is proven by `imports.test.ts` and by the test
+    // of each `raising.ts`; the cases hold what follows from it.
+    'Q41.1508.1': {
+      'sent after a claim only': [
+        'raise_under_a_stop_never_leaves',
+        'stop_while_a_start_is_in_doubt',
+      ],
+    },
+    'Q41.1508.2': { 'a raise is the last step': ['raise_is_the_last_request'] },
+    'Q41.1508.3': {
+      'made paused': ['new_campaign_stands_still'],
+      'started by its own judged change': [
+        'new_campaign_starts_by_its_own_change',
+        'new_campaign_that_may_not_start',
+      ],
+    },
+    'Q41.1508.4': {
+      'a missing place': ['campaign_without_a_place', 'launch_without_a_place'],
+      'a missing end day': ['campaign_without_an_end_day', 'start_without_an_end_day'],
+      'a missing budget': ['campaign_without_a_budget', 'launch_without_a_budget'],
+      'a 0': [
+        'campaign_with_a_budget_of_0',
+        'launch_with_a_budget_of_0',
+        'budget_of_0_ends_in_a_pause',
+        'bid_of_0',
+      ],
+    },
+    'Q41.1508.5': {
+      'an unreadable budget': [
+        'unreadable_budget_stops_raises',
+        'unreadable_budget_ended_by_a_fixed_budget',
+        'unreadable_budget_ended_by_a_pause',
+      ],
+      'an upper bound': ['upper_bound_is_an_amount', 'upper_bound_counts_in_full_each_time'],
+      'an account never read': ['raise_right_after_connecting', 'raise_waits_for_the_first_read'],
+    },
+    'Q41.1508.6': {
+      'a refusal': ['refused_raise', 'refused_start', 'refused_new_campaign', 'refused_lower_bid'],
+      'a refused change that lowers': ['refused_lower_budget', 'refused_earlier_end_day'],
+    },
+    'Q41.1508.7': {
+      'limit, funds and doubt are the core’s': [
+        'raise_over_the_limit',
+        'raise_over_the_funds',
+        'limit_holds_what_was_spent',
+        'raise_in_doubt_counts',
+      ],
+    },
+    'Q41.1508': {
+      'an ad group abroad': [
+        'start_with_an_ad_group_abroad',
+        'start_with_the_only_ad_group_abroad',
+        'higher_budget_with_an_ad_group_abroad',
+        'higher_budget_with_the_only_ad_group_abroad',
+        'later_end_day_with_an_ad_group_abroad',
+        'later_end_day_with_the_only_ad_group_abroad',
+        'start_with_a_paused_ad_group_abroad',
+      ],
+      'places nobody can say': [
+        'start_with_places_nobody_can_say',
+        'higher_budget_with_places_nobody_can_say',
+        'later_end_day_with_places_nobody_can_say',
+      ],
+      'what places hold nothing back': [
+        'start_with_a_removed_ad_group_abroad',
+        'lower_budget_with_an_ad_group_abroad',
+        'own_account_with_an_ad_group_abroad',
+      ],
+      'fee and tax': ['fee_on_top_is_not_the_customers', 'tax_on_top_is_not_the_customers'],
+      'booked once or never': ['day_booked_once_by_two_workers', 'own_account_is_never_booked'],
+    },
+    'Q41.1515': {
+      'killed at each point': [
+        'launch_killed_at_each_point',
+        'launch_killed_during_the_look',
+        'budget_up_killed_at_each_point',
+        'end_day_killed_at_each_point',
+        'pause_killed_at_each_point',
+      ],
+      'two workers': ['two_workers_launch', 'two_workers_change'],
+    },
+    'Q41.1519.2': {
+      'many runs use up no try': ['launch_cut_after_each_request'],
+      'five tries': ['budget_lost_again_and_again'],
+    },
+    'Q41.1519.4': { 'refusals of our own': ['refusals_stop_nobody'] },
+    'Q41.1519.8': { 'the first look again': ['start_cut_after_each_look'] },
+    'Q41.1519.9': {
+      'one removed, one added': [
+        'end_day_with_the_first_ad_group_removed',
+        'end_day_with_the_last_ad_group_removed',
+      ],
+    },
+  };
+  /** What these points say about the cap of an account. */
+  const LEFT_TO_TADRS02G = {
+    'Q41.1508.2': 'a raised cap as the last step, and what may follow it',
+    'Q41.1508.4': 'a missing cap',
+    'Q41.1508.7': 'a hard limit from the change’s own amount',
   };
   const byId = new Map(sharedCases().map((one) => [one.id, one]));
 
@@ -316,6 +592,16 @@ describe('the cases', () => {
     ),
   )('%s, %s', (requirement, _, ids) => {
     expect(ids.map((id) => byId.get(id)?.requirement)).toEqual(ids.map(() => requirement));
+  });
+
+  it.each(Object.entries(LEFT_TO_TADRS02G))('%s, %s: left to TADRS02g', () => {
+    expect(JSON.stringify(sharedCases())).not.toMatch(/set_account_cap|setAccountCap/);
+  });
+
+  it('every case of the running plan, spending and figures is named above', () => {
+    const named = new Set(Object.values(POINTS).flatMap((points) => Object.values(points).flat()));
+    for (const file of ['changes.json', 'spending.json', 'figures.json'])
+      expect(ofFile(file, ({ id }) => named.has(id))).toEqual([]);
   });
 
   const ofFile = (file: string, fits: (one: SharedCase) => boolean) =>
@@ -380,6 +666,102 @@ describe('the cases', () => {
       for (const { key } of rested) {
         expect(end.objects?.find(({ object }) => object === key)?.status).toBe('paused');
         expect(end.sent).toContainEqual({ tenant: 'a', is: 'raises', names: key, times: 0 });
+      }
+    }
+  });
+
+  const later = (from: string, days: number) =>
+    new Date(Date.parse(from) + days * 86_400_000).toISOString().slice(0, 10);
+  const RAISED = ['set_budget', 'set_end_day', 'set_status'];
+
+  it('a raise that is applied ends within the 35 days the kernel allows', () => {
+    const far = ['changes.json', 'spending.json'].flatMap(sharedCases).flatMap((one) => {
+      const { world, steps, end } = one;
+      return (end.changes ?? []).flatMap(({ step, state }) => {
+        const it = steps[step - 1];
+        if (state !== 'applied' || it?.do !== 'change' || !RAISED.includes(it.action)) return [];
+        if (it.status !== undefined && it.status !== 'active') return [];
+        const last = it.endDay ?? world.objects.find(({ key }) => key === it.object)?.endDay;
+        return last === undefined || (last !== null && last <= later(world.now, 35)) ? [] : one.id;
+      });
+    });
+    // An ad has no end day of its own, and a new campaign has it in the step that makes it.
+    expect(far).toEqual([]);
+  });
+
+  it('fates, classes and points to be killed at: each word is played at each request', () => {
+    const cases = sharedCases('changes.json');
+    const each = cases.flatMap(({ world }) =>
+      (world.fates ?? []).filter((fate) => 'eachStep' in fate),
+    );
+    const wanted = Object.keys(FATES).filter((word) => word !== 'answered');
+    expect(new Set(each.map(({ is }) => is))).toEqual(new Set(wanted));
+    for (const id of ['launch_with_each_class_of_error', 'budget_up_with_each_class_of_error']) {
+      const classes = (byId.get(id)?.world.fates ?? []).map((fate) => fate.class);
+      expect(classes.sort()).toEqual(Object.keys(CLASSES).sort());
+    }
+    const killed = cases.flatMap(({ steps }) =>
+      steps.flatMap((it) => ('killedAt' in it ? (it.killedAt ?? []) : [])),
+    );
+    expect(new Set(killed)).toEqual(new Set(Object.keys(KILLS)));
+  });
+
+  it('what is refused sends nothing that raises, and is no mistake of ours', () => {
+    const refused = Object.values({ ...POINTS['Q41.1508.4'], ...POINTS['Q41.1508.6'] }).flat();
+    const cases = refused.map((id) => byId.get(id) as SharedCase);
+    const raises = (one: SharedCase) =>
+      one.end.sent.some((it) => it.is === 'raises' && it.times === 0 && it.names === undefined);
+    expect(cases.filter((one) => !raises(one)).map(({ id }) => id)).toEqual([]);
+    const failed = cases.filter(({ end }) => end.changes?.some(({ state }) => state === 'failed'));
+    expect(failed.length).toBeGreaterThan(10);
+    for (const { end } of failed)
+      expect(end.alarms).toContainEqual({ tenant: 'a', code: 'our_mistake', times: 0 });
+  });
+
+  it('two tenants ask for different amounts, or a mix-up would not be seen', () => {
+    for (const id of Object.values(POINTS['Q41.1507.7'] ?? {}).flat()) {
+      const { world, steps } = byId.get(id) as SharedCase;
+      const [a, b] = world.accounts;
+      expect([a?.tenant, b?.tenant, a?.manager]).toEqual(['a', 'b', b?.manager]);
+      expect(a?.signIns).toEqual(b?.signIns);
+      const amounts = (who: string) => [
+        ...steps.flatMap((it) => ('tenant' in it && it.tenant === who ? daily(it) : [])),
+        ...world.objects.flatMap((it) => (it.tenant === who ? daily(it) : [])),
+      ];
+      expect(amounts('a').length * amounts('b').length).toBeGreaterThan(0);
+      expect(amounts('a').filter((amount) => amounts('b').includes(amount))).toEqual([]);
+    }
+  });
+  const daily = (it: object) =>
+    'dailyMinor' in it && typeof it.dailyMinor === 'number' ? [it.dailyMinor] : [];
+
+  it('the amounts of a day add up: by country, booked, and what is left', () => {
+    const cases = ['spending.json', 'figures.json'].flatMap(sharedCases);
+    const sum = (all: readonly { spendMinor: number }[]) =>
+      all.reduce((total, { spendMinor }) => total + spendMinor, 0);
+    const split = cases.flatMap(({ world, end }) =>
+      (end.countries ?? []).map((it) => ({ it, rows: world.byCountry ?? [] })),
+    );
+    expect(split.length).toBe(7);
+    for (const { it, rows } of split) {
+      const ofDay = rows.filter(({ day }) => day === it.day);
+      const rest = it.spendMinor - sum(ofDay);
+      expect(sum(it.countries)).toBe(sum(ofDay.filter(({ known }) => known)));
+      expect(it.unassignedMinor).toBe(sum(ofDay.filter(({ known }) => !known)) + Math.max(rest, 0));
+      expect(it.differs).toBe(rest < 0);
+    }
+    const left = cases.filter(({ end }) => end.funds !== undefined);
+    expect(left.length).toBe(7);
+    for (const { world, origins, end } of left) {
+      expect(origins).toEqual(['managed']);
+      for (const { tenant, leftMinor } of end.funds ?? []) {
+        const mine = new Set(
+          world.accounts.filter((it) => it.tenant === tenant).map(({ key }) => key),
+        );
+        const booked = (end.booked ?? []).filter(({ account }) => mine.has(account));
+        const spendMinor = sum(booked.map(({ minors }) => ({ spendMinor: minors.at(-1) ?? 0 })));
+        const received = world.tenants.find(({ key }) => key === tenant)?.receivedMinor ?? 0;
+        expect(leftMinor).toBe(received - spendMinor);
       }
     }
   });

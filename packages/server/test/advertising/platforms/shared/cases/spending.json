@@ -1,0 +1,7631 @@
+[
+  {
+    "id": "raise_under_a_stop_never_leaves",
+    "requirement": "Q41.1508.1",
+    "about": "Under a stop no change that costs more is claimed, so none is sent: not a budget, not an end day, not a start.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 12000,
+          "endDay": "2027-04-01"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "stop",
+        "level": "account",
+        "tenant": "a",
+        "account": "account_a",
+        "by": "staff"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-04-05"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 2,
+          "state": "held"
+        },
+        {
+          "step": 3,
+          "state": "held"
+        },
+        {
+          "step": 4,
+          "state": "held"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "stop_while_a_start_is_in_doubt",
+    "requirement": "Q41.1508.1",
+    "about": "A start arrived and its answer is lost; then the tenant stops: the campaign is paused, and the start is not sent again.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "fates": [
+        {
+          "operation": "setStatus",
+          "nth": 1,
+          "is": "lost_after"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "stop",
+        "level": "tenant",
+        "tenant": "a",
+        "by": "tenant"
+      },
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "is": "raises",
+          "times": 1
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "names": "camp_a",
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 2,
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "raise_is_the_last_request",
+    "requirement": "Q41.1508.2",
+    "about": "A start, a higher budget and a later end day each end with the request that raises, and it leaves once.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 12000,
+          "endDay": "2027-04-01"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_two",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_two",
+        "endDay": "2027-04-05"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "object": "camp_two",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 15000,
+          "endDay": "2027-04-05"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        },
+        {
+          "step": 3,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "times": 1
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 1
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "times": 1
+        }
+      ],
+      "order": [
+        {
+          "tenant": "a",
+          "step": 1,
+          "first": {
+            "is": "setup"
+          },
+          "later": {
+            "is": "raises"
+          },
+          "all": true
+        },
+        {
+          "tenant": "a",
+          "step": 2,
+          "first": {
+            "is": "setup"
+          },
+          "later": {
+            "is": "raises"
+          },
+          "all": true
+        },
+        {
+          "tenant": "a",
+          "step": 3,
+          "first": {
+            "is": "setup"
+          },
+          "later": {
+            "is": "raises"
+          },
+          "all": true
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "new_campaign_stands_still",
+    "requirement": "Q41.1508.3",
+    "about": "What is made without a start costs nothing: the campaign is paused, and an ad group and an ad below it change nothing about that.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 50000,
+        "endDay": "2027-03-03"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "group_new",
+        "below": "camp_new",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "ad_new",
+        "below": "group_new",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "time",
+        "to": "2027-03-02T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_new",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 50000,
+          "endDay": "2027-03-03"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        },
+        {
+          "step": 3,
+          "state": "applied"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "new_campaign_starts_by_its_own_change",
+    "requirement": "Q41.1508.3",
+    "about": "The new campaign runs only after a change of its own that was judged.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 50000,
+        "endDay": "2027-03-03"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "group_new",
+        "below": "camp_new",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "ad_new",
+        "below": "group_new",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_new",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_new",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 50000,
+          "endDay": "2027-03-03"
+        }
+      ],
+      "changes": [
+        {
+          "step": 4,
+          "state": "applied"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": ["camp_new"]
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "to": 3,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "is": "raises",
+          "from": 4,
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "new_campaign_that_may_not_start",
+    "requirement": "Q41.1508.3",
+    "about": "Three days of 500.00 are 1,500.00, and the limit is 1,000.00: the campaign is made, and its start never leaves.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a",
+          "limitMinor": 100000
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 50000,
+        "endDay": "2027-03-03"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad_group",
+        "object": "group_new",
+        "below": "camp_new",
+        "uses": ["page_a", "place_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_ad",
+        "object": "ad_new",
+        "below": "group_new",
+        "uses": ["page_a", "image_a"]
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_new",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_new",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 50000,
+          "endDay": "2027-03-03"
+        }
+      ],
+      "changes": [
+        {
+          "step": 4,
+          "state": "held"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "campaign_without_a_place",
+    "requirement": "Q41.1508.4",
+    "about": "A new campaign without a place would run without a limit somewhere: it is refused, and nothing is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-03-28",
+        "without": ["places"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "campaign_without_an_end_day",
+    "requirement": "Q41.1508.4",
+    "about": "A new campaign without an end day would run without a limit somewhere: it is refused, and nothing is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "without": ["endDay"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "campaign_without_a_budget",
+    "requirement": "Q41.1508.4",
+    "about": "A new campaign without a budget would run without a limit somewhere: it is refused, and nothing is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "endDay": "2027-03-28",
+        "without": ["dailyMinor"]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "campaign_with_a_budget_of_0",
+    "requirement": "Q41.1508.4",
+    "about": "A new campaign with a budget of 0 would run without a limit somewhere: it is refused, and nothing is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 0,
+        "endDay": "2027-03-28"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "launch_without_a_place",
+    "requirement": "Q41.1508.4",
+    "about": "A plan without a place is not launched: nothing of it is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "launch",
+        "tenant": "a",
+        "account": "account_a",
+        "campaign": "camp_a",
+        "adGroups": [
+          {
+            "object": "group_a",
+            "ads": ["ad_a"]
+          }
+        ],
+        "uses": ["page_a", "image_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-03-28",
+        "without": ["places"]
+      },
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        {
+          "step": 1,
+          "code": "refused"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "launch_without_a_budget",
+    "requirement": "Q41.1508.4",
+    "about": "A plan without a budget is not launched: nothing of it is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "launch",
+        "tenant": "a",
+        "account": "account_a",
+        "campaign": "camp_a",
+        "adGroups": [
+          {
+            "object": "group_a",
+            "ads": ["ad_a"]
+          }
+        ],
+        "uses": ["page_a", "place_a", "image_a"],
+        "endDay": "2027-03-28",
+        "without": ["dailyMinor"]
+      },
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        {
+          "step": 1,
+          "code": "refused"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "launch_with_a_budget_of_0",
+    "requirement": "Q41.1508.4",
+    "about": "A plan with a budget of 0 is not launched: nothing of it is sent.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "launch",
+        "tenant": "a",
+        "account": "account_a",
+        "campaign": "camp_a",
+        "adGroups": [
+          {
+            "object": "group_a",
+            "ads": ["ad_a"]
+          }
+        ],
+        "uses": ["page_a", "place_a", "image_a"],
+        "dailyMinor": 0,
+        "endDay": "2027-03-28"
+      },
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "answers": [
+        {
+          "step": 1,
+          "code": "refused"
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 2,
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "start_without_an_end_day",
+    "requirement": "Q41.1508.4",
+    "about": "A campaign whose end day somebody took away would run for ever: it is not started.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": null
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "budget_of_0_ends_in_a_pause",
+    "requirement": "Q41.1508.4",
+    "about": "A budget of 0 is never sent, because a platform can read it as none; the campaign is paused in its place.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 0
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "names": "camp_a",
+          "times": "some"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "bid_of_0",
+    "requirement": "Q41.1508.4",
+    "about": "A bid of 0 is never sent, because a platform can read it as no limit; the campaign runs on as it was.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 0
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": ["camp_a"]
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "unreadable_budget_stops_raises",
+    "requirement": "Q41.1508.5",
+    "about": "One campaign of a person whose budget nobody can read: no raise of the tenant leaves in any of its accounts, a pause does, the tenant is told which campaign it is, and the other tenant goes on.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        },
+        {
+          "key": "b"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a", "b"],
+          "identities": ["page_a", "page_b"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        },
+        {
+          "key": "account_more",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 13000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "account_more",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "endDay": null,
+          "budgetIs": "unreadable"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-04-05"
+      },
+      {
+        "do": "change",
+        "tenant": "b",
+        "account": "account_b",
+        "action": "set_budget",
+        "object": "camp_b",
+        "dailyMinor": 16000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "active",
+          "dailyMinor": 16000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        },
+        {
+          "step": 2,
+          "state": "held"
+        },
+        {
+          "step": 3,
+          "state": "applied"
+        },
+        {
+          "step": 4,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        },
+        {
+          "tenant": "b",
+          "operation": "setBudget",
+          "times": 1
+        }
+      ],
+      "tasks": [
+        {
+          "tenant": "a",
+          "code": "unknown_budget",
+          "open": true,
+          "names": "camp_theirs"
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "unreadable_budget_ended_by_a_fixed_budget",
+    "requirement": "Q41.1508.5",
+    "about": "The tenant gives the campaign a fixed budget that nobody could read: after the next look its raises leave again, and it is asked no more.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        },
+        {
+          "key": "b"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a", "b"],
+          "identities": ["page_a", "page_b"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        },
+        {
+          "key": "account_more",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 13000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "account_more",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "endDay": null,
+          "budgetIs": "unreadable"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "by_hand",
+        "thing": "camp_theirs",
+        "sets": {
+          "dailyMinor": 5000
+        }
+      },
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_more",
+        "job": "structure"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 14000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 14000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        },
+        {
+          "step": 4,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "to": 3,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "from": 4,
+          "times": 1
+        }
+      ],
+      "tasks": [
+        {
+          "tenant": "a",
+          "code": "unknown_budget",
+          "open": false,
+          "names": "camp_theirs"
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "unreadable_budget_ended_by_a_pause",
+    "requirement": "Q41.1508.5",
+    "about": "The tenant pauses the campaign that nobody could read: after the next look its raises leave again, and it is asked no more.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        },
+        {
+          "key": "b"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a", "b"],
+          "identities": ["page_a", "page_b"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        },
+        {
+          "key": "account_more",
+          "tenant": "a",
+          "manager": null,
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 13000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "account_more",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "endDay": null,
+          "budgetIs": "unreadable"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "by_hand",
+        "thing": "camp_theirs",
+        "sets": {
+          "status": "paused"
+        }
+      },
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_more",
+        "job": "structure"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 14000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 14000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        },
+        {
+          "step": 4,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "to": 3,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "from": 4,
+          "times": 1
+        }
+      ],
+      "tasks": [
+        {
+          "tenant": "a",
+          "code": "unknown_budget",
+          "open": false,
+          "names": "camp_theirs"
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "upper_bound_is_an_amount",
+    "requirement": "Q41.1508.5",
+    "about": "A budget of which only the upper bound is known is no unknown one: with 6,000.00 a month there is room for both bounds and the raise, and it leaves.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a",
+          "limitMinor": 600000
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-03-31"
+        },
+        {
+          "key": "camp_one",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": null,
+          "budgetIs": "upper_bound"
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": null,
+          "budgetIs": "upper_bound"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 2400
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 2400,
+          "endDay": "2027-03-31"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 1
+        }
+      ],
+      "tasks": [
+        {
+          "tenant": "a",
+          "code": "unknown_budget",
+          "open": false,
+          "names": "camp_one"
+        },
+        {
+          "tenant": "a",
+          "code": "unknown_budget",
+          "open": false,
+          "names": "camp_two"
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "upper_bound_counts_in_full_each_time",
+    "requirement": "Q41.1508.5",
+    "about": "Two campaigns share one budget of 50.00 a day, and each counts with all of it: 31 days of 50.00, 50.00 and 24.00 are 3,844.00, the limit is 3,500.00, and the raise never leaves.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a",
+          "limitMinor": 350000
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-03-31"
+        },
+        {
+          "key": "camp_one",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": null,
+          "budgetIs": "upper_bound"
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": null,
+          "budgetIs": "upper_bound"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 2400
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "dailyMinor": 2000,
+          "endDay": "2027-03-31"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "raise_right_after_connecting",
+    "requirement": "Q41.1508.5",
+    "about": "An account that was just connected is read before the first raise leaves.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": null,
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": null,
+          "ours": true
+        },
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": "2027-04-01"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "connect",
+        "tenant": "a",
+        "signIn": "login",
+        "account": "account_a"
+      },
+      {
+        "do": "identity",
+        "tenant": "a",
+        "signIn": "login",
+        "identity": "page_a"
+      },
+      {
+        "do": "launch",
+        "tenant": "a",
+        "account": "account_a",
+        "campaign": "camp_a",
+        "adGroups": [
+          {
+            "object": "group_a",
+            "ads": ["ad_a"]
+          }
+        ],
+        "uses": ["page_a", "place_a", "image_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-03-28"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-28"
+        },
+        {
+          "object": "group_a",
+          "tenant": "a",
+          "status": "active"
+        },
+        {
+          "object": "ad_a",
+          "tenant": "a",
+          "status": "active"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": ["camp_a", "camp_theirs"]
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "figures",
+          "to": 3,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "to": 2,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "is": "raises",
+          "times": 1
+        }
+      ],
+      "order": [
+        {
+          "tenant": "a",
+          "step": 3,
+          "first": {
+            "is": "setup"
+          },
+          "later": {
+            "is": "raises"
+          },
+          "all": true
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "raise_waits_for_the_first_read",
+    "requirement": "Q41.1508.5",
+    "about": "While the first reading of a new account breaks off, no raise leaves; once it was read to its end, the start goes out by itself.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": null,
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": null,
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": null,
+          "ours": true
+        },
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "lists": [
+        {
+          "operation": "figures",
+          "account": "account_a",
+          "pages": [["camp_theirs"]],
+          "breaks": {
+            "page": 1,
+            "until": "2027-03-01T15:00:00Z"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "connect",
+        "tenant": "a",
+        "signIn": "login",
+        "account": "account_a"
+      },
+      {
+        "do": "identity",
+        "tenant": "a",
+        "signIn": "login",
+        "identity": "page_a"
+      },
+      {
+        "do": "launch",
+        "tenant": "a",
+        "account": "account_a",
+        "campaign": "camp_a",
+        "adGroups": [
+          {
+            "object": "group_a",
+            "ads": ["ad_a"]
+          }
+        ],
+        "uses": ["page_a", "place_a", "image_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-03-28"
+      },
+      {
+        "do": "time",
+        "to": "2027-03-01T14:00:00Z"
+      },
+      {
+        "do": "time",
+        "to": "2027-03-02T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-28"
+        },
+        {
+          "object": "group_a",
+          "tenant": "a",
+          "status": "active"
+        },
+        {
+          "object": "ad_a",
+          "tenant": "a",
+          "status": "active"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": ["camp_a", "camp_theirs"]
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "to": 4,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "is": "raises",
+          "from": 5,
+          "times": 1
+        }
+      ],
+      "order": [
+        {
+          "tenant": "a",
+          "step": 5,
+          "first": {
+            "operation": "figures"
+          },
+          "later": {
+            "is": "raises"
+          },
+          "all": false
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "raise_waits_for_figures",
+    "requirement": "Q41.1507.5",
+    "about": "Figures that were not read to their end for more than a day hold every raise.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "lists": [
+        {
+          "operation": "figures",
+          "account": "account_a",
+          "pages": [["camp_a"]],
+          "breaks": {
+            "page": 1,
+            "from": "2027-03-01T10:00:00Z",
+            "until": null
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "changes": [
+        {
+          "step": 2,
+          "state": "held"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "refused_raise",
+    "requirement": "Q41.1508.6",
+    "about": "The binding refuses a higher budget: the change ends failed with its code, nothing is sent, and it counts as no mistake of ours.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ],
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": ["camp_a"]
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "refused_start",
+    "requirement": "Q41.1508.6",
+    "about": "The binding refuses a start: nothing is sent, and the campaign stands still.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ],
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "refused_new_campaign",
+    "requirement": "Q41.1508.6",
+    "about": "The binding refuses a new campaign: nothing is sent, and nothing is made.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "place_a",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "image_a",
+          "kind": "image",
+          "account": null,
+          "tenant": "a",
+          "ours": true
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "create_campaign",
+        "object": "camp_new",
+        "uses": ["page_a", "place_a"],
+        "dailyMinor": 10000,
+        "endDay": "2027-03-28"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ],
+      "marked": [
+        {
+          "tenant": "a",
+          "kind": "campaign",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad_group",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "kind": "ad",
+          "times": 0
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "refused_lower_bid",
+    "requirement": "Q41.1508.6",
+    "about": "The binding refuses a lower bid: a bid lowers nothing for sure, so the campaign is not paused for it.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 80
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ],
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": ["camp_a"]
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "refused_lower_budget",
+    "requirement": "Q41.1508.6",
+    "about": "The binding refuses a change that costs less: the campaign is paused in its place, so that it never costs more than was asked.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 8000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ],
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "names": "camp_a",
+          "times": "some"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refused_earlier_end_day",
+    "requirement": "Q41.1508.6",
+    "about": "The binding refuses a change that costs less: the campaign is paused in its place, so that it never costs more than was asked.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-03-25"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ],
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "names": "camp_a",
+          "times": "some"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refusals_stop_nobody",
+    "requirement": "Q41.1519.4",
+    "about": "Eight refusals of our own in a row are no failures of the platform: the ninth change, a raise, leaves.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "refusals": [
+        {
+          "step": 1,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 2,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 3,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 4,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 5,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 6,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 7,
+          "code": "toy_refusal"
+        },
+        {
+          "step": 8,
+          "code": "toy_refusal"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 101
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 102
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 103
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 104
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 105
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 106
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 107
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_bid",
+        "object": "camp_a",
+        "maxClickMinor": 108
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 15000,
+          "endDay": "2027-04-01",
+          "maxClickMinor": 100
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 2,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 3,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 4,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 5,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 6,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 7,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 8,
+          "state": "failed",
+          "code": "toy_refusal"
+        },
+        {
+          "step": 9,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBid",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 1
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "raise_over_the_limit",
+    "requirement": "Q41.1508.7",
+    "about": "Three days of 3,000.00 are 9,000.00, and the limit is 7,000.00: the raise never leaves, a lower budget does.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a",
+          "limitMinor": 700000
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-03"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 300000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 9000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 9000,
+          "endDay": "2027-03-03"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "from": 2,
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "raise_over_the_funds",
+    "requirement": "Q41.1508.7",
+    "about": "Three days of 3,000.00 are 9,000.00, and the customer paid 2,000.00: the raise never leaves, a lower budget does.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a",
+          "receivedMinor": 200000
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-03"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 300000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 9000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 9000,
+          "endDay": "2027-03-03"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "from": 2,
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "limit_holds_what_was_spent",
+    "requirement": "Q41.1508.7",
+    "about": "1,500.00 are spent, and 16 days of 30.00 are 480.00 more: 1,980.00 is over the limit of 1,900.00, and the raise never leaves.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-16T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 150000,
+          "identity": "page_a",
+          "limitMinor": 190000
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 1000,
+          "endDay": "2027-03-31"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 3000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "dailyMinor": 1000,
+          "endDay": "2027-03-31"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "held"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 0
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "raise_in_doubt_counts",
+    "requirement": "Q41.1508.7",
+    "about": "The answer to a raise from 10.00 to 50.00 is lost. A second one like it would make 31 days of 100.00, 3,100.00 with a limit of 2,600.00: it never leaves.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a",
+          "limitMinor": 260000
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 1000,
+          "endDay": "2027-03-31"
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 1000,
+          "endDay": "2027-03-31"
+        }
+      ],
+      "fates": [
+        {
+          "operation": "setBudget",
+          "nth": 1,
+          "is": "lost_after"
+        }
+      ],
+      "notAt": ["linkedin"]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 5000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_two",
+        "dailyMinor": 5000
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_two",
+          "tenant": "a",
+          "dailyMinor": 1000,
+          "endDay": "2027-03-31"
+        }
+      ],
+      "changes": [
+        {
+          "step": 2,
+          "state": "held"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "start_with_an_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A start of a campaign we pay for looks at every ad group that stands: one of two is shown abroad, so nothing is sent; the pause or the removal of the same campaign leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_two",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ],
+      "notAt": ["linkedin"]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "removed"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "removed"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "start_with_the_only_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A start of a campaign we pay for whose only ad group is shown abroad as well: nothing is sent; the pause or the removal leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "removed"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "removed"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "start_with_places_nobody_can_say",
+    "requirement": "Q41.1508",
+    "about": "A start of a campaign we pay for whose ad group is shown nobody knows where: nothing is sent; the pause or the removal leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": null,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "removed"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "removed"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "higher_budget_with_an_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A higher budget of a campaign we pay for looks at every ad group that stands: one of two is shown abroad, so nothing is sent; the pause or the removal of the same campaign leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_two",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ],
+      "notAt": ["linkedin"]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "higher_budget_with_the_only_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A higher budget of a campaign we pay for whose only ad group is shown abroad as well: nothing is sent; the pause or the removal leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "higher_budget_with_places_nobody_can_say",
+    "requirement": "Q41.1508",
+    "about": "A higher budget of a campaign we pay for whose ad group is shown nobody knows where: nothing is sent; the pause or the removal leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": null,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "later_end_day_with_an_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A later end day of a campaign we pay for looks at every ad group that stands: one of two is shown abroad, so nothing is sent; the pause or the removal of the same campaign leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_two",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ],
+      "notAt": ["linkedin"]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-04-05"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "later_end_day_with_the_only_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A later end day of a campaign we pay for whose only ad group is shown abroad as well: nothing is sent; the pause or the removal leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-04-05"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "later_end_day_with_places_nobody_can_say",
+    "requirement": "Q41.1508",
+    "about": "A later end day of a campaign we pay for whose ad group is shown nobody knows where: nothing is sent; the pause or the removal leaves.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": null,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-04-05"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "paused"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "paused"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "start_with_a_paused_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "A paused ad group stands too: somebody can switch it on, so the start is not sent.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_two",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "paused",
+          "places": ["place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ],
+      "notAt": ["linkedin"]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "removed"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "removed"
+        }
+      ],
+      "running": [
+        {
+          "account": "account_a",
+          "objects": []
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "failed",
+          "code": "place_not_allowed"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "is": "setup",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 1,
+          "to": 1,
+          "times": 0
+        },
+        {
+          "tenant": "a",
+          "is": "lowers",
+          "from": 2,
+          "times": "some"
+        },
+        {
+          "tenant": "a",
+          "is": "raises",
+          "times": 0
+        }
+      ],
+      "alarms": [
+        {
+          "tenant": "a",
+          "code": "our_mistake",
+          "times": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "start_with_a_removed_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "An ad group that is removed stands no more: its places hold nothing back.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_two",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "removed",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "is": "raises",
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "lower_budget_with_an_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "What costs less is never asked for its places: a lower budget and an earlier end day leave.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_a",
+        "dailyMinor": 9000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_a",
+        "endDay": "2027-03-25"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 9000,
+          "endDay": "2027-03-25"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 1
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "own_account_with_an_ad_group_abroad",
+    "requirement": "Q41.1508",
+    "about": "In an account that the customer pays for, its places are its own: the start leaves.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "group_one",
+          "kind": "ad_group",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "below": "camp_a",
+          "status": "active",
+          "places": ["place_home", "place_abroad"],
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "place_home",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "US"
+        },
+        {
+          "key": "place_abroad",
+          "kind": "place",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "country": "DE"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "is": "raises",
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "fee_on_top_is_not_the_customers",
+    "requirement": "Q41.1508",
+    "about": "The platform bills a fee of 2 %, 2.00, by country on top of a day’s 100.00: 100.00 is booked for that day, once, and 500.00 less 100.00 is left.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a",
+          "receivedMinor": 50000
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-02"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "spends",
+        "object": "camp_a",
+        "minor": 10000
+      },
+      {
+        "do": "bills",
+        "account": "account_a",
+        "onTop": "fee",
+        "minor": 200
+      },
+      {
+        "do": "time",
+        "to": "2027-03-05T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "figures": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "spendMinor": 10000
+        }
+      ],
+      "booked": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "minors": [10000]
+        }
+      ],
+      "funds": [
+        {
+          "tenant": "a",
+          "leftMinor": 40000
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "tax_on_top_is_not_the_customers",
+    "requirement": "Q41.1508",
+    "about": "The platform bills a tax of 19 %, 19.00, by address on top of a day’s 100.00: 100.00 is booked for that day, once, and 500.00 less 100.00 is left.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a",
+          "receivedMinor": 50000
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-02"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "spends",
+        "object": "camp_a",
+        "minor": 10000
+      },
+      {
+        "do": "bills",
+        "account": "account_a",
+        "onTop": "tax",
+        "minor": 1900
+      },
+      {
+        "do": "time",
+        "to": "2027-03-05T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "figures": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "spendMinor": 10000
+        }
+      ],
+      "booked": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "minors": [10000]
+        }
+      ],
+      "funds": [
+        {
+          "tenant": "a",
+          "leftMinor": 40000
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "day_booked_once_by_two_workers",
+    "requirement": "Q41.1508",
+    "about": "Two processes book the same day: 100.00 is booked once, and 400.00 of 500.00 is left.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a",
+          "receivedMinor": 50000
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-02"
+        }
+      ],
+      "workers": 2
+    },
+    "steps": [
+      {
+        "do": "spends",
+        "object": "camp_a",
+        "minor": 10000
+      },
+      {
+        "do": "time",
+        "to": "2027-03-05T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "booked": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "minors": [10000]
+        }
+      ],
+      "funds": [
+        {
+          "tenant": "a",
+          "leftMinor": 40000
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "own_account_is_never_booked",
+    "requirement": "Q41.1508",
+    "about": "What an account of the customer spends is billed by the platform itself: nothing is booked against prepaid money.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "spends",
+        "object": "camp_a",
+        "minor": 10000
+      },
+      {
+        "do": "time",
+        "to": "2027-03-05T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "figures": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "spendMinor": 10000
+        }
+      ],
+      "booked": [
+        {
+          "account": "account_a",
+          "day": "2027-03-01",
+          "minors": []
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  }
+]
