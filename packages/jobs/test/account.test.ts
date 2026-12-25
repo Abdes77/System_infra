@@ -540,7 +540,7 @@ describe('runJob and runSchedules for an account that is not open', () => {
       const ref = await eventFor(t, job.name);
       const run = async () =>
         runJob(await sendAndFetch(t, job.name, ref), { queue, role: 'client' });
-      inside = () => deletion(t, 'running', { phase: 'objects', removalStartedAt: 'now' });
+      inside = () => deletion(t, 'running', { phase: 'objects', removalStartedAt: 'now', filesRemoved: 0 });
       expect(await run()).toBe('skipped');
       expect(errors).toEqual([]);
       await deletion(t, '', null);

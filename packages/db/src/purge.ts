@@ -132,29 +132,46 @@ const closeLimits = (tx: Pick<Sql, 'unsafe'>) =>
     [`${CLOSE_WRITES_WAIT_MS}ms`, `${CLOSE_STATEMENT_MS}ms`],
   );
 
+/** Asks for a write as every write asks (`hosting.enter`), always rolled back; `FoundOpen` when it was let in. */
+async function tryToEnter(tenantId: string, databaseId: string, env?: Env): Promise<never> {
+  const sql = await openTenantPool(databaseId, 'admin', env);
+  return sql.begin(async (tx) => {
+    await closeLimits(tx);
+    await tx.unsafe('select hosting.enter($1::uuid, $2, true)', [tenantId, databaseId]);
+    throw new FoundOpen();
+  }) as Promise<never>;
+}
+
 /**
- * Whether the tenant's database lets a write of the tenant in now, asked as every write asks
- * (`hosting.enter`) in a transaction that is always rolled back. It waits for the lock that a closing
+ * Whether the tenant's database lets a write of the tenant in now. It waits for the lock that a closing
  * holds until it ended, so one whose commit is under way is decided first. A refusal, or no answer: false.
  */
 async function provedOpen(tenantId: string, databaseId: string, env?: Env): Promise<boolean> {
-  try {
-    const sql = await openTenantPool(databaseId, 'admin', env);
-    await sql.begin(async (tx) => {
-      await closeLimits(tx);
-      await tx.unsafe('select hosting.enter($1::uuid, $2, true)', [tenantId, databaseId]);
-      throw new FoundOpen();
-    });
-  } catch (failure) {
-    return failure instanceof FoundOpen;
+  return tryToEnter(tenantId, databaseId, env).catch((failure) => failure instanceof FoundOpen);
+}
+
+/**
+ * Whether the tenant's database takes writes of the tenant: false only when it says that it does not
+ * (`TENANT_MOVING`: a deletion closed it, or a move is under way). Any other failure is thrown, so
+ * no answer is never read as "closed".
+ */
+export async function tenantTakesWrites(tenantId: string, env?: Env): Promise<boolean> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('tenantTakesWrites: the tenant id must be a UUID');
   }
-  return false;
+  const databaseId = await databaseIdOf(tenantId, 'admin', env);
+  return tryToEnter(tenantId, databaseId, env).catch((failure: unknown) => {
+    if (failure instanceof FoundOpen) return true;
+    const { code, message } = failure as { code?: unknown; message?: unknown };
+    if (code === 'P0001' && message === 'TENANT_MOVING') return false;
+    throw failure;
+  });
 }
 
 /**
  * `closeTenantToChanges` for a deletion that rows of the tenant may still stop: in one transaction it
  * closes, then asks `keep`, which reads (only reads) the tenant's rows as they will stay, with every
- * write that was under way. True from `keep`, or a throw anywhere, undoes the closing: no process ever
+ * write that was under way; `wasOpen` tells it whether writes were still let in until now. True from `keep`, or a throw anywhere, undoes the closing: no process ever
  * saw it, and the tenant is as it was. The closing commits right after `keep` said no, so what must still
  * hold then is checked at its end. The answer: whether the tenant is closed now. A database that
  * holds the tenant no longer (`hosting.enter`) throws: its rows would say nothing.
@@ -164,7 +181,7 @@ async function provedOpen(tenantId: string, databaseId: string, env?: Env): Prom
  */
 export async function closeTenantUnless(
   tenantId: string,
-  keep: (tx: Pick<TenantReadTx, 'query' | 'tenantId'>) => Promise<boolean>,
+  keep: (tx: Pick<TenantReadTx, 'query' | 'tenantId'>, wasOpen: boolean) => Promise<boolean>,
   env?: Env,
 ): Promise<boolean> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
@@ -174,14 +191,16 @@ export async function closeTenantUnless(
   const run = (sql: Sql) =>
     sql.begin(async (tx) => {
       await closeLimits(tx);
-      await tx.unsafe('select tenant_fn.close_tenant_writes($1::uuid)', [tenantId]);
+      const [row] = await tx.unsafe('select tenant_fn.close_tenant_writes($1::uuid) as closed', [
+        tenantId,
+      ]);
       await tx.unsafe('set transaction read only');
       // Sets `app.tenant_id` too, for the rows that `keep` reads.
       await tx.unsafe('select hosting.enter($1::uuid, $2, false)', [tenantId, databaseId]);
       const query = (async (text: string, params: readonly unknown[] = []) => [
         ...(await tx.unsafe(text, params as never[])),
       ]) as unknown as TenantReadTx['query'];
-      if (await keep({ tenantId, query })) throw new KeptOpen();
+      if (await keep({ tenantId, query }, row?.closed === true)) throw new KeptOpen();
     });
   try {
     const sql = await openTenantPool(databaseId, 'admin', env);

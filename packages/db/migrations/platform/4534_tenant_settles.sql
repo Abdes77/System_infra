@@ -3,11 +3,14 @@
 -- `platform.tenant_operations`; it asks through these two functions, which answer one yes or no,
 -- and ids: nothing of the deletion itself (docs/HOWTO.md, "How to add a definer function").
 --
--- "Began" is the condition of `removalBegunSql` (packages/server-admin/src/lifecycle/operations.ts):
--- a deletion that was not cancelled and carries the mark of its line, or, one of a release before
--- the mark, whose phase or count of files says so. It holds when that deletion failed too: the
--- tenant's database takes no write any more. The test that holds the two together:
--- packages/server-admin/test/lifecycle/settles.test.ts.
+-- "Began": a deletion that was not cancelled has counted the files it removes, or its phase is a later
+-- one. That is a little after `removalBegunSql` (packages/server-admin/src/lifecycle/operations.ts),
+-- which is true from the mark of the line on: between the two the deletion closes the tenant's
+-- database, and it may still take the mark back, when a refund or a posted document came meanwhile. An
+-- event that was ignored in between would be lost for good. Not ignored, it is either stored before
+-- the closing, and the deletion sees it, or it is refused by the tenant's database, and the provider
+-- sends it again. It holds when that deletion failed too: the database takes no write any more.
+-- The test that holds the two together: packages/server-admin/test/lifecycle/settles.test.ts.
 
 -- Whether rows of the tenant may still be written: it exists, and no deletion of it began to remove
 -- them. Its status is the caller's question (`tenant_runtime`), asked before: a tenant opened again
@@ -23,8 +26,7 @@ as $fn$
      and not exists (
        select 1 from platform.tenant_operations o
         where o.tenant_id = p_tenant_id and o.kind = 'delete' and o.state <> 'cancelled'
-          and (o.cursor->>'removalStartedAt' is not null
-               or o.cursor->>'phase' in ('purge', 'platform')
+          and (o.cursor->>'phase' in ('purge', 'platform')
                or o.cursor->>'filesRemoved' is not null))
 $fn$;
 
@@ -53,8 +55,7 @@ begin
        and not exists (
          select 1 from platform.tenant_operations o
           where o.tenant_id = t.id and o.kind = 'delete' and o.state <> 'cancelled'
-            and (o.cursor->>'removalStartedAt' is not null
-                 or o.cursor->>'phase' in ('purge', 'platform')
+            and (o.cursor->>'phase' in ('purge', 'platform')
                  or o.cursor->>'filesRemoved' is not null))
      order by t.id
      limit p_lim;

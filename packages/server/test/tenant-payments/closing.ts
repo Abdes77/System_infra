@@ -33,5 +33,7 @@ export const dropDeletions = (tenantId: string) =>
     c.query('delete from platform.tenant_operations where tenant_id = $1::uuid', [tenantId]),
   );
 
-/** The mark of the line, as `beginRemoval` writes it. */
-export const LINE = { phase: 'objects', removalStartedAt: '2026-12-25T10:00:00.000Z' };
+/** The mark of the line, as `beginRemoval` writes it. The deletion may still take it back. */
+export const MARKED = { phase: 'objects', removalStartedAt: '2026-12-25T10:00:00.000Z' };
+/** Past it: the tenant's database is closed, and the files that go are counted. */
+export const LINE = { ...MARKED, filesRemoved: 0 };

@@ -18,6 +18,9 @@
 //   deletion_withheld warning, tenant   3600 s  a closed tenant with the key is kept, because it has
 //                                                 a posted financial document; until it is closed
 //                                                 again, its key is off or staff delete it
+//   deletion_refunds  warning, tenant   3600 s  a deletion has waited 30 days for refunds nobody knows
+//                                                 the end of; until they are settled or staff cancel
+//                                                 them, or the deletion ends another way
 //   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
 //                                                 again (it was put back from a backup); it is
 //                                                 found on the list in the ops store (`deleted.ts`)
@@ -54,6 +57,8 @@ const DAY_MS = 86_400_000;
 export const LIFECYCLE_FAILED_DAYS = 7;
 /** `deletion_due`: an automatic deletion counts from this many days before its `not_before`. */
 export const DELETION_DUE_DAYS = 7;
+/** `deletion_refunds`: a deletion that has waited this many days for refunds. */
+export const DELETION_REFUNDS_DAYS = 30;
 
 /**
  * The error codes of the runners of the deletion and the export, their stores and sources, and of
@@ -66,6 +71,8 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'no_store',
   'cursor_lost',
   'posted_unreadable',
+  'refunds_unreadable',
+  'kept_rows_changed',
   'purge_refused',
   'rows_left',
   'deletion_running',
@@ -240,7 +247,8 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
     const until = new Date(ctx.now.getTime() + DELETION_DUE_DAYS * DAY_MS);
     // Automatic: no staff member asked for it. An overdue one still queued counts. Not
     // one its switch holds, nor one nobody was told about whose address is gone or whose first day
-    // passed: they delete nothing, and `deletion_untold` speaks of the latter.
+    // passed: they delete nothing, and `deletion_untold` speaks of the latter. Nor one that waits for
+    // refunds: its next look is no day of a deletion, and `deletion_refunds` speaks of it.
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
       `select o.tenant_id::text as tenant_id,
               to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
@@ -249,6 +257,7 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
          left join platform.tenant_retention r on r.tenant_id = o.tenant_id
         where o.kind = 'delete' and o.state = 'queued' and o.requested_by is null
           and not ${switchedOffSql('o')}
+          and not coalesce(o.progress ? 'waitingFor', false)
           and (o.notice_sent_at is not null
                or (${canBeToldSql('o.tenant_id')} and ${firstDaySql()} > $3::timestamptz))
           and o.not_before <= $1::timestamptz
@@ -344,6 +353,35 @@ export const DELETION_WITHHELD_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** Only of a deletion that waits: `progress.waitingFor` goes when it goes on (`delete.ts`). */
+export const DELETION_REFUNDS_RULE: AlertRule = defineAlertRule({
+  code: 'deletion_refunds',
+  severity: 'warning',
+  subjectKind: 'tenant',
+  everySeconds: 3600,
+  params: { tenantId: 'uuid', refunds: 'count' },
+  async evaluate(ctx) {
+    // Also while a slice of it runs, so that the alert does not close and open again with each look.
+    const since = new Date(ctx.now.getTime() - DELETION_REFUNDS_DAYS * DAY_MS);
+    const rows = await authDb('admin').query<{ tenant_id: string; refunds: number }>(
+      `select o.tenant_id::text as tenant_id, (o.progress->>'refunds')::int as refunds
+         from platform.tenant_operations o
+         join platform.tenants t on t.id = o.tenant_id and t.status = 'closed'
+        where o.kind = 'delete' and o.state in ('queued', 'running')
+          and o.progress->>'waitingFor' = 'refunds'
+          and (o.progress->>'waitingSince')::timestamptz <= $1::timestamptz
+          and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
+        order by o.tenant_id`,
+      [since.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((r) => ({
+      key: `deletion_refunds:${r.tenant_id}`,
+      subjectId: r.tenant_id,
+      params: { tenantId: r.tenant_id, refunds: r.refunds },
+    }));
+  },
+});
+
 export const DELETION_UNDONE_RULE: AlertRule = defineAlertRule({
   code: 'deletion_undone',
   severity: 'critical',
@@ -376,5 +414,6 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_DUE_RULE,
   DELETION_UNTOLD_RULE,
   DELETION_WITHHELD_RULE,
+  DELETION_REFUNDS_RULE,
   DELETION_UNDONE_RULE,
 ]);

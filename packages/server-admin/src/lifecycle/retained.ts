@@ -35,6 +35,8 @@ export interface RetainedTable {
   at: string;
   /** Its `uuid` column that orders rows of the same time. */
   id: string;
+  /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
+  changed: string;
 }
 
 /** The tables a deletion keeps besides the audit log; empty until part 15 adds one. */
@@ -68,7 +70,10 @@ const KIND = /^[a-z]{1,40}$/;
 
 /** The row source of a table of `RETAINED_ON_DELETION`; a TypeError for a malformed entry. */
 export function tableRowSource(entry: RetainedTable): RetainedRowSource {
-  if (!KIND.test(entry.kind) || ![entry.table, entry.at, entry.id].every((n) => IDENT.test(n))) {
+  if (
+    !KIND.test(entry.kind) ||
+    ![entry.table, entry.at, entry.id, entry.changed].every((n) => IDENT.test(n))
+  ) {
     throw new TypeError(`retained: the entry of ${String(entry.table)} is malformed`);
   }
   return { kind: entry.kind, relation: `tenant."${entry.table}"`, at: entry.at, id: entry.id };

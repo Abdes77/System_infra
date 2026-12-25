@@ -2372,6 +2372,57 @@ const experiments = {
     .output(experimentSwitchSchema),
 };
 
+/**
+ * A refund of a closed tenant's own payments that was asked for and not settled (track TWS9-F1). No
+ * person, no payer and no name: the amount, its age and the code are what staff decide by.
+ */
+export const openRefundSchema = z.object({
+  id: z.string(),
+  amountMinor: z.number().int(),
+  currency: z.string(),
+  askedAt: z.string(),
+  /** `refund_stuck`: unknown for 7 days; `account_closed`: nobody will ever know; null: under way. */
+  code: z.string().nullable(),
+});
+export type OpenRefund = z.infer<typeof openRefundSchema>;
+
+// The refunds a deletion waits for (track TWS9-F1; docs/ARCHITECTURE.md, "Tenant payments"). Both open
+// the tenant's database, so its own log gets a row; both only for a `closed` tenant, else `CONFLICT`
+// `not_closed`, and `CONFLICT` `deletion_running` or `deletion_begun` once its deletion works on it.
+const payments = {
+  refunds: {
+    /** The oldest 100 and how many there are. */
+    open: adminProcedure('payments.refunds')
+      .input(tenantId)
+      .output(z.object({ refunds: z.array(openRefundSchema), total: z.number().int() })),
+    /**
+     * Cancels such a refund, with a `reason` of 1 to 500 characters (else `VALIDATION`) that stands in the
+     * staff audit log and in the tenant's own. `SIGNIN_REQUIRED` `fresh` for a sign-in older than 15
+     * minutes. The provider is asked first: a refund it has is settled as it stands there (`settled`),
+     * not cancelled, and so is one that was settled meanwhile. When it cannot be asked, `CONFLICT`
+     * `provider_unasked` with its code in `fields`, and nothing is changed; `withoutProvider: true` then
+     * cancels all the same: only for staff who looked at the provider themselves.
+     */
+    cancel: adminProcedure('payments.refunds')
+      .input(
+        z.object({
+          tenantId: z.string(),
+          refundId: z.string(),
+          reason: z.string(),
+          withoutProvider: z.boolean().optional(),
+        }),
+      )
+      .output(
+        z.object({
+          /** `settling`: the provider has it, and a job stores it within a minute. */
+          outcome: z.enum(['cancelled', 'settled', 'settling']),
+          state: z.enum(['asked', 'done', 'failed']),
+          code: z.string().nullable(),
+        }),
+      ),
+  },
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -2408,5 +2459,6 @@ export const adminContract = {
   experiments,
   finder,
   advertisingManagers,
+  payments,
 };
 export type AdminContract = typeof adminContract;

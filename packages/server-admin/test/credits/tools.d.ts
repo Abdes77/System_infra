@@ -8,6 +8,10 @@ declare module '*/stripe-mock/server.mjs' {
     setAccount(id: string, flags: Record<string, boolean>): Promise<unknown>;
     paySession: Step;
     idle(): Promise<void>;
+    refundByHand(intentId: string, amount?: number): Promise<unknown>;
+    fail(op: string, status: number, options?: { times?: number }): unknown;
+    revokeAccess(accountId: string): unknown;
+    clearFaults(): void;
     onRequest(
       listener: (request: { op: string; phase: string }) => unknown | Promise<unknown>,
     ): () => void;

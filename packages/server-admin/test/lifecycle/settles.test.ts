@@ -1,6 +1,6 @@
 // A closed workspace settles its payments beside a deletion (step TWS9F1S01;
 // autobuild/specs/TWS9F1/SPEC.md): the platform's answer `tenant_settles` is the deletion's own
-// `removalBegun`, and with the real deletion an event that passed the gate before its line neither
+// `removalBegun`, but for the moment in which its mark may still be taken back, and with the real deletion an event that passed the gate before its line neither
 // stops it nor leaves a row behind. The client app and the deletion each have their connections.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -38,7 +38,7 @@ describe('tenant_settles and removalBegun', () => {
     return (await platformApi('client').settling_tenants('main', before, 1000)).includes(id);
   };
 
-  it('say the same of every place a deletion can stand at', async () => {
+  it('say the same of every place a deletion can stand at, but the mark alone, which may be taken back', async () => {
     const tenantId = newId();
     await withConn('migrator', 'platform', (c) =>
       c.query(
@@ -75,17 +75,16 @@ describe('tenant_settles and removalBegun', () => {
               );
               return removalBegun(tenantId, c);
             });
+            const marked = 'removalStartedAt' in cursor && cursor.removalStartedAt && begun;
+            const over = begun && !marked;
             const what = `${kind} ${state} ${JSON.stringify(cursor)}`;
-            expect([await settles(tenantId), await listed(tenantId)], what).toEqual([
-              !begun,
-              !begun,
-            ]);
-            seen[`${begun}`] += 1;
+            expect([await settles(tenantId), await listed(tenantId)], what).toEqual([!over, !over]);
+            seen[`${over}`] += 1;
           }
         }
       }
-      // 4 states of a deletion that was not cancelled, 4 places past the line.
-      expect(seen).toEqual({ true: 16, false: 64 });
+      // 4 states of a deletion that was not cancelled, 3 places past the closing.
+      expect(seen).toEqual({ true: 12, false: 68 });
       // An open one is asked about by its status, and is on no list of closed ones.
       await setStatus(tenantId, 'active');
       expect(await listed(tenantId)).toBe(false);

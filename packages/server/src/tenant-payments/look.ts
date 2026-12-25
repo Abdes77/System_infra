@@ -35,6 +35,7 @@ import { PAYMENTS_LOOK_JOB } from './prepare.ts';
 import { type PaymentProvider, paymentProvider } from './provider/index.ts';
 import {
   ACCOUNT_CLOSED,
+  CANCELLED_BY_STAFF,
   isAccountGone,
   leaveToAdmins,
   PAYMENTS_REFUND_JOB,
@@ -406,21 +407,44 @@ async function postponeRefund(
 }
 
 /**
+ * Staff cancelled the refund while a sender may have been under way (./refunds.ts). Stores what the
+ * provider has of the payment now, so that money that left is not missed; it never sends anything.
+ */
+async function lookForCancelled(
+  ctx: JobContext,
+  p: { payment_id: string; account_id: string; session_id: string },
+): Promise<void> {
+  const provider = paymentProvider({ budgetMs: LOOK_BUDGET_MS });
+  if (provider === null) return;
+  const payment = { id: p.payment_id, accountId: p.account_id, sessionId: p.session_id };
+  try {
+    await compare(ctx, provider, payment, false);
+  } catch (error) {
+    if (await isAccountGone(p.account_id, error)) return;
+    if (!ctx.lastAttempt || isTheRuns(ctx, error)) throw error;
+    await tell(ctx, error, payment.id);
+  }
+}
+
+/**
  * Carries on with a refund of the run's tenant that is still `asked`: its caller was killed or got
  * no answer. A failure reaches the queue, which runs the job again; that of the last attempt is
  * told here, and the next try is written instead. Another tenant's id is one that is not there.
+ * One that staff cancelled is only looked for (`lookForCancelled`).
  */
 export async function sendRefund(ctx: JobContext, refundId: string): Promise<void> {
   const [found] = await ctx.db.read((tx) =>
-    tx.query<{ payment_id: string; account_id: string }>(
-      `select r.payment_id, p.account_id from tenant.payment_refunds r
+    tx.query<{ payment_id: string; account_id: string; session_id: string; state: string }>(
+      `select r.payment_id, r.state, p.account_id, p.session_id from tenant.payment_refunds r
          join tenant.payments p on p.tenant_id = r.tenant_id and p.id = r.payment_id
-        where r.tenant_id = $1::uuid and r.id = $2::uuid and r.state = 'asked'
-          and r.error_code is distinct from $3`,
-      [tx.tenantId, refundId, ACCOUNT_CLOSED],
+        where r.tenant_id = $1::uuid and r.id = $2::uuid
+          and ((r.state = 'asked' and r.error_code is distinct from $3)
+            or (r.state = 'failed' and r.error_code = $4 and r.provider_refund_id is null))`,
+      [tx.tenantId, refundId, ACCOUNT_CLOSED, CANCELLED_BY_STAFF],
     ),
   );
   if (found === undefined) return;
+  if (found.state !== 'asked') return lookForCancelled(ctx, found);
   const refund = { refundId, paymentId: found.payment_id };
   const provider = paymentProvider({ budgetMs: REFUND_BUDGET_MS });
   if (provider === null) {
