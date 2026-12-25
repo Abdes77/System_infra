@@ -6,7 +6,7 @@ import {
   PoolerUrlError,
   readMigrationFiles,
 } from '../../src/migrate.ts';
-import { holdTableLock, scratch, url } from './support.ts';
+import { cutHolder, holdTableLock, scratch, url } from './support.ts';
 
 const quiet = () => {};
 let current: ReturnType<typeof scratch> | undefined;
@@ -133,19 +133,6 @@ describe('db:migrate', () => {
     expect(lines.filter((line) => line.includes('waiting'))).toHaveLength(1);
   });
 
-  /** Ends the session that holds the migration lock of `s`, as a cut connection does. */
-  const cutHolder = async (s: ReturnType<typeof scratch>) => {
-    const ended = await s.sql.unsafe(
-      `with k as (select hashtextextended($1, 0) as key)
-       select pg_terminate_backend(l.pid, 5000) as ended from pg_locks l, k
-        where l.locktype = 'advisory' and l.granted
-          and l.database = (select oid from pg_database where datname = current_database())
-          and l.classid::bigint = (k.key >> 32) & 4294967295
-          and l.objid::bigint = k.key & 4294967295`,
-      [`erp:migrate:${s.meta}`],
-    );
-    expect(ended.map((r) => r.ended)).toEqual([true]);
-  };
   const until = async (what: string, holds: () => boolean) => {
     const end = Date.now() + 10_000;
     while (!holds()) {
@@ -164,45 +151,48 @@ describe('db:migrate', () => {
       'a no-transaction file',
       '-- erp:no-transaction\ncreate index concurrently t_a on $S.t (a);\n',
     ],
-  ])('applies nothing without the lock: after a cut it waits for %s of another run and reads again what is applied', async (_what, body) => {
-    const s = make();
-    await s.sql.unsafe(`create schema ${s.schema}; create table ${s.schema}.t (a int)`).simple();
-    s.write('platform', '0001_first.sql', 'create table $S.first (a int);');
-    s.write('platform', '0002_second.sql', body);
-    s.write('platform', '0003_third.sql', 'create table $S.third (a int);');
-    const table = await holdTableLock(`${s.schema}.t`);
-    const lines: string[] = [];
-    let ended = false;
-    const run = migrate({
-      ...options(s),
-      lockTimeoutMs: 150,
-      retryPauseMs: 700,
-      log: (line) => lines.push(line),
-    }).finally(() => {
-      ended = true;
-    });
-    run.catch(() => {});
-    await until('a retry', () => lines.some((l) => l.includes('retrying')));
-    // The run sleeps: its connection is cut, and another run takes the lock.
-    await cutHolder(s);
-    const lock = `hashtextextended('erp:migrate:${s.meta}', 0)`;
-    await s.sql.unsafe(`select pg_advisory_lock(${lock})`);
-    await table.release();
-    await until('the wait for the lock', () => ended || lines.some((l) => l.includes('waiting')));
-    expect(await recordedIn(s)).toEqual(['0001_first.sql']);
-    expect(ended).toBe(false);
-    // The other run applies the file and ends; the first goes on with the next one.
-    const other = readMigrationFiles(s.dir, 'platform')[1];
-    await s.sql.unsafe(other?.sql ?? '').simple();
-    await s.sql.unsafe(`insert into ${s.meta}.schema_migrations values ('platform', $1, $2)`, [
-      other?.name ?? '',
-      other?.checksum ?? '',
-    ]);
-    await s.sql.unsafe(`select pg_advisory_unlock(${lock})`);
-    expect((await run).applied.map((a) => a.name)).toEqual(['0001_first.sql', '0003_third.sql']);
-    expect(await recordedIn(s)).toHaveLength(3);
-    expect(lines.filter((l) => l.includes('was lost'))).toHaveLength(1);
-  });
+  ])(
+    'applies nothing without the lock: after a cut it waits for %s of another run and reads again what is applied',
+    async (_what, body) => {
+      const s = make();
+      await s.sql.unsafe(`create schema ${s.schema}; create table ${s.schema}.t (a int)`).simple();
+      s.write('platform', '0001_first.sql', 'create table $S.first (a int);');
+      s.write('platform', '0002_second.sql', body);
+      s.write('platform', '0003_third.sql', 'create table $S.third (a int);');
+      const table = await holdTableLock(`${s.schema}.t`);
+      const lines: string[] = [];
+      let ended = false;
+      const run = migrate({
+        ...options(s),
+        lockTimeoutMs: 150,
+        retryPauseMs: 700,
+        log: (line) => lines.push(line),
+      }).finally(() => {
+        ended = true;
+      });
+      run.catch(() => {});
+      await until('a retry', () => lines.some((l) => l.includes('retrying')));
+      // The run sleeps: its connection is cut, and another run takes the lock.
+      await cutHolder(s, `erp:migrate:${s.meta}`);
+      const lock = `hashtextextended('erp:migrate:${s.meta}', 0)`;
+      await s.sql.unsafe(`select pg_advisory_lock(${lock})`);
+      await table.release();
+      await until('the wait for the lock', () => ended || lines.some((l) => l.includes('waiting')));
+      expect(await recordedIn(s)).toEqual(['0001_first.sql']);
+      expect(ended).toBe(false);
+      // The other run applies the file and ends; the first goes on with the next one.
+      const other = readMigrationFiles(s.dir, 'platform')[1];
+      await s.sql.unsafe(other?.sql ?? '').simple();
+      await s.sql.unsafe(`insert into ${s.meta}.schema_migrations values ('platform', $1, $2)`, [
+        other?.name ?? '',
+        other?.checksum ?? '',
+      ]);
+      await s.sql.unsafe(`select pg_advisory_unlock(${lock})`);
+      expect((await run).applied.map((a) => a.name)).toEqual(['0001_first.sql', '0003_third.sql']);
+      expect(await recordedIn(s)).toHaveLength(3);
+      expect(lines.filter((l) => l.includes('was lost'))).toHaveLength(1);
+    },
+  );
 
   it('a cut connection does not make a release red: the lock is taken again and every file applied once', async () => {
     const s = make();
@@ -217,7 +207,7 @@ describe('db:migrate', () => {
       log: (line) => lines.push(line),
     });
     await until('a retry', () => lines.some((l) => l.includes('retrying')));
-    await cutHolder(s);
+    await cutHolder(s, `erp:migrate:${s.meta}`);
     await table.release();
     expect((await run).applied.map((a) => a.name)).toEqual(['0001_alter.sql']);
     expect(await recordedIn(s)).toEqual(['0001_alter.sql']);

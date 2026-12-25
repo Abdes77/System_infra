@@ -87,7 +87,8 @@ pnpm db:online
 
 `pnpm db:migrate` is safe to run again: it applies only the files not yet applied. `pnpm
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
-can be stopped and run again, it continues where it stopped. Do the migration before you release
+can be stopped and run again, it continues where it stopped. `online: the connection that held the
+lock of this run was lost` means the same: run it again. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
 With a standby (`STANDBY_URLS` set) run `pnpm standby:migrate` instead: `pnpm db:migrate` refuses then ("Set up the standby"). `pnpm db:parts` on the primary is safe while a standby copies (the next sync makes the parts there), and the standby needs nothing more for them.
 A new column with `default now()`, `gen_random_uuid()` or an identity on a table with rows gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it, and `pnpm standby:init --rebuild` makes a pair equal again. The migration adds the column without a default and then sets the default; the existing rows of a platform table are filled by an `update` between the two, those of a tenant table by an online step on the primary, because an `update` in a migration reaches no row there and gives no error (`docs/HOWTO.md`, "Add a migration").

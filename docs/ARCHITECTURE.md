@@ -3902,7 +3902,9 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
   waits for a run that has it by now, and reads anew what is applied.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
-  runs them and tracks them in `meta.online_steps` of the platform database. The folder holds
+  runs them and tracks them in `meta.online_steps` of the platform database. A run whose
+  connection was cut has lost its advisory lock: it stops before its next write of the state or
+  of the tenant cursor, and the next run continues the step. The folder holds
   real steps only; the example to copy is the test fixture
   `packages/db/test/fixtures/online/0001_example.ts`. A step recorded in `meta.online_steps`
   whose file is gone (`0001_example` on databases where the former example ran) is left as it
