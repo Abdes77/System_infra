@@ -26,6 +26,7 @@ import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { Context, MiddlewareHandler } from 'hono';
 import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
+import { billedBeyondOf } from '../billing/beyond.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
@@ -54,7 +55,7 @@ async function switchedOff(
 ): Promise<boolean> {
   if (!host.tenant) return signinSwitchedOff(session, null, auth);
   if (runtime?.status !== 'active') return false;
-  return signinSwitchedOff(session, runtime.features, auth);
+  return signinSwitchedOff(session, runtime.features, auth, runtime.held);
 }
 
 export const RPC_PREFIX = '/api/rpc';
@@ -215,9 +216,8 @@ async function authorizeInState(
   // the front door's answer, any `over.*` count and any bucket charge. On a workspace host only
   // while the tenant is active: an inactive one answers "not found" after the session below.
   let outcome: SessionOutcome | null = null;
-  const features = runtime?.features ?? [];
   if (meta && (meta.scope === 'app') === (host.scope === 'app') && meta.scope !== 'public') {
-    outcome = await authenticate(c.req.raw, host, requestId, deps.auth, features);
+    outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
     // Also for a session refused for its network: switched off, it is absent from everywhere.
     const session = outcome.ok || outcome.status === 'NETWORK_NOT_ALLOWED' ? outcome.session : null;
     if (session && (await switchedOff(session, host, runtime, deps.auth))) {
@@ -267,7 +267,7 @@ async function authorizeInState(
 
   if (meta.scope !== 'public') {
     // Looked up above, before the limits.
-    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth, features));
+    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth));
     if (!found.ok) {
       return refuse(found.status, 'data' in found ? found.data : undefined);
     }
@@ -320,10 +320,19 @@ async function authorizeInState(
   }
 
   // A procedure that grows a quota (design part 6, 2.12) is refused while the tenant's measured
-  // amount is at or above its limit; in observe mode only `over.<key>` is counted.
+  // amount is at or above its limit; in observe mode only `over.<key>` is counted. AI tokens that
+  // are billed beyond the allowance are neither (`billing/beyond.ts`).
   if (meta.quota !== undefined && host.tenant) {
+    const tenantId = host.tenant.id;
+    const { limits, usage } = ctx;
+    const billing = ctx.runtime?.billing;
     const full = await quotaRefusal(
-      { tenantId: host.tenant.id, limits: ctx.limits, usage: ctx.usage },
+      {
+        tenantId,
+        limits,
+        usage,
+        billedBeyond: billing && (() => billedBeyondOf({ tenantId, limits, billing })),
+      },
       meta.quota,
     );
     if (full) return refuse('QUOTA_EXCEEDED', full);

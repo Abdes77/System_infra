@@ -2,6 +2,7 @@
 // unlinked from us, so a second one by mistake stays: every doubt has the outcome `unknown`.
 import { readAccounts, searchAccounts } from './accounts.ts';
 import { faultOf, unreadable } from './errors.ts';
+import { isKnownCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import { checkMarker } from './objects.ts';
 import { customerRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
@@ -106,8 +107,9 @@ export const createAccount: NonNullable<WireManager['createAccount']> = {
     const language =
       LANGUAGE_OF_COUNTRY.get(country) ??
       refuse('unknown_country', 'country', 'Microsoft names no market language for this country.');
-    if (!/^[A-Z]{3}$/.test(input.currency)) {
-      refuse('bad_currency', 'currency', 'A currency is three capital letters.');
+    // Such an account could never be unlinked, and no amount could be sent in it.
+    if (!isKnownCurrency(input.currency)) {
+      refuse('bad_currency', 'currency', 'This currency is not known.');
     }
     const parent = idText(ctx.accountId, 'accountId');
     return customerRequest(ctx, 'POST', 'Customer/Signup', {
@@ -188,7 +190,7 @@ export const MANAGER_NOTES: Record<string, WireNote> = {
       'Microsoft has no field for them: phone, websiteUrl, identityId. Refused: a billingId (Microsoft ' +
       'takes our invoice), a name without its marker (12 characters, no white space), a trade that is not ' +
       "one of Microsoft's twenty, a " +
-      'country without a market language, a currency that is not three capital letters, an unknown time ' +
+      'country without a market language, a currency we do not know (three capital letters), an unknown time ' +
       'zone, an empty legal name, street or city, in ' +
       'the US and Canada an empty region or postal code, and every text that is too long (name 90, legal ' +
       'name 100, city 35, postal code 10, street 4 lines of 35). White space around a part of the address ' +

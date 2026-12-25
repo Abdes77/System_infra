@@ -14,7 +14,8 @@ declare
     'ai.conversationDays', 'datasources.calls_month', 'imports.schedules', 'api.calls_month',
     'api.keys_max', 'config.objects', 'config.rolesPerItem', 'config.pageNodes', 'config.navDepth',
     'roles.perUser', 'portal.rolesPerUser', 'workflows.runsPerMonth', 'workflows.callsPerMonth',
-    'workflows.emailsPerDay', 'workflows.active', 'portal.users', 'portal.links'];
+    'workflows.emailsPerDay', 'workflows.active', 'portal.users', 'portal.links', 'voice.user_day_seconds',
+    'voice.seconds_month'];
   v_table text;
   v_count bigint;
 begin

@@ -18,7 +18,9 @@ const RULES: Record<string, Record<string, string | number>> = {
   credits_pending: { month: '2026-11' },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
+  signin_rule_unmet: { count: 3 },
   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },
+  experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
 };
 
 describe('alertText', () => {

@@ -698,7 +698,12 @@ describe('membership (design 2.19)', () => {
       // A member still goes on.
       const { userId: member } = ws.members.sales;
       expect(await ensureMembership(ws.tenantId, member, c)).toEqual({ added: false });
+      // Without `signin.sso` too the connection serves a saved rule alone (J-3): the token counts on.
       await override('features', {});
+      await expect(ensureMembership(ws.tenantId, userId, c)).rejects.toEqual(
+        refused('sso_not_member'),
+      );
+      await override('features', { 'signin.sso': true });
       expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
     } finally {
       await override('features', {});

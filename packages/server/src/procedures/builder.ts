@@ -27,10 +27,12 @@ import {
   type PreviewOptions,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
+import { CONFIG_GRANT_KEYS } from '@erp/permissions';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
 
@@ -49,6 +51,16 @@ export {
   VIEWS_FEATURE,
   WORKFLOWS_FEATURE,
 } from '../config-edit-rules.ts';
+
+registerShellEntries({
+  key: 'builder',
+  place: 'user',
+  labelKey: 'shell:builder',
+  opens: { route: '/builder' },
+  feature: 'builder',
+  right: CONFIG_GRANT_KEYS,
+  order: 10,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -220,8 +232,8 @@ export const builder = {
   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
-  // `feature_off` at its index; the last body known under an id is read under the same lock
-  // (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
+  // `feature_off` at its index, the key it needs as `message`; the last body known under an id is
+  // read under the same lock (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
   // published configuration read before the write (publishing judges it again, so a publish in
   // between changes nothing): VALIDATION at `objects.<id>`.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
@@ -239,7 +251,10 @@ export const builder = {
           if (index !== null) throw new DraftOpForbiddenError(index);
           const off = await featureIssueWithHistory(target, ops, t.features);
           if (off !== null) {
-            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+            const { index: at, feature } = off;
+            throw new ValidationError([
+              { path: `ops.${at}`, code: 'feature_off', message: feature },
+            ]);
           }
           const audience = portalRoleIssue(target, published, ops);
           if (audience !== null) throw new ValidationError([{ ...audience }]);

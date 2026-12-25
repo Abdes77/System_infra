@@ -186,6 +186,8 @@ function claimsOf(map: ClaimMap, profile: Profile, assertion: Assertion): SsoCla
     subject,
     // We ask for the address as the NameID; only a connection that names an attribute insists on it.
     email: email === undefined && map.email === undefined ? subject : (textOf(email) ?? ''),
+    // The company's own identity provider signed it, with a certificate its administrator stored.
+    emailProven: true,
     ...(name === undefined ? {} : { name }),
     ...(groups.length === 0 ? {} : { groups }),
     assertion,

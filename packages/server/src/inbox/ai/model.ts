@@ -95,11 +95,12 @@ export interface InboxModelTurnInput {
   route?: AiRoute;
 }
 
-/** The tenant's limits and its route, from the platform runtime. */
+/** The tenant's limits, its billing state and its route, from the platform runtime. */
 async function tenantAi(tenantId: string) {
   const runtime = await inboxModelHooks.runtime.get(tenantId);
   return {
     limits: runtime?.limits ?? {},
+    billing: runtime?.billing ?? null,
     route: routeOf(runtime?.features),
   };
 }
@@ -108,12 +109,13 @@ async function tenantAi(tenantId: string) {
 export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelStepsResult> {
   const at = inboxModelHooks.now();
   const tenant = await tenantAi(input.tenantId);
-  const { limits } = tenant;
+  const { limits, billing } = tenant;
   const route = input.route ?? tenant.route;
   const counters = new UsageCounters();
   const refused = await refuseAiCall({
     tenantId: input.tenantId,
     limits,
+    billing,
     at,
     counters,
     ...(input.channelKind === 'widget'

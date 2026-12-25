@@ -291,6 +291,14 @@ describe('the rules', () => {
           code: 'code',
         },
       ],
+      ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
+      [
+        'experiment_figures_missing',
+        'warning',
+        'platform',
+        3600,
+        { test: 'uuid', count: 'count', percent: 'number' },
+      ],
       [
         'oauth_vendor_away',
         'warning',
@@ -468,7 +476,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 12 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 14 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

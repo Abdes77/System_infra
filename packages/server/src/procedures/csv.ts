@@ -14,7 +14,8 @@
 // `records.importStart` takes a file of up to `import.rows` rows for the job `records.import`
 // (design part 6, 2.11): the same checks as `importCsv`, then the import, its rows in chunks of 500
 // (each row with the command id its write will claim) and the job's event in one `commitChange`.
-// `importStatus` and `importCancel` answer only the importer. The pieces both imports and the job
+// `importStatus` and `importCancel` answer only the importer; a field hidden from them since is not
+// named in the row errors. The pieces both imports and the job
 // share (parser, header, rows, the write of one row) are in `csv-import.ts`; starting and
 // cancelling an import, also for server code that has rows instead of a file, is
 // `../imports/start.ts`.
@@ -563,7 +564,7 @@ export const csvProcedures = {
         created: row.created,
         updated: row.updated,
         failed: row.failed,
-        errors: Array.isArray(row.errors) ? row.errors : [],
+        errors: shownErrors(ctx, row),
         finishedAt: row.finished_at === null ? null : new Date(row.finished_at).toISOString(),
       };
     }),
@@ -697,6 +698,28 @@ type ImportRow = {
   errors: unknown;
   finished_at: Date | string | null;
 };
+
+/**
+ * The row errors of an import for the importer as they are now: only a field they may see is named,
+ * by its key, its id, a path into it or a column of it, and the record id. Any other name is cut,
+ * also one of no field today: it may be of a field that was hidden from them and is deleted since.
+ * The row and its code stay.
+ */
+function shownErrors(ctx: TenantContext, row: ImportRow): ImportError[] {
+  const errors = Array.isArray(row.errors) ? (row.errors as ImportError[]) : [];
+  const type = ctx.schema.types.find((t) => t.id === row.type_id);
+  const rule = policyOf(ctx.policy, row.type_id);
+  // No field is named without a policy for the type, or once the type is gone.
+  const visible = type && rule ? visibleFields(type, rule) : [];
+  const names = new Set([
+    'id',
+    ...visible.flatMap((f) => [f.id, f.key]),
+    ...columnsOf(visible).map((c) => c.header),
+  ]);
+  return errors.map((e) =>
+    e.field === null || names.has(e.field.split('.', 1)[0] as string) ? e : { ...e, field: null },
+  );
+}
 
 /** The caller's own import of the tenant; anything else (another user's, unknown) is not found. */
 async function ownImport(ctx: TenantContext, importId: string): Promise<ImportRow> {

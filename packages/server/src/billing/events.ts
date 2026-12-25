@@ -4,6 +4,10 @@
 // the work throws, so Stripe's repeat does what is left; an event whose work was finished returns
 // at once, and one another run is working on is refused (`BillingEventBusy`, 409). What an event
 // shows of a subscription or a payment is never saved: the event is the occasion to read Stripe.
+// What a company paid is stored inside the claim too, first of all (`REVENUE_EVENTS`, revenue.ts):
+// its rows are written once anyway, so a run that was killed, or whose work failed, repeats it
+// without harm. A failure there is reported and never keeps the event from its work; the daily
+// reading stores what is missing.
 // The events and what they do:
 //   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
 //                                   provisions), then the subscription, read from Stripe, is kept
@@ -20,11 +24,14 @@
 //                                   first payment that never came (`incomplete`). The end of the
 //                                   subscription settles nothing: the clock starts after it too,
 //                                   unless the workspace came back on another one
-//   invoice.paid                    billing_set_past_due(tenant, null), when a clock runs and
-//                                   nothing of the workspace is owed at Stripe (`settled`)
+//   invoice.paid                    revenue_put; then billing_set_past_due(tenant, null), when a
+//                                   clock runs and nothing of the workspace is owed at Stripe
+//                                   (`settled`)
 //   invoice.voided                  the same occasion to look
 //   invoice.marked_uncollectible    the same; only an invoice forgiven by hand is no debt, one
 //                                   Stripe wrote off by itself is still owed
+//   charge.refunded, refund.created, refund.updated, refund.failed,
+//   charge.dispute.funds_withdrawn, charge.dispute.funds_reinstated   revenue_put, nothing else
 //   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
 //                                   as Stripe holds them now, and the tenant's plan: the price's
 //                                   lookup key, when a plan with that key exists (tenant_set_plan;
@@ -42,9 +49,14 @@
 // once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { reportableError, settleReports, throttledReport } from '@erp/jobs';
 import type Stripe from 'stripe';
+import { afterAnswer } from '../auth/after-answer.ts';
+import { reportError } from '../middleware/report.ts';
+import { codeOf } from './advance-job.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
+import { idOf, REVENUE_EVENTS, revenueOfEvent, subscriptionOfInvoice } from './revenue.ts';
 import {
   attachSubscription,
   customerOfTenant,
@@ -57,25 +69,22 @@ import {
   subscriptionSeats,
   tenantOfCustomer,
 } from './store.ts';
-import { stripeClient } from './stripe.ts';
+import { seatItem, stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
 export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
   'checkout.session.completed',
   'checkout.session.async_payment_succeeded',
   'invoice.payment_failed',
-  'invoice.paid',
   'invoice.voided',
   'invoice.marked_uncollectible',
   'customer.subscription.updated',
   'customer.subscription.deleted',
+  ...REVENUE_EVENTS,
 ]);
 
 /** The plan of a subscription made by a Checkout session of a signup without a stored plan. */
 const DEFAULT_PLAN = 'standard';
-
-const idOf = (value: string | { id: string } | null | undefined): string | null =>
-  typeof value === 'string' ? value : (value?.id ?? null);
 
 const dateOf = (seconds: number | null | undefined): Date | null =>
   typeof seconds === 'number' ? new Date(seconds * 1000) : null;
@@ -100,9 +109,9 @@ function tenantOfMetadata(
   return tenantId && UUID.test(tenantId) ? tenantId.toLowerCase() : null;
 }
 
-/** What a Stripe subscription says about the tenant's row: status, seats, period, trial. */
+/** What a Stripe subscription says about the tenant's row: status, trial, and its seat item's seats and period. */
 export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields {
-  const item = sub.items.data[0];
+  const item = seatItem(sub);
   return {
     stripeSubscriptionId: sub.id,
     stripeCustomerId: idOf(sub.customer),
@@ -138,25 +147,8 @@ async function tenantOfSignup(api: PlatformApi, signupId: string | null): Promis
 }
 
 /**
- * The tenant a subscription belongs to: the one of its row (`kept`) or, without a row, the one its
- * metadata names: `tenantId`, or a signup. Its Stripe customer names nobody: a customer can have
- * subscriptions that have nothing to do with the workspace.
- */
-async function ownerOf(
-  api: PlatformApi,
-  deps: BillingDeps,
-  subscriptionId: string,
-  metadata: Stripe.Metadata | null | undefined,
-): Promise<{ tenantId: string | null; kept: boolean }> {
-  const row = await findSubscription(subscriptionId, deps.db);
-  if (row) return { tenantId: row.tenantId, kept: true };
-  const named = tenantOfMetadata(metadata) ?? (await tenantOfSignup(api, signupOf(metadata)));
-  return { tenantId: named, kept: false };
-}
-
-/**
  * The tenant's plan follows a current subscription (active, trialing or past due): the plan whose
- * key is the lookup key of its price. A key no plan has leaves the plan as it is; so does a
+ * key is the lookup key of its seat item's price. A key no plan has leaves the plan as it is; so does a
  * subscription that ended (a newer one may name another plan). A retired plan is still followed.
  */
 async function followPlan(
@@ -165,7 +157,7 @@ async function followPlan(
   sub: Stripe.Subscription,
 ): Promise<void> {
   if (!(SEATED_STATUSES as readonly string[]).includes(sub.status)) return;
-  const lookupKey = sub.items.data[0]?.price.lookup_key;
+  const lookupKey = seatItem(sub)?.price.lookup_key;
   if (!lookupKey) return;
   await unless(['UNKNOWN_PLAN', 'TENANT_NOT_FOUND'], () =>
     api.tenant_set_plan(tenantId, lookupKey),
@@ -289,19 +281,6 @@ async function checkoutCompleted(
   await keepSubscription(api, deps, tenantId, sub);
 }
 
-/** The subscription an invoice is of, and what that said of its owner (old and new API shapes). */
-function invoiceRefs(invoice: Stripe.Invoice): {
-  subscriptionId: string | null;
-  metadata: Stripe.Metadata | null;
-} {
-  const details = invoice.parent?.subscription_details;
-  const legacy = (invoice as { subscription?: string | { id: string } | null }).subscription;
-  return {
-    subscriptionId: idOf(details?.subscription ?? legacy),
-    metadata: details?.metadata ?? null,
-  };
-}
-
 /**
  * The subscription as Stripe holds it now. An event can do its work later than it was sent (a
  * repeat after a failure, a delivery whose claim could not be written, Stripe's own order), and a
@@ -382,7 +361,7 @@ async function hasDebt(
 
 /**
  * The workspace's own subscriptions, as Stripe holds them now: `live` have not ended. Own is one
- * with a row here, and a row is made only for one that runs (`keepRunning`, a paid Checkout), so
+ * with a row here, and a row is made only for one that runs (`firstRow`, a paid Checkout), so
  * the row says that it ran; one whose first payment never came is skipped all the same (a row an
  * older build made). Null when there are more than are read.
  */
@@ -457,27 +436,31 @@ async function settled(deps: BillingDeps, tenantId: string, paidNow?: string): P
 }
 
 /**
- * Saves a subscription as Stripe holds it now. The first row of one is made here only while it
- * runs (not `incomplete`, not ended), only when its metadata names the tenant (`ownerOf`), its
- * customer is no other tenant's, and the workspace runs on no other: that check and the save are
- * one step (`attachSubscription`), so it cannot get a second one. False: it is not the tenant's.
+ * The first row of a subscription, and the tenant that got it; null when it is no tenant's. It is
+ * judged as Stripe holds it now, its metadata too: the copy in an event can still name a tenant that
+ * staff have corrected since. It gets a row only while it runs (not `incomplete`, not ended), when
+ * its metadata names the tenant (`tenantId`, or a signup), its customer is no other tenant's, and
+ * the tenant runs on no other: that check and the save are one step (`attachSubscription`). Its
+ * Stripe customer names nobody: a customer can have subscriptions that have nothing to do with the
+ * workspace.
  */
-async function keepRunning(
+async function firstRow(
   api: PlatformApi,
   deps: BillingDeps,
-  owner: { tenantId: string; kept: boolean },
-  sub: Stripe.Subscription,
-): Promise<boolean> {
-  if (!owner.kept) {
-    if (NEVER_PAID.has(sub.status) || ENDED.has(sub.status)) return false;
-    const customerId = idOf(sub.customer);
-    const holder = customerId ? await tenantOfCustomer(customerId, deps.db) : null;
-    if (holder && holder !== owner.tenantId) {
-      console.warn(`billing: subscription ${sub.id} not kept: another tenant's customer`);
-      return false;
-    }
+  subscriptionId: string,
+): Promise<string | null> {
+  const sub = await subscriptionNow(deps, subscriptionId);
+  if (NEVER_PAID.has(sub.status) || ENDED.has(sub.status)) return null;
+  const tenantId =
+    tenantOfMetadata(sub.metadata) ?? (await tenantOfSignup(api, signupOf(sub.metadata)));
+  if (!tenantId) return null;
+  const customerId = idOf(sub.customer);
+  const holder = customerId ? await tenantOfCustomer(customerId, deps.db) : null;
+  if (holder && holder !== tenantId) {
+    console.warn(`billing: subscription ${sub.id} not kept: another tenant's customer`);
+    return null;
   }
-  return keepSubscription(api, deps, owner.tenantId, sub, attachSubscription);
+  return (await keepSubscription(api, deps, tenantId, sub, attachSubscription)) ? tenantId : null;
 }
 
 /**
@@ -495,15 +478,12 @@ async function invoiceEvent(
   invoice: Stripe.Invoice,
   { since, paid }: { since?: Date; paid?: boolean } = {},
 ): Promise<void> {
-  const { subscriptionId, metadata } = invoiceRefs(invoice);
+  const subscriptionId = subscriptionOfInvoice(invoice);
   if (!subscriptionId) return;
-  const { tenantId, kept } = await ownerOf(api, deps, subscriptionId, metadata);
-  if (!tenantId) return;
   // The event can come before the one that makes the row (the Checkout's, the subscription's).
-  if (!kept) {
-    const sub = await subscriptionNow(deps, subscriptionId);
-    if (!(await keepRunning(api, deps, { tenantId, kept }, sub))) return;
-  }
+  const row = await findSubscription(subscriptionId, deps.db);
+  const tenantId = row ? row.tenantId : await firstRow(api, deps, subscriptionId);
+  if (!tenantId) return;
   if (since && (await failureOwed(deps, tenantId, subscriptionId, invoice.id))) {
     await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
     noteBillingChange();
@@ -556,7 +536,7 @@ async function clearClock(
 /**
  * `customer.subscription.updated` and `.deleted`: the subscription of a tenant is saved as Stripe
  * holds it now, not as the event shows it. An event that says the end is saved as it is: nothing
- * comes after an end. A subscription of no tenant changes nothing, and Stripe is not asked. Each
+ * comes after an end. One without a row is judged by `firstRow`, one of no tenant changes nothing. Each
  * one of the workspace's own is an occasion to clear the clock, the end too, so an `invoice.paid`
  * that never arrived is not waited for; its status proves nothing, the invoices are read.
  */
@@ -565,10 +545,16 @@ async function subscriptionChanged(
   deps: BillingDeps,
   shown: Stripe.Subscription,
 ): Promise<void> {
-  const { tenantId, kept } = await ownerOf(api, deps, shown.id, shown.metadata);
-  if (!tenantId) return;
-  const sub = ENDED.has(shown.status) ? shown : await subscriptionNow(deps, shown.id);
-  if (await keepRunning(api, deps, { tenantId, kept }, sub)) await clearClock(api, deps, tenantId);
+  const row = await findSubscription(shown.id, deps.db);
+  let tenantId = row?.tenantId ?? null;
+  if (tenantId) {
+    const sub = ENDED.has(shown.status) ? shown : await subscriptionNow(deps, shown.id);
+    if (!(await keepSubscription(api, deps, tenantId, sub, attachSubscription))) return;
+  } else if (!ENDED.has(shown.status)) {
+    // An end is final: such a subscription gets no row, so Stripe need not be asked.
+    tenantId = await firstRow(api, deps, shown.id);
+  }
+  if (tenantId) await clearClock(api, deps, tenantId);
 }
 
 /**
@@ -580,6 +566,30 @@ export class BillingEventBusy extends Error {
   constructor() {
     super('the event is being processed');
     this.name = 'BillingEventBusy';
+  }
+}
+
+/** Stores what the event says a company paid or got back. Never throws and never waits long. */
+async function keepRevenue(
+  api: PlatformApi,
+  deps: BillingDeps,
+  event: Stripe.Event,
+): Promise<void> {
+  if (!REVENUE_EVENTS.includes(event.type)) return;
+  try {
+    const stripe = deps.stripe ?? stripeClient();
+    await revenueOfEvent({ stripe, platform: api, ...(deps.db ? { db: deps.db } : {}) }, event);
+  } catch (error) {
+    const code = codeOf(error);
+    const what = `billing: the revenue of ${event.type} was not stored (${code})`;
+    console.error(what);
+    throttledReport(
+      deps.report ?? reportError,
+      `billing:revenue:${event.type}:${code}`,
+      reportableError(error, what),
+      { requestId: 'billing:revenue' },
+    );
+    afterAnswer('the report of a billing failure', () => settleReports());
   }
 }
 
@@ -607,6 +617,7 @@ export async function onBillingEvent(
   if (claim === 'done') return false;
   if (claim === 'busy') throw new BillingEventBusy();
   try {
+    await keepRevenue(api, deps, event);
     await applyEvent(api, deps, event);
   } catch (error) {
     // Its own failure changes nothing: the lease ends the claim then.

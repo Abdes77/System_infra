@@ -29,11 +29,13 @@ function built(
       const { json, body = json, ...rest } = request;
       const text = typeof body === 'string' ? body : JSON.stringify(body);
       const isStatus = /(?:^|\.)setStatus\//.test(file);
+      // LinkedIn removes a draft with an operation of its own, whose input has no status (TADL2 Q41.1586).
+      const isDraft = platform === 'linkedin' && file.startsWith('deleteDraft/');
       const isKeyword = platform === 'google' && input?.kind === 'keyword';
       return [
         {
           file,
-          status: isStatus && !isKeyword ? input.status : 'none',
+          status: isDraft ? 'draft' : isStatus && !isKeyword ? input.status : 'none',
           request: { headers: {}, ...rest, ...(body ? { body: text } : {}) },
         },
       ];
@@ -57,8 +59,10 @@ describe.each(PLATFORMS)('%s', (platform) => {
     const requests = built(platform);
     if (['meta', 'tiktok', 'linkedin'].includes(platform))
       expect(requests.filter(({ status }) => /^(?:paused|removed)$/.test(status)).length).toBe(2);
+    if (platform === 'linkedin')
+      expect(requests.filter(({ status }) => status === 'draft').length).toBe(3);
     for (const { file, status, request } of requests)
-      expect(onlyReduces(platform, request), file).toBe(/^(?:paused|removed)$/.test(status));
+      expect(onlyReduces(platform, request), file).toBe(/^(?:paused|removed|draft)$/.test(status));
   });
 
   it.each(RAISING[platform].map(({ what, sample }) => [what, sample] as const))(

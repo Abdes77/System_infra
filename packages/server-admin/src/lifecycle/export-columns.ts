@@ -68,6 +68,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   email_suppressions: 'tenant_id address_hash reason message_id created_at',
   exchange_rates: 'tenant_id rate_type base quote day rate note created_by created_at updated_at',
   experiment_events: 'tenant_id id test_id event detail origin staff_id at',
+  experiment_totals:
+    'tenant_id test_id goal stage version source n sum squares hits seq updated_at',
   experiment_units: 'tenant_id test_id unit version stage share counted seen_at goals_done due_at',
   experiments:
     'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at',
@@ -106,10 +108,13 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
+  knowledge_images:
+    'tenant_id id source page_url object_key sha256 width height role alt hidden version created_at updated_at created_by updated_by',
   knowledge_items:
-    'tenant_id id source_id origin category title content quote page_url key pinned archived_at edited_by position search version created_at updated_at created_by updated_by',
+    'tenant_id id source_id origin category title content quote page_url key pinned archived_at edited_by position search version created_at updated_at created_by updated_by audience taken_at',
   knowledge_playbook_overrides:
     'tenant_id section content base_version version created_at updated_at updated_by',
+  knowledge_profile: 'tenant_id fields version updated_at updated_by',
   knowledge_sources:
     'tenant_id id kind url host status crawl_started_at last_crawl_at last_error_code pages_found version created_at updated_at created_by updated_by',
   legal_entities:
@@ -130,6 +135,11 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   org_units: 'tenant_id id parent_id kind code name archived_at version created_at updated_at',
   outbox: 'tenant_id id topic payload created_at available_at attempts processed_at',
   outbox_v2: 'tenant_id id topic payload created_at available_at attempts processed_at',
+  payment_events: 'tenant_id event_id payment_id type outcome at created_at',
+  payment_refunds:
+    'tenant_id id payment_id command_id amount_minor state error_code provider_refund_id created_by created_at updated_at',
+  payments:
+    'tenant_id id purpose reference_id command_id amount_minor currency lines email automatic_tax success_url cancel_url account_id pay_until session_id intent_id paid_at expired_at waiting_at received_minor received_currency refunded_minor refund_pending refunds_listed refunds_failed refunded_at dispute state alarm_code merged_look_at looked_at look_at created_at updated_at',
   portal_codes: 'tenant_id id portal_user_id created_at expires_at attempts used_at',
   portal_sessions: 'tenant_id id portal_user_id host remember user_agent created_at expires_at',
   portal_settings:
@@ -173,7 +183,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   sso_connections:
-    'tenant_id id protocol name status oidc_issuer oidc_client_id saml_entity_id saml_sso_url saml_certificates claim_map jit default_role_ids version created_at updated_at',
+    'tenant_id id protocol name status oidc_issuer oidc_client_id oidc_company_only saml_entity_id saml_sso_url saml_certificates claim_map jit default_role_ids version created_at updated_at',
   sso_domains: 'tenant_id domain token verified_at last_checked_at created_at',
   sso_identities: 'tenant_id connection_id subject user_id email linked_at last_sign_in_at',
   sso_link_codes: 'tenant_id id connection_id subject user_id attempts expires_at',
@@ -221,6 +231,8 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
     column: 'secret_box',
     reason: 'sealed secrets, OAuth tokens',
   },
+  { table: 'payments', column: 'pay_token_hash', reason: 'hash of the token of a pay address' },
+  { table: 'payments', column: 'session_url', reason: 'who knows it can open the payment page' },
   { table: 'portal_codes', column: 'code_hash', reason: 'hash of a one-time sign-in code' },
   { table: 'portal_sessions', column: 'token_hash', reason: 'hash of the token of a session' },
   {

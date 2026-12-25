@@ -177,9 +177,9 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     // Read now, so a lock, a feature switched off or a closed tenant acts on the next request.
     const runtime = await deps.runtime.fresh(tenant.id);
     if (!runtime) return fail(c, 'NOT_FOUND');
-    const { limits, features } = runtime;
+    const { limits } = runtime;
     // Nothing a kind says of its principal is passed: no kind is exempt. A failed read throws.
-    const outside = await networkRefuses({ tenantId: tenant.id, features, request });
+    const outside = await networkRefuses({ tenantId: tenant.id, request });
     if (!outside && !served(runtime)) return fail(c, 'NOT_FOUND');
     setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(limits));
     const usage = usageOf(request);

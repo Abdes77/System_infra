@@ -26,6 +26,14 @@ const open = (page: string, ...sentences: readonly string[]): WireNote => ({
   note: sentences.join(' '),
 });
 
+/** What Google bills besides the cost it reports, by its help page alone (C22). */
+const SURCHARGES =
+  'Google bills surcharges for ads that are served in some countries, once at the end of each month, on top of the advertising cost and on top of the account budget, plus any taxes such as VAT: with a budget of 100 EUR and 5 EUR of fees for Austria the bill is 105 EUR. The rates: Austria 5 %, United Kingdom 2 %, Spain 3 %, France 2 % (3 % from 2027-01-01), Italy 2.5 % (3 % from 2027-01-01), Turkey 4.5 % (2.25 % from 2027-01-01); India and Canada no longer (https://support.google.com/google-ads/answer/9750227, read 2026-12-24). With prepayment the surcharges may be charged after a payment is fully spent and are then taken from the next prepayment, so less of that one is left for ads. Any tax that applies (VAT, sales tax) comes on top of cost and surcharges alike (the same page). For a surcharge it counts where an ad is served, not where the advertiser is, and a campaign that does not name such a country can be served there too: that `PRESENCE` keeps Performance Max and Demand Gen in the chosen places is not confirmed (OP5). Taxes in the United States go by the billing address of the customer and are charged at the end of every month, sales tax of Washington since 2026-01-01 (https://support.google.com/google-ads/answer/2375370, read 2026-12-24).';
+
+/** What a caller of an amount or an end day at Google must do (part 41, 4.2). */
+const PLANNING =
+  'Plan daily budgets with `largestMovableDaily` of `@erp/ads`, not with `largestDaily`: with the larger one the guard refuses later moves of the end day. When a cut of the budget or a nearer end day is refused, pause the campaign.';
+
 /** By the name of the operation; `getAccount` also has what holds for all of them. */
 export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   // ---------- accounts ----------
@@ -47,7 +55,9 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     '`usable` is false for a manager account and for every status but `ENABLED`; an account without a name has its number as name.',
     'A new account answers `authenticationError.CUSTOMER_NOT_FOUND` (class `notFound`) for about five minutes.',
     'For all operations: a refusal is class `invalid`, outcome `not_applied`, its code in small letters with `_`; `build` then makes a harmless read, so it costs one request. Codes of Google Ads read `<group>.<CODE>`, those of Data Manager are its reason in capitals.',
-    'For all operations: a text of the input that as a whole reads like `customers/5/…` makes `accountOf` throw, so that request is not sent.',
+    'For all operations: a text of the input that begins like `customers/5` makes `accountOf` throw, so that request is not sent.',
+    'For all operations: a text of the input that holds `{{secret:`, the beginning of a placeholder for a credential, is refused with `text_not_valid` and its field; a keyword and a result are refused alone.',
+    'For all operations with an amount: `currencyDigits` of the context must be the digits of its `currency` in `packages/money` (HUF 0, not the 2 of ISO 4217), and a currency not in its table is refused like wrong digits: then `build` throws a `TypeError` and `parse` answers class `unknown`.',
     'Corrections to the table of errors in design 14.2:',
     '`auth` is every `authenticationError` but `CUSTOMER_NOT_FOUND`;',
     '`permission` is every `authorizationError`, `resourceAccessDeniedError` and `notAllowlistedError`, other 403, `LEAD_FORM_MISSING_AGREEMENT`, `CREATION_DENIED_INELIGIBLE_MCC`, and the terms nobody accepted at Data Manager;',
@@ -70,7 +80,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     'Campaigns of kinds we never make are listed too (their id ends with `O`), so that all spending is seen; ad groups under such a campaign are read as ordinary ones only.',
     'What is removed, or stands under something removed, is left out without a word.',
     'A status Google adds later reads as `active`.',
-    'A budget that is missing or 0 is null: not known, never "cannot spend".',
+    'A budget that is missing or 0 is null: not known, never "cannot spend". An amount is rounded up to our smallest unit.',
     'Keywords come by pages of Google of up to 8 MiB, everything else 500 at a time.',
     'Go on within two hours and with the same input: a page token of Google then ends.',
     'The keywords of an asset group are an empty list, because it has none.',
@@ -103,10 +113,13 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   createCampaign: open(
     `${ADS}/docs/campaigns/search-campaigns/getting-started`,
     'The id is `<campaign>~<budget>~<S, P, D or O>`: number, number of its budget, and kind (search, Performance Max, Demand Gen, other). It changes when a person gives the campaign another budget; the number before the first `~` stays.',
-    'Refused: `kind_not_supported` (feed, product), `local_services_not_supported` (paid per lead), `political_not_supported`, `places_required` (none would mean worldwide), `radius_not_supported` (on another kind than search, or excluded: Google does not list it for Performance Max, and for Demand Gen it is only not confirmed), `target_not_supported` (every target, interests on Demand Gen too, OP6), `age_not_supported` (another step than Google has: from 18, 25, 35, 45, 55, 65; to 24, 34, 44, 54, 64), `language_not_supported`, `bid_not_supported` (`max_clicks` on Performance Max, or an amount the strategy does not use), `keyword_not_supported` (excluded keywords on Demand Gen, OP19), `keyword_not_valid`.',
+    'Refused: `kind_not_supported` (feed, product), `local_services_not_supported` (paid per lead), `political_not_supported`, `places_required` (none would mean worldwide), `radius_not_supported` (on another kind than search, or excluded: Google does not list it for Performance Max, and for Demand Gen it is only not confirmed), `target_not_supported` (every target, interests on Demand Gen too, OP6), `age_not_supported` (another step than Google has: from 18, 25, 35, 45, 55, 65; to 24, 34, 44, 54, 64), `language_not_supported`, `bid_not_supported` (`max_clicks` on Performance Max, or an amount the strategy does not use), `keyword_not_supported` (excluded keywords on Demand Gen, OP19), `keyword_not_valid`, `amount_too_small`.',
+    'An amount is sent as a whole number of what Google bills at least, rounded down (JOD and TND 0.01, RSD 1); below that it is refused with `amount_too_small`.',
     'Left out without a word: every language on search, because Google matches by itself there; on Performance Max a language does not hold on Google Search.',
     'Ages and gender of Demand Gen are checked here but sent with the ad group: until that exists the campaign does not have them.',
-    'An age limit is not exact: with a lowest age of 18, or with only a highest age, people whose age Google does not know stay in. A gender limit leaves out people of unknown gender.',
+    'An age limit leaves out people whose age Google does not know, also a lowest age of 18, and a gender limit those of unknown gender: the ads reach fewer people than the limit names, not more.',
+    'Until the server holds a table of surcharge rates (see `readFigures`), a managed campaign names places in the United States only: the wire does not know the country of a place, so the binding (TADG2) refuses any other on create and on change.',
+    PLANNING,
     '`goal`, `requestId` and the categories housing, employment and credit are not sent; for these Google may answer `campaignError.HEC_AGREEMENT_REQUIRED`.',
     'A repeated request is class `conflict` while the first campaign has its name, and makes a second one when a person has changed it: look with `findByMarker` first.',
     'Demand Gen has a lowest budget of about 5 USD a day. A radius under 1 km or over 800 km is refused by Google, not here.',
@@ -114,16 +127,17 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   ),
   createAdGroup: open(
     `${ADS}/docs/campaigns/create-ad-groups`,
-    'Refused: `asset_group_needs_ad` (Performance Max: use `googleAds.createAssetGroup`), `kind_not_supported`, `target_not_supported` (every target, OP6), `age_not_supported` (Demand Gen).',
-    'Not sent, because the campaign has them: places, languages, bid and days, on search also ages and gender. They are not compared with the campaign.',
+    'Refused: `asset_group_needs_ad` (Performance Max: use `googleAds.createAssetGroup`), `kind_not_supported`, `target_not_supported` (every target, OP6), `age_not_supported`.',
+    'Not sent, because the campaign has them: places, languages, bid and end. They are not compared with the campaign.',
+    'Ages and gender are sent as exclusions, on search too, where the campaign has its own: an ad group can only narrow them.',
     '`requestId` is not sent: look with `findByMarker` before a repeat.',
     'On Demand Gen the ad group runs on all channels of Google, its display network included.',
-    'With a lowest age of 18, or only a highest age, people of unknown age stay in.',
-    'Not confirmed: that Google keeps to the chosen ages and gender on Demand Gen (`optimizedTargetingEnabled` false, OP18), so do not promise an exact audience.',
+    'An age limit leaves out people of unknown age, a gender limit those of unknown gender.',
+    'Not confirmed: ages and gender on search (OP9); when Google refuses one, no ad group is made. Nor that Google keeps to the chosen ages and gender on Demand Gen (`optimizedTargetingEnabled` false, OP18), so do not promise an exact audience.',
   ),
   createAd: open(
     `${ADS}/docs/responsive-search-ads/create-responsive-search-ads`,
-    'Refused: `asset_group_needs_ad` (Performance Max: use `googleAds.createAssetGroup`), `kind_not_supported`, `lead_form_not_supported` and `phone_not_supported` (Google links neither to Demand Gen), `ad_not_complete` (too few or too many parts, or an image of a ratio without a place, such as 16:9).',
+    'Refused: `asset_group_needs_ad` (Performance Max: use `googleAds.createAssetGroup`), `kind_not_supported`, `lead_form_not_supported` and `phone_not_supported` (Google links neither to Demand Gen), `ad_not_complete` (too few or too many parts, or an image of a ratio without a place, such as 16:9), `text_not_valid` (a text with `{{secret:`).',
     'Left out without a word on search: name, business name, button, images, logos, videos, long headlines, primary texts and product ids. On Demand Gen: paths, videos, long headlines, primary texts and product ids.',
     'Text length is not checked: Google decides.',
     'A lead form is linked to the whole campaign, a phone number to the ad group. Google shows a lead form only with a bid for conversions.',
@@ -134,7 +148,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   ),
   createKeywords: open(
     `${ADS}/docs/targeting/criteria`,
-    'A text with more than 80 characters or 10 words, or one that reads like `customers/5`, is not sent and gets `keyword_not_valid`; the others go on.',
+    'A text with more than 80 characters or 10 words, or one that begins like `customers/5` or holds `{{secret:`, is not sent and gets `keyword_not_valid`; the others go on.',
     'An asset group has no keywords: `not_supported`.',
     '`field` of an error counts the texts that were sent, not those of the input.',
     'Not confirmed: what Google answers for a keyword that is there already.',
@@ -143,7 +157,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     `${ADS}/docs/targeting/criteria`,
     'Always phrase match, on the whole campaign.',
     'Refused on Demand Gen with `keyword_not_supported`: Google has excluded keywords there on the account only (OP19).',
-    'A text with more than 80 characters or 10 words, or one that reads like `customers/5`, is not sent and gets `keyword_not_valid`; the others go on.',
+    'A text with more than 80 characters or 10 words, or one that begins like `customers/5` or holds `{{secret:`, is not sent and gets `keyword_not_valid`; the others go on.',
     'No id comes back, and there is no operation to take one away.',
   ),
 
@@ -161,18 +175,22 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     `${ADS}/docs/campaigns/budgets/assign-budgets`,
     'A budget that several campaigns share changes for all of them, and the id does not say so: look at `sharedBudgetId` first.',
     'The campaign is tied to the budget in its id again. When a person had given it another one, Google does not count what was spent on that: 10 spent and then a budget of 11 can cost 21 on that day.',
+    PLANNING,
     'On one day Google can spend more than the daily amount, in a month at most 30.4 times the amount.',
     'An ad group, and a campaign id without a budget (`~0~`), are a `TypeError`.',
+    'An amount is sent as a whole number of what Google bills at least, rounded down (JOD and TND 0.01, RSD 1); below that it is refused with `amount_too_small`.',
     'Not confirmed: that Google accepts the budget the campaign has already (OP3). If not, nothing has changed and the error says `not_applied`.',
   ),
   setEndDay: open(
     `${ADS}/docs/campaigns/create-campaigns`,
     'The end is on the campaign, at 23:59:59 of that day in the time zone of the account; `adGroupIds` is not read.',
+    PLANNING,
     'Google refuses a day in the past, and may refuse to change a campaign that has ended.',
   ),
   setBid: open(
     `${ADS}/docs/campaigns/bidding/strategy-types`,
     'Refused: `not_supported` for an ad group and for a campaign of a kind we never make, `bid_not_supported` for `max_clicks` on Performance Max and for an amount the strategy does not use.',
+    'An amount is sent as a whole number of what Google bills at least, rounded down (JOD and TND 0.01, RSD 1); below that it is refused with `amount_too_small`.',
     'No amount clears the old one: `max_clicks` without `maxClickMinor` removes an old most for one click, and a change of strategy leaves the limit of the old one behind. Send a limit again to keep it.',
     'Not confirmed: `max_clicks` without an amount, and `max_conversions` on Demand Gen.',
   ),
@@ -199,6 +217,10 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     'Days are those of the time zone of the account. `leads` can be a fraction and counts on the day of the click.',
     'Keywords add up to less than their ad group, because Google lists only those that were shown. Never add up two levels.',
     'What was removed is in it, because it has cost money. A manager account has no figures.',
+    'A cost is rounded up to our smallest unit, the value of conversions half up.',
+    SURCHARGES,
+    'The page names the invoice and "Transactions" as the places that show the surcharges and says nothing of the cost in reports, so count on a bill that is higher than these figures.',
+    'Spending by the country an ad was served in is not in these figures. Google has it in `user_location_view` (`country_criterion_id`, `targeting_location`, `metrics.cost_micros`; https://developers.google.com/google-ads/api/fields/v26/user_location_view, read 2026-12-25), which this wire does not read yet.',
   ),
   readSearchTerms: open(
     `${ADS}/fields/v26/search_term_view`,
@@ -221,6 +243,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     'The question `message` is refused with `field_not_supported`.',
     'A person must first accept the terms for lead forms in the account, once and by hand; until then `assetError.LEAD_FORM_MISSING_AGREEMENT`, class `permission`.',
     'The request holds the key of the form in its body: never log it. An empty key is a `TypeError`.',
+    'With `notify` an error has class, code and field of Google, but a message of ours, because Google can repeat the key in any spelling; a code or field that could hold a part of it is left out.',
     'A form cannot be removed, and its questions cannot be changed later. `googleAds.linkCampaignAssets` or `createAd` puts it on a campaign.',
     'Not confirmed: that the thank-you address works as the address of the button, and the longest business name and description.',
   ),
@@ -263,9 +286,9 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     `At most ${MAX_RESULTS} results in one request (\`maxResults\`), shown by the test \`measured: the largest sendResults body fits the gate\`; more is a \`TypeError\`.`,
     'One wrong result keeps all others back. The wrong one has its own error; each other has `not_processed`, class `rate`, outcome `not_applied`: send those again without it. A second fault can show only then.',
     'A `TypeError` for the whole request: an empty `key`, an unknown `kind`, an `at` that is no instant, a `valueMinor` that is negative or no whole number. Never pass such a result.',
-    'Refused one by one, not sent: `not_supported` (`lost`), `too_old` (over 90 days), `in_future`, `no_match_key`, `click_id_too_long` (over 200), `key_too_long` (over 100), `currency_not_valid`.',
+    'Refused one by one, not sent: `not_supported` (`lost`), `too_old` (over 90 days), `in_future`, `no_match_key`, `click_id_too_long` (over 200), `key_too_long` (over 100), `currency_not_valid` (also a code that `packages/money` does not know), `text_not_valid` (a `key` that begins like `customers/5` or holds `{{secret:`).',
     '`key` and click ids are sent exactly as given: never put an e-mail address or a phone number in them. Keep a key within 64 characters, the number Google names for a website tag.',
-    'A click id that holds an e-mail address, or is nothing but a phone number, is not used: the next one counts, or the hashes do.',
+    'A click id that holds an e-mail address or a sign no click id of Google has, reads like `customers/5`, or is nothing but a phone number, is not used: the next one counts, or the hashes do.',
     'E-mail and phone go out only as hashes, and only without a click id; a phone without `+` and a country is left out. The lead id of Google is no match key.',
     'The same `key` again changes value and currency of the first result and does not count twice. Nothing can be taken back.',
     'With unknown consent nothing is said about it, and the setting of the account counts; Google advises "denied".',
@@ -287,6 +310,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   'manager.findAccounts': open(
     `${ADS}/fields/v26/customer_client`,
     'All accounts below our manager on every level, without managers; closed and suspended ones too, with `usable` false.',
+    'With a marker only names that end with it are given, as `manager.createAccount` writes them: an account that a person renamed is not found.',
     'An empty list right after creating is no proof that no account was made.',
     'A page can be empty and still have a `nextCursor`.',
   ),
@@ -321,11 +345,16 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     '`spentMinor` comes only from `googleAds.readAccountBudget`, never from the figures; for a first budget (`accountBudgetId` null) it is 0. A value that is too high raises the cap.',
     'Read the budget again after the approval and compare `limitMinor` less `spentMinor` with what was meant: when a credit of Google is larger than `moreMinor`, or than the amount served, up to the credit more can be spent (C14).',
     'While a proposal waits, a second one is class `conflict`.',
+    'An amount is sent as a whole number of what Google bills at least, rounded down (JOD and TND 0.01, RSD 1); below that it is refused with `amount_too_small`.',
+    SURCHARGES,
+    'So this cap does not limit the bill.',
   ),
   'googleAds.readAccountBudget': open(
     `${ADS}/fields/v26/account_budget`,
     'Null means that no approved budget runs now: also without invoicing, and while a first budget waits for approval. A second first budget is then refused by Google.',
     '`limitMinor` less `spentMinor` is what may still be spent; a credit of Google is taken off both (C14). `limitMinor` null: no limit.',
     '`spentMinor` is for `googleAds.accountCapFor` alone, never the cost of the account: `readFigures` gives that.',
+    SURCHARGES,
+    'So more than `limitMinor` can be billed.',
   ),
 };

@@ -44,6 +44,10 @@
       "title": "A vendor cannot be reached to renew tokens: {{connector}}",
       "body": "For six hours or more every renewal of a customer's token at the vendor of the connector {{connector}} failed: no connection, a certificate that is not valid, or an error of the vendor's own server. No customer has to sign in again, and every connection is asked again by itself. Look at the vendor's status page first. If the vendor works for others, look whether its token address moved or our outgoing calls are blocked. This alert ends when a renewal works."
     },
+    "signin_rule_unmet": {
+      "title": "People cannot sign in: a saved sign-in rule cannot be met",
+      "body": "At least {{count}} workspaces have a saved sign-in rule that asks for a way to sign in, or a second factor, that the client app does not offer now. The rule stays in force, so people of these workspaces cannot sign in. Run pnpm signin:rules with the client project's list of methods to see which workspaces they are, then put the method back or loosen the rule with the workspace, as docs/RUNBOOK.md says."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
@@ -79,6 +83,10 @@
     "deletion_untold": {
       "title": "A closed tenant was not deleted: nobody could be told",
       "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
+    },
+    "experiment_figures_missing": {
+      "title": "A test is missing {{percent}} % of its results",
+      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
     },
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",

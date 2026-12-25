@@ -40,7 +40,7 @@ sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Publi
   user: a rule that compares with the signed-in user allows a key nothing.
 - No cookie is accepted under `/api/v1`, and no key is accepted on `/api/rpc` (design 2.7 to 2.9).
   The apps keep their cookie sign-in; the two doors never mix.
-- A workspace may allow only its own networks (the feature `signin.network` and a saved list). Then a key works
+- A workspace may allow only its own networks (a saved list; the feature `signin.network` opens its editor). Then a key works
   only from an address in the list, as its members do: from any other, or when the server can read no address,
   a good key gets `403 NETWORK_NOT_ALLOWED`, whatever it calls. A program that runs elsewhere needs a fixed
   address, and an administrator who adds it to the list. A saved change of the list is seen at the next call,

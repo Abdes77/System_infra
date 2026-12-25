@@ -48,6 +48,7 @@ import {
   type RestoreSource,
   restoreSource,
 } from '../../packages/server-admin/src/restore/source.ts';
+import { registerVoiceRestoreReplay } from '../../packages/server-admin/src/restore/voice.ts';
 import {
   clearStaffRoleCache,
   tableRolePermissions,
@@ -272,6 +273,8 @@ async function drive(
   io: Output,
   refuseSwap?: string,
 ): Promise<number> {
+  // The replay hooks of the staff worker: a swap finished here must do the same.
+  registerVoiceRestoreReplay();
   const owner = newId();
   let shown = '';
   let run: RestoreRun | null = null;

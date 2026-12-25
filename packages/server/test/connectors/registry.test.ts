@@ -32,6 +32,8 @@ const KEYS = [
   'google_calendar',
   'microsoft_calendar',
   'pipedrive',
+  'monday',
+  'notion',
   ...ADS,
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
