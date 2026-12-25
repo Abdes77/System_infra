@@ -4,7 +4,7 @@
 // fleet tick: that also runs where there is no model, and would write rows nobody asks.
 import { platformApi } from '@erp/db';
 import type { Json } from '@erp/experiments';
-import { type TestKind, testKinds, unstorableText } from '@erp/server/experiments';
+import { proposalHash, type TestKind, testKinds, unstorableText } from '@erp/server/experiments';
 import { claimSlot } from '../../fleet/cursors.ts';
 import { dayOf } from '../../fleet/tick.ts';
 import { answerOf, reportFailure } from '../walk.ts';
@@ -153,8 +153,8 @@ export interface Known {
 }
 
 /**
- * What the kind says of the subject; null when nothing is in use. Throws what the kind throws, and
- * when it is silent.
+ * What the kind says of the subject; null when nothing is in use. Throws what the kind throws, when
+ * it is silent, and when what is in use is no JSON.
  */
 export async function knownOf(
   home: ProposalHome,
@@ -163,6 +163,8 @@ export async function knownOf(
 ): Promise<Known | null> {
   const inUse = await answerOf(Promise.resolve().then(() => kind.current(home.read, subject)));
   if (!inUse) return null;
+  // Throws for what is no JSON: here it costs nothing, after the answer it would cost the answer.
+  proposalHash(inUse.content);
   const facts = await answerOf(
     Promise.resolve().then(() => kind.propose?.facts(home.read, subject)),
   );

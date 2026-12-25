@@ -328,6 +328,37 @@ describe('before a dollar is reserved', () => {
     expect(await rowOf(key)).toMatchObject({ subject: 'free', state: 'written' });
   });
 
+  it('a subject whose version in use is no JSON is not chosen, so it takes no place of the day', async () => {
+    const broken = kind(['s'], { current: async () => ({ ref: 'now', content: Number.NaN }) });
+    const whole = kind(['s']);
+    use(fits());
+    expect(await pass()).toMatchObject({ chosen: 1, dropped: 0, asked: { state: 'written' } });
+    expect(await rowsOf(broken)).toEqual([]);
+    expect(await rowOf(whole)).toMatchObject({ state: 'written' });
+    expect(errors()).toEqual([
+      `experiments tick: choose failed for the kind ${broken} (TypeError)`,
+    ]);
+  });
+
+  it('a pass that is stopped before the choice leaves the day to the next one', async () => {
+    const key = kind(['s']);
+    await writtenRow(key, 'done', later(-MINUTE));
+    const model = use(fits());
+    const stop = new AbortController();
+    const tenants = vi.fn(async () => null);
+    const afterWritten = async () => stop.abort();
+    expect(await pass({ afterWritten, signal: stop.signal, askTenants: tenants })).toEqual({
+      ...ranThrough,
+      entered: 1,
+      asked: null,
+    });
+    expect(await slots()).toEqual([]);
+    expect(await home.of(key, 's')).toEqual([]);
+    expect(tenants).not.toHaveBeenCalled();
+    expect(await pass()).toMatchObject({ chosen: 1, asked: { state: 'written' } });
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
   it('leaves what was chosen after it began to the next pass', async () => {
     const key = kind([]);
     await home.addDue([{ kind: key, subject: 's' }], later(1));
@@ -606,6 +637,37 @@ describe('what comes back', () => {
     expect(row).toMatchObject({ state: 'refused', codes: ['failed'], versions: null });
     expect(result).toMatchObject({ failed: 1, asked: { state: 'refused' } });
     expect(cost).toBe(COST);
+  });
+
+  it('a good answer whose saving fails once is saved all the same; twice, it is given up', async () => {
+    const failing = (times: number) => {
+      let reads = 0;
+      return async () => {
+        reads += 1;
+        // From the third time on the clock is read right before the answer is saved.
+        if (reads > 2 && reads <= 2 + times) throw new Error('no connection');
+        return now;
+      };
+    };
+    const once = await ask([fits()], { clock: failing(1) });
+    expect(once.result).toMatchObject({ failed: 1, entered: 1, asked: { state: 'written' } });
+    expect(once.row).toMatchObject({
+      state: 'written',
+      sha256: proposalHash({ words: 'Start now' }),
+      costMicroUsd: COST,
+    });
+
+    const key = kind([]);
+    await home.addDue([{ kind: key, subject: 's' }], t0);
+    use(fits());
+    expect(await pass({ clock: failing(2) })).toMatchObject({ failed: 2, entered: 1 });
+    expect(await rowOf(key)).toMatchObject({
+      state: 'refused',
+      codes: ['failed'],
+      versions: null,
+      costMicroUsd: COST,
+    });
+    expect(await monthCost()).toBe(2 * COST);
   });
 
   it('a failure whose saving fails once keeps its own code', async () => {

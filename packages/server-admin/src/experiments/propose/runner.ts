@@ -15,6 +15,7 @@ import {
   type AskInput,
   askProposal,
   type EarlierTest,
+  ExperimentError,
   proposalHash,
   type ShownForecast,
   type ShownLimit,
@@ -215,8 +216,6 @@ async function questionOf(
   if (mayAsk(await factsOf(home, key, subject), now, id) !== null) return null;
   const known = await knownOf(home, kind, subject);
   if (known === null) throw fault('nothing_in_use');
-  // Throws for what is no JSON: here it costs nothing, after the answer it would cost the answer.
-  proposalHash(known.inUse.content);
   return {
     kind,
     subject,
@@ -285,16 +284,24 @@ async function askHeld(
     const now = await pass.clock();
     return { row: await home.finish(held, saved, now), now };
   };
-  const done =
-    (await caught(pass, 'ask', where, async () => save(await savedOf(home, question, answer)))) ??
-    // Once more, and a version that cannot be saved is given up: what it cost is known all the same.
-    (await caught(pass, 'ask', where, async () =>
-      save(
-        answer.kind === 'written'
-          ? { state: 'refused', codes: ['failed'], spent }
-          : await savedOf(home, question, answer),
-      ),
-    ));
+  let isInvalid = false;
+  const asItCame = () =>
+    caught(pass, 'ask', where, async () => {
+      try {
+        return await save(await savedOf(home, question, answer));
+      } catch (error) {
+        isInvalid = error instanceof ExperimentError && error.code === 'invalid';
+        throw error;
+      }
+    });
+  // Once more, because it was paid for; what the database cannot store it refuses the next time too.
+  let done = (await asItCame()) ?? (isInvalid ? null : await asItCame());
+  if (!done && answer.kind === 'written') {
+    // The version is given up: what it cost is known all the same.
+    done = await caught(pass, 'ask', where, () =>
+      save({ state: 'refused', codes: ['failed'], spent }),
+    );
+  }
   const row = done?.row;
   const { scope } = home;
   if (!done || !row) return { scope, state: 'lost', codes: [], requests: spent.requests };
@@ -333,7 +340,8 @@ async function askNextDue(
 }
 
 async function askPlatform(home: ProposalHome, pass: ProposalPass): Promise<Asked | null> {
-  if (!stepsModelReady('default')) return null;
+  // A pass that is stopping takes no slot: a process killed in the choice costs that day's choice.
+  if (pass.signal?.aborted || !stepsModelReady('default')) return null;
   if ((await roomFor(home.scope, pass.now)) !== 'ok') return null;
   pass.counts.chosen = await chooseToday(home, pass.now, { cursorPrefix: pass.cursorPrefix });
   return askNextDue(home, 'default', pass);
