@@ -841,6 +841,72 @@ describe('what a passed gate leaves behind for staff', () => {
   );
 });
 
+describe('a dispatch credential stored after the gate', () => {
+  const dispatchUrl = (database?: string): string => {
+    const url = new URL(process.env.DISPATCH_TENANT_DATABASE_URL ?? '');
+    if (database !== undefined) url.pathname = `/${database}`;
+    return url.toString();
+  };
+  /** Staff open the database: SQL as erp_admin, which the guards of 3012 and 3014 judge. */
+  const staffOpen = async () => {
+    const admin = postgres(urlOf('admin'), { max: 1, onnotice: () => {} });
+    try {
+      await admin.unsafe(`update platform.databases set state = 'active' where id = $1`, [ID]);
+    } finally {
+      await admin.end({ timeout: 5 });
+    }
+  };
+
+  it(
+    'ends the passed gate of a disabled database, so staff cannot open it on the queue of another one',
+    async () => {
+      await prepare();
+      expect(await set('--state', 'active')).toMatchObject({ code: 0 });
+      expect(await set('--state', 'disabled')).toMatchObject({ code: 0 });
+      expect(await checked()).toBe(true);
+      // Another database's: nobody looks at a credential of a database that serves nobody.
+      expect(await run('set-credential', ['--role', 'dispatch'], dispatchUrl())).toMatchObject({
+        code: 0,
+      });
+      expect(await checked()).toBe(false);
+      await expect(staffOpen()).rejects.toThrow('DATABASE_NOT_CHECKED');
+      expect(await set('--state', 'active')).toEqual({
+        code: 1,
+        out: [],
+        err: [
+          `db:databases: the dispatch credential of ${ID} reaches another database than its migrator credential`,
+        ],
+      });
+      expect(await row()).toMatchObject({ state: 'disabled' });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'leaves a database in use open, and the gate brings the mark back; one for the copy ends nothing',
+    async () => {
+      await prepare();
+      expect(await set('--state', 'active')).toMatchObject({ code: 0 });
+      const own = dispatchUrl(scratch);
+      expect(await run('set-credential', ['--role', 'dispatch'], own)).toMatchObject({ code: 0 });
+      expect(await row()).toMatchObject({ state: 'active' });
+      expect(await checked()).toBe(false);
+      expect(await set('--state', 'active')).toMatchObject({ code: 0 });
+      expect(await checked()).toBe(true);
+      expect(await set('--state', 'disabled')).toMatchObject({ code: 0 });
+      const backup = new URL(own);
+      backup.username = 'erp_backup';
+      expect(await run('set-credential', ['--role', 'backup'], backup.toString())).toMatchObject({
+        code: 0,
+      });
+      expect(await checked()).toBe(true);
+      await staffOpen();
+      expect(await row()).toMatchObject({ state: 'active' });
+    },
+    CASE_MS,
+  );
+});
+
 describe('openCredential', () => {
   it('answers the stored URL, and null without a row', async () => {
     expect(await store('client', urlOf('client'))).toBe('k1');

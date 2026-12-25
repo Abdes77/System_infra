@@ -2290,6 +2290,10 @@ the direct address:
   sleeping one;
 - `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
+After a `dispatch` credential (as after one of `client`, `admin` or `migrator`) run step 5 once more.
+The database goes on serving without it, but until then staff cannot open it again once it was
+closed: the gate has not looked at the new credential. One of `backup` needs nothing.
+
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.
 
