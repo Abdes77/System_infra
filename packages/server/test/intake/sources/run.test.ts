@@ -1149,6 +1149,22 @@ describe('readSlice', () => {
       expect(asked).toHaveLength(1);
     });
 
+    it('of several refused calls the longest wait counts, whichever came last', async () => {
+      const open = await opened({
+        pace: { minIntervalMs: 0, pageSize: 8, maxCalls: 2, timeoutMs: 2_000 },
+        async read(ctx) {
+          let last: CallOutcome = { ok: false, code: 'refused' };
+          for (const retryAfterSeconds of [HOUR, 60]) {
+            const result = { ok: false, code: 'http_429', status: 429, ms: 1, transient: true };
+            calling.mockResolvedValueOnce({ ...result, retryAfterSeconds } as ConnectorCallResult);
+            last = await ctx.call('import_account', {});
+          }
+          return last.ok ? { ok: false, code: 'refused' } : last;
+        },
+      });
+      expect(await run(open)).toMatchObject({ state: 'again', afterSeconds: HOUR });
+    });
+
     it.each<[string, Refusal]>([
       ['shorter than our own', { retryAfterSeconds: 1 }],
       ['none', {}],
