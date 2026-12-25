@@ -724,6 +724,64 @@ describe('a list on a moved type of 20,000 records', () => {
   });
 });
 
+describe('a list on a moved type of short records', () => {
+  it('a rare value of a field with few different values is found through the index', async () => {
+    const type = jsonType('short', [
+      ['name', 'text'],
+      ['unit', 'orgUnit', flagged],
+      ['company', 'legalEntity', flagged],
+      ['day', 'date', flagged],
+    ]);
+    const Q = (key: string) => fid(type, key);
+    const db = await newTenant();
+    const [common, rare, none] = [newId(), newId(), newId()];
+    // Every 2,000th record has the rare values; a record is not much longer than an entry.
+    const rows = Array.from({ length: 12_000 }, (_, n) => {
+      const id = n % 2_000 === 7 ? rare : common;
+      const day = id === rare ? '2026-02-02' : `2026-01-0${1 + (n % 3)}`;
+      return { id: newId(), data: vals(type, { name: `n ${n}`, unit: id, company: id, day }) };
+    });
+    await asMigrator(db, (c) =>
+      c.query(
+        `insert into tenant.${SHARED} (tenant_id, type_id, id, data)
+         select $1::uuid, $2::uuid, v.id, v.data
+           from jsonb_to_recordset($3::jsonb) as v(id uuid, data jsonb)`,
+        [db.tenantId, type.id, JSON.stringify(rows)],
+      ),
+    );
+    const table = await moveType(db, type);
+    await asMigrator(db, (c) => c.query(`vacuum (analyze, parallel 0) tenant."${table}"`));
+    const wanted = rows
+      .filter((_, n) => n % 2_000 === 7)
+      .map((r) => r.id)
+      .sort();
+    for (const [n, key] of (['unit', 'company', 'day'] as const).entries()) {
+      const [value, other] = key === 'day' ? ['2026-02-02', '2030-01-01'] : [rare, none];
+      for (const [filter, found] of [
+        [eqs(Q(key), value), wanted],
+        [eqs(Q(key), other), []],
+        [isIn(Q(key), [value, other]), wanted],
+      ] as const) {
+        const watched = watching(db, true);
+        const page = await storeOf(watched.db, [type]).list({ typeId: type.id, filter });
+        const what = `${key} ${JSON.stringify(filter)}`;
+        expect(
+          page.rows.map((r) => r.id),
+          what,
+        ).toEqual(found);
+        const scans = entryScans(watched.sent);
+        expect(
+          scans.map((s) => s.index),
+          what,
+        ).toEqual([`${table}_i${n + 2}`]);
+        expect(scans[0]?.cond, what).toMatch(compares(col(type, key), '='));
+        // Only the entries of the value, not the records of the type.
+        expect(scans[0]?.entries, what).toBe(found.length);
+      }
+    }
+  }, 120_000);
+});
+
 // ---------- exact pages ----------
 
 const small = jsonType('small', [
@@ -813,6 +871,26 @@ describe('the pages of a moved type', () => {
     const { lookup = 0, walk1 = 0, walk2 = 0, scan = 0 } = paths;
     expect(native).toBe(lookup + walk1 + walk2 + scan);
   }, 240_000);
+
+  it('a lookup of texts with quotes, braces and commas finds each as it is', async () => {
+    const db = await newTenant();
+    const names = ['a,b', '{x}', '"q"', "it's", 'back\\slash', 'NULL', 'two  spaces', 'é2', '$1'];
+    await moveType(db, small);
+    const store = storeOf(db, [small]);
+    const ids: string[] = [];
+    for (const name of names) {
+      ids.push((await store.create(small.id, { values: vals(small, { name }) })).id);
+    }
+    const list = async (filter: ListQuery['filter']) =>
+      (await store.list({ typeId: small.id, ...(filter ? { filter } : {}) })).rows.map((r) => r.id);
+    for (const [n, name] of names.entries()) {
+      expect(await list(eqs(S('name'), name)), name).toEqual([ids[n]]);
+    }
+    expect(await list(isIn(S('name'), names))).toEqual([...ids].sort());
+    // With one value of more than 500 characters all are compared by their md5.
+    expect(await list(isIn(S('name'), [...names, 'x'.repeat(501)]))).toEqual([...ids].sort());
+    expect(indexPlanCounts()).toMatchObject({ lookup: names.length + 2, scan: 0 });
+  }, 60_000);
 
   it('native pages sorted by createdAt and by updatedAt are exact', async () => {
     const db = await newTenant();

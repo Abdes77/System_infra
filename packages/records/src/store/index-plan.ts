@@ -627,8 +627,13 @@ interface EntrySource {
   pick: string;
   /** The value of an entry. */
   value: string;
-  /** What `value` holds for the text `v` of a value of the query. */
-  element: string;
+  /** What `value` holds for a value of the query, given the SQL of its text. */
+  element(text: string): string;
+  /**
+   * How many values of a lookup the statement holds as parameters of their own, for the planner to
+   * know them: none (always so in the index table), only a single one, or every one.
+   */
+  known: 'none' | 'one' | 'all';
   /** The order the entries of a range are taken in; empty where the index table needs none. */
   rangeOrder: string;
 }
@@ -651,9 +656,11 @@ function entriesOf(
     id: 'i.record_id',
     pick: 'i.record_id',
     value: `i.${column}`,
-    element: isTextIndexField(field)
-      ? `left(v::text, ${TEXT_ENTRY_LENGTH})`
-      : `v::${COLUMN_CAST[column]}`,
+    element: (text) =>
+      isTextIndexField(field)
+        ? `left(${text}::text, ${TEXT_ENTRY_LENGTH})`
+        : `${text}::${COLUMN_CAST[column]}`,
+    known: 'none',
     rangeOrder: '',
   };
 }
@@ -686,7 +693,8 @@ function nativeSource(
     id: 'i.id',
     pick: 'i.id as record_id',
     value: column,
-    element: `v::${COLUMN_CAST[step.column]}`,
+    element: (text) => `${text}::${COLUMN_CAST[step.column]}`,
+    known: 'all',
     // For a wide range the planner weighs the entries against the whole table and takes the table
     // where the records are short; in the order of the index that would need a sort.
     rangeOrder: ` order by ${column}`,
@@ -703,18 +711,25 @@ function nativeSource(
         `(select i.id, ${column} from ${native.table} i where ${source.where}` +
         ` order by ${column} ${order} offset 0)`,
       where: `${column} is not null`,
+      // Every entry is read anyway: the planner has nothing to choose.
+      known: 'none',
       rangeOrder: '',
     };
   }
   if (step.column !== 'v_text') return source;
   if ('values' in step && step.values && !allWhole(step.values)) {
-    return { ...source, value: `md5(${column})`, element: 'md5(v)' };
+    return {
+      ...source,
+      value: `md5(${column})`,
+      element: (text) => `md5(${text})`,
+      known: 'one',
+    };
   }
   return {
     ...source,
     where: `${source.where} and ${WHOLE_TEXT_LENGTH} >= length(${column})`,
     value: `${column} collate "C"`,
-    element: 'v',
+    element: (text) => text,
   };
 }
 
@@ -772,8 +787,18 @@ function lookupMatch(
       .join(' and ')
       .concat(entries.rangeOrder);
   }
-  const values = add(JSON.stringify(step.values ?? []), 'jsonb');
-  return `${column} = any(array(select ${entries.element} from jsonb_array_elements_text(${values}) as e(v)))`;
+  const given = step.values ?? [];
+  // In the type's own table PostgreSQL chooses between the index and the table. Of values it learns
+  // only while the statement runs it expects ten average ones: on a field with few different values
+  // that is every record, and where the records are short it then read the whole table, also for a
+  // value no record has. Knowing them it takes the index for a rare value; a single value is also
+  // asked for in the order of the index, so that one many records share is counted from the index.
+  if (entries.known !== 'none' && given.length === 1) {
+    return `${column} = ${entries.element(add(given[0], 'text'))} order by ${entries.id}`;
+  }
+  if (entries.known === 'all') return `${column} = any(${add(given, `${cast}[]`)})`;
+  const values = add(JSON.stringify(given), 'jsonb');
+  return `${column} = any(array(select ${entries.element('v')} from jsonb_array_elements_text(${values}) as e(v)))`;
 }
 
 /**
