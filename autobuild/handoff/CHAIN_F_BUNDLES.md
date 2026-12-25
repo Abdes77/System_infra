@@ -15,17 +15,20 @@ Deploy lines for its text:
 - `OPS_S3_BUCKET` is not set on a hosted app before lifecycle S3 is in main.
 - The script dispatch Worker is deployed again when script steps go online.
 
-## Bundle 2: `claude/chain-f-bundle-2`
+## Bundle 2: `claude/chain-f-bundle-2` at 70f698940 (05:26 UTC)
 
-Bundle 1 and: repairs 8 (approved), repairs 6 (approved; the pieces N1 and N2 after the approval wait for a short look). To join when reviewed: repairs 1, 4, 5 with 10, 7, 9, 12, 13, and the lifecycle session's last head. Join with real merge commits; `pnpm contract:record` after each merge that touches a frozen contract; then ONE full verify, K1 `--gate`, one independent reading of the joins.
+Holds main 8bd90d915, bundle 1 at 96f13ec54, repairs 4, 6, 7, 8 (all approved) and lifecycle to 8078fe818. Bundle 1's proof on its first tree: K1 0 leaks of 3,945; full verify 112,840 passed, two reds with a known cause (one repaired, `TAB1 attack 6` in work in the session "Repairs 3"); open are the browser specs and `packages/server-admin/test/lifecycle` on a quiet machine.
 
-Repairs 7 and TIMPVG (pull request 234) both touch `packages/server/src/connectors/call.ts`: 234 first, then the one retry of repairs 7 by hand. Repairs 12 stands on the keeper's repairs 3, repairs 13 on the keeper's repairs 6: both land after chain C's bundle.
+To join after their second reviews: repairs 1 (three musts), 9 (one must), 13 (one must), 5 with 10 (second look runs), 12 (being built, then review), 14 (paid sign-up), 15 (slow permission test). The follow-ups of 7 are being built on its branch and need a short look. Join with real merge commits; `pnpm contract:record` after each merge that touches a frozen contract; then ONE full verify, K1 `--gate`, one independent reading of the joins.
+
+Repairs 7 and TIMPVG (pull request 234) both touch `packages/server/src/connectors/call.ts`: who lands second joins by hand. Repairs 12 stands on the keeper's repairs 3, repairs 13 on the keeper's repairs 6: both land after chain C's bundle (226).
 
 Deploy lines so far:
 
 - Repairs 8: tenant migrations 0622 and 0826, additive. The order is fixed: the new code on every instance first, then `pnpm seed:templates --new-build-serves`, then the tenants' upgrades; the way back is in `docs/RUNBOOK.md`. Older code refuses a whole document that holds the new rule form.
 - Repairs 6: with `FILES_S3_BUCKET` set, `FILES_SCAN=guardduty`; the scanner is switched on before the first customer uploads.
 - Repairs 4: tenant migration 1124.
+- Repairs 7: migrations platform 0646, 3742 and tenant 3741, additive; until it is in main nobody changes a connector's client secret.
 - Repairs 1: run `tools/config/hidden-reads.ts` after the release (it only reads).
 
 ## For tracks chain F has not started yet
