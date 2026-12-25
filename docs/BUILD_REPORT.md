@@ -6939,7 +6939,7 @@ approval comes with the database (TLFG).
 | KLF2, pure half: approaches allowed that a second table refuses | 0 of 100,000 (34,778 allowed; seed 39107) |
 | Stored answers that are the same in node and in happy-dom | 340 of 340, over all 27 functions |
 
-The runs of `pnpm verify` and `pnpm test:e2e` are in `autobuild/reports/TLFKS14a.md` (the same work before the last
+The runs of `pnpm verify` and `pnpm test:e2e` are in `autobuild/archive/TLFK/reports/TLFKS14a.md` (the same work before the last
 merge of main: `TLFKS14.md`); the steps and their reviews in `autobuild/reports/`.
 
 Not verified: accounts outside UTC, killed jobs and the 24 hours of a pending share (the database half of KLF1, TLFM);

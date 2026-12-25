@@ -1,5 +1,5 @@
 // What the approach guard must answer, written by hand before the guard exists (TLFKS02a; design
-// part 39, sections 5, 6.1, 6.2). The order of the noes and the duties: autobuild/steps/TLFKS02a.md,
+// part 39, sections 5, 6.1, 6.2). The order of the noes and the duties: autobuild/archive/TLFK/steps/TLFKS02a.md,
 // "The rule". The cases hold against `CASES_LAW`, never against `LAW`: that one may close a row.
 import type {
   ApproachCase,
