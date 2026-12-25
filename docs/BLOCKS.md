@@ -105,6 +105,10 @@ of an old rate; a total without a foreign currency has none. When the server ref
 `data()` declares no totals need: the query depends on the money context. A block uses
 `ConvertGate`, `useConvertedTotals` and `ConvertedNote` of `src/fields/`.
 
+`hasMoneyRates()` of `src/hooks.ts` says whether the workspace has `money.currencies`. Ask it before anything mounts
+`useMoney`, which always calls the server: `ConvertGate` and `MoneyValue` do, so a workspace without rates is asked for no
+rate table.
+
 ## Calendar
 
 Block `calendar` (feature `calendar.view`, off unless granted; version 1) shows the records of up

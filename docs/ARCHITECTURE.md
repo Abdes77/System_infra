@@ -11529,3 +11529,77 @@ figures can be corrected later): the watchdog bounds the harm, and the differenc
 rule read wrong or changed since: KAD1's simulator takes the day factor and the delays from `CAPABILITIES`, so a wrong
 number there is invisible to it. A value with `confirmed: false`. A rate that rises by more than the margin. A person
 who starts a campaign in a connected account after its last reading: no guard can see it before the next one.
+
+## Setting up the company and bringing data in (track TUI06)
+
+Screens for what was built before without one. No migration, no variable and no new feature key.
+
+**The pages and their conditions** (`apps/client/src/views/settings/data-in-pages.tsx`: address, menu label key, feature,
+grant and route options, in one place; `router.tsx` only takes the options; `loadData` and the page both ask
+`pageAllowed`; the app host answers not found):
+
+| Address | Label key | Feature | Grant |
+| --- | --- | --- | --- |
+| `/settings/legal-entities` | `money:entities.menu` | `money.entities` | `customize` |
+| `/settings/currencies` | `money:currencies.menu` | `money.currencies` | `customize` |
+| `/settings/imports` | `imports:menu` | `imports.scheduled` | `config.edit.workflows` |
+
+No menu entry leads to them yet. Each page is its own chunk. With `money.packs` the company page also shows each
+company's country pack, with "Apply" and "Update".
+
+**Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
+neither closes nor submits while saving), `PageFrame` (loading, error with "Try again", empty), `return-focus.ts`,
+`countries.ts`, `controls.ts`, `problem.ts`.
+
+**Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
+a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
+currency; a save sent before the answer can still store it in `USD`. A shown value (`fields/MoneyValue.tsx`) has the
+amount in the base currency beside it, except in list and board cells. `hasMoneyRates()` (`packages/blocks/src/hooks.ts`)
+says whether the workspace has `money.currencies`. It exists because `useMoney` always asks the server: without the
+feature no rate table is asked for, and a page without a money value asks nothing about money. Nothing converted is shown
+without a default company, for the base currency, without a rate, or for an amount too large to convert exactly.
+
+**`convertMoney`** is an optional setting of `figure`, `chart`, `board` and `list` (`docs/BLOCKS.md`, "Converted totals").
+The answer screens know it as `plain` (`packages/server/src/assistant/screen-refs.ts`): it adds nothing a person may not
+see.
+
+**The running import.** A file of more than 200 rows (`IMPORT_DIRECT_MAX_ROWS`) runs as a job on the server; up to 200 it
+is written at once. `packages/runtime/src/data/use-import-jobs.ts` gives the blocks `CsvTransfer.jobs` and is in the first
+load; `import-jobs.ts`, which starts and reads, is loaded once a list shows its import button. A start whose code did not
+come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`).
+- What is known of an import is an entry of the runtime's query client under `['importJobs', tenant, user, type]`, at most
+  one per record type, never observed and never written to the device.
+- It is emptied with the client (another tenant or user, `UNAUTHENTICATED`, a new `permissionsVersion`,
+  `clearRuntimeCache`), and its reading stops. It is read through the `ownCache` of its user, so a late answer for one user
+  writes nothing for the next, and after somebody else signed in no file goes out from what the earlier user chose.
+- After a reload nothing is known of it, while it runs on: no procedure lists one's own imports.
+- `records.importStatus` is read every 2 seconds, every 10 from two minutes after the start, one request at a time, not in
+  a hidden tab, and after the wait a `RATE_LIMITED` names. `created` and `updated` are counted only at the end.
+
+**Outside data.** The block `datasource.table` is in `docs/BLOCKS.md`, "Outside rows". The builder's section "Data sources"
+(`packages/builder/src/datasource-editor/`) is shown with `datasources.core` to a holder of `config.edit.workflows`; with
+`connectors.core` it offers the connections, else the key is typed. The inputs of an operation are one module,
+`@erp/builder/operation-inputs`, for the connections page, the editor and the schedule drawer. "Try it" (`TryPanel.tsx`) is
+offered to a holder of `config.publish`; it saves the draft first and then asks the preview client once per click.
+
+**The imports page** (`views/settings/imports.tsx` and `imports/`): the schedules, an opened row with why it stopped, run
+now, pause, resume, take over, delete and the last five runs ("Show errors" for the owner only), and a drawer to add or
+edit one with a preview. `imports/reasons.ts` gives every code of the server a text and a next step;
+`apps/client/test/import-reasons.test.ts` reads the server's sources, so that a new code is noticed.
+
+**Connected accounts** (`views/settings/oauth-accounts.tsx`, on the Connections page): the state of a sign-in and
+"Connect", with `connectors.oauth`. Only an `https:` address is opened. Anybody can write a return address, so
+`oauth=ok` names a connection only when a status shows a sign-in of the code flow from the last ten minutes; else the page
+says only that the sign-in has finished. `oauth` and `code` are taken out of the address, and an unknown code is never
+printed.
+
+**Silent paths** (`apps/client/src/api.ts`, `QUOTA_SHOWN_BY_CALLER`): a `QUOTA_EXCEEDED` of `dataSources.rows` or
+`importSchedules.preview` raises no app event, since they write nothing; the block and the editor say it where it happened.
+
+**First load.** `packages/blocks/package.json` says `"sideEffects": false`, so that a lazy page's use of `@erp/blocks` does
+not bring its modules into the first load. `tools/bundle/test/blocks-side-effects.test.ts`, with
+`tools/bundle/test/import-effects.ts`, keeps that true.
+
+**Also.** `TABLE_HEAD_CLASS` (`packages/blocks/src/tableHead.ts`) is the one class of a table's head on these screens. A
+hand-entered rate set again without a note keeps its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an
+empty note sent on purpose clears it, and a new rate without one has an empty note.

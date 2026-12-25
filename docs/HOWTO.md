@@ -3039,3 +3039,13 @@ The first history of each property is made smaller first (`isShrunk: true`); of 
 
 A failure of the independent proof is played again with
 `node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
+
+## Add a settings page with a form drawer (track TUI06)
+
+Put the page's address, label key, feature, grant and route options in one object, as
+`apps/client/src/views/settings/data-in-pages.tsx` does, and import the page lazily (`pageChunk`). The page and its
+`loadData` both ask `pageAllowed`. Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
+the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
+state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes. A change
+that sends more than one call takes `ownCache(queryClient)` when it starts and sends nothing once that is not `mine()`
+(`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next user's name.

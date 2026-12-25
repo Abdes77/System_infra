@@ -1020,6 +1020,16 @@ asks (decision 025).
 11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
    - Confirm: the library accepts the signature, or you wrote down the difference.
 
+11.TUI06-1 (from TUI06S17a, track TUI06; Claude at go-live, not owner work) **Put the features of the setup and data
+screens in the plans** whose customers should see them: `money.entities`, `money.currencies`, `money.packs`, `records.csv`,
+`datasources.core`, `imports.scheduled`, with `connectors.core` and a connector (`connectors.http`, for example). The keys
+start off. No menu entry leads to the three settings pages yet: open `/settings/legal-entities`, `/settings/currencies` and
+`/settings/imports` by address. Connecting an outside account (`connectors.oauth`) was tried with a stand-in only: no
+connector signs in that way yet, so it is checked with the first real one.
+   - Confirm: in a workspace of such a plan, an admin with `customize` sees the company and currencies pages, one with
+     `config.edit.workflows` sees the imports page, and a list's import of a file with more than 200 rows shows its
+     progress.
+
 ## 12. Before the first paying customer
 
 12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
