@@ -4,13 +4,13 @@
 
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (05:23 UTC, 25 December)
+## Where it stands (05:30 UTC, 25 December)
 - Closed (gated, reviewed, pushed; 26 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b S24 S30. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562). Main has moved to f4948a84c (order 705: an old cursor of a time sort is refused with `invalid_cursor`; use `utcText` of records/src/store/get.ts and `afterSql` of records/src/store/cursor.ts, no own copies).
 - Nothing is built ahead or half built. Last full verify: exit 0, 98,217 passed (S24 and S30, 25 Dec).
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
-- Next three things: (1) K1 (next line) if docs/KPI_LOG.md has no reading of TUI05S11c; (2) merge main; (3) S25 (s25-probe.spec.ts in tools.tar.gz; NOTES.md, "For S25").
-- After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
+- Next three things: (1) merge main; (2) S25 (s25-probe.spec.ts in tools.tar.gz; NOTES.md, "For S25"); (3) S31.
+- K1 for S11b and S11c is measured (25 Dec, exit 0, 0 leaks in 3,831 cases; docs/KPI_LOG.md); again at the closing.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its commits (built, then review) for `git am -3` in the order of the plan, on the branch as it is; `<step>.open.patch` = uncommitted work of a running agent (`git apply -3` after the .patch). Reports and DECISIONS lines lie in the patches. `tools.tar.gz` = the scripts of the session.
