@@ -9,7 +9,7 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - Closed after that: S06a (878c80dbe): `useRecordHistory` and three entries in main's `SCREEN_REFS`; full verify exit 0 with 90,529 tests, so the merge is covered.
 - S07 timeline, reading (a133c6562). Its last full verify is NOT green: exit 1, the one red is the known one of TS9B-16-1 (see Traps).
 - Main b069e2035 is merged after S07 (typecheck, lint, check and the unit tests of blocks, config, builder and the assistant pass; the full verify on it is S08's).
-- Issued now: S08, the builder.
+- S08 (composer, mentions) is built and gated (55c61fe8e, verify exit 0, covers the merge of b069e2035); its REVIEW is running. `wip.patch` beside this file, when it is there, is the running agent's unfinished work on top of the commit before it: apply with `git apply`, or leave it and issue the step again.
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
@@ -48,6 +48,12 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - Briefs and plan are guarded while a step is issued. To change them: after the REVIEW agent finished: `pause`, `gate`, edit, `replan`, `resume`, `next`.
 - A second attempt of a Sonnet step starts on Opus high, whatever `ab.mjs` prints.
 - Merge of main is owed at closing, or earlier at a step boundary (orders 198, 207, 250, 255, 270 in ORDERS.md). Merge, never rebase. After "ready": no merge and no push until the chain session writes "at the head". The track never merges its own pull request.
+
+## For the pull request (as far as known)
+
+- `Deploy:` no migration of our own so far; the feature keys `records.comments`, `records.history`, `calendar.view`, `print.templates` start off for every workspace.
+- `docs/HUMAN_TODO.md`: nothing of ours so far.
+- TUI05 merges our a133c6562 (S01 to S07): tell the chain session when something of S01 to S07 is renamed or changes its meaning.
 
 ## Commands
 
