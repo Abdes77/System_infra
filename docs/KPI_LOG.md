@@ -2305,3 +2305,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TWS5S14a | KWS15 | 0 | target met; 27 cases, 0 failed |
 | 2026-12-24 | TWS5S14a | KWS14 | 0 | target met; 70 cases, 0 failed |
 | 2026-12-24 | TWS5S14a | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S15b | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S15b | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S15b | TWS5-SPEED | 19.4 | target met; step TWS5S15b at 2026-12-24T21:42:09.065Z; 2000 calls one after another, p50 / p95 in ms: empty 8.7 / 11.5, core 11.1 / 14.3, search 11.3 / 14.8, categories 10.9 / 13.8, everything 14.2 / 19.4; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 11.8, core 326 calls 14.7, search 328 calls 15, categories 345 calls 13.9, everything 232 calls 20; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 54 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used |
+| 2026-12-24 | TWS5S15b | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1605 ms, p95 5334 ms; queue empty after 26 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | TWS5S15b | K5 | signup 6.75 s; provisioning 3.23 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | TWS5S15b | K6 | navigation p95 70.8 ms; shell 331.46 kB gzip | target met; visited p95 70.8 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TWS5S15b | K3 | list p95 44.3 ms; total 641.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | TWS5S15b | K1 | 0 leaks (3391 cases, 0 failed; tenant tables covered 125 of 125; tenant procedures covered 293 of 293; tenant jobs covered 65 of 65) | target met (0 leaks, full coverage); direct pnpm kpi:k1 --gate, 339 s; the suite kpi:k1 was stopped at its 240 s limit and is not passed |
+| 2026-12-24 | TWS5S15b | K2 | 100% (19584 of 19584) | target met (100%); direct pnpm kpi:k2 --gate, 138 s; the suite kpi:k2 was stopped at its 100 s limit and is not passed |
+| 2026-12-24 | TWS5S15b | K7 | 100% (70 of 70) | target met; suite kpi:k7; not worse than the merge base with main (100) |
+| 2026-12-25 | TWS5S15b | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-25 | TWS5S15b | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-25 | TWS5S15b | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2428 ms, p95 5991 ms; queue empty after 30 s | target met; pnpm rehearse:upgrade |
