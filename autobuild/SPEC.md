@@ -162,11 +162,12 @@ brief wins: the reasons are in `autobuild/PLAN_REVIEW.md` and become `- T20D:` l
 | T20DS03b | Listing, revoking, ends | build | `portalLinks.list` and `.revoke`; removal of the creator revokes, single sign-on included | opus, high | fable, high | Q20.43, Q20.46, Q20.48 |
 | T20DS04a | Limits of link requests | build | `rate.links` per address, `rate.linksTenant`, `rate.perLink`, always acting, never the members' bucket | opus, high | fable, high | Q20.44 |
 | T20DS04b | A link request | build | `portal/link.ts`, the link path in `portalRpcStage`, `portal.linkOpen`, `links.test.ts` with KP4 | opus, high | fable, high | Q20.44, Q20.45, Q20.48 |
-| T20DS04c | What a link reads | build | Configuration, records and files for a link; no member named | opus, high | fable, high | Q20.44, Q20.45, Q20.48 |
+| T20DS04c | What a link reads | build | Records and files for a link; no member named; `portal.config` still refused | opus, high | fable, high | Q20.44, Q20.45, Q20.48 |
+| T20DS04d | What a link's configuration holds | build | The lists of what may stand in it, the trimming, `portal.config` for a link, the clause | opus, high | fable, high | Q20.44, Q20.45, Q20.48 |
 | T20DS05 | Harden | harden | Every T20D case of design 5.2 and point of 5.4; `docs/THREAT_MODEL.md`; repairs | opus, high | fable, high | Q20.41 to Q20.44, Q20.48 |
 | T20DS06 | Acceptance: run and record | accept | The suites of the core list this track touches, the full `pnpm verify`, KP4 from `links.test.ts` (no suite `portal:links`), K3 and K5 to K7 against the start | sonnet, medium | none | all |
 | T20DS07 | Documents | docs | The added lines of Q20.50 | sonnet, medium | opus, high | Q20.50 |
 
 Order and dependencies: T20DS01, T20DS02a and T20DS04a are independent; T20DS02b after T20DS02a; T20DS03a after T20DS01 and
-T20DS02b; T20DS03b after T20DS03a; T20DS04b after T20DS02b, T20DS03a and T20DS04a; T20DS04c after T20DS04b; T20DS05 after
-T20DS03b and T20DS04c; then T20DS06, T20DS07. One step runs at a time.
+T20DS02b; T20DS03b after T20DS03a; T20DS04b after T20DS02b, T20DS03a and T20DS04a; T20DS04c after T20DS04b; T20DS04d after
+T20DS04c; T20DS05 after T20DS03b and T20DS04d; then T20DS06, T20DS07. One step runs at a time.

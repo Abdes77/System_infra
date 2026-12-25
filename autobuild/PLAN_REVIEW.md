@@ -82,10 +82,10 @@ the code; all are applied, none was wrong. T20DS01 is untouched. No check was dr
 
 ## Warnings of `ab.mjs validate`
 
-- T20DS04b (18), T20DS04c (15) and T20DS05 (15) have more than 9 "Done when" items: each item is a named case or a residual to
-  write down, not a piece of work. Both T20DS04 steps are one stage each and already the result of splits.
+- T20DS04b (18), T20DS04c (13) and T20DS05 (15) have more than 9 "Done when" items: each item is a named case or a residual to
+  write down, not a piece of work. The T20DS04 steps are one stage each and already the result of splits.
 - The last step is not kind `accept`: the documents write up the readings of the acceptance, as in T20A, T20C and T20E.
-- Milestone M1 has no `integrate` step: T20DS04b and T20DS04c are where table, access, creation and limits meet, tested through
+- Milestone M1 has no `integrate` step: T20DS04b to T20DS04d are where table, access, creation and limits meet, tested through
   the API in `links.test.ts` and K1; T20DS05 attacks the whole.
 
 ## Rules for the track session
@@ -133,6 +133,42 @@ agent checked each finding in the code; all seven hold and are applied. T20DS01 
 | 6 | 03a | One case contradicted "in neither list" of 02b | `unusable` holds only portal roles that read the type |
 | 7 | 02b | The kept judgement of the creator could mix tenants | A `WeakMap` on the loaded version; "two tenants with the same role and type ids never share a judgement" |
 
+## Fourth reading, 25 December 2026
+
+One reading of the briefs 03a to 05 against the built code (6bb0ccfa6), by an agent that had not seen the work. The planning agent
+checked each of the 13 findings in the code; all hold and are applied. T20DS01, T20DS02a and T20DS02b are untouched; where 02b or a
+comment in `portal-link.ts` says that T20DS04c trims the configuration, it is T20DS04d now. No check was dropped: those of the
+configuration moved with it.
+
+**The split.** T20DS04c keeps records, files and the nulled ids. The trimming of a link's configuration is T20DS04d (opus high, review
+fable high), and T20DS05 depends on it. Until then `portal.config` refuses a link: `401` in T20DS04b, the uniform `404` in T20DS04c.
+
+**Lists of what may stand.** T20DS04d states what a link's configuration may hold; everything else goes. A new top-level part, block
+setting or action kind is closed by itself and turns a test red until it is put on a list. The lists are in
+`packages/config/src/link-config.ts`; the blocks are compared in `packages/blocks/test`, since `@erp/config` cannot import them.
+
+| No. | Step | Finding | What changed |
+|---|---|---|---|
+| 1 | 04d | A condition `user.id eq <member id>` names none of the words looked for | `user.id` counts like the three system names; besides, an id may stand only when it is the id of something the configuration holds, so a member's id goes wherever it stands |
+| 2 | 04d | A page variable's `initial` may be a member's id | `initial` only for text, number, boolean and date, never for `id`; ids in a text go by the same rule |
+| 3 | 04d | Actions keep ids of other pages and workflows; one action naming a member removed its whole block | Only `setVariable` stays; each action is judged alone and its block stays; `defaults` of a form go |
+| 4 | 04d | Blocks over a type the link does not read stayed | Such a type's id may not stand, so the block goes; `targetTypeId` of a shown field is the stated exception, and the clause says so |
+| 5 | 04d | The messages of a type's rules stayed | Record types without `rules` |
+| 6 | 04d | A view that goes leaves a block that names it | No views at all: no setting of a portal block names one today, and one that does is on no list |
+| 7 | 04d | `columns` or `sections` became empty, and the block faulty | The table marks required lists; a block left with an empty one goes; "every list a portal block needs is marked" |
+| 8 | 04d | A page left without blocks was still offered | It is `unknown_page`, in `linkChoices`, `create` and every request |
+| 9 | 04d | "The function of T20DS02b" had no name and was not kept | `memberJudge`, kept in `VersionFacts` |
+| 10 | 03b | "At most one read per link" cannot be reached | At most two (the published version and the record), one link after the other |
+| 11 | 03a | `creatorCoversLinkRole` takes roles after their tag rules are expanded | The bodies come from `loadConfigInput` and `rolesOf`, as in `delegationOf`, never as stored |
+| 12 | gate, 04b (clause) | Features and tenant state come from a cache of 30 s; gate and clause said "never from a cache" | Both say what is read on each request and what may be 30 seconds old; the clause changes in T20DS04b, which builds the request path, with its CONTRACT line |
+| 13 | 05, 07 | The search in the reports misses the heading `## Deviations:` | Both read that section too |
+
+## Second reading of the built `restrictRecord`, 25 December 2026 (Fable, without the first review's text)
+
+One finding, low, proved by a script: taking parts away from a rule the store refuses for its size can make it allow. It is in
+the brief of T20DS05 with its three cases and three more tests. Nothing calls the function before T20DS03a. Otherwise it holds
+(60,000 random policies, none wrong).
+
 ## Hand-over (kept current by the track session)
 
 - The state of the run is `autobuild/state.json`; the next command is always `node autobuild/ab.mjs start`, then the loop of
@@ -141,8 +177,8 @@ agent checked each finding in the code; all seven hold and are applied. T20DS01 
 - A builder's full verify runs detached (`.tmp/<step id>-verify.log`) and may end after its agent was stopped: read the log first.
 - T20C's `portal:rate` entry is left out of `tools/accept/suites.json`; the closing merge takes it as T20C lands it
   (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands"). T20D lands only after T20C (pull request 138).
-- 25 December 2026, 04:35 UTC: T20DS01 and T20DS02a are done and reviewed on Fable. T20DS02b is next and was not begun, because
-  the account's weekly limit was minutes away. Continue: `node autobuild/ab.mjs start`, start the agent it prints.
+- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. T20DS03a is next.
+  Continue: `node autobuild/ab.mjs start`, start the agent it prints.
 - T20DS02a's review changed one rule: a `via` branch whose own condition is refused denies the whole rule (`linkedRule` in
   `packages/permissions/src/portal.ts`, design 4.5). A builder of T20DS02b follows the code there where a brief says "the branch goes".
 - Fable: the review of T20DS02a was started at 74 % of the week's Fable usage, over the 70 % ceiling of `COORDINATION.md` section 13

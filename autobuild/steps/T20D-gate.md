@@ -12,8 +12,9 @@ member in `created_by`; a *link request* is a request under `/api/rpc/` of a por
 
 A link opens only while **all** of this holds, judged afresh on every link request:
 
-1. the features `portal` and `portal.links` are on (for every procedure, not only `portal.linkOpen`), the tenant is
-   served, and the portal is on, read with the link's row and never from a cache;
+1. the portal is on, read with the link's row and never from a cache; the features `portal` and `portal.links` are on (for
+   every procedure, not only `portal.linkOpen`) and the tenant is served: these come from the gate's runtime, which may be
+   30 s old in each process;
 2. the row exists in this tenant by `(tenant_id, token_hash)`, is not revoked and `expires_at > now()`;
 3. the role is a live portal role and allows `read` on the linked type, which is still published;
 4. the creator, by the member roles held **now**, still covers the role and holds `export` on the linked type;
@@ -26,7 +27,8 @@ holder of `manageMembers`, when its creator is removed from the workspace. Switc
 link: none opens meanwhile, and the list says `suspended`.
 
 What a link shows: the linked record; of another type only what is tied to that record, and of a type with anything the
-code cannot prove tied, nothing. An answer for a link names no member.
+code cannot prove tied, nothing. An answer for a link names no member. Its configuration holds what a list allows and
+nothing else (T20DS04d); until that step `portal.config` answers no link.
 
 The token (43 characters of base64url) is a secret. It is in the answer of `portalLinks.create` once, behind `#` in the
 address `https://<portal host>/l#<token>` (so no server ever gets it in a request line), and in the request header:
