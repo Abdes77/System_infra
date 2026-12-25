@@ -211,3 +211,6 @@ The run goes on on `claude/final-build-tadi-e`; `main` f4948a84c is merged (TADG
    writer of 04a (once `4153`), only if TADS did not add `updated_by` (its steps 02b to 02d); the platform migration of 04a is `4153` (once `4152`).
 7. No screen: TADU1 to TADU5 build them. TADU3 and TADU5 use the procedures of 15a and 15b (their specs: pull request 224).
 8. Models of the reviews and builders: `autobuild/COORDINATION.md`, section 13.
+9. The acceptance core is full (order 764): this track adds no suite to the core list of `tools/accept/suites.json`. Its KAD runs stand
+   outside with their own command and reading, named in the closing report as "not in the acceptance run yet" (17a, 17b, 18, 19).
+10. A feature key stands after `main`'s in `packages/config/src/features.ts` and in the list of `contract.test.ts` (04b).
