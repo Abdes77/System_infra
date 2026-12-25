@@ -161,7 +161,7 @@
     "TSI1S13",
     "TSI1S14"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
   "taken_over_at": "2026-12-25T16:36:48Z",
   "reason": "park of chain E until the reset, 31 December 21:10 UTC"
