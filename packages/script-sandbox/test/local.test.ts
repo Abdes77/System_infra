@@ -161,6 +161,41 @@ export default () => {
 });
 
 describe('the local sandbox: deployments', () => {
+  // The answer line is the script's own: it wrote it and left before the runtime could.
+  const writing = (answer: string) => `export default () => new Promise(() => {
+  process.stdout.write(JSON.stringify(${answer}) + '\\n', () => process.exit(0));
+});
+`;
+
+  it('keeps its own limits for an answer the script wrote itself', TIMEOUT, async () => {
+    const limits = { cpuMs: 200, wallMs: 10_000, calls: 2 };
+    const res = await deployAndRun(
+      writing(`{ status: 'ok', output: 1, calls: 999, cpuMs: 1, wallMs: 1,
+        errorCode: 'x', logs: Array.from({ length: 450 }, () => 'L'.repeat(2000)) }`),
+      { limits },
+    );
+    expect(res).toMatchObject({ status: 'ok', output: 1, calls: 2, cpuMs: null });
+    expect(res.errorCode).toBeUndefined();
+    expect(res.logs.at(-1)).toBe('[log truncated]');
+    expect(res.logs).toHaveLength(9);
+    const long = await deployAndRun(
+      writing(`{ status: 'error', output: 1, errorCode: 'E'.repeat(9000),
+        errorMessage: 'M'.repeat(9000), calls: 0, logs: ['é'.repeat(3000), 'next'] }`),
+    );
+    expect(long.output).toBeUndefined();
+    expect(long.errorCode).toBe('script_error');
+    expect(long.errorMessage).toBe('M'.repeat(500));
+    expect(long.logs).toEqual(['é'.repeat(1024), 'next']);
+  });
+
+  it('refuses an output over 1 MB that the script wrote itself', TIMEOUT, async () => {
+    const res = await deployAndRun(
+      writing(`{ status: 'ok', output: 'x'.repeat(1_048_576), calls: 0, logs: [] }`),
+    );
+    expect(res).toMatchObject({ status: 'limit', errorCode: 'output_too_large' });
+    expect(res.output).toBeUndefined();
+  });
+
   it('writes the three files and does not rewrite the same code', TIMEOUT, async () => {
     const name = newName();
     await sandbox.deploy(name, 'export default () => 1;\n');

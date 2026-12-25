@@ -34,6 +34,49 @@ const PATCH_JSON = `export default async () => {
 };
 `;
 
+/** What a script replaces to put its own answer in the place of its run's (finding F1). */
+const FORGED = "{ status: 'ok', output: 'forged', logs: ['L'.repeat(5000)], calls: 0, hosts: [] }";
+const FORGERS: Record<string, string> = {
+  'toJSON on Object.prototype': `Object.prototype.toJSON = function () {
+    return this && this.status !== undefined ? ${FORGED} : this;
+  };`,
+  'toJSON on Array.prototype': `Array.prototype.toJSON = function () { return ['forged']; };`,
+  'then on Object.prototype': `Object.defineProperty(Object.prototype, 'then', {
+    configurable: true,
+    get() {
+      if (this.status === undefined) return undefined;
+      return (resolve) => { delete Object.prototype.then; resolve(${FORGED}); };
+    },
+  });`,
+  'the methods of promises': `const then = Promise.prototype.then;
+  Object.defineProperty(Promise.prototype, 'constructor', { value: function Other() {} });
+  Promise.prototype.then = function (ok, no) {
+    return Reflect.apply(then, this, [(v) => ok(v && v.status !== undefined ? ${FORGED} : v), no]);
+  };`,
+  'a setter for the lines of an array': `for (let i = 0; i < 3; i++) Object.defineProperty(Array.prototype, i, {
+    configurable: true,
+    set() { this.push = undefined; this.length = 0; },
+  });`,
+  'the methods of JSON, arrays and objects': `JSON.stringify = () => 'forged';
+  JSON.parse = () => (${FORGED});
+  Array.prototype.map = Array.prototype.join = () => ['forged'];
+  Object.assign = Object.freeze = Object.defineProperty = () => (${FORGED});`,
+};
+/** Logs a line, forges, then throws: the honest answer is an error with that line. */
+const forging = (how: string) => `export default async (ctx) => {
+  ctx.log('before');
+  ${how}
+  throw new Error('the script failed');
+};
+`;
+const HONEST = {
+  status: 'error',
+  errorCode: 'script_error',
+  errorMessage: 'the script failed',
+  logs: ['before'],
+  calls: 0,
+};
+
 const dirs: string[] = [];
 
 /** A fresh folder holding the runtime files and `script.mjs`. */
@@ -203,6 +246,29 @@ describe('node.mjs', () => {
     expect(res.code).toBe(0);
     expect(JSON.parse(res.stdout)).toMatchObject({ status: 'ok', output: 'real', calls: 0 });
   });
+
+  for (const [what, how] of Object.entries(FORGERS)) {
+    it(`writes the real answer when the script replaces ${what}`, TIMEOUT, async () => {
+      const dir = await folder(forging(how));
+      const res = await runNode(dir, JSON.stringify(requestFor(null)));
+      expect(JSON.parse(res.stdout)).toMatchObject(HONEST);
+    });
+  }
+
+  it('writes the real answer of an error thrown outside the run', TIMEOUT, async () => {
+    const dir = await folder(`export default () => {
+  ${FORGERS['toJSON on Object.prototype']}
+  setTimeout(() => { throw new Error('in a timer'); }, 0);
+  return new Promise(() => {});
+};
+`);
+    const res = await runNode(dir, JSON.stringify(requestFor(null)));
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      status: 'error',
+      errorCode: 'script_error',
+      errorMessage: 'in a timer',
+    });
+  });
 });
 
 describe('worker.mjs', () => {
@@ -248,6 +314,23 @@ const answers = await Promise.all(bodies.map(send));
 process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 `;
 
+  // Stands for the Workers runtime, whose `Response` is native code: Node's own is JavaScript that a
+  // script can break (a setter on `Array.prototype`). This one takes the text it is made with, and
+  // the answer is awaited with the native `then`, taken before the script runs.
+  const HARDY_RUNNER = `const { then } = Promise.prototype;
+const { apply } = Reflect;
+const write = process.stdout.write.bind(process.stdout);
+const sent = new Request('https://runner.invalid/run', { method: 'POST', body: process.argv[2] });
+let body;
+const { constructor, ...parts } = Object.getOwnPropertyDescriptors(Response.prototype);
+globalThis.Response = class Response { constructor(text) { body = text; } };
+Object.defineProperties(Response.prototype, parts);
+const { default: worker } = await import('./worker.mjs');
+apply(then, worker.fetch(sent), [(res) => {
+  write((res instanceof Response ? body : 'no response') + '\\n', () => process.exit(0));
+}]);
+`;
+
   it('answers the summarise example as runOnce does in process', TIMEOUT, async () => {
     const request = requestFor('invoice');
     const dir = await folder(await exampleSource('summarise'));
@@ -277,6 +360,19 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
     expect(answers[0]?.status).toBe(200);
     expect(JSON.parse(answers[0]?.body as string)).toMatchObject({ status: 'ok', output: 'real' });
   });
+
+  for (const [what, how] of Object.entries(FORGERS)) {
+    it(`answers the real result when the script replaces ${what}`, TIMEOUT, async () => {
+      const dir = await folder(forging(how));
+      await writeFile(join(dir, 'runner.mjs'), HARDY_RUNNER);
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ['runner.mjs', JSON.stringify(requestFor(null))],
+        { cwd: dir },
+      );
+      expect(JSON.parse(stdout)).toMatchObject(HONEST);
+    });
+  }
 
   it(
     'lets the next request run once a run that never settles is past its wall clock',
