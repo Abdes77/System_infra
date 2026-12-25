@@ -1754,8 +1754,8 @@ export const jobberFake: SourceFake = {
     role: i === 0 ? 'owner' : i === 1 ? 'admin' : null,
   })),
   notices: [
-    { code: 'list_cut', object: 'clients', column: 'tags', count: 1 },
-    { code: 'custom_value_not_read', object: 'clients', count: 2 },
+    { code: 'list_cut', object: 'clients', column: 'tags', count: 2 },
+    { code: 'custom_value_not_read', object: 'clients', count: 3 },
     { code: 'custom_value_unplaced', object: 'clients', count: 2 },
     { code: 'unknown_choice', object: 'requests', column: 'requestStatus', count: 1 },
     { code: 'notes_not_read', object: 'requests', count: 5 },

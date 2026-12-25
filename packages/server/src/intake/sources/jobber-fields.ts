@@ -10,11 +10,12 @@
 // a custom field, which is a name a person typed at Jobber.
 //
 // A custom value names its definition by its label only (F31). It is placed by its kind and that
-// label, never by the column, which `joinFields` may rename; one that could belong to two is not
-// guessed.
+// label, never by the column, which `joinFields` may rename; one that could belong to two of the
+// saved fields is not guessed. A definition renamed, added or cut after the fields were saved cannot
+// be seen here.
 import type { Json, JsonObject } from '@erp/config';
 import { cellOf, choiceCell, cleanText, hasOption, isoTime } from './cells.ts';
-import type { SourceField, SourceNotice } from './define.ts';
+import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
 import type { Cell } from './table.ts';
 
 export type CustomKind = 'TEXT' | 'NUMERIC' | 'TRUE_FALSE' | 'AREA' | 'DROPDOWN' | 'LINK';
@@ -25,6 +26,8 @@ type Type = SourceField['type'];
 interface Column {
   field: SourceField;
   path: readonly string[];
+  /** The member this column is one part of, as `amounts`. */
+  of?: string;
   /** 'main' and 'all' of a list of e-mails or phones; 'ids' and 'labels' of a nested list. */
   list?: 'main' | 'all' | 'ids' | 'labels';
   /** The member of an item of an e-mail or phone list that holds the value. */
@@ -45,7 +48,7 @@ const columns = (type: Type, ...names: string[]): Column[] =>
   names.map((name) => column(name, type));
 /** The parts of a member, as `billingAddress_city`. */
 const parts = (of: string, type: Type, ...names: string[]): Column[] =>
-  names.map((name) => column(`${of}_${name}`, type, [of, name]));
+  names.map((name) => ({ ...column(`${of}_${name}`, type, [of, name]), of }));
 const link = (name: string, object: string): Column =>
   column(name, 'reference', [name, 'id'], { refersTo: object });
 const choice = (name: string, ...values: string[]): Column =>
@@ -361,30 +364,46 @@ function at(row: unknown, path: readonly string[]): unknown {
 
 /**
  * A nested list as text: what it holds, whether something that is there was left out (`left`), and
- * whether an entry gave nothing (`blank`): Jobber writes `null` for one the app may not read.
+ * whether it names anything (`named`): an entry of a real list gave a value, or the list goes on.
  */
 function nested(
   value: unknown,
   list: 'ids' | 'labels',
-): { cell: Cell; left: boolean; blank: boolean } {
-  if (!isObject(value)) return { cell: cellIn(value), left: false, blank: false };
+): { cell: Cell; left: boolean; named: boolean } {
+  // By GraphQL's own rule one hidden entry can make a whole list `null`.
+  if (value === null) return { cell: null, left: true, named: false };
+  if (value === undefined || (Array.isArray(value) && value.length === 0)) {
+    return { cell: null, left: false, named: false };
+  }
   const next = own(own(value, 'pageInfo'), 'hasNextPage');
-  let left = next !== undefined && next !== null && next !== false;
+  const goesOn = next !== undefined && next !== null && next !== false;
   const nodes = own(value, 'nodes');
-  // An object that is no list at all is written as its text.
-  if (nodes === undefined) return { cell: cellIn(value), left, blank: false };
-  if (!Array.isArray(nodes)) return { cell: cellIn(nodes), left, blank: false };
-  let blank = false;
+  if (nodes === null) return { cell: null, left: true, named: goesOn };
+  if (!Array.isArray(nodes)) {
+    // No list at all, or an object in the place of its entries: written as its text, which in a
+    // column of ids must not split into two of them.
+    let cell = cellIn(nodes === undefined ? value : nodes);
+    const split = cell?.includes('|') === true;
+    if (split) cell = list === 'ids' ? null : (cell as string).replaceAll('|', '/');
+    return { cell, left: goesOn || (split && list === 'ids'), named: goesOn };
+  }
+  let left = goesOn;
+  let named = goesOn;
   const texts: string[] = [];
   for (const node of nodes) {
     const member = isObject(node) ? own(node, list === 'ids' ? 'id' : 'label') : node;
     const text = cellIn(member);
-    if (text === null) blank = true;
-    else if (list === 'labels') texts.push(text.replaceAll('|', '/'));
+    // Jobber writes `null` for an entry the app may not read.
+    if (text === null) {
+      left = true;
+      continue;
+    }
+    named = true;
+    if (list === 'labels') texts.push(text.replaceAll('|', '/'));
     else if (text.includes('|')) left = true;
     else texts.push(text);
   }
-  return { cell: texts.join('|') || null, left, blank };
+  return { cell: texts.join('|') || null, left, named };
 }
 
 /** The value marked as primary, else the first item that has one. */
@@ -400,7 +419,15 @@ function mainOf(value: unknown, item: string): Cell {
   return first;
 }
 
-function standardCell({ field, path, list, item = '' }: Column, row: unknown): Cell {
+/** A part that holds a number: text in the place of its parent would stand in the wrong column. */
+const isAmount = ({ field }: Column): boolean => field.type === 'money' || field.type === 'number';
+
+function standardCell(one: Column, row: unknown): Cell {
+  const { field, path, of, list, item = '' } = one;
+  if (of !== undefined && isAmount(one)) {
+    const parent = own(row, of);
+    if (parent !== undefined && !isObject(parent)) return null;
+  }
   const value = at(row, path);
   if (list === 'main') return mainOf(value, item);
   if (list === 'all') return Array.isArray(value) && value.length === 0 ? null : cellIn(value);
@@ -477,8 +504,11 @@ export function customFieldsOf(
   if (!Array.isArray(definitions)) return [];
   return definitions.flatMap((definition: unknown) => {
     const key = cleanText(cellIn(own(definition, 'id')) ?? '');
-    // Without an id there is no field; its values are counted as unplaced.
+    // Without an id there is no field. Its values count as unplaced, unless another definition of
+    // that name has a field: they fall to that one.
     if (key === '') return [];
+    // Such a number would be read as a side of an area: one value would stand in two columns.
+    if (kind === 'NUMERIC' && /_(length|width)$/.test(key)) return [];
     const name = cellIn(own(definition, 'name')) ?? '';
     const unit = kind === 'NUMERIC' ? own(definition, 'unit') : null;
     const given = own(definition, 'dropdownOptions');
@@ -529,6 +559,17 @@ interface Placed {
   unplaced: number;
   notRead: number;
   unknown: number;
+  unsure: number;
+}
+
+/**
+ * The kind of which a definition may be missing: `joinFields` cuts the list at
+ * `SOURCE_LIMITS.fields`, so only the kind of the last saved field can have lost one.
+ */
+function cutKindOf(fields: readonly SourceField[]): string | null {
+  const last = fields.at(-1);
+  if (fields.length < SOURCE_LIMITS.fields || last?.custom !== true) return null;
+  return slotOf(last)?.replace(/_(length|width)$/, '') ?? null;
 }
 
 /** The custom values of a row, each with its saved field; the fields are looked at once. */
@@ -549,15 +590,26 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
     }
   });
 
+  const cut = cutKindOf(fields);
+
   return (row) => {
-    const placed: Placed = { cells: [], unplaced: 0, notRead: 0, unknown: 0 };
+    const placed: Placed = { cells: [], unplaced: 0, notRead: 0, unknown: 0, unsure: 0 };
     const values = own(row, 'customFields');
-    if (values === undefined || values === null) return placed;
+    if (values === undefined) return placed;
+    if (values === null) {
+      placed.notRead = 1;
+      return placed;
+    }
     if (!Array.isArray(values)) {
       placed.unplaced = 1;
       return placed;
     }
-    const found: { value: JsonObject; targets: [Part, Target][]; lost: boolean }[] = [];
+    const found: {
+      value: JsonObject;
+      kind: CustomKind;
+      targets: [Part, Target][];
+      lost: boolean;
+    }[] = [];
     const claims = new Map<Target, number>();
     for (const value of values as readonly unknown[]) {
       const kind = TYPENAMES.get(own(value, '__typename'));
@@ -577,9 +629,9 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
           claims.set(target, (claims.get(target) ?? 0) + 1);
         }
       }
-      found.push({ value, targets, lost });
+      found.push({ value, kind, targets, lost });
     }
-    for (const { value, targets, lost } of found) {
+    for (const { value, kind, targets, lost } of found) {
       let unplaced = lost;
       let missing = false;
       for (const [part, target] of targets) {
@@ -592,13 +644,16 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
         if (member === undefined) missing = true;
         let cell = cellIn(member);
         if (part.type === 'choice' && cell !== null) {
-          if (hasOption(target.options, cell)) cell = choiceCell(member, target.options);
+          if (hasOption(target.options, cell)) cell = choiceCell(cell, target.options);
           else placed.unknown += 1;
         }
         placed.cells.push([target, cell]);
       }
       if (unplaced) placed.unplaced += 1;
-      else if (missing) placed.notRead += 1;
+      else {
+        if (missing) placed.notRead += 1;
+        if (kind === cut) placed.unsure += 1;
+      }
     }
     return placed;
   };
@@ -662,13 +717,28 @@ export function noticesOf(
   const choices = shape.columns.filter(
     (one) => one.field.type === 'choice' && saved.has(one.field.key),
   );
+  const parents = new Map<string, Column[]>();
+  for (const one of shape.columns) {
+    if (one.of === undefined) continue;
+    const found = parents.get(one.of);
+    if (found === undefined) parents.set(one.of, [one]);
+    else found.push(one);
+  }
   const place = shape.customFields ? placerOf(fields) : null;
   let named = false;
   for (const row of rows) {
-    for (const { field, path, list } of lists) {
-      const { cell, left, blank } = nested(at(row, path), list as 'ids' | 'labels');
-      if (left || blank) count('list_cut', 1, field.key);
-      if (field.key === 'assignedUsers' && (cell !== null || left)) named = true;
+    for (const { field, list } of lists) {
+      const read = nested(own(row, field.key), list as 'ids' | 'labels');
+      if (read.left) count('list_cut', 1, field.key);
+      if (field.key === 'assignedUsers' && read.named) named = true;
+    }
+    for (const [of, group] of parents) {
+      const parent = own(row, of);
+      if (parent === undefined || parent === null) continue;
+      const unread = isObject(parent)
+        ? group.every(({ path }) => own(parent, path[1] as string) === undefined)
+        : group.some(isAmount);
+      if (unread) count('value_not_read', 1, group[0]?.field.key);
     }
     for (const one of choices) {
       const cell = standardCell(one, row);
@@ -679,10 +749,11 @@ export function noticesOf(
     if (shape.notes) count('notes_not_read', totalOf(row, 'notes'));
     if (shape.lines) count('lines_not_read', totalOf(row, 'lineItems'));
     if (place !== null) {
-      const { unplaced, notRead, unknown } = place(row);
+      const { unplaced, notRead, unknown, unsure } = place(row);
       count('custom_value_unplaced', unplaced);
       count('custom_value_not_read', notRead);
       count('unknown_choice', unknown);
+      count('custom_value_unsure', unsure);
     }
   }
   if (object === 'visits' && !named) count('assigned_users_unseen', rows.length, 'assignedUsers');

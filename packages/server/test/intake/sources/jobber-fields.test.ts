@@ -1,5 +1,5 @@
 // What a row of Jobber means (jobber-fields.ts). The expected values are written out by hand.
-import type { JsonObject } from '@erp/config';
+import type { Json, JsonObject } from '@erp/config';
 import { describe, expect, it, vi } from 'vitest';
 import { joinFields, SOURCE_LIMITS, type SourceField } from '../../../src/intake/sources/index.ts';
 import {
@@ -843,5 +843,756 @@ describe('hostile values', () => {
     expect(read('clients', { title: 'x'.repeat(SOURCE_LIMITS.cellChars + 1) }).title).toHaveLength(
       SOURCE_LIMITS.cellChars + 1,
     );
+  });
+});
+
+describe('whole rows', () => {
+  const where = (of: string) => ({
+    street1: `${of} street one`,
+    street2: `${of} street two`,
+    city: `${of} city`,
+    province: `${of} province`,
+    postalCode: `${of} code`,
+    country: `${of} country`,
+  });
+  const none = { notes: { totalCount: 0 }, lineItems: { totalCount: 0 } };
+  const emails = [{ address: 'main@example.com', primary: true }];
+  const phones = [{ number: '070-1', primary: true }];
+
+  /** A row of each object and its cells: every value stands in one member of the row only. */
+  const ROWS: [string, JsonObject, Record<string, string>][] = [
+    [
+      'clients',
+      {
+        id: 'c-id',
+        isCompany: false,
+        companyName: 'the company name',
+        title: 'the title',
+        firstName: 'the first name',
+        lastName: 'the last name',
+        name: 'the name',
+        secondaryName: 'the second name',
+        emails,
+        phones,
+        billingAddress: where('billing'),
+        isLead: false,
+        isArchived: false,
+        balance: 11,
+        tags: { nodes: [{ label: 'the tag' }], pageInfo: { hasNextPage: false } },
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-02T00:00:00Z',
+        jobberWebUri: 'https://example.com/c',
+      },
+      {
+        id: 'c-id',
+        isCompany: 'false',
+        companyName: 'the company name',
+        title: 'the title',
+        firstName: 'the first name',
+        lastName: 'the last name',
+        name: 'the name',
+        secondaryName: 'the second name',
+        emails: 'main@example.com',
+        emails_all: '[{"address":"main@example.com","primary":true}]',
+        phones: '070-1',
+        phones_all: '[{"number":"070-1","primary":true}]',
+        billingAddress_street1: 'billing street one',
+        billingAddress_street2: 'billing street two',
+        billingAddress_city: 'billing city',
+        billingAddress_province: 'billing province',
+        billingAddress_postalCode: 'billing code',
+        billingAddress_country: 'billing country',
+        isLead: 'false',
+        isArchived: 'false',
+        balance: '11',
+        tags: 'the tag',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-02T00:00:00.000Z',
+        jobberWebUri: 'https://example.com/c',
+      },
+    ],
+    [
+      'properties',
+      {
+        id: 'p-id',
+        client: { id: 'p-client' },
+        name: 'p-name',
+        address: where('site'),
+        isBillingAddress: false,
+      },
+      {
+        id: 'p-id',
+        client: 'p-client',
+        name: 'p-name',
+        address_street1: 'site street one',
+        address_street2: 'site street two',
+        address_city: 'site city',
+        address_province: 'site province',
+        address_postalCode: 'site code',
+        address_country: 'site country',
+        isBillingAddress: 'false',
+      },
+    ],
+    [
+      'requests',
+      {
+        id: 'r-id',
+        title: 'r-title',
+        requestStatus: 'today',
+        source: 'r-source',
+        client: { id: 'r-client' },
+        property: { id: 'r-property' },
+        contactName: 'r-person',
+        companyName: 'r-firm',
+        email: 'r@example.com',
+        phone: 'r-phone',
+        createdAt: '2026-02-01T00:00:00Z',
+        updatedAt: '2026-02-02T00:00:00Z',
+      },
+      {
+        id: 'r-id',
+        title: 'r-title',
+        requestStatus: 'today',
+        source: 'r-source',
+        client: 'r-client',
+        property: 'r-property',
+        contactName: 'r-person',
+        companyName: 'r-firm',
+        email: 'r@example.com',
+        phone: 'r-phone',
+        createdAt: '2026-02-01T00:00:00.000Z',
+        updatedAt: '2026-02-02T00:00:00.000Z',
+      },
+    ],
+    [
+      'quotes',
+      {
+        id: 'q-id',
+        quoteNumber: 'q-number',
+        title: 'q-title',
+        message: 'q-message',
+        quoteStatus: 'draft',
+        client: { id: 'q-client' },
+        property: { id: 'q-property' },
+        request: { id: 'q-request' },
+        amounts: {
+          subtotal: 101,
+          discountAmount: 102,
+          taxAmount: 103,
+          depositAmount: 104,
+          total: 105,
+        },
+        discount: { rate: 106, type: 'Unit' },
+        sentAt: '2026-03-01T00:00:00Z',
+        createdAt: '2026-03-02T00:00:00Z',
+        updatedAt: '2026-03-03T00:00:00Z',
+      },
+      {
+        id: 'q-id',
+        quoteNumber: 'q-number',
+        title: 'q-title',
+        message: 'q-message',
+        quoteStatus: 'draft',
+        client: 'q-client',
+        property: 'q-property',
+        request: 'q-request',
+        amounts_subtotal: '101',
+        amounts_discountAmount: '102',
+        amounts_taxAmount: '103',
+        amounts_depositAmount: '104',
+        amounts_total: '105',
+        discount_rate: '106',
+        discount_type: 'Unit',
+        sentAt: '2026-03-01T00:00:00.000Z',
+        createdAt: '2026-03-02T00:00:00.000Z',
+        updatedAt: '2026-03-03T00:00:00.000Z',
+      },
+    ],
+    [
+      'quote_lines',
+      {
+        id: 'l-id',
+        quote: { id: 'l-quote' },
+        name: 'l-name',
+        description: 'l-description',
+        quantity: 201,
+        unitPrice: 202,
+        totalPrice: 203,
+        category: 'l-category',
+        taxable: false,
+        optional: false,
+        recommended: false,
+        textOnly: false,
+      },
+      {
+        id: 'l-id',
+        quote: 'l-quote',
+        name: 'l-name',
+        description: 'l-description',
+        quantity: '201',
+        unitPrice: '202',
+        totalPrice: '203',
+        category: 'l-category',
+        taxable: 'false',
+        optional: 'false',
+        recommended: 'false',
+        textOnly: 'false',
+      },
+    ],
+    [
+      'jobs',
+      {
+        id: 'j-id',
+        jobNumber: 301,
+        title: 'j-title',
+        instructions: 'j-instructions',
+        jobStatus: 'late',
+        jobType: 'RECURRING',
+        billingType: 'VISIT_BASED',
+        client: { id: 'j-client' },
+        property: { id: 'j-property' },
+        quote: { id: 'j-quote' },
+        request: { id: 'j-request' },
+        startAt: '2026-04-01T00:00:00Z',
+        endAt: '2026-04-02T00:00:00Z',
+        completedAt: '2026-04-03T00:00:00Z',
+        total: 302,
+        createdAt: '2026-04-04T00:00:00Z',
+        updatedAt: '2026-04-05T00:00:00Z',
+      },
+      {
+        id: 'j-id',
+        jobNumber: '301',
+        title: 'j-title',
+        instructions: 'j-instructions',
+        jobStatus: 'late',
+        jobType: 'RECURRING',
+        billingType: 'VISIT_BASED',
+        client: 'j-client',
+        property: 'j-property',
+        quote: 'j-quote',
+        request: 'j-request',
+        startAt: '2026-04-01T00:00:00.000Z',
+        endAt: '2026-04-02T00:00:00.000Z',
+        completedAt: '2026-04-03T00:00:00.000Z',
+        total: '302',
+        createdAt: '2026-04-04T00:00:00.000Z',
+        updatedAt: '2026-04-05T00:00:00.000Z',
+      },
+    ],
+    [
+      'visits',
+      {
+        id: 'v-id',
+        title: 'v-title',
+        instructions: 'v-instructions',
+        startAt: '2026-05-01T00:00:00Z',
+        endAt: '2026-05-02T00:00:00Z',
+        allDay: false,
+        isComplete: false,
+        completedAt: '2026-05-03T00:00:00Z',
+        visitStatus: 'LATE',
+        job: { id: 'v-job' },
+        client: { id: 'v-client' },
+        property: { id: 'v-property' },
+        invoice: { id: 'v-invoice' },
+        assignedUsers: { nodes: [{ id: 'v-user' }, { id: 'v-other' }] },
+        createdAt: '2026-05-04T00:00:00Z',
+      },
+      {
+        id: 'v-id',
+        title: 'v-title',
+        instructions: 'v-instructions',
+        startAt: '2026-05-01T00:00:00.000Z',
+        endAt: '2026-05-02T00:00:00.000Z',
+        allDay: 'false',
+        isComplete: 'false',
+        completedAt: '2026-05-03T00:00:00.000Z',
+        visitStatus: 'LATE',
+        job: 'v-job',
+        client: 'v-client',
+        property: 'v-property',
+        invoice: 'v-invoice',
+        assignedUsers: 'v-user|v-other',
+        createdAt: '2026-05-04T00:00:00.000Z',
+      },
+    ],
+    [
+      'invoices',
+      {
+        id: 'i-id',
+        invoiceNumber: 'i-number',
+        subject: 'i-subject',
+        message: 'i-message',
+        invoiceStatus: 'paid',
+        issuedDate: '2026-06-01',
+        dueDate: '2026-06-02',
+        receivedDate: '2026-06-03',
+        client: { id: 'i-client' },
+        jobs: { nodes: [{ id: 'i-job' }] },
+        amounts: {
+          subtotal: 401,
+          discountAmount: 402,
+          taxAmount: 403,
+          depositAmount: 404,
+          tipsTotal: 405,
+          paymentsTotal: 406,
+          invoiceBalance: 407,
+          total: 408,
+        },
+        createdAt: '2026-06-04T00:00:00Z',
+        updatedAt: '2026-06-05T00:00:00Z',
+      },
+      {
+        id: 'i-id',
+        invoiceNumber: 'i-number',
+        subject: 'i-subject',
+        message: 'i-message',
+        invoiceStatus: 'paid',
+        issuedDate: '2026-06-01',
+        dueDate: '2026-06-02',
+        receivedDate: '2026-06-03',
+        client: 'i-client',
+        jobs: 'i-job',
+        amounts_subtotal: '401',
+        amounts_discountAmount: '402',
+        amounts_taxAmount: '403',
+        amounts_depositAmount: '404',
+        amounts_tipsTotal: '405',
+        amounts_paymentsTotal: '406',
+        amounts_invoiceBalance: '407',
+        amounts_total: '408',
+        createdAt: '2026-06-04T00:00:00.000Z',
+        updatedAt: '2026-06-05T00:00:00.000Z',
+      },
+    ],
+    [
+      'users',
+      {
+        id: 'u-id',
+        name: { first: 'u-first', last: 'u-last', full: 'u-full' },
+        email: { raw: 'u@example.com' },
+        phone: { raw: 'u-phone' },
+        status: 'DEACTIVATED',
+        isAccountOwner: false,
+        isAccountAdmin: false,
+      },
+      {
+        id: 'u-id',
+        name_first: 'u-first',
+        name_last: 'u-last',
+        name_full: 'u-full',
+        email: 'u@example.com',
+        phone: 'u-phone',
+        status: 'DEACTIVATED',
+        isAccountOwner: 'false',
+        isAccountAdmin: 'false',
+      },
+    ],
+    [
+      'client_notes',
+      {
+        id: 'n-id',
+        client: { id: 'n-client' },
+        message: 'n-message',
+        createdAt: '2026-07-01T00:00:00Z',
+      },
+      {
+        id: 'n-id',
+        client: 'n-client',
+        message: 'n-message',
+        createdAt: '2026-07-01T00:00:00.000Z',
+      },
+    ],
+  ];
+
+  it('has a row for each object', () => {
+    expect(ROWS.map(([object]) => object)).toEqual([...OBJECTS.keys()]);
+  });
+
+  it.each(ROWS)('puts every value of %s in its own column', (object, row, expected) => {
+    expect(read(object, row)).toEqual(expected);
+    const notices = noticesOf(object, standardFields(object), [{ ...none, ...row }]);
+    expect(notices).toEqual([]);
+  });
+
+  it.each([
+    ['clients', 'isCompany'],
+    ['clients', 'isLead'],
+    ['clients', 'isArchived'],
+    ['properties', 'isBillingAddress'],
+    ['quote_lines', 'taxable'],
+    ['quote_lines', 'optional'],
+    ['quote_lines', 'recommended'],
+    ['quote_lines', 'textOnly'],
+    ['visits', 'allDay'],
+    ['visits', 'isComplete'],
+    ['users', 'isAccountOwner'],
+    ['users', 'isAccountAdmin'],
+  ])('puts true of %s.%s in that column alone', (object, column) => {
+    const cells = read(object, { [column]: true });
+    expect(Object.entries(cells).filter(([, cell]) => cell !== null)).toEqual([[column, 'true']]);
+  });
+});
+
+describe('types and options', () => {
+  const address = (of: string) =>
+    ['street1', 'street2', 'city', 'province', 'postalCode', 'country']
+      .map((part) => `${of}_${part}:text`)
+      .join(' ');
+  const TYPES: Record<string, string> = {
+    clients: `id:text isCompany:boolean companyName:text title:text firstName:text lastName:text
+      name:text secondaryName:text emails:email emails_all:longText phones:phone
+      phones_all:longText ${address('billingAddress')} isLead:boolean isArchived:boolean
+      balance:money tags:text createdAt:dateTime updatedAt:dateTime jobberWebUri:url`,
+    properties: `id:text client:reference>clients name:text ${address('address')}
+      isBillingAddress:boolean`,
+    requests: `id:text title:text requestStatus:choice source:text client:reference>clients
+      property:reference>properties contactName:text companyName:text email:email phone:phone
+      createdAt:dateTime updatedAt:dateTime`,
+    quotes: `id:text quoteNumber:text title:text message:longText quoteStatus:choice
+      client:reference>clients property:reference>properties request:reference>requests
+      amounts_subtotal:money amounts_discountAmount:money amounts_taxAmount:money
+      amounts_depositAmount:money amounts_total:money discount_rate:number discount_type:text
+      sentAt:dateTime createdAt:dateTime updatedAt:dateTime`,
+    quote_lines: `id:text quote:reference>quotes name:text description:longText quantity:number
+      unitPrice:money totalPrice:money category:text taxable:boolean optional:boolean
+      recommended:boolean textOnly:boolean`,
+    jobs: `id:text jobNumber:number title:text instructions:longText jobStatus:choice
+      jobType:choice billingType:choice client:reference>clients property:reference>properties
+      quote:reference>quotes request:reference>requests startAt:dateTime endAt:dateTime
+      completedAt:dateTime total:money createdAt:dateTime updatedAt:dateTime`,
+    visits: `id:text title:text instructions:longText startAt:dateTime endAt:dateTime
+      allDay:boolean isComplete:boolean completedAt:dateTime visitStatus:choice
+      job:reference>jobs client:reference>clients property:reference>properties
+      invoice:reference>invoices assignedUsers:user createdAt:dateTime`,
+    invoices: `id:text invoiceNumber:text subject:text message:longText invoiceStatus:choice
+      issuedDate:dateTime dueDate:dateTime receivedDate:dateTime client:reference>clients
+      jobs:reference>jobs amounts_subtotal:money amounts_discountAmount:money
+      amounts_taxAmount:money amounts_depositAmount:money amounts_tipsTotal:money
+      amounts_paymentsTotal:money amounts_invoiceBalance:money amounts_total:money
+      createdAt:dateTime updatedAt:dateTime`,
+    users: `id:text name_first:text name_last:text name_full:text email:email phone:phone
+      status:choice isAccountOwner:boolean isAccountAdmin:boolean`,
+    client_notes: 'id:text client:reference>clients message:longText createdAt:dateTime',
+  };
+
+  it.each(Object.entries(TYPES))('types every column of %s', (object, types) => {
+    const written = standardFields(object).map(
+      (one) => `${one.column}:${one.type}${one.refersTo === undefined ? '' : `>${one.refersTo}`}`,
+    );
+    expect(written).toEqual(types.split(/\s+/));
+  });
+
+  const OPTIONS: Record<string, string> = {
+    'requests.requestStatus':
+      'new unscheduled upcoming today overdue assessment_completed completed converted archived needs_approval',
+    'quotes.quoteStatus': 'draft awaiting_response changes_requested approved converted archived',
+    'jobs.jobStatus':
+      'requires_invoicing archived late today upcoming action_required on_hold unscheduled active',
+    'jobs.jobType': 'ONE_OFF RECURRING',
+    'jobs.billingType': 'FIXED_PRICE VISIT_BASED',
+    'visits.visitStatus': 'ACTIVE COMPLETED LATE TODAY UNSCHEDULED UPCOMING',
+    'invoices.invoiceStatus': 'draft awaiting_payment paid past_due bad_debt voided',
+    'users.status': 'ACTIVATED DEACTIVATED',
+  };
+
+  it('gives the options of every choice, whole and in order', () => {
+    const given = [...OBJECTS.keys()].flatMap((object) =>
+      standardFields(object).flatMap((one) =>
+        one.options === undefined ? [] : [[`${object}.${one.column}`, one.options]],
+      ),
+    );
+    expect(given).toEqual(
+      Object.entries(OPTIONS).map(([name, values]) => [
+        name,
+        values.split(' ').map((value) => ({ value, label: value })),
+      ]),
+    );
+  });
+
+  it('gives options that a caller cannot change for the next one', () => {
+    const [first] = field('users', 'status').options ?? [];
+    Object.assign(first as object, { value: 'changed', label: 'changed' });
+    field('users', 'status').options?.push({ value: 'more', label: 'more' });
+    expect(field('users', 'status').options).toEqual([
+      { value: 'ACTIVATED', label: 'ACTIVATED' },
+      { value: 'DEACTIVATED', label: 'DEACTIVATED' },
+    ]);
+  });
+});
+
+describe('two definitions', () => {
+  const unplaced = (object: string, count = 1) => ({
+    code: 'custom_value_unplaced',
+    object,
+    count,
+  });
+  const unsure = (count: number) => ({ code: 'custom_value_unsure', object: 'clients', count });
+  const BEFORE = COLUMNS.clients?.length as number;
+  const texts = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `d${i}`, name: `Field ${i}` }));
+
+  it('places nothing when two have the name and the row has one value', () => {
+    const fields = saved('clients', [
+      'TEXT',
+      [
+        { id: 'a', name: 'Twin' },
+        { id: 'b', name: 'Twin' },
+      ],
+    ]);
+    const row = { customFields: [text('Twin', 'alone')] };
+    expect(custom(fields, row)).toEqual({ Twin: null, Twin_2: null });
+    expect(noticesOf('clients', fields, [row])).toEqual([unplaced('clients')]);
+  });
+
+  it('makes no field of a definition without an id', () => {
+    const unnamed: JsonObject[] = [{ name: 'T' }, { id: '', name: 'T' }, { id: null, name: 'T' }];
+    for (const definition of unnamed) {
+      expect(customFieldsOf('clients', 'TEXT', [definition])).toEqual([]);
+      const alone = saved('clients', ['TEXT', [definition]]);
+      const row = { customFields: [text('T', 'x')] };
+      expect(noticesOf('clients', alone, [row])).toEqual([unplaced('clients')]);
+      const beside = saved('clients', ['TEXT', [definition, { id: 'b', name: 'T' }]]);
+      expect(custom(beside, row)).toEqual({ T: 'x' });
+    }
+  });
+
+  it.each(['length', 'width'])('makes no number field of an id that ends in _%s', (side) => {
+    const name = `Yard (${side})`;
+    expect(customFieldsOf('clients', 'NUMERIC', [{ id: `a_${side}`, name }])).toEqual([]);
+    const fields = saved(
+      'clients',
+      ['NUMERIC', [{ id: `a_${side}`, name }]],
+      ['AREA', [{ id: 'a', name: 'Yard' }]],
+    );
+    const row = { customFields: [area('Yard', 2, 3), numeric(name, 9)] };
+    expect(custom(fields, row)).toEqual({ Yard_length: '2', Yard_width: '3' });
+    expect(noticesOf('clients', fields, [row])).toEqual([unplaced('clients')]);
+    // Other kinds cannot be taken for a side.
+    expect(customFieldsOf('clients', 'TEXT', [{ id: `a_${side}`, name }])).toHaveLength(1);
+  });
+
+  it('counts each value of the kind that may have lost a definition at 500 fields', () => {
+    const fields = saved(
+      'clients',
+      ['NUMERIC', [{ id: 'n', name: 'Dogs' }]],
+      ['TEXT', texts(499 - BEFORE)],
+    );
+    expect(fields).toHaveLength(500);
+    const row = { customFields: [text('Field 0', 'a'), text('Field 1', 'b'), numeric('Dogs', 2)] };
+    expect(custom(fields, row)).toMatchObject({ 'Field 0': 'a', 'Field 1': 'b', Dogs: '2' });
+    expect(noticesOf('clients', fields, [row, row])).toEqual([unsure(4)]);
+    // A value that fits nothing is counted as that alone.
+    const lost = { customFields: [text('New', 'x')] };
+    expect(noticesOf('clients', fields, [lost])).toEqual([unplaced('clients')]);
+  });
+
+  it('counts none at 499 fields', () => {
+    const fields = saved('clients', ['TEXT', texts(499 - BEFORE)]);
+    expect(fields).toHaveLength(499);
+    const row = { customFields: [text('Field 0', 'a')] };
+    expect(noticesOf('clients', fields, [row])).toEqual([]);
+  });
+
+  it('counts none for a kind other than the last, nor behind a standard field', () => {
+    const fields = saved(
+      'clients',
+      ['TEXT', texts(499 - BEFORE)],
+      ['NUMERIC', [{ id: 'n', name: 'Dogs' }]],
+    );
+    expect(fields).toHaveLength(500);
+    const row = { customFields: [text('Field 0', 'a')] };
+    expect(noticesOf('clients', fields, [row])).toEqual([]);
+    // A standard text column last, which has the type of a custom one.
+    const turned = [...fields.slice(BEFORE), ...fields.slice(0, BEFORE).reverse()];
+    expect(turned.at(-1)).toMatchObject({ key: 'id', custom: false, type: 'text' });
+    expect(noticesOf('clients', turned, [row])).toEqual([]);
+  });
+
+  it.each([
+    ['length', 497, 'b_length'],
+    ['width', 498, 'a_width'],
+  ])('takes length and width as one kind, the last a %s', (_, filled, last) => {
+    const fields = saved(
+      'clients',
+      ['TEXT', texts(filled - BEFORE)],
+      [
+        'AREA',
+        [
+          { id: 'a', name: 'Yard' },
+          { id: 'b', name: 'Roof' },
+        ],
+      ],
+    );
+    expect(fields).toHaveLength(500);
+    expect(fields.at(-1)?.key).toBe(last);
+    const row = { customFields: [area('Yard', 2, 3), text('Field 0', 'a')] };
+    expect(custom(fields, row)).toMatchObject({ Yard_length: '2', Yard_width: '3' });
+    expect(noticesOf('clients', fields, [row])).toEqual([unsure(1)]);
+  });
+});
+
+describe('wrong shapes', () => {
+  const none = { notes: { totalCount: 0 }, lineItems: { totalCount: 0 } };
+  const notices = (object: string, row: JsonObject, fields = standardFields(object)) =>
+    noticesOf(object, fields, [{ ...none, ...row }]).filter(
+      (one) => one.code !== 'assigned_users_unseen',
+    );
+  const notRead = (object: string, column: string) => ({
+    code: 'value_not_read',
+    object,
+    column,
+    count: 1,
+  });
+  const cut = (object: string, column: string) => ({ code: 'list_cut', object, column, count: 1 });
+
+  it('leaves money and numbers empty when their parent is no object', () => {
+    for (const parent of [1200, 'much', true, [], [1]]) {
+      const cells = read('quotes', { amounts: parent });
+      expect(
+        ['subtotal', 'discountAmount', 'taxAmount', 'depositAmount', 'total'].map(
+          (part) => cells[`amounts_${part}`],
+        ),
+      ).toEqual([null, null, null, null, null]);
+      expect(notices('quotes', { amounts: parent })).toEqual([
+        notRead('quotes', 'amounts_subtotal'),
+      ]);
+    }
+    expect(read('invoices', { amounts: 1200 }).amounts_total).toBeNull();
+    expect(read('quotes', { discount: 'ten' })).toMatchObject({
+      discount_rate: null,
+      discount_type: 'ten',
+    });
+    expect(notices('quotes', { discount: 'ten' })).toEqual([notRead('quotes', 'discount_rate')]);
+  });
+
+  it('keeps the text of a parent of text columns, without a notice', () => {
+    expect(read('clients', { billingAddress: 7 }).billingAddress_city).toBe('7');
+    expect(notices('clients', { billingAddress: 'Main street' })).toEqual([]);
+    expect(notices('properties', { address: 'Main street' })).toEqual([]);
+    expect(notices('users', { name: 'A B' })).toEqual([]);
+  });
+
+  it.each([
+    ['quotes', 'amounts', 'amounts_subtotal', 'total'],
+    ['quotes', 'discount', 'discount_rate', 'type'],
+    ['invoices', 'amounts', 'amounts_subtotal', 'total'],
+    ['clients', 'billingAddress', 'billingAddress_street1', 'country'],
+    ['properties', 'address', 'address_street1', 'city'],
+    ['users', 'name', 'name_first', 'full'],
+  ])('counts %s.%s with none of its parts, and none at null', (object, of, column, part) => {
+    for (const parent of [{}, { totalAmount: 1200 }] as JsonObject[]) {
+      expect(notices(object, { [of]: parent })).toEqual([notRead(object, column)]);
+    }
+    expect(notices(object, { [of]: null })).toEqual([]);
+    expect(notices(object, {})).toEqual([]);
+    expect(notices(object, { [of]: { [part]: null } })).toEqual([]);
+  });
+
+  it('counts one for each row and parent, under the saved column', () => {
+    const fields = standardFields('quotes').map((one) =>
+      one.key === 'amounts_subtotal' ? { ...one, column: 'Subtotal' } : one,
+    );
+    const row = { notes: { totalCount: 0 }, amounts: 1, discount: {} };
+    expect(noticesOf('quotes', fields, [row, row])).toEqual([
+      { code: 'value_not_read', object: 'quotes', column: 'Subtotal', count: 2 },
+      { code: 'value_not_read', object: 'quotes', column: 'discount_rate', count: 2 },
+    ]);
+  });
+
+  it('counts a list that is null, whole or in its entries, and none that is missing', () => {
+    const lists: Json[] = [null, { nodes: null }, { nodes: null, pageInfo: { hasNextPage: true } }];
+    for (const list of lists) {
+      expect(notices('clients', { tags: list })).toEqual([cut('clients', 'tags')]);
+      expect(notices('invoices', { jobs: list })).toEqual([cut('invoices', 'jobs')]);
+      expect(notices('visits', { assignedUsers: list })).toEqual([cut('visits', 'assignedUsers')]);
+      expect(read('clients', { tags: list }).tags).toBeNull();
+    }
+    expect(notices('clients', {})).toEqual([]);
+    expect(notices('invoices', {})).toEqual([]);
+  });
+
+  it('counts custom fields that are null, only where there are some', () => {
+    const notice = { code: 'custom_value_not_read', object: 'clients', count: 1 };
+    expect(notices('clients', { customFields: null })).toEqual([notice]);
+    expect(notices('requests', { customFields: null })).toEqual([]);
+  });
+
+  it('writes an empty array in the place of a list as an empty cell', () => {
+    expect(read('clients', { tags: [] }).tags).toBeNull();
+    expect(read('invoices', { jobs: [] }).jobs).toBeNull();
+    expect(read('visits', { assignedUsers: [] }).assignedUsers).toBeNull();
+    expect(notices('invoices', { jobs: [] })).toEqual([]);
+  });
+
+  it('never lets text that is no entry read as two ids', () => {
+    const texts: Json[] = ['a|b', { nodes: 'a|b' }, { edges: ['a|b'] }, ['a|b']];
+    for (const jobs of texts) {
+      expect(read('invoices', { jobs }).jobs).toBeNull();
+      expect(notices('invoices', { jobs })).toEqual([cut('invoices', 'jobs')]);
+    }
+    for (const tags of ['a|b', { nodes: 'a|b' }] as Json[]) {
+      expect(read('clients', { tags }).tags).toBe('a/b');
+      expect(notices('clients', { tags })).toEqual([]);
+    }
+  });
+
+  it('says that nobody is named unless a real list gave an id or goes on', () => {
+    const unseen = (assignedUsers: unknown) =>
+      noticesOf('visits', standardFields('visits'), [
+        { ...none, assignedUsers } as JsonObject,
+      ]).some((one) => one.code === 'assigned_users_unseen');
+    for (const list of [{}, [], 'u', ['u'], { nodes: 'u' }, { nodes: [] }, null]) {
+      expect(unseen(list)).toBe(true);
+    }
+    expect(unseen({ nodes: [{ id: 'u' }] })).toBe(false);
+    expect(unseen({ nodes: [{ id: 'a|b' }] })).toBe(false);
+    for (const list of [{ nodes: [] }, { nodes: null }, {}]) {
+      expect(unseen({ ...list, pageInfo: { hasNextPage: true } })).toBe(false);
+    }
+  });
+
+  it('takes hasNextPage of another kind as going on', () => {
+    for (const hasNextPage of ['false', 'true', 0, 1]) {
+      const jobs = { nodes: [{ id: 'a' }], pageInfo: { hasNextPage } };
+      expect(notices('invoices', { jobs })).toEqual([cut('invoices', 'jobs')]);
+    }
+  });
+
+  it('takes only true as the mark of the main value', () => {
+    for (const primary of ['yes', 1, 'true']) {
+      const emails: JsonObject[] = [{ address: 'first' }, { address: 'second', primary }];
+      expect(read('clients', { emails }).emails).toBe('first');
+    }
+  });
+
+  it('looks the label of a dropdown up with the cell that was made', () => {
+    const endless = JSON.parse('1e999') as number;
+    const fields = saved('clients', [
+      'DROPDOWN',
+      [{ id: 'd', name: 'Size', dropdownOptions: [endless] }],
+    ]);
+    const row = { customFields: [dropdown('Size', endless)] };
+    expect(custom(fields, row)).toEqual({ Size: 'Infinity' });
+    expect(noticesOf('clients', fields, [row])).toEqual([]);
+  });
+
+  it('names the saved column of a list, not its key', () => {
+    const fields = standardFields('clients').map((one) =>
+      one.key === 'tags' ? { ...one, column: 'Labels' } : one,
+    );
+    expect(notices('clients', { tags: null }, fields)).toEqual([cut('clients', 'Labels')]);
+  });
+});
+
+describe('time of the notices', () => {
+  it('counts 1,000 rows with 470 custom values each in under two seconds', () => {
+    const definitions = Array.from({ length: 470 }, (_, i) => ({ id: `d${i}`, name: `F ${i}` }));
+    const fields = saved('clients', ['TEXT', definitions]);
+    const row = { id: 'c', customFields: definitions.map((d) => text(d.name, 'value')) };
+    const rows = Array.from({ length: 1_000 }, () => row);
+    expect(noticesOf('clients', fields, [row])).toEqual([]);
+    expect(best(() => noticesOf('clients', fields, rows))).toBeLessThan(2_000);
   });
 });
