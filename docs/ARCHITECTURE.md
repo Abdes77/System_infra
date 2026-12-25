@@ -11241,3 +11241,173 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Reading from Notion (track TIMPVN)
+
+Notion as the second kind of source behind the interface, runner and codes of "Reading from a connected platform
+(track TIMPV1)" above, which are not repeated here. No migration, no procedure, no job, no screen; `intake.notion` is
+off and nothing starts a read. **Nothing here was tried against Notion.** Every fact about Notion below is what its
+pages say (read on 24 December 2026; addresses in the report of TIMPVNS01) or a guess named in
+`docs/HUMAN_TODO.md`, TIMPVN-4. The terms are open (TIMPVN-1).
+
+| File | Holds |
+| --- | --- |
+| `connectors/types/notion.ts` | the connector and every request it can make |
+| `intake/sources/notion.ts` | the source: one page of rows, groups of columns, cut values |
+| `intake/sources/notion-lists.ts` | the lists: tables, columns, people, account |
+| `intake/sources/notion-window.ts` | the window rule; pure |
+| `intake/sources/notion-cells.ts` | columns as fields, rows as cells; pure |
+| `intake/sources/notion-ids.ts` | what a property id and a UUID are, the groups of columns; pure |
+
+### The connector and its requests
+
+Entry `notion`, feature `intake.notion`, host `api.notion.com`, one secret `token` (an internal integration's) sent as
+`Authorization: Bearer`, header `Notion-Version: 2026-12-01`. Every address is built from checked inputs (ids as
+UUIDs, property ids by a fixed pattern, cursors by a fixed pattern); none is taken from an answer. `notionOperations`
+makes the operations, so a sign-in can use the same ones.
+
+| Operation | Request |
+| --- | --- |
+| `import_search` | `POST /v1/search`, tables or pages, sorted by time of last edit |
+| `import_database` | `GET /v1/databases/{id}` |
+| `import_data_source` | `GET /v1/data_sources/{id}` |
+| `import_page` | `POST /v1/data_sources/{id}/query?filter_properties=…`: sorted by `created_time`, `archive_status` `all`, `result_type` `page`, at most 100 rows |
+| `import_values` | `GET /v1/pages/{page}/properties/{property}` |
+| `import_users` | `GET /v1/users` |
+| `import_account`, `current_user` | `GET /v1/users/me`; the second is the connection test |
+
+The two POSTs only read, their paths are constant and their bodies are made member by member. An operation waits
+3 s and takes 4 MiB; only status 200 (or an empty 204 or 304) is read. An answer that would hand on more than 100,000
+texts is `too_large`. Of a search only what a result is and where it stands is handed on; of a row, no styles, icons,
+authors or names and addresses of people. The token is also removed from an answer after it was read
+(`cleanSecrets`). The source is of kind `sheet` (a person says what a table is for), pace 350 ms between calls, 100
+rows a page, at most 4 calls a question.
+
+### How tables are found, and why the list may lack one
+
+Search is the only way to find tables, and Notion says it is no complete inventory, lags behind new shares and changes
+while one pages. So the list is built in steps, kept as ids in our cursor:
+
+1. Search for tables (data sources), pass after pass until one adds nothing (at most 4 passes, 200 pages).
+2. Search for pages (at most 10 pages): a page's parent can name a table the first search left out.
+3. Ask every database so found for its tables; a table no search found is asked for before it is given.
+4. Ask the tables no database gave, one by one (`table_parent_hidden`).
+
+A table comes once, with the label `<database> / <table>` or its own name. What cannot be read is left out and
+counted, so one broken table does not end the list; only what is wrong with the connection or with Notion as a whole
+ends a question with a code, and asking again loses nothing. A person can miss a table because it was not shared with
+the integration, because search has not caught up, because it moved while the list was read, or because the list
+reached its bound of 2,500 ids. Most of these give `list_may_be_short` or `too_many_tables`; a table that every pass
+skips and that no page or database names is missing with no notice.
+
+### Columns and cells
+
+Every table has our five columns with the keys `page:id`, `page:created_time`, `page:last_edited_time`,
+`page:is_archived` and `page:url`. A column of the customer has as its key the property's id, and a value is found by
+that id, never by the name. A `date` gives two columns (`<id>` and `<id>:end`), a number in a known currency two
+(the amount, and `<id>:currency.<code>`), a `button` none, a `formula` or `rollup` the type `other`. Relations come
+last, each with the table it links to when that can be read. At most 500 fields and three groups of columns; names are
+made unique. A choice gives the option's saved label, several values are joined by `|`, people and relations give ids,
+a file its name and never an address, a place its address or name. A value that cannot be read is an empty cell **and**
+a notice, never an empty cell that reads as "no value".
+
+### The window rule: why no row is lost or repeated
+
+A query is sorted by `created_time`, which Notion cuts to the minute and which does not change. When a page ends in a
+later minute than it began, the rows of that last minute are held back and a new query starts at that minute: all
+rows before it have been handed on and cannot come again, and the held ones come again and are handed on then, once.
+While one minute fills whole pages, the source follows Notion's cursor and hands them on. So a query that stops at
+10,000 results is simply continued. A minute with more rows than one query gives ends `refused`, never as if complete
+(exactly 10,000 with later rows behind them are refused too, since the answers cannot be told apart). The one
+assumption is that one chain of cursors gives each row once.
+
+### Groups of columns, cut values, sizes
+
+A wide table is asked in up to three groups of at most 100 ids and 6,000 characters, each a query with its own cursor.
+A row is handed on only when every group showed the same row, unchanged, in the same place; after ten differing tries
+the read is `refused`. Notion cuts a list in a row at 25 (links, people, mentions) or 100 (text pieces, options, file
+names). The calls left of a page fetch the rest from the property endpoint, sure cuts first; options and file names
+have no way to fetch the rest and get `may_be_cut`. A value Notion cannot give at the moment keeps the page back
+twice (30 s each), then stays cut and counted. After a 503 the page size is halved, down to 1, and doubles again after
+ten good pages. A page is at most 64,000,000 characters of cells.
+
+### Changes
+
+`changes` is `since`: the query filters `last_edited_time` on or after the minute of `since.at`. The five minutes of
+overlap of the design are the caller's to subtract. A row in Notion's trash never comes from a query, so **a row
+deleted in Notion does not come in a read of changes**. A change of a formula, a rollup or the other side of a relation
+moves no time of the row.
+
+### Notices
+
+Codes, column names and counts, never a value.
+
+| Notice | What it means to a person |
+| --- | --- |
+| `list_may_be_short` | there may be tables that are not listed |
+| `too_many_tables` | more tables than one list takes; the rest are not listed |
+| `table_not_readable` | a table was found but cannot be read |
+| `table_parent_hidden` | the table is listed, but the database around it was not shared or not found |
+| `pages_outside` | pages that are in no table were left out |
+| `column_not_readable` | a column of the table is left out |
+| `too_many_columns`, `too_many_fields` | the table has more columns than we read |
+| `column_missing` | a column did not come: deleted, renamed away or not given |
+| `relation_not_shared` | a link column's other table is not shared, so links cannot be matched |
+| `relation_hidden` | a link column is hidden because its table is not shared; only a rollup shows it |
+| `computed_columns` | formula and rollup columns: their changes may be missing from a read of changes |
+| `currency_not_sure` | the column's currency is not certain, so it is a plain number |
+| `options_cut` | not all choices of a column are listed |
+| `values_cut` | a cell certainly holds only part of its values |
+| `may_be_cut` | a cell may hold only part of its values |
+| `value_not_read`, `date_not_read` | a value or date could not be read and the cell is empty |
+| `person_is_group` | a people cell names a group, not a person |
+| `rows_gone` | rows held back for the next query no longer came (deleted or moved meanwhile) |
+| `not_a_row` | something in a table's results was not a row and was left out |
+| `bots_left_out`, `user_not_readable` | accounts of programs, and people without a usable id, are not in the list of people |
+
+### Codes
+
+| Code | From Notion |
+| --- | --- |
+| `signed_out` | 401: the token is wrong or revoked |
+| `not_allowed` | 403: the integration lacks a right |
+| `not_found` | 404 (also: not shared), or a table that is in the trash |
+| `rate_limited` | 429; waited for |
+| `unavailable` | 409, a 5xx (503 and 529 among them) or a timeout; waited for |
+| `cursor_expired` | 400 on a request with Notion's cursor, or a cursor that is not ours: read the object anew |
+| `refused` | 400 without a cursor, any other refusal, too many rows in one minute, groups that never agree, more columns asked than three groups take |
+| `too_large` | over 4 MiB, 100,000 texts or 64,000,000 characters of cells, at the smallest size too |
+| `bad_answer` | an answer of another shape, or a cursor our pattern does not take |
+| `connection_off`, `quota_spent`, `too_many_rows`, `too_many_bytes` | the runner's, as above |
+
+### Known limits
+
+- A row edited between two groups of columns within the minute of its last edit can hold values of both states, and a
+  list fetched by a second call can be newer than its row; the next read of changes gives the row again.
+- A row restored from the trash is missed by reads of changes if Notion does not move its time of last edit then.
+- A table whose groups order rows of one minute differently is refused. Cursors that take turns inside one minute
+  would repeat rows until the limit of 250,000 rows.
+- A formula over more than 25 links counts 25; a rollup of texts over 25 stays cut; at most three further calls a
+  page, the other cuts stay and are counted. A row that takes Notion more than 3 s by itself never comes.
+- One partial row (without a time) ends a table with `bad_answer`, and so does a page that lacks all of three or more
+  columns asked for. A wrong empty first answer is an empty table. A currency changed during a read keeps the old code.
+- A **single row** of more than 100,000 texts ends the read of its table with `too_large`; so does a table whose
+  description alone has that many (about 12,500 options). An ordinary page of 100 rows with 100 choice columns is over
+  it too and is read in pages of 50.
+- Of two columns whose names are cleaned to the same text, one is lost. Numbers past 2^53 lose their last digits.
+- The cursor of a read names no table. A new form of cursor at Notion stops reads with `bad_answer`. A token removed
+  during a run ends `refused`.
+- The runner drops the wait Notion asks for after a 429 and uses its own.
+- A table moved while the list is read, named by its database only, can be missing without a notice.
+- A token split over two pieces of a text, or with U+0000 inside, is joined in a cell (`docs/THREAT_MODEL.md`,
+  "Data from a connected platform"); only who has the token can write it there.
+- The KPIs of the track (KIMP20 to KIMP22) do not cover wide tables; `notion.test.ts` does.
+
+### What TIMPVW has to do with this
+
+- **Deletions need a full read now and then, and a comparison of ids.**
+- Show `list_may_be_short` with its reason above, and let the person check that the table and its parent are shared.
+- Pace the lists itself: `Paged` has no `waitMs`.
+- `not_allowed` of `users` does not stop an import: rows can be read without the list of people.
+- `computed_columns` means "changes may be missing" for those columns.
+- Subtract the five minutes from `since.at`, and give every notice and code its own text.
