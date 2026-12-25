@@ -74,6 +74,13 @@ export function withPageFieldsLock<T>(pageId: string, run: (held: HeldPage) => P
 - The comment at the head of `page-fields-lock.ts` says in a few lines how a caller works: lock, read the fields with the Page's
   token, decide, `confirm()`, write what was read plus its own field; a `busy` is tried again later, never written without the lock.
 
+## Added by the chain session (25 December 2026)
+
+- The key space is one no other advisory lock of the repository uses: search for `pg_advisory` in `packages/`, `tools/` and the
+  migrations; the report line `Key space:` names those taken on the platform database.
+- The text of `withPageFieldsLock` says how long the lock may be held, that no tenant transaction is open across the calls to Meta, and that
+  two tenants of one Page wait for one another and learn nothing about each other from the wait or the refusal.
+
 ## Done when
 
 - **Two writers at once**: a stand-in for the Page (one list, a write replaces it; the read and the write take time) and two

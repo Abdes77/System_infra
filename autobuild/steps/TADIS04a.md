@@ -19,7 +19,7 @@ it holds a route; and leads can be switched off for a platform in one row.
 
 ## Owns
 
-- `packages/db/migrations/platform/4152_ads_leads.sql`
+- `packages/db/migrations/platform/4153_ads_leads.sql`
 - `packages/db/migrations/tenant/4152_ads_settings_writer.sql`
 - `packages/db/test/ads-*.test.ts`
 - `packages/server/test/advertising/leads/routes-lost.test.ts`
@@ -71,7 +71,7 @@ it holds a route; and leads can be switched off for a platform in one row.
 - No call to a platform, no real credential, no deploy, no screen, no browser test, no feature switched on. Use what the
   repository has (builder rule 14): this brief names it; the report line `Rule 14:` says what was used or looked for.
 - `pg_ctlcluster 16 main start`; `pnpm db:migrate` and `pnpm db:migrate --target test`. An applied migration refuses a changed
-  file: until this track is merged a mistake in one of **our own** files (4150 to 4152) is corrected in the file, then the local
+  file: until this track is merged a mistake in one of **our own** files (4150 to 4153) is corrected in the file, then the local
   databases are made anew (drop those of `tools/db/lib.mjs`, `pnpm db:setup`, both migrate commands). **No other agent works
   beside this step.**
 - A choice of yours: one line `- TADIS04a: …` at the end of docs/DECISIONS.md under "## Final build, track TADI" (add the
@@ -109,7 +109,7 @@ it holds a route; and leads can be switched off for a platform in one row.
 ## Review
 
 Find an order of put, remove, lost and put by two tenants after which `ads_route_since` answers an instant at which somebody
-else held the Page. The Fable review of TADIS10c reads `4152` again.
+else held the Page. The Fable review of TADIS10c reads platform `4153` again.
 
 By an agent that did not see the work. **This wins over your prompt and over rule 4 for reviewers: do not run `pnpm verify`.**
 Run this step's commands and the three phases of `tools/verify.mjs`. When you changed code, your report names every changed file

@@ -126,7 +126,7 @@ Each is one DECISIONS line of the step named.
 - 05a: `writeOrigin` is the layer below `recordOrigin`: the row is free, reading an address is not. 12a writes the
   platform's ids with ours null, which Q41.1605 allows; 12b changes the call.
 - 09a: an answer proves a connected Page for the instant its request was **sent**, as TADM dates its lists.
-- 04a: `updated_by` of the settings table has a file of its own, `4153`. `ads_due_tenants` goes up to 1,000: with TADS's
+- 04a: `updated_by` of the settings table has a file of its own, tenant `4152` (once `4153`). `ads_due_tenants` goes up to 1,000: with TADS's
   200, `dueLimit` 600 has no effect.
 - 04b: the feature key comes here, not in TADIS14, because 08 and 11c name it; the switch has the form of TADS's
   tool (commands `leads-off`, `leads-on`).
@@ -166,7 +166,7 @@ Each has its DECISIONS line in the step; `autobuild/SPEC.md` is not changed.
   bringing back a person.
 - For TADS, cheap if done from the start: `ads_due_tenants` up to 1,000; the alarm code `scope_lost`; the argument
   `p_lost` of `ads_route_remove`; `tidyRoutes` not claiming a managed account's Page or a route in `lost_access`.
-- TADS plans most of Q41.1604 itself in `4119`, with claim ids; `4152` adds only what is missing.
+- TADS plans most of Q41.1604 itself in `4119`, with claim ids; platform `4153` (once `4152`) adds only what is missing.
 - Up to six Fable reviews, one of them only with TADM, and at most one more over later changes.
 - If TADM or TADV is not in `main` at closing, that track connects the proof (its Q41.1234) or adds the meter.
 
@@ -207,7 +207,7 @@ The run goes on on `claude/final-build-tadi-e`; `main` f4948a84c is merged (TADG
 5. A job says what it does in an account that does not pay, `defineJob({ account })` (order 684): one that only pauses, pays back,
    deletes or records is `records`; one that opens or spends never runs in a restricted or shut account. Until the form is in
    `main` the wanted value per job stands in the step's report. The two jobs of the origins only delete and count: `records`.
-6. Tenant migrations: 4150 and 4151 are used; the settings writer of 04a, once `4153`, is now tenant `4152`; there is no `4153`. The
-   platform migration of 04a keeps its number `4152` (another folder).
+6. Migrations (the block is 4150 to 4159; chain session, 25 December 2026): tenant 4150 and 4151 are used; tenant `4152` is the settings
+   writer of 04a (once `4153`), only if TADS did not add `updated_by` (its steps 02b to 02d); the platform migration of 04a is `4153` (once `4152`).
 7. No screen: TADU1 to TADU5 build them. TADU3 and TADU5 use the procedures of 15a and 15b (their specs: pull request 224).
 8. Models of the reviews and builders: `autobuild/COORDINATION.md`, section 13.

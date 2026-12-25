@@ -129,7 +129,7 @@ Then write six histories of your own with two tenants and one Page and run them.
 - `packages/server/src/advertising/accounts/*.ts`
 - `packages/server/src/origins/keep.ts`
 - `packages/server-admin/src/procedures/tenants.ts`
-- `packages/db/migrations/platform/4152_ads_leads.sql`
+- `packages/db/migrations/platform/4153_ads_leads.sql`
 
 This step is on the Fable list of autobuild/PLAN_NOTES.md. The review report has the line `Reviewed on: <fable or opus>`, the
 model you really run on. Not Fable: you also add one line at the end of autobuild/FABLE_OWED.md, `| TADI | TADIS10c | second
