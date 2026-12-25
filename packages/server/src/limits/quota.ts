@@ -7,9 +7,11 @@
 // against the newest day's value of its metric (`records` and `storage_bytes` are written by the
 // daily sweep and by the job `limits.measure`), one of period `month` against the sum of the UTC
 // month (`ai_tokens`). A quota without a value is no quota. `checkQuota` refuses in `enforce` mode
-// and only counts `over.<key>` in `observe` mode (`mode.ts`).
+// and only counts `over.<key>` in `observe` mode (`mode.ts`). The one exception is
+// `ai.tokens_month` of a tenant whose use above it is billed (`QuotaContext.billedBeyond`): neither
+// refused nor counted. This file imports nothing of `billing/`: the portal may load it.
 import { ERRORS } from '@erp/api-contract';
-import { FAIR_USE } from '@erp/config';
+import { FAIR_USE, isLimitValue } from '@erp/config';
 import { platformApi, type UsageItem, type UsageNow } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { ttlCache } from '../middleware/cache.ts';
@@ -50,8 +52,20 @@ export function defineQuota(def: QuotaDefinition): QuotaDefinition {
 /** The quota of a key, when one is defined. */
 export const quotaByKey = (key: string): QuotaDefinition | undefined => QUOTAS.get(key);
 
-/** Every quota defined in this process, in the order of definition. */
-export const definedQuotas = (): QuotaDefinition[] => [...QUOTAS.values()];
+/** The quotas of this file, which come first in every list. */
+const FIRST: readonly string[] = ['records.count', 'storage.bytes', 'ai.tokens_month'];
+
+/**
+ * Every quota defined in this process, in one order whatever file was loaded first: those of this
+ * file, then the others by key.
+ */
+export const definedQuotas = (): QuotaDefinition[] => {
+  const rank = (q: QuotaDefinition): number => {
+    const at = FIRST.indexOf(q.key);
+    return at < 0 ? FIRST.length : at;
+  };
+  return [...QUOTAS.values()].sort((a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1));
+};
 
 // The three quotas of track T06C. Later parts call `defineQuota` from their own files.
 export const RECORDS_COUNT = defineQuota({
@@ -70,19 +84,16 @@ export const AI_TOKENS_MONTH = defineQuota({
   period: 'month',
 });
 
-const positive = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
-
 /**
  * The limit of a quota key in a tenant's limits (plan, then override), read as `fairUseOf` reads
- * its keys: a positive whole number counts; anything else takes the key's default of `FAIR_USE`,
- * and a key without a default there is no quota (`null`).
+ * its keys: a whole number of 0 or more counts (0 allows nothing more); anything else takes the
+ * key's default of `FAIR_USE`, and a key without a default there is no quota (`null`).
  */
 export function quotaLimit(limits: Readonly<Record<string, number>>, key: string): number | null {
   const own = Object.hasOwn(limits, key) ? limits[key] : undefined;
-  if (positive(own)) return own;
+  if (isLimitValue(own)) return own;
   const fallback = Object.values(FAIR_USE).find((entry) => entry.key === key)?.default;
-  return positive(fallback) ? fallback : null;
+  return fallback ?? null;
 }
 
 /** One metric of a tenant as a quota reads it: the newest day's value and the month's sum. */
@@ -254,6 +265,11 @@ export interface QuotaContext {
   usage?: UsageCounters | undefined;
   /** The usage cache; default the process's. */
   cache?: QuotaUsageCache | undefined;
+  /**
+   * Whether the tenant's use above `ai.tokens_month` is billed (`billedBeyondOf` of
+   * `billing/beyond.ts`). Asked only once that limit is reached; without it the quota refuses.
+   */
+  billedBeyond?: (() => Promise<boolean>) | undefined;
 }
 
 /** The data of `QUOTA_EXCEEDED`. */
@@ -292,7 +308,8 @@ export async function ceilingRefusal(
 
 /**
  * Whether adding `add` to quota `key` would pass its limit: `null` when the quota has no value or
- * `used + add - 1 < limit`. Otherwise `observe` counts `over.<key>` and answers `null`; `enforce`
+ * `used + add - 1 < limit`, and at `ai.tokens_month` when the use beyond it is billed
+ * (`ctx.billedBeyond`), in both modes and uncounted. Otherwise `observe` counts `over.<key>` and answers `null`; `enforce`
  * answers the refusal. An unknown key throws: a site naming a quota nobody defined is a bug.
  */
 export async function quotaRefusal(
@@ -306,6 +323,7 @@ export async function quotaRefusal(
   if (limit === null) return null;
   const used = usedOf(await (ctx.cache ?? processCache).usageNow(ctx.tenantId), quota);
   if (used + add - 1 < limit) return null;
+  if (key === AI_TOKENS_MONTH.key && (await ctx.billedBeyond?.())) return null;
   return reached(ctx, { key, used, limit });
 }
 
@@ -321,7 +339,8 @@ export function quotaExceededError(refusal: QuotaRefusal): ORPCError<'QUOTA_EXCE
 }
 
 /**
- * Resolves when the quota `key` has no value or `used + add - 1 < limit`; otherwise `observe`
+ * Resolves when the quota `key` has no value, `used + add - 1 < limit` or the use beyond the limit
+ * is billed (`ctx.billedBeyond`, only `ai.tokens_month`); otherwise `observe`
  * calls `over(key)` and resolves, `enforce` throws `QUOTA_EXCEEDED` `{ key, used, limit }`. An
  * import checks its row count with `add = rows` before it starts.
  */

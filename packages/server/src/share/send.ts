@@ -4,9 +4,10 @@
 // One run: the row, the question below, and what the mails hold: for a copy the PDF, for a link its
 // address. Then each recipient in order: ask again, take, send, record.
 //
-// The question (`ask`): is the sender still a member, does the share still stand, has the workspace
-// still the two features `screens.share` asks for, less what a trial's offer or a read-only policy
-// takes away; and for a copy, may the workspace still export and has the sender still the rights
+// The question (`ask`): is the sender still a member, does the share still stand, is the account of
+// the workspace open (`accountOpen` of `@erp/jobs`: one that does not pay mails nothing, and the
+// share ends at once instead of going out weeks later), has it still the two features
+// `screens.share` asks for, less what a trial's offer takes away; and for a copy, may the workspace still export and has the sender still the rights
 // they shared with. Every time it reads anew and with caches of its own. A change between its answer
 // and the provider's is not seen: that is the claim and one call, and it is accepted.
 //
@@ -29,7 +30,14 @@
 // in `cut`; no process defines the job without it.
 import { type Json, platformApi, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { defineJob, type JobContext, type JobResult, jobByName, RUN_LIMIT_MS } from '@erp/jobs';
+import {
+  accountOpen,
+  defineJob,
+  type JobContext,
+  type JobResult,
+  jobByName,
+  RUN_LIMIT_MS,
+} from '@erp/jobs';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
 import { textDir } from '@erp/print';
 import { type EmailAttachment, EmailSendError, sendEmail } from '../adapters/email.ts';
@@ -40,7 +48,7 @@ import { type MemberAccess, permissionsVersion } from '../context.ts';
 import { screenShareMessage } from '../emails/index.ts';
 import { shareTitle } from '../emails/screen-share-title.tsx';
 import { TenantLinkError, tenantLink } from '../jobs/tenant-link.ts';
-import { tenantAllowance } from '../middleware/allowance.ts';
+import { allowanceIn } from '../middleware/allowance.ts';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
 import { exportAccess } from '../print/access.ts';
 import { mayExport, mayExportTypes } from '../reports/may-export.ts';
@@ -97,6 +105,9 @@ const FILE_NAME = 'shared-screen.pdf';
 /** What `screens.share` asks for: without both nobody could open the link or share a copy. */
 const SHARE_FEATURES = ['assistant.share', 'assistant.screens'] as const;
 
+/** The code of a share whose workspace may not write: unpaid, or its trial has ended. */
+const ACCOUNT_NOT_OPEN = 'account_not_open';
+
 /** Codes of a copy that another attempt would answer the same. */
 const COPY_ENDS: ReadonlySet<string> = new Set([
   'too_large',
@@ -133,7 +144,7 @@ interface Run {
 /** The sender and the workspace's features at one moment. */
 interface Standing {
   sender: Recipient;
-  /** As `tenantAllowance` leaves them. */
+  /** As `allowanceIn` leaves them. */
   features: readonly string[];
 }
 /** What every mail of the share holds. */
@@ -165,7 +176,7 @@ async function end(run: Run, { error, ...how }: Ending): Promise<JobResult> {
 async function standingNow(run: Run, mailsLeft: boolean): Promise<Standing | ShareEnd> {
   const { ctx, share } = run;
   // Caches of this question alone: the shared ones keep what was true up to 30 seconds ago.
-  const sender = await recipientAccess(ctx.db, ctx.tenantId, share.ownerId, newId(), {
+  const sender = await recipientAccess(ctx.db, ctx.tenantId, share.ownerId, newId(), null, {
     roles: createRoleCache(),
     attributes: createAttributeCache(),
   });
@@ -174,9 +185,15 @@ async function standingNow(run: Run, mailsLeft: boolean): Promise<Standing | Sha
   if (over) return { state: 'done', code: over };
   if (!mailsLeft) return { sender, features: [] };
 
-  const runtime = await platformApi().tenant_runtime(ctx.tenantId);
+  const platform = platformApi();
+  const runtime = await platform.tenant_runtime(ctx.tenantId);
   run.told = runtime?.features ?? [];
-  const features = runtime ? (await tenantAllowance(ctx.tenantId, runtime)).features : [];
+  if (!runtime) return { state: 'failed', code: 'feature_off' };
+  const billing = await platform.billing_state(ctx.tenantId);
+  if (!accountOpen({ status: runtime.status, stage: billing.stage })) {
+    return { state: 'failed', code: ACCOUNT_NOT_OPEN };
+  }
+  const { features } = allowanceIn({ features: runtime.features, limits: runtime.limits }, billing);
   if (!SHARE_FEATURES.every((key) => features.includes(key))) {
     return { state: 'failed', code: 'feature_off' };
   }
@@ -475,6 +492,8 @@ export function defineScreensShareSend(deps: SendDeps): void {
     name: SCREENS_SHARE_SEND_JOB,
     queue: 'bulk',
     feature: 'assistant.share',
+    // Runs in every stage to end the share: the handler asks the stage itself and mails nothing.
+    account: 'records',
     handler: (ctx) => shareSendRun(ctx, deps),
   });
 }

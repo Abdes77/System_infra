@@ -83,6 +83,7 @@ async function next(person: Person) {
 const person = (over: Partial<Person> = {}): Person => ({
   sub: unique('sub'),
   email: `${unique('p')}@${DOMAIN}`,
+  emailVerified: true,
   ...over,
 });
 
@@ -293,7 +294,12 @@ describe('signing in', () => {
   });
 
   it('claims are taken under the names of the connection', async () => {
-    const c = await connect(a, { name: 'Mapped', claimMap: { email: 'name', name: 'sub' } });
+    // Another claim than `email` is proved by nothing the provider says: the statement stands for it.
+    const c = await connect(a, {
+      name: 'Mapped',
+      claimMap: { email: 'name', name: 'sub' },
+      oidc: { issuer: ISSUER, clientId: CLIENT_ID, clientSecret: SECRET, companyOnly: true },
+    });
     const email = `${unique('upn')}@${DOMAIN}`;
     const who = person({ sub: unique('Subject'), name: email, emailVerified: false });
     const res = await signIn(who, a, c);
@@ -413,10 +419,10 @@ describe('refusals', () => {
     await refused('sso_domain_not_verified', () => signIn(other));
     expect(await userOf(other.email)).toBeUndefined();
     const unproven = person({ emailVerified: false });
-    await refused('sso_domain_not_verified', () => signIn(unproven));
+    await refused('sso_email_unproven', () => signIn(unproven));
     // Also where the connection names the claim itself.
     const named = await connect(a, { name: 'Named', claimMap: { email: 'email' } });
-    await refused('sso_domain_not_verified', () => signIn(unproven, a, named));
+    await refused('sso_email_unproven', () => signIn(unproven, a, named));
     expect(await userOf(unproven.email)).toBeUndefined();
   });
 

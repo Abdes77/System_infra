@@ -1,16 +1,18 @@
 // Schedules (docs/design/part-02.md section 2.9): `defineSchedule` registers them in this process;
 // `syncSchedules` writes them into the queue's `jobs.schedules`; `runSchedules` claims the due ones
 // with one `update … returning` and queues one job per active tenant of the queue's database whose
-// features include the job's feature (a job without it would only be skipped when it runs). Two
+// features include the job's feature (a job without it would only be skipped when it runs). The
+// tenants come from `database_tenants`, so a pass costs what its own database holds. Two
 // processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
 // keeps a second job away while an earlier run for that tenant still waits or runs.
-import { platformApi } from '@erp/db';
+import { type PlatformApi, platformApi } from '@erp/db';
 import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
-import { registeredSchedules, type ScheduleDef } from './registry.ts';
+import { accountDecision, accountOpen, jobFeatures } from './account.ts';
+import { accountOf, registeredSchedules, type ScheduleDef } from './registry.ts';
 
 /** How often a worker claims its due schedules (milliseconds). */
 export const SCHEDULE_EVERY_MS = 10_000;
-/** The page size of the walk over the active tenants. */
+/** The page size of the walk over the active tenants of the queue's database. */
 const TENANT_PAGE = 500;
 const MAX_LOG_MESSAGE = 300;
 
@@ -22,6 +24,8 @@ export interface ScheduleOptions {
   scheduleNames?: readonly string[];
   /** Test seam: queue only these tenants (tests share one database). */
   tenantIds?: readonly string[];
+  /** `runSchedules`: told the names it claimed, before anything else can fail; not when none was. */
+  onClaimed?: (names: readonly string[]) => void;
 }
 
 /** What one `runSchedules` call did. */
@@ -68,15 +72,51 @@ export async function syncSchedules(queue: Queue, options: ScheduleOptions = {})
   await queue.syncSchedules(defs);
 }
 
-/** An active tenant of the queue's database and the features it has now. */
-interface ScheduledTenant {
-  id: string;
-  features: readonly string[];
+/** SQLSTATE of a call to a function the database does not have. */
+const UNDEFINED_FUNCTION = '42883';
+/** True once this process logged that `database_tenants` is missing. */
+let missingLogged = false;
+
+/**
+ * One page of active tenant ids for `databaseId`, ascending, after `after`. New code can run
+ * before platform migration 3022 is applied, and no schedule may stop for it: when `database_tenants` does not exist the page comes from `sweep_tenants`, which
+ * also names tenants of other databases (the caller drops them). Any other error is thrown.
+ */
+async function tenantPage(
+  api: PlatformApi,
+  databaseId: string,
+  after: string | null,
+): Promise<string[]> {
+  try {
+    return await api.database_tenants(databaseId, after, TENANT_PAGE);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== UNDEFINED_FUNCTION) throw error;
+    if (!missingLogged) {
+      missingLogged = true;
+      console.warn(
+        `schedules.fallback ${JSON.stringify({ databaseId, missing: 'platform_api.database_tenants', using: 'platform_api.sweep_tenants' })}`,
+      );
+    }
+    return api.sweep_tenants(after, TENANT_PAGE);
+  }
 }
 
 /**
- * The active tenants whose database is `databaseId`, walked with `sweep_tenants` in pages, with
- * their features.
+ * An active tenant of the queue's database, the features a job of it may count on now and whether
+ * its account is open (`account.ts`).
+ */
+interface ScheduledTenant {
+  id: string;
+  features: readonly string[];
+  /** The features the plan gives: what a job that `records` reads. */
+  planFeatures: readonly string[];
+  open: boolean;
+}
+
+/**
+ * The active tenants whose database is `databaseId`, walked in pages, with their features. Each is
+ * looked at again: one that was closed or moved to another database after its page was read is
+ * left out.
  */
 async function tenantsOf(
   databaseId: string,
@@ -86,14 +126,29 @@ async function tenantsOf(
   const out: ScheduledTenant[] = [];
   let after: string | null = null;
   for (;;) {
-    const ids = await api.sweep_tenants(after, TENANT_PAGE);
+    const ids = await tenantPage(api, databaseId, after);
     if (ids.length === 0) return out;
     for (const id of ids) {
       after = id;
       if (only && !only.has(id)) continue;
       const runtime = await api.tenant_runtime(id);
       if (runtime && runtime.status === 'active' && runtime.databaseId === databaseId) {
-        out.push({ id, features: runtime.features });
+        let billing: Awaited<ReturnType<typeof api.billing_state>>;
+        try {
+          billing = await api.billing_state(id);
+        } catch (error) {
+          // A tenant deleted between the two reads has no billing state: it alone is passed by,
+          // and the round goes on for every other tenant (review R5, SHOULD 1).
+          if ((error as { code?: unknown } | null)?.code !== 'TENANT_NOT_FOUND') throw error;
+          logError({ schedule: null, tenantId: id, databaseId }, error);
+          continue;
+        }
+        out.push({
+          id,
+          features: jobFeatures(runtime.features, billing),
+          planFeatures: runtime.features,
+          open: accountOpen({ status: runtime.status, stage: billing.stage }),
+        });
       }
     }
     if (ids.length < TENANT_PAGE) return out;
@@ -108,7 +163,12 @@ async function tenantsOf(
  * drain with skipped jobs).
  */
 function wouldRun(job: ScheduleDef['job'], tenant: ScheduledTenant): boolean {
-  return job.queue === 'staff' || tenant.features.includes(job.feature);
+  if (job.queue === 'staff') return true;
+  // An account that is not open: only a job that `records` is queued, so nothing is queued hour
+  // after hour for a company that stays shut for years.
+  const account = accountOf(job);
+  if (accountDecision(account, tenant.open, true) !== 'run') return false;
+  return (account === 'records' ? tenant.planFeatures : tenant.features).includes(job.feature);
 }
 
 /**
@@ -124,13 +184,19 @@ export async function runSchedules(
   const scope = inScope(options);
   if (scope.length === 0) return counts;
   const byName = new Map(scope.map((s) => [s.name, s]));
-  const claimed = await queue.claimSchedules([...byName.keys()]);
-  if (claimed.length === 0) return counts;
-  counts.claimed = claimed.length;
+  // Whether anything is due is asked first and changes nothing; the tenants are read next and
+  // the claim comes last (review G, G5). A claim before the read lost the run when the platform
+  // was away at that moment: the schedule had moved on a whole interval, a daily job a day.
+  const due = await queue.dueSchedules([...byName.keys()]);
+  if (due.length === 0) return counts;
   const tenants = await tenantsOf(
     queue.databaseId,
     options.tenantIds ? new Set(options.tenantIds) : null,
   );
+  const claimed = await queue.claimSchedules(due);
+  if (claimed.length === 0) return counts;
+  options.onClaimed?.(claimed.map((c) => c.name));
+  counts.claimed = claimed.length;
   for (const row of claimed) {
     const schedule = byName.get(row.name);
     if (!schedule) continue;
@@ -152,4 +218,22 @@ export async function runSchedules(
     `schedules.run ${JSON.stringify({ databaseId: queue.databaseId, schedules: claimed.map((c) => c.name), ...counts })}`,
   );
   return counts;
+}
+
+/**
+ * The names of the schedules a sleeping database has to wake for: registered (within `options`),
+ * without `mayWait`, and with a job that would run for at least one active tenant of `databaseId`.
+ * For `Queue.nextWork`; a due row of any other schedule leaves the database asleep.
+ */
+export async function wakingSchedules(
+  databaseId: string,
+  options: ScheduleOptions = {},
+): Promise<string[]> {
+  const waking = inScope(options).filter((s) => !s.mayWait);
+  if (waking.length === 0) return [];
+  const tenants = await tenantsOf(
+    databaseId,
+    options.tenantIds ? new Set(options.tenantIds) : null,
+  );
+  return waking.filter((s) => tenants.some((t) => wouldRun(s.job, t))).map((s) => s.name);
 }

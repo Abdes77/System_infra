@@ -1,4 +1,4 @@
-// Opening a shared screen (docs/design/part-46.md D15, docs/contracts/permissions.md §5.7):
+// Opening a shared screen (docs/design/part-46.md D15, docs/contracts/permissions.md §5.8):
 // everything between the stored row and the answer. The stored screen holds references, so the
 // person who opens it gets what their own configuration, policy and record store leave of it, now.
 import type { ScreenDoc } from '@erp/api-contract/screen';

@@ -789,6 +789,7 @@ describe('asked again before each mail', () => {
   afterEach(() => dropQueued(ws));
 
   const FEATURE_OFF = { state: 'failed', code: 'feature_off' };
+  const NOT_OPEN = { state: 'failed', code: 'account_not_open' };
   const rawFeatures = async () => (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
   /** Runs `change` at the provider when the first mail comes, before it is answered. */
   function atFirstMail(change: () => Promise<unknown>): void {
@@ -833,18 +834,7 @@ describe('asked again before each mail', () => {
   });
 
   /** Takes features away by the bill alone: the row of the tenant still has them. */
-  const TAKEN = [
-    ["a trial's offer", onTrialWithout],
-    [
-      'a read-only policy',
-      async (on: PrintWorkspace, off: readonly string[], work: () => Promise<void>) =>
-        readOnlyWith(
-          on,
-          (await rawFeatures()).filter((key) => !off.includes(key)),
-          work,
-        ),
-    ],
-  ] as const;
+  const TAKEN = [["a trial's offer", onTrialWithout]] as const;
 
   it.each(TAKEN)('sends nothing when %s takes assistant.share away', async (_name, without) => {
     const link = await shareLink(ws, [outsider()], { note: 'secret' });
@@ -903,15 +893,52 @@ describe('asked again before each mail', () => {
     expect(seen[0]).not.toContain('records.csv');
   });
 
-  it('does not ask the payment stage: a read-only workspace that keeps its features still sends', async () => {
-    const guest = outsider();
-    const id = await shareCopy(ws, newMark(), [guest]);
-    await readOnlyWith(ws, null, async () => {
-      expect((await platformApi().billing_state(ws.tenantId)).state).toBe('restricted');
-      expect(await runQueue(ws)).toEqual(['done']);
+  // docs/DECISIONS.md: an account that does not pay mails nothing (`packages/jobs/src/account.ts`).
+  it.each([
+    ['keeps every feature', null],
+    ['keeps none of sharing', []],
+  ])('sends nothing from a read-only workspace that %s', async (_name, kept) => {
+    const link = await shareLink(ws, [outsider()], { note: 'secret' });
+    const copy = await shareCopy(ws, newMark(), [outsider()], { note: 'secret' });
+    await readOnlyWith(ws, kept, async () => {
+      expect((await platformApi().billing_state(ws.tenantId)).stage).toBe('restricted');
+      expect(await rawFeatures()).toContain('assistant.share');
+      expect(await runQueue(ws)).toEqual(['done', 'done']);
     });
-    expect(await statesOf(ws, id)).toEqual(['sent']);
-    expect(await inbox(guest)).toHaveLength(1);
+    await endedUnsent(link, NOT_OPEN);
+    await endedUnsent(copy, NOT_OPEN);
+    expect(pdfs()).toEqual([]);
+    // Nothing is left that would go out once the bill is paid.
+    expect(await runQueue(ws)).toEqual([]);
+  });
+
+  it('stops between two addresses when the workspace becomes read-only', async () => {
+    const guests = [outsider('a'), outsider('b')];
+    const id = await shareLink(ws, guests);
+    let paid = () => {};
+    const unpaid = new Promise<void>((resolve) => {
+      paid = resolve;
+    });
+    let over: Promise<void> = Promise.resolve();
+    atFirstMail(
+      () =>
+        new Promise<void>((ready, fail) => {
+          over = readOnlyWith(ws, null, async () => {
+            ready();
+            await unpaid;
+          });
+          over.catch(fail);
+        }),
+    );
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      paid();
+      await over;
+    }
+    expect(provider.arrived.map((r) => r.to)).toEqual([guests[0]]);
+    expect(await rowOf(ws, id)).toMatchObject(NOT_OPEN);
+    expect(await statesOf(ws, id)).toEqual(['sent', 'cancelled']);
   });
 
   it('sends nothing when the sender is removed while the PDF is made', async () => {

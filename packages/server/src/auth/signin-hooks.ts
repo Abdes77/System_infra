@@ -69,7 +69,6 @@ import {
   type PolicyUser,
   policyOf,
   survivesMethodCut,
-  tenantFeaturesOf,
 } from './signin-policy.ts';
 import {
   assertFreshSignIn,
@@ -334,15 +333,11 @@ export function sessionCreateHooks(
       }
     }
 
-    // 4. The host's policy, and first the network allow-list (§6.2): one reading of the features
-    // serves both.
-    const features = tenantId === null ? [] : await noting(() => tenantFeaturesOf(tenantId, deps));
-    const { policy, version } = await noting(() =>
-      policyOf(tenantId, { ...deps, tenantFeatures: async () => features }),
-    );
+    // 4. The host's policy, and first the network allow-list (§6.2).
+    const { policy, version } = await noting(() => policyOf(tenantId, deps));
     if (route !== undefined && tenantId !== null) {
       const request = { headers: ctx?.request?.headers ?? ctx?.headers ?? new Headers() };
-      if (await noting(() => networkRefuses({ tenantId, features, request }))) {
+      if (await noting(() => networkRefuses({ tenantId, request }))) {
         // At the first enrolment code the library marks the person as having an authenticator
         // before it asks for the new session, and confirms the authenticator after it. Refused in
         // between, the mark alone would stay: the old session would count as absent (R-A) and no
@@ -699,6 +694,11 @@ async function cookieSessionFound(ctx: SessionLookupContext) {
 /** The unexpired session row of the request's own session cookie, or null. */
 async function cookieSession(ctx: SessionLookupContext): Promise<OldSession | null> {
   return (await cookieSessionFound(ctx))?.session ?? null;
+}
+
+/** The person of the request's own unexpired session cookie, or null. */
+export async function sessionUserId(ctx: SessionLookupContext): Promise<string | null> {
+  return (await cookieSessionFound(ctx))?.session.userId ?? null;
 }
 
 /** The route that stores a new passkey (design 2.11). */

@@ -31,6 +31,8 @@ export function registerScreensShareExpireJob(): void {
     name: SCREENS_SHARE_EXPIRE_JOB,
     queue: 'bulk',
     feature: 'core',
+    // Deletes addresses, notes and screens when their time has come, in every billing stage.
+    account: 'records',
     handler: (ctx) => sharesExpireRun(ctx),
   });
   defineSchedule({ name: SCREENS_SHARE_EXPIRE_JOB, job, everySeconds: 86400 });

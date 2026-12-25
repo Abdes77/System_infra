@@ -25,6 +25,7 @@ import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { api, errorCode, queryClient } from '../../../api';
+import { type OwnWork, ownWork } from '../../../own-api';
 import type { PageMe } from '../../../page-chunk';
 import {
   calendlyConnections,
@@ -57,8 +58,9 @@ type Changed = { state: CalendlyState | null; failed: string | null };
 /**
  * One connect or disconnect. A refusal that does not say how it stands (no answer, a 5xx, a busy
  * workspace, connected already) reads the state first: what was wanted and holds counts as done.
+ * Given up once the member who began it is not the one signed in (`ownWork`).
  */
-async function change(wanted: Wanted): Promise<Changed> {
+async function change({ api, cache }: OwnWork, wanted: Wanted): Promise<Changed> {
   try {
     const state =
       wanted === null
@@ -76,7 +78,7 @@ async function change(wanted: Wanted): Promise<Changed> {
     }
     if (wanted !== null && errorCode(error) === 'NOT_FOUND') {
       const list = await api.connections.list().catch(() => null);
-      if (list) queryClient.setQueryData(CONNECTIONS_KEY, list);
+      if (list) cache.setQueryData(CONNECTIONS_KEY, list);
       // The connection is still there: it is the feature that was switched off meanwhile.
       if (list?.items.some((c) => c.id === wanted)) {
         return { state: null, failed: 'settings.calendly.error.feature_off' };
@@ -106,6 +108,7 @@ export function Calendly({
     },
     queryClient,
   );
+  const [work] = useState(ownWork);
   const [chosen, setChosen] = useState('');
   /**
    * How the last change ended (`failed` is a catalog key), and the state it left. It is not shown
@@ -120,7 +123,7 @@ export function Calendly({
       ...CHANGE,
       // Offline it is tried at once and says so; held back it would be sent after leaving.
       networkMode: 'always',
-      mutationFn: change,
+      mutationFn: (wanted: Wanted) => change(work, wanted),
       onSuccess: ({ state, failed }) => {
         if (state) onState(state);
         setEnded({ failed, connected: (state ?? calendly).connected });
@@ -169,7 +172,7 @@ export function Calendly({
 
   const toConnections = (label: string) => (
     <Link
-      to="/settings/connections"
+      to={'/settings/connections' as string}
       className="inline-flex items-center font-medium underline underline-offset-4 max-md:min-h-11"
     >
       {label}

@@ -1,5 +1,5 @@
 // `screens.sharedGet` (step TAS5S11r) through the API: who may open a link, that each person gets
-// their own view of the screen and nothing the sender wrote (docs/contracts/permissions.md §5.7),
+// their own view of the screen and nothing the sender wrote (docs/contracts/permissions.md §5.8),
 // that whatever stands in the way is one answer, and that an opening is noted once a day. Screens
 // are shared through `screens.share`; a row no call can make is written through `createShare`.
 import { format } from 'node:util';
@@ -123,7 +123,7 @@ const app = newApp();
 const seed = { userId: null, staffId: null, requestId: 'shared-get-test' };
 /** The access of a member, as a request of theirs has it. */
 const accessOf = async (userId: string) => {
-  const found = await recipientAccess(ws.db, ws.tenantId, userId, newId(), {
+  const found = await recipientAccess(ws.db, ws.tenantId, userId, newId(), null, {
     roles: createRoleCache(),
   });
   if (!found) throw new Error('no access');

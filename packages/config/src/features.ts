@@ -222,17 +222,17 @@ export const FEATURES = [
   {
     key: 'signin.methods',
     description:
-      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; a saved sign-in policy keeps its own methods without it; off unless granted",
   },
   {
     key: 'signin.policy',
     description:
-      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; a saved policy stays in force without it; off unless granted',
   },
   {
     key: 'signin.sso',
     description:
-      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; a saved policy that relies on it keeps it; off unless granted',
   },
   {
     key: 'signin.scim',
@@ -342,6 +342,11 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
@@ -353,7 +358,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; a saved list stays in force without it; off unless granted',
   },
   {
     key: 'ai.history',
@@ -410,6 +415,11 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.notion',
+    description:
+      "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
     key: 'ai.actions',
     description:
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
@@ -464,6 +474,32 @@ export const FEATURES = [
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
   {
+    key: 'assistant.core',
+    description:
+      'The assistant: it runs the actions of the app as the signed-in user, and asks before it saves; works with ai.chat, ai.history and ai.actions; off unless granted',
+  },
+  {
+    key: 'assistant.autosave',
+    description:
+      "Lets a user switch off the assistant's question before saving; works only with assistant.core; off unless granted",
+  },
+  {
+    key: 'lifecycle.auto_delete',
+    description:
+      'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+  },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
+  {
+    key: 'intake.monday',
+    description:
+      "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
     key: 'assistant.share',
     description:
       'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
@@ -477,3 +513,10 @@ export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
 export function isFeatureKey(value: unknown): value is FeatureKey {
   return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
 }
+
+/** Keys that are the platform's own switches: no answer to a customer names them. */
+export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
+
+/** `features` as a customer may read them. */
+export const customerFeatures = (features: readonly string[]): string[] =>
+  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));

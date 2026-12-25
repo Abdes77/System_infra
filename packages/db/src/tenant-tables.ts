@@ -70,6 +70,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // frontier is derived from them (a restored page with a stale hash is only read again).
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
+  // TWS5: the business profile and its pictures (their files are not in the database).
+  knowledge_profile: { restore: 'restore' },
+  knowledge_images: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
   // TKNW2: the tenant's own sections of the industry playbook are its configuration.
   knowledge_playbook_overrides: { restore: 'restore' },
@@ -192,11 +195,18 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
+  // its refunds and the hashes of its pay addresses.
+  payments: { restore: 'keep' },
+  payment_events: { restore: 'keep' },
+  payment_refunds: { restore: 'keep' },
   // TAB1: a test with real visitors or cases and who saw which version are a record of what
   // happened outside; rewound, a unit would be drawn anew and see another version.
   experiments: { restore: 'keep' },
   experiment_units: { restore: 'keep' },
   experiment_events: { restore: 'keep' },
+  // TAB2: the figures of such a test are sums of what happened outside, never rewound.
+  experiment_totals: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
@@ -213,6 +223,14 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   totals_rollups: { restore: 'keep' },
   // T15K: the VAT checks, a record of what was asked outside.
   tax_vat_checks: { restore: 'keep' },
+  // T15D: the closed periods of each legal entity; a restore must never open one again.
+  period_locks: { restore: 'keep' },
+  // TAS3: a recording its speaker removed must not come back with a restore, and one made after
+  // the snapshot must stay listed, so that the sweep still removes its sound.
+  voice_recordings: { restore: 'keep' },
+  // TAS8: a user's own assistant settings; a restore must never switch a user's "ask before
+  // saving" off again.
+  assistant_settings: { restore: 'keep' },
   // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
   shared_screens: { restore: 'keep' },
   shared_screen_opens: { restore: 'keep' },
@@ -228,6 +246,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // their rows.
   record_type_placements: { restore: 'guard' },
   record_type_columns: { restore: 'guard' },
+  // T15D: invoices with their lines and tax rows, and the stored files of posted documents.
+  rt_invoice: { restore: 'guard' },
+  rt_invoice_line: { restore: 'guard' },
+  rt_invoice_tax: { restore: 'guard' },
+  document_renders: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },

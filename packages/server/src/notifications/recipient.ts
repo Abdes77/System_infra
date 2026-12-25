@@ -24,6 +24,9 @@ export interface Recipient {
 /**
  * The access of `userId` in `tenantId` for a job whose request id is `requestId`, or null when
  * they are not a member of the tenant now, or the tenant is gone. `db` is the tenant's database.
+ * `staffId` is the staff member of the support session that left the job its work, when there was
+ * one: it is part of the actor, so what the job writes as the person says who was acting, as a
+ * request of that session does (repair F4). It gives no right: the access is the person's.
  * `options` are those of `accessFor`: a job that needs the rights of this moment hands in caches of
  * its own, the shared ones keep roles and attributes for 30 seconds.
  */
@@ -32,6 +35,7 @@ export async function recipientAccess(
   tenantId: string,
   userId: string,
   requestId: string,
+  staffId: string | null = null,
   options?: AccessOptions,
 ): Promise<Recipient | null> {
   if (db.tenantId !== tenantId) {
@@ -47,7 +51,7 @@ export async function recipientAccess(
       user: { id: member.userId },
       features: runtime.features,
       db,
-      actor: { userId: member.userId, staffId: null, requestId },
+      actor: { userId: member.userId, staffId, requestId },
     },
     options,
   );

@@ -6,6 +6,7 @@ import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { assistant } from './assistant.ts';
 import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
@@ -33,6 +34,7 @@ import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
+import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
@@ -45,11 +47,13 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { sharedScreens } from './screens-shared.ts';
 import { settings } from './settings.ts';
+import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
@@ -66,6 +70,7 @@ export const contract = {
   money,
   finance,
   org,
+  payments,
   access,
   builder,
   ai,
@@ -91,6 +96,7 @@ export const contract = {
   workflowHooks,
   webhooks,
   approvals,
+  assistant,
   device,
   design,
   offline,
@@ -105,10 +111,12 @@ export const contract = {
   apiKeys,
   reports,
   settings,
+  shell,
   changes,
   portalSettings,
   portalUsers,
   portalDomains,
+  voice,
   billing,
 };
 export type TenantContract = typeof contract;

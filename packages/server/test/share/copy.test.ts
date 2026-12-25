@@ -466,7 +466,7 @@ describe('the copy', () => {
   /** The copy of a list of `columns` for `mover`, who holds `roleId` alone. */
   async function copyAs(roleId: string, columns: string[]) {
     await setUserRoles(ws.db, seed, ws.mover.userId, [roleId]);
-    const found = await recipientAccess(ws.db, ws.tenantId, ws.mover.userId, newId(), {
+    const found = await recipientAccess(ws.db, ws.tenantId, ws.mover.userId, newId(), null, {
       roles: createRoleCache(),
       attributes: createAttributeCache(),
     });

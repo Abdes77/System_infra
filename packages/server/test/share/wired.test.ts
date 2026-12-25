@@ -388,7 +388,7 @@ describe('the copy from end to end', () => {
     await setStage(ws, lapsed, 'lead');
 
     // The cut goes by the right to read, so it keeps the deal; the copy goes by the right to export.
-    const sender = await recipientAccess(ws.db, ws.tenantId, viewer.userId, newId(), {
+    const sender = await recipientAccess(ws.db, ws.tenantId, viewer.userId, newId(), null, {
       roles: createRoleCache(),
       attributes: createAttributeCache(),
     });

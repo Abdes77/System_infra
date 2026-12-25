@@ -442,6 +442,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // tenant mail, design part 9, 2.23).
     'packages/server/src/jobs/notifications-deliver.ts': ['tenant:member'],
     'packages/server/src/jobs/notifications-digest.ts': ['tenant:member'],
+    // TWS9S13's notice of a payment that needs the tenant's admins, where the tenant has no
+    // notification centre: the platform's own words, as its billing reminders are.
+    'packages/server/src/tenant-payments/notices.ts': ['platform:paymentNoticeMessage'],
     // TAS5S07r's mail of a shared screen: tenant mail to addresses a member typed; each is `member`
     // or `external` by `tenantMemberByEmail`, fixed at its first claim, so the call names no literal.
     'packages/server/src/share/send.ts': ['tenant:unknown'],

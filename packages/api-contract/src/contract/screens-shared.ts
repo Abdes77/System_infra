@@ -91,7 +91,7 @@ export const sharedScreens = {
    * Opens a link: any member of the workspace who is signed in and has it. `screen` is cut to what
    * the caller may see now and read through their own record store; for anybody but its owner it
    * holds no title, caption or text, and of the values in a filter only a date, a time, a yes or
-   * no, an option of a field they see and a record they can read stay (permissions.md §5.7): a
+   * no, an option of a field they see and a record they can read stay (permissions.md §5.8): a
    * part whose filter holds any other value is missing. `removed` counts the parts that are missing
    * for the caller, `screen` is null when none is left. `title` is what the sender typed when
    * sharing, else the catalog text in the language of the share; `owner.name` is `''` for a sender

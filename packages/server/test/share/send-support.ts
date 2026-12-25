@@ -220,7 +220,7 @@ export const wholeScreen: CutForSender = async (_access, _features, screen) => {
 
 /** The number of the person's rights at this moment, as `screens.share` puts it into the row. */
 export async function versionOf(ws: PrintWorkspace, userId: string): Promise<number> {
-  const found = await recipientAccess(ws.db, ws.tenantId, userId, newId(), {
+  const found = await recipientAccess(ws.db, ws.tenantId, userId, newId(), null, {
     roles: createRoleCache(),
     attributes: createAttributeCache(),
   });

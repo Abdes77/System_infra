@@ -58,3 +58,15 @@ export function applyChoices(
   const own = buildChoices(items, picks);
   return Object.keys(own).length === 0 ? undefined : { [tenantId]: own };
 }
+
+/**
+ * The units of an applied upgrade whose choice was set back to the tenant's: followed alone, it
+ * would have given a role more than the tenant's version or the template did.
+ */
+export function setBackUnits(items: readonly ChangeItem[]): { objectId: string; unit: string }[] {
+  return items.flatMap((item) =>
+    (item.units ?? [])
+      .filter((unit) => unit.setBack === true)
+      .map((unit) => ({ objectId: item.id, unit: unit.unit })),
+  );
+}

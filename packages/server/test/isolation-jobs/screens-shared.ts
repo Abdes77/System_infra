@@ -27,7 +27,7 @@ let sendFrom = 0;
 
 /** Asks for A's queued copy as the owner with the rights of this moment would. */
 async function askNow({ tenantId, ownerId, sharedScreenCopyId }: TenantIds): Promise<void> {
-  const owner = await recipientAccess(getTenantDb(tenantId), tenantId, ownerId, 'k1-share', {
+  const owner = await recipientAccess(getTenantDb(tenantId), tenantId, ownerId, 'k1-share', null, {
     roles: createRoleCache(),
     attributes: createAttributeCache(),
   });
