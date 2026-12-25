@@ -3,7 +3,18 @@
 // (fake-indexeddb). Timers are fake except `setImmediate`, which fake-indexeddb schedules with.
 import { QueryClient, type QueryKey } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { labelsKey, listKey, recordKey, totalsKey } from '../../src/data/keys.ts';
+import {
+  inboxLeadKey,
+  inboxLeadsKey,
+  inboxPrefix,
+  inboxReplyKey,
+  inboxTimelineKey,
+  labelsKey,
+  listKey,
+  meetingsPrefix,
+  recordKey,
+  totalsKey,
+} from '../../src/data/keys.ts';
 import type { ListPage } from '../../src/data/optimistic.ts';
 import {
   DEVICE_INDEX_AAD,
@@ -21,6 +32,7 @@ import {
 import { rawKey, rawRows } from './fake-idb.ts';
 
 const TENANT = '0190f400-0000-7000-8000-00000000000a';
+const USER = '0190f400-0000-7000-8000-00000000000b';
 const PROFILE = `${TENANT}:0190f400-0000-7000-8000-00000000000b`;
 const STORE_ID = 'AAAAAAAAAAAAAAAAAAAAAA';
 const V = { permissionsVersion: 3, configVersion: 7 };
@@ -247,6 +259,39 @@ describe('persistQueries: what is written', () => {
       expect((queryKey as unknown[]).includes('totals')).toBe(false);
     }
     expect(JSON.stringify(await stored())).not.toContain('987654321');
+  });
+
+  it('nothing of the inbox and of the meetings is written, whatever else is', async () => {
+    start();
+    const message = { items: [{ row: row(DEAL, 'message-1', 1, { body: MARKER }) }] };
+    const keys: QueryKey[] = [
+      [...inboxLeadsKey(TENANT, USER, {}), 'newest'],
+      [...inboxLeadsKey(TENANT, USER, { unreadOnly: true }), 'pages'],
+      [...inboxTimelineKey(TENANT, USER, 'lead-1'), 'newest'],
+      [...inboxTimelineKey(TENANT, USER, 'lead-1'), 'pages'],
+      [...inboxLeadKey(TENANT, USER, 'lead-1'), 'row'],
+      [...inboxLeadKey(TENANT, USER, 'lead-1'), 'conversations'],
+      [...inboxReplyKey(TENANT, USER), 'conversation-1'],
+      [...inboxPrefix(TENANT, USER), 'files', 'message-1'],
+      [...meetingsPrefix(TENANT), 'upcoming'],
+    ];
+    for (const queryKey of keys)
+      await client.fetchQuery({
+        queryKey,
+        // The entry `row` holds a record as `records` does: only its key keeps it from the device.
+        queryFn: async () =>
+          queryKey.at(-1) === 'row' ? row(DEAL, 'lead-1', 1, { body: MARKER }) : message,
+      });
+    // As a write puts it there, without a read.
+    client.setQueryData([...inboxTimelineKey(TENANT, USER, 'lead-2'), 'pages'], message);
+    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
+    await flush();
+
+    expect(await storedKeys()).toEqual([keyText(recordKey(TENANT, DEAL, 'deal-1'))]);
+    for (const [queryKey] of calls.put ?? []) {
+      expect(['inbox', 'meetings']).not.toContain((queryKey as unknown[])[0]);
+    }
+    expect(JSON.stringify(await rawRows())).not.toContain(MARKER);
   });
 
   it('writes me and config with null type, no items and the versions at the flush', async () => {

@@ -1054,6 +1054,7 @@ async function buildTenant(
     },
   });
   const subscriptionId = newId();
+  const intakeOfferId = newId();
   const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
@@ -1188,6 +1189,22 @@ async function buildTenant(
       `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
+    );
+    // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
+    // its unfamiliar header are the sentinel.
+    await c.query(
+      `insert into platform.intake_profile_offers
+         (id, tenant_id, offered_by, state, signatures, body, unfamiliar)
+       values ($1::uuid, $2::uuid, $3::uuid, 'offered', array[$4::text], $5::text::jsonb,
+               array[$6::text])`,
+      [
+        intakeOfferId,
+        seeded.tenantId,
+        user(ownerEmail),
+        createHash('sha256').update(`k1-offer-${seeded.tenantId}`).digest('hex'),
+        JSON.stringify({ version: 1, from: [`${sentinel} header`] }),
+        `${sentinel} header`,
+      ],
     );
     return String(row?.id);
   });
@@ -1705,6 +1722,7 @@ async function buildTenant(
     ssoConnectionId: ssoConnection.id,
     scimTokenId: scimToken.id,
     directoryGroupId: directoryGroup.id,
+    intakeOfferId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1799,6 +1817,7 @@ async function buildTenant(
       ids.ssoConnectionId,
       ids.scimTokenId,
       ids.directoryGroupId,
+      ids.intakeOfferId,
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.portalRoleId,
@@ -2316,8 +2335,8 @@ const uuidLiteral = (id: string): string => {
 
 /**
  * Everything of tenant B a caller could change, as text: its rows in every tenant table, its
- * organization, members, invitations, subscriptions and sessions, and its platform rows. The
- * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
+ * organization, members, invitations, subscriptions and sessions, and its platform rows. Of
+ * `usage_daily` the request counters are left out: every request to B's host counts, refused or not.
  */
 async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -2428,6 +2447,20 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.experiment_units x where x.user_id = $1::uuid',
       'owner',
     ],
+    'platform.trial_uses': ['x::text', 'platform.trial_uses x where x.tenant_id = $1::uuid'],
+    'platform.billing_notices': [
+      'x::text',
+      'platform.billing_notices x where x.tenant_id = $1::uuid',
+    ],
+    'platform.funnel_events': ['x::text', 'platform.funnel_events x where x.tenant_id = $1::uuid'],
+    // What a request to B's host counts, refused or not, and what the sweep over every tenant sets
+    // are left out; what B used of anything else is compared.
+    'platform.usage_daily': [
+      'x::text',
+      `platform.usage_daily x
+         where x.tenant_id = $1::uuid and x.metric not like 'over.%'
+           and x.metric not in ('api_calls', 'api_errors', 'records', 'storage_bytes', 'seats')`,
+    ],
     'platform.ads_pace_tenants': [
       'x::text',
       'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
@@ -2440,6 +2473,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.experiment_switches': [
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
+    ],
+    'platform.intake_profile_offers': [
+      'x::text',
+      'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, the ids in its text.

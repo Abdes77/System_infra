@@ -1,7 +1,7 @@
 // What an export of a workspace holds of the tables of schema `tenant`, by name. The file goes to
 // the customer, so a table or a column is out until somebody names it here: at run time nothing that
-// is not named is written, and `test/lifecycle/export-secrets.test.ts` compares the lists with the
-// database's catalog, so a migration that adds one turns it red until it is decided.
+// is not named is written, and `packages/server/test/export/export-secrets.test.ts` compares the
+// lists with the database's catalog, so a migration that adds one turns it red until it is decided.
 //
 // A new column or table of a track: name it in TENANT_COLUMNS, or give it one line in
 // COLUMNS_LEFT_OUT (table, column, reason). `manifest.json` of the archive names whatever was left

@@ -396,3 +396,11 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   archive); if so the manifest names what was left out and the reader must not fail. (3) Left out: sealed `secret_box`
   values and token hashes; staff ids become the word `staff`. (4) Tenant columns by name like the platform ones, a new
   column out until named. Independent review, as it concerns isolation. TADM's `tableShape` list (`ads_deposits.note`): fit to it.
+
+### Secrets in the export of an account (25 December, 08:25 UTC)
+
+- Commit 072a11b878: every column of the tenant and sign-in tables is named (`export-columns.ts`, `AUTH_COLUMNS`); sealed secrets, hashes of tokens and codes, the push address and the Calendly route key are out; staff ids are the word `staff`; the manifest says `leftOut` and `replaced`; format 2 stays. Nothing reads an export back into a database. The builder planted 20 faults, all caught in the end.
+- The builder was cut off by the account's limit once; its half-done work was read by this session before it went on.
+- Merge of main b0f3c081f: 5bf7a9b8b2 (no new tenant table in it). On it: 22 test files, 333 tests of export, deletion, lifecycle, leak and write path passed; typecheck and check 0, frozen ok; lint 0 after one blank line.
+- Under review (independent, opus). Not run: full verify and K1 (bundle 2), `kpi:lifecycle`, restore rehearsal.
+- To say at the hand-over: export files made before the deploy hold the hashes until their 7 days are over; the retained audit archive (staff only) holds staff ids whole; the workspace's own audit log still shows a staff member's id by contract.

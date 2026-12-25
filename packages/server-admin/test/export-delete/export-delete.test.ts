@@ -600,22 +600,24 @@ describe('tenant export and deletion', () => {
     }
   });
 
+  /** The ids of the tenant's rows in one of the two record tables, in order. */
+  const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      try {
+        await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        const rows = await conn.query<{ id: string }>(
+          `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
+          [tenantId],
+        );
+        return rows.map((r) => r.id);
+      } finally {
+        await conn.query('rollback');
+      }
+    });
+
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
     const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
-    const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
-      withConn('migrator', TARGET, async (conn) => {
-        await conn.query('begin');
-        try {
-          await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-          const rows = await conn.query<{ id: string }>(
-            `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
-            [tenantId],
-          );
-          return rows.map((r) => r.id);
-        } finally {
-          await conn.query('rollback');
-        }
-      });
     const { entries, manifest } = await archiveOf(c.tenantId, c.subdomain, 'split');
     const live = await idsOf('records_v2', c.tenantId);
     const stale = await idsOf('records', c.tenantId);
@@ -625,8 +627,10 @@ describe('tenant export and deletion', () => {
     expect(tableLines(entries, 'records_v2').map((r) => r.id)).toEqual(live);
     const text = [...entries.values()].map((e) => e.toString('latin1')).join('\n');
     for (const id of stale) expect(text, id).not.toContain(id);
+  });
 
-    // And the other way round: a legacy tenant's archive holds no row of records_v2.
+  // The other way round is a case of its own: each makes a whole export, about 2 of its 5 seconds.
+  it('archives the record table of the tenant’s layout only: no row of records_v2 for a legacy tenant', async () => {
     const { entries: of } = await downloaded(b.tenantId, b.subdomain);
     expect(tableEntries(of, 'records_v2')).toEqual([]);
     expect(tableLines(of, 'records').map((r) => r.id)).toEqual(await idsOf('records', b.tenantId));

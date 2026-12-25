@@ -14,9 +14,10 @@
 //             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
 //             rows of a restore run, which the admin role may not read, and the stored totals,
 //             which are derived from the records), the record table the tenant's layout does
-//             not use and every table and column nobody named (`export-columns.ts`: secrets, token
-//             hashes; the ids of staff are the word `staff`); keyset pages of EXPORT_PAGE_ROWS rows on the primary key, each page its own
-//             read transaction, into entries `tenant/<table>/<00001>.jsonl` of at most
+//             not use and every table and column nobody named (`export-columns.ts`: secrets and
+//             the hashes of tokens are out, the ids of staff are the word `staff`); keyset pages
+//             of EXPORT_PAGE_ROWS rows on the primary key, each page its own read transaction,
+//             into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
 //             complete inside one slice; an empty table has no entry (its count is 0). Each
 //             page becomes bytes as it is read and its rows are let go (`LineBuffer`), and the
@@ -350,6 +351,11 @@ const PHASES: readonly ExportPhase[] = [
 /** The export's cursor (`platform.tenant_operations.cursor`). */
 interface ExportCursor {
   phase: ExportPhase;
+  /**
+   * Set by the source phase: what is written so far holds named columns only (`export-columns.ts`).
+   * An export a release of before that rule began has none, and starts over.
+   */
+  named: boolean;
   /** The ops store key of the file; set by the source phase. */
   key: string | null;
   subdomain: string | null;
@@ -380,6 +386,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
   const c = raw as Partial<ExportCursor>;
   return {
     phase: PHASES.includes(c.phase as ExportPhase) ? (c.phase as ExportPhase) : 'source',
+    named: c.named === true,
     key: typeof c.key === 'string' ? c.key : null,
     subdomain: typeof c.subdomain === 'string' ? c.subdomain : null,
     exportedAt: typeof c.exportedAt === 'string' ? c.exportedAt : null,
@@ -521,7 +528,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
 
-    const c = cursorOf(operation.cursor);
+    let c = cursorOf(operation.cursor);
+    if (c.phase !== 'source' && !c.named) {
+      // Begun by a release that wrote every column: its file, finished or not, is not gone on with.
+      await store.remove(exportKeyOf(operation));
+      c = cursorOf({ source: c.source });
+    }
     const room = () => ctx.left() >= EXPORT_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
     let writer: OpsWriter | null = null;
@@ -555,6 +567,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           }
           c.source = opened.ready;
           c.snapshot = opened.snapshot ?? source.snapshot;
+          c.named = true;
           c.key = exportKeyOf(operation);
           c.subdomain = tenant.subdomain;
           c.exportedAt = ctx.now.toISOString();
@@ -571,6 +584,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           if (name === undefined) {
             c.phase = 'files';
             c.files = { part: 'files', after: null };
+            await save();
+            break;
+          }
+          if (!isNamedTable(name)) {
+            // Listed by a newer release that named it: this one may not write it.
+            c.table += 1;
+            c.after = null;
+            c.entry = 1;
             await save();
             break;
           }

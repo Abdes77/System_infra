@@ -335,7 +335,12 @@ describe('updateRegistration and removeRegistration', () => {
       }),
       audit('update', { ...identity, vatNumberChanged: true }),
       audit('update', { ...identity, validTo: [null, '2027-06-30'] }),
-      audit('remove', { ...identity, validFrom: '2026-02-01', validTo: '2027-06-30' }),
+      audit('remove', {
+        ...identity,
+        validFrom: '2026-02-01',
+        validTo: '2027-06-30',
+        version: 4,
+      }),
     ]);
     const event = { kind: 'registration', id: row.id };
     expect(await taxEvents(f, row.id)).toEqual([event, event, event, event, event]);
