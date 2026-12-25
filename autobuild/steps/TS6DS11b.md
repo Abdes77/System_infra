@@ -37,6 +37,9 @@ the old database, and a restore never reaches back across a move (Q30.57).
   to A), and `tenants.database_id` in the snapshot's platform database being another than the present one (this covers
   a move whose row is gone). A dry run is refused too. If the loss does not reproduce, keep the refusal out, say so in
   the report with the test's output, and put `Plan changes needed:`.
+- From the review of the merge (autobuild/reports/TS6D-merge-main.review.md): `packages/server-admin/src/lifecycle/auto.ts`
+  lines 82 to 92 cancel a `queued` automatic deletion of a reopened tenant without looking at `DELETION_BEGUN_SQL`. A deletion
+  that has begun and waits `queued` for a move must not be cancelled there: repair it with a test (the file is under "Owns").
 
 ## Read
 
@@ -50,6 +53,7 @@ the old database, and a restore never reaches back across a move (Q30.57).
 
 ## Owns
 
+- `packages/server-admin/src/lifecycle/auto.ts` (the one point above) and its test
 - the files named above; `packages/server-admin/test/databases/move-exclusion.test.ts`; cases in
   `packages/server-admin/test/lifecycle/delete.test.ts` and in the test of `replay.ts` under
   `packages/server-admin/test/restore`; `packages/db/src/copy/move.ts` (`tenant_closed`) with its case in

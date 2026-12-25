@@ -1147,15 +1147,23 @@ describe('each moved procedure logs in its tenant first', () => {
 });
 
 describe('while the deletion of the tenant runs', () => {
-  /** Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it). */
-  async function whileDeleting<T>(state: 'queued' | 'running', fn: () => Promise<T>): Promise<T> {
+  /**
+   * Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it), at
+   * `phase` of its cursor when one is given.
+   */
+  async function whileDeleting<T>(
+    state: 'queued' | 'running',
+    fn: () => Promise<T>,
+    phase?: string,
+  ): Promise<T> {
     const id = newId();
     await withConn('migrator', 'platform', (conn) =>
       conn.query(
-        `insert into platform.tenant_operations (id, tenant_id, kind, state, not_before, lease_until)
+        `insert into platform.tenant_operations
+           (id, tenant_id, kind, state, not_before, lease_until, cursor)
          values ($1::uuid, $2::uuid, 'delete', $3, now() + interval '1 day',
-                 case when $3 = 'running' then now() + interval '1 day' end)`,
-        [id, a.tenantId, state],
+                 case when $3 = 'running' then now() + interval '1 day' end, $4::text::jsonb)`,
+        [id, a.tenantId, state, JSON.stringify(phase ? { phase } : {})],
       ),
     );
     try {
@@ -1240,6 +1248,34 @@ describe('while the deletion of the tenant runs', () => {
   it('goes on while the deletion only waits: its rows are still to be kept', async () => {
     const res = await whileDeleting('queued', () =>
       staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  });
+
+  // A deletion past `check` that waits for a move of the tenant is `queued` (TS6DS06c): it may have
+  // kept the tail of the log already, so a row written now could be purged unkept, as while it runs.
+  it.each(['retain', 'objects', 'purge', 'platform'])(
+    'is refused, unlogged and unopened, while a deletion that has begun waits in %s',
+    async (phase) => {
+      const before = (await accessRows(a.tenantId)).length;
+      const from = opened.length;
+      const res = await whileDeleting(
+        'queued',
+        () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+        phase,
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(409);
+      expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+      expect(await accessRows(a.tenantId)).toHaveLength(before);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toEqual([]);
+    },
+  );
+
+  it('goes on while a deletion waits in its check, where nothing is kept or removed yet', async () => {
+    const res = await whileDeleting(
+      'queued',
+      () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+      'check',
     );
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   });
