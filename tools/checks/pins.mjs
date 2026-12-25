@@ -49,6 +49,8 @@ const allowedMajor = {
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
+  // Wide characters for the text length of an ad (TADWS01, `@erp/ads-text`; MIT).
+  'get-east-asian-width': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).

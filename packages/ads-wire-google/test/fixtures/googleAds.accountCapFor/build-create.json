@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/billing/account-budgets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The first budget counts from 0, so only the new amount. No mask: for any type but `UPDATE` it is an error (C13). The names are from the definition; Google shows no JSON of it.",
+  "context": {},
+  "input": {
+    "ids": {
+      "billingSetupId": "555",
+      "accountBudgetId": null
+    },
+    "value": {
+      "moreMinor": 5000,
+      "spentMinor": 0
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/accountBudgetProposals:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operation": {
+        "create": {
+          "proposalType": "CREATE",
+          "billingSetup": "customers/1234567890/billingSetups/555",
+          "proposedName": "Advertising budget",
+          "proposedStartTimeType": "NOW",
+          "proposedEndTimeType": "FOREVER",
+          "proposedSpendingLimitMicros": "50000000"
+        }
+      }
+    }
+  }
+}
