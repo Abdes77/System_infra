@@ -98,3 +98,11 @@ Two users of one browser (chain session, the keeper's order 387; not a word of i
 ## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
 
 Two users of one browser: the runtime's gap is repaired in `main` (`followOwner`, `leaveTo`, `onOtherUser`, `useOwnerOf`, `ownCache`; e2e/two-users.spec.ts): the report says so instead of describing an open gap. Company page: a save that writes to the cache goes through `ownCache(queryClient)` of `@erp/runtime`, as apps/client/src/views/settings/members.tsx does. Staff page: `onMutate: sameSession` and `if (isMine())` of apps/admin/src/staff-session.ts, as apps/admin/src/routes/design/page.tsx and routes/plans/page.tsx do. Mutations of both apps have `networkMode: 'always'`: a save without a connection fails at once, and that is shown. Still not in main: TAS8's switch page, TUI19's views/care, apps/admin/src/routes/alerts, a generic settings page.
+
+## After the third merge of main (25 December 2026, commit 117915a5c; this wins over the text above)
+
+TUI19 is still not in `main`: no views/care, no routes/alerts, no TAS8 switch page, no generic settings page; the hand-over sentence stays as it is. The admin and client shells, routers' neighbours, staff-session.ts and `@erp/ui` that this brief names did not change.
+
+apps/client/src/router.tsx has a new `/settings/scheduling` (a chunk of its own, with its pending view): the newest pattern to compare with. apps/client/test/page-data-chunks.test.tsx lists the settings pages that are chunks of their own: if `/settings/personal` is one, it goes in there too; this file belongs to this step's work as well. apps/client/test/page-data-settings.test.tsx grew: `mountApp` is near line 338, the first `describe` near 481; its fake API answers `schedule.settings.*` one level deeper. Line numbers above that do not fit are found by name.
+
+For something kept beside the query client, `@erp/runtime` now has `onRuntimeCacheCleared` and `onClientLeft`.

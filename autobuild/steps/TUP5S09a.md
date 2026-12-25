@@ -71,3 +71,7 @@ The limit of the self-test suite is 70 s, not 60. `frozen.mjs --reviewed` needs 
 ## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
 
 The self-test has more fixtures (226 of 42 checks), its limit is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a whole command on this container after the merge, more than the 240 s of the suite in tools/accept/suites.json: write `K1 seconds:` with the number, measure `origin/main` alone once in a scratch clone if there is room, and put both numbers under `For the chain session:`. No limit is raised.
+
+## After the third merge of main (25 December 2026, commit 117915a5c; this wins over the text above)
+
+`pnpm kpi:k1 --gate` took 232 s as a whole command on 117915a5c (limit 240 s; 303 s after the second merge): close, so write `K1 seconds:` with the number all the same. `main` gives K1 and K2 five workers on four processors (tools/kpi/workers.ts); its own docs/acceptance/suites.json has K1 stopped at 240 s (FINDINGS.md: T15K-F5, TUI17-close-21). The browser suite's least count is now 199, the a11y suite's 30; the self-test has 228 fixtures of 42 checks. e2e/perf/warm-start.spec.ts is named in FINDINGS.md as red by chance. No limit is raised.

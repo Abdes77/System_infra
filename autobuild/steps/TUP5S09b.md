@@ -59,3 +59,7 @@ the file that has it), `Read:` (the files read whole) and `Numbers:` (each numbe
 ## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
 
 docs/HOWTO.md and docs/ARCHITECTURE.md grew by the merge: read their last sections again for the form. C47-6 is still open in docs/OPEN_QUESTIONS.md.
+
+## After the third merge of main (25 December 2026, commit 117915a5c; this wins over the text above)
+
+docs/HOWTO.md has a new rule for restored tables: a whole-number column `version` outside the key is taken as a save counter and renumbered by a restore; such a table goes into `VERSIONED` (packages/server-admin/test/restore/swap-support.ts), and into `REMOVALS` (packages/server-admin/src/restore/versions.ts) when its rows are deleted for good. "Add a part of the personal layer" says so for TUP1 to TUP4, and that no other column may be called `version`. `EMPTY_FORMS` and `HARMLESS_KEYS` in the same file are for tables with a fixed key and a version. For the form read the last sections: HOWTO "Add a kind of document", ARCHITECTURE "Inbox, conversation and meetings screens (track TUI17)", BUILD_REPORT "Final build, track TUI17". The findings TUP5-F1 and TUP5-F2 stand in autobuild/FINDINGS.md: name them, do not repeat them.

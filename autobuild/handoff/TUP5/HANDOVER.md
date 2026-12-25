@@ -1,28 +1,30 @@
 # TUP5, hand-over (written again at every push)
 
-Written: 25 December 2026, after the review of S08a. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; from about 05:45 UTC its account is empty until 29 December 21:00 UTC. Enough is here to go on without asking.
+Written: 25 December 2026, after the third merge of `main`; 10 of 14 steps closed, S10 is next. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; its account may be empty from about 09:00 to 11:00 UTC on 25 December until 29 December 21:00 UTC. Enough is here to go on without asking.
 
 ## Wake rule (first thing after any stop of more than two hours, before any work)
 1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
 2. Track claimed by another chain, or this branch or a copy of it (a name ending -b, -e, -f) holds commits that are not this session's: do nothing, push nothing, send the chain session two lines and wait.
-3. Only if the track is still chain D's and the branch is as it was left: go on below, first merging `main` (8bd90d915 or later) between two steps.
+3. Only if the track is still chain D's and the branch is as it was left: go on below, first merging the newest `main` between two steps.
 
 ## Where it stands (14 steps in `autobuild/plan.json`; `autobuild/state.json` is right when this file is late)
 - Closed and reviewed: S01 e7d170c42, S02 4b322514b, S03 d25362465, S04 a1ef03543, S05 c1e1a53e6, S05a 45ba0d4c7, S06 e6fcd9f85, S07 8a18aa38a, S08 837ee2d6b.
-- Closed after them: S08a (the commit "TUP5S08a: review"): five measures met; its review repaired load.ts (starts of the app could hold each other's last database connections).
-- The run is paused (`ab.mjs pause`) for the merge of `main`; nothing is half done unless a later line here says so.
-- Merged from `main`: f7bb759b8 (aaffa6cca), 2e056ed73 (cb441ab8a). Not yet: f4948a84c and later.
+- Closed after them: S08a 85ce84c73: five measures met; its review repaired load.ts (starts of the app could hold each other's last database connections).
+- S10 is being built from here on; what is half done is the newest commit whose first line says so.
+- Merged from `main`: f7bb759b8 (aaffa6cca), 2e056ed73 (cb441ab8a), 9d38f8b31 (117915a5c; K1 --gate 0 leaks in 3,965 cases, 134 of 134 tables, 232 s; no full verify on it yet). Not yet: 8a8fd3a7b (PR 224) and later.
+- The hand-made part of 117915a5c: `withoutPersonalCounts` (procedures/audit.ts) also cuts a restore's `versions` of the personal tables; no review has read it, S09 does.
 - The hand-made part of cb441ab8a (apps/client/src/api.ts `readMe`, the export `ownerOf` in packages/runtime/src/data/index.ts, told to chain C as order 599) was given to S08a's reviewer; S09 reads it again.
 
 ## The next steps, one after another (each brief is complete, `autobuild/steps/`)
-1. Merge `main` (8bd90d915 or later), `ab.mjs replan`, `ab.mjs resume`. 2. S10: the two switch screens. 3. S09: the independent review of the whole wall; it is the condition of the merge.
-4. Merge `main`, then S09a (full verify, browser suite, K1, K2, KUPs) and S09b (documents). 5. Close by `autobuild/CHAIN.md` step 6 with `CHAIN_D.md`: archive the run, delete `autobuild/specs/TUP5`, "ready" to the chain session, wait for "at the head, merge main".
+1. S10: the two switch screens. 2. S09: the independent review of the whole wall; it is the condition of the merge.
+3. Merge `main`, then S09a (full verify, browser suite, K1, K2, KUPs) and S09b (documents). 4. Close by `autobuild/CHAIN.md` step 6 with `CHAIN_D.md`: archive the run, delete `autobuild/specs/TUP5`, "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings to keep
 - No agent on Fable. S09 writes the owed review into `autobuild/FABLE_OWED.md`. S08's or any sonnet step's second try runs on opus, high.
 - S10: "when TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)"; whichever track lands second does it. This sentence also goes into the pull request. The form rule (an untouched save changes nothing) and the two users of one browser are in the brief.
-- KUP13's verdict rests on `interactive` and `automation`; the wait on `bulk` is reported as a number, never as met: 14 to 17 s at p95 under the sweep of 500 tenants, up to about 2.5 minutes at 5,000 (kpi:jobs allows 5 s for its own queues).
-- At the next merge of `main` (order 705): lists sorted by a time page by microseconds, an old cursor is refused; use `utcText` (packages/records/src/store/get.ts) and `afterSql` (store/cursor.ts), drop own copies if any. Order 250: read the lines removed from main's side in every conflict file.
+- KUP13's verdict rests on `interactive` and `automation`; the wait on `bulk` is reported as a number, never as met: 14 to 17 s at p95 under the sweep of 500 tenants, up to about 2.5 minutes at 5,000 (kpi:jobs allows 5 s for its own queues). It is finding TUP5-F1, the worker's owner's; this track does not change it.
+- Before each step read the board for a claim of TUP5: if there is one, push, stop, tell the chain session.
+- Orders 705 and 810 are met (117915a5c). At the next merge, order 250: read the lines removed from main's side in every conflict file.
 
 ## Foreign commits carried
 None. `claude/final-build-tas8` was only read for its form.
@@ -38,7 +40,7 @@ None of this track's own. 12.TUP2-1 (privacy notice before `personal.fields` is 
 - T12I: `forgetPersonal(tenantId, userId)`, and `forgetPersonalIn(tx, who)` in the replay after a restore.
 
 ## Owed
-The review on Fable (S09's line); `pnpm test:e2e`, K1 and K2 with `--gate` on the final head; K1 as a whole command took 303 s here (suite limit 240 s): S09a measures it against main alone.
+The review on Fable (S09's line); `pnpm test:e2e`, K1 and K2 with `--gate` on the final head; K1 as a whole command took 303 s, then 232 s on 117915a5c (suite limit 240 s).
 
 ## Traps
 - A full `pnpm verify` takes 39 to 45 minutes and nothing runs beside it. Red by chance, green alone: tools/backup heartbeat and packages/db for-each-tenant (cleanup, `drop database`), packages/records totals-tenant-parallel, packages/server/test/background/totals-plan.test.ts:508, packages/intake plan-size (milliseconds), tools/db/rebuild-grown.test.ts (one case, once). KUP8 reads 29.8 s of 30 by design (the API keeps features 30 s).
