@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
+    "detail": "3876 cases, 0 failed; tenant tables covered 131 of 131; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5112 requests (60/s over 85 s; A 1710, B 3402; latency p50 2876 ms, p95 6779 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1083 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/3900_finder_catalogues.sql, platform/3901_finder_changes.sql, platform/3902_finder_import_role.sql (release before: main at fe0b917db6ea)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1500, B 3611; latency p50 2966 ms, p95 6083 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1287 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/4310_experiment_totals.sql, platform/4312_revenue_entries.sql, platform/4313_experiment_units_count_idx.sql, platform/4314_deleted_signups.sql, tenant/4311_tenant_experiment_totals.sql (release before: main at fccd63fb63f9)"
   },
   "K5": {
     "value": 7.86,
@@ -453,7 +453,7 @@
     "value": 0,
     "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
     "pass": true,
-    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 266,221 results of 111,247 units compared, 26,577 of them never came and 40,405 came after they were asked for in vain; 69,728 slices ended, 60,585 of them had read a unit that a slice of the other process held at the same time, 31,583 moved fewer units than they had read, 836 were refused by the kind; 28,452 verdicts, 3,000 totals handed in; 366 kills, one inside a slice in 299 histories (81 while it read, 17 while it asked the kind, 201 while it wrote), 85 results stored by slices whose end nobody heard"
+    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 262,110 results of 111,410 units compared, 26,579 of them never came and 39,786 came after they were asked for in vain; 68,576 slices ended, 59,796 of them had read a unit that a slice of the other process held at the same time, 31,154 moved fewer units than they had read, 844 were refused by the kind; 28,074 verdicts, 3,000 totals handed in; 374 kills, one inside a slice in 300 histories (90 while it read, 31 while it asked the kind, 179 while it wrote), 60 results stored by slices whose end nobody heard"
   },
   "KTB4-tick": {
     "value": 1748.97,
