@@ -1,9 +1,10 @@
 // K2, part 33 (docs/design/part-33.md 5.2, requirements Q33.26): the staff rows of the seven
 // `recordTypeMoves` procedures. `list` and `settings` need `recordTypeMoves.read`, the other five
-// `recordTypeMoves.manage`. `owner` and `support` are read from their rows of `staff.roles` (so
-// migration 3310 is proven too); three custom roles of this file hold only the read permission, only
-// the manage permission, or neither. The expected table is written out here, never read from the
-// contract. The staff packages are imported by relative path: `packages/permissions` depends on none.
+// `recordTypeMoves.manage`. The roles go through `tableRolePermissions()`: `support` holds what its
+// row of `staff.roles` says (so migration 3310 is proven too), `owner` every permission whatever its
+// row says; three custom roles of this file hold only the read permission, only the manage
+// permission, or neither. The expected table is written out here, never read from the contract. The
+// staff packages are imported by relative path: `packages/permissions` depends on none.
 //
 // The file runs on the shared `erp_test`: it never writes the settings row. `settingsSet` gets
 // `REFUSED_SETTINGS`, which a role that passes the gate answers with 400, because the valid input
