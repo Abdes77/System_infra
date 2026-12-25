@@ -4,7 +4,14 @@
   "started_at": "2026-12-25T01:30:48Z",
   "runner": "016RdqYhmgs5kok32v6MjMim",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7ES02a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "1e8676ba131d33ef39d66e1eb243230598bf8a6d",
+    "issued": true,
+    "issued_at": "2026-12-25T11:25:24Z"
+  },
   "steps": {
     "TS7ES01": {
       "status": "done",
@@ -16,7 +23,7 @@
     },
     "TS7ES02a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS7ES02b": {
       "status": "todo",
