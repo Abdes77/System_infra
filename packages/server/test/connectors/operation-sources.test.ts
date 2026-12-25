@@ -210,6 +210,13 @@ describe('the built-in connectors', () => {
     expect(pipedrive?.test?.operation).toBe('current_user');
     expect(pipedrive?.operations.find((op) => op.key === 'current_user')?.sources).toBeUndefined();
   });
+
+  it.each(['monday', 'notion'])('P03: the connection test of %s stays open too', (key) => {
+    const def = BUILT_IN.find((one) => one.key === key);
+    expect(importOperations.filter((one) => one.def.key === key).length).toBeGreaterThanOrEqual(6);
+    expect(def?.test?.operation).toBe('current_user');
+    expect(def?.operations.find((op) => op.key === 'current_user')?.sources).toBeUndefined();
+  });
 });
 
 describe('the lists', () => {
@@ -217,7 +224,9 @@ describe('the lists', () => {
     const types = await ws.types();
     const keysOf = (key: string) =>
       types.find((type) => type.key === key)?.operations.map((op) => op.key);
-    expect(keysOf('pipedrive')).toEqual(['current_user']);
+    for (const key of ['pipedrive', 'monday', 'notion']) {
+      expect(keysOf(key)).toEqual(['current_user']);
+    }
     expect(keysOf(plain.key)).toEqual(['open', 'for_two']);
     for (const type of types) {
       expect(type.operations.filter((op) => op.key.startsWith('import_'))).toEqual([]);

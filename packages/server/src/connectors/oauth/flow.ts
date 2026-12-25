@@ -20,7 +20,7 @@
 // The authorize URL's parameter order follows `authorizationUrl` of the owner's customer-support
 // repository (THIRD_PARTY.md).
 import type { JsonObject } from '@erp/config';
-import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
+import { type EgressPolicy, type EgressRequest, type EgressResponse, parseUrl } from '@erp/egress';
 import {
   accountHosts,
   type ConnectionOAuth,
@@ -72,11 +72,8 @@ export type TokenAnswer =
 export const MAX_TOKEN_BYTES = 16_384;
 /** The lifetime given to an access token that came with a refresh token but no `expires_in`. */
 export const DEFAULT_LIFETIME_SECONDS = 3600;
-/** What a connector says about a token answer beside its dialect. */
-export interface TokenAnswerOptions {
-  /** `ConnectorOAuth.defaultLifetimeSeconds`. */
-  defaultLifetimeSeconds?: number | undefined;
-}
+/** The most scopes a connection keeps (`tenant.integration_oauth`). */
+export const MAX_SCOPES = 100;
 /** The policy limits of every token and revoke call. */
 export const OAUTH_TIMEOUT_MS = 10_000;
 export const OAUTH_MAX_RESPONSE_BYTES = 65_536;
@@ -134,7 +131,7 @@ function addressOf(
     (_whole, name: 'api' | 'oauth') => `https://${hosts[name]}`,
   );
   // `host` holds a port too, so one is another host.
-  const parsed = URL.canParse(url) ? new URL(url) : null;
+  const parsed = parseUrl(url);
   if (parsed?.protocol !== 'https:' || parsed.host !== hosts.oauth) {
     throw new TypeError(`${fn}: a URL of ${def.key} is not on its sign-in host`);
   }
@@ -472,10 +469,48 @@ function readTiktokAnswer(
   };
 }
 
+/** The longest `scope` text taken from an answer. */
+const MAX_SCOPE_TEXT = 4096;
+
+/**
+ * The first whole scopes that have no more than `MAX_SCOPE_TEXT` characters together: only the
+ * answer to a refresh gets here with more.
+ */
+function scopesThatFit(scopes: readonly string[]): string[] {
+  let length = 0;
+  return scopes.filter((scope) => {
+    length += scope.length + 1;
+    return length <= MAX_SCOPE_TEXT + 1;
+  });
+}
+
+/** What the caller of `readTokenAnswer` knows beside the answer. */
+export interface TokenAnswerContext {
+  /**
+   * What was sent to the vendor and must not come back in a scope: code, refresh token, client
+   * secret. No value of the platform: a tenant may have typed the client secret (`cleanTokenAnswer`).
+   */
+  sent?: readonly string[];
+  /** The connector's platform values (`platformValues`): looked for first, and by themselves. */
+  platform?: readonly string[];
+  /**
+   * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
+   * can read loses only the scopes (the ones held stay), never the new tokens.
+   */
+  refresh?: boolean;
+  /** `ConnectorOAuth.defaultLifetimeSeconds`. */
+  defaultLifetimeSeconds?: number | undefined;
+}
+
 /**
  * Reads a token answer (RFC 6749 5.1 and 5.2, or the `dialect`'s own). Returns the tokens, or a
  * code; never vendor text. Without `scope` in the answer the scopes are the ones asked for
  * (`requested`).
+ *
+ * A vendor may repeat a token in `scope`, and scopes are shown and kept in the audit log: those that
+ * repeat a token of the answer or what was `sent` are dropped here (`scopesWithout`), before the
+ * list is cut, for a secret with a space in it could be cut in two there. A caller that stores the
+ * answer hands it to `cleanTokenAnswer` too, which knows the rest and cleans the error.
  *
  * Without `defaultLifetimeSeconds` an answer that names no lifetime gives 3,600 s with a refresh
  * token and no end without one, and an `expires_in` that is no lifetime is refused. With it both
@@ -487,9 +522,10 @@ export function readTokenAnswer(
   now: Date,
   requested: readonly string[] = [],
   dialect?: OAuthDialect,
-  options: TokenAnswerOptions = {},
+  context: TokenAnswerContext = {},
 ): TokenAnswer {
-  const fallback = options.defaultLifetimeSeconds;
+  const { sent = [], platform = [], refresh: refreshing = false } = context;
+  const fallback = context.defaultLifetimeSeconds;
   const endsIn = (seconds: number | null): Date | null =>
     seconds === null ? null : new Date(now.getTime() + seconds * 1000);
   let body: unknown;
@@ -517,11 +553,19 @@ export function readTokenAnswer(
   const named = lifetimeOf(answer.expires_in);
   if (named === 'bad' && fallback === undefined) return BAD;
   const lifetime = named === 'bad' ? null : named;
-  let scopes = [...requested];
-  if (answer.scope !== undefined && answer.scope !== null) {
-    if (typeof answer.scope !== 'string' || answer.scope.length > 4096) return BAD;
-    scopes = answer.scope.split(' ').filter((s) => s !== '');
-    if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
+  const secrets = [answer.access_token, refresh ?? undefined, ...sent];
+  const clean = (texts: string[]) =>
+    scopesWithout(scopesWithout(texts, soughtOf(platform)), soughtOf(secrets)).slice(0, MAX_SCOPES);
+  let scopes = clean([...requested]);
+  const { scope } = answer;
+  if (scope !== undefined && scope !== null) {
+    const readable = typeof scope === 'string' && (refreshing || scope.length <= MAX_SCOPE_TEXT);
+    const given = readable ? clean(scope.split(' ').filter(nonEmpty)) : null;
+    if (given?.every((s) => SCOPE_TOKEN.test(s))) {
+      const kept = scopesThatFit(given);
+      // Not one of them fits: nothing readable, the scopes held stay.
+      if (kept.length > 0 || given.length === 0) scopes = kept;
+    } else if (!refreshing) return BAD;
   }
   const hasRefresh = typeof refresh === 'string';
   const seconds = lifetime ?? fallback ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);

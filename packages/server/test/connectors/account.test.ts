@@ -28,6 +28,8 @@ import {
   type OAuthTokens,
   policyFor,
   readConnection,
+  readTokenAnswer,
+  refreshConnection,
   settingIssues,
   shownHosts,
 } from '../../src/connectors/index.ts';
@@ -989,7 +991,7 @@ describe("the platform's values for the gate", () => {
   );
 
   let titans: AccountVendor;
-  let reply: (req: RecordedRequest) => TestReply;
+  let reply: (req: RecordedRequest) => TestReply | Promise<TestReply>;
   const json = (body: unknown, headers: Record<string, string> = {}, status = 200): TestReply => ({
     status,
     headers: { 'content-type': 'application/json', ...headers },
@@ -1437,6 +1439,94 @@ describe("the platform's values for the gate", () => {
       output: { answer: { error: 'unknown key [secret]' } },
     });
     expect(await sizeOf(plainId)).toBe(said(APP_KEY).length);
+  });
+
+  it('V01: a read sent once more after a 401: no value of either try shows, the size is without ours, and a client secret that overlaps ours tells nothing', async () => {
+    const shown = (...tokens: string[]) => {
+      const all = [APP_KEY, escapeAll(APP_KEY), encodeURIComponent(APP_KEY), ...tokens];
+      return `{"all":"${[...all, ...tokens.map(escapeAll)].join(' ')}"}`;
+    };
+    const tokens: string[] = [];
+    /** What a tenant with this client can see of the call, sent twice. */
+    const seenWith = async (clientSecret: string, status: number) => {
+      const id = await makeOwnToken('client-of-its-own', clientSecret);
+      let [given, tries] = [0, 0];
+      const mine = () => tokens.slice(-given);
+      reply = async (req) => {
+        if (req.path === OWN_TOKEN_PATH) {
+          given += 1;
+          // Of one length, whatever the run.
+          tokens.push(`at-of-the-vendor-${String(tokens.length).padStart(4, '0')}`);
+          return json({ access_token: tokens.at(-1), expires_in: 3600 });
+        }
+        tries += 1;
+        if (tries === 2) return json(shown(...mine()), { 'x-echo': mine().join(' ') }, status);
+        await ws.asMigrator(
+          `update tenant.integration_oauth set expires_at = now()
+            where tenant_id = $1::uuid and connection_id = $2::uuid`,
+          [ws.tenantId, id],
+        );
+        const options = { within: 60, features: ws.features };
+        expect(await refreshConnection(ws.db, ws.actor, id, options)).toMatchObject({ ok: true });
+        return json(shown(...mine()), {}, 401);
+      };
+      const { ms: _ms, ...result } = await call(id, 'of_key');
+      expect([given, tries]).toEqual([2, 2]);
+      const rows = await ws.asMigrator(
+        `select to_jsonb(c) - 'id' - 'connection_id' - 'at' - 'duration_ms' as row
+           from tenant.connector_calls c where connection_id = $1::uuid`,
+        [id],
+      );
+      return { result, rows };
+    };
+    const all = Array(7).fill('[secret]').join(' ');
+    for (const status of [200, 404]) {
+      const expected = await seenWith('client-secret-of-its-own', status);
+      expect(expected.result).toMatchObject(
+        status === 200 ? { output: { answer: { all } } } : { code: 'http_404', detail: { all } },
+      );
+      expect(expected.rows).toMatchObject([
+        { row: { status, path: '/of/{{secret:appKey}}/items' } },
+      ]);
+      // The size after the gate, which took out the token of this try, and after the pass for ours.
+      const [token = ''] = tokens;
+      const escaped = escapeAll(token);
+      const counted = `{"all":"${all.slice(0, 3 * 9)}${token} [secret] ${escaped} ${escaped}"}`;
+      expect(expected.rows).toMatchObject([{ row: { response_bytes: counted.length } }]);
+      expect(piecesIn(JSON.stringify(expected))).toEqual([]);
+      for (const guess of ['/P', 'P', 'Planted/A', '.Zz9', `/${APP_KEY}`, '/Q', 'Planted/B']) {
+        expect(await seenWith(guess, status), guess).toEqual(expected);
+      }
+    }
+    const texts = JSON.stringify(
+      await ws.asMigrator('select * from tenant.connector_calls where tenant_id = $1::uuid', [
+        ws.tenantId,
+      ]),
+    );
+    for (const token of tokens) expect(texts).not.toContain(token);
+  }, 60_000);
+
+  it('V02: a value that is missing by the time a read was answered 401: it goes out no second time', async () => {
+    const id = await makeOwnToken('client-of-its-own', 'client-secret-of-its-own');
+    let [given, tries] = [0, 0];
+    reply = async (req) => {
+      if (req.path === OWN_TOKEN_PATH) {
+        given += 1;
+        return json({ access_token: `at-of-the-vendor-${given}`, expires_in: 3600 });
+      }
+      tries += 1;
+      await ws.asMigrator(
+        `update tenant.integration_oauth set expires_at = now()
+          where tenant_id = $1::uuid and connection_id = $2::uuid`,
+        [ws.tenantId, id],
+      );
+      const options = { within: 60, features: ws.features };
+      expect(await refreshConnection(ws.db, ws.actor, id, options)).toMatchObject({ ok: true });
+      vi.stubEnv(APP_ENV, undefined);
+      return json({}, {}, 401);
+    };
+    expect(await call(id, 'of_key')).toMatchObject({ ok: false, code: 'http_401' });
+    expect([given, tries]).toEqual([2, 1]);
   });
 
   // ---------- V01: the forms of the value ----------
@@ -2414,5 +2504,95 @@ describe("the platform's values for the gate", () => {
       expect(kept(guess, n, pad), guess).toEqual(scopes(guess, pad));
       expect(kept(guess, n, pad + 1), guess).toEqual([]);
     }
+  });
+
+  /** The answer to a refresh as both functions read it, the way the refresh calls them. */
+  const readRefresh = (
+    answer: JsonObject,
+    { secret = 'client-secret-04b', sent = 'sent-refresh-04b' } = {},
+    def = titanDef,
+    defaultLifetimeSeconds?: number,
+  ) => {
+    const body = new Uint8Array(Buffer.from(JSON.stringify(answer)));
+    const call = { method: 'POST', host: FIXED, path: '/token' } as const;
+    const read = readTokenAnswer(
+      { status: 200, headers: {}, body, ms: 1, call } as Parameters<typeof readTokenAnswer>[0],
+      new Date(),
+      ['held'],
+      undefined,
+      {
+        sent: [secret, sent],
+        platform: [process.env[APP_ENV] ?? ''],
+        refresh: true,
+        ...(defaultLifetimeSeconds === undefined ? {} : { defaultLifetimeSeconds }),
+      },
+    );
+    const client = { id: 'client-04b', secret };
+    return cleanTokenAnswer(def, read, { client, refreshToken: sent });
+  };
+  const scopesRead = (...given: Parameters<typeof readRefresh>) => {
+    const answer = readRefresh(...given);
+    return answer.ok ? answer.tokens.scopes : answer.code;
+  };
+
+  it('K13: the scopes of a refresh are cleaned before the list is cut, so no secret is cut in two there', () => {
+    const access_token = 'access-token-04b';
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `scope.${i}`);
+    // Its first part would be the hundredth scope, its second the one that is cut away.
+    const scope = [...many(99), 'my', 'secret1', 'last'].join(' ');
+    expect(scopesRead({ access_token, scope }, { secret: 'my secret1' })).toEqual([]);
+    expect(scopesRead({ access_token, scope })).toEqual([...many(99), 'my']);
+    // The same at the end of the 4,096 characters.
+    const long = [`${'x'.repeat(4_090)}`, 'my', 'secret1'].join(' ');
+    expect(scopesRead({ access_token, scope: long }, { secret: 'my secret1' })).toEqual([]);
+    expect(scopesRead({ access_token, scope: long })).toHaveLength(2);
+    // What repeats a secret takes no place of the hundred.
+    const repeated = [access_token, `x-${access_token}`, ...many(120)].join(' ');
+    expect(scopesRead({ access_token, scope: repeated })).toEqual(many(100));
+  });
+
+  it('K13: a refresh with the largest answer, made to keep the search busy, ends it in under 200 ms', () => {
+    // Once the steps are used up no scope stays. A search that ends finds nothing, and a scope this
+    // long is one nobody can read: those held stay.
+    for (const [scope, token, expected] of [
+      ['a'.repeat(45_000), `${'a'.repeat(9_000)}b`, []],
+      [Array(400).fill('a'.repeat(100)).join(' '), `${'a'.repeat(90)}b`, []],
+      ['a'.repeat(45_000), `b${'a'.repeat(9_000)}`, ['held']],
+      ['%25'.repeat(15_000), `${'%'.repeat(9_000)}b`, []],
+      ['+a'.repeat(22_000), `${'a '.repeat(4_500)}b`, []],
+    ] as const) {
+      const answer = { access_token: token, refresh_token: `${token}c`, scope };
+      const started = performance.now();
+      const scopes = scopesRead(answer, { secret: `${token}d`, sent: `${token}e` });
+      expect(performance.now() - started).toBeLessThan(200);
+      expect(scopes).toEqual(expected);
+    }
+  });
+
+  it("K13: in the answer to a refresh too a client secret joined to the platform's value tells nothing", async () => {
+    const scope = `read ${APP_KEY} write`;
+    for (const secret of ['read P', 'read Q', 'read Planted/', 'read Planted?', '9 write']) {
+      const answer = { access_token: 'access-token-04b', scope };
+      expect(scopesRead(answer, { secret }), secret).toEqual(['read', 'write']);
+      reply = () => json({ access_token: 'access-token-04b', expires_in: 3600, scope });
+      const id = await makeOwnToken('client-of-its-own', secret);
+      const options = { within: 60, features: ws.features };
+      expect(await refreshConnection(ws.db, ws.actor, id, options)).toMatchObject({ ok: true });
+      expect((await ws.oauthRow(id))?.scopes, secret).toEqual(['read', 'write']);
+    }
+  });
+
+  it('K13: a scope and a lifetime nobody can read cost a refresh neither its tokens nor the scopes held', () => {
+    for (const scope of [42, 'a"b', 'x'.repeat(5_000)]) {
+      const answer = { access_token: 'at-04b-long', refresh_token: 'rt-04b-long', scope };
+      expect(readRefresh({ ...answer, expires_in: 0 }, {}, titanDef, 900)).toMatchObject({
+        ok: true,
+        tokens: { accessToken: 'at-04b-long', refreshToken: 'rt-04b-long', scopes: ['held'] },
+      });
+    }
+    expect(readRefresh({ access_token: 'at-04b-long', expires_in: 0 })).toEqual({
+      ok: false,
+      code: 'oauth_bad_answer',
+    });
   });
 });

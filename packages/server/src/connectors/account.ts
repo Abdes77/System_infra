@@ -8,6 +8,7 @@
 // is given only when the finished name passes `isExactHost` and stands before the ending as the
 // form says. Nothing is repaired (no trimming, no lower case), and no wildcard is ever made.
 import type { JsonObject } from '@erp/config';
+import { parseUrl } from '@erp/egress';
 
 /** The hosts of one account: exact names in lower case. */
 export interface AccountHostPair {
@@ -59,10 +60,9 @@ export function isExactHost(host: unknown): host is string {
   if (parts.length < 2 || !parts.every(isHostPart)) return false;
   if (!LAST_PART.test(parts[parts.length - 1] as string)) return false;
   const url = `https://${host}/`;
-  if (!URL.canParse(url)) return false;
   // `href` is the whole URL again: a user, a port, a path or a changed letter would show in it.
-  const parsed = new URL(url);
-  return parsed.href === url && parsed.host === host && parsed.pathname === '/';
+  const parsed = parseUrl(url);
+  return parsed?.href === url && parsed.host === host && parsed.pathname === '/';
 }
 
 const wholeMatch = (pattern: string): RegExp => new RegExp(`^(?:${pattern})$`);

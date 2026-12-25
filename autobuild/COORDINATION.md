@@ -1,6 +1,6 @@
 # How the chains work together
 
-Three Claude accounts build in this repository at the same time, as five chains. The accounts
+Four Claude accounts build in this repository at the same time, as six chains. The accounts
 cannot message each other; what they share is this repository.
 
 | Account | Chains | Their files | Weekly limit resets (UTC) |
@@ -8,6 +8,7 @@ cannot message each other; what they share is this repository.
 | first | A | `autobuild/CHAIN.md` | Tuesday 16:00 |
 | second | B and E | `autobuild/CHAIN_B.md` on `claude/final-build-b`; `autobuild/CHAIN_E.md` | Thursday 21:00 |
 | third | C and D | `autobuild/CHAIN_C.md`; `autobuild/CHAIN_D.md` | Tuesday 21:00 |
+| fourth (since 24 December 2026) | F | `autobuild/CHAIN_F.md` | Thursday 13:00 |
 
 No chain is in charge of the others. This file is the rule between them, and for every other
 session that changes `main`. Where it disagrees with a chain's own file about something two
@@ -73,7 +74,8 @@ alone what to start, and their decisions never collide.
   owner's plan of 22 December 2026 (`docs/plan/OWNER_PLAN_2026-12-22.md`): parts 42 and 47 chain B,
   parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. Of the plan of 23 December 2026
   (`docs/plan/OWNER_PLAN_2026-12-23.md`): parts 48, 52, 56 and 58 chain A, parts 49, 53, 55 and 57
-  chain C, parts 50, 51 and 54 chain D. A new part's home is the chain that
+  chain C, parts 50, 51 and 54 chain D. Part 60 (blocks first, order 935 of 25 December 2026):
+  chain A. A new part's home is the chain that
   designs it. The home says who builds a track first, not who builds it at all.
 - **What to start** is what `node autobuild/coord.mjs next --chain <c>` prints, from the top:
   what another chain waits for; work an away chain left at least half done; the chain's own free
@@ -317,6 +319,12 @@ stricter; where it is looser, this section holds.
 8. What a track could not verify (a live account, a key, a screen that waits for the mock-ups)
    is said in its closing report and listed in `docs/HUMAN_TODO.md` or
    `autobuild/UI_DEFERRED.md`. It is never reported as done.
+9. **Blocks first** (the owner, 25 December 2026, order 935; `docs/REQUIREMENTS.md` section 4.2;
+   builder rule 17 of `autobuild/RULES.md`; `autobuild/CHAIN.md`, "Blocks first"). A screen is a
+   configured page of existing blocks; then a setting added to an existing block; then a new
+   general block with settings; a hand-coded page only with its reason written down. A module's
+   settings are settings of the registry. Designs, plans and steps that break it are sent back
+   by their reviewers. Nothing running is stopped and nothing built is built again for it.
 
 ## 11. Progress, whenever the owner asks
 
@@ -360,8 +368,9 @@ figures. It needs no chain and changes nothing.
   order I want after the screens: the rest, money, AI, getting customers then industry modules";
   it replaces the order of groups of 23 December, order 75). Nothing that runs is stopped or
   moved; the order decides only which track takes a place that becomes free. It is the
-  `priority` of the catalog: 1 the missing screens (part 59); 2 the rest (parts 0 to 12, 19 to
-  21, 30 to 38, 40, 42, 47); 3 money (parts 14 to 18); 4 AI (parts 46, 43, 44, 13); 5 getting
+  `priority` of the catalog: 1 the missing screens (part 59), and beside them the first tracks of
+  part 60, which the screens are built with (order 935 of 25 December 2026); 2 the rest (parts 0 to 12, 19 to
+  21, 30 to 38, 40, 42, 47, and the conversion tracks of part 60); 3 money (parts 14 to 18); 4 AI (parts 46, 43, 44, 13); 5 getting
   customers (parts 41, 45, 39, 58); 6 industry modules (parts 48 to 57). No place stays idle
   waiting for a higher group: when nothing of a higher group is free, the next group's free
   track starts.

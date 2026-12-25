@@ -23,7 +23,7 @@ import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, registerPreCommitCheck, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
-import { type Egress, EgressError } from '@erp/egress';
+import { type Egress, EgressError, parseUrl } from '@erp/egress';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { vi } from 'vitest';
@@ -350,7 +350,7 @@ export async function startAccountVendor(options: AccountVendorOptions): Promise
   const gate: Egress = {
     check: (url, policy) => fake.gate.check(url, policy),
     async request(req, policy) {
-      const url = URL.canParse(req.url) ? new URL(req.url) : null;
+      const url = parseUrl(req.url);
       const note: AskedRequest = {
         host: url?.host ?? '',
         path: url?.pathname ?? '',

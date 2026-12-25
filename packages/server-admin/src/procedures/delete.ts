@@ -14,7 +14,7 @@
 // the row `lifecycle.delete` with the Stripe ids and the counts, and the certificate.
 import { authDb } from '@erp/db';
 import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
-import { createOperation, LifecycleError, type Operation } from '../lifecycle/operations.ts';
+import { closingToDelete, createOperation, LifecycleError } from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { impl } from './base.ts';
 
@@ -34,26 +34,42 @@ export const REQUEST_BUDGET_MS = 8_000;
 
 /**
  * The tenant's `delete` operation to run now: a `queued` one (an automatic deletion) is taken over,
- * else a new one is made. Null when one is `running` (or became so meanwhile).
+ * else a new one is made. `operation_open` when one is `running` (or became so meanwhile). One
+ * transaction under the lock on the tenant (`closingToDelete`): a tenant that was reopened meanwhile
+ * answers `not_closed` and nothing is written, and the closing staff asked about replaces an older one.
  */
-async function deletionToRun(tenantId: string, staffId: string, now: Date): Promise<string | null> {
-  const db = authDb('admin');
-  const [taken] = await db.query<{ id: string }>(
-    `update platform.tenant_operations
-        set not_before = $3::timestamptz, requested_by = $2::uuid
-      where tenant_id = $1::uuid and kind = 'delete' and state = 'queued'
-      returning id::text as id`,
-    [tenantId, staffId, now.toISOString()],
-  );
-  if (taken) return taken.id;
+async function deletionToRun(
+  tenantId: string,
+  staffId: string,
+  now: Date,
+): Promise<{ id: string } | { refused: 'operation_open' | 'not_closed' }> {
   try {
-    const made: Operation = await createOperation(tenantId, 'delete', {
-      requestedBy: staffId,
-      notBefore: now,
+    return await authDb('admin').transaction(async (tx) => {
+      const closing = await closingToDelete(tx, tenantId, staffId);
+      const [taken] = await tx.query<{ id: string }>(
+        `update platform.tenant_operations
+            set not_before = $3::timestamptz, requested_by = $2::uuid,
+                cursor = cursor || jsonb_build_object('closing', $4::text::jsonb)
+          where tenant_id = $1::uuid and kind = 'delete' and state = 'queued'
+          returning id::text as id`,
+        [tenantId, staffId, now.toISOString(), JSON.stringify(closing)],
+      );
+      if (taken) return taken;
+      const made = await createOperation(
+        tenantId,
+        'delete',
+        { requestedBy: staffId, notBefore: now },
+        { db: tx },
+      );
+      return { id: made.id };
     });
-    return made.id;
   } catch (error) {
-    if (error instanceof LifecycleError && error.code === 'operation_open') return null;
+    if (
+      error instanceof LifecycleError &&
+      (error.code === 'operation_open' || error.code === 'not_closed')
+    ) {
+      return { refused: error.code };
+    }
     throw error;
   }
 }
@@ -82,8 +98,14 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   }
   // Due at this process's time, in milliseconds: the database's `now()` has microseconds and
   // could be later than the inline run's own time read right after.
-  const operationId = await deletionToRun(tenantId, context.staff.staffId, new Date());
-  if (!operationId) throw errors.CONFLICT({ data: { reason: 'operation_open' } });
+  const asked = await deletionToRun(tenantId, context.staff.staffId, new Date());
+  if ('refused' in asked) {
+    if (asked.refused === 'not_closed') {
+      throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
+    }
+    throw errors.CONFLICT({ data: { reason: 'operation_open' } });
+  }
+  const operationId = asked.id;
 
   const state = await runOperationInline(operationId, REQUEST_BUDGET_MS);
   if (state === 'failed' || state === 'cancelled') {

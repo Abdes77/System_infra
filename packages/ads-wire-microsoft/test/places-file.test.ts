@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { gzipSync as gzipByNode } from 'node:zlib';
 import { gzipSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { accountOf } from '../src/account-of.ts';
@@ -111,9 +112,12 @@ describe('the file', () => {
     expect(placesFile.parse(CTX, INPUT, reply(body))).toMatchObject(unreadable(null));
   });
 
+  const large = new Uint8Array(MAX_UNPACKED_BYTES + 1);
+  // Packed by Node, before the case: fflate takes several times as long, about as long as the reading.
+  const largePacked = gzipByNode(large);
+
   it('that is too large says so, packed or not', () => {
-    const large = new Uint8Array(MAX_UNPACKED_BYTES + 1);
-    for (const body of [large, gzipSync(large)]) {
+    for (const body of [large, largePacked]) {
       expect(placesFile.parse(CTX, INPUT, reply(body))).toMatchObject({
         ok: false,
         error: { class: 'unknown', code: 'places_too_large', field: null, outcome: 'unknown' },

@@ -81,6 +81,11 @@ const LABS = { one: { api: `lab-one.${SITE}` }, two: { api: `lab-two.${SITE}` } 
 const COMPANY_SUFFIX = `.company.${SITE}`;
 const COMPANY_OAUTH = `oauth.${SITE}`;
 const companyHost = (name: string) => `${name}${COMPANY_SUFFIX}`;
+/** One account signs in at a host whose words for a dead token are known, the other at none such. */
+const SAYING = {
+  known: { api: `api-known.${SITE}`, oauth: 'login.microsoftonline.com' },
+  other: { api: `api-other.${SITE}`, oauth: `accounts-other.${SITE}` },
+} as const;
 /** The vendors with fixed hosts of O12. */
 const FIRST = `first.${SITE}`;
 const SECOND = `second.${SITE}`;
@@ -162,6 +167,12 @@ function definition(
 const regionDef = defineConnector(definition({ account: regions }, codeFlow('{oauth}')));
 const labDef = defineConnector(definition({ account: labs }, codeFlow('{api}')));
 const companyDef = defineConnector(definition({ account: companies }, codeFlow('{oauth}')));
+const sayingDef = defineConnector(
+  definition(
+    { account: { setting: 'region', choices: { ...SAYING } } },
+    codeFlow('{oauth}', { tokenUrl: 'https://{oauth}/own/token' }),
+  ),
+);
 const firstDef = defineConnector(definition({ fixed: [FIRST] }, codeFlow(FIRST)));
 const secondDef = defineConnector(
   definition({ fixed: [SECOND] }, codeFlow(SECOND, { ...SECOND_ENV })),
@@ -231,8 +242,18 @@ beforeAll(async () => {
       ...([REGIONS.eu.api, REGIONS.sa.api, REGIONS.us.api, LABS.one.api, LABS.two.api] as const),
       ...['acme', 'other'].map(companyHost),
       ...goodHosts,
+      SAYING.known.api,
+      SAYING.other.api,
     ],
-    oauth: [REGIONS.eu.oauth, REGIONS.us.oauth, COMPANY_OAUTH, FIRST, SECOND],
+    oauth: [
+      REGIONS.eu.oauth,
+      REGIONS.us.oauth,
+      COMPANY_OAUTH,
+      FIRST,
+      SECOND,
+      SAYING.known.oauth,
+      SAYING.other.oauth,
+    ],
     other: (req) => (req.path === '/own/token' ? ownAnswer() : { status: 404, body: '' }),
   });
   secondClient = vendor.addClient('second-client');
@@ -323,6 +344,55 @@ async function moveByUpdate(id: string, to: Account): Promise<void> {
   expect((await rowOf(id)).host).toBe(to.api);
 }
 
+/** Somebody to tell of a failed refresh: the workspace has no role that manages members. */
+async function somebodyToTell(): Promise<void> {
+  await grantTenantFeature(ws.tenantId, 'notifications.inbox');
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id, updated_at)
+       values ($1::uuid, $2::uuid, now())
+       on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
+      [ws.tenantId, ws.actor.userId],
+    ),
+  );
+}
+const noticesOf = (id: string) =>
+  ws.asMigrator(
+    `select subject from tenant.notifications
+      where tenant_id = $1::uuid and subject->>'connectionId' = $2`,
+    [ws.tenantId, id],
+  );
+
+/** What staff would see of the connector: the alert's row, and the outcomes noted for it. */
+const staffSees = async ({ key }: ConnectorDef) => {
+  const rows = await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `select 'alert ' || code as seen from platform.oauth_client_refusals where connector = $1
+       union all
+       select outcome from platform.oauth_refresh_outcomes where connector = $1 order by 1`,
+      [key],
+    ),
+  );
+  return rows.map((row) => row.seen);
+};
+/** An earlier run of this file noted for the same keys. */
+const staffForgets = ({ key }: ConnectorDef) =>
+  withConn('migrator', 'platform', async (c) => {
+    await c.query('delete from platform.oauth_client_refusals where connector = $1', [key]);
+    await c.query('delete from platform.oauth_refresh_outcomes where connector = $1', [key]);
+  });
+
+const PAUSED = { ok: false, code: 'oauth_refresh_paused', transient: true };
+const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+/** No word of a refusal in the OAuth row. */
+const UNTOUCHED = {
+  refresh_failed_at: null,
+  refresh_failed_code: null,
+  refresh_retry_at: null,
+  refresh_tries: 0,
+  refresh_refused_since: null,
+  refresh_refused_code: null,
+};
 const SECRETS_UNAVAILABLE = { ok: false, code: 'secrets_unavailable', transient: false };
 const BUSY = { ok: false, code: 'oauth_refresh_busy', transient: true };
 const NO_LEASE = { refresh_lease_id: null, refresh_lease_until: null };
@@ -1189,24 +1259,8 @@ describe('the refresh and the revoke', () => {
     }
   });
 
-  const noticesOf = (id: string) =>
-    ws.asMigrator(
-      `select subject from tenant.notifications
-        where tenant_id = $1::uuid and subject->>'connectionId' = $2`,
-      [ws.tenantId, id],
-    );
-
   it('O06: changed in the database only while the vendor refuses: nothing is marked, and nobody is told', async () => {
-    // Somebody to tell: the workspace has no role that manages members.
-    await grantTenantFeature(ws.tenantId, 'notifications.inbox');
-    await withConn('migrator', 'platform', (c) =>
-      c.query(
-        `insert into platform.tenant_billing (tenant_id, billing_user_id, updated_at)
-         values ($1::uuid, $2::uuid, now())
-         on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
-        [ws.tenantId, ws.actor.userId],
-      ),
-    );
+    await somebodyToTell();
     const refused = async (account: Pick<Account, 'def' | 'settings'>, change?: object) => {
       vendor.mode.error = null;
       const id = await signedIn(account);
@@ -1250,6 +1304,172 @@ describe('the refresh and the revoke', () => {
       expect(row).toMatchObject({ ...NO_LEASE, refresh_failed_code: 'oauth_invalid_grant' });
       expect((await noticesOf(id)).length).toBeGreaterThan(0);
     }
+  }, 60_000);
+
+  it('O06: changed in the database only while the vendor refuses our client: nothing is paused, and staff hear nothing', async () => {
+    const refused = async (account: Pick<Account, 'def' | 'settings'>, change?: object) => {
+      vendor.mode.error = null;
+      const id = await signedIn(account);
+      await expire(id);
+      await staffForgets(account.def);
+      vendor.mode.error = { status: 401, error: 'invalid_client' };
+      const hold = vendor.hold();
+      const refreshing = refresh(id);
+      try {
+        await hold.reached;
+        if (change !== undefined) await ws.changeRow(id, change);
+      } finally {
+        hold.release();
+      }
+      const result = await refreshing;
+      return { result, row: await ws.oauthRow(id), staff: await staffSees(account.def) };
+    };
+    const first = { def: firstDef, settings: {} };
+    const cases: [string, Pick<Account, 'def' | 'settings'>, object][] = [
+      ...MOVES.flatMap(([what, before, after]) =>
+        rowChanges(after).map(([how, change]): (typeof cases)[number] => [
+          `${what}, ${how}`,
+          before,
+          change,
+        ]),
+      ),
+      ['another vendor', first, { connector: secondDef.key }],
+      ['no vendor', first, { connector: 'timpvhs07_gone' }],
+    ];
+    const spoken = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [what, account, change] of cases) {
+        const { result, row, staff } = await refused(account, change);
+        expect(result, what).toEqual(SECRETS_UNAVAILABLE);
+        expect(row, what).toMatchObject({ ...NO_LEASE, ...UNTOUCHED });
+        expect(staff, what).toEqual([]);
+      }
+      expect(spoken).not.toHaveBeenCalled();
+      // Positive control: the row as it was is paused, and staff hear of it.
+      for (const account of [region('eu'), company('acme'), first]) {
+        const { result, row, staff } = await refused(account);
+        expect(result).toEqual(PAUSED);
+        expect(row).toMatchObject({
+          ...NO_LEASE,
+          refresh_failed_at: null,
+          refresh_tries: 1,
+          refresh_refused_code: 'oauth_invalid_client',
+        });
+        expect(staff).toEqual(['alert oauth_invalid_client']);
+      }
+    } finally {
+      spoken.mockRestore();
+    }
+  }, 60_000);
+
+  it("O03: a vendor's own word for a dead token counts by the host that answered", async () => {
+    const spoken = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [name, result, row] of [
+        ['known', FAILED, { refresh_failed_code: 'oauth_invalid_grant' }],
+        [
+          'other',
+          PAUSED,
+          { refresh_failed_code: null, refresh_refused_code: 'oauth_consent_required' },
+        ],
+      ] as const) {
+        const answers = (status: number, body: JsonObject) => () => ({
+          status,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        ownAnswer = answers(200, { access_token: 'at-1', refresh_token: 'rt-1', expires_in: 30 });
+        const id = await ws.create({ connector: sayingDef.key, settings: { region: name } });
+        const { state } = await ws.startSignIn(id);
+        expect(await ws.finishSignIn(state, 'a-code-03')).toBe('ok');
+        ownAnswer = answers(400, { error: 'consent_required' });
+        forget();
+        expect(await refresh(id), name).toEqual(result);
+        expect(asked(), name).toEqual([[SAYING[name].oauth, SAYING[name].oauth]]);
+        expect(await ws.oauthRow(id), name).toMatchObject(row);
+      }
+    } finally {
+      spoken.mockRestore();
+    }
+  });
+
+  it('O06: broken, paused and ended rows beside due ones: the job asks the vendor for the due ones alone', async () => {
+    const own = await accountWorkspace();
+    const signIn = async (account: Account) => {
+      const id = await own.create({ connector: account.def.key, settings: account.settings });
+      const { url, state } = await own.startSignIn(id);
+      expect(await own.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
+      return id;
+    };
+    // The second was marked by an earlier version for a fault of ours: it is asked again.
+    const due = [await signIn(region('eu')), await signIn(company('acme'))];
+    const others: string[] = [];
+    for (let i = 0; i < 27; i += 1) {
+      const { def, settings } = region('us');
+      others.push(await own.create({ connector: def.key, settings }));
+    }
+    const [broken, paused, ended] = [others.slice(0, 3), others.slice(3, 25), others.slice(25)];
+    const change = (sql: string, ids: readonly string[]) =>
+      own.asMigrator(`${sql} where tenant_id = $1::uuid and connection_id = any($2::uuid[])`, [
+        own.tenantId,
+        ids,
+      ]);
+    await own.asMigrator(
+      `update tenant.integration_connections
+          set host = case when id = any($3::uuid[]) then 'evil.example' else host end,
+              secret_names = '{oauthAccessToken,oauthRefreshToken}'
+        where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      [own.tenantId, others, broken],
+    );
+    await own.asMigrator(
+      `insert into tenant.integration_oauth (tenant_id, connection_id, flow, expires_at, connected_at)
+       select $1::uuid, id, 'code', now() + interval '1 minute', now() - interval '10 minutes'
+         from unnest($2::uuid[]) as id`,
+      [own.tenantId, others],
+    );
+    await change(
+      `update tenant.integration_oauth
+          set refresh_retry_at = now() + interval '20 minutes', refresh_tries = 5`,
+      paused,
+    );
+    await change(
+      `update tenant.integration_oauth
+          set refresh_failed_at = now() - interval '1 hour',
+              refresh_failed_code = 'oauth_invalid_grant'`,
+      ended,
+    );
+    await change(
+      `update tenant.integration_oauth
+          set expires_at = now() + interval '20 minutes', connected_at = now() - interval '10 minutes'`,
+      due,
+    );
+    await change(
+      `update tenant.integration_oauth
+          set refresh_failed_at = now() - interval '1 hour',
+              refresh_failed_code = 'oauth_invalid_client'`,
+      due.slice(1),
+    );
+    forget();
+    const ctx = {
+      job: 'connections.oauth.refresh',
+      tenantId: own.tenantId,
+      attempt: 1,
+      lastAttempt: false,
+      signal: new AbortController().signal,
+      db: own.db,
+      actor: { userId: null, staffId: null, requestId: 'timpvh-merge-job' },
+      idempotencyKey: 'timpvh-merge',
+    } as unknown as JobContext;
+    await expect(refreshOAuthConnections(ctx)).resolves.toBeUndefined();
+    expect(got()).toEqual([
+      [`${REGIONS.eu.oauth}/token`, 'clientSecret refreshToken'],
+      [`${COMPANY_OAUTH}/token`, 'clientSecret refreshToken'],
+    ]);
+    for (const id of due) {
+      expect(await own.oauthRow(id)).toMatchObject({ ...NO_LEASE, ...UNTOUCHED });
+      expect((await own.oauthRow(id))?.refreshed_at).not.toBeNull();
+    }
+    for (const id of others) expect((await own.oauthRow(id))?.refreshed_at).toBeNull();
   }, 60_000);
 
   it('O06: two updates at once while the vendor answers: one wins, and the tokens are those of its host', async () => {
@@ -1758,7 +1978,8 @@ describe('a client of the connection', () => {
   const SHAPES = [org('acme'), env('eu'), fixed];
 
   /** Answers `/echo` and `/own/token`; set by a test, gone after it. */
-  let echo: () => { status: number; headers?: Record<string, string>; body: string };
+  type Echo = { status: number; headers?: Record<string, string>; body: string };
+  let echo: () => Echo | Promise<Echo>;
   let tokenReply: (fields: URLSearchParams) => { status: number; body: JsonObject };
   let outer: AccountVendor;
 
@@ -1767,9 +1988,9 @@ describe('a client of the connection', () => {
     vendor = await startAccountVendor({
       api: [ownHost('acme'), ownHost('acme-2'), REGIONS.eu.api, REGIONS.sa.api, REGIONS.us.api],
       oauth: [REGIONS.eu.oauth, REGIONS.us.oauth, FIRST],
-      other: (req) => {
+      other: async (req) => {
         if (req.path === '/echo') {
-          const { headers, ...reply } = echo();
+          const { headers, ...reply } = await echo();
           return { ...reply, headers: { 'content-type': 'application/json', ...headers } };
         }
         if (req.path !== '/own/token') return { status: 404, body: '' };
@@ -2111,6 +2332,103 @@ describe('a client of the connection', () => {
     }
   });
 
+  it("K06: what the vendor says of the customer's own client is the customer's: marked, told and asked again after 15 minutes, with no word to staff", async () => {
+    await somebodyToTell();
+    const own = { def: repeatDef, settings: { account: 'acme' } };
+    const good = { status: 200, body: { access_token: 'at-06-again', expires_in: 30 } };
+    const cases: [Pick<Account, 'def' | 'settings'>, string, () => void, () => void][] = [
+      ...SHAPES.map((shape): (typeof cases)[number] => [
+        shape,
+        'oauth_invalid_client',
+        () => {
+          vendor.mode.error = { status: 401, error: 'invalid_client' };
+        },
+        () => {
+          vendor.mode.error = null;
+        },
+      ]),
+      ...(
+        [
+          [401, { error: 'invalid_client' }, 'oauth_invalid_client'],
+          [401, {}, 'http_401'],
+          [400, { error: 'unauthorized_client' }, 'oauth_unauthorized_client'],
+          [400, { error: 'admin_policy_enforced' }, 'oauth_admin_policy_enforced'],
+          [403, {}, 'http_403'],
+        ] as const
+      ).map(([status, body, code]): (typeof cases)[number] => [
+        own,
+        code,
+        () => {
+          tokenReply = () => ({ status, body });
+        },
+        () => {
+          tokenReply = () => good;
+        },
+      ]),
+    ];
+    const spoken = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [shape, code, refuse, heal] of cases) {
+        await staffForgets(shape.def);
+        const id = await makeOwn(shape, secretsOf(newClient()));
+        refuse();
+        forget();
+        // More than the three in a row after which staff see a refusal nobody listed.
+        for (let n = 1; n <= 4; n += 1) {
+          expect(await refresh(id), code).toEqual(FAILED);
+          expect(await refresh(id), code).toEqual(FAILED);
+          expect(vendor.asked, code).toHaveLength(n);
+          expect(await ws.oauthRow(id), code).toMatchObject({
+            ...NO_LEASE,
+            ...UNTOUCHED,
+            refresh_failed_at: expect.any(Date),
+            refresh_failed_code: code,
+          });
+          await ws.asMigrator(
+            `update tenant.integration_oauth set refresh_failed_at = now() - interval '16 minutes'
+              where tenant_id = $1::uuid and connection_id = $2::uuid`,
+            [ws.tenantId, id],
+          );
+        }
+        // Told once, of the first.
+        expect(await noticesOf(id), code).toEqual([{ subject: { connectionId: id, code } }]);
+        heal();
+        expect(await refresh(id), code).toEqual({ ok: true, refreshed: true });
+        expect(await ws.oauthRow(id), code).toMatchObject(UNTOUCHED);
+        expect(await staffSees(shape.def), code).toEqual([]);
+      }
+      expect(spoken).not.toHaveBeenCalled();
+
+      // What passes by itself marks nothing here either.
+      const id = await makeOwn(own, secretsOf(newClient()));
+      tokenReply = () => ({ status: 400, body: { error: 'temporarily_unavailable' } });
+      expect(await refresh(id)).toMatchObject({ code: 'oauth_refresh_unavailable' });
+      expect(await ws.oauthRow(id)).toMatchObject({ ...NO_LEASE, ...UNTOUCHED });
+
+      // Positive control: the same answer to the platform's client, on account hosts too, is ours.
+      vendor.stubClient(K13_ENV.clientIdEnv, K13_ENV.clientSecretEnv);
+      await staffForgets(signInDef);
+      tokenReply = () => ({ ...good, body: { ...good.body, refresh_token: 'rt-06' } });
+      const ours = await ws.create({ connector: signInDef.key, settings: { region: 'eu' } });
+      const { state } = await ws.startSignIn(ours);
+      expect(await ws.finishSignIn(state, 'a-code-06')).toBe('ok');
+      tokenReply = () => ({ status: 401, body: { error: 'invalid_client' } });
+      expect(await refresh(ours)).toEqual(PAUSED);
+      expect(await noticesOf(ours)).toEqual([]);
+      expect(await staffSees(signInDef)).toEqual(['alert oauth_invalid_client']);
+      await ws.asMigrator(
+        `update tenant.integration_oauth set refresh_retry_at = now()
+          where tenant_id = $1::uuid and connection_id = $2::uuid`,
+        [ws.tenantId, ours],
+      );
+      tokenReply = () => good;
+      expect(await refresh(ours)).toEqual({ ok: true, refreshed: true });
+      expect(await staffSees(signInDef)).toContain('refreshed');
+    } finally {
+      spoken.mockRestore();
+    }
+  }, 60_000);
+
   // ---------- a client changed beside a refresh ----------
 
   /** The two clients of a K07 case and a connection with the first one, its token running out. */
@@ -2344,6 +2662,129 @@ describe('a client of the connection', () => {
     // Positive control: the search finds a value in a text that holds it.
     expect(foundIn(forms.join(' '), formsOf('clientSecret', client.secret))).not.toEqual([]);
   });
+
+  /** Another caller refreshes while the vendor has the request; the tokens before and after. */
+  async function refreshedMeanwhile(id: string, def: ConnectorDef): Promise<[string, string]> {
+    const old = openTokens(await rowOf(id), def).accessToken as string;
+    await expire(id);
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    return [old, openTokens(await rowOf(id), def).accessToken as string];
+  }
+
+  it('K08: a read answered 401 as another caller refreshed the token goes out once more to its own host, and shows no value of either try', async () => {
+    const values: Record<string, string> = {};
+    const answers: Record<string, unknown> = {};
+    const output = await outputOf(async () => {
+      for (const [n, shape] of SHAPES.entries()) {
+        const client = vendor.addClient(`id/with+${n}"q-again`, `secret/with+${n}"q-again`);
+        values[`id ${n}`] = client.id;
+        values[`secret ${n}`] = client.secret;
+        for (const [status, op] of [
+          [200, 'echo'],
+          [404, 'echo'],
+          [401, 'echo'],
+          [200, 'bytes'],
+        ] as const) {
+          const at = `${n} ${op} ${status}`;
+          const id = await makeOwn(shape, secretsOf(client));
+          expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+          forget();
+          let tries = 0;
+          echo = async () => {
+            tries += 1;
+            if (tries === 1) {
+              const [old, next] = await refreshedMeanwhile(id, shape.def);
+              expect(next).not.toBe(old);
+              Object.assign(values, { [`old ${at}`]: old, [`new ${at}`]: next });
+              return { status: 401, headers: { 'x-echo': old }, body: '{}' };
+            }
+            const all = [values[`old ${at}`], values[`new ${at}`], client.id, client.secret];
+            const shown = all.flatMap((v) => [v, encodeURI(`${v}`), encodeURIComponent(`${v}`)]);
+            return {
+              status,
+              headers: { 'x-echo': shown.join(' ') },
+              body: JSON.stringify({ shown }),
+            };
+          };
+          const answer = await callOp(id, op);
+          expect(answer.ok, at).toBe(status === 200);
+          expect(tries, at).toBe(2);
+          expect(
+            got().map(([url]) => url),
+            at,
+          ).toEqual([`${shape.api}/echo`, `${shape.oauth}/token`, `${shape.api}/echo`]);
+          const { body, ...rest } = answer as { body?: Uint8Array };
+          answers[at] = [rest, body === undefined ? '' : textOf(body)];
+          expect(JSON.stringify(answers[at]), at).toContain('[secret]');
+          const records = await ws.asMigrator(
+            `select status, host, path from tenant.connector_calls
+              where tenant_id = $1::uuid and connection_id = $2::uuid`,
+            [ws.tenantId, id],
+          );
+          expect(records, at).toEqual([{ status, host: shape.api, path: '/echo' }]);
+        }
+      }
+    });
+    // `deriveSecrets` and `cleanSecrets` are given the access token; what reads an answer sees none.
+    const readers = saw.filter(({ by }) => by.startsWith('read'));
+    expect(readers.length).toBeGreaterThan(0);
+    expect(await leaksOf(values, { ...answers, output, readers })).toEqual([]);
+  }, 60_000);
+
+  it('O07: a read answered 401 goes out no second time when its row was changed meanwhile, in the database only or by an update', async () => {
+    const otherFixed = withCode({ fixed: [FIRST] });
+    const moves: [Account, Account][] = [
+      [org('acme'), org('acme-2')],
+      [env('eu'), env('us')],
+      [env('us'), env('sa')],
+    ];
+    type Change = (id: string) => Promise<unknown>;
+    const inRow =
+      (change: Parameters<AccountWorkspace['changeRow']>[1]): Change =>
+      (id) =>
+        ws.changeRow(id, change);
+    const cases: [string, Account, Change][] = [
+      ...moves.flatMap(([before, after]) =>
+        rowChanges(after).map(([how, change]): (typeof cases)[number] => [
+          `${before.api} to ${after.api}, ${how}`,
+          before,
+          inRow(change),
+        ]),
+      ),
+      [
+        'a setting that moves no host',
+        env('eu'),
+        inRow({ settings: { region: 'eu', tenantId: 'x' } }),
+      ],
+      ['the host column of a fixed host', fixed, inRow({ host: SECOND })],
+      ['another connector on the same host', fixed, inRow({ connector: otherFixed.key })],
+      ['no connector', fixed, inRow({ connector: 'timpvhs07_gone' })],
+      ['a new name, by an update', org('acme'), (id) => ws.update(id, { name: 'Renamed' })],
+      ['disabled, by an update', org('acme'), (id) => ws.update(id, { status: 'disabled' })],
+    ];
+    const run = async (shape: Account, change?: Change) => {
+      const id = await makeOwn(shape, secretsOf(newClient()));
+      expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+      let tries = 0;
+      echo = async () => {
+        tries += 1;
+        if (tries > 1) return { status: 200, body: '{}' };
+        await refreshedMeanwhile(id, shape.def);
+        await change?.(id);
+        return { status: 401, body: '{}' };
+      };
+      return { result: await callOp(id, 'echo'), tries };
+    };
+    for (const [what, shape, change] of cases) {
+      const { result, tries } = await run(shape, change);
+      expect(result, what).toMatchObject({ ok: false, code: 'http_401', status: 401 });
+      expect(tries, what).toBe(1);
+    }
+    // Positive control: nothing changed but the token.
+    for (const shape of SHAPES) {
+      expect(await run(shape)).toMatchObject({ result: { ok: true, status: 200 }, tries: 2 });
+    }
+  }, 60_000);
 
   it('K09: a request that names either client value is never filled, whoever names it', async () => {
     /** Its own code gives secrets under the kept names, which count for nothing. */

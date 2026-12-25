@@ -561,6 +561,50 @@
     "reason": "medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6)"
   },
   {
+    "id": "F-4540",
+    "title": "TWS5: the quote of a website fact marked internal came back as a public fact when the model cut it shorter or longer",
+    "severity": "medium",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/extract.ts",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` left out a proposed fact only when its quote was, loosely compared, the whole quote of an internal fact. The model chooses where a quote begins and ends, so at the next reading of the site the same sentence without its last words, or with the first words of the next one, was stored as a new fact with the audience `public` under another title or category, and every public reader (the website, replies to leads, advertising) was given again what a person had marked internal. A proposed fact is now left out when one of the two quotes holds the other as whole words, or ends with at least three words the other begins with (added by the review: a quote moved along the sentence held neither). What a person wrote into the fact was never exposed: only words that stand on the public page.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 7: another title and category, another spelling, the quote cut at the end, at the start, longer, and moved along the sentence both ways; the internal fact is unchanged and the page's other fact is still public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
+    "id": "F-4541",
+    "title": "TWS5: removing the website and adding it again brought the quote of a website fact marked internal back as a public fact",
+    "severity": "medium",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/extract.ts",
+    "fix": "Closed by TWS5S14: `storeWebsiteFacts` compared a proposed fact with the internal facts of the same source id only. `knowledge.sources.remove` keeps a fact a person edited, and the site added again is a new source, so the first reading stored the same statement as a new public fact beside the internal one, though nobody had changed its audience. The internal facts of the same site now count too, found by the host of the page they came from (a host and its `www.` twin are one site); a page of another website stays that site's own statement.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 7: the site removed through the procedure and added again, then as its `www.` twin; no quote of the internal fact becomes public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
+    "id": "F-4542",
+    "title": "TWS5: the check knowledge-door did not see an import of the knowledge folder through a name of package.json",
+    "severity": "low",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "tools/checks/knowledge-door.mjs",
+    "fix": "Closed by TWS5S14 (independent review): the check knew a path into `packages/server/src/knowledge/` only by its text (a relative path, `@erp/server/knowledge/…`). A name that a package.json gives to a file of the folder was no such text: with `\"./facts\": \"./src/knowledge/items.ts\"` among the `exports` of `@erp/server` (the track itself added `./knowledge/restore` there), `import { listItems } from '@erp/server/facts'` passed in any app or package, as did `import *`, a name with `*` or a folder, and an `imports` name (`#facts`); a file that does not say \"knowledge\" was not even parsed. The check now reads `exports` and `imports` of every package of the workspace and follows a module path to the file it names. No code used such a name: nothing was exposed.",
+    "test": "tools/checks/test/knowledge-door.test.ts (fails a way in by a name that package.json gives to a file of the folder: `exports`, with conditions, a `*` and a folder, `imports` and a name that leads to another name; a name that leads elsewhere passes)",
+    "step": "TWS5S14",
+    "closedBy": "tools/checks/test/knowledge-door.test.ts"
+  },
+  {
+    "id": "F-4543",
+    "title": "TWS5: a tenant restore to a point between the start and the commit of the write that marked a fact internal made the fact public again",
+    "severity": "low",
+    "boundary": "Who may read the knowledge base (part 45, TWS5)",
+    "where": "packages/server/src/knowledge/restore.ts",
+    "fix": "Closed by TWS5S14 (independent review): `keepStricterAfterRestore` read what was in force from the audit entries dated after the restore point. An entry is dated when its transaction begins (`now()`), the snapshot holds what was committed by the point: a mark `internal`, or the setting `ai.sends` set to `off`, whose write began before the point and was committed after it is dated before the point and missing in the snapshot, so the restore brought the fact back as public (or the looser setting) and the hook did not see it. The hook now also counts the entries of the 60 s before the point (a tenant's write lasts 32 s at most); the last entry that names an audience or sets the setting is what was in force, so an older entry changes nothing else. The window was the length of one write.",
+    "test": "packages/server/test/isolation/knowledge-readers.test.ts (TWS5 attack 13: a fact marked internal and `ai.sends` set to `off` by writes dated before the point and missing in the staged rows stay internal and `off`; a fact marked and made public again stays public)",
+    "step": "TWS5S14",
+    "closedBy": "packages/server/test/isolation/knowledge-readers.test.ts"
+  },
+  {
     "id": "F-TADH-1",
     "title": "An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced",
     "severity": "low",
@@ -570,5 +614,60 @@
     "test": "packages/server/test/advertising/transport/leak.test.ts (every other value of a call, at every door; our manager's replaced refresh token)",
     "step": "accepted",
     "reason": "low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential."
+  },
+  {
+    "id": "F-TAS3-1",
+    "title": "Staff signed in as an administrator could switch the keeping of voice recordings on",
+    "severity": "medium",
+    "boundary": "Staff in a support session to the workspace's own decisions",
+    "where": "packages/server/src/procedures/settings.ts (settings.module.set, settings.module.reset)",
+    "fix": "Found in TAS3S08. Q46.77 says that only the workspace itself decides whether its people's voice recordings are kept, and staff presets for the key were closed already, but settings.module.set and reset asked nothing about a support session. Both now answer FORBIDDEN in a support session for assistant / voice.keep_recordings, and for no other key.",
+    "test": "packages/server/test/voice/harden-recordings.test.ts: with refuseStaffOnRecordings removed the support session's set answers 200 and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-recordings.test.ts"
+  },
+  {
+    "id": "F-TAS3-2",
+    "title": "A sound with a lying header, cancelled before the answer, cost one second of the day however long it was",
+    "severity": "medium",
+    "boundary": "A member to the platform's bill at the speech provider",
+    "where": "packages/server/src/voice/transcribe.ts, packages/server/src/voice/sound.ts (unmeasuredSeconds)",
+    "fix": "Found in TAS3S08. The seconds beyond the header's claim were counted only when the provider answered, so calls cancelled after the sound was sent let the provider hear up to 50,000 bytes for each second counted. A call that is cancelled or cut off now fills the day with what its bytes hold at 32 kbit/s, at most two minutes, and a WAV counts at least as long as its bytes play. Sound packed tighter than 32 kbit/s (Opus at 6) can still pass by a factor of about five for cancelled calls; an answered call counts what the provider measured.",
+    "test": "packages/server/test/voice/harden-bill.test.ts: without the fill in transcribe the cancelled calls store one second each and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-bill.test.ts"
+  },
+  {
+    "id": "F-TAS3-3",
+    "title": "A WAV of 400 KB with 800 packed tags took about 300 MB of memory and two seconds",
+    "severity": "medium",
+    "boundary": "A member to the memory of the shared API process",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, hideTag)",
+    "fix": "Found in the review of TAS3S03a, measured and closed in TAS3S08. Each tag of a WAV has its own allowance for unpacking. The parser now passes over the tags of a WAV, and every file ends after 40,000 pieces read or 0.7 s of the parser's own work.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without hideTag the tags are unpacked and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
+  },
+  {
+    "id": "F-TAS3-4",
+    "title": "A file of 90 KB that starts with 60 packed ID3 tags held about 150 MB of memory, whatever kind of sound followed them",
+    "severity": "medium",
+    "boundary": "A member to the memory of the shared API process",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, MAX_TAGS)",
+    "fix": "Found in the review of TAS3S08. The parser reads up to 200 ID3 tags at the start of a file of any kind (WebM, OGG, MP4, MP3, WAV) and unpacks each with an allowance of its own; the repair of F-TAS3-3 hid only the tags inside a WAV, and the case with 800 tags before an MP3 was refused by the kind detector before the parser read it. readSound now ends a file at the third ID3 tag it starts with (sound_kind), so at most two are unpacked.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without the count of tags in TurnBlob all 60 tags are unpacked for each of the six recorded sounds and the cases fail.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
+  },
+  {
+    "id": "F-TAS3-5",
+    "title": "A WAV with a second format chunk counted as one second however long it played",
+    "severity": "medium",
+    "boundary": "A member to the platform's bill at the speech provider",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, the second `fmt ` chunk)",
+    "fix": "Found in the review of TAS3S08. The length of a WAV was counted at the rate of the last format chunk the parser met, while a player takes the one before the sound: a second format after the sound (192 kHz, eight channels, 32 bits) made 1.4 MB of 8 kHz sound count as one second, also for a call cancelled before the answer, which F-TAS3-2 had closed for the other kinds. A WAV with a second format chunk is now refused (sound_kind) before anything is counted or sent.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without the count of format chunks in TurnBlob the WAV of 175 seconds is taken as one second and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
   }
 ]

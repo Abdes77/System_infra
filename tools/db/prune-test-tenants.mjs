@@ -9,7 +9,7 @@
 //     tenant failed or is left, or when the guard refused.
 import { pathToFileURL } from 'node:url';
 import { localDbEnv } from '../../packages/db/src/env.ts';
-import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
+import { LOCAL_HOSTS, literal, lockedSql, psql, TEST_LOCKS, whyNotLocal } from './lib.mjs';
 
 export const STALE_AFTER_MINUTES = 5;
 
@@ -19,7 +19,20 @@ export function testPlatformDatabase() {
 }
 
 /**
- * Closes active tenants created more than `olderThanMinutes` ago; returns how many. Holds the
+ * The plan of the tenants of the restore tests (`RESTORE_TEST_PLAN` of
+ * `packages/server-admin/test/restore/support.ts`), which are made 10 minutes old at once, because
+ * a restore goes back only to a time at which its tenant existed.
+ */
+const BACKDATED_PLAN = 'restore-test';
+
+/** When the id of `t` was made: `newId()` writes the time in milliseconds into its first 48 bits. */
+const ID_TIME = `to_timestamp(('x' || lpad(left(replace(t.id::text, '-', ''), 12), 16, '0'))::bit(64)::bigint
+                     / 1000.0)`;
+
+/**
+ * Closes active tenants created more than `olderThanMinutes` ago; returns how many. A tenant of
+ * `BACKDATED_PLAN` is as old as its id: by its `created_at` a vitest process that starts would close
+ * the tenants of a restore test running in another one, whose jobs then end `skipped`. Holds the
  * prune lock of the database (`TEST_LOCKS`) for its one transaction.
  */
 export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTES) {
@@ -30,10 +43,12 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
     lockedSql(
       'prune',
       `with closed as (
-       update platform.tenants
+       update platform.tenants t
           set status = 'closed', closed_at = now()
-        where status = 'active'
-          and created_at < now() - make_interval(mins => ${olderThanMinutes})
+        where t.status = 'active'
+          and t.created_at < now() - make_interval(mins => ${olderThanMinutes})
+          and (t.plan_key <> ${literal(BACKDATED_PLAN)}
+               or ${ID_TIME} < now() - make_interval(mins => ${olderThanMinutes}))
         returning 1)
      select count(*) from closed`,
     ),
@@ -46,7 +61,6 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
 
 const PLATFORM_DATABASES = ['erp_test', 'erp_test_platform'];
 const TENANT_DATABASES = ['erp_test', 'erp_test_tenant', 'erp_test_tenant_b'];
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
 // Parameters of a connection URL that name another host or database than the URL itself.
 const REDIRECTING_PARAMS = ['host', 'hostaddr', 'service', 'servicefile', 'dbname', 'database'];
 
@@ -99,18 +113,8 @@ export function assertLocalTestDatabases(env) {
       throw refuse(`${name} names the database "${database}", not a local test database`);
     }
   }
-  for (const name of ['PGHOST', 'PGHOSTADDR']) {
-    const value = env[name];
-    // libpq takes a comma-separated list and tries the next host when one fails: every entry
-    // must be local.
-    const local = (host) => LOCAL_HOSTS.includes(host) || host.startsWith('/');
-    if (isSet(value) && !value.split(',').every(local)) {
-      throw refuse(`${name} is "${value}", not a local host`);
-    }
-  }
-  for (const name of ['PGSERVICE', 'PGSERVICEFILE']) {
-    if (isSet(env[name])) throw refuse(`${name} is set`);
-  }
+  const elsewhere = whyNotLocal(env);
+  if (elsewhere !== null) throw refuse(elsewhere);
   for (const name of ['APP_ENV', 'VERCEL_ENV', 'NODE_ENV']) {
     if ((env[name] ?? '').trim().toLowerCase() === 'production') {
       throw refuse(`${name} is production`);
@@ -184,8 +188,8 @@ function countClosed(platform, closedMinutes, createdMinutes) {
 
 /**
  * Removes the pointers and failures of the tenants from `jobs.due` and `jobs.failures`, and their
- * `active` rows of `hosting.tenants` (design part 30, 2.4), which `purge_tenant` leaves: a `moved`
- * row (or any other state) stays, since it is what refuses a stale route to the old copy.
+ * `active` and `read_only` rows of `hosting.tenants` (design part 30, 2.4), which `purge_tenant` leaves
+ * (`read_only`: a deletion past its line, chain F repairs 22): a `moved` row (or any other state) stays, since it is what refuses a stale route to the old copy.
  */
 function deleteJobRows(database, ids) {
   const list = `array[${ids.map(literal).join(', ')}]::uuid[]`;
@@ -198,7 +202,7 @@ function deleteJobRows(database, ids) {
          delete from jobs.failures where tenant_id = any(${list});
        end if;
        if to_regclass('hosting.tenants') is not null then
-         delete from hosting.tenants where tenant_id = any(${list}) and state = 'active';
+         delete from hosting.tenants where tenant_id = any(${list}) and state in ('active', 'read_only');
        end if;
      end $$`,
     { db: database },
@@ -244,7 +248,7 @@ function deleteStrayPlatformRows(platform, ids) {
  * `progressEvery` (default 1000) tenants; `clock` (default `Date.now`) is read for the time limit,
  * `groupSize` (default 25) tenants share one statement for their job rows. For each tenant, in this order: `tenant_fn.purge_tenant`
  * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures` and its
- * `active` row of `hosting.tenants` (never a `moved` one) in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
+ * `active` or `read_only` row of `hosting.tenants` (never a `moved` one) in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
  * its prefix of the local object store). A tenant that fails is skipped and counted; a second run
  * deletes what the first left. A tenant with an open restore run (`hasOpenRestoreRun`, the check
  * of `tenants.delete`) is kept untouched, its run and staged rows included: `onKept(id, reason)`

@@ -13,6 +13,8 @@ import {
   readAnswer,
   readSlice,
 } from '../../../src/intake/sources/index.ts';
+import { monday } from '../../../src/intake/sources/monday.ts';
+import { mondayFake } from './fakes/monday.ts';
 import { sample, sampleFake } from './fakes/sample.ts';
 import { kitClock, prepareKit, type StartedSource, startSource } from './kit.ts';
 
@@ -162,4 +164,28 @@ describe('a failed call with any other detail', () => {
   ])('P07: readAnswer on a %i with %j is %s', async (status, body, code) => {
     expect(await called(reply(status, body))).toStrictEqual({ ok: false, code, status });
   });
+});
+
+// Last, for the gate is one for the process: its start takes the sample's place.
+describe('the detail a built-in connector gives', () => {
+  it("P06: the monday connector's own readError reaches the runner: a spent day ends a read at once, also with HTTP 429", async () => {
+    const m = await startSource(monday, mondayFake);
+    try {
+      const { connectionId, features } = m;
+      const open = await openSource(m.db, m.actor, { connectionId, source: monday, features });
+      if (!open.ok) throw new Error(`openSource answers ${open.code}`);
+      const refusing = (code: string | null) => async () =>
+        reply(429, JSON.stringify(code === null ? {} : { errors: [{ extensions: { code } }] }));
+      for (const [code, seen] of [
+        ['DAILY_LIMIT_EXCEEDED', 'quota_spent'],
+        ['Rate Limit Exceeded', 'rate_limited'],
+        [null, 'rate_limited'],
+      ] as const) {
+        m.fault = refusing(code);
+        expect(await askSource(open.value, 'account', {})).toMatchObject({ ok: false, code: seen });
+      }
+    } finally {
+      await m.close();
+    }
+  }, 60_000);
 });

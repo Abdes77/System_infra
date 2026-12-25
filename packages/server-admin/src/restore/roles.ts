@@ -16,7 +16,7 @@ import {
   toSchemaView,
 } from '@erp/config';
 import { getPublished } from '@erp/config/server';
-import { type Json, type JsonObject, platformApi, type TenantDb } from '@erp/db';
+import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
 import type { SchemaView } from '@erp/records/model';
 
 /** A table, schema or column the snapshot does not have yet: what its roles may do is not known. */
@@ -28,7 +28,7 @@ const NOT_THERE = new Set(['42P01', '3F000', '42703']);
  * as they will after the restore (a published one never changes), on the admin role like every
  * other read of a run.
  */
-async function publishedObjects(db: TenantDb): Promise<EffectiveConfig | null> {
+export async function publishedObjects(db: TenantDb): Promise<EffectiveConfig | null> {
   try {
     const published = await getPublished(db);
     if (published === null) return { objects: [] };
@@ -89,6 +89,36 @@ async function boundTo(db: TenantDb, roles: readonly string[]): Promise<Map<stri
 }
 
 /**
+ * Per role of `roles`, the ids of what `boundTo` counts, in one text: one key revoked and another
+ * made is another list, though the count is the same (docs/DECISIONS.md F12-21).
+ */
+export async function boundIds(
+  db: TenantDb,
+  roles: readonly string[],
+): Promise<Map<string, string>> {
+  if (roles.length === 0) return new Map();
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select r.id::text as id, string_agg(b.id::text, ' ' order by b.id) as bound
+         from unnest($2::uuid[]) as r(id)
+         join lateral (
+           select k.id from tenant.api_keys k
+            where k.tenant_id = $1::uuid and k.role_id = r.id and k.status = 'active'
+              and (k.expires_at is null or k.expires_at > now())
+           union all
+           select u.id from tenant.portal_users u
+            where u.tenant_id = $1::uuid and r.id = any(u.role_ids) and u.status <> 'disabled'
+           union all
+           select w.id from tenant.webhook_endpoints w
+            where w.tenant_id = $1::uuid and w.role_id = r.id and w.status <> 'disabled') b on true
+        group by r.id`,
+      [tx.tenantId, [...roles]],
+    ),
+  );
+  return new Map(rows.map((r) => [String(r.id), String(r.bound)]));
+}
+
+/**
  * The roles of the snapshot's published configuration, member and portal roles alike, that the
  * restore gives back otherwise than they are live (`roleDefChanged`: grants, rules, field rules,
  * and the tag rules worked out over each side's own fields; or the audience), or that are gone
@@ -100,8 +130,15 @@ export async function roleDefinitionsChanged(
   live: TenantDb,
   snapshot: TenantDb,
 ): Promise<JsonObject[]> {
-  const now = await publishedObjects(live);
-  const then = await publishedObjects(snapshot);
+  return changedRoles(live, await publishedObjects(live), await publishedObjects(snapshot));
+}
+
+/** `roleDefinitionsChanged` for the two configurations as they were read. */
+export async function changedRoles(
+  live: TenantDb,
+  now: EffectiveConfig | null,
+  then: EffectiveConfig | null,
+): Promise<JsonObject[]> {
   const listed = then ?? now;
   if (listed === null) return [];
   const nowAudiences = now === null ? null : audiences(now);
@@ -119,22 +156,4 @@ export async function roleDefinitionsChanged(
   if (changed.length === 0) return [];
   const bound = await boundTo(live, changed);
   return changed.map((roleId) => ({ roleId, ...bound.get(roleId) }));
-}
-
-const entries = (value: Json | undefined): Json[] => (Array.isArray(value) ? value : []);
-
-/**
- * What of a report's `access` somebody must confirm before a real run: the users whose role rows
- * change and the roles that come back otherwise, as `user:<id>` and `role:<id>`. A report made
- * before the roles were listed names none, so the real run's own count refuses what it finds.
- */
-export function accessToReview(access: JsonObject): string[] {
-  const users = entries(access.tenantRolesChanged)
-    .filter((id): id is string => typeof id === 'string')
-    .map((id) => `user:${id.toLowerCase()}`);
-  const roles = entries(access.roleDefinitionsChanged).flatMap((entry) => {
-    const id = (entry as { roleId?: unknown } | null)?.roleId;
-    return typeof id === 'string' ? [`role:${id.toLowerCase()}`] : [];
-  });
-  return [...users, ...roles];
 }

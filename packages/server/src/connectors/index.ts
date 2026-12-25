@@ -26,7 +26,7 @@ export {
   readTokenAnswer,
   revokeRequest,
   type TokenAnswer,
-  type TokenAnswerOptions,
+  type TokenAnswerContext,
   type TokenGrant,
   tokenRequest,
   vendorErrorCode,
@@ -35,6 +35,7 @@ export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
 export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
 export {
   CLIENT_CREDENTIALS_RETRY_MS,
+  DEAD_TOKEN_CODES,
   REFRESH_CALL_LEASE_SECONDS,
   REFRESH_CALL_MARGIN_SECONDS,
   REFRESH_POLL_MS,
@@ -58,7 +59,9 @@ export {
   OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthStatus,
+  pauseRefresh,
   REFRESH_LEASE_SECONDS,
+  REFRESH_PAUSE_SECONDS,
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,

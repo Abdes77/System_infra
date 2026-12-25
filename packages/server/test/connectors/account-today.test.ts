@@ -528,7 +528,13 @@ describe('the fixtures of the track, each on the code of today', () => {
     );
 
     const connection = await ws.create({ connector: jsonDef.key });
-    expect(await callMe(connection)).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
+    // `invalid_request` to the platform's client pauses since chain F's repairs 7; before, it marked
+    // the connection (`oauth_refresh_failed`).
+    expect(await callMe(connection)).toMatchObject({ ok: false, code: 'oauth_refresh_paused' });
+    expect(await ws.oauthRow(connection)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_refused_code: 'oauth_invalid_request',
+    });
     expect(vendor.asked.at(-1)).toMatchObject({
       path: TOKEN_PATHS.json.token,
       outcome: 'http_400',

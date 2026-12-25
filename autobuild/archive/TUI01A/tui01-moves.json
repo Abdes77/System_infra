@@ -1,0 +1,20 @@
+{
+ "files": {},
+ "tests": [
+  {
+   "file": "apps/client/test/home.test.tsx",
+   "from": "Home > shows the welcome text when the configuration has no home page",
+   "to": "Home > shows the welcome text, and that nothing is set up, when no page opens"
+  },
+  {
+   "file": "apps/client/test/page-data-pages.test.tsx",
+   "from": "the / home redirect and the /p/ pages load their data first (QDSN.8) > (b) / without a home page shows the welcome text, and the app host the picker, reading no page data",
+   "to": "the / home redirect and the /p/ pages load their data first (QDSN.8) > (b) / without a page shows the welcome text, and the app host the picker, reading no page data"
+  },
+  {
+   "file": "packages/config/test/templates/templates.test.ts",
+   "from": "templates > crm navigation: dashboard, Sales with Deals (board, list), companies, contacts, tasks, notes, admin-only Settings",
+   "to": "templates > crm navigation: Today, dashboard, Sales with Deals (board, list), companies, contacts, tasks, notes, admin-only Settings"
+  }
+ ]
+}

@@ -31,7 +31,13 @@ import type { HostInfo } from '../../middleware/context.ts';
 import { stageRefusal } from '../../middleware/rpc.ts';
 import { authenticate } from '../../middleware/session.ts';
 import { runtimeReader } from '../../middleware/tenant-state.ts';
-import { getConnector, hostsForm, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
+import {
+  getConnector,
+  hostsForm,
+  oauthFeaturesOn,
+  oauthFlowUsable,
+  platformValues,
+} from '../registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
 import {
   ConnectionInputError,
@@ -219,13 +225,7 @@ async function finisherOf(
   // The tenant's state read now, not from a cache: a workspace locked a moment ago finishes nothing.
   const runtime = await runtimeReader().get(tenantId);
   const features = runtime?.features ?? [];
-  const outcome = await authenticate(
-    input.request,
-    input.host,
-    input.requestId,
-    undefined,
-    features,
-  );
+  const outcome = await authenticate(input.request, input.host, input.requestId, undefined);
   if (!outcome.ok) {
     if (outcome.status === 'NETWORK_NOT_ALLOWED')
       return { ok: false, refusal: { kind: 'network' } };
@@ -349,6 +349,8 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   try {
     const res = await egress().request({ ...request, secrets }, policy);
     const read = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
+      sent: [code, client.secret],
+      platform: Object.values(platformValues(def).values),
       defaultLifetimeSeconds: def.oauth.defaultLifetimeSeconds,
     });
     answer = cleanTokenAnswer(def, read, { client });

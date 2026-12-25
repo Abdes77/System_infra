@@ -49,7 +49,13 @@ interface Listed {
   protocol: string;
   name: string;
   status: string;
-  oidc: { issuer: string; clientId: string; hasClientSecret: boolean } | null;
+  oidc: {
+    issuer: string;
+    clientId: string;
+    hasClientSecret: boolean;
+    companyOnly: boolean;
+    issuerKind: string;
+  } | null;
   saml: { entityId: string; ssoUrl: string; certificates: string[] } | null;
   claimMap: Record<string, string>;
   jit: boolean;
@@ -286,7 +292,13 @@ describe('saving and listing', () => {
       protocol: 'oidc',
       name: 'Acme ID',
       status: 'draft',
-      oidc: { issuer: ISSUER, clientId: CLIENT_ID, hasClientSecret: true },
+      oidc: {
+        issuer: ISSUER,
+        clientId: CLIENT_ID,
+        hasClientSecret: true,
+        companyOnly: false,
+        issuerKind: 'unknown',
+      },
       saml: null,
       claimMap: { email: 'upn', groups: 'roles' },
       jit: false,
@@ -307,6 +319,7 @@ describe('saving and listing', () => {
       metadataUrls: hosts.map((h) => `https://${h}/api/sso/saml/metadata/${s.id}`),
     });
     expect(await list(a)).toEqual({
+      editable: true,
       connections: [c, s],
       domains: [
         {
@@ -487,6 +500,118 @@ describe('the checks', () => {
       status: 'active',
     });
     expect(issues(on)).toEqual(['roleIds:unknown_role']);
+    await remove(a, c.id);
+  });
+});
+
+describe('the statement companyOnly', () => {
+  const stated = (over: Input = {}) => oidc({}, { companyOnly: true, ...over });
+  /** The same connection with other parts of its `oidc`; the client secret stays. */
+  const again = (over: Input = {}): Input => ({
+    oidc: { issuer: ISSUER, clientId: CLIENT_ID, ...over },
+  });
+  const said = (c: Listed) => c.oidc?.companyOnly;
+
+  it('is stored, listed and in the audit row, and stays until it is taken back', async () => {
+    const c = await saved(a, stated());
+    expect(c.oidc).toMatchObject({ companyOnly: true, issuerKind: 'unknown' });
+    expect((await list(a)).connections).toEqual([c]);
+    expect((await getConnection(a.db, c.id))?.oidc?.companyOnly).toBe(true);
+    // Left out, with and without the other settings of the part.
+    const renamed = await change(a, c, { name: 'Renamed' });
+    expect(said(renamed)).toBe(true);
+    const same = await change(a, renamed, again());
+    expect(said(same)).toBe(true);
+    expect(said(await change(a, same, again({ companyOnly: false })))).toBe(false);
+    const audit = await auditOf(a, c.id);
+    const of = (side: 'old' | 'new') =>
+      audit.map((r) => (r.detail[side] as { oidc: Input } | null)?.oidc.companyOnly);
+    expect(of('new')).toEqual([true, true, true, false]);
+    expect(of('old')).toEqual([undefined, true, true, true]);
+    await remove(a, c.id);
+  });
+
+  it('is refused for a shared issuer: oidc_issuer_shared, nothing stored', async () => {
+    const before = await rowsOf(a);
+    for (const issuer of [
+      'https://accounts.google.com',
+      'https://login.microsoftonline.com/consumers/v2.0',
+      'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0',
+      'https://appleid.apple.com',
+      'https://gitlab.com',
+    ]) {
+      expect(issues(await save(a, stated({ issuer }))), issuer).toEqual([
+        'oidc.companyOnly:oidc_issuer_shared',
+      ]);
+    }
+    expect(await rowsOf(a)).toEqual(before);
+    const google = await saved(a, oidc({}, { issuer: 'https://accounts.google.com' }));
+    expect(google.oidc).toMatchObject({ companyOnly: false, issuerKind: 'google' });
+    await remove(a, google.id);
+  });
+
+  it('does not follow a change of the issuer or the client id, unless it is said again', async () => {
+    for (const moved of [{ issuer: `${IDP}/oidc/next` }, { clientId: 'client-2' }]) {
+      const c = await saved(a, stated());
+      expect(said(c)).toBe(true);
+      const next = await change(a, c, again(moved));
+      expect(said(next)).toBe(false);
+      // Back to the first one: what was said of it is gone.
+      const back = await change(a, next, again());
+      expect(said(back)).toBe(false);
+      expect(said(await change(a, back, again({ ...moved, companyOnly: true })))).toBe(true);
+      await remove(a, c.id);
+    }
+  });
+
+  it('setting it and taking it back unlinks nobody and ends no session', async () => {
+    let c = await saved(a, oidc({ status: 'active' }));
+    await link(a, c.id);
+    for (const companyOnly of [true, false]) {
+      const written = await topicsOf(a, c.id, async () => {
+        c = await change(a, c, again({ companyOnly }));
+      });
+      expect(said(c)).toBe(companyOnly);
+      expect(written).toEqual(['save']);
+      expect(await links(a, c.id)).toEqual([1, 1]);
+    }
+    await remove(a, c.id);
+  });
+
+  it('needs the grant manageMembers and a fresh sign-in', async () => {
+    const c = await saved(a, oidc());
+    const input = { ...stated(), id: c.id, version: c.version };
+    const asViewer = await call(a, 'signin.ssoSave', input, a.members.viewer.session);
+    expect(asViewer.status).toBe(403);
+    const old = await signInAs(a.members.admin.email, a.host);
+    const token = decodeURIComponent(/session_token=([^;]+)/.exec(old.cookie)?.[1] ?? '');
+    await platformSql(
+      `update auth.session set authenticated_at = now() - interval '2 hours',
+                               created_at = now() - interval '2 hours' where token = $1`,
+      [token.split('.')[0]],
+    );
+    const stale = await call<ErrorBody>(a, 'signin.ssoSave', input, old);
+    expect(stale.data).toMatchObject({ code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } });
+    expect((await getConnection(a.db, c.id))?.version).toBe(1);
+    await remove(a, c.id);
+  });
+
+  it('issuerKind says own for a host of a verified domain', async () => {
+    const domain = `${unique('own')}.test`;
+    const c = await saved(a, oidc({}, { issuer: `https://id.${domain}` }));
+    expect(c.oidc?.issuerKind).toBe('unknown');
+    await sql(
+      a,
+      `insert into tenant.sso_domains (tenant_id, domain, token, verified_at)
+       values ($1::uuid, $2, 'token', now())`,
+      [a.tenantId, domain],
+    );
+    expect((await list(a)).connections[0]?.oidc?.issuerKind).toBe('own');
+    expect((await change(a, c, { name: 'Renamed' })).oidc?.issuerKind).toBe('own');
+    await sql(a, 'delete from tenant.sso_domains where tenant_id = $1::uuid and domain = $2', [
+      a.tenantId,
+      domain,
+    ]);
     await remove(a, c.id);
   });
 });

@@ -14,9 +14,10 @@ export type {
   GuardItem,
   GuardReason,
   GuardVerdict,
+  SpendEffect,
   WorstCase,
 } from './guard.ts';
-export { guardChanges } from './guard.ts';
+export { guardChanges, spendEffect } from './guard.ts';
 export { itemAfter } from './item.ts';
 export type { ClickIdName, Landing } from './landing.ts';
 export { landingUrl, parseLanding } from './landing.ts';
