@@ -579,6 +579,8 @@ describe('the request, bound to the closing it was made for', () => {
     const w = await byItself();
     await setStatus(w.id, 'active');
     await setStatus(w.id, 'closed');
+    // Closed after the deletion was made: without the new closing it would end `not_closed`.
+    await closeAt(w.id, new Date(Date.now() + 1_000));
     // A running export keeps the request from running it to its end.
     const endExport = await runningExport(w.id);
     const res = await ask(w);
