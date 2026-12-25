@@ -130,13 +130,16 @@ export async function startTurn(
   if (!created) return { row, lease };
   const refused = await counted();
   if (refused === null) return { row, lease };
-  try {
-    // A turn that has just begun has saved nothing, so its end has no text.
-    const ended = await endTurn(portOf(ctx, row, ''), { row, lease }, without('failed', refused));
-    return { row: ended.row, lease: null };
-  } catch (error) {
-    if (!isLost(error)) throw error;
-    return { row: await rowNow(ctx, row), lease: null };
+  for (let tries = 1; ; tries += 1) {
+    try {
+      // A turn that has just begun has saved nothing, so its end has no text.
+      const ended = await endTurn(portOf(ctx, row, ''), { row, lease }, without('failed', refused));
+      return { row: ended.row, lease: null };
+    } catch (error) {
+      if (isLost(error)) return { row: await rowNow(ctx, row), lease: null };
+      // Left `working` it would be run without having been counted.
+      if (reasonOf(error) !== 'busy' || tries > 1) throw error;
+    }
   }
 }
 

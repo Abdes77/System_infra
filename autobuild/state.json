@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
   "lean": true,
-  "current": {
-    "id": "TAS1S03c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f0d5178779c165e43aca709f506e1bda38e9466c",
-    "issued": false,
-    "issued_at": "2026-12-25T14:57:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "TAS1S03c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T16:29:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S11a": {
       "status": "todo",
@@ -214,5 +209,6 @@
     "TAS1S15"
   ],
   "watchdog": "trig_01ApYesNBSEYR22zMpqQSwJ1",
-  "runner_started_at": "2026-12-24T23:52:04Z"
+  "runner_started_at": "2026-12-24T23:52:04Z",
+  "reason": "briefs with the notes of S03c"
 }

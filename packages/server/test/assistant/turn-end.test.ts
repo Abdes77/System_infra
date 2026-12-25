@@ -659,6 +659,17 @@ describe('the same message again', () => {
     expect(await rowOf(input.turnId)).toMatchObject(isEmpty);
     expect([model.asked, await stored()]).toEqual([0, was]);
   });
+
+  it('whose count was refused while the database was busy: ended all the same', async () => {
+    const input = message();
+    const model = scripted();
+    before.set('assistant.turn_end', isBusy);
+    const turn = await send(input, { counted: async () => 'user_day' });
+    expect(turn).toMatchObject({ state: 'failed', code: 'user_day' });
+    expect(before.size).toBe(0);
+    expect(await rowOf(input.turnId)).toMatchObject({ state: 'failed', ...isEmpty });
+    expect(model.asked).toBe(0);
+  });
 });
 
 const count = (typeId: string) => ({ typeId, measures: [{ fn: 'count' }] });

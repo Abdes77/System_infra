@@ -336,11 +336,17 @@ export interface ConversationMessage {
   parts: AskPart[];
   /** Null for a question. */
   stopped: ConverseAnswer['stopped'] | null;
-  /** The answer drew on records the user may no longer read: it has no parts. */
+  /**
+   * The answer drew on records the user may no longer read: it has no parts, but for the bare
+   * proposals that the assistant saved.
+   */
   withheld: boolean;
   createdAt: string;
 }
-/** A stored conversation with its messages in order; a closed one has no messages. */
+/**
+ * A stored conversation with its messages in order; a closed one has only the withheld answers in
+ * which the assistant saved something.
+ */
 export interface Conversation {
   id: string;
   title: string;
