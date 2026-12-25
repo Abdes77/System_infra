@@ -3,17 +3,16 @@
 For whoever continues: autobuild/steps/TAB4-session.md is the procedure; autobuild/state.json is where the run is.
 Session: session_016RdqYhVbz9akyiTBSGAWhq (chain F). Check-in: trig_01616Bn7w5oococuJsBdpS5E, minute 36.
 
-## State on 25 December 2026, 10:55 UTC
+## State on 25 December 2026, 19:50 UTC
 
-- **Done and reviewed:** TAB4S01, TAB4S02a (migrations 4330 to 4333), TAB4S02b, TAB4S03a.
-- Round 5 of the brief readings is in the briefs (autobuild/PLAN_REVIEW.md); `main` is merged after it, on the wish of the chain session.
-- A full `pnpm verify` takes about 60 minutes here. KINB9 can turn it red (order 453), and T12E harden 10 when it runs across a full minute; see autobuild/steps/TAB4-common.md and the report of TAB4S02b.
+- **Done and reviewed, 9 of 24:** TAB4S01, S02a (migrations 4330 to 4333), S02b, S03a, S03b, S05a, S05d, S05b, S07a.
+- The run is paused for the merge of TAB2, which is in `main` now: `origin/main` at 44bf6a0d121e5c384ce113961b9c397b1ea07009 is merged (session page, list 3).
+- A full `pnpm verify` takes about 65 minutes here. KINB9 can turn it red (order 453), and T12E harden 10 when it runs across a full minute; see autobuild/steps/TAB4-common.md and the report of TAB4S02b.
 
 ## Next
 
-1. `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`: TAB4S03b, then S05a, S05d, S05b, S07a: they need only `main`. S03b and S05a have a Sonnet builder: session page, list 2.
-2. Then the merge of TAB2 at 15774e4fd27cc80d09b4c234fff5a31d1a4a87b2 (order 542), list 3 of the session page. Look on the board first whether chain E named a later head.
-3. TAB3 is not ready (`node autobuild/steps/tab4-checks.mjs condition TAB3`). Its TAB3S09d is done (order 790, head 91a288c444).
+1. Finish list 3 of the session page (merge commit, repairs, `t4 needs TAB2`, `ab replan`, `ab resume`, `ab next`): it issues TAB4M2. Then S06a (Sonnet), S06b, S03c, S03d.
+2. TAB3 is built on by chain F on branch claude/final-build-tab3-e-f. The chain session sends the head when TAB3S14b is reviewed; before that nothing of TAB3 is merged. Nothing left to build: pause, write autobuild/PAUSED.md, push, and send the chain session "parked".
 
 ## Said to others
 
