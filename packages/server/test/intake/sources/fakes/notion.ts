@@ -115,7 +115,7 @@ export interface NotionSettings {
   shortPages: boolean;
   /** A mention of a page or person past 25 in a row: left out, or `Untitled`. */
   mentionsPastCut: 'left_out' | 'untitled';
-  /** A row's title and text pieces, options and files end at 100 without a sign. */
+  /** A row's title and text pieces, options, files and rollup arrays end at 100 without a sign. */
   cutAtHundred: boolean;
   /** A rollup over a hidden relation is left out of the schema with it. */
   hideRollups: boolean;
@@ -801,8 +801,10 @@ function checkRow(columns: readonly FakeColumn[], row: FakeNotionRow): void {
 const NEW_CONFIG: Record<string, JsonObject> = {
   select: { options: [] },
   multi_select: { options: [] },
-  status: { options: [], groups: [] },
+  status: { default_option: null, options: [], groups: [] },
   number: { format: 'number' },
+  unique_id: { prefix: null },
+  formula: { expression: '' },
 };
 
 const LISTED = ['title', 'rich_text', 'people', 'relation', 'rollup'];
@@ -994,6 +996,9 @@ function notionWorld(
     }
     if (column.type === 'people') return { ...head, people: (value as Json[]).slice(0, ROW_CUT) };
     if (Array.isArray(value)) return { ...head, [column.type]: capped(value) };
+    if (column.type === 'rollup' && isObject(value) && Array.isArray(value.array)) {
+      return { ...head, rollup: { ...value, array: capped(value.array) } };
+    }
     return { ...head, [column.type]: value };
   }
 

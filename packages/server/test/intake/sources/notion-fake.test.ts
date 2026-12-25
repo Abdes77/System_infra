@@ -1120,33 +1120,47 @@ describe('cut at 100', () => {
     external: { url: `https://files.example.com/${i}` },
   }));
   const texts = richText(...Array.from({ length: 101 }, (_, i) => `${i};`));
+  const sums = Array.from({ length: 130 }, (_, i) => ({ type: 'number', number: i }));
   const table: FakeTable = {
     ...VALUES,
     columns: [
       column('Name', 'title', 'title'),
       { ...column('Tags', 'multi_select'), config: { options } },
       column('Files', 'files'),
+      column('Shown', 'rollup'),
     ],
     rows: [
       {
         id: ROW,
         created: '2026-03-02T08:00:00.000Z',
-        values: { Name: texts, Tags: options, Files: files },
+        values: {
+          Name: texts,
+          Tags: options,
+          Files: files,
+          Shown: { type: 'array', array: sums, function: 'show_original' },
+        },
       },
     ],
   };
 
   it.each([true, false])('by option %s, without a sign', async (cutAtHundred) => {
     const { world } = open({ cutAtHundred, tables: [table] });
-    const page = await query(world, {}, LINKED, ['title', 'tags', 'files']);
+    const page = await query(world, {}, LINKED, ['title', 'tags', 'files', 'shown']);
     const row = propertiesOf(results(page)[0]);
     expect(row.Name?.title).toHaveLength(cutAtHundred ? 100 : 101);
     expect(row.Tags?.multi_select).toHaveLength(cutAtHundred ? 100 : 120);
     expect(row.Files?.files).toHaveLength(cutAtHundred ? 100 : 101);
+    expect(row.Shown?.rollup).toEqual({
+      type: 'array',
+      array: cutAtHundred ? sums.slice(0, 100) : sums,
+      function: 'show_original',
+    });
     expect(Object.keys(row.Name ?? {})).toEqual(['id', 'type', 'title']);
     // The property endpoint pages a title, and gives options and files in one item.
     const title = await every(world, `/v1/pages/${ROW}/properties/title`);
     expect(title.flatMap(results)).toHaveLength(101);
+    const shown = await every(world, `/v1/pages/${ROW}/properties/shown`);
+    expect(shown.flatMap(results)).toHaveLength(130);
     const tags = await ask(world, {
       url: `/v1/pages/${ROW}/properties/tags`,
     });
@@ -1232,6 +1246,18 @@ describe('empty forms', () => {
     const [first] = results(await query(world, {}, BERTHS));
     const [text] = (propertiesOf(first).Name?.title ?? []) as JsonObject[];
     expect(text?.annotations).toEqual(ANNOTATIONS);
+  });
+});
+
+describe('a changed type', () => {
+  it.each([
+    ['status', { default_option: null, options: [], groups: [] }],
+    ['unique_id', { prefix: null }],
+    ['formula', { expression: '' }],
+  ])('has the members the vendor requires: %s', async (type, config) => {
+    const { world } = open();
+    world.retype(BERTHS, 'Kind', type);
+    expect((await schema(world)).Kind).toMatchObject({ type, [type]: config });
   });
 });
 
