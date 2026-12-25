@@ -1,0 +1,16 @@
+{
+ "step": "TADQS03a",
+ "at": "2026-12-25T05:37:23.056Z",
+ "exit": 0,
+ "seconds": 2774,
+ "files": 2492,
+ "tests": 106286,
+ "failed": 0,
+ "head": "39dacb46118c28c0256f79ea14abdce8db90d0cf",
+ "code": {
+  "packages/records/test/owner/stored-totals.test.ts": "9d768abf98303c050eeef7978a793b3cb8f77adb171e513e2c588b0f1a2f703e",
+  "packages/records/test/rollup/store-answer.test.ts": "0d706fb61def3eaeb75a0ca2d50f69dceec089e8c9015e968546330a17d1010a",
+  "packages/server/src/advertising/business-profile/facts.ts": "e078d449bdb81f42730663375e4fc8b8a9d4553dcc524324a797d38ed8e7cef6",
+  "packages/server/test/advertising/business-profile/facts.test.ts": "952b649811ad789947596b746ddde53ef1ea0f0610c36b19b0d29029a6a0a109"
+ }
+}
