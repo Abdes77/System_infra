@@ -23,6 +23,8 @@ function checkCount(list: readonly unknown[], field: string): void {
 const matchType = (match: WireKeyword['match']): string =>
   MATCH_TYPES.get(match) ?? refuse('not_supported', 'keywords', 'This match type is not known.');
 
+type Item = { id: string | null; error: WireError | null };
+
 /**
  * Each item: an id only where there is one and no error. An error beside an id leaves the outcome
  * open, and so does an item with neither. One id for two items says that one of them is not there.
@@ -31,7 +33,7 @@ function itemResults(
   raws: readonly unknown[],
   errors: readonly (WireError | null)[],
   member: string,
-): { id: string | null; error: WireError | null }[] {
+): Item[] {
   const ids = raws.map(idFrom);
   return raws.map((raw, i) => {
     const error = errors[i] ?? null;
@@ -130,7 +132,7 @@ export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
     const items = itemResults(ids, partialErrors(entries, count, response), 'KeywordIds');
     return {
       ok: true,
-      value: items.map((item, i) => ({ text: (input.keywords[i] as WireKeyword).text, ...item })),
+      value: input.keywords.map(({ text }, i) => ({ text, ...(items[i] as Item) })),
     };
   },
 };

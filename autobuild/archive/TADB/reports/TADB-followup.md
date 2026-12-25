@@ -131,3 +131,11 @@ Deviations:
 - E3: an entry that has an error of its own beside the shared id keeps that error, with the outcome `unknown`; it says more than `unreadable`.
 
 Seen and left: `level` of a report has the gap of F4 (`['campaign']` passes the check of `submitReport` and `downloadReport`). No review named it as a finding, and no amount goes wrong.
+
+## After the check of the repairs
+
+The Fable review of the money parts read the repairs again on 25 December 2026: they hold; of 22 faults in the
+new lines 21 turned a test red. Repaired after it: the missing case with two negative words (that fault is red
+now), and `createKeywords.parse`, which threw for a hole in the list it was asked with. Left: a context whose
+`currency` throws when it is read is refused also where no amount is read; and a report's `level` that is no text
+(`['campaign']`) passes `submitReport`, by reading without a wrong amount.

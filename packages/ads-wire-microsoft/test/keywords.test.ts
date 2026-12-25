@@ -53,6 +53,18 @@ function wordFates(json: unknown): string[] {
 }
 
 describe('createKeywords', () => {
+  it('reads an answer without throwing when the list it was asked with has a hole', () => {
+    const keywords = new Array(1);
+    const json = { KeywordIds: ['1'], PartialErrors: [] };
+    const parse = () =>
+      createKeywords.parse(
+        BASE_CONTEXT,
+        { campaignId: '1', adGroupId: '1', keywords },
+        answered(json),
+      );
+    expect(parse).not.toThrow();
+  });
+
   it('keeps the order around an error in the middle', () => {
     const json = {
       KeywordIds: ['9000000701', null, '9000000703'],
@@ -188,6 +200,14 @@ describe('addNegativeKeywords', () => {
     expect(wordFates(json([collection({ Code: 1100 })], null, null, null))).toEqual(
       Array(3).fill('1100 notFound not_applied'),
     );
+    const parse = (texts: string[], ...list: null[]) =>
+      addNegativeKeywords.parse(
+        BASE_CONTEXT,
+        { campaignId: IDS.campaignId, texts },
+        answered(json([exists], ...list)),
+      );
+    const unsaid = { error: { code: '4335', outcome: 'unknown' } };
+    expect(parse(['free', 'jobs'], null, null)).toMatchObject({ value: [unsaid, unsaid] });
     // With one word there is no other that it could mean.
     const one = { campaignId: IDS.campaignId, texts: ['free'] };
     const answer = addNegativeKeywords.parse(BASE_CONTEXT, one, answered(json([exists], null)));
