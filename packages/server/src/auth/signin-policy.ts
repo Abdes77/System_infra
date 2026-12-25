@@ -9,7 +9,7 @@
 // The row may also require it of the people of the tenant's verified domains (`ssoRequired`, all but
 // the break-glass member): `mustUseSso` says of whom, and it holds only while `sso` is accepted.
 import { SIGNIN_FIRST_FACTORS, SIGNIN_SECOND_FACTORS } from '@erp/api-contract';
-import { getTenantDb, platformApi } from '@erp/db';
+import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { ttlCache } from '../middleware/cache.ts';
 import { activeConnections, SSO_METHOD } from '../sso/connections.ts';
 import { verifiedDomains } from '../sso/domains.ts';
@@ -319,17 +319,18 @@ async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
   return runtime?.features ?? [];
 }
 
-/** The tenant's saved row, read now. */
-const readRow = (tenantId: string): Promise<SigninPolicyRow | null> =>
-  getTenantDb(tenantId).read(async (tx) => {
+/** The saved row of the tenant of `db`, read now. */
+export const readSigninPolicyRow = (db: Pick<TenantDb, 'read'>): Promise<SigninPolicyRow | null> =>
+  db.read(async (tx) => {
     const rows = await tx.query<SigninPolicyRow>(
       `select methods, second_factor, idle_minutes, remember_idle_days, absolute_hours,
               sso_required, break_glass_user_id::text, version
          from tenant.signin_policy where tenant_id = $1::uuid`,
-      [tenantId],
+      [tx.tenantId],
     );
     return rows[0] ?? null;
   });
+const readRow = (tenantId: string) => readSigninPolicyRow(getTenantDb(tenantId));
 
 /** How long a process may use a saved row it read for `savedPolicyRow`. */
 export const SAVED_POLICY_TTL_MS = 30_000;

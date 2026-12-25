@@ -33,6 +33,11 @@ export interface ReadinessDeps {
    * bundle holds none of its code (check `deploy-build`).
    */
   signInWithoutAddress?: () => Promise<boolean | null>;
+  /**
+   * Whether a workspace has a saved sign-in rule this deployment cannot meet
+   * (../auth/unmet-rules.ts). Given by the client app as the one above, else null.
+   */
+  signinRuleUnmet?: () => Promise<boolean | null>;
   /** The environment the settings and the queue's configuration are read from. */
   env?: NodeJS.ProcessEnv;
   /** The clock of the one-hour window of dead jobs. */
@@ -207,16 +212,26 @@ function missingConfiguration(env: NodeJS.ProcessEnv): string[] {
   return names;
 }
 
-/** Whether sign-in requests share the count of those without an address; null when unreadable. */
-async function addressFact(deps: ReadinessDeps, deadlineMs: number): Promise<boolean | null> {
-  const read = deps.signInWithoutAddress;
+/** A yes-or-no fact of a seam under the deadline; null without the seam and when unreadable. */
+async function seamFact(
+  read: (() => Promise<boolean | null>) | undefined,
+  unreadable: string,
+  deadlineMs: number,
+): Promise<boolean | null> {
   if (read === undefined) return null;
   try {
     return await withinDeadline(Promise.resolve().then(read), deadlineMs);
   } catch (error) {
-    console.error('health: sign_in_count_unreadable', scrubError(error));
+    console.error(`health: ${unreadable}`, scrubError(error));
     return null;
   }
+}
+
+/** Whether a saved sign-in rule cannot be met. The log names no workspace, the command does. */
+async function ruleFact(deps: ReadinessDeps, deadlineMs: number): Promise<boolean | null> {
+  const unmet = await seamFact(deps.signinRuleUnmet, 'signin_rules_unreadable', deadlineMs);
+  if (unmet) console.error('health: signin_rule_unmet (pnpm signin:rules names the workspaces)');
+  return unmet;
 }
 
 /** The facts of the readiness verdict. Never rejects. */
@@ -229,10 +244,15 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     deps.ping ?? (() => pingDb('client')),
     deadlineMs,
   );
-  const [queue, withoutAddress] =
+  const [queue, withoutAddress, ruleUnmet] =
     database === 'ok'
-      ? await Promise.all([queueFacts(deps, env, now, deadlineMs), addressFact(deps, deadlineMs)])
-      : [{ queueLagSeconds: null, deadJobs: null }, null];
+      ? await Promise.all([
+          queueFacts(deps, env, now, deadlineMs),
+          // Whether sign-in requests share the count of those without an address.
+          seamFact(deps.signInWithoutAddress, 'sign_in_count_unreadable', deadlineMs),
+          ruleFact(deps, deadlineMs),
+        ])
+      : [{ queueLagSeconds: null, deadJobs: null }, null, null];
   return {
     database,
     // Unknown on purpose: the client role cannot read `schema_migrations`, and readiness adds
@@ -241,5 +261,6 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     ...queue,
     missingConfiguration: missingConfiguration(env),
     signInWithoutAddress: withoutAddress,
+    signinRuleUnmet: ruleUnmet,
   };
 }

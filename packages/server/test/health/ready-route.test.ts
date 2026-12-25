@@ -25,6 +25,7 @@ const good: ReadinessFacts = {
   deadJobs: 0,
   missingConfiguration: [],
   signInWithoutAddress: false,
+  signinRuleUnmet: false,
 };
 
 function appWith(facts: ReadinessFacts, now: () => number = () => 0) {
@@ -67,6 +68,7 @@ describe('GET /api/health/ready with a stub gather', () => {
     [{ deadJobs: 51 }, 'jobs-dead'],
     [{ missingConfiguration: ['AUTH_SECRET'] }, 'configuration-missing'],
     [{ signInWithoutAddress: true }, 'client-address-missing'],
+    [{ signinRuleUnmet: true }, 'signin-rule-unmet'],
   ];
   it.each(failing)(
     '%j alone answers 503 with exactly %s for the token holder',

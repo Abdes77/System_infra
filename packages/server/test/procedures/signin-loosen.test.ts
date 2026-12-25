@@ -232,6 +232,23 @@ describe('signin.policyLoosen', () => {
     });
   });
 
+  it('is the way back into a workspace whose kept rule nobody can meet here', async () => {
+    // No key is held and no passkey is deployed: the rule stays what it is, the emailed code is out.
+    await store({ methods: ['passkey'], sso: false });
+    const { email } = w.members.viewer;
+    await expect(signInAs(email, w.host)).rejects.toThrow('answered 403');
+    const support = await supportSession();
+    expect((await loosen(['methods'], 3, support, 'Passkeys are off')).status).toBe(200);
+    // Still required: a sign-in with the code alone is one for enrolling a second factor only.
+    const pending = await signInAs(email, w.host);
+    expect(await call('me.get', undefined, pending)).toMatchObject({
+      status: 403,
+      data: { code: 'SIGNIN_REQUIRED', data: { reason: 'second-factor' } },
+    });
+    expect((await loosen(['secondFactor'], 4, support, 'No authenticator')).status).toBe(200);
+    expect((await call('me.get', undefined, await signInAs(email, w.host))).status).toBe(200);
+  });
+
   it('answers in a read-only and in a shut workspace, as policyGet does', async () => {
     const overdue = (days: number | null) =>
       sql(
