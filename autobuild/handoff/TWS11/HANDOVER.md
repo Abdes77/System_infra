@@ -1,15 +1,16 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 25 December 2026, 04:12 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 11); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 25 December 2026, 04:50 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 11); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Done, reviewed, pushed (13 of 27): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06. Last review commit 5bdc82cea.
-- **S07b: built, gate passed (2cde77f92, 04:10 UTC); its independent review runs, not closed.** Full verify on the merged tree: exit 0 in 3,498 s, 112,970 passed, commit 975e2a4a8, rebuilt database. After it only hand-over files and `profile.test.ts` changed (TWS5's repair 54f9f67c7, that change alone; TWS5's newer file has a case for code not here). What the reviewer was asked beyond its prompt: `.tmp/session/REVIEW_ADD.md` (not in git): the step; the planted fault "another tenant's file in the staff export"; the merges of main.
+- Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **No step is open, no agent runs.**
+- S07b closed 04:40 UTC. Full verify on the merged tree: exit 0 in 3,498 s, 112,970 passed (975e2a4a8). Its review then repaired `people.ts` (six kinds of private facts that were stored, missed writings of personal numbers) and its tests; the gate's checks ran on that. **The repairs of S07b's review are not yet proven by a full run**: S06b's run does it.
 - **S06 is proven by that run too** (the first green full run after its review).
-- **Main is merged**: 6d5ba172d (3ba862cac) and 268a83246 (fccd63fb6). Decided by hand: `docs/DECISIONS.md`, section "merge of main 3ba862cac". S07b's reviewer reads it as part 2; until its report says so nobody independent has.
+- **Main is merged**: 6d5ba172d (3ba862cac) and 268a83246 (fccd63fb6). Decided by hand: `docs/DECISIONS.md`, section "merge of main 3ba862cac". S07b's reviewer read the points decided by hand (export with six planted faults, one of them "bytes by `object_key`"; the two tests of main's; the door list; the CONTRACT line) and found them right; not every resolved file.
 
 ## What comes next, in order
-1. S07b: when `autobuild/reports/TWS11S07b.review.md` is there: `pause`, then `gate --wait 540`. When it is not and no agent runs: `takeover`, `next`, start the reviewer it prints.
+1. **S06b** (plan and brief are ready, `autobuild/steps/TWS11S06b.md`): `node autobuild/ab.mjs takeover --lean`, `next`, start the builder it prints (opus, high). One full verify, about 3,500 s, alone on the machine.
+2. S07, S10a, S08; S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main (merge main first); S11a, S11b; closing (CHAIN.md step 6).
 2. Put S06b into the plan (see Owed) and build it. 3. S07, S10a, S08; S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main; S11a, S11b; closing (CHAIN.md step 6).
 - Nothing stops the run by itself. To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
@@ -34,9 +35,10 @@ Written 25 December 2026, 04:12 UTC. Branch `claude/final-build-tws11`; everythi
 
 ## Owed
 - `pnpm kpi:k1 --gate` on the merged code; the stronger-model reviews (Fable row below).
-- TWS11-S06-1 and TWS11-S06-5 are OURS (ruling of 18:58 UTC, replaces the one of 18:57): step S06b, brief `TWS11S06b.md` beside this file; NOT in the plan yet. At the next pause (before the gate that closes S07b's review): copy it to `autobuild/steps/`, put the step before S07 (opus, high), take the procedure out of S10f (it becomes a screen only, with hide, show again and remove), and give S09c a line: a picture a person hid or removed after the point of a restore stays so.
-- For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. The review did NOT plant that fault; plant it at closing (read by the row's `object_key`), see the test red, name it.
-- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S06); add each later step's commits.
+- TWS11-S06-1, S06-5 and S07b-8 are S06b's.
+- For the chain session to decide: TWS11-S07b-9 (a private fact about a named person that the model files outside `team` is stored) and S07b-10 (harmless team facts refused by the brief's wording). Default until then: as the brief says.
+- For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. Planted by S07b's review (bytes read by the row's `object_key`): "archives the pictures of the website with their bytes, hidden ones too" in `export-delete.test.ts` goes red. S06b changes that place: plant it again there.
+- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S07b); add each later step's commits.
 - For TWS5, told to the chain session: TWS11-S05d-1 (`restore.ts` reads audit rows by the start of their transaction; before the first internal file).
 - Told to others already: TWS5 places `public` facts after `website` (TWS11-S05a-1; TWS5 S14a does it); the `555` test (S05a-6, keeper); the half character pair in main's `crawl-job.ts` (board order 294, our commit 4ca1d7f2d).
 

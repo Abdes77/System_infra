@@ -29,7 +29,8 @@ No migration: `4549` is S08's, and none is needed.
    - `knowledge.images.remove` (`change`): `{ id, expectedVersion }`, final, also for the picture that is the logo.
    Unknown, removed or another tenant's id: `NOT_FOUND`; stale version: `CONFLICT`; a write under the tenant's knowledge lock.
 7. **The logo**: `chooseLogo` never takes a hidden or removed picture; when the logo a reading set is hidden or removed, the best shown one of the last reading takes its place at the next run, and until then readers leave it out as today. A logo a person chose is never replaced; hiding it leaves the profile without one.
-8. Audit rows and events carry ids and states, never an address, a text or a key.
+8. **The alternative text is text about people too** (TWS11-S07b-8): `altOf` in `packages/knowledge/src/profile/brand-pictures.ts` judges it with `personalFact` as a fact of category `team` and keeps null when it is refused ("Anna Berg, 070-…"). A picture without its text is still a picture. Nothing is deployed, so no stored row needs a repair.
+9. Audit rows and events carry ids and states, never an address, a text or a key.
 
 ## Read
 
@@ -37,7 +38,7 @@ No migration: `4549` is S08's, and none is needed.
 
 ## Owns
 
-- `brand-pictures.ts`; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/lifecycle/export.ts` (back to main's); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the two rows in `autobuild/FINDINGS.md`
+- `brand-pictures.ts` of the server and `altOf` in that of `packages/knowledge/src/profile`, with a test; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/lifecycle/export.ts` (back to main's); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the three rows in `autobuild/FINDINGS.md` (S06-1, S06-5, S07b-8)
 
 ## Never
 
@@ -50,7 +51,7 @@ No migration: `4549` is S08's, and none is needed.
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
-- `pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/files packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore` passes; `pnpm check:contract` passes
+- `pnpm test packages/knowledge packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/files packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore` passes; `pnpm check:contract` passes
 - `storage_bytes` rises by the file's exact size when a picture is stored, stays when it is hidden, falls by it once a removed one's job has run
 - the export holds each picture's file once, hidden ones too, removed ones not, and none of another tenant: with a planted fault in the test (a row whose `object_key` names another tenant's object) nothing of it is in the archive
 - each row of the table of item 2 against: a reading again, the same bytes at another address, removing the website, adding it again, adding another one

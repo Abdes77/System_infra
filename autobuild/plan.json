@@ -22,7 +22,8 @@
     "8. TWS11S10a must go to an agent that built or reviewed none of S01 to S05c, and TWS11S11a to one that saw none of the work and starts with the holdout.",
     "9. KWS16 has no --gate: a miss is reported, it stops nothing; the checks ask that a reading was written. The verdict is the first reading of S11a's holdout. KWS14, KWS15 and KWS19 keep --gate.",
     "10. VERIFY. A full pnpm verify takes about 2,400 s here. Each builder runs it once, after its last change (steps have skip_verify, the gate reads the line Verify: in the report); no reviewer runs it. The line is always 'Verify: exit 0 in <n> s', from a run that ended so: a red run with only known unsteady tests is noted and run again, never written as passed (the session's decision of 23 December: the gate is not widened).",
-    "11. SCREENS (rulings of the chain session, 24 December 2026, 14:54 and 14:56 UTC; board order 79). S10c to S10f are steps of this track on TUI18's knowledge page: they start only when TUI18 (with its S12 and S21) is in main and main is merged here; before their next, read the four briefs against the names main has then, e2e/channels.spec.ts and e2e/a11y/channels.spec.ts included. TUI18 not there when they come up: pause, never let one be built without it. S11a does not depend on them: when everything else is closed first, the server part may go into the lane as an early part (ask the chain session), and the track is ready only with the screens."
+    "11. SCREENS (rulings of the chain session, 24 December 2026, 14:54 and 14:56 UTC; board order 79). S10c to S10f are steps of this track on TUI18's knowledge page: they start only when TUI18 (with its S12 and S21) is in main and main is merged here; before their next, read the four briefs against the names main has then, e2e/channels.spec.ts and e2e/a11y/channels.spec.ts included. TUI18 not there when they come up: pause, never let one be built without it. S11a does not depend on them: when everything else is closed first, the server part may go into the lane as an early part (ask the chain session), and the track is ready only with the screens.",
+    "12. S06b (25 December 2026, ruling of 24 December, 18:58 UTC): added before S07. It gives knowledge.images.list, hide and remove, so S10f is a screen only; S09c keeps after a restore what a person hid or removed. Main was merged after S07b instead of before S09 (6d5ba172d, 268a83246); merge it again before S10c and at closing. A full verify takes about 3,500 s on the merged tree, not 2,400."
   ],
   "requirements": {
     "Q45.1101": "Reading a page for the profile: contact, numbers with check digits, hours, social; each value with its address and how sure it is",
@@ -1158,6 +1159,88 @@
       "skip_verify": true
     },
     {
+      "id": "TWS11S06b",
+      "title": "Pictures: hide, remove, make room, and count them as stored",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Files that are deleted for ever, procedures over them, and a job: opus at high (ruling of the chain session, 24 December 2026: TWS11-S06-1 and S06-5 are this track's).",
+      "depends_on": [
+        "TWS11S06",
+        "TWS11S07b"
+      ],
+      "covers": [
+        "Q45.1105"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S06b.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "pnpm check:contract",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/files packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/db/migrations",
+        "tools/build",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/knowledge/restore.ts",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "tools/kpi/knowledge/kws14.mjs",
+        "tools/kpi/knowledge/kws15.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TWS11S07",
       "title": "Public pages about the business",
       "milestone": "M3",
@@ -1561,7 +1644,8 @@
       "effort": "high",
       "why": "Writes tenant rows as the admin role inside the swap of a restore, across two packages: opus at high.",
       "depends_on": [
-        "TWS11S07"
+        "TWS11S07",
+        "TWS11S06b"
       ],
       "covers": [
         "Q45.1106",
@@ -1977,11 +2061,11 @@
       "title": "Screen: the profile, where each value came from, and its pictures",
       "milestone": "M4",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A new procedure that hands out files of a tenant, and a form over several packages: opus at high.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A specified screen in one package on procedures that are there (S06b took the procedure): sonnet at medium, as S10c to S10e; review opus at high.",
       "depends_on": [
-        "TWS11S06",
+        "TWS11S06b",
         "TWS11S10c"
       ],
       "covers": [
@@ -2003,9 +2087,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "pnpm check:contract",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/inbox-setup packages/i18n packages/server/test/procedures packages/server/test/isolation packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/inbox-setup packages/i18n",
           "timeout_s": 3600
         },
         {
@@ -2181,7 +2264,8 @@
         "TWS11S10c",
         "TWS11S10d",
         "TWS11S10e",
-        "TWS11S10f"
+        "TWS11S10f",
+        "TWS11S06b"
       ],
       "covers": [
         "Q45.1101",

@@ -9,12 +9,12 @@ Before any database command: `pg_ctlcluster 16 main start`.
 
 TWS11S01a to S04z are done: the readers under `packages/knowledge/src/profile/`. TWS5 (S01 to S11) and TWS18 (up to S13) are merged. What a brief names of them is there; it was compared with the code on 23 December 2026. If something is missing all the same, `STATUS: BLOCKED` with its name; build no stand-in.
 
-**The builder runs one full verify, after the last change to code and documents** (`<id>` is your step). It takes about 2,400 s on this machine; nothing else of yours runs beside it.
+**The builder runs one full verify, after the last change to code and documents** (`<id>` is your step). It takes about 3,500 s on this machine since main was merged (25 December 2026); nothing else of yours runs beside it.
 
 Right before each full verify, with no test or server running, rebuild the local test database: `bash .tmp/session/fresh-db.sh` (only this container's `erp_test`; it refuses while tests run; when the script is gone, go on without it and say so). Start no full verify after 23:15 UTC: across midnight UTC `sealed-path.test.ts` goes red.
 
 1. `mkdir -p .tmp && rm -f .tmp/<id>-verify.log && setsid nohup bash -c 's=$(date +%s); pnpm verify > .tmp/<id>-verify.log 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/<id>-verify.log' >/dev/null 2>&1 &`
-2. Repeat this call until it prints `exit <code> in <n> s` (each call ends within 9 minutes; about five are needed):
+2. Repeat this call until it prints `exit <code> in <n> s` (each call ends within 9 minutes; about seven are needed):
    `for i in $(seq 1 17); do tail -n 1 .tmp/<id>-verify.log | grep -qE '^exit [0-9]+ in [0-9]+ s$' && break; sleep 30; done; tail -n 1 .tmp/<id>-verify.log`
 3. Then one of these, true to the log:
    - `exit 0`: the line `Verify: exit 0 in <n> s`.

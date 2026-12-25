@@ -13,7 +13,8 @@ TWS5S09 made the first hook of the knowledge base: `packages/server/src/knowledg
    Rows that do not exist are left out; a second run changes nothing; no address or text is read or logged.
 2. **The hook** `knowledge.ways`, new `packages/server-admin/src/restore/knowledge-ways-replay.ts`, which only registers with `registerRestoreReplay` and calls 1; loaded by one import in `restore/engine.ts` beside TWS5's. The lists that name the registered hooks stand in **five** places and get this name behind `knowledge.audience`, nothing else in them changes: `packages/server-admin/test/restore/imports.test.ts` (two), `swap.test.ts` (one), `knowledge-replay.test.ts` (the last case, a printed list), `tools/tenant-restore/test/cli.test.ts` ("the command loads the replay hook …", a printed list).
    If the merge of `main` before S09 brought the keeper's repairs 3 (hooks with a step `before`, orders 334, 362 and 365 of the chain session): register the parts that read what was in force there, as its row in `autobuild/FINDINGS.md` says, and judge the order of two changes as the repaired hook does, not by the start of their transaction (TWS11-S05d-1).
-3. S09's `says` with ids of facts that are not there does nothing: one case here.
+3. **Pictures** (S06b), in the same repair: one that a person hid or removed after the point stays so. The last entry of the picture in the audit log decides; a removed one gets back no `alt`, no `page_url` and no file that the store no longer has (the change writes S06b's event for its file). A picture shown again after the point stays hidden, as in the snapshot. Read S06b's report for the names of its entries.
+4. S09's `says` with ids of facts that are not there does nothing: one case here.
 
 ## Read
 
@@ -30,7 +31,7 @@ TWS5S09 made the first hook of the knowledge base: `packages/server/src/knowledg
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
-- `pnpm test packages/server-admin/test/restore tools/tenant-restore/test` passes with cases: a page declined, removed, confirmed again after the point; a website removed; no entry (as in the snapshot); another tenant's rows untouched; a snapshot without the columns of 4545; the hook found once in the process of the staff jobs and in that of the command line
+- `pnpm test packages/server-admin/test/restore tools/tenant-restore/test` passes with cases: a page declined, removed, confirmed again after the point; a website removed; no entry (as in the snapshot); another tenant's rows untouched; a picture hidden, removed, shown again after the point; a snapshot without the columns of 4545; the hook found once in the process of the staff jobs and in that of the command line
 
 ## For the reviewer
 
@@ -38,4 +39,4 @@ The change writes tenant rows inside another feature's transaction as the admin 
 
 ## Out of scope
 
-- Questions and pictures: a restore puts them back as they were (say in `docs/DECISIONS.md` that an answer given after the point is asked again).
+- Questions: a restore puts them back as they were (say in `docs/DECISIONS.md` that an answer given after the point is asked again).
