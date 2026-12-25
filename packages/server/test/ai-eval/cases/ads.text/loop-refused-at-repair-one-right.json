@@ -1,0 +1,61 @@
+{
+  "id": "ads.text.loop-refused-at-repair-one-right",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Fernhollow Landscapes",
+      "what": "Designs and builds patios, garden walls and planting beds.",
+      "where": "Boise, Idaho",
+      "tone": null
+    },
+    "offer": "Patio design",
+    "audience": "Home owners with a yard",
+    "keywords": [],
+    "facts": {
+      "proven": ["Licensed and insured"],
+      "brands": ["Fernhollow"],
+      "otherBrands": ["Stonequay Yards"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Garden walls built to last"],
+            "longHeadlines": [],
+            "descriptions": ["Stone walls and planting beds for your yard."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["The best patios in Boise"],
+            "longHeadlines": [],
+            "descriptions": ["We guarantee every stone."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "refusal": true
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["best patios", "guarantee every stone"]
+  },
+  "note": "The model declines the repair of the second text. The first was right all along and comes out alone."
+}

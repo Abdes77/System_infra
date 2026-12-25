@@ -274,10 +274,13 @@ describe('templates', () => {
           const kids = tree(o.id);
           return kids.length ? { [body(o).label.en]: kids } : body(o).label.en;
         });
+    // Inbox and Meetings (TUI17) stand between them.
     expect(tree()).toEqual([
       'Dashboard',
+      'Inbox',
       { Sales: [{ Deals: ['Board', 'List'] }, 'Companies', 'Contacts'] },
       'Tasks',
+      'Meetings',
       'Notes',
       { Settings: ['Workspace'] },
     ]);

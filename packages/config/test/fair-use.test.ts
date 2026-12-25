@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the sixteen keys of the design with their defaults', () => {
+  it('names the eighteen keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -19,6 +19,8 @@ describe('fairUseOf', () => {
       ['imports.schedules', 10],
       ['api.calls_month', 100_000],
       ['api.keys_max', 10],
+      ['portal.users', 1000],
+      ['portal.links', 1000],
       ['limits.enforce', null],
     ]);
   });
@@ -40,6 +42,8 @@ describe('fairUseOf', () => {
       importSchedules: 10,
       apiCallsMonth: 100_000,
       apiKeysMax: 10,
+      portalUsers: 1000,
+      portalLinks: 1000,
       limitsEnforce: null,
     });
   });
@@ -58,6 +62,8 @@ describe('fairUseOf', () => {
       'imports.schedules': 25,
       'api.calls_month': 250_000,
       'api.keys_max': 3,
+      'portal.users': 2500,
+      'portal.links': 10,
       'limits.enforce': 1,
     });
     expect(f).toMatchObject({
@@ -74,6 +80,8 @@ describe('fairUseOf', () => {
       importSchedules: 25,
       apiCallsMonth: 250_000,
       apiKeysMax: 3,
+      portalUsers: 2500,
+      portalLinks: 10,
       limitsEnforce: 1,
     });
   });
@@ -93,6 +101,8 @@ describe('fairUseOf', () => {
         'imports.schedules': bad,
         'api.calls_month': bad,
         'api.keys_max': bad,
+        'portal.users': bad,
+        'portal.links': bad,
         'records.count': bad,
         'storage.bytes': bad,
         'ai.tokens_month': bad,

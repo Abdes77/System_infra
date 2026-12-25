@@ -83,7 +83,9 @@ export const portalUsers = {
    * `record` `unknown_record` (the caller cannot read it), `roleIds` `not_portal_role` (for each id
    * that is no live portal role of the published configuration) or `out_of_range` (more than the
    * tenant's `portal.rolesPerUser`), `roleIds.<id>` `exceeds_own_rights` (the caller does not cover
-   * the role).
+   * the role). `QUOTA_EXCEEDED` (402) `{ key: 'portal.users', used, limit }`, after those checks,
+   * when limits are enforced and the tenant holds as many portal users, whatever their status, as
+   * its ceiling: nothing is made or sent.
    */
   invite: procedure({ ...manage, effect: 'change' })
     .input(

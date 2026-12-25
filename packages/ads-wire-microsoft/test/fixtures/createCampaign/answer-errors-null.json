@@ -1,0 +1,52 @@
+{
+  "operation": "createCampaign",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigns?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page says that null can stand in place of the list; msads 13.0.31 allows it. The id decides.",
+  "input": {
+    "name": "Spring [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "kind": "search",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 1250,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": ["en-US"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignIds": ["9000000301"],
+      "PartialErrors": null
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "id": "9000000301"
+    }
+  }
+}
