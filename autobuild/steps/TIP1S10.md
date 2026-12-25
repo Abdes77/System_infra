@@ -41,6 +41,15 @@ rate, tax, address or supplier's name anywhere. No text or key may read as an ad
 
 **Also in every pack**: `description` in `en` and `sv`, one sentence; `ai.about` in both, what such companies do, at most 600 characters; `ai.avoid` nought to five terms, no brand.
 
+**Learned from the vehicles pack** (an independent reading found these there; they hold for all three packs):
+
+- A choice field that is in a `required` list has an option `other` ("Other" / "Annan" or "Annat", by the gender of the word): a unit cannot be ready without its required fields.
+- A field's name fits its values as they stand beside it ("Drive: Front-wheel drive", not "Driven wheels: Front-wheel drive") and its unit (a volume in `m3` is not a "space").
+- A Swedish label is the word the trade writes in its advertisements, never the English word translated; compounds are one word ("Maxlast"); an adjective agrees with its noun.
+- The two languages name the same thing: look twice at equipment ("Roof rails" are "Takrails", not "Takräcken").
+- The kind of thing a buyer asks first is a field of its class. A neutral word that means something else in a product with websites ("site") is not used.
+- Invented numbers in tests are ones that nobody can own.
+
 **`boats`**: a boat yard and dealer. `prefix` `bt`, names "Boats" / "Båtar", `playbook` `boat-dealer`, modules `unit, buying, preparation, pictures, listings, work, billing, sales, storage,
 figures, suppliers`, `sections: { "suppliers": {} }`. `unit` is boat, boats, a boat, the boat, the boats and båt, båtar, en båt, båten, båtarna; "price", "owner" and others neutral where
 that is right. Classes `bt_motor_boat` (icon `boat`), `bt_sailing_boat` (`sailboat`), `bt_outboard_engine` (`engine`), `bt_trailer` (`trailer`): `measure` `hours` with `h` for the first
