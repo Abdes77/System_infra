@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS10d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "68f0357fdc4b6de453ec68fc4c4a9b53e147d500",
+    "issued": false,
+    "issued_at": "2026-12-25T12:53:40Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -229,7 +238,7 @@
     },
     "TS6DS10d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6DS06d": {
       "status": "done",
@@ -287,6 +296,5 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z",
-  "reason": "owed line and open point of TS6DS10c"
+  "taken_over_at": "2026-12-24T21:52:54Z"
 }

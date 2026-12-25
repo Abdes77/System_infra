@@ -2,8 +2,9 @@
 // test file, makes a source and a target from the run's scratch template before the file's tests
 // and drops both after them. For a test of a whole move there is `plantMove`, a tenant with its move
 // row, on target `multi` (`multiEnv()`), or, when the case changes the registry, `hosting.settings`
-// or the connections of a database, on the three databases of `scratchMulti(name)`. The grants the engine needs belong to the whole cluster and come from
-// `pnpm db:setup`: no test changes one.
+// or the connections of a database, on the three databases of `scratchMulti(name)`. A test of another
+// package takes `secondTenantDatabase(name)`. The grants the engine needs belong to the whole cluster
+// and come from `pnpm db:setup`: no test changes one.
 import { connect as connectSocket, createServer, type Socket } from 'node:net';
 import type postgres from 'postgres';
 import { beforeAll, expect, onTestFinished } from 'vitest';
@@ -15,7 +16,7 @@ import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
 import { loadMove, type MoveRow } from '../../src/copy/rows.ts';
 import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
 import type { MovePoint } from '../../src/copy/window.ts';
-import type { Env } from '../../src/env.ts';
+import { commandEnv, type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { quoteIdent } from '../../src/migrate.ts';
 import { tenantDbFor } from '../../src/tenant-db.ts';
@@ -117,6 +118,65 @@ export function scratchMulti(name: string): ScratchMulti {
     Object.assign(multi, { env, platform, main, b });
   }, SCRATCH_TIMEOUT_MS);
   return multi;
+}
+
+/** The tenant database `b` beside the databases the environment names. */
+export interface SecondTenantDatabase {
+  b: ScratchDb;
+  /**
+   * The variables that route id `b` to it for every role, one `vi.stubEnv` each: a test of another
+   * package may not name them (`pnpm check`, db-access). The dispatcher's `main` is among them, set to
+   * the `main` of the environment: `ScratchDb.env` leaves that role out.
+   */
+  env: Record<string, string>;
+}
+
+/**
+ * For a move in a test of another package: called once at the top level of the file, it answers what
+ * makes the database, which is dropped after the file. That one is called in a `beforeAll`, once the
+ * environment names the file's own platform database and `main` (`vi.stubEnv`): it registers `b` there
+ * and never in the shared one, where a move in a working state makes the owner tools of other test
+ * files refuse. A worker was seen in `b` when it is made; a move asks for one within 5 minutes.
+ * `name`: lower-case letters and digits.
+ */
+export function secondTenantDatabase(name: string): () => Promise<SecondTenantDatabase> {
+  const scratch = scratchDatabases(`erp_ts6d_${name}_`);
+  return async () => {
+    const { platformUrl, tenantUrls } = loadDbEnv('migrator', commandEnv(undefined));
+    const nameOf = (url: string): string => new URL(url).pathname.slice(1);
+    const shared = [localDbEnv('test'), localDbEnv('split')].map((env) =>
+      nameOf(env.MIGRATOR_PLATFORM_DATABASE_URL as string),
+    );
+    if (shared.includes(nameOf(platformUrl))) {
+      throw new Error('secondTenantDatabase: the file needs a platform database of its own');
+    }
+    const b = await scratch.createMigrated();
+    b.psql(
+      `insert into hosting.settings (key, value) values ('database_id', 'b')
+         on conflict (key) do update set value = excluded.value;
+       insert into jobs.workers (id, kind, queues, started_at, seen_at)
+         values ('${newId()}', 'worker', '{}', now(), now())`,
+    );
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.databases (id, region)
+           select 'b', region from platform.databases where id = 'main'`,
+      ),
+    );
+    const dispatchTo = (database: string): string => {
+      const url = new URL(localDbEnv('test').DISPATCH_TENANT_DATABASE_URL as string);
+      url.pathname = `/${database}`;
+      return url.toString();
+    };
+    const env: Record<string, string> = {
+      DISPATCH_TENANT_DATABASE_URL: dispatchTo(nameOf(tenantUrls.main as string)),
+      DISPATCH_TENANT_DATABASE_URL_B: dispatchTo(b.name),
+    };
+    for (const role of ['CLIENT', 'ADMIN', 'MIGRATOR']) {
+      env[`${role}_TENANT_DATABASE_URL_B`] = b.env[`${role}_TENANT_DATABASE_URL`] as string;
+    }
+    return { b, env };
+  };
 }
 
 /**

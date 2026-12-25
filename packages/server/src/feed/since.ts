@@ -5,7 +5,8 @@
 //     that horizon and empty lists.
 // (2) The reset rules of 2.2: an unreadable cursor, another database id, another epoch, a cursor
 //     issued more than 13 days ago (the log keeps 14) or one whose transaction number is above the
-//     horizon gives `reset: true` and a new cursor at the present horizon, empty lists.
+//     horizon gives `reset: true` and a new cursor at the present horizon, empty lists. With
+//     another epoch the tenant may have moved, so the new cursor names the database it is in now.
 // (3) The memory answer ("nothing changed" from the shared heads, design 2.3, T06AS05) is
 //     `pollChanges`, the procedure's entry: it answers before the caller's access is built and
 //     calls `changesSince` (the database way) only when memory cannot answer. `changesSince` keeps
@@ -16,7 +17,7 @@
 // Every answer carries `permissionsVersion` and `configVersion` (the two numbers of `me.get`) and
 // `pollSeconds`. Every read is one read transaction of the tenant's own `TenantDb`
 // (`getTenantDb`), so row security holds it to the caller's tenant whatever the cursor says.
-import { readChanges, type TenantDb } from '@erp/db';
+import { platformApi, readChanges, type TenantDb } from '@erp/db';
 import { ATTRIBUTE_CACHE_TTL_MS, ROLE_CACHE_TTL_MS } from '@erp/permissions';
 import { FEED_TXID_MAX, type FeedCursor, formatCursor, parseCursor } from './cursor.ts';
 import { type FeedCaller, type FeedTypeChanges, visibleChanges } from './filter.ts';
@@ -92,8 +93,8 @@ export async function changesSince(
     pollSeconds: pollSeconds(options.env),
   };
   const empty = { all: false, types: [], subjects: [] };
-  const cursorAt = (epoch: number, horizon: bigint): string =>
-    formatCursor({ databaseId: caller.databaseId, epoch, txid: horizon, issuedAt: nowS });
+  const cursorAt = (epoch: number, horizon: bigint, databaseId = caller.databaseId): string =>
+    formatCursor({ databaseId, epoch, txid: horizon, issuedAt: nowS });
 
   const cursor = cursorText === null ? null : parseCursor(cursorText);
   if (cursor === null || refusedBeforeRead(cursor, caller, nowS)) {
@@ -116,10 +117,16 @@ export async function changesSince(
   // (4) One read transaction: the epoch, the horizon, then the rows from the cursor's number on.
   // A cursor of another epoch or ahead of the horizon is a reset (2); its rows are not used.
   const read = await caller.db.read((tx) => readChanges(tx, cursor.txid));
-  const next = cursorAt(read.epoch, read.horizon);
-  if (read.epoch !== cursor.epoch || cursor.txid > read.horizon) {
+  if (read.epoch !== cursor.epoch) {
+    // Right after a move the request still has the database of before (`HOST_CACHE_MS`), while the
+    // read ran in the new one. A cursor with the old name would be refused at the next poll, and
+    // every screen would load its lists a second time.
+    const now = await platformApi().tenant_runtime(caller.db.tenantId);
+    const next = cursorAt(read.epoch, read.horizon, now?.databaseId);
     return { ...base, ...empty, cursor: next, reset: true };
   }
+  const next = cursorAt(read.epoch, read.horizon);
+  if (cursor.txid > read.horizon) return { ...base, ...empty, cursor: next, reset: true };
   if (read.overflow) {
     return { ...base, all: true, types: [], subjects: [], cursor: next, reset: false };
   }
@@ -286,6 +293,6 @@ export async function pollChanges(
     });
   }
   const issued = parseCursor(answer.cursor);
-  if (issued !== null) heads.rememberEpoch(caller.databaseId, caller.tenantId, issued.epoch);
+  if (issued !== null) heads.rememberEpoch(issued.databaseId, caller.tenantId, issued.epoch);
   return answer;
 }
