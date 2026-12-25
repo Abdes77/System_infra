@@ -523,6 +523,8 @@ const NETWORK_FAILURE = /^(fetch failed|failed to fetch|network ?error)/i;
  */
 function providerFailure(error: unknown): unknown {
   if (RetryError.isInstance(error)) {
+    // Busy at first, then refused for its size: the refusal is what counts.
+    if (requestRefusal(error.lastError) === 'too_large') return error.lastError;
     const status = APICallError.isInstance(error.lastError)
       ? error.lastError.statusCode
       : undefined;

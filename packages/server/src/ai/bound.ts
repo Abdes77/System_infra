@@ -6,7 +6,7 @@
 // configuration already gave.
 import type { TotalsResult } from '@erp/records';
 import type { ModelToolResult } from '../adapters/model.ts';
-import { MAX_TEXT } from './clip.ts';
+import { cutAt, MAX_TEXT } from './clip.ts';
 import { failure } from './parts.ts';
 
 /**
@@ -123,7 +123,7 @@ export function boundedTotals(totals: TotalsResult): object {
   if (fits(totals)) return totals;
   const { groups } = totals;
   const kept = fitting(groups);
-  const note = `The answer was cut to fit: it shows the first ${kept} of ${groups.length} groups, so do not add them up. Ask for less: a filter, a longer period, or no thenBy; for the whole sum leave out groupBy.`;
+  const note = `The answer was cut to fit: it shows the first ${kept} of ${totals.truncated ? 'more than ' : ''}${groups.length} groups, so do not add them up. Ask for less: a filter, a longer period, or no thenBy; for the whole sum leave out groupBy.`;
   return { ...totals, groups: groups.slice(0, kept), truncated: true, note };
 }
 
@@ -149,6 +149,9 @@ export interface SchemaAsk {
 
 /** The first items from `skip` on that fit, and what tells the model to go on. */
 function pageOf<T>(all: readonly T[], skip: number, what: string, room = ROOM) {
+  if (skip > 0 && skip >= all.length) {
+    return { items: [], more: {}, says: ` skip is past the end: there are ${all.length} ${what}.` };
+  }
   const rest = all.slice(skip);
   // An item that is too large alone is left to `boundedResult`.
   const items = rest.slice(0, Math.max(1, fitting(rest, room)));
@@ -222,7 +225,8 @@ export function boundedResult(result: ModelToolResult): ModelToolResult {
   if (fits(result.output)) return result;
   if (result.isError) {
     const { error, message } = result.output as { error?: unknown; message?: unknown };
-    const said = String(message ?? '').slice(0, MAX_TEXT);
+    const whole = String(message ?? '');
+    const said = whole.length > MAX_TEXT ? whole.slice(0, cutAt(whole)) : whole;
     const output = failure(
       String(error ?? 'failed').slice(0, 100),
       `${said} (the details were too long and are left out)`,

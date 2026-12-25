@@ -126,7 +126,9 @@ const schemaInput = z.object({
   fieldIds: z.array(z.string()).optional(),
   skip: z.number().int().min(0).optional(),
 });
-const listInput = schemas.listQuerySchema.extend({ fieldIds: z.array(z.string()).optional() });
+const listInput = schemas.listQuerySchema.extend({
+  fieldIds: z.array(z.string()).min(1).optional(),
+});
 
 /**
  * The read tools of the model: the inputs of `list_records` and `totals` are the schemas of the API
@@ -191,6 +193,20 @@ const rowOf = (row: RecordRow, fieldIds?: readonly string[]) => ({
       : row.values,
   ) as Record<string, unknown>,
 });
+
+/** The note for `fieldIds` that name no field the user can read; hidden and unknown ones alike. */
+function unreadable(
+  ctx: TenantContext,
+  typeId: string,
+  fieldIds: readonly string[] | undefined,
+  { note = '' }: { note?: string },
+): { note?: string } {
+  const type = ctx.config.recordTypes.find((t) => t.id === typeId);
+  if (!fieldIds || fieldIds.every((id) => type?.fields.some((f) => f.id === id))) return {};
+  const says =
+    'Some fieldIds are unknown or not readable and are left out: take the ids from describe_schema.';
+  return { note: `${says} ${note}`.trim() };
+}
 
 /** What the read tools of one answer note, and with proposals on what they may still read. */
 interface Noting {
@@ -286,7 +302,9 @@ async function runTool(
           return { rows: rows.map((row) => rowOf(row, fieldIds)), nextCursor };
         });
         if (pastBound(noting, page.rows)) return result(tooManyRecords(), true);
-        const given = boundedResult(result(output));
+        const given = boundedResult(
+          result({ ...output, ...unreadable(ctx, query.typeId, fieldIds, output) }),
+        );
         // Rows that are not given are no grounds.
         if (given.isError) return given;
         note(noting, page.rows);
