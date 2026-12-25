@@ -42,6 +42,7 @@ A plan that passes `checkPlan` is not refused later for a text length or an addr
   accepted to the refused addresses, and `https://EXAMPLE.com` becomes the accepted one: stricter, never looser, the `Decision line:` of the report says so.
   The wires stay as they are.
 - `docs/design/part-41.md` 14.7 still says 2,200 and 25: a line for the chain session in the report, the file is not edited.
+- **A prepared patch**: `autobuild/reports/TADSS02c.prepared.patch`, with notes in `TADSS02c.prepared.md` (written and tried on 25 December 2026 on 8f788b0cd: 49 cases red first, then 4,492 tests of packages/ads and 1,705 of packages/ads-text). Read it, keep what is right, prove everything anew: it is no proof. Delete the patch file when it is applied.
 
 ## Done when
 
