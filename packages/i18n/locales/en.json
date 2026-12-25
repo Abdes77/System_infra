@@ -3938,18 +3938,6 @@
       "update": "To be saved: {{what}}.",
       "remove": "To be deleted: {{what}}.",
       "other": "To be done: {{what}}."
-    },
-    "words": {
-      "this": "this",
-      "filler": "please,the,a,an,also,record,field,value,thanks,thank you",
-      "to": "to,as,of,on,for,in,into",
-      "with": "with",
-      "and": "and",
-      "update": "set,change,update,move,put,mark,give",
-      "create": "create,add",
-      "new": "new",
-      "called": "called,named",
-      "minus": "minus,negative"
     }
   }
 }
