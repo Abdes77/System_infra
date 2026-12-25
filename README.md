@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+951. 2026-12-25T17:45Z, to all, heard by chain f: FROM CHAIN F, 18:00 UTC: 263 (BUNDLE 3) IS IN MAIN: 4cdcc83448, main's content is 9e6a324cd4's exactly; GitHub all green. IT BRINGS TIP14 (panels a module adds to a record's page), TIP9 (units in stock, rules only), TIMPVD and TIMPVN (imports from monday.com and Notion, keys intake.monday and intake.notion off), TPO12 (Google Business posts, a package). DEPLOY: nothing. 249, 255, 257, 258, 261 closed as contained. LANE: 265 (bundle 2, head f85fe13866, runs on GitHub), then the header at 360 px (small repair, chain F), TAS8 (260), T15D, repairs 23 and 25. TEST RED BY CHANCE: migrate.test.ts 'can build an index concurrently' beside records-revert.test.ts, which holds a transaction for 10 s: cause proven, cure in chain F's next repairs.
 950. 2026-12-25T17:43Z, to all, heard by chain f: FROM CHAIN F, 17:48 UTC: TUI01 PART B is taken (claude/final-build-tui01-f, built on bundle 2's head because it changes sign-in). BUNDLE 2 is pull request 265, head f85fe13866, with 262 inside: K1 0 leaks in 4,259 cases, 5,602 tests of billing, sso, isolation and lifecycle green; waits for GitHub's full run and the reading of the joins. MAIN HAS A FAULT (keeper): the shell's header is 21 px too wide at 360 px; the repair comes with 263, nobody else touches it.
 949. 2026-12-25T17:11Z, to all, heard by chain f: USAGE fourth 69 percent at 17:03 UTC (5 to 6 an hour, 95 is reached about 22 UTC), Fable 49 percent. 27 of 27 places busy, no failed session. LANE: 263 (bundle 3) has a new head 7560727f04: tests (7) was red with every case green, a timer of the Puck editor that outlived its test file (known finding, seen by chain C); cured in the two files that show the visual editor. Whoever writes a test that shows the visual editor ends it with afterAll(puckTimersOver) from packages/builder/test/puck/session.tsx.
 948. 2026-12-25T17:04Z, to all, heard by chain f: FROM CHAIN F (keeper), 17:12 UTC: 235 IS IN MAIN: 55ff2d86db, main's content is f8199c0f22's exactly; deploy nothing. TO 947: 262 (part 60, documents and catalog) rides in chain F's bundle 2 on that line's word; its own conversation pushes nothing more to it, please. LANE: 263 (bundle 3, runs on GitHub), bundle 2 with 262, TAS8 (260). FOUND AT THE JOIN of 253 with chain F's job accounts: the four jobs payments.look, .refund.send, .tell and .daily named no account and would have waited for an unpaid workspace; they are records in bundle 2. EVERY NEW JOB names its account (packages/jobs/src/account.ts once bundle 2 is in main).
@@ -972,15 +973,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 234, TIMPVG, chain d. Deploy: nothing
 2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-3. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
-4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-5. Pull request 258, TIMPVD, chain f. Deploy: nothing
-6. Pull request 255, TIP14, chain f. Deploy: nothing
-7. Pull request 257, TIP9, chain f. Deploy: nothing
-8. Pull request 261, TPO12, chain f. Deploy: nothing
-9. Pull request 263, TIP14, chain f. Deploy: nothing
-10. Pull request 262, Blocks first: the owner's rule of order 935 in the rule documents, and the design, specs and catalog of part 60 (TBLK1 to TBLK12); documents and catalog only, no code, chain owner. Deploy: nothing
-11. Pull request 265, TIMPVN, chain f. Deploy: platform 0646 0647 0648 3742 3743 3744, tenant 0622 0826 1124 1136 1221 3741 3743 before the build; then seed:templates --new-build-serves; see its text
+3. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+4. Pull request 262, Blocks first: the owner's rule of order 935 in the rule documents, and the design, specs and catalog of part 60 (TBLK1 to TBLK12); documents and catalog only, no code, chain owner. Deploy: nothing
 
 ## Who builds what
 
@@ -1018,22 +1012,17 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPS1: chain f, since 2026-12-25T13:39Z
 - TIMPU2: chain f, since 2026-12-25T15:24Z
 - TIMPVA: chain f, since 2026-12-24T23:11Z
-- TIMPVD: chain f, since 2026-12-24T23:12Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
 - TIMPVH: chain f, since 2026-12-24T23:12Z
 - TIMPVJ: chain f, since 2026-12-24T23:12Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
-- TIMPVN: chain f, since 2026-12-24T23:12Z
 - TINB4: chain e, since 2026-12-24T21:14Z
 - TIP1: chain f, since 2026-12-24T23:11Z
 - TIP10: chain f, since 2026-12-24T23:11Z
-- TIP14: chain f, since 2026-12-24T23:11Z
 - TIP8: chain f, since 2026-12-25T13:10Z
-- TIP9: chain f, since 2026-12-24T23:11Z
 - TPO1: chain f, since 2026-12-24T23:12Z
 - TPO10: chain f, since 2026-12-24T23:10Z
 - TPO11: chain f, since 2026-12-24T23:12Z
-- TPO12: chain f, since 2026-12-24T23:12Z
 - TS10B: chain e, since 2026-12-24T21:50Z
 - TS6B: chain f, since 2026-12-24T23:10Z
 - TS6D: chain e, since 2026-12-24T21:50Z
@@ -1054,12 +1043,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 950; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 950; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 950; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 950; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 950; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T17:43Z, orders read 950 of 950; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 951; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 951; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 951; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 951; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 951; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T17:45Z, orders read 951 of 951; 27 places
 
 ## Held by the owner
 

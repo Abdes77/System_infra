@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T17:43:07.082Z",
+   "beat": "2026-12-25T17:45:58.760Z",
    "slots": 27,
-   "read": 950
+   "read": 951
   }
  },
  "homes": {
@@ -364,40 +364,20 @@
    "at": "2026-12-24T23:11:43.090Z",
    "session": "session_016RdqYmK5KxQ2eMupviv89j"
   },
-  "TIP9": {
-   "chain": "f",
-   "at": "2026-12-24T23:11:46.733Z",
-   "session": "session_016RdqYmReipPofJEnw5SeBq"
-  },
   "TIP10": {
    "chain": "f",
    "at": "2026-12-24T23:11:50.387Z",
    "session": "session_016RdqYjjaQxgH3BgHzgpWfJ"
-  },
-  "TIP14": {
-   "chain": "f",
-   "at": "2026-12-24T23:11:54.185Z",
-   "session": "session_016RdqYhqdExtVU6yiz49CRD"
   },
   "TIMPVA": {
    "chain": "f",
    "at": "2026-12-24T23:11:58.023Z",
    "session": "session_016RdqYjBNAxwpNLWdnXk4Ne"
   },
-  "TIMPVD": {
-   "chain": "f",
-   "at": "2026-12-24T23:12:01.982Z",
-   "session": "session_016RdqYhFBKGiX7RGvJWHoBL"
-  },
   "TIMPVJ": {
    "chain": "f",
    "at": "2026-12-24T23:12:05.496Z",
    "session": "session_016RdqYkCvU4aqRLmuq55XiW"
-  },
-  "TIMPVN": {
-   "chain": "f",
-   "at": "2026-12-24T23:12:08.858Z",
-   "session": "session_016RdqYiMY5urEvFjpAgqhoc"
   },
   "TIMPVH": {
    "chain": "f",
@@ -428,11 +408,6 @@
    "chain": "f",
    "at": "2026-12-24T23:12:32.265Z",
    "session": "session_016RdqYiekRyqCdXyACGjXB7"
-  },
-  "TPO12": {
-   "chain": "f",
-   "at": "2026-12-24T23:12:36.061Z",
-   "session": "session_016RdqYiPTR5jn1bhv3vzDAE"
   },
   "TS7E": {
    "chain": "f",
@@ -572,14 +547,6 @@
    "at": "2026-12-25T05:27:02.656Z"
   },
   {
-   "pr": 249,
-   "what": "TIMPVN: import from Notion, key off",
-   "branch": "claude/final-build-timpvn",
-   "chain": "f",
-   "deploy": "nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)",
-   "at": "2026-12-25T12:33:38.618Z"
-  },
-  {
    "pr": 232,
    "track": "TUI08",
    "branch": "claude/final-build-tui08",
@@ -588,60 +555,12 @@
    "at": "2026-12-25T03:24:02.598Z"
   },
   {
-   "pr": 258,
-   "track": "TIMPVD",
-   "branch": "claude/final-build-timpvd",
-   "chain": "f",
-   "deploy": "nothing",
-   "at": "2026-12-25T14:59:50.151Z"
-  },
-  {
-   "pr": 255,
-   "track": "TIP14",
-   "branch": "claude/final-build-tip14",
-   "chain": "f",
-   "deploy": "nothing",
-   "at": "2026-12-25T15:24:25.333Z"
-  },
-  {
-   "pr": 257,
-   "track": "TIP9",
-   "branch": "claude/final-build-tip9",
-   "chain": "f",
-   "deploy": "nothing",
-   "at": "2026-12-25T16:09:06.549Z"
-  },
-  {
-   "pr": 261,
-   "track": "TPO12",
-   "branch": "claude/final-build-tpo12",
-   "chain": "f",
-   "deploy": "nothing",
-   "at": "2026-12-25T16:47:41.158Z"
-  },
-  {
-   "pr": 263,
-   "track": "TIP14",
-   "branch": "claude/final-build-tip14",
-   "chain": "f",
-   "deploy": "nothing",
-   "at": "2026-12-25T16:56:12.462Z"
-  },
-  {
    "pr": 262,
    "what": "Blocks first: the owner's rule of order 935 in the rule documents, and the design, specs and catalog of part 60 (TBLK1 to TBLK12); documents and catalog only, no code",
    "branch": "claude/peaceful-ride-llsg4j",
    "chain": "owner",
    "deploy": "nothing",
    "at": "2026-12-25T16:56:17.061Z"
-  },
-  {
-   "pr": 265,
-   "track": "TIMPVN",
-   "branch": "claude/final-build-timpvn",
-   "chain": "f",
-   "deploy": "platform 0646 0647 0648 3742 3743 3744, tenant 0622 0826 1124 1136 1221 3741 3743 before the build; then seed:templates --new-build-serves; see its text",
-   "at": "2026-12-25T17:24:22.538Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",
@@ -8245,6 +8164,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, 17:48 UTC: TUI01 PART B is taken (claude/final-build-tui01-f, built on bundle 2's head because it changes sign-in). BUNDLE 2 is pull request 265, head f85fe13866, with 262 inside: K1 0 leaks in 4,259 cases, 5,602 tests of billing, sso, isolation and lifecycle green; waits for GitHub's full run and the reading of the joins. MAIN HAS A FAULT (keeper): the shell's header is 21 px too wide at 360 px; the repair comes with 263, nobody else touches it."
+  },
+  {
+   "n": 951,
+   "at": "2026-12-25T17:45:58.760Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, 18:00 UTC: 263 (BUNDLE 3) IS IN MAIN: 4cdcc83448, main's content is 9e6a324cd4's exactly; GitHub all green. IT BRINGS TIP14 (panels a module adds to a record's page), TIP9 (units in stock, rules only), TIMPVD and TIMPVN (imports from monday.com and Notion, keys intake.monday and intake.notion off), TPO12 (Google Business posts, a package). DEPLOY: nothing. 249, 255, 257, 258, 261 closed as contained. LANE: 265 (bundle 2, head f85fe13866, runs on GitHub), then the header at 360 px (small repair, chain F), TAS8 (260), T15D, repairs 23 and 25. TEST RED BY CHANCE: migrate.test.ts 'can build an index concurrently' beside records-revert.test.ts, which holds a transaction for 10 s: cause proven, cure in chain F's next repairs."
   }
  ],
  "parts": {
