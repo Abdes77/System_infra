@@ -11,8 +11,11 @@
 // type the caller cannot read and a field hidden from them are taken out of the draft schema
 // before anything is checked, so each is answered exactly as one that does not exist: in a
 // formula, in `trigger.fields`, in the keys of a step's `values` and as the trigger's type
-// (design 2.26). A template workflow the tenant did not change, and staff's work, are exempt (as
-// publishing exempts them): they are checked against the whole draft schema.
+// (design 2.26), also where the draft moved such a field to a type they read, or rewrote the
+// formula that made it hidden (`draftPolicy`, as `formulas.check` asks it; step TUI05S11c). A
+// record type that stands only in the draft is known to a holder of `config.edit.data` where the
+// feature `builder` is on. A template workflow the tenant did not change, and staff's work, are
+// exempt (as publishing exempts them): they are checked against the whole draft schema.
 //
 // The run history and the button (T08ES11; design 2.32, 2.36, 2.40, 4.5). `list`, `runs`,
 // `runGet`, `cancel` and `retry` need the same grant as `check`; `start` any member. Every read is
@@ -40,6 +43,7 @@ import {
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, type Json, type TenantDb, ValidationError } from '@erp/db';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
@@ -55,6 +59,7 @@ import {
 import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
+import { draftPolicy } from '../workflows/draft-policy.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
@@ -148,8 +153,9 @@ export interface WorkflowCheckInput {
   /** The stack of the caller's draft (the published one when no draft is open). */
   draft: ConfigStack;
   /**
-   * The caller's rights in the published configuration; null for staff (`actor.staffId` set),
-   * whose work publishing does not check against rights either (design 2.25).
+   * The caller's rights in the published configuration, their policy as `draftPolicy` gives it for
+   * this draft; null for staff (`actor.staffId` set), whose work publishing does not check against
+   * rights either (design 2.25).
    */
   holder: PublishHolder | null;
   /** The feature keys that are on for the tenant. */
@@ -768,6 +774,26 @@ export async function namedButtons(
   return found;
 }
 
+/**
+ * The caller's rights for a check of `draft`, asked for as `formulas.check` does: a field the
+ * published configuration hides from them stays hidden wherever the draft has it (`draftPolicy`).
+ * Null for staff.
+ */
+async function draftHolder(t: TenantContext, draft: ConfigStack): Promise<PublishHolder | null> {
+  const holder = await callerHolder(t);
+  if (holder === null) return null;
+  // Kept per version by the loader, so this and the read of `callerHolder` give one object.
+  const published = await loadConfigInput(t.db.tenantId);
+  const policy = draftPolicy(published, toSchemaView(effectiveConfig(draft)), holder, {
+    // Who reads the draft in the builder knows the record types that stand only in it.
+    builder: t.features.includes('builder'),
+    // A version published since the request began could make what the draft had taken from the
+    // published configuration look like something that was never in it.
+    settled: published.version === t.configVersion,
+  });
+  return { ...holder, policy };
+}
+
 export const workflows = {
   // Reads the draft through the caller's tenant handle and the published stack of the same
   // tenant; nothing of another tenant is read, whatever ids the body or `id` carry.
@@ -776,7 +802,7 @@ export const workflows = {
     const found = await draftWithLayers(t.db);
     if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
     const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
-    const holder = await callerHolder(t);
+    const holder = await draftHolder(t, draft);
     return workflowCheck({
       id: input.id,
       body: input.body,
