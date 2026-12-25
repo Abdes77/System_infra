@@ -1,24 +1,36 @@
-# Hand-over of track TIMPU1 (chain D), branch claude/final-build-timpu1
+# Hand-over of track TIMPU1 (chain D): reading a document. For whoever goes on with TIMPU2
 
-**215's branch is at 0aa25fc27; the proven merge of main fccd63fb6 (merge commit e525bcd84) is on `claude/final-build-timpu1-merge`**, whose head adds this file only; at the lane's turn merge the main of that moment on top of it, quick checks, the package's tests, K1 `--gate`, then push to `claude/final-build-timpu1`.
+**`src/process/host.ts` is NOT safe to switch on.** Order 220: `intake.documents` stays off for every customer, nothing in a running server uses `host.ts`, `src/process/doors.ts` stays refused, nothing hosted is built.
 
-**The process host of `packages/intake-docs` (`src/process/host.ts`) is NOT safe to switch on** (board orders 220 and 275; D12 in pull request 194). `intake.documents` stays off, nothing calls host.ts in a running server, `doors.ts` is not allowed, a server never falls back to host.ts.
-Not proven: S15 (done) closes the canvas's path functions, other native code (`dlopen`), endless loops and memory **in JavaScript only or by measuring**; UDP, DNS, listening and raw handles stay open. S17 attacked it in 38 ways and none got through; that is no proof. Before S15 an add-on read a made-up key and the canvas overwrote a made-up file; **deleting files or starting a program through an add-on was not tried by anyone**.
+## Where it stands (25 December 2026, 03:55 UTC)
+- Closed: 24 of 24 steps. The run is in `autobuild/archive/TIMPU1/` (reports, plan, spec, gate script). `Deploy: nothing`.
+- It lands in chain D's bundle on pull request 189 (board order 719), which merges `claude/final-build-timpu1-merge` (main fccd63fb6 merged at e525bcd84 and proven; merge d6e6a403d or a later commit that changes this file only). `claude/final-build-timpu1` stays at 0aa25fc27: push nothing there; pull request 215 closes by itself.
+- If the bundle does not land: merge the main of that moment on top of the merge branch, then typecheck, lint, check, both `--reviewed` checks, `pnpm test packages/intake-docs`, `pnpm kpi:k1 --gate`.
 
-## Where it stands (25 December 2026, 02:05 UTC): closed, pull request 215 waits in the lane
-- All 24 steps are built, reviewed where the plan says so, and pushed. The run lies in `autobuild/archive/TIMPU1/` (plan, briefs, reports, spec, the gate script). `Deploy: nothing` (no variable, start-up check, migration or feature key).
-- Full `pnpm verify` exit 0 in 2,696.9 s and `pnpm test:e2e` (196 passed) were read on 24 December, before the merge of main fccd63fb6. On that merge: typecheck, lint, check, frozen and e2e-gate `--reviewed`, the package's 1,555 tests, KIMP31 and KIMP32 on target, K1 `--gate` 0 leaks in 3,831 cases.
-- D12 is main's question, with only the sentences on the reading process brought up to date (TIMPU1S19 and a second check). 12.TIMP-12 in docs/HUMAN_TODO.md is new: Claude's work, only after the owner's yes.
-- The merge branch has no pull request and starts no jobs. It can go once 215 is in main.
+## What TIMPU1 gives: `packages/intake-docs`
+- `@erp/intake-docs`: `readDocument(input, runner)` gives lines, found tables with places, notices and `resume`; `drawPage`, `cutBands`, `wholeImage`, `cropPlace` give pictures; `DOC_LIMITS`; the types. The runner is always a parameter.
+- `@erp/intake-docs/testing`: `madeUpDocuments()` (60, with what each must give), `borderDocuments()`, `scoreExtraction`. Tests read with `readMany` of `packages/intake-docs/test/read-many.ts`.
+- `@erp/intake-docs/process`: `processRunner()`. For no customer (order 220): only the package's own tests start it.
+- `host.ts` is the one file `script-sandbox` and `egress-only` allow to start a process (the owner, 22 December: "Allow the one file"). `doors.ts`, a second file to close more of the network, was never allowed and does not exist. Do not ask again: the way forward is the reader outside the server (docs/design/part-40.md, section 15).
+- New in the shapes since TIMPU2 took them (it holds this track up to TIMPU1S09): `DocLine.maybeHidden?: true`, the notices `hidden_unsure` and `bodies_differ`; much more hidden text is found.
+- What a document that takes the process over can do, and what nobody tried: docs/design/part-40-documents.md, D14.
 
-## What comes next
-1. Nothing is pushed before the chain session says "at the head, merge main <sha>". Then: `git fetch origin main`, a real merge commit, `pnpm install --frozen-lockfile`, typecheck, lint, check, the package's tests, `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `pnpm kpi:k1 --gate`; push; report the full sha.
-2. Conflicts (all documents so far): main's text whole, this track's lines after it. `## Final build, track TIMPU1` stays the last section of DECISIONS.md, ARCHITECTURE.md, BUILD_REPORT.md; "Add a kind of document" of HOWTO.md. Row D12 of OPEN_QUESTIONS.md is this branch's, if main did not change its own since 72a6fb265; every other row is main's. FABLE_OWED.md: only the two TIMPU1 lines are ours, look for doubled rows. Main's readings in docs/acceptance/suites.json and autobuild/kpi.json. `git diff origin/main -- tools/checks` shows `host.ts` as the one new entry of both checks.
-3. When the chain session answers "done": delete the check-in task `trig_01BBzwoeAh7p89Uy32MhC1Fq` and stop.
-
-## Not verified
-Hosted functions (starting a process, `/proc`), whether add-ons such as `@swc/core` lie on the hosted server, real scans, photos and handwriting, Word files against Word, producers of PDF other than Chromium and LibreOffice. The rest, with what stays open: `autobuild/archive/TIMPU1/reports/TIMPU1S13.md`.
+## TIMPU2: its next three steps
+It is not new: branch `claude/final-build-timpu2` (3a64b568b), 10 of 12 steps done, paused, "waits for TIMPU1's final head before S08B".
+1. **Merge main, once the bundle is in it**, by a real merge: `git -c merge.directoryRenames=false merge origin/main`. Without that setting git puts TIMPU2's 13 briefs into `autobuild/archive/TIMPU1/steps/`. Files under `autobuild/archive/TIMPU1/`: take main's, all of them; TIMPU2's own `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` get lost in the merge all the same (git mixes them into that archive), so before the merge commit: `git checkout 3a64b568b -- autobuild/plan.json autobuild/state.json autobuild/SPEC.md autobuild/PLAN_REVIEW.md autobuild/steps`, then look that `autobuild/steps` holds no TIMPU1 file and the archive no TIMPU2 file. A trial against d6e6a403d also conflicts in `.dependency-cruiser.cjs`, `features.ts`, `ai/tasks.ts`, `server/src/testing.ts`, `server/package.json`, five files of `server/test`, `api-contract/test/contract.test.ts`, `pins.mjs`, the workspace file, the lockfile and three documents: both sides stay. `packages/intake-docs` is main's, whole. Then run TIMPU2's own tests: more hidden text is found now, so a piece or an expected case may differ; a difference is explained, never waved through.
+2. **TIMPU2S08B** (its brief is written): `Cell` and `SourceTable` come from `@erp/intake`, by `import type` and `export type` only. The two cases of `imports.test.ts` it names still have these titles.
+3. **Before TIMPU2S09, decide `maybeHidden`.** TIMPU2's code does not know it: a line that perhaps nobody sees would go to the model like any other. The design says the model and the person are told (D8). Proposal: a small step with a review that marks such lines in the request and carries the two notices on. The chain session decides it. Then S09.
 
 ## Traps
-- Red by chance or known, not this track's when alone red: kpi.test.ts KINB9, billing-policies, prune-test-tenants, window.test.ts KINB5, scopes.test.ts, feed.test.ts, ads-wire-tiktok, sso/entry.test.ts. Run alone, note it, run the whole again.
-- Stop processes by id only. Nobody is asked anything; no pull request, no deploy from here.
+- `intake.documents` comes with TIMPU2, switched off; it must stay so.
+- `.dependency-cruiser.cjs` must name the package's entries, not its folder, once a server file imports it (autobuild/FINDINGS.md, TIMPU1S15). TIMPU2's `src/intake/documents` imports types only, and a test holds that.
+- Test time: `damaged.test.ts` and `hostile.test.ts` are the slow suite (docs/DECISIONS.md, "test time, two sums"); never fewer cases. 58 to 82 s of wall time (TIMPU1-F5).
+- `src` of the package runs with plain Node: erasable TypeScript, imports ending in `.ts`, no value import of a workspace package.
+- docs/DECISIONS.md: a track's section is kept whole in a merge; look for doubled rows in FABLE_OWED.md.
+- Red now and then in the whole run and not this track's when green alone: kpi.test.ts KINB9, billing-policies, prune-test-tenants, window.test.ts KINB5, scopes, feed, ads-wire-tiktok, sso/entry. Open here: TIMPU1-F3 (`pdf-runs`, once over 5 s).
+
+## Owed
+- **D12** (docs/OPEN_QUESTIONS.md, row D12; 12.TIMP-11): asked anew, NOT answered. Its sentences on the process are checked word by word (TIMPU1S19). Nothing hosted before a yes. **12.TIMP-12** is Claude's, after the yes: prove on the real host that an endless document and one that fills the memory are ended while the server is there.
+- **docs/design/part-46.md, line 612** (part 46's file; the chain session posts it). True today: "Documents are read outside the server or not at all (`part-40.md`, section 15); at least until D12 is answered yes and the trial of 15.8 has passed, TAS12's reader, not built yet, is to say `reading_off`."
+- Not verified: hosted functions, add-ons on the hosted disk, real scans and handwriting, PDFs of other producers, Word files against Word. The hosted build must ship `src/`, `package.json`, the dependencies, pdf.js's folders and the canvas binary as files. The rest: `autobuild/archive/TIMPU1/reports/TIMPU1S13.md`.
+- The check-in task `trig_01BBzwoeAh7p89Uy32MhC1Fq` is deleted when the chain session answers "done".
