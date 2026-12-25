@@ -87,6 +87,16 @@ const ADDRESSES = [
   '[a](\\\\srv\\x)',
   'data:,x',
   'tel:(070)',
+  '[x]:javascript:alert(1)',
+  '[x]:data:text/html,hi',
+  'x“javascript:alert(1)”',
+  'x»tel:+46701234567',
+  'x*mailto:info*',
+  'x(data:,x)',
+  'x(_javascript:alert(1)_)',
+  'x!//intranet/x',
+  'x:\\\\srv\\x',
+  '[x](java\nscript:alert(1))',
 ];
 
 const NONE = [
@@ -148,6 +158,9 @@ const NONE = [
   'Bränsle (bensin/diesel)',
   '1/2, 3/4',
   'och/eller',
+  'Teknisk-data:5',
+  'Mått: 3 x 4 (data: se nedan)',
+  'Skala 1:50, vinkel 45°/90°',
 ];
 
 /** What one call takes, the least of several, so that other work on the machine does not count. */
@@ -204,6 +217,9 @@ describe('looksLikeAddress', () => {
       'a=',
       '(a:',
       ',/',
+      '(_',
+      '*.-',
+      ':data',
     ];
     const texts = parts.map((part) => part.repeat(Math.ceil(120_000 / part.length)));
     // Marks that Unicode has to sort, half after half and in turn, with the two that become marks.

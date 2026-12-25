@@ -949,6 +949,8 @@ describe('the shortcuts of the check', () => {
     ',',
     ';',
     '|',
+    '*',
+    '“',
     'tel',
     'data',
     'javascript',

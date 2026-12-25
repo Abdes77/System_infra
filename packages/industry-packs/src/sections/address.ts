@@ -13,8 +13,6 @@ const HIDDEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 /** The full stop of Chinese and Japanese, which a browser reads as a dot of a host. */
 const WIDE_DOT = /\u3002/g;
 const SPACE = /[\s\u0085]+/;
-/** Also what stands before an address inside a word: a bracket, a quotation mark, `=`, `,` and such. */
-const WORD_BREAK = /[\s\u0085()[\]{}<>"'`=,;|]+/;
 /** What a browser takes out of an address before it reads it. */
 const DROPPED = /[\t\n\r]/g;
 /** What may stand before the first sign of a word; `/`, `\`, `@` and `:` belong to the word. */
@@ -24,6 +22,12 @@ const SCHEME = /^(?:https?|ftp|wss?|blob|mailto|javascript|vbscript):/;
 /** Schemes that are also plain words: "Technical data: engine" is no address. */
 const WORD_SCHEME = /^(?:file|tel|sms|data):./su;
 const HOST_START = /^(?:[/\\]{2}|www\.)/;
+/**
+ * The same three inside a word, behind any sign that cannot belong to a name or a path: a bracket, a
+ * quotation mark of any language, `=`, `*`, or the `:` of `[x]:javascript:y`.
+ */
+const INSIDE =
+  /[^\p{L}\p{M}\p{N}/\\@._-][._-]*(?:(?:https?|ftp|wss?|blob|mailto|javascript|vbscript):|(?:file|tel|sms|data):[^\s\u0085]|[/\\]{2}|www\.)/u;
 
 const IPV4 =
   /(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])(?!\.?[0-9])/;
@@ -107,9 +111,7 @@ function hasDottedName(text: string): boolean {
   return false;
 }
 
-/** The words split both ways: a scheme such as `data:,x` needs the sign that `WORD_BREAK` takes. */
-const wordsOf = (text: string) =>
-  [...text.split(SPACE), ...text.split(WORD_BREAK)].map((word) => word.replace(LEADING, ''));
+const wordsOf = (text: string) => text.split(SPACE).map((word) => word.replace(LEADING, ''));
 const hasScheme = (word: string) => SCHEME.test(word) || WORD_SCHEME.test(word);
 
 /** Printable ASCII with space, tab, line feed, vertical tab, form feed and carriage return. */
@@ -129,12 +131,15 @@ export function looksLikeAddress(text: string): boolean {
 /** `looksLikeAddress` without its shortcut; exported for its test only. */
 export function readsAsAddress(text: string): boolean {
   const read = readable(text);
+  const joined = read.replace(DROPPED, '');
   return (
     read.includes('://') ||
     read.includes('localhost') ||
     IPV4.test(read) ||
     wordsOf(read).some((word) => HOST_START.test(word) || hasScheme(word)) ||
-    wordsOf(read.replace(DROPPED, '')).some(hasScheme) ||
+    wordsOf(joined).some(hasScheme) ||
+    INSIDE.test(read) ||
+    INSIDE.test(joined) ||
     hasDottedName(read)
   );
 }
