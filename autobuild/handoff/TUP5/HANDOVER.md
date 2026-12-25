@@ -1,10 +1,15 @@
 # TUP5, hand-over (written again at every push)
 
-Written: 25 December 2026, 04:45 UTC, after the build of S08a. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; from about 05:45 UTC its account is empty until 29 December 21:00 UTC. Enough is here to go on without asking.
+Written: 25 December 2026, 05:20 UTC, during the review of S08a. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; from about 05:45 UTC its account is empty until 29 December 21:00 UTC. Enough is here to go on without asking.
+
+## Wake rule (first thing after any stop of more than two hours, before any work)
+1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
+2. Track claimed by another chain, or this branch or a copy of it (a name ending -b, -e, -f) holds commits that are not this session's: do nothing, push nothing, send the chain session two lines and wait.
+3. Only if the track is still chain D's and the branch is as it was left: go on below, first merging `main` (8bd90d915 or later) between two steps.
 
 ## Where it stands (14 steps in `autobuild/plan.json`; `autobuild/state.json` is right when this file is late)
 - Closed and reviewed: S01 e7d170c42, S02 4b322514b, S03 d25362465, S04 a1ef03543, S05 c1e1a53e6, S05a 45ba0d4c7, S06 e6fcd9f85, S07 8a18aa38a, S08 837ee2d6b.
-- Under way: S08a (the measures, tools/kpi/personal/): built, all five measures pass, full verify exit 0 in 2699 s. The commit "TUP5S08a: Measuring" is its build; the independent review follows (`node autobuild/ab.mjs next` prints it).
+- Under way: S08a (the measures, tools/kpi/personal/): built, all five measures pass, full verify exit 0 in 2699 s. The commit "TUP5S08a: Measuring" is its build; its independent review has run since 04:48 UTC and is not in yet. Taken over without `autobuild/reports/TUP5S08a.review.md`: do the whole review again (`node autobuild/ab.mjs next` prints it). In this container the tree may hold a fault the reviewer planted: `git status` first, never commit what you cannot explain.
 - Merged from `main`: f7bb759b8 (aaffa6cca), 2e056ed73 (cb441ab8a). Not yet: f4948a84c and later.
 - Not reviewed yet: the hand-made part of cb441ab8a: apps/client/src/api.ts (`readMe`) and the export `ownerOf` in packages/runtime/src/data/index.ts (chain C's file, told to it as order 599). S08a's reviewer and S09 read both.
 
