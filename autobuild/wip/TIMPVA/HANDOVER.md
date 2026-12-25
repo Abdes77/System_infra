@@ -19,7 +19,7 @@ Read `autobuild/state.json` first; this file says what the state does not.
 
 ## TIMPVAS02 at 02:20 UTC, 25 December 2026
 
-- Built; its own checks pass by the builder's word. `TIMPVAS02.patch` is the work, in case the machine is lost.
+- Built and reviewed (`TIMPVAS02.review.md`; the connector unchanged, one test strengthened). `TIMPVAS02.patch` holds both, in case the machine is lost.
 - Full verify, first run: **exit 1**, 97,002 tests in 4,419 s, four red, all outside the track:
   `packages/server/test/isolation/experiments.test.ts` (attack 6, a pgboss relation that does not exist),
   `packages/server/test/support/staff-access-flow.test.ts`, `packages/server-admin/test/audit-usage/audit-usage.test.ts`,
