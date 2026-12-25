@@ -48,6 +48,16 @@ export {
   type PortalAccess,
 } from './portal.ts';
 export {
+  creatorCoversLinkRole,
+  type LinkAccess,
+  type LinkAccessInput,
+  type LinkChoices,
+  type LinkChoicesInput,
+  type LinkFault,
+  linkChoices,
+  loadLinkAccess,
+} from './portal-link.ts';
+export {
   applyDraftOps,
   commitVersion,
   discardDraft,

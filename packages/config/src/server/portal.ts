@@ -51,6 +51,13 @@ export interface PortalAccess {
 /** The stored computed fields of a published stack, read once per loaded version. */
 const storedOf = new WeakMap<LoadedConfig, StoredRead[]>();
 
+/** `storedReads` of `schema`, the one of the version `live`. */
+export function storedReadsOf(live: LoadedConfig, schema: SchemaView): readonly StoredRead[] {
+  const stored = storedOf.get(live) ?? storedReads(schema);
+  storedOf.set(live, stored);
+  return stored;
+}
+
 /**
  * The configuration, the schema and the access policy of one portal user of one tenant, from the
  * published version. Throws `ConfigConflictError` `not_provisioned` for a tenant without one.
@@ -60,10 +67,8 @@ export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<Po
   const live = await loadPublished(getTenantDb(tenantId));
   const held = heldRolesOf(live, portalUser.roleIds, 'portal');
   const schema = requestSchemaOf(live, effectiveOf(live));
-  const stored = storedOf.get(live) ?? storedReads(schema);
-  storedOf.set(live, stored);
   const built = buildAccessPolicy(held, { id: portalUser.id, portalRecord: portalUser.recordId });
-  const policy = portalPolicy(built, schema, stored);
+  const policy = portalPolicy(built, schema, storedReadsOf(live, schema));
   return {
     config: resolvedFor(
       tenantId,

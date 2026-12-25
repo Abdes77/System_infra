@@ -5,6 +5,7 @@
 import { newId } from '@erp/db/id';
 import { createRoleCache, type RoleCache, setUserRoles } from '@erp/permissions/server';
 import { createRecordStore, type RecordStore } from '@erp/records';
+import type { TypePolicy } from '@erp/records/model';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resolveConfig } from '../../src/index.ts';
 import {
@@ -13,6 +14,7 @@ import {
   loadAccess,
   loadConfigInput,
   loaderStats,
+  loadLinkAccess,
   loadPortalAccess,
   type PortalAccess,
   portalConfigFeatures,
@@ -20,6 +22,7 @@ import {
   resetLoaderCaches,
   roleExpansionStats,
 } from '../../src/server/index.ts';
+import { heldRolesOf, resolvedFor } from '../../src/server/loader.ts';
 import { purgeTenants, type Tenant, tenantWith, userActor } from '../contract/helpers.ts';
 import {
   ACCOUNT,
@@ -297,6 +300,123 @@ describe('a stored computed field over records the role reads by a condition', (
     const drawn = await loadAccess({ ...asClerk, roles, preview });
     expect(drawn.policy.types[TICKET]?.hidden).toEqual([KEPT]);
     expect(shown(drawn.config)).not.toContain(KEPT);
+  });
+});
+
+describe('a public link beside a portal user of the same role', () => {
+  const asLink = async (tenantId: string, typeId: string, recordId: string, roleId = CUSTOMER) => {
+    const link = { id: newId(), typeId, recordId, roleId };
+    const answer = await loadLinkAccess({
+      tenantId,
+      features: FEATURES,
+      creatorRoleIds: [CLERK],
+      link,
+    });
+    if (!answer.ok) throw new Error(answer.fault);
+    return answer.access;
+  };
+  /** The base objects with a page that takes a record, and a role that reads every invoice. */
+  const [READER, READER_PAGE, TOTAL, NUMBERS] = [newId(), newId(), newId(), newId()];
+  const recordPage = page(READER_PAGE, 'x_record', {
+    roles: [CUSTOMER, READER],
+    params: [{ name: 'record', type: 'id', required: true }],
+  });
+  /** A company is read by a field that holds the linked record: tied to it, whatever its type. */
+  const byInvoice = {
+    v: 1,
+    root: { op: 'eq', left: { field: ACCOUNT_NAME }, right: { var: 'user.portalRecord' } },
+  };
+  const objects = [
+    ...baseObjects
+      .filter((o) => o.id !== CUSTOMER)
+      .map((o) => (o.id === INVOICE_CUSTOMER ? { ...o, body: { ...o.body, indexed: true } } : o)),
+    portalRole(CUSTOMER, 'x_customer', customerRules, { homePageId: READER_PAGE }),
+    portalRole(
+      READER,
+      'x_reader',
+      {
+        [ACCOUNT]: { read: { allow: true, when: byInvoice } },
+        [INVOICE]: { read: { allow: true } },
+      },
+      { homePageId: READER_PAGE },
+    ),
+    ...[
+      [TOTAL, 'x_total', 'SUM(x_invoice.x_margin)'] as const,
+      [NUMBERS, 'x_twice', 'x_total * 2'] as const,
+    ].map(([id, key, formula]) =>
+      entry(id, 'field', key, {
+        typeId: ACCOUNT,
+        name: en(key),
+        order: 4,
+        type: 'number',
+        computed: id === TOTAL ? { formula, stored: true } : { formula },
+      }),
+    ),
+    recordPage,
+  ];
+  const fieldsOf = (config: PortalAccess['config'], typeId: string) =>
+    config.recordTypes.find((x) => x.id === typeId)?.fields.map((f) => f.id) ?? [];
+
+  it('a stored total over records of the linked type is hidden once the type is restricted', async () => {
+    const { tenantId } = await tenantWith(docOf(...objects), []);
+    // The portal user reads every invoice, so the total tells them nothing new.
+    const person = await load(ANN, one, [READER], { tenantId });
+    expect(person.policy.types[ACCOUNT]?.hidden).toEqual([]);
+    expect(fieldsOf(person.config, ACCOUNT)).toEqual(expect.arrayContaining([TOTAL, NUMBERS]));
+    // The link reads one invoice, and the total is of all of them; so is what reads the total.
+    const link = await asLink(tenantId, INVOICE, newId(), READER);
+    expect(link.policy.types[ACCOUNT]?.read.allow).toBe(true);
+    expect(link.policy.types[ACCOUNT]?.hidden).toEqual([TOTAL]);
+    expect(fieldsOf(link.config, ACCOUNT)).toEqual([ACCOUNT_NAME]);
+  });
+
+  it('a link and a portal user with the same role do not share a configuration', async () => {
+    const { tenantId } = await tenantWith(docOf(...objects), []);
+    const asPerson = () => load(ANN, one, [CUSTOMER], { tenantId });
+    const link = () => asLink(tenantId, ACCOUNT, one);
+    for (const linkFirst of [true, false]) {
+      resetLoaderCaches();
+      const [first, second] = linkFirst ? [link, asPerson] : [asPerson, link];
+      const [x, y] = [await first(), await second()];
+      expect(loaderStats()).toEqual({ resolved: 2, hits: 0 });
+      expect(x.config).not.toBe(y.config);
+      const [ofLink, ofPerson] = linkFirst ? [x, y] : [y, x];
+      const ticket = (config: PortalAccess['config']) =>
+        config.recordTypes.find((r) => r.id === TICKET)?.access.create.allow;
+      expect([ticket(ofLink.config), ticket(ofPerson.config)]).toEqual([false, true]);
+      // Each keeps its own from now on.
+      expect((await link()).config).toBe(ofLink.config);
+      expect((await asPerson()).config).toBe(ofPerson.config);
+      expect(loaderStats()).toEqual({ resolved: 2, hits: 2 });
+    }
+    // Also where the role lets nobody write, so that both open the very same things.
+    resetLoaderCaches();
+    const readOnly = {
+      [ACCOUNT]: customerRules[ACCOUNT],
+      [INVOICE]: customerRules[INVOICE],
+    } as typeof customerRules;
+    const same = objects.map((o) =>
+      o.id === CUSTOMER
+        ? portalRole(CUSTOMER, 'x_customer', readOnly, { homePageId: READER_PAGE })
+        : o,
+    );
+    const alike = await tenantWith(
+      docOf(...same.filter((o) => ![TOTAL, NUMBERS].includes(o.id))),
+      [],
+    );
+    const person = await load(ANN, one, [CUSTOMER], { tenantId: alike.tenantId });
+    const shared = await asLink(alike.tenantId, ACCOUNT, one);
+    expect(shared.config).toEqual(person.config);
+    expect(shared.config).not.toBe(person.config);
+    expect(loaderStats()).toEqual({ resolved: 2, hits: 0 });
+    // And where a portal user is resolved within the very policy of the link: the mark in the key.
+    const live = await loadConfigInput(alike.tenantId);
+    const held = heldRolesOf(live, [CUSTOMER], 'portal');
+    const narrow = { types: { [ACCOUNT]: shared.policy.types[ACCOUNT] as TypePolicy } };
+    const given = [alike.tenantId, live, held, { id: ANN }, FEATURES] as const;
+    const within = resolvedFor(...given, 'link', narrow);
+    expect(resolvedFor(...given, 'portal', narrow)).not.toBe(within);
+    expect(resolvedFor(...given, 'link', narrow)).toBe(within);
   });
 });
 

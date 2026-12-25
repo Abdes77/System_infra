@@ -577,6 +577,19 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
   included. A `via` branch needs no test: the store follows it one step under this same policy.
   Each other action of a tied type is judged alone in the same way. A `recordId` that is no
   lower-case UUID allows nothing at all; the `hidden` and `readonly` lists are unchanged.
+- `packages/config/src/server/portal-link.ts` (T20D): `loadLinkAccess` gives the whole access of a
+  link, or the first fault of `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`,
+  `unknown_page`, `page_has_no_record_param`; creating, listing and every link request call it. The
+  policy, in this order: `buildAccessPolicy`, `restrictRecord`, what cannot be reached is closed (a
+  `via` branch that is false as written or leads to no type or to one that admits no row by itself;
+  the rule and the type left with nothing), the fields that name members are hidden (`user` and
+  `orgUnit` fields; computed and default formulas over them, `owner`, `created_by`, `updated_by` or
+  `CURRENT_USER`), `portalPolicy`, `readOnlyPolicy`; the store adds `effectivePolicy`. No rule sees a
+  member's name that somebody typed, a workflow wrote or an earlier default left in an ordinary field.
+  The creator is judged by the roles held now, per request: `creatorCoversLinkRole` asks `covers`
+  with `linked`, once of the role and once with `export` as its `read`. `linkChoices` says by the same
+  functions which roles and pages a record can be shared through (a role needs one page with an `id`
+  parameter, its home page or not) and why the others cannot be used.
 
 ### 4.6 Jobs and events
 
@@ -747,7 +760,7 @@ configuration); below it is named `§6.x` and so on, with its title.
 | T20B | `docs/contracts/configuration.md` | §5.5 | the held roles of the default audience leave out portal roles | 2.10 |
 | T20B | `docs/contracts/configuration.md` | §5.6, §5.7 | "with audience `portal`, a page or an item without `roles` is dropped" | 2.12 |
 | T20B | `docs/contracts/configuration.md` | new §5.x "The portal audience" | `resolveConfig(input, roles, user, { audience: 'portal' })`: the held roles are the live portal roles among `roles`; §5.6 and §5.7 as amended; `roles` of the result lists the held roles only | 2.12 |
-| T20D | `docs/contracts/permissions.md` | new §5.x "Public links" | "A public link's policy is `readOnlyPolicy(restrictRecord(buildAccessPolicy([role], { id: <link id>, portalRecord: <record id> }), typeId, recordId))`. `restrictRecord` adds `id eq <record id>` to every action of that type, around its `when` and its `via` branches alike, and changes no other type." | 2.19 |
+| T20D | `docs/contracts/permissions.md` | new §5.7 "Public links" | the policy of a link in its order (`buildAccessPolicy`, `restrictRecord`, closing, hiding what names members, the stored fields of §3.10, `readOnlyPolicy`, and `effectivePolicy` in the store); another type only where every way in is tied to the record; no member in an answer; the creator covers the role by the roles held now and holds `export`; read-only everywhere; the six conditions on every request, each failure the same `NOT_FOUND`; no answer shared with a session | 2.19, 2.20 |
 | T20E | `docs/contracts/tenancy.md` | §3 | six function rows of 3.3; `domain_request` also refuses a hostname of `portal_domains` | 2.23 |
 | T20E | `packages/db/test/contract/client-role.allow.json` | tenancy §1.2 | six `EXECUTE` lines | 3.3 |
 
@@ -972,6 +985,10 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
 - **2.19, 4.5, 5.3 (T20DS02a):** `restrictRecord` was to change no other type than the linked one. A
   role may read another type by a condition of its own, or without one, and a link would then show
   all of it: another type stays readable only where it is tied to the record.
+- **4.5, section 6 (T20DS02b):** the policy of a link was to be `readOnlyPolicy` of `restrictRecord`
+  alone. Stored totals over the linked type, types reached through an untied one and fields that name
+  members would then have been shown, and a creator without `export` could have shared through a role
+  that refuses `export`: closing, hiding, `portalPolicy` and the second question to `covers` stand in it.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

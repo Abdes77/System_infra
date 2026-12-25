@@ -35,14 +35,14 @@ export const entry = (id: string, kind: string, key: string, body: Body) => ({
   rev: 1,
   body,
 });
-const type = (id: string, key: string, labelFieldId: string) =>
+export const recordType = (id: string, key: string, labelFieldId: string) =>
   entry(id, 'record_type', key, {
     name: en(key),
     pluralName: en(key),
     storage: 'json',
     labelFieldId,
   });
-const field = (id: string, typeId: string, key: string, more: Body = {}) =>
+export const field = (id: string, typeId: string, key: string, more: Body = {}) =>
   entry(id, 'field', key, { typeId, name: en(key), order: 1, type: 'text', ...more });
 export const page = (id: string, key: string, more: Body = {}) =>
   entry(id, 'page', key, {
@@ -76,13 +76,13 @@ export const customerRules: Body = {
   },
 };
 export const baseObjects = [
-  type(ACCOUNT, 'x_account', ACCOUNT_NAME),
+  recordType(ACCOUNT, 'x_account', ACCOUNT_NAME),
   field(ACCOUNT_NAME, ACCOUNT, 'x_name'),
-  type(INVOICE, 'x_invoice', INVOICE_NO),
+  recordType(INVOICE, 'x_invoice', INVOICE_NO),
   field(INVOICE_NO, INVOICE, 'x_no'),
   field(INVOICE_CUSTOMER, INVOICE, 'x_customer', { type: 'reference', targetTypeId: ACCOUNT }),
   field(INVOICE_MARGIN, INVOICE, 'x_margin', { type: 'number', tags: ['financial'] }),
-  type(TICKET, 'x_ticket', TICKET_TITLE),
+  recordType(TICKET, 'x_ticket', TICKET_TITLE),
   field(TICKET_TITLE, TICKET, 'x_title'),
   field(TICKET_FOR, TICKET, 'x_for', { type: 'reference', targetTypeId: ACCOUNT }),
   portalRole(CUSTOMER, 'x_customer', customerRules, {
