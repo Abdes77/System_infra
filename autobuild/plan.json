@@ -1,1112 +1,1112 @@
 {
- "version": 1,
- "project": "erp-final-TADQ",
- "branch": "claude/final-build-tadq",
- "verify": "pnpm verify",
- "verify_timeout_s": 1000,
- "max_attempts": 4,
- "models": [
-  "haiku",
-  "sonnet",
-  "opus",
-  "fable"
- ],
- "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex4G8vra4gAcnGafEcB",
- "requirements": {
-  "Q41.1541": "A connector of its own",
-  "Q41.1542": "Stored only for the tenant that showed it",
-  "Q41.1543": "The planner's source",
-  "Q41.2301": "Its operations are not for workflows",
-  "Q41.2302": "Signing out must not hurt Google Ads",
-  "Q41.2303": "Facts",
-  "Q41.2304": "Nothing older than 28 days, anywhere, both planner tables included",
-  "Q41.2305": "Reading",
-  "Q41.2306": "Procedures",
-  "Q41.2307": "Untrusted",
-  "Q41.2308": "5,000 tenants; killed or twice; pages",
-  "Q41.2309": "Switching off, without a deployment"
- },
- "kpis": [
-  {
-   "id": "KAD47",
-   "name": "The Business Profile",
-   "target": "5,000 tenants, one day: at most 1,000 reads and as many renewals, at most 10,000 scheduled jobs; 100 kills and 100 pairs: 0 rows wrong; 0 values older than 28 days; key off: 0 requests after 60 seconds, 0 before the first sign-in",
-   "how": "node tools/kpi/ads-business-profile.mjs --gate",
-   "step": "TADQS10"
+  "version": 1,
+  "project": "erp-final-TADQ",
+  "branch": "claude/final-build-tadq",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex4G8vra4gAcnGafEcB",
+  "requirements": {
+    "Q41.1541": "A connector of its own",
+    "Q41.1542": "Stored only for the tenant that showed it",
+    "Q41.1543": "The planner's source",
+    "Q41.2301": "Its operations are not for workflows",
+    "Q41.2302": "Signing out must not hurt Google Ads",
+    "Q41.2303": "Facts",
+    "Q41.2304": "Nothing older than 28 days, anywhere, both planner tables included",
+    "Q41.2305": "Reading",
+    "Q41.2306": "Procedures",
+    "Q41.2307": "Untrusted",
+    "Q41.2308": "5,000 tenants; killed or twice; pages",
+    "Q41.2309": "Switching off, without a deployment"
   },
-  {
-   "id": "K1",
-   "name": "Isolation",
-   "target": "0 leaks",
-   "how": "pnpm kpi:k1 --gate",
-   "step": "TADQS15"
-  },
-  {
-   "id": "K2",
-   "name": "Permissions",
-   "target": "100 % of the matrix",
-   "how": "pnpm kpi:k2 --gate",
-   "step": "TADQS15"
-  },
-  {
-   "id": "K4",
-   "name": "Upgrade with migration 4195",
-   "target": "not worse than at the start",
-   "how": "pnpm kpi:k4 --gate",
-   "step": "TADQS15"
-  },
-  {
-   "id": "K6",
-   "name": "Size of the browser bundle",
-   "target": "not worse than at the start",
-   "how": "pnpm kpi:k6 --gate",
-   "step": "TADQS15"
-  }
- ],
- "milestones": [
-  {
-   "id": "M1",
-   "title": "The free half: cases, the connector, the table, reading, deleting; then the run pauses until TADS is in main"
-  },
-  {
-   "id": "M2",
-   "title": "With TADS: names checked, procedures, the planner, size"
-  },
-  {
-   "id": "M3",
-   "title": "Breaking it, the Fable review, repairs, documents, acceptance"
-  }
- ],
- "notes": [
-  "No build attempt and no review runs on Fable but TADQS12. The ladder of ab.mjs gives fable to attempt 4, to a retry and to a third review try (sonnet steps: attempt 3 is opus): where an action says fable for any other step, the orchestrator starts that agent on opus at high.",
-  "After the gate of TADQS06 the orchestrator runs: node autobuild/ab.mjs pause \"waits for TADS in main\". Never next. It resumes only when autobuild/archive/TADS is in origin/main and main is merged into this branch.",
-  "TADQS12: the Fable usage of the week is read first; at 70 % or more, or unreadable, the step is set to opus, high (replan) and gets its line in autobuild/FABLE_OWED.md.",
-  "TADQS13 is taken out (replan; TADQS14 then depends on TADQS12) when TADQS12 says \"Findings: none\".",
-  "A frozen case that is wrong and a red base: autobuild/steps/TADQ-common.md, section 1, rules 4 and 9. The two files of commit 9bd16328a are settled by the orchestrator with a full run of the untouched branch before TADQS01.",
-  "The checks of a gate stand with the cheap ones first, because the first failure ends it and is run twice."
- ],
- "steps": [
-  {
-   "id": "TADQS01",
-   "title": "[free] Cases first",
-   "milestone": "M1",
-   "kind": "test",
-   "model": "opus",
-   "effort": "high",
-   "why": "The expected facts, the attacks and the states judge every later step, and no command can tell that a case is wrong: opus, read by another opus that works ten cases out itself.",
-   "depends_on": [],
-   "covers": [
-    "Q41.2301",
-    "Q41.2303",
-    "Q41.2305",
-    "Q41.2307"
-   ],
-   "checks": [
+  "kpis": [
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS01 'Rule 14:' 'Provides:' 'Not confirmed:' 'Doubts:' 'Verify: exit 0'",
-     "timeout_s": 120
+      "id": "KAD47",
+      "name": "The Business Profile",
+      "target": "5,000 tenants, one day: at most 1,000 reads and as many renewals, at most 10,000 scheduled jobs; 100 kills and 100 pairs: 0 rows wrong; 0 values older than 28 days; key off: 0 requests after 60 seconds, 0 before the first sign-in",
+      "how": "node tools/kpi/ads-business-profile.mjs --gate",
+      "step": "TADQS10"
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS01",
-     "timeout_s": 120
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TADQS15"
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS01",
-     "timeout_s": 120
+      "id": "K2",
+      "name": "Permissions",
+      "target": "100 % of the matrix",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TADQS15"
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs cases",
-     "timeout_s": 300
+      "id": "K4",
+      "name": "Upgrade with migration 4195",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TADQS15"
     },
     {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile/cases/cases.test.ts",
-     "timeout_s": 1800
+      "id": "K6",
+      "name": "Size of the browser bundle",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TADQS15"
     }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS02",
-   "title": "[free] Operations closed to workflows",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Three small edits in code every connector uses, and they decide what a workflow or a script can reach: opus on both sides, and Fable looks again in TADQS12.",
-   "depends_on": [
-    "TADQS01"
-   ],
-   "covers": [
-    "Q41.2301"
-   ],
-   "checks": [
+  ],
+  "milestones": [
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS02 'Rule 14:' 'Provides:' 'Verify: exit 0'",
-     "timeout_s": 120
+      "id": "M1",
+      "title": "The free half: cases, the connector, the table, reading, deleting; then the run pauses until TADS is in main"
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS02",
-     "timeout_s": 120
+      "id": "M2",
+      "title": "With TADS: names checked, procedures, the planner, size"
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS02",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS02 packages/server/test/connectors packages/server/test/workflows",
-     "timeout_s": 1800
+      "id": "M3",
+      "title": "Breaking it, the Fable review, repairs, documents, acceptance"
     }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS03a",
-   "title": "[free] The facts",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "One pure function in one package, fully specified by a table and judged by at least twelve frozen cases: sonnet at medium, reviewed by opus.",
-   "depends_on": [
-    "TADQS01"
-   ],
-   "covers": [
-    "Q41.2303"
-   ],
-   "checks": [
+  ],
+  "notes": [
+    "No build attempt and no review runs on Fable but TADQS12. The ladder of ab.mjs gives fable to attempt 4, to a retry and to a third review try (sonnet steps: attempt 3 is opus): where an action says fable for any other step, the orchestrator starts that agent on opus at high.",
+    "After the gate of TADQS06 the orchestrator runs: node autobuild/ab.mjs pause \"waits for TADS in main\". Never next. It resumes only when autobuild/archive/TADS is in origin/main and main is merged into this branch.",
+    "TADQS12: the Fable usage of the week is read first; at 70 % or more, or unreadable, the step is set to opus, high (replan) and gets its line in autobuild/FABLE_OWED.md.",
+    "TADQS13 is taken out (replan; TADQS14 then depends on TADQS12) when TADQS12 says \"Findings: none\".",
+    "A frozen case that is wrong and a red base: autobuild/steps/TADQ-common.md, section 1, rules 4 and 9. The two files of commit 9bd16328a are settled by the orchestrator with a full run of the untouched branch before TADQS01.",
+    "The checks of a gate stand with the cheap ones first, because the first failure ends it and is run twice."
+  ],
+  "steps": [
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS03a 'Rule 14:' 'Provides:' 'Verify: exit 0'",
-     "timeout_s": 120
+      "id": "TADQS01",
+      "title": "[free] Cases first",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The expected facts, the attacks and the states judge every later step, and no command can tell that a case is wrong: opus, read by another opus that works ten cases out itself.",
+      "depends_on": [],
+      "covers": [
+        "Q41.2301",
+        "Q41.2303",
+        "Q41.2305",
+        "Q41.2307"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS01 'Rule 14:' 'Provides:' 'Not confirmed:' 'Doubts:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs cases",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile/cases/cases.test.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS03a",
-     "timeout_s": 120
+      "id": "TADQS02",
+      "title": "[free] Operations closed to workflows",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three small edits in code every connector uses, and they decide what a workflow or a script can reach: opus on both sides, and Fable looks again in TADQS12.",
+      "depends_on": [
+        "TADQS01"
+      ],
+      "covers": [
+        "Q41.2301"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS02 'Rule 14:' 'Provides:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS02 packages/server/test/connectors packages/server/test/workflows",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS03a",
-     "timeout_s": 120
+      "id": "TADQS03a",
+      "title": "[free] The facts",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure function in one package, fully specified by a table and judged by at least twelve frozen cases: sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TADQS01"
+      ],
+      "covers": [
+        "Q41.2303"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS03a 'Rule 14:' 'Provides:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS03a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS03a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS03a packages/server/test/advertising/business-profile",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
+      "id": "TADQS03b",
+      "title": "[free] The connector and its sign-in",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A sign-in with a scope that could also write, across the connector, the renewal job and the lists of three packages: opus, reviewed by opus.",
+      "depends_on": [
+        "TADQS02",
+        "TADQS03a"
+      ],
+      "covers": [
+        "Q41.1541",
+        "Q41.2302"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS03b 'Rule 14:' 'Provides:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS03b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS03b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS03b packages/server/test/connectors packages/server/test/advertising/business-profile packages/api-contract/test/contract.test.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
+      "id": "TADQS04",
+      "title": "[free] The table",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A migration with tenant isolation, never to be edited once applied: opus on both sides, K1 and K4 as proof.",
+      "depends_on": [
+        "TADQS01"
+      ],
+      "covers": [
+        "Q41.1542"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS04 'Rule 14:' 'Provides:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/db packages/server/test/connectors/uses.test.ts packages/server/test/isolation/connection-uses.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
+      "id": "TADQS05",
+      "title": "[free] Reading",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A state machine with waits, two workers and kills on one row: opus, with the frozen cases of TADQS01 and an opus review.",
+      "depends_on": [
+        "TADQS03b",
+        "TADQS04"
+      ],
+      "covers": [
+        "Q41.1542",
+        "Q41.2305",
+        "Q41.2308"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS05 'Rule 14:' 'Provides:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS05",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS05",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS05 packages/server/test/advertising/business-profile packages/server/test/isolation/jobs.test.ts packages/jobs",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS03a packages/server/test/advertising/business-profile",
-     "timeout_s": 1800
+      "id": "TADQS06",
+      "title": "[free] Nothing older than 28 days; then the run pauses",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Kind integrate, so that the tool issues nothing after the last free step and the run can be paused for TADS. It deletes tenant data in two processes and changes tenants.close: opus on both sides.",
+      "depends_on": [
+        "TADQS05"
+      ],
+      "covers": [
+        "Q41.2304"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS06 'Rule 14:' 'Provides:' 'Not covered:' 'Plan changes needed: PAUSE' 'Verify: exit 0' 'For the screens'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS06 packages/server/test/advertising/business-profile packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server-admin",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS07",
+      "title": "[after TADS] Check what was merged",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Looking names up in merged code by a written list, with one list of exceptions in code, so sonnet at medium as the spec says; opus looks ten names and every exception up again. Kind integrate, because its corrections of later briefs come before anything is issued.",
+      "depends_on": [
+        "TADQS06"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS07 'Names:' 'TADA:' 'Clock:' 'Rule 14:' 'Plan changes needed:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile packages/server/test/connectors",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS08",
+      "title": "[after TADS] Procedures",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Who may reach which connection and location, across four packages: opus on both sides, then the Fable review.",
+      "depends_on": [
+        "TADQS07"
+      ],
+      "covers": [
+        "Q41.2306"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS08 'Rule 14:' 'Provides:' 'Verify: exit 0' 'For the screens'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS08 packages/server/test/advertising/business-profile packages/server/test/isolation packages/server/test/billing-stage packages/api-contract",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server-admin/test/advertising packages/server-admin/test/gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS09",
+      "title": "[after TADS, whole with TADA] The planner's source",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Untrusted text on its way to a model, and copies in two tables of another track that must go in time: opus on both sides.",
+      "depends_on": [
+        "TADQS07"
+      ],
+      "covers": [
+        "Q41.1543",
+        "Q41.2304",
+        "Q41.2307"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS09 'Rule 14:' 'Provides:' 'For TADA:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs planner TADQS09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS09 packages/server/test/advertising",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server-admin/test/tenants packages/server-admin/test/export-delete",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS10",
+      "title": "Size, kills, switches",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measurement that is too kind would hide faults from the track: opus, with planted faults it must find, reviewed by opus.",
+      "depends_on": [
+        "TADQS08",
+        "TADQS09"
+      ],
+      "covers": [
+        "Q41.2308",
+        "Q41.2309"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS10 'Rule 14:' 'Reading:' 'Planted:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile tools/kpi/test/ads-business-profile.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/ads-business-profile.mjs --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS11",
+      "title": "Break it",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment, by an agent that did not see the work; the Fable review after it looks at isolation, sign-in and permissions only.",
+      "depends_on": [
+        "TADQS10"
+      ],
+      "covers": [
+        "Q41.1542",
+        "Q41.1543",
+        "Q41.2301",
+        "Q41.2302",
+        "Q41.2303",
+        "Q41.2304",
+        "Q41.2305",
+        "Q41.2306",
+        "Q41.2307"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS11 'Tried:' 'Found:' 'Rule 14:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile packages/server/test/connectors packages/server/test/isolation/ads-business-profile.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS12",
+      "title": "Fable review: sign-in, isolation, permissions",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "fable",
+      "effort": "high",
+      "why": "docs/REQUIREMENTS.md section 12 and COORDINATION.md section 13 ask for Fable on sign-in, isolation and permissions before a merge; a named short list of files. It is a review itself, so it has none; TADQS13 repairs. On Opus when the week's usage is at 70 % or more.",
+      "depends_on": [
+        "TADQS11"
+      ],
+      "covers": [
+        "Q41.1541",
+        "Q41.1542",
+        "Q41.2301",
+        "Q41.2302",
+        "Q41.2304",
+        "Q41.2306"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS12 'Findings:' 'Ran on:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS12",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs fable TADQS12",
+          "timeout_s": 120
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADQS13",
+      "title": "Repairs of the Fable review",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs in isolation and sign-in, each with a test that failed before: opus on both sides.",
+      "depends_on": [
+        "TADQS12"
+      ],
+      "covers": [
+        "Q41.1541",
+        "Q41.1542",
+        "Q41.2301",
+        "Q41.2302",
+        "Q41.2304",
+        "Q41.2306"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS13 'Rule 14:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS13",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS13",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests all packages/server/test/advertising/business-profile packages/server/test/connectors packages/server/test/workflows",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS14",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Written from reports and code by a named list, so sonnet at medium as the spec says; opus looks each hard sentence up.",
+      "depends_on": [
+        "TADQS13"
+      ],
+      "covers": [
+        "Q41.2304",
+        "Q41.2309"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS14 'Sections:' 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS14",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TADQS15",
+      "title": "Licences and acceptance",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs and reports every promise once more; opus, and a second opus that checks that nothing was left out.",
+      "depends_on": [
+        "TADQS14"
+      ],
+      "covers": [
+        "Q41.1541",
+        "Q41.1542",
+        "Q41.1543",
+        "Q41.2301",
+        "Q41.2302",
+        "Q41.2303",
+        "Q41.2304",
+        "Q41.2305",
+        "Q41.2306",
+        "Q41.2307",
+        "Q41.2308",
+        "Q41.2309"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS15 'Rule 14:' 'Requirements:' 'Deploy:' 'Not verified:' 'Deleted files:' 'Verify: exit 0'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS15",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS15",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs planner TADQS15",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs clean",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadq-checks.mjs tests all packages/server/test/advertising/business-profile packages/server/test/connectors packages/server/test/workflows packages/db packages/server-admin",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/ads-business-profile.mjs --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadq-checks.mjs",
+        "autobuild/SPEC.md",
+        "autobuild/specs",
+        "packages/server/test/advertising/business-profile/cases"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS03b",
-   "title": "[free] The connector and its sign-in",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A sign-in with a scope that could also write, across the connector, the renewal job and the lists of three packages: opus, reviewed by opus.",
-   "depends_on": [
-    "TADQS02",
-    "TADQS03a"
-   ],
-   "covers": [
-    "Q41.1541",
-    "Q41.2302"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS03b 'Rule 14:' 'Provides:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS03b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS03b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS03b packages/server/test/connectors packages/server/test/advertising/business-profile packages/api-contract/test/contract.test.ts",
-     "timeout_s": 1800
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS04",
-   "title": "[free] The table",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A migration with tenant isolation, never to be edited once applied: opus on both sides, K1 and K4 as proof.",
-   "depends_on": [
-    "TADQS01"
-   ],
-   "covers": [
-    "Q41.1542"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS04 'Rule 14:' 'Provides:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS04",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS04",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm db:migrate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/db packages/server/test/connectors/uses.test.ts packages/server/test/isolation/connection-uses.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm kpi:k4 --gate",
-     "timeout_s": 900
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS05",
-   "title": "[free] Reading",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A state machine with waits, two workers and kills on one row: opus, with the frozen cases of TADQS01 and an opus review.",
-   "depends_on": [
-    "TADQS03b",
-    "TADQS04"
-   ],
-   "covers": [
-    "Q41.1542",
-    "Q41.2305",
-    "Q41.2308"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS05 'Rule 14:' 'Provides:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS05",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS05",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS05 packages/server/test/advertising/business-profile packages/server/test/isolation/jobs.test.ts packages/jobs",
-     "timeout_s": 1800
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS06",
-   "title": "[free] Nothing older than 28 days; then the run pauses",
-   "milestone": "M1",
-   "kind": "integrate",
-   "model": "opus",
-   "effort": "high",
-   "why": "Kind integrate, so that the tool issues nothing after the last free step and the run can be paused for TADS. It deletes tenant data in two processes and changes tenants.close: opus on both sides.",
-   "depends_on": [
-    "TADQS05"
-   ],
-   "covers": [
-    "Q41.2304"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS06 'Rule 14:' 'Provides:' 'Not covered:' 'Plan changes needed: PAUSE' 'Verify: exit 0' 'For the screens:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS06",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS06",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS06 packages/server/test/advertising/business-profile packages/server/test/isolation/jobs.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server-admin",
-     "timeout_s": 1800
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS07",
-   "title": "[after TADS] Check what was merged",
-   "milestone": "M2",
-   "kind": "integrate",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Looking names up in merged code by a written list, with one list of exceptions in code, so sonnet at medium as the spec says; opus looks ten names and every exception up again. Kind integrate, because its corrections of later briefs come before anything is issued.",
-   "depends_on": [
-    "TADQS06"
-   ],
-   "covers": [],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS07 'Names:' 'TADA:' 'Clock:' 'Rule 14:' 'Plan changes needed:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS07",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS07",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile packages/server/test/connectors",
-     "timeout_s": 1800
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS08",
-   "title": "[after TADS] Procedures",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Who may reach which connection and location, across four packages: opus on both sides, then the Fable review.",
-   "depends_on": [
-    "TADQS07"
-   ],
-   "covers": [
-    "Q41.2306"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS08 'Rule 14:' 'Provides:' 'Verify: exit 0' 'For the screens:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS08",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS08",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS08 packages/server/test/advertising/business-profile packages/server/test/isolation packages/server/test/billing-stage packages/api-contract",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server-admin/test/advertising packages/server-admin/test/gate",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 900
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS09",
-   "title": "[after TADS, whole with TADA] The planner's source",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Untrusted text on its way to a model, and copies in two tables of another track that must go in time: opus on both sides.",
-   "depends_on": [
-    "TADQS07"
-   ],
-   "covers": [
-    "Q41.1543",
-    "Q41.2304",
-    "Q41.2307"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS09 'Rule 14:' 'Provides:' 'For TADA:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS09",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS09",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs planner TADQS09",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests TADQS09 packages/server/test/advertising",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server-admin/test/tenants packages/server-admin/test/export-delete",
-     "timeout_s": 1800
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS10",
-   "title": "Size, kills, switches",
-   "milestone": "M2",
-   "kind": "test",
-   "model": "opus",
-   "effort": "high",
-   "why": "A measurement that is too kind would hide faults from the track: opus, with planted faults it must find, reviewed by opus.",
-   "depends_on": [
-    "TADQS08",
-    "TADQS09"
-   ],
-   "covers": [
-    "Q41.2308",
-    "Q41.2309"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS10 'Rule 14:' 'Reading:' 'Planted:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS10",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS10",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile tools/kpi/test/ads-business-profile.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node tools/kpi/ads-business-profile.mjs --gate",
-     "timeout_s": 3600
-    },
-    {
-     "cmd": "pnpm kpi:k6 --gate",
-     "timeout_s": 900
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS11",
-   "title": "Break it",
-   "milestone": "M3",
-   "kind": "harden",
-   "model": "opus",
-   "effort": "high",
-   "why": "Finding what is missing is judgment, by an agent that did not see the work; the Fable review after it looks at isolation, sign-in and permissions only.",
-   "depends_on": [
-    "TADQS10"
-   ],
-   "covers": [
-    "Q41.1542",
-    "Q41.1543",
-    "Q41.2301",
-    "Q41.2302",
-    "Q41.2303",
-    "Q41.2304",
-    "Q41.2305",
-    "Q41.2306",
-    "Q41.2307"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS11 'Tried:' 'Found:' 'Rule 14:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS11",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS11",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests - packages/server/test/advertising/business-profile packages/server/test/connectors packages/server/test/isolation/ads-business-profile.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 900
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS12",
-   "title": "Fable review: sign-in, isolation, permissions",
-   "milestone": "M3",
-   "kind": "harden",
-   "model": "fable",
-   "effort": "high",
-   "why": "docs/REQUIREMENTS.md section 12 and COORDINATION.md section 13 ask for Fable on sign-in, isolation and permissions before a merge; a named short list of files. It is a review itself, so it has none; TADQS13 repairs. On Opus when the week's usage is at 70 % or more.",
-   "depends_on": [
-    "TADQS11"
-   ],
-   "covers": [
-    "Q41.1541",
-    "Q41.1542",
-    "Q41.2301",
-    "Q41.2302",
-    "Q41.2304",
-    "Q41.2306"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS12 'Findings:' 'Ran on:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS12",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs fable TADQS12",
-     "timeout_s": 120
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "review": null,
-   "skip_verify": true
-  },
-  {
-   "id": "TADQS13",
-   "title": "Repairs of the Fable review",
-   "milestone": "M3",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Repairs in isolation and sign-in, each with a test that failed before: opus on both sides.",
-   "depends_on": [
-    "TADQS12"
-   ],
-   "covers": [
-    "Q41.1541",
-    "Q41.1542",
-    "Q41.2301",
-    "Q41.2302",
-    "Q41.2304",
-    "Q41.2306"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS13 'Rule 14:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS13",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS13",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests all packages/server/test/advertising/business-profile packages/server/test/connectors packages/server/test/workflows",
-     "timeout_s": 1800
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS14",
-   "title": "Documents",
-   "milestone": "M3",
-   "kind": "docs",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Written from reports and code by a named list, so sonnet at medium as the spec says; opus looks each hard sentence up.",
-   "depends_on": [
-    "TADQS13"
-   ],
-   "covers": [
-    "Q41.2304",
-    "Q41.2309"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS14 'Sections:' 'Rule 14:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS14",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "TADQS15",
-   "title": "Licences and acceptance",
-   "milestone": "M3",
-   "kind": "accept",
-   "model": "opus",
-   "effort": "high",
-   "why": "Runs and reports every promise once more; opus, and a second opus that checks that nothing was left out.",
-   "depends_on": [
-    "TADQS14"
-   ],
-   "covers": [
-    "Q41.1541",
-    "Q41.1542",
-    "Q41.1543",
-    "Q41.2301",
-    "Q41.2302",
-    "Q41.2303",
-    "Q41.2304",
-    "Q41.2305",
-    "Q41.2306",
-    "Q41.2307",
-    "Q41.2308",
-    "Q41.2309"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs needs tads",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS15 'Rule 14:' 'Requirements:' 'Deploy:' 'Not verified:' 'Deleted files:' 'Verify: exit 0'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs verified TADQS15",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs scope TADQS15",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs planner TADQS15",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs clean",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm check:licences",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/checks/frozen.mjs --reviewed",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadq-checks.mjs tests all packages/server/test/advertising/business-profile packages/server/test/connectors packages/server/test/workflows packages/db packages/server-admin",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node tools/kpi/ads-business-profile.mjs --gate",
-     "timeout_s": 3600
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm kpi:k4 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pnpm kpi:k6 --gate",
-     "timeout_s": 900
-    }
-   ],
-   "protect": [
-    "autobuild/steps/tadq-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server/test/advertising/business-profile/cases"
-   ],
-   "skip_verify": true,
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  }
- ]
+  ]
 }
