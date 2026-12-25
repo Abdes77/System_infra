@@ -7,6 +7,7 @@
 // allows one, and the rows each plan node handled are counted.
 import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -216,6 +217,8 @@ it('a list sorted by createdAt takes the order from the index, also after a curs
   const type = sampleType('json');
   const tenant = await createTestTenant();
   try {
+    // The index is the split layout's; the legacy table never had one.
+    await setRecordStorage(tenant.tenantId, 'split');
     const db = getTenantDb(tenant.tenantId);
     for (let i = 0; i < 30; i++) await insertRawRecord(db, type.id, {});
     const seen = explaining(db);
@@ -246,23 +249,30 @@ it('a list sorted by createdAt takes the order from the index, also after a curs
   }
 });
 
-// Each record of a page is looked up by its id with the tenant's own condition. Were there another
-// index over all rows that starts with `tenant_id`, a planner that does not know the tenant could
-// take that one and read every record of the tenant for each id (seconds at 50,000 records). An
-// index of a record table therefore has a condition (`where deleted_at is null`), which the lookup
-// does not meet.
+// Each record of a page is looked up by its id. Were there another index over all rows that serves
+// the tenant or the type, a planner that does not know the tenant could take that one and read every
+// record of the tenant for each id (seconds at 50,000 records). An index of a record table therefore
+// has a condition (`where deleted_at is null`), which the lookup does not meet. A record table is
+// known by its system columns (records.md §1.1), whatever its name; partitions count too.
 it('no record table has a second index over all its rows', async () => {
-  const found = await withConn('migrator', 'tenant', (c) =>
-    c.query(
-      `select i.relname from pg_index x
-         join pg_class i on i.oid = x.indexrelid join pg_class t on t.oid = x.indrelid
-         join pg_attribute a on a.attrelid = t.oid and a.attnum = x.indkey[0]
-        where t.relnamespace = 'tenant'::regnamespace
-          and t.relname ~ '^(records|records_v2(_p[0-9]+)?|rt_.*)$'
-          and a.attname = 'tenant_id' and x.indpred is null and not x.indisprimary`,
+  const recordTables = `select t.oid from pg_class t
+     where t.relkind in ('r', 'p')
+       and (select count(*) from pg_attribute a where a.attrelid = t.oid and not a.attisdropped
+               and a.attname in ('tenant_id', 'id', 'type_id', 'owner_id', 'version', 'deleted_at')
+           ) = 6`;
+  const [tables, second] = await withConn('migrator', 'tenant', async (c) => [
+    await c.query(`select x.oid::regclass::text as name from (${recordTables}) x`),
+    await c.query(
+      `select x.indexrelid::regclass::text as name from pg_index x
+        where x.indrelid in (${recordTables}) and x.indpred is null and not x.indisprimary`,
     ),
+  ]);
+  const names = (tables as { name: string }[]).map((t) => t.name);
+  expect(names).toEqual(
+    expect.arrayContaining(['tenant.records', 'tenant.records_v2', 'tenant.rt_sample']),
   );
-  expect(found).toEqual([]);
+  expect(names.length).toBeGreaterThan(3 + 31); // the partitions of `records_v2`
+  expect(second).toEqual([]);
 });
 
 /** `n` records in one statement; the seventh points to RARE, all others to PARENT. */
@@ -291,36 +301,52 @@ describe('a workspace that is newer than the statistics', () => {
   const type = sampleType('table');
   const NEW = 3_000;
   const tenants: TestTenant[] = [];
-  let db: TenantDb;
-
-  beforeAll(async () => {
-    const [known, fresh] = [await createTestTenant(), await createTestTenant()];
-    tenants.push(known, fresh);
-    await fill(getTenantDb(known.tenantId), type, 5_000);
-    await withConn('migrator', 'tenant', (c) => c.query(`analyze tenant.rt_sample`));
-    db = getTenantDb(fresh.tenantId);
-    await fill(db, type, NEW);
-  }, 60_000);
   afterAll(async () => {
     for (const t of tenants) await purgeTenant(t.tenantId);
   });
 
-  it.each([
-    ['one record', RARE, 1],
-    ['most records', PARENT, LIMIT],
-  ])('a filter met by %s reads the records once', async (_name, value, rows) => {
-    const seen = explaining(db, '');
-    const store = createRecordStore({
-      db: seen.db,
-      schema: sampleSchema(),
-      policy: systemPolicy(),
-      actor,
+  it('a filter met by one record or by most reads the records once', async () => {
+    const [known, fresh] = [await createTestTenant(), await createTestTenant()];
+    tenants.push(known, fresh);
+    await fill(getTenantDb(known.tenantId), type, 5_000);
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('analyze tenant.rt_sample');
+      // Until the lists are read nobody else analyzes the table (other test files and autovacuum
+      // do): the planner would then know the tenant, and this would show nothing.
+      await c.query('begin');
+      await c.query('lock table tenant.rt_sample in share update exclusive mode');
+      try {
+        const db = getTenantDb(fresh.tenantId);
+        await fill(db, type, NEW);
+        const plan = await db.read((tx) =>
+          tx.query<{ 'QUERY PLAN': { Plan: { 'Plan Rows': number } }[] }>(
+            'explain (format json) select id from tenant.rt_sample where type_id = $1::uuid',
+            [type.id],
+          ),
+        );
+        const expects = plan[0]?.['QUERY PLAN'][0]?.Plan['Plan Rows'];
+        expect(expects, 'the planner does not know the tenant').toBeLessThan(NEW / 2);
+        for (const [value, rows] of [
+          [RARE, 1],
+          [PARENT, LIMIT],
+        ] as const) {
+          const seen = explaining(db, '');
+          const store = createRecordStore({
+            db: seen.db,
+            schema: sampleSchema(),
+            policy: systemPolicy(),
+            actor,
+          });
+          const field = fieldId(type, 'reference');
+          const root = { op: 'eq' as const, left: { field }, right: { value } };
+          const got = await store.list({ typeId: type.id, limit: LIMIT, filter: { v: 1, root } });
+          expect(got.rows).toHaveLength(rows);
+          expect(seen.rows).toHaveLength(1);
+          expect(seen.rows[0]).toBeLessThanOrEqual(2 * NEW);
+        }
+      } finally {
+        await c.query('rollback');
+      }
     });
-    const field = fieldId(type, 'reference');
-    const root = { op: 'eq' as const, left: { field }, right: { value } };
-    const got = await store.list({ typeId: type.id, limit: LIMIT, filter: { v: 1, root } });
-    expect(got.rows).toHaveLength(rows);
-    expect(seen.rows).toHaveLength(1);
-    expect(seen.rows[0]).toBeLessThanOrEqual(2 * NEW);
-  });
+  }, 60_000);
 });
