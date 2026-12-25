@@ -113,7 +113,8 @@ export interface AccountFacts {
 /**
  * What the platform knows and a request does not say. It is the look of the whole simulated platform,
  * with the objects of both tenants. Archived and deleted objects keep their owner. A member with `?`
- * need not be given; a speaker that needs a missing one throws and names it.
+ * need not be given; a speaker that needs a missing one throws and names it, unless the member says
+ * what "left out" means.
  */
 export interface SpeakerLook {
   account(id: string): AccountFacts | null;

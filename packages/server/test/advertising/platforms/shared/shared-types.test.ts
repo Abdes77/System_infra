@@ -294,6 +294,46 @@ describe('withContractNames', () => {
     expect(Object.keys(wrapped).sort()).toEqual(['hear', 'platform', 'say']);
   });
 
+  it.each(['readState', 'getObject'])(
+    'gives the speaker the very object it heard %s as, so notes kept by it are found',
+    (name) => {
+      const notes = new WeakMap<Heard, string>();
+      const noteOf = (heard: Heard) => {
+        const note = notes.get(heard);
+        if (note === undefined) throw new Error('not heard here');
+        return note;
+      };
+      const { speaker } = bareSpeaker(name);
+      // The second name is taken by an operation the speaker hears without the table.
+      const wrapped = withContractNames(
+        {
+          platform: 'tiktok',
+          hear() {
+            const heard = speaker.hear();
+            notes.set(heard, `note of ${name}`);
+            return heard;
+          },
+          refusalOf: noteOf,
+          say: (heard) => ({ ...answer, headers: { note: noteOf(heard), as: heard.operation } }),
+        },
+        { ...NAMES, other: 'getObject' },
+      );
+      const heard = wrapped.hear(...asked);
+      expect(wrapped.refusalOf?.(heard)).toBe(`note of ${name}`);
+      expect(wrapped.say(heard, { ok: true, value: null }).headers).toEqual({
+        note: `note of ${name}`,
+        as: name,
+      });
+    },
+  );
+
+  it('gives back the own name also for a copy of what was heard', () => {
+    const { speaker, seen } = bareSpeaker('readState');
+    const wrapped = withContractNames(speaker, NAMES);
+    wrapped.say({ ...wrapped.hear(...asked) }, { ok: true, value: null });
+    expect(seen).toEqual(['readState']);
+  });
+
   it('throws for two bare names with one contract name', () => {
     const twice = { readState: 'linkedinAds.readState', state: 'linkedinAds.readState' };
     expect(() => withContractNames(bareSpeaker('readState').speaker, twice)).toThrow(

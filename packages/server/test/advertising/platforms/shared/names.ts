@@ -24,14 +24,22 @@ export function withContractNames(speaker: Speaker, names: ContractNames): Speak
     const operation = by.get(heard.operation);
     return operation === undefined ? heard : { ...heard, operation };
   };
+  // A speaker may keep notes by the object it heard, so it gets that very object back and not a copy.
+  const originals = new WeakMap<Heard, Heard>();
+  const own = (heard: Heard): Heard => originals.get(heard) ?? renamed(heard, bare);
   const out: Speaker = {
     platform: speaker.platform,
-    hear: (request, at) => renamed(speaker.hear(request, at), full),
-    say: (heard, result) => speaker.say(renamed(heard, bare), result),
+    hear(request, at) {
+      const original = speaker.hear(request, at);
+      const heard = renamed(original, full);
+      originals.set(heard, original);
+      return heard;
+    },
+    say: (heard, result) => speaker.say(own(heard), result),
   };
   // A member the speaker lacks stays absent. Each is called on the speaker itself.
   const { refusalOf, counted } = speaker;
-  if (refusalOf) out.refusalOf = (heard) => refusalOf.call(speaker, renamed(heard, bare));
+  if (refusalOf) out.refusalOf = (heard) => refusalOf.call(speaker, own(heard));
   if (counted) out.counted = () => counted.call(speaker);
   return out;
 }
