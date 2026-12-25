@@ -1,5 +1,10 @@
 # Hand-over of track TUI04, renewed 25 December 2026, 04:30 UTC (chain D)
 
+**WAKE RULE (chain D, 25 December 2026, 05:19 UTC). For the session `claude/final-build-tui04-d` belongs to, at its first wake after a stop of more than two hours, BEFORE ANY WORK:**
+1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
+2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
+3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging main (`8bd90d915` or later) between two steps.
+
 Branch `claude/final-build-tui04-d` (the old branch `claude/final-build-tui04` stays untouched). Exactly how far: `node autobuild/ab.mjs status`.
 Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 21:00 UTC. Whoever takes over needs only this branch and this file.
 
@@ -19,7 +24,7 @@ Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 2
 
 ## Owed
 
-- **Main has moved** to `f4948a84c` or later: merge it before S15 at the latest, between two steps. Order 705: a list sorted by a time pages with microseconds in the cursor, an OLD cursor of a time sort is refused with `invalid_cursor`; use `utcText` of `packages/records/src/store/get.ts` and `afterSql` of `packages/records/src/store/cursor.ts` and drop own copies.
+- **Main has moved** to `8bd90d915` or later: merge it first, as soon as S01e is closed (between two steps). Order 705: a list sorted by a time pages with microseconds in the cursor, an OLD cursor of a time sort is refused with `invalid_cursor`; use `utcText` of `packages/records/src/store/get.ts` and `afterSql` of `packages/records/src/store/cursor.ts` and drop own copies.
 - The rights reviews that ran on Opus at high instead of the stronger model: `autobuild/FABLE_OWED.md`, rows TUI04.
 - K1 `--gate` again after S01e. The browser suites at S10, S16 and S18.
 - **For TUI05 (chain D):** `workflows.check` does not say which fields are hidden from the person, so the list of names in a formula offers them all; the check refuses a hidden one when it is used. S03b's point "a name hidden there is not offered" is not met until that answer carries it. And `packages/ui/src/formula-editor/FormulaEditor.tsx` does not scroll the chosen suggestion into sight; `FormulaInput` does it from outside, other callers were not looked at.
