@@ -20,6 +20,7 @@ const OPEN = [
   ...['manager.requestIdentity', 'manager.identityState'],
   ...['readDsaDefaults', 'setDsaDefaults'],
   ...['readPageInstagram', 'createPageInstagram', 'createAdOnInstagram'],
+  'readSpendByCountry',
 ];
 
 const ctx = {
@@ -47,7 +48,7 @@ describe('the speaker of Meta', () => {
 
   it('speaks 27 operations; the others are exactly those that stand open', () => {
     expect(built).toHaveLength(27);
-    expect(OPEN).toHaveLength(9);
+    expect(OPEN).toHaveLength(10);
     expect([...built, ...OPEN].sort()).toEqual([...allOperations.keys()].sort());
   });
   it.each(built)('%s passes the check', (name) => {

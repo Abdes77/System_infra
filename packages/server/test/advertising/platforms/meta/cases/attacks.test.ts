@@ -23,6 +23,7 @@ const MANAGER = Object.keys(wire.manager ?? {}).map((name) => `manager.${name}`)
 const EXTRAS = [
   ...['readDsaDefaults', 'setDsaDefaults', 'readPageInstagram', 'createPageInstagram'],
   'createAdOnInstagram',
+  'readSpendByCountry',
 ];
 const ALL = [...Object.keys(wire.operations), ...MANAGER, ...EXTRAS];
 
@@ -124,7 +125,7 @@ const count = (operation: string, attack: Attack, under: AttackCase['under'], ex
 describe('the cases there are', () => {
   it('have each id once, only operations there are, and each kind of attack', () => {
     expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
-    expect(ALL).toHaveLength(36);
+    expect(ALL).toHaveLength(37);
     for (const c of cases) expect(ALL).toContain(c.operation);
     expect(new Set(cases.map((c) => c.attack))).toEqual(new Set(Object.keys(ATTACKS)));
   });

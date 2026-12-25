@@ -18,20 +18,29 @@ const PRESENT = [
   ...['listConversions', 'createConversion', 'sendResults'],
 ];
 const OF_MANAGER = ['createAccount', 'findAccounts', 'requestIdentity', 'identityState'];
-const OF_ADS = ['readDsaDefaults', 'setDsaDefaults'];
+const OF_ADS = ['readDsaDefaults', 'setDsaDefaults', 'readSpendByCountry'];
 const OF_INSTAGRAM = ['readPageInstagram', 'createPageInstagram', 'createAdOnInstagram'];
 const extras = { ...metaAds, ...metaInstagram } as Record<string, { effect: string }>;
 const all = { ...wire.operations, ...wire.manager } as Record<string, { effect: string }>;
 
 describe('the entry', () => {
-  it('entry-members: it exports the wire, its notes and two constants, nothing else', () => {
+  it('entry-members: it exports the wire, its notes, three constants and splitByCountry, nothing else', () => {
     const names = [
+      'COUNTRY_IS_SERVED',
       'META_EXTRA_NOTES',
       'OPEN_QUESTION_LABEL',
       'PAGE_TOKEN_OPERATIONS',
       'WIRE_NOTES',
     ];
-    expect(Object.keys(entry).sort()).toEqual([...names, 'metaAds', 'metaInstagram', 'wire']);
+    expect(Object.keys(entry).sort()).toEqual([
+      ...names,
+      'metaAds',
+      'metaInstagram',
+      'splitByCountry',
+      'wire',
+    ]);
+    expect(entry.splitByCountry([], [])).toEqual([]);
+    expect(entry.COUNTRY_IS_SERVED).toBe(false);
     expect(OPEN_QUESTION_LABEL).toBe('Message');
   });
 
@@ -194,6 +203,19 @@ describe('the notes', () => {
       if (typeof part === 'string') expect(notes[name]?.note).toContain(part);
       else expect(notes[name]?.note).toMatch(part);
     }
+  });
+
+  it('entry-notes: the spending by country says where its people are, and no more', () => {
+    const { note } = META_EXTRA_NOTES.readSpendByCountry;
+    for (const part of [
+      '"are located"',
+      'estimated',
+      'location fee is in spend',
+      'no proof of 0',
+    ]) {
+      expect(note).toContain(part);
+    }
+    expect(note).not.toMatch(/shown/i);
   });
 
   it('entry-notes: the 34 places that want a payor and a beneficiary', () => {

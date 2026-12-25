@@ -187,7 +187,7 @@ const CURSORS = [
 
 describe('cursors, the text of the vendor', () => {
   it.each(CURSORS)('harden: the cursor %j stays inside its own part of every address', (cursor) => {
-    expect(new Set(LISTS.map(({ name }) => name)).size).toBe(9);
+    expect(new Set(LISTS.map(({ name }) => name)).size).toBe(10);
     for (const { name, ctx, input } of LISTS) {
       const first = op(name).build(ctx, { ...input, cursor: null });
       const next = op(name).build(ctx, { ...input, cursor });
@@ -536,6 +536,11 @@ describe('amounts', () => {
     ['createCampaign', { ...campaignInput(), dailyMinor: 1_000 }, null],
     ['createAdGroup', adGroupInput({ bid: { ...bid(), maxClickMinor: 1_000 } as never }), null],
     ['setAccountCap', { moreMinor: 1_000, spentMinor: 0 }, null],
+    [
+      'readSpendByCountry',
+      { from: '2026-12-01', to: '2026-12-07', cursor: null },
+      'readSpendByCountry/answer.json',
+    ],
   ];
   const refusesAll = (ctx: WireContext) => {
     for (const [name, input, file] of WITH_AMOUNT) {

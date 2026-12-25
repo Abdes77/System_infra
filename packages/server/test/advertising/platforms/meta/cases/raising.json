@@ -13,6 +13,7 @@
   "getLead": "read",
   "listConversions": "read",
   "readDsaDefaults": "read",
+  "readSpendByCountry": "read",
   "readPageInstagram": "read",
   "manager.findAccounts": "read",
   "manager.identityState": "read",

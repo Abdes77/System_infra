@@ -47,6 +47,8 @@ export const EXTRA_EFFECTS: Readonly<Record<string, 'read' | 'change'>> = {
   readPageInstagram: 'read',
   createPageInstagram: 'change',
   createAdOnInstagram: 'change',
+  // Last, so that the seeds of harden.test.ts stay as they were for the others.
+  readSpendByCountry: 'read',
 };
 
 /** Any operation of the wire; the input is what the fixture holds. */

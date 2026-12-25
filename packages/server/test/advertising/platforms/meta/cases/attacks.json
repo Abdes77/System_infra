@@ -2759,6 +2759,66 @@
       "given": "Whether A gave our business the right to its Page 3001 is read.",
       "wrong": "The list of our business holds 3002, the Page of B, and not 3001. Not stored: the state granted for Page 3001, nor anything of Page 3002.",
       "expect": "nothing_stored"
+    },
+    {
+      "id": "readSpendByCountry.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readSpendByCountry",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A's spending is read by country.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readSpendByCountry.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readSpendByCountry",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A's spending is read by country.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readSpendByCountry.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readSpendByCountry",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A's spending is read by country.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/insights, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readSpendByCountry.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readSpendByCountry",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A's spending is read by country.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/insights, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readSpendByCountry.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readSpendByCountry",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A's spending is read by country.",
+      "wrong": "The row has account_id 1002: the spending of B's account. Not stored: B's spending as a figure of A; the days do not count as read.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "readSpendByCountry.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readSpendByCountry",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A's spending is read by country.",
+      "wrong": "The row has account_id 1002: the spending of B's account. Not stored: B's spending as a figure of A; the days do not count as read.",
+      "expect": "nothing_stored"
     }
   ]
 }

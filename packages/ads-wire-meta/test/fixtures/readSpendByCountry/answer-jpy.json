@@ -1,0 +1,56 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/breakdowns",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "A currency without decimals: a rest counts as one more. The amounts are invented.",
+  "ctx": {
+    "currency": "JPY",
+    "currencyDigits": 0
+  },
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "spend": "1500",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "country": "JP"
+        },
+        {
+          "account_id": "1001",
+          "spend": "0.4",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "country": "US"
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "country": "JP",
+        "day": "2026-12-01",
+        "spendMinor": 1500,
+        "known": false
+      },
+      {
+        "country": "US",
+        "day": "2026-12-01",
+        "spendMinor": 1,
+        "known": false
+      }
+    ],
+    "nextCursor": null
+  }
+}

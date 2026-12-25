@@ -37,7 +37,7 @@ export interface WireFixture {
 
 export type AnyOperation = WireOperation<Record<string, unknown>, unknown>;
 
-/** The 27 operations of an account, the four of the manager and the five extras. */
+/** The 27 operations of an account, the four of the manager and the six extras. */
 export const allOperations: ReadonlyMap<string, AnyOperation> = new Map(
   [
     ...Object.entries(wire.operations),

@@ -53,6 +53,7 @@ const EXPECTED: Record<string, string | null | Record<string, string | null>> = 
   readPageInstagram: null,
   createPageInstagram: null,
   createAdOnInstagram: '1001',
+  readSpendByCountry: '1001',
 };
 
 type Build = { request: Omit<WireRequest, 'body'> & { body?: object } };
@@ -65,10 +66,10 @@ const get = (rest: string): WireRequest => ({
 });
 
 describe('accountOf', () => {
-  it('account-of: all 31 operations and the 5 extras have an expected answer and a build fixture', () => {
+  it('account-of: all 31 operations and the 6 extras have an expected answer and a build fixture', () => {
     const all = Object.keys({ ...EFFECTS, ...EXTRA_EFFECTS });
     expect(Object.keys(EXPECTED).sort()).toEqual(all.sort());
-    expect(new Set(builds.map(([file]) => file.split('/')[0])).size).toBe(36);
+    expect(new Set(builds.map(([file]) => file.split('/')[0])).size).toBe(37);
   });
 
   it.each(builds)('account-of: %s', (file, { request }) => {

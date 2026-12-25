@@ -60,7 +60,7 @@ it('conformance: every fixture of the extras holds', () => {
   const { problems, line } = extras(split(files).extras);
   console.log(line);
   expect(problems).toEqual([]);
-  expect(line).toBe('KAD14 meta extras: 5 of 5 operations complete (100 %)');
+  expect(line).toBe('KAD14 meta extras: 6 of 6 operations complete (100 %)');
 });
 
 it('conformance: a folder that belongs to neither run is a problem', () => {

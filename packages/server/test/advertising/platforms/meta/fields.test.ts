@@ -24,8 +24,8 @@ const bodyOf = ({ body }: WireRequest): object =>
   typeof body === 'string' ? (JSON.parse(body) as object) : {};
 
 describe('what each request asks for', () => {
-  it('covers all 36 operations of fields.json, with each of its kinds and levels', () => {
-    expect(allOperations.size).toBe(36);
+  it('covers all 37 operations of fields.json, with each of its kinds and levels', () => {
+    expect(allOperations.size).toBe(37);
     expect(Object.keys(FIELDS).sort()).toEqual([...allOperations.keys()].sort());
     const built = new Set(
       builds.map(({ operation, input }) => {
@@ -65,6 +65,7 @@ const isMember = (text: string) => MEMBER.some((pattern) => pattern.test(text));
 /** The files of the wire that write it. A new one needs a look at what it asks for, and a fixture. */
 const WRITERS = [
   'accounts.ts',
+  'by-country.ts',
   'dsa.ts',
   'figures.ts',
   'instagram.ts',

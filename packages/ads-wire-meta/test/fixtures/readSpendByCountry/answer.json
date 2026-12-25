@@ -1,0 +1,84 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/breakdowns",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page names the breakdown and shows no answer of it at this level; rows, amounts and the row without a country are invented.",
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "spend": "12.34",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "country": "US"
+        },
+        {
+          "account_id": "1001",
+          "spend": "5.005",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "country": "AT"
+        },
+        {
+          "account_id": "1001",
+          "spend": "0.07",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01"
+        },
+        {
+          "account_id": "1001",
+          "spend": "3",
+          "date_start": "2026-12-02",
+          "date_stop": "2026-12-02",
+          "country": "FR"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QVFIUmA",
+          "after": "QVFIUmx"
+        },
+        "next": "https://graph.facebook.com/v27.0/act_1001/insights?after=QVFIUmx"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "country": "US",
+        "day": "2026-12-01",
+        "spendMinor": 1234,
+        "known": false
+      },
+      {
+        "country": "AT",
+        "day": "2026-12-01",
+        "spendMinor": 501,
+        "known": false
+      },
+      {
+        "country": null,
+        "day": "2026-12-01",
+        "spendMinor": 7,
+        "known": false
+      },
+      {
+        "country": "FR",
+        "day": "2026-12-02",
+        "spendMinor": 300,
+        "known": false
+      }
+    ],
+    "nextCursor": "QVFIUmx"
+  }
+}

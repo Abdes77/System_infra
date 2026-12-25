@@ -1,3 +1,9 @@
+export {
+  COUNTRY_IS_SERVED,
+  type MetaCountrySpend,
+  type MetaDaySpend,
+  splitByCountry,
+} from './by-country.ts';
 export { PAGE_TOKEN_OPERATIONS } from './constants.ts';
 export { type MetaDsaDefaults, metaAds } from './dsa.ts';
 export { META_EXTRA_NOTES } from './extra-notes.ts';

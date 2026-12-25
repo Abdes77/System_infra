@@ -1,6 +1,7 @@
 // The two names Meta shows on ads in Europe, as defaults of the ad account (Q41.1544): who pays and
-// who benefits.
+// who benefits. The third member of `metaAds`, the spending by country, stands in `by-country.ts`.
 import { part, plainText } from './answers.ts';
+import { readSpendByCountry } from './by-country.ts';
 import { member, needSuccess, readAnswer } from './errors.ts';
 import { actPath, getRequest, postRequest } from './request.ts';
 import type { WireOperation } from './wire.ts';
@@ -71,4 +72,4 @@ const setDsaDefaults: WireOperation<{ payor: string; beneficiary: string }, { ok
     }),
 };
 
-export const metaAds = { readDsaDefaults, setDsaDefaults };
+export const metaAds = { readDsaDefaults, setDsaDefaults, readSpendByCountry };

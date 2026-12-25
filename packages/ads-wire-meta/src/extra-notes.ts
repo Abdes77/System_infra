@@ -41,6 +41,17 @@ export const META_EXTRA_NOTES: Readonly<
     'Meta does not allow only one of the two names, so both are always sent; two empty texts would delete both and are never sent.',
     'The page names success as the return type and shows no answer of this change.',
   ),
+  readSpendByCountry: {
+    page: `${ACCOUNT}/insights`,
+    read: '2026-12-25',
+    confirmed: false,
+    note: [
+      'country is, in the words of Meta, where the people reached "are located", taken from home town, present city and usual places.',
+      'Meta calls values by breakdown estimated.',
+      'No page says that the rows of a day add up to the spending of the account, what stands there for an unknown country, or whether the location fee is in spend.',
+      'A day without a row is no proof of 0.',
+    ].join(' '),
+  },
   readPageInstagram: about(
     INSTAGRAM,
     'Meta shows an empty response when a Page has none; the shape of the answer stands nowhere.',

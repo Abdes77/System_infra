@@ -246,6 +246,7 @@ describe('what can raise spending', () => {
     readPageInstagram: 'read',
     createPageInstagram: 'change',
     createAdOnInstagram: 'change',
+    readSpendByCountry: 'read',
   };
   const RAISES = ['setStatus', 'setBudget', 'setEndDay', 'setAccountCap'];
   const effects = new Map<string, string>([
@@ -257,8 +258,8 @@ describe('what can raise spending', () => {
     ...Object.entries(EXTRAS),
   ]);
 
-  it('is said of all 36 operations: the wire, the manager and the five extras', () => {
-    expect(effects.size).toBe(36);
+  it('is said of all 37 operations: the wire, the manager and the six extras', () => {
+    expect(effects.size).toBe(37);
     expect(Object.keys(all).sort()).toEqual([...effects.keys()].sort());
   });
 

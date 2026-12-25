@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/insights",
+  "read": "2026-12-25",
+  "confirmed": true,
+  "note": "The next page: the cursor of the last answer as after.",
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": "QVFIUmx"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/act_1001/insights?level=account&time_range=%7B%22since%22%3A%222026-12-01%22%2C%22until%22%3A%222026-12-07%22%7D&time_increment=1&breakdowns=country&fields=account_id%2Cspend&limit=250&after=QVFIUmx&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

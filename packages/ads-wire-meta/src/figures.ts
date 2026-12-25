@@ -59,7 +59,8 @@ function actionValue(row: unknown, list: string, type: string): unknown {
   return part(found[0], 'value');
 }
 
-function readDay(row: unknown): string {
+/** The day of a row, which holds that one day only. */
+export function readDay(row: unknown): string {
   const day = member(row, 'date_start');
   if (typeof day !== 'string') throw new Error('date_start is no day');
   checkDay(day);
@@ -67,11 +68,26 @@ function readDay(row: unknown): string {
   return day;
 }
 
-function readRow(ctx: WireContext, level: WireFigure['level'], row: unknown): WireFigure {
-  const money = (value: unknown, rounding: 'up' | 'exact') =>
-    fromDecimalText(decimalText(value), ctx.currencyDigits, rounding);
-  const spendMinor = money(member(row, 'spend'), 'up');
+/** An amount of a row in our minor units, rounded up where it is spending; null when it is none. */
+const money = (ctx: WireContext, value: unknown, rounding: 'up' | 'exact') =>
+  fromDecimalText(decimalText(value), ctx.currencyDigits, rounding);
+
+/** What a row says was spent. One that cannot be read is an error: it must not count as nothing. */
+export function readSpend(ctx: WireContext, row: unknown): number {
+  const spendMinor = money(ctx, member(row, 'spend'), 'up');
   if (spendMinor === null) throw new Error('spend is no amount');
+  return spendMinor;
+}
+
+/** Throws unless both are days and the first is not after the last. */
+export function checkPeriod(from: string, to: string): void {
+  checkDay(from);
+  checkDay(to);
+  if (from > to) throw new TypeError('the first day must not be after the last');
+}
+
+function readRow(ctx: WireContext, level: WireFigure['level'], row: unknown): WireFigure {
+  const spendMinor = readSpend(ctx, row);
   return {
     day: readDay(row),
     level,
@@ -83,7 +99,7 @@ function readRow(ctx: WireContext, level: WireFigure['level'], row: unknown): Wi
     valueMinor: orZero(
       actionValue(row, 'action_values', 'omni_purchase'),
       'omni_purchase',
-      (value) => roundedDown((rounding) => money(value, rounding)),
+      (value) => roundedDown((rounding) => money(ctx, value, rounding)),
     ),
   };
 }
@@ -94,9 +110,7 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = {
     const { level, from, to } = input;
     const name = levelOf(level);
     checkDigits(ctx);
-    checkDay(from);
-    checkDay(to);
-    if (from > to) throw new TypeError('the first day must not be after the last');
+    checkPeriod(from, to);
     return getRequest(
       `${actPath(ctx.accountId)}/insights`,
       {

@@ -49,6 +49,7 @@
   "manager.identityState": "client_pages.limit(100){id},pending_client_pages.limit(100)",
   "readDsaDefaults": "default_dsa_payor,default_dsa_beneficiary",
   "setDsaDefaults": null,
+  "readSpendByCountry": "account_id,spend",
   "readPageInstagram": "id",
   "createPageInstagram": null,
   "createAdOnInstagram": null
