@@ -1538,6 +1538,7 @@ Organisations and persons. For the first question the tool takes a number far ab
 - names_people: Does `/v2/people?ids=List(…)`, sent without a version header, give our application the name of a person? (live tool)
 - names_people_key: Does each entry of that answer hold the person's `id`, equal to the one asked for? (live tool)
 - names_hidden_person: Is a person who limits his visibility outside LinkedIn simply missing from that answer, or named in its `errors`, while the others come? (by hand)
+- roles_page_count: On a page of `accounts.list` with fewer rows than the 50 asked for and a link `next`, is `paging.count` LinkedIn's own number of rows, so that the start in that link is ours plus `paging.count`? (live tool)
 
 Figures. For more than ten ids the tool may fill up with ids of its own that it has deleted, or that no post has.
 

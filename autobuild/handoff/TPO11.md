@@ -1,8 +1,8 @@
-# Hand-over of track TPO11, 25 December 2026, 17:22 UTC
+# Hand-over of track TPO11, 25 December 2026, 18:43 UTC
 
-**Now: S01a to S07 are closed (runs.md), S15 is reviewed and its full verify (`prove`) runs, S10 is being built. Loop: `ab.mjs next`, agent, `gate`; after each review `tpo11-checks.mjs prove <id>` in the background, then `closed <id>` and its line (without a leading dash) into `autobuild/handoff/TPO11/runs.md` before the next build's gate. What stands below about S02a, the merges and `replan.patch` is history.**
+**Now: S01a to S15 are closed (runs.md; S10 stands after S15 in the order), S10 is reviewed and its full verify (`prove`) runs, S12a is being built. Loop: `ab.mjs next`, agent, `gate`; after each review `tpo11-checks.mjs prove <id>` in the background, then `closed <id>` and its line (without a leading dash) into `autobuild/handoff/TPO11/runs.md` before the next build's gate. What stands below about S02a, the merges and `replan.patch` is history.**
 
-**To do before S11b is issued:** one question more under "For the live check" of docs/research/posting-linkedin.md (from the review of TPO11S14): does `paging.count` of the role list hold LinkedIn's own page size or the 50 we asked for? If it repeats ours while fewer rows come, organisations could be left out of the list.
+**Done at the boundary after S10:** the question `roles_page_count` stands on the research page for the live tool; the brief of S12a says what the readers ask since S10.
 
 **The older author URN (decided after S07, corrected by the review of S15):** where LinkedIn writes our organisation under another word, `urn:li:<small letters>:<our number>` counts as ours, but not `person`, `member` and, since the review of S15, `user`: a person written `urn:li:user:<our number>` had been taken for us in the comments. A list of excluded words stays weaker than the exact word, which `no-crm-code` refuses in `src`. To say in the report of S13: an exception in that check for this one URN would close it; the check's owner decides, not this track.
 
