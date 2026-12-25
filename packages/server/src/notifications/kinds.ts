@@ -292,3 +292,17 @@ export const PAYMENTS_REFUND_FAILED = defineNotificationKind({
   titleKey: 'payments.refund_failed.title',
   bodyKey: 'payments.refund_failed.body',
 });
+
+/**
+ * A member of the platform's staff looked at the tenant's own tests (design part 43; TAB1S09a): raised
+ * by `commitStaffRead` (`experiments/staff-read.ts`) for the tenant's administrators, once per staff
+ * member and UTC day (`dedupeKey`). Its feature is the inbox and not `experiments.core`: staff can read
+ * the tests of a tenant that lost that feature. It names nobody, has no subject and leads nowhere.
+ */
+export const STAFF_READ_TESTS = defineNotificationKind({
+  key: 'staff.read_tests',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'staff.read_tests.title',
+  bodyKey: 'staff.read_tests.body',
+});

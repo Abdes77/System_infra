@@ -79,6 +79,12 @@ const { askModel } = await import('../../src/adapters/model.ts');
 const turns = vi.mocked(askModel);
 const inputs = () => spy.inputs as AskModelInput[];
 
+/**
+ * The name of every connection this file opens (`PGAPPNAME`, which the driver reads when it makes a
+ * pool), so `idleInConversation` does not count those of a file that runs beside it.
+ */
+const APP_NAME = `test-conversations-${newId()}`;
+
 /** A role of the tenant's own that may only create companies (never read them). */
 const CREATE_ONLY_ROLE = newId();
 const createOnlyRole = {
@@ -278,13 +284,18 @@ const setConversation = (id: string, set: string) =>
     ws.tenantId,
     id,
   ]);
-/** Backends of the app's role idle inside a transaction that touched the conversation tables. */
+/**
+ * Backends of the app's role, opened by this file, idle inside a transaction that touched the
+ * conversation tables.
+ */
 const idleInConversation = () =>
   withConn('client', 'tenant', async (c) => {
     const [row] = await c.query<{ n: number }>(
       `select count(*)::int as n from pg_stat_activity
-        where usename = current_user and state like 'idle in transaction%'
+        where usename = current_user and application_name = $1
+          and state like 'idle in transaction%'
           and query ~ 'tenant\\.ai_(conversations|messages)'`,
+      [APP_NAME],
     );
     return row?.n ?? -1;
   });
@@ -294,6 +305,8 @@ const lastResults = (): ModelToolResult[] =>
 
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
+  // Before the first connection.
+  vi.stubEnv('PGAPPNAME', APP_NAME);
   ws = await crmWorkspace('standard', [
     createOnlyRole,
     roleObject(FIELD_ROLE, 'x_t13d_field', fieldBody(false)),
@@ -337,7 +350,10 @@ beforeEach(() => {
   spy.beforeRead = null;
   usage.length = 0;
 });
-afterAll(() => setMockFixtures([]));
+afterAll(() => {
+  setMockFixtures([]);
+  vi.unstubAllEnvs();
+});
 
 describe('ai.converse stores a conversation', () => {
   it('starts a conversation with the question as its title, the digest and the retention', async () => {
@@ -519,11 +535,36 @@ describe('ai.converse stores a conversation', () => {
   });
 
   it('keeps no transaction open while the model runs', async () => {
-    // The probe sees a transaction left open on these tables (a positive control first).
+    // Positive controls first: the probe sees every transaction this file leaves open on these
+    // tables, on the app's own pool and on a connection of the test, and only those.
+    let open = 0;
+    let counted = () => {};
+    const all = new Promise<void>((resolve) => {
+      counted = resolve;
+    });
+    const hold = (table: string) =>
+      ws.db.read(async (tx) => {
+        await tx.query(`select 1 from tenant.${table} limit 0`);
+        open += 1;
+        if (open < 3) return all;
+        try {
+          expect(await idleInConversation()).toBe(3);
+        } finally {
+          counted();
+        }
+      });
+    await Promise.all([hold('ai_conversations'), hold('ai_messages'), hold('ai_messages')]);
+    expect(await idleInConversation()).toBe(0);
     await withConn('client', 'tenant', async (held) => {
       await held.query('begin');
       await held.query('select 1 from tenant.ai_conversations limit 0');
-      expect(await idleInConversation()).toBeGreaterThan(0);
+      expect(await idleInConversation()).toBe(1);
+      await held.query('rollback');
+      // As another file's connection: not counted.
+      await held.query(`set application_name = 'another test file'`);
+      await held.query('begin');
+      await held.query('select 1 from tenant.ai_conversations limit 0');
+      expect(await idleInConversation()).toBe(0);
       await held.query('rollback');
     });
     const seen: number[] = [];

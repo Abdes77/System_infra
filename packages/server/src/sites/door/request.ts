@@ -48,8 +48,14 @@ export function isFormPost(request: Request): boolean {
 
 /** The host name of a URL text (with its port, the scheme's own when it names none), or null. */
 function hostOf(text: string, withPort: boolean): string | null {
-  if (!URL.canParse(text)) return null;
-  const { protocol, hostname, port } = new URL(text);
+  let url: URL;
+  try {
+    // Not `URL.canParse`: in a process that has run for long it refuses hosts with a letter such as ü.
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  const { protocol, hostname, port } = url;
   if (protocol !== 'https:' && protocol !== 'http:') return null;
   return withPort ? `${hostname}:${port || (protocol === 'https:' ? '443' : '80')}` : hostname;
 }

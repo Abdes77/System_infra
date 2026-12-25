@@ -18,6 +18,7 @@ import { createTestTenant, withConn } from '@erp/db/testing';
 import { currencyDigits } from '@erp/money';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MINIMUM_AMOUNT } from '../../../../tools/stripe-mock/connect.mjs';
+import { fromStripe, toStripe } from '../../src/adapters/stripe-decimals.ts';
 import { tenantOrigin } from '../../src/domain.ts';
 import { MAXIMUM_MINOR, MINIMUM_MINOR, sumOfLines } from '../../src/tenant-payments/amounts.ts';
 import { payKey, payToken } from '../../src/tenant-payments/pay-token.ts';
@@ -131,8 +132,13 @@ describe('purposes', () => {
 });
 
 describe('amounts', () => {
-  it('holds currencies of two digits, with the minimum the stand-in knows', () => {
-    for (const currency of MINIMUM_MINOR.keys()) expect(currencyDigits(currency)).toBe(2);
+  it('holds currencies of two digits, here and at Stripe, with the minimum the stand-in knows', () => {
+    for (const [currency, least] of MINIMUM_MINOR) {
+      expect(currencyDigits(currency)).toBe(2);
+      // So an amount goes to Stripe and comes back as it is (`adapters/stripe-decimals.ts`).
+      expect(toStripe(least, currency), currency).toBe(least);
+      expect(fromStripe(least, currency, 'nearest'), currency).toBe(least);
+    }
     const standin = Object.entries(MINIMUM_AMOUNT).map(([key, least]) => [
       key.toUpperCase(),
       least,

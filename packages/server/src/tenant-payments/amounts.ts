@@ -1,5 +1,7 @@
 // The currencies a payment can be taken in, and what Stripe takes at least and at most for one, in
-// whole minor units. All of them have two digits, so our minor unit is also Stripe's. The table is
+// whole minor units. All of them have two digits in `@erp/money` and at Stripe
+// (`adapters/stripe-decimals.ts`), so our minor unit is also Stripe's; a currency where the two
+// differ has to cross through `toStripe` and `fromStripe` before it may stand here. The table is
 // written from memory of Stripe's page "Minimum and maximum charge amounts"; it is compared with
 // the page at the live check (docs/HUMAN_TODO.md, 12.TWS9-1).
 export const MINIMUM_MINOR: ReadonlyMap<string, number> = new Map([

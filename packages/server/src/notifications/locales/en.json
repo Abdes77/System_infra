@@ -61,6 +61,10 @@
   "payments.refund_failed.title.noRecord": "A refund needs you",
   "payments.refund_failed.body": "Money that was to be given back did not reach the payer, or we could not find out whether it did. Look in Stripe whether the refund was made, and make it again if it is still owed.",
   "payments.refund_failed.label": "Refunds that failed",
+  "staff.read_tests.title": "Platform staff looked at your tests",
+  "staff.read_tests.title.noRecord": "Platform staff looked at your tests",
+  "staff.read_tests.body": "A member of the platform's staff looked at the tests of your workspace. You are told at most once a day for each member of the staff.",
+  "staff.read_tests.label": "Platform staff looked at the workspace's tests",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone",
   "day.unknown": "none given"

@@ -62,6 +62,7 @@ import {
   RECORD_KEY,
   REVERSAL_KEY,
   serveStripe,
+  transactionKey,
   transactionLinesKey,
 } from './fixtures/stripe-tax/index.ts';
 import {
@@ -580,6 +581,7 @@ const postHeaders = (idempotencyKey: string) => ({
 const provider = (apiKey = KEY) => stripeTaxProvider({ apiKey });
 const ok = (body: unknown) => ({ status: 200, body });
 const servedLines = (body: unknown = REVERSE_PARTIAL_LINES) => ({
+  [transactionKey(TX_ID)]: { status: 200, body: REVERSE_PARTIAL_ORIGINAL },
   [transactionLinesKey(TX_ID)]: { status: 200, body },
 });
 const recordOne = (apiKey = KEY) =>
@@ -646,7 +648,7 @@ describe('the transaction requests', () => {
     expect(STRIPE_TAX_REVERSE_KEY_PREFIX).toBe('erp-tax-reverse-');
   });
 
-  it('reverses in part: GET .../line_items?limit=100, then each line negated with its original line, byte for byte', async () => {
+  it('reverses in part: GET .../line_items?limit=100 and the transaction for its currency, then each line negated with its original line, byte for byte', async () => {
     await serveStripe(dir, { ...servedLines(), [REVERSAL_KEY]: ok(REVERSE_PARTIAL_FIRST) });
     const answer = await reversePart([
       { reference: 'rp-line-2', amount: 1275 },
@@ -654,7 +656,7 @@ describe('the transaction requests', () => {
     ]);
     expect(answer).toEqual({ ok: true, transactionId: 'tax_1RecRevPartialTx02' });
     const calls = await readFakeEgress(dir);
-    expect(calls.map((c) => c.request.method)).toEqual(['GET', 'POST']);
+    expect(calls.map((c) => c.request.method)).toEqual(['GET', 'GET', 'POST']);
     expect(calls[0]?.request).toEqual({
       method: 'GET',
       url: `${TX_URL}/tax_1RecRevPartialTx01/line_items?limit=100`,
@@ -663,6 +665,13 @@ describe('the transaction requests', () => {
     });
     expect(calls[0]?.policy).toEqual(POLICY);
     expect(calls[1]?.request).toEqual({
+      method: 'GET',
+      url: `${TX_URL}/tax_1RecRevPartialTx01`,
+      headers: GET_HEADERS,
+      secretNames: ['stripe_tax_key'],
+    });
+    expect(calls[1]?.policy).toEqual(POLICY);
+    expect(calls[2]?.request).toEqual({
       method: 'POST',
       url: `${TX_URL}/create_reversal`,
       headers: postHeaders('erp-tax-reverse-cn-2002'),
@@ -676,7 +685,7 @@ describe('the transaction requests', () => {
         '&line_items%5B1%5D%5Breference%5D=rp-line-1',
       secretNames: ['stripe_tax_key'],
     });
-    expect(calls[1]?.policy).toEqual(POLICY);
+    expect(calls[2]?.policy).toEqual(POLICY);
   });
 
   it('the partial tax is reversedLineTax of the original line: a half minor unit rounds away from zero', () => {
@@ -690,7 +699,7 @@ describe('the transaction requests', () => {
     ]);
     const taxes = (lines: { reference: string; amount: number }[]) =>
       new URLSearchParams(
-        encodeTaxReversal({ transactionId: 'tax_x', reference: 'cn', lines }, original),
+        encodeTaxReversal({ transactionId: 'tax_x', reference: 'cn', lines }, original, 'usd'),
       ).getAll('line_items[0][amount_tax]');
     // 211 × 1275 ÷ 2550 = 105.5 → 106; 1 × 1 ÷ 2 = 0.5 → 1; −2 × 1 ÷ 4 = −0.5 → −1; 0 → 0.
     expect(taxes([{ reference: 'a', amount: 1275 }])).toEqual(['-106']);
@@ -710,7 +719,12 @@ describe('the transaction requests', () => {
       check: () => ({ ok: true, host: STRIPE_TAX_HOST }),
       request: async (req) => {
         sent.push({ method: req.method, url: req.url, headers: { ...(req.headers ?? {}) } });
-        const body = req.method === 'GET' ? pages.shift() : REVERSE_PARTIAL_FIRST;
+        const body =
+          req.url === `${TX_URL}/${TX_ID}`
+            ? REVERSE_PARTIAL_ORIGINAL
+            : req.method === 'GET'
+              ? pages.shift()
+              : REVERSE_PARTIAL_FIRST;
         return {
           status: 200,
           headers: {},
@@ -726,9 +740,11 @@ describe('the transaction requests', () => {
     expect(sent.map((c) => `${c.method} ${c.url}`)).toEqual([
       `GET ${TX_URL}/tax_1RecRevPartialTx01/line_items?limit=100`,
       `GET ${TX_URL}/tax_1RecRevPartialTx01/line_items?limit=100&starting_after=tax_li_RecRevPartialT01`,
+      `GET ${TX_URL}/tax_1RecRevPartialTx01`,
       `POST ${TX_URL}/create_reversal`,
     ]);
     expect(sent.map((c) => c.headers['idempotency-key'])).toEqual([
+      undefined,
       undefined,
       undefined,
       'erp-tax-reverse-cn-2002',
@@ -804,7 +820,8 @@ describe('the transaction requests', () => {
       detail: expect.stringMatching(/^bad_input/),
     });
     const calls = await readFakeEgress(dir);
-    expect(calls).toHaveLength(4);
+    // Two reads each (the lines, the transaction for its currency) and no post.
+    expect(calls).toHaveLength(8);
     expect(calls.every((c) => c.request.method === 'GET')).toBe(true);
   });
 
@@ -1039,6 +1056,10 @@ describe('what never leaks', () => {
       }),
     );
     await serveStripe(dir, {
+      [transactionKey(REVERSE_PARTIAL_ORIGINAL.id)]: {
+        status: 200,
+        body: echoing(REVERSE_PARTIAL_ORIGINAL),
+      },
       [transactionLinesKey(REVERSE_PARTIAL_ORIGINAL.id)]: {
         status: 200,
         body: REVERSE_PARTIAL_LINES,
@@ -1067,10 +1088,11 @@ describe('what never leaks', () => {
     const addressForms = Object.values(address).flatMap(forms);
 
     // The key is in no file of the fake's folder: there it stays a placeholder.
-    expect(calls).toHaveLength(16);
+    // Two of them read the transaction of a partial reversal for its currency.
+    expect(calls).toHaveLength(18);
     expect(
       calls.filter((c) => c.request.url !== CALC_URL && !c.request.url.startsWith(`${CALC_URL}/`)),
-    ).toHaveLength(7);
+    ).toHaveLength(9);
     for (const name of await readdir(dir)) {
       expect(await readFile(join(dir, name), 'utf8'), name).not.toContain(key);
     }
@@ -1277,7 +1299,7 @@ describe('the vendor shape check (T15PS06)', () => {
       reference: 'cn-ind-1',
       lines: [{ reference: 'ind-line-1', amount: 12000 }],
     };
-    expect(sortedForm(encodeTaxReversal(partial, original))).toEqual(
+    expect(sortedForm(encodeTaxReversal(partial, original, 'usd'))).toEqual(
       formFields(INDEPENDENT_REVERSAL_PARAMS),
     );
     const full = { transactionId: 'tax_1IndepWritten00001', reference: 'cn-ind-2' };

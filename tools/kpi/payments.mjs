@@ -35,6 +35,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
 import { build, stop as stopBuilding } from 'esbuild';
 import postgres from 'postgres';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { psql, superuser } from '../db/lib.mjs';
 import { DEFAULT_CONNECT_SECRET } from '../stripe-mock/connect.mjs';
 import { signature } from '../stripe-mock/server.mjs';
@@ -2583,6 +2584,7 @@ async function buildDatabase(env) {
   sql = postgres({
     ...{ host: 'localhost', database: DATABASE, max: 6, onnotice: () => {} },
     ...{ username: superuser.name, password: superuser.password },
+    types: JSON_TYPES,
   });
 }
 

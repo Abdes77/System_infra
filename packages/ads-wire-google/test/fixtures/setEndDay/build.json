@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/create-campaigns",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The last second of the day, in the account's time zone, without an offset. Google keeps the end on the campaign, so the ad groups are not read.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupIds": ["222", "224"],
+    "endDay": "2027-03-31"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "campaignOperation": {
+            "update": {
+              "resourceName": "customers/1234567890/campaigns/111",
+              "endDateTime": "2027-03-31 23:59:59"
+            },
+            "updateMask": "endDateTime"
+          }
+        }
+      ]
+    }
+  }
+}

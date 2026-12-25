@@ -102,7 +102,8 @@ export function doorClient(options: {
 
   return {
     touch() {
-      if (!kept()) fresh();
+      // `ask` never fails: without a ticket the sending asks again.
+      if (!kept()) void fresh();
     },
     async send(values) {
       if (!globalThis.crypto?.subtle) return { state: 'plain' };

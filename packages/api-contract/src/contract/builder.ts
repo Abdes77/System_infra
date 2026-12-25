@@ -32,6 +32,12 @@ export const builder = {
   draftGet: procedure({ ...reader, effect: 'read' }).output(
     z.object({ draft: draftViewSchema, layers: z.array(configLayerSchema) }),
   ),
+  /**
+   * Refuses the whole call with `VALIDATION`: `feature_off` at `ops.<index>`; at `objects.<id>`
+   * `portal_role_grant` (a portal role with a grant) and `audience_changed` (a role whose
+   * `audience` differs from the published role, or from the template's when it is not published),
+   * the first one found (design part 20, 4.4); and what the format of the document refuses.
+   */
   draftApply: procedure({ ...editor, effect: 'change' })
     .input(z.object({ expectedRev: z.number().int(), ops: z.array(draftOpSchema) }))
     .output(draftViewSchema),
