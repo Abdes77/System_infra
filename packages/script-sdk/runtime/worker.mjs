@@ -1,7 +1,7 @@
 // The Cloudflare Workers entry (design part 19, 2.6 and 4.1): reads the JSON run request, calls
 // `runText` of `core.mjs` and answers the result as JSON. Imports nothing else and reads no
 // environment.
-import { failureText, runText } from './core.mjs';
+import { closeGlobals, failureText, own, runText, textOfRequest } from './core.mjs';
 
 // Taken at module load, before any script runs: a script that patches `JSON`, `Response`, the
 // clock or the timers in the isolate cannot rewrite the answer of its run or of a later one (its
@@ -10,15 +10,18 @@ const parse = JSON.parse;
 const NativeResponse = Response;
 const NativePromise = Promise;
 const defineProperty = Object.defineProperty;
-const race = Promise.race.bind(Promise);
 const clock = Date.now;
 const startTimer = setTimeout;
-const stopTimer = clearTimeout;
+
+// From here on only the listed globals are left, for this module too.
+closeGlobals();
 
 /** The wall-clock ceiling of a run (LIMIT_CEILINGS.wallMs of `@erp/script-sandbox`). */
 const WALL_CEILING_MS = 15_000;
 /** How long past its own wall clock a run may keep the next one waiting. */
 const GRACE_MS = 1_000;
+/** How often a waiting request looks whether the isolate is free. */
+const LOOK_AGAIN_MS = 10;
 
 // One run at a time per isolate: concurrent runs would share `globalThis` (the replaced `fetch`
 // and `console`), so each request waits for the run before it to finish. A run that never
@@ -43,20 +46,17 @@ async function turn(wallMs) {
     const held = current;
     if (held === null || held.until <= now) {
       // Checked and taken in the same step: no other request can slip in between.
-      let release;
-      const done = new NativePromise((resolve) => {
-        release = resolve;
-      });
-      const slot = { __proto__: null, until: now + wallMs + GRACE_MS, done, release };
+      const until = now + wallMs + GRACE_MS;
+      const slot = { __proto__: null, until, end: undefined };
       current = slot;
+      // A run that is past its time and never settled ends here: what it left behind meets its own
+      // closed state, never this run's.
+      if (held !== null && held.end !== undefined) held.end();
       return slot;
     }
-    let timer;
-    const due = new NativePromise((resolve) => {
-      timer = startTimer(resolve, held.until - now);
-    });
-    await race([held.done, due]);
-    stopTimer(timer);
+    // Looks again with a timer of its own request. A promise of the run before it would tie this
+    // request to that one: when the runtime ends a hung request, whoever waits on it fails too.
+    await own(new NativePromise((resolve) => startTimer(resolve, LOOK_AGAIN_MS)));
   }
 }
 
@@ -75,19 +75,22 @@ export default {
   async fetch(request) {
     let body;
     try {
-      body = parse(await request.text());
+      body = parse(await textOfRequest(request));
     } catch {
       return respond('{"status":"error","errorCode":"bad_request"}', 400);
     }
-    const slot = await turn(wallOf(body));
+    const slot = await own(turn(wallOf(body)));
     let answer = failureText('crashed', 'the run ended without an answer');
     try {
-      await runText(body, (text) => {
+      const deliver = (text) => {
         answer = text;
-      });
+      };
+      const started = (end) => {
+        slot.end = end;
+      };
+      await own(runText(body, deliver, { __proto__: null, started }));
     } finally {
       if (current === slot) current = null;
-      slot.release();
     }
     return respond(answer, 200);
   },

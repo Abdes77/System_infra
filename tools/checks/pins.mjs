@@ -46,6 +46,9 @@ const allowedMajor = {
   'license-checker-rseidelsohn': '5',
   // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
   lighthouse: '13',
+  // The Workers runtime that runs the script runtime's own files in a test (review R6, M2; Apache-2.0,
+  // development only).
+  workerd: '1',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',

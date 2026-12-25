@@ -32,6 +32,7 @@ export {
   detachFiles,
   fileForDownload,
   type HeldFile,
+  UNCHECKABLE_DETAIL,
 } from './store/attachments.ts';
 export {
   type AuditDetailInput,

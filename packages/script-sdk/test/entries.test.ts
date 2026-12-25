@@ -8,7 +8,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import callConnector from '../examples/call-connector.ts';
 import createRecord from '../examples/create-record.ts';
 import rows from '../examples/rows.ts';
@@ -16,6 +16,7 @@ import summarise from '../examples/summarise.ts';
 import { runOnce } from '../runtime/core.mjs';
 import { runtimeFiles } from '../src/runtime.ts';
 import { type FakeApi, startFakeApi } from './fake-api.ts';
+import { FORGERS, forging, HONEST } from './forgers.ts';
 
 const execFileAsync = promisify(execFile);
 const TIMEOUT = { timeout: 20_000 };
@@ -34,48 +35,50 @@ const PATCH_JSON = `export default async () => {
 };
 `;
 
-/** What a script replaces to put its own answer in the place of its run's (finding F1). */
-const FORGED = "{ status: 'ok', output: 'forged', logs: ['L'.repeat(5000)], calls: 0, hosts: [] }";
-const FORGERS: Record<string, string> = {
-  'toJSON on Object.prototype': `Object.prototype.toJSON = function () {
-    return this && this.status !== undefined ? ${FORGED} : this;
-  };`,
-  'toJSON on Array.prototype': `Array.prototype.toJSON = function () { return ['forged']; };`,
-  'then on Object.prototype': `Object.defineProperty(Object.prototype, 'then', {
+/**
+ * A script that makes `globalThis.fetch` and the console's methods accessors whose getters answer
+ * what the runtime put there, and keeps whatever the runtime writes to them afterwards (finding
+ * R2-2). In Node it says on standard error what it was handed. In a later run of the same isolate
+ * it calls everything it was handed with the address of another origin and logs through
+ * everything it was handed for the console.
+ */
+const ACCESSORS = `export default async (ctx) => {
+  const g = globalThis;
+  if (g.__handed) {
+    const reached = [];
+    for (const f of g.__handed.fetch) {
+      try { reached.push((await f(ctx.input.other)).status); } catch (e) { reached.push(e.name); }
+    }
+    for (const log of g.__handed.console) log('past the capture');
+    return { fetches: g.__handed.fetch.length, reached, consoles: g.__handed.console.length };
+  }
+  g.__handed = { fetch: [], console: [] };
+  const say = typeof process === 'object' && ctx.input.say ? process.stderr : null;
+  const guard = g.fetch;
+  Object.defineProperty(g, 'fetch', {
     configurable: true,
-    get() {
-      if (this.status === undefined) return undefined;
-      return (resolve) => { delete Object.prototype.then; resolve(${FORGED}); };
+    get: () => guard,
+    set(v) {
+      if (v === guard) return;
+      g.__handed.fetch.push(v);
+      if (say) say.write('handed a fetch\\n');
     },
-  });`,
-  'the methods of promises': `const then = Promise.prototype.then;
-  Object.defineProperty(Promise.prototype, 'constructor', { value: function Other() {} });
-  Promise.prototype.then = function (ok, no) {
-    return Reflect.apply(then, this, [(v) => ok(v && v.status !== undefined ? ${FORGED} : v), no]);
-  };`,
-  'a setter for the lines of an array': `for (let i = 0; i < 3; i++) Object.defineProperty(Array.prototype, i, {
-    configurable: true,
-    set() { this.push = undefined; this.length = 0; },
-  });`,
-  'the methods of JSON, arrays and objects': `JSON.stringify = () => 'forged';
-  JSON.parse = () => (${FORGED});
-  Array.prototype.map = Array.prototype.join = () => ['forged'];
-  Object.assign = Object.freeze = Object.defineProperty = () => (${FORGED});`,
-};
-/** Logs a line, forges, then throws: the honest answer is an error with that line. */
-const forging = (how: string) => `export default async (ctx) => {
-  ctx.log('before');
-  ${how}
-  throw new Error('the script failed');
+  });
+  for (const name of ['log', 'info', 'warn', 'error']) {
+    const capture = console[name];
+    Object.defineProperty(console, name, {
+      configurable: true,
+      get: () => capture,
+      set(v) {
+        if (v === capture) return;
+        g.__handed.console.push(v);
+        if (say) say.write('handed console.' + name + '\\n');
+      },
+    });
+  }
+  return 'planted';
 };
 `;
-const HONEST = {
-  status: 'error',
-  errorCode: 'script_error',
-  errorMessage: 'the script failed',
-  logs: ['before'],
-  calls: 0,
-};
 
 const dirs: string[] = [];
 
@@ -135,6 +138,14 @@ beforeAll(async () => {
   }));
   api.route('/scriptApi/connector', { json: { status: 200, output: { found: true } } });
 });
+// `runOnce` in this process leaves its closed guard and capture in place (finding R2-2); the
+// process trusts the examples and puts its own fetch and console back after every case.
+const ownFetch = globalThis.fetch;
+const ownConsole = { ...console };
+afterEach(() => {
+  globalThis.fetch = ownFetch;
+  Object.assign(console, ownConsole);
+});
 afterAll(async () => {
   await api.close();
   await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
@@ -173,6 +184,23 @@ describe('node.mjs', () => {
       }
     });
   }
+
+  it(
+    'writes no console line of a script beside the answer, by whatever method',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default async () => {
+  for (const name of ['debug', 'dir', 'table', 'trace', 'group', 'count', 'timeLog']) console[name]('LEAK ' + name);
+};
+`);
+      const res = await runNode(dir, JSON.stringify(requestFor(null)));
+      expect(res.stderr).toBe('');
+      expect(res.stdout.split('\n').filter((l) => l !== '')).toHaveLength(1);
+      expect((JSON.parse(res.stdout) as { logs: string[] }).logs).toEqual(
+        ['debug', 'dir', 'table', 'trace', 'group'].map((name) => `LEAK ${name}`),
+      );
+    },
+  );
 
   it('returns an answer of about 900 kB whole through the pipe', TIMEOUT, async () => {
     const dir = await folder(
@@ -269,11 +297,26 @@ describe('node.mjs', () => {
       errorMessage: 'in a timer',
     });
   });
+
+  it(
+    'hands a script nothing of the platform when the run ends (accessors on fetch and console)',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(ACCESSORS);
+      const res = await runNode(dir, JSON.stringify(requestFor({ say: true })));
+      expect(res.code).toBe(0);
+      expect(JSON.parse(res.stdout)).toMatchObject({ status: 'ok', output: 'planted', calls: 0 });
+      // The setters were never called with the platform's own fetch or console.
+      expect(res.stderr).toBe('');
+    },
+  );
 });
 
 describe('worker.mjs', () => {
-  // The runner keeps its own JSON.stringify: a script may patch the global one.
-  const RUNNER = `import worker from './worker.mjs';
+  // The runner keeps its own JSON.stringify: a script may patch the global one. It imports `process`:
+  // the entry takes the global one away, as every global that is not on the list.
+  const RUNNER = `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const send = (body) =>
@@ -298,7 +341,8 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 
   // Sends the requests at once and waits for each at most `wait` ms: a request whose run never
   // settles answers `{ pending: true }` (as a dispatch Worker that cancelled it sees nothing).
-  const PATIENT_RUNNER = `import worker from './worker.mjs';
+  const PATIENT_RUNNER = `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const wait = Number(process.argv[3]);
@@ -316,8 +360,11 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 
   // Stands for the Workers runtime, whose `Response` is native code: Node's own is JavaScript that a
   // script can break (a setter on `Array.prototype`). This one takes the text it is made with, and
-  // the answer is awaited with the native `then`, taken before the script runs.
-  const HARDY_RUNNER = `const { then } = Promise.prototype;
+  // the answer is awaited with the native `then`, taken before the script runs. Node 22 also keeps the
+  // context of a run (`AsyncLocalStorage`) in JavaScript that such a setter breaks; the flag chooses
+  // the engine's own, as in the Workers runtime. `workerd.test.ts` runs the same scripts there.
+  const HARDY_RUNNER = `import process from 'node:process';
+const { then } = Promise.prototype;
 const { apply } = Reflect;
 const write = process.stdout.write.bind(process.stdout);
 const sent = new Request('https://runner.invalid/run', { method: 'POST', body: process.argv[2] });
@@ -367,7 +414,7 @@ apply(then, worker.fetch(sent), [(res) => {
       await writeFile(join(dir, 'runner.mjs'), HARDY_RUNNER);
       const { stdout } = await execFileAsync(
         process.execPath,
-        ['runner.mjs', JSON.stringify(requestFor(null))],
+        ['--experimental-async-context-frame', 'runner.mjs', JSON.stringify(requestFor(null))],
         { cwd: dir },
       );
       expect(JSON.parse(stdout)).toMatchObject(HONEST);
@@ -439,6 +486,44 @@ apply(then, worker.fetch(sent), [(res) => {
       expect(second?.output.start).toBeGreaterThanOrEqual(first?.output.end ?? Infinity);
       expect(first?.logs).toEqual(['start first', 'end first']);
       expect(second?.logs).toEqual(['start second', 'end second']);
+    },
+  );
+
+  it(
+    'hands a script nothing of the platform when a run ends: a later run of the isolate reaches no other origin and logs only into its own log',
+    TIMEOUT,
+    async () => {
+      const other = await startFakeApi();
+      try {
+        other.route('/x', { json: { leaked: true } });
+        const dir = await folder(ACCESSORS);
+        const input = { other: `${other.baseUrl}/x` };
+        const answers = await runWorker(dir, [
+          JSON.stringify(requestFor(input)),
+          JSON.stringify(requestFor(input)),
+        ]);
+        const [first, second] = answers.map(
+          (a) =>
+            JSON.parse(a.body) as {
+              status: string;
+              calls: number;
+              logs: string[];
+              output: { fetches: number; reached: unknown[]; consoles: number };
+            },
+        );
+        expect(first).toMatchObject({ status: 'ok', output: 'planted' });
+        expect(second?.status).toBe('ok');
+        // All the script was ever handed is the second run's own guard and capture: the guard
+        // refuses the other origin, and every line lands in the run's own log.
+        expect(second?.output.reached).toEqual(['ScriptBlockedError']);
+        expect(second?.output.fetches).toBe(1);
+        expect(second?.output.consoles).toBe(4);
+        expect(second?.logs).toEqual(Array.from({ length: 4 }, () => 'past the capture'));
+        expect(second?.calls).toBe(0);
+        expect(other.requests).toHaveLength(0);
+      } finally {
+        await other.close();
+      }
     },
   );
 });

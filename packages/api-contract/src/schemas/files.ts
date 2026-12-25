@@ -2,7 +2,7 @@
 // for the tenant contract and the portal contract alike (docs/design/part-03.md D14).
 import { z } from 'zod';
 
-/** `uploading` until completed, `scanning` until the scan answered, then `clean` or `infected`; `failed` when the bytes were not what was announced. */
+/** `uploading` until completed, `scanning` until the scan answered, then `clean` or `infected`; `failed` when the bytes were not what was announced or nobody could judge them. */
 export const fileStatusSchema = z.enum(['uploading', 'scanning', 'clean', 'infected', 'failed']);
 export type FileStatus = z.infer<typeof fileStatusSchema>;
 
@@ -18,6 +18,11 @@ export const fileInfoSchema = z.object({
   status: fileStatusSchema,
   /** ISO time (UTC). */
   createdAt: z.string(),
+  /**
+   * Only on a `failed` file a record holds: the file is kept, but it could not be checked for malware
+   * (it is password-protected, for example), so nobody can download it.
+   */
+  uncheckable: z.boolean().optional(),
 });
 export type FileInfo = z.infer<typeof fileInfoSchema>;
 

@@ -187,6 +187,64 @@ describe('the handler of files.scan', () => {
     expect((await scannedOf(fileId)).map((r) => r.payload)).toEqual([{ fileId, status: 'failed' }]);
   });
 
+  it('a file a record holds is kept without a verdict, with no scanner and with a silent one', async () => {
+    const attached = await fileRow(tenant, store, {
+      status: 'scanning',
+      age: '25 hours',
+      attached: true,
+    });
+    const writes = await writesOf(tenant);
+    vi.stubEnv('FILES_SCAN', 'guard-duty');
+    expect(await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: attached }))).toBeUndefined();
+    const silent = async (): Promise<ScanResult> => ({ verdict: 'pending', detail: 'FAILED' });
+    expect(
+      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: attached }), { scan: silent }),
+    ).toBeUndefined();
+    expect(await writesOf(tenant)).toEqual(writes);
+    expect(await fileState(tenant, attached)).toMatchObject({ status: 'scanning', deleted: false });
+    expect(await hasBytes(store, tenant, attached)).toBe(true);
+
+    // Claimed while the scanner is asked: kept as well.
+    const claimed = await fileRow(tenant, store, { status: 'scanning', age: '25 hours' });
+    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: claimed }), {
+      scan: async () => {
+        await inTenant(
+          tenant,
+          `update tenant.file_objects set type_id = $2::uuid, record_id = $2::uuid,
+                  field_id = $2::uuid, attached_at = now()
+            where id = $1::uuid`,
+          [claimed, newId()],
+        );
+        return { verdict: 'pending' };
+      },
+    });
+    expect(await fileState(tenant, claimed)).toMatchObject({ status: 'scanning', deleted: false });
+    expect(await hasBytes(store, tenant, claimed)).toBe(true);
+
+    // Once a scanner is there, its verdict counts, whatever the age.
+    vi.stubEnv('FILES_SCAN', 'eicar');
+    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: attached }));
+    expect(await fileState(tenant, attached)).toMatchObject({ status: 'clean', deleted: false });
+  });
+
+  it('a file the scanner can never judge ends as failed in words, kept with its record', async () => {
+    const scan = async (): Promise<ScanResult> => ({ verdict: 'pending', detail: 'UNSUPPORTED' });
+    const held = await fileRow(tenant, store, { status: 'scanning', attached: true });
+    const run = (fileId: string) => scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId }), { scan });
+    expect(await run(held)).toBeUndefined();
+    expect(await fileState(tenant, held)).toEqual({
+      status: 'failed',
+      deleted: false,
+      scanned: true,
+      scan_detail: 'cannot be scanned',
+    });
+    expect(await hasBytes(store, tenant, held)).toBe(true);
+    // One no record holds yet can still be claimed: it waits.
+    const free = await fileRow(tenant, store, { status: 'scanning' });
+    expect(await run(free)).toMatchObject({ again: {} });
+    expect(await fileState(tenant, free)).toMatchObject({ status: 'scanning', deleted: false });
+  });
+
   it('never asks the scanner inside a transaction', async () => {
     const fileId = await fileRow(tenant, store, { status: 'scanning' });
     let open = 0;

@@ -394,6 +394,51 @@ describe('gatherReadinessFacts with seams', () => {
   });
 });
 
+describe('the file scanner among the settings of the hosted production (repair F5)', () => {
+  const seams = { checkRole: ok, ping: ok, openQueue: async () => fakeQueue({}).queue };
+  const set = {
+    ...process.env,
+    AUTH_SECRET: 'auth-value',
+    TENANT_SECRETS_KEYS: 'keys-value',
+    CRON_SECRET: 'cron-value',
+    FILES_S3_BUCKET: 'erp-files-production',
+  };
+
+  it('with a bucket, an unset, unknown or stand-in FILES_SCAN is missing', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const hosted of [
+      { APP_ENV: 'production' },
+      { APP_ENV: 'test', VERCEL_ENV: 'production' },
+    ]) {
+      for (const value of [undefined, '', '  ', 'guard-duty', 'on', 'true', 'eicar']) {
+        const env = { ...set, ...hosted, FILES_SCAN: value };
+        const facts = await gatherReadinessFacts({ ...seams, env });
+        expect(facts.missingConfiguration).toEqual(['FILES_SCAN']);
+      }
+    }
+    expect(error).toHaveBeenCalledWith('health: configuration_missing', ['FILES_SCAN']);
+  });
+
+  it('with a bucket and FILES_SCAN=guardduty nothing is missing', async () => {
+    const env = { ...set, APP_ENV: 'production', FILES_SCAN: ' GuardDuty ' };
+    expect((await gatherReadinessFacts({ ...seams, env })).missingConfiguration).toEqual([]);
+  });
+
+  it('without a bucket production stores no file, so the scanner is not asked for', async () => {
+    for (const value of [undefined, '', 'eicar', 'on']) {
+      const env = { ...set, APP_ENV: 'production', FILES_S3_BUCKET: ' ', FILES_SCAN: value };
+      expect((await gatherReadinessFacts({ ...seams, env })).missingConfiguration).toEqual([]);
+    }
+  });
+
+  it('outside production no scanner setting is missing', async () => {
+    for (const value of [undefined, '', 'eicar', 'on']) {
+      const env = { ...set, APP_ENV: 'test', VERCEL_ENV: 'preview', FILES_SCAN: value };
+      expect((await gatherReadinessFacts({ ...seams, env })).missingConfiguration).toEqual([]);
+    }
+  });
+});
+
 describe('gatherReadinessFacts on the local database', () => {
   it('the real facts: database ok, migrations unknown, numbers for the queue', {
     timeout: 30_000,

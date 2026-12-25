@@ -418,7 +418,7 @@ no code is shown.
 | `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
 | `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
-| `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+| `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty, or `FILES_S3_BUCKET` is set and `FILES_SCAN` is not `guardduty`: no upload is scanned then, and every file stays `scanning`. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 | `client-address-missing` | A sign-in request reached the client app without a usable client address and its count still runs (ten minutes for an emailed code, one minute for a password). Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). Let no automation act on this code: whoever can reach the app past the proxy can raise it. |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
@@ -1083,6 +1083,25 @@ To recover when nobody holds `staff.manage`, run the same command with `--anothe
 The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
+
+## Switch the file scanner on (before the first customer uploads)
+
+**When.** Together with the file store, and before the first customer uploads a file: GuardDuty Malware
+Protection for S3 with object tagging on (`docs/HUMAN_TODO.md` item 2.13), then `FILES_SCAN=guardduty`
+(item 5.T03-1). It scans and tags only objects uploaded after it is on. Files from before need a scan
+on demand; until then they stay `scanning`, nobody can download them, and `files.sweep` fails once a
+day per tenant with their number.
+
+**When `files.sweep` fails with "attached file(s) without a verdict".** Look at the tag
+`GuardDutyMalwareScanStatus` of an object of that tenant (`t/<tenant id>/<file id>`):
+
+- no tag: the object is older than the scanner, or tagging was off. Scan it on demand.
+- `ACCESS_DENIED`: the role of GuardDuty may not read the object. Repair the role, scan it on demand.
+- `FAILED`: an internal error of GuardDuty. Scan it on demand.
+
+The next daily sweep asks for the verdict. A file with the tag `UNSUPPORTED` (password-protected, too
+large) is not among them: it ends as `failed`, stays with its record and is never served; the person
+uploads it again without the password.
 
 ## Move old logos to the object store
 

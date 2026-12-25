@@ -12,6 +12,7 @@ import {
   type Queue,
   type QueueName,
 } from '@erp/db/queue';
+import { scanMode } from '../adapters/scan.ts';
 import { scrubError } from '../adapters/scrub.ts';
 import { refusalApplies } from '../domain.ts';
 import type { ReadinessFacts } from './readiness.ts';
@@ -47,6 +48,8 @@ export const READINESS_DEADLINE_MS = 5_000;
 export const REQUIRED_SETTINGS = ['AUTH_SECRET', 'TENANT_SECRETS_KEYS', 'CRON_SECRET'] as const;
 /** The name of a missing queue configuration among the missing settings. */
 export const JOB_QUEUE_MISSING = 'job queue';
+/** The setting of the file scanner, missing on a production that stores files without GuardDuty. */
+export const FILES_SCAN_SETTING = 'FILES_SCAN';
 
 /**
  * The client work queues whose waiting jobs count as lag (not `staff`, not `dead`). Not
@@ -203,6 +206,12 @@ function missingConfiguration(env: NodeJS.ProcessEnv): string[] {
     queueConfigured = false;
   }
   if (!queueConfigured) names.push(JOB_QUEUE_MISSING);
+  // A production with a bucket takes customers' files: it is not ready until a real scanner is
+  // named. Unset, a mistyped value and the stand-in all count as missing (`scanMode`). Without a
+  // bucket production stores no file at all, so there is nothing a scanner could be asked.
+  if ((env.FILES_S3_BUCKET ?? '').trim() !== '' && scanMode(env) !== 'guardduty') {
+    names.push(FILES_SCAN_SETTING);
+  }
   if (names.length > 0) console.error('health: configuration_missing', names);
   return names;
 }
