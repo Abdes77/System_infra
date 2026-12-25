@@ -49,5 +49,5 @@ By reading, one difference outside the stored values: a boxed `new Number(5)` he
 ## Open
 
 1. The independent review (brief, step 6), ordered by the chain session.
-2. The 30 s clock limit of the case. It contradicts the test's own header (other work must not decide the result). I did not raise it. Proposal: name the file in `ALONE_FILES` of `vitest.config.ts`, as `implies.test.ts` is; that is outside the brief's limits.
+2. The 30 s clock limit of the case. It contradicts the test's own header (other work must not decide the result). I did not raise it. The file stands in `ALONE_FILES` of `vitest.config.ts` already: only other work on the same machine still turns it red.
 3. One slip: the first run of the speed test used the normal configuration, whose global setup went to the SHARED cluster at 08:32 UTC. It applied main's migrations 3020 to 3023 to `erp_multi_platform` and `erp_moved_platform`, closed 1 stale test tenant and may have replaced the scratch template of another checkout, as every test run does. Not undone. Later runs used no database or the private one.
