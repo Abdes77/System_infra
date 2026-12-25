@@ -3064,6 +3064,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `assistant` (feature `assistant.core`, no grant) | `settingsGet`, `settingsSet` (track TAS8, docs/design/part-46.md section 3: the caller's own switch, `{ askBeforeSaving, speakAnswers }`, `true` and `false` without a row; `settingsSet` takes one or both and keeps the other, is `FORBIDDEN` for a support session and a preview, and writes nothing when nothing changes) |
 | `design` (feature `design.packs`, grant `customize`) | `settingsGet`, `settingsSet` (the workspace's own design pack, `{ pack: string \| null }` with `null` following the platform default; both answer `{ pack, effective, platform, packs }`; an unknown key is `VALIDATION` `unknown_pack`; QDSN.3, QDSN.6, TDSNS08) |
 | `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
@@ -3613,6 +3614,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
+| `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
@@ -14096,3 +14098,100 @@ then the code, then the rule file `packages/posts/src/rules/google_business.json
 
 **Live check.** `tools/posts/live-google.mjs` asks the open questions on a place of our own
 (`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Google.
+
+## The assistant: what it may do (track TAS8)
+
+The design is `docs/design/part-46.md` (D2 to D6, 4.1); the contract clause is 5.7 of
+`docs/contracts/permissions.md`. No model is called by this track. Its code is in
+`packages/server/src/assistant/`. Neighbouring files in that folder (`screens*.ts`, `files/`) belong
+to the sections "Screens made of blocks (track TAS10)" and the files given to the assistant (TAS9).
+
+**Two doors, one gate.** A request of `/api/rpc/*` and an action of the assistant both reach a
+procedure through `gateProcedure` (`middleware/gate.ts`): non-payment stage, feature key, access of
+the member, grant, quota, in this order. `rpcStage` calls it at the end of `authorizeProcedure`
+(`middleware/rpc.ts`). The assistant calls it from `callAsUser` (`assistant/run.ts`) and then runs
+the same handler with `call`. The gate judges neither the address (`meta.scope`) nor lazy access, so
+`runAction` answers `NOT_FOUND` for any procedure that is not of scope `tenant` or loads its access
+lazily. It refuses a support session, a preview header, an API key and a portal visitor before that.
+
+**Rules and classes.** `assistant/rules/<group>.ts` holds one row for every procedure of the client
+contract (`rules/types.ts`, `defineRules`). The class is `read` (runs), `write` (saved, can be seen
+and changed back; asked, or unasked with a permit), `always` (asked every time) or `never` (not
+offered; `why`, and a `page` where there is one). `tools/checks/assistant-actions.mjs` fails for a
+procedure without a row, a class that is too weak and a reader of record events that registers no
+reaction (`docs/HOWTO.md`). `write` is a closed list (`WRITE_ROWS`); only `records.create` and
+`records.update` have `covers`, so only they can ever run unasked.
+
+**Finding and running.**
+
+- `findActions(ctx, { query, limit })` (`find.ts`): at most 10 rows the user passes at the gate now,
+  no `never` row. No model and no database; the quota is not asked here.
+- `runAction(ctx, path, input, approval)` (`run.ts`) never throws. It answers
+  `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`. The codes are those of the
+  request path (`TENANT_BUSY` comes from the same `busyRefusal`) and two of its own, `NOT_APPROVED`
+  and `ASSISTANT_OFF`; a `CONFLICT` leaves out the stored record (`current`).
+- `forModel(output)`: JSON text for a model, neutralised, texts cut at 500 characters and the whole
+  at 8,000.
+
+**The approval of `runAction`.** `none` runs `read` rows only. `confirmed` runs any offered row, and
+the caller promises that this user confirmed exactly this input. `permit` runs `read` rows and
+`write` rows with `covers`, and the caller promises that `decide` said `run`. `runAction` also asks
+the switch (below).
+
+**Grounds and cards.** A `read` row says which record ids its output holds (`none`, a function, or
+`overflow`); a row behind a grant and every saving row answer `overflow`. `Grounds` has one type,
+declared in `ai/grounds.ts`; `rules/types.ts` imports it and hands it on. `cardOf(ctx, path, input)`
+(`card.ts`) draws the card from the input alone, with names read with the caller's rights at that
+moment, and is never stored; an input naming something the caller cannot read gives `hidden`.
+`statementOf(card, lang)` makes one sentence of it, or null when it is longer than 400 characters.
+
+**The permit, the decision and reactions.**
+
+- `permit-forms.ts` is a closed table of sentences (en, sv, de, ar). `permit.ts` reads the message
+  as exactly one of them, with free text and new names in quotation marks and one order per message.
+  Every other message gives no permit, and the change is asked.
+- `typedParts(text, ranges)` marks where text the user did not type goes on. `namesIn` lists the
+  names to look up, `resolveNames`, `resolveName` and `resolvePerson` (`resolve.ts`) look them up
+  with the caller's rights, and `readPermit` makes the `Permit`, only when the model's answer
+  (`PermitAnswer`) says exactly what the code read.
+- `decide` (`decide.ts`) is pure and answers `run`, `ask` or `refuse`. `run` for a `write` needs:
+  mode `on`, the feature `assistant.autosave`, the user's own switch off, a covering permit entry,
+  nothing reacting, fewer than 20 unasked saves in the turn and the day's count (200) not used up.
+  `takeCovered` checks an entry and uses it up in one step; `permitCovers` only looks.
+- `reactsTo(ctx, typeId, event, fieldIds?)` (`reactions.ts`) is true when anything registered may act
+  on the save; the optional `fieldIds` names the saved fields. A failure counts as yes, and so does
+  a process where a name of `REACTION_NAMES` did not register.
+
+| Registered name | File | Says yes |
+| --- | --- | --- |
+| `access` | `assistant/access.ts` | a role rule reads a field of the save, or a computed field decides access |
+| `api.keys` | `assistant/api-keys.ts` | a working API key can read the type |
+| `formula.recompute` | `jobs/formula-recompute.ts` | never (writes computed values only) |
+| `inbox` | `inbox/sweep.ts` | for the types the inbox is bound to |
+| `records.links.apply` | `jobs/record-jobs.ts` | never |
+| `schedule` | `schedule/sweep.ts` | for the types scheduling is bound to |
+| `schedule.calendars` | `schedule/calendars/sync.ts` | a booking goes into a calendar outside |
+| `totals.check`, `totals.sync` | `jobs/totals-check.ts`, `jobs/totals-sync.ts` | never (sums reach nobody) |
+| `webhooks` | `webhooks/reaction.ts` (also from `payload.ts`, `events.ts`, `jobs/webhooks-fanout.ts`) | an endpoint, active or paused, wants the event; for an update also one that wants new records, or a delivery of the type that still waits |
+| `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
+
+**The switch and the stop for all.**
+
+- `tenant.assistant_settings` (migration `4600`): one row per user, `ask_before_saving` (default
+  true) and `speak_answers`, through `assistant.settingsGet` and `.settingsSet` (feature
+  `assistant.core`). "Do not ask" is refused without `assistant.autosave`.
+- `platform.assistant_switch` (migration `4601`): one row, the mode `on`, `ask_always`, `read_only`
+  or `off`. Staff set it with `assistantSwitch.set`; the client API reads it through
+  `platform_api.assistant_mode()` with `assistantMode()` (`mode.ts`). Operation: `docs/RUNBOOK.md`,
+  "Stop the assistant for everybody (track TAS8)".
+
+**For TAS1.** TAS1 imports from `assistant/index.ts`: `findActions`, `runAction`, `forModel`,
+`cardOf`, `statementOf`, `typedParts`, `PermitAnswer`, `PermitSchema`, `namesIn`, `resolveNames`,
+`readPermit`, `decide`, `takeCovered`, `savesKey`, `SAVES_PER_TURN`, `SAVES_PER_DAY`, `reactsTo`
+and `assistantMode`. It calls `countDailyKey(savesKey(tenantId, userId), SAVES_PER_DAY)`
+(`ai-limit.ts`) only after `decide` first said `run` with `dayAllowed: true`. Nothing in the product
+calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, not through
+`runAction`.
+
+**Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
+`detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).

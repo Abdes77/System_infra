@@ -20,7 +20,13 @@
 // (`../knowledge/playbooks.ts`) checks the section and its content.
 //
 // Answers carry no person id (`edited` is a boolean), no job payload and no page text.
-import { authDb, ValidationError } from '@erp/db';
+//
+// The assistant (part 46) runs these handlers too, and gives what they answer to a model
+// (`toModel` of the context). What may leave is then what `assistantReader` may have at the
+// setting `ai.sends`: at `off` a list and the profile are `FORBIDDEN` and the search finds
+// nothing, at `public` an internal fact is left out of the list. A change is made as for anyone
+// (the user confirmed it), and what may not leave is empty in its answer.
+import { authDb, ForbiddenError, ValidationError } from '@erp/db';
 import { siteHosts } from '@erp/knowledge';
 import { applyOverrides, placeholderPlaybook, tradeSegment } from '@erp/knowledge/playbooks';
 import { egress } from '../adapters/egress.ts';
@@ -35,6 +41,7 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
+import { type MayLeave, mayLeave } from '../knowledge/may-leave.ts';
 import {
   publishedPlaybook,
   readOverrides,
@@ -43,7 +50,7 @@ import {
 } from '../knowledge/playbooks.ts';
 import { type ProfileInput, readProfile, saveProfile } from '../knowledge/profile.ts';
 import { readKnowledge } from '../knowledge/read.ts';
-import { searchReader } from '../knowledge/readers.ts';
+import { assistantReader, searchReader } from '../knowledge/readers.ts';
 import type { KnowledgeFact } from '../knowledge/retrieve.ts';
 import { siteOf, sitePolicy } from '../knowledge/site.ts';
 import {
@@ -56,7 +63,7 @@ import {
   removeSource,
   requestCrawl,
 } from '../knowledge/sources.ts';
-import { tenantContext } from '../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 /** The crawls of one site a tenant may ask for in one UTC day (the first crawl of `add` counts). */
@@ -75,6 +82,7 @@ function mapped(errors: unknown, error: unknown): unknown {
     return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
   }
   if (error instanceof KnowledgeNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  if (error instanceof ForbiddenError) return raise.FORBIDDEN?.() ?? error;
   return error;
 }
 
@@ -129,6 +137,33 @@ function itemOut(i: KnowledgeItem) {
   };
 }
 
+/** What of the knowledge base the answer of this call may hold: all of it on a person's screen. */
+async function givenTo(t: TenantContext): Promise<MayLeave> {
+  return t.toModel ? mayLeave(t.db, assistantReader) : 'all';
+}
+
+/** `givenTo` for a read; refused with `FORBIDDEN` when nothing may be given. */
+async function readable(t: TenantContext): Promise<MayLeave> {
+  const may = await givenTo(t);
+  if (may === 'nothing') throw new ForbiddenError('the setting ai.sends lets nothing leave');
+  return may;
+}
+
+/** The source a change answers with. */
+async function changedSource(t: TenantContext, s: KnowledgeSource) {
+  const out = sourceOut(s);
+  return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
+}
+
+/** The fact a change answers with. */
+async function changedItem(t: TenantContext, i: KnowledgeItem) {
+  const out = itemOut(i);
+  const may = await givenTo(t);
+  return may === 'all' || (may === 'public' && i.audience === 'public')
+    ? out
+    : { ...out, title: '', content: '', quote: null, pageUrl: null };
+}
+
 /** The given fields as a person's own: null clears one, a field left out stays as it is. */
 function byPerson(fields: Record<string, unknown>): ProfileInput {
   return Object.fromEntries(
@@ -179,9 +214,12 @@ async function countCrawl(
 
 export const knowledge = {
   sources: {
-    list: impl.knowledge.sources.list.handler(async ({ context }) => {
+    list: impl.knowledge.sources.list.handler(async ({ context, errors }) => {
       const t = tenantContext(context);
-      return { sources: (await listSources(t.db)).map(sourceOut) };
+      return guarded(errors, async () => {
+        await readable(t);
+        return { sources: (await listSources(t.db)).map(sourceOut) };
+      });
     }),
 
     add: impl.knowledge.sources.add.handler(async ({ context, input, errors }) => {
@@ -200,7 +238,7 @@ export const knowledge = {
           }
           await countCrawl(t.db.tenantId, site.host, 'url');
         }
-        return sourceOut(await addSource(t.db, t.actor, { url: input.url }));
+        return changedSource(t, await addSource(t.db, t.actor, { url: input.url }));
       });
     }),
 
@@ -221,16 +259,19 @@ export const knowledge = {
           throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
         }
         await countCrawl(t.db.tenantId, source.host, 'id');
-        return sourceOut(await requestCrawl(t.db, t.actor, { id: source.id }));
+        return changedSource(t, await requestCrawl(t.db, t.actor, { id: source.id }));
       });
     }),
   },
 
   profile: {
-    get: impl.knowledge.profile.get.handler(async ({ context }) => {
+    get: impl.knowledge.profile.get.handler(async ({ context, errors }) => {
       const t = tenantContext(context);
-      const { version, profile } = await readProfile(t.db);
-      return { version, fields: profile };
+      return guarded(errors, async () => {
+        await readable(t);
+        const { version, profile } = await readProfile(t.db);
+        return { version, fields: profile };
+      });
     }),
 
     update: impl.knowledge.profile.update.handler(async ({ context, input, errors }) => {
@@ -241,39 +282,43 @@ export const knowledge = {
         }).catch((error: unknown) => {
           throw underFields(error);
         });
-        return { version, fields: profile };
+        return { version, fields: (await givenTo(t)) === 'nothing' ? {} : profile };
       });
     }),
   },
 
   items: {
-    list: impl.knowledge.items.list.handler(async ({ context, input }) => {
+    list: impl.knowledge.items.list.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      const items = await listItems(t.db, {
-        category: input.category,
-        includeArchived: input.includeArchived,
+      return guarded(errors, async () => {
+        const may = await readable(t);
+        const items = await listItems(t.db, {
+          category: input.category,
+          includeArchived: input.includeArchived,
+        });
+        const given = may === 'all' ? items : items.filter((i) => i.audience === 'public');
+        return { items: given.map(itemOut) };
       });
-      return { items: items.map(itemOut) };
     }),
 
     create: impl.knowledge.items.create.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await createItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await createItem(t.db, t.actor, input)));
     }),
 
     update: impl.knowledge.items.update.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await updateItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await updateItem(t.db, t.actor, input)));
     }),
 
     archive: impl.knowledge.items.archive.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await archiveItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await archiveItem(t.db, t.actor, input)));
     }),
 
     pin: impl.knowledge.items.pin.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await pinItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await pinItem(t.db, t.actor, input)));
     }),
   },
 
@@ -325,7 +370,7 @@ export const knowledge = {
 
   search: impl.knowledge.search.handler(async ({ context, input }) => {
     const t = tenantContext(context);
-    const { facts } = await readKnowledge(t.db, searchReader, {
+    const { facts } = await readKnowledge(t.db, t.toModel ? assistantReader : searchReader, {
       query: input.query,
       limit: input.limit,
     });

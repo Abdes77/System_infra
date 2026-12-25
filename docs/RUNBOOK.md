@@ -4723,3 +4723,53 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 **A workspace that took payments is closed or deleted.** From the closing on its jobs do not run and the event address ignores events about its payments: an open payment is not looked at, and a refund that is still `asked` is not sent. Before you close such a workspace, look for those refunds (`select payment_id, amount_minor, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and state = 'asked';`) and tell the tenant to give that money back in Stripe's dashboard; the account at Stripe is its own and stays. The deletion waits for no payment and no refund: the rows go with the tenant, the audit rows are kept with the audit log. A workspace opened again: `payments.daily` runs again and queues the overdue looks and refunds; an open payment older than 15 days gets `payment_stuck` instead of a look (the table above says what to do). The events ignored while it was closed are **not** sent again, because Stripe got a 200 for each, also after a closing of an hour. The daily run then compares only payments of the last three days, payments refunded in the last 30 days and refunds under way. For anything older, read in Stripe's dashboard which events of the account were delivered while the workspace was closed, and send each one about a refund or a dispute again from there: nothing of it was stored, so it causes a look.
 
 **`SITES_SIGNING_KEY` changed.** Addresses given out before go on working. Repeating an order made before the change answers `pay_key_missing` instead of its address. It matters for one hour, as long as the old address makes a page.
+
+## Stop the assistant for everybody (track TAS8)
+
+One mode for all tenants, in `platform.assistant_switch`.
+
+**Until TAS1 is in the product this switch stops nothing a user sees:** only `runAction` asks it, and
+nothing calls `runAction` yet. To stop the AI chat that exists today, take `ai.chat` away from the
+tenants concerned (`overrides.setFeature`, permission `plans.write`, within 30 seconds): `ai.ask`,
+`ai.converse` and `ai.actionConfirm` all refuse without it.
+
+| Mode | Effect on `runAction` | Use it |
+| --- | --- | --- |
+| `on` | as each user chose | normally |
+| `ask_always` | every save is asked; a permit is refused | unasked saves are wrong |
+| `read_only` | only `read` rows run | the assistant changes things it should not |
+| `off` | refuses everything | it must do nothing |
+
+**Set it.** Staff call `assistantSwitch.set` with `mode` and a `reason` (3 to 500 characters); there
+is no screen yet. It needs the staff permission `jobs.manage`, which of the seeded roles only the
+owner holds. Send `expected` (the mode you saw) when you loosen it: another stored mode then answers
+`CONFLICT` and nothing changes. Each call writes a staff audit row with the reason. It holds in every
+process within 10 seconds.
+
+**See it.** `assistantSwitch.get` gives the mode, reason, who and when.
+
+**One tenant only:** take the feature key `assistant.core` away from the tenant (within 30 seconds).
+Today it guards only the user's own settings (`assistant.settingsGet`, `.settingsSet`); TAS1 asks for
+it for the assistant itself.
+
+**When the database cannot be read:** a process answers the last value it read for up to 5 minutes,
+then `off`; a process that never read answers `off`. The failure is reported as `assistant-mode`, at
+most once a minute. A missing row reads `off`.
+
+**What the switch does not stop.** Only `runAction` asks `assistantMode()`. These AI features of the
+assistant do not, and each has its own key:
+
+| Feature | Key | Procedures |
+| --- | --- | --- |
+| Questions to the AI | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
+| Confirming an open proposal | `ai.actions` | `ai.actionConfirm` |
+| Files given to the assistant | `assistant.files` | `assistantFiles.*` |
+| Screens made of blocks | `assistant.screens` | `screens.check` |
+
+So a proposal that is open when you stop the assistant can still be confirmed, for up to 60 minutes.
+To stop that, take `ai.actions` away from the tenants concerned (within 30 seconds); their users then
+make the change by hand on the record's page. No other AI feature of the product (builder help, inbox
+replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks the switch either.
+
+**`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
+and KAS16 at their targets.
