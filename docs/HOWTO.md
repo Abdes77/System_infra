@@ -1466,7 +1466,7 @@ pnpm ai:eval:inbox --scenarios roofing.ready_to_book --stand-in-report --out .tm
 
 **The stand-in run** (without `--live`) uses scripts for the bot, the customer and the judge inside the inbox's real turn. It proves that the harness runs and that the rules in code hold. For `inbox.reply` a passing run still lists `check failed` lines of guarantee `model`: they come from scripts that break a rule on purpose. For `inbox.leads` every failed check fails the run. It proves nothing about the quality of answers, and nothing about the real opt-out state: `opt_out_respected` tests the evaluation's own walk over the messages; the real state is proven by the tests of the inbox's ingest and opt-out. The same runs are part of `pnpm test` (`pnpm test packages/server/test/inbox-eval`).
 
-**The live run.** Set `ANTHROPIC_API_KEY` and `AI_MODEL`; the adapter has no default model. Without both, the command prints one skipped line, runs nothing and exits 0.
+**The live run.** Set `ANTHROPIC_API_KEY` and `AI_MODEL`; the adapter has no default model. When either is missing, the command prints one skipped line, runs nothing and exits 0.
 
 ```sh
 pnpm ai:eval:inbox --live
@@ -1486,7 +1486,7 @@ pnpm ai:eval:inbox --live --write-baseline --task inbox.leads
 Every later live run is compared with it.
 
 - With `--scenarios`, `--write-baseline` replaces the full baseline by one of that subset. Never use the two together on the default file.
-- A run does not pass, and so does not replace the baseline, when it is worse beyond the tolerance (0.25 overall, 0.4 for one criterion; `DEFAULT_THRESHOLDS` of `packages/ai-evals/src/grade/rubric.ts`) or when a scenario that passed before fails. A run that is worse within the tolerance passes and does replace the file, so look at the scores before you keep a new one (run without `--write-baseline` first, or read the file's diff before you commit it). To accept a lower baseline, remove the file first.
+- A run does not pass, and so does not replace the baseline, when any of its scenarios fails (with or without a baseline) or when it is worse than the baseline beyond the tolerance (0.25 overall, 0.4 for one criterion; `DEFAULT_THRESHOLDS` of `packages/ai-evals/src/grade/rubric.ts`). A run that is worse within the tolerance passes and does replace the file, so look at the scores before you keep a new one (run without `--write-baseline` first, or read the file's diff before you commit it). To accept a lower baseline, remove the file first; every scenario must still pass.
 - A scenario passes only when all its repeats pass.
 - `--repeat` counts only when files are written (a live run or `--stand-in-report`). Keep it well below 30: each run makes a tenant of its own with 10,000 AI requests a day (runs do not share them), after which the bot goes silent and scores badly (30 is a reviewer's estimate, not measured).
 
