@@ -8543,6 +8543,12 @@ has a second reading.
 | `pnpm verify` (run directly, not as the suite `verify`, which stops at 1,000 s) | exit 0, 2,965 s: 2,661 test files (34 skipped), 114,320 passed, 0 failed, 63 skipped |
 | Hosts outside the constants | 0 over 15,000 generated settings (H19, O10) |
 
+**After the merge of `main` (67c333883b), same day.** `pnpm verify` ended with one failed test of 138,656: a proof in
+`docs/THREAT_MODEL.md` named the case list instead of a test file, which a rule new in `main` refuses; corrected, the
+test passes. K1: 0 leaks in 4,284 cases, tenant tables 140 of 140, procedures 329 of 329, jobs 74 of 74. K2: 100 %,
+24,205 of 24,205. K6: navigation p95 110.6 ms, shell 347.95 kB gzip: met, but the shell is 2.05 kB under its limit.
+The track changes no file of an app or a client package, so the growth from 323.38 kB came with the merge.
+
 Against `main` (merge base b0f3c081, `autobuild/kpi.json`): K1 has 25 more cases, which are the track's. The K2 and
 K6 readings recorded there are older than the merge base, so their differences (34 cases, which are `main`'s; 5.0 ms
 and 0.03 kB at the first run) do not show what the track did: no file of the permission matrix, of an app or of a

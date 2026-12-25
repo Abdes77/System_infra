@@ -6,10 +6,9 @@ The account's weekly limit stops this session; it opens again on 31 December 202
 (f85d527496) and that merge is independently reviewed: approved (`reviews/TIMPVH-merge-review.md`, head 326ce237f3).
 No unfinished work, nothing uncommitted. No pull request is open yet.
 
-**Running when this was written**, on 326ce237f3, one after the other: `pnpm verify`, `node tools/checks/frozen.mjs
---reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`,
-`pnpm kpi:k6 --gate`, `pnpm test:e2e`. None has a result yet; logs and `summary` are in the container's scratchpad
-(`closing/`) and go with it. Without them, run all again.
+**Runs, 22:45 UTC.** On the merged code: `frozen --reviewed`, `e2e-gate --reviewed`, K1, K2, K6 pass and are recorded
+(step 2 below is done). `pnpm verify` failed on one test (a proof line in `docs/THREAT_MODEL.md`), corrected, the test
+passes. Still open: `pnpm test:e2e` (running) and a second full `pnpm verify` (starts after it by itself).
 
 **Next.**
 1. Read the results. Repair by the cause what the merge broke. A KPI that misses only its time is run once more alone.
