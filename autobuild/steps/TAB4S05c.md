@@ -1,0 +1,60 @@
+# TAB4S05c · A tenant's proposal becomes a test
+
+## Outcome
+
+What TAB4S04a and TAB4S04b do for the platform holds for a tenant's own things, inside the tenant.
+
+## Read
+
+- autobuild/steps/TAB4-common.md; packages/server-admin/src/experiments/propose/{enter,settle,runner,tenant-store,tenants}.ts
+- packages/server/src/experiments/{tenant-store,policy,gates}.ts; packages/server-admin/src/experiments/close.ts: a change in a tenant made by the staff worker
+
+## Owns
+
+- the tenant's half of enter.ts and settle.ts in packages/server-admin/src/experiments/propose/; the tenant's half of tidying and entering in tenants.ts
+- packages/server/src/experiments/propose/settled.ts and two lines in `startTenantTest` (packages/server/src/experiments/tenant-store.ts, track TAB1's file; named in the report)
+- packages/server-admin/test/experiments/propose/{tenant-home.ts,tenant-stories.test.ts}, more cases in isolation.test.ts
+
+## Interfaces
+
+- The order of TAB4S04b with `tenantReportOf`, `tenantBaselineOf`, `tenantOff(kind, tenantId, …)`, `lockSubject(tx, subject, tenantId)`, `createTenantTest(db, SYSTEM, input, { by: 'ai' })` (one test per `key`), `startTenantTest(db, SYSTEM, testId, { by: 'ai', rev, now })`. A tenant's kind never confirms (`defineTestKind` refuses it), so no tenant's proposal gets to `waits`.
+- What the platform does in one transaction with two rows is one `commitChange` here. Where the store owns its change, the proposal is written inside it, by the same two calls as in the platform: `proposalForStart` after the gate's yes and before the write, `proposalStarted` in the write (`where tenant_id = … and test_id = …`). `settled.ts` lives in `@erp/server`, because `startTenantTest` runs in the workspace process too, and it touches the tenant's table only.
+- **`startTenantTest` makes its own forecast.** When it is null, `by` is the AI and the test has a proposal, the start is refused with `no_forecast`, after the gate's answer, and the row stays `written`.
+- **The AI's `on`** is in the platform's database, which the tenant's store never reads: `enterProposal` asks it before the draft and again right before `startTenantTest`. `ai_off` leaves the row `written`.
+- Creating the draft and noting `test_id` may be two changes: the draft is found again by its `key`, the proposal's id.
+- The rest, the 30 days, the tries a day later and the decline are the same functions, never copies. The tenant's turn runs them first (TAB4S05b), before it asks whether anything new may be asked.
+- Alerts name no tenant's proposal: `experiment_proposal_waits` is for the platform's. A tenant's `too_few` is seen in the list.
+
+## Done when
+
+- the 18 stories of a tenant pass, unchanged, each through `runProposalTick` (tenant-stories.test.ts); PS22 is the 30 days of a tenant
+- the attacks 1, 2, 14 and 20 over the whole path to a started test, with marks in the version in use, the facts, the answer, the reason and the ref
+- `TAB4 attack 5 (tenant): …`, `TAB4 attack 6 (tenant): …`, `TAB4 attack 9 (tenant): …` with the AI switched off among its forms, `TAB4 attack 11 (tenant): …`, each as in the brief of TAB4S04a and TAB4S04b
+- a start whose forecast cannot be made leaves the row `written`; the same start by staff goes through
+- a second tenant with the same kind, the same subject and a test of the same `key` feels nothing: no lock, no row, no report of it
+- `pnpm test:split` for the tenant's suites and `pnpm test packages/server-admin/test/experiments packages/server/test/experiments packages/server/test/isolation/experiments.test.ts` pass; `pnpm kpi:k1 --gate` exits 0
+- docs/DECISIONS.md: that a tenant's proposals never wait for a confirmation; that no alert names them
+- the three phases and one full `pnpm verify` exit 0
+
+## For the reviewer
+
+An independent review of a change to tenant isolation. You did not see the work. Which words of a tenant are stored, where, and who reads them; what stays when the tenant is deleted, moved or loses the feature in the middle; is there a write without the tenant in it? The required review of the whole path comes at TAB4S07b.
+
+## Out of scope
+
+- A kind of a tenant that proposes (tracks TAB5, TAB6, TWS6 write them).
+
+## The gate
+
+These commands and no others, from the repository root, in this order:
+
+- `node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3`
+- `node autobuild/steps/tab4-checks.mjs tests --told 'platform,tenant' --attacks '1,2,14,20,5t,6t,9t,11t' packages/server-admin/test/experiments packages/server/test/experiments packages/server/test/isolation/experiments.test.ts`
+- `pnpm test:split packages/server-admin/test/experiments/propose/tenant-store.test.ts packages/server-admin/test/experiments/propose/tenant-stories.test.ts`
+- `pnpm kpi:k1 --gate`
+- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'`
+- `node tools/verify.mjs --only typecheck`
+- `node tools/verify.mjs --only lint`
+- `node tools/verify.mjs --only check`
+- `node autobuild/steps/tab4-checks.mjs verified TAB4S05c`
+- `node autobuild/steps/tab4-checks.mjs report TAB4S05c 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'`

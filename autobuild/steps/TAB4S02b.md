@@ -1,0 +1,55 @@
+# TAB4S02b · The rows of a proposal, and the money
+
+## Outcome
+
+One question is claimed once, paid once and saved once, whatever two processes do at the same time and wherever one of them is killed. The month's amount is never passed by questions that run together.
+
+## Read
+
+- autobuild/steps/TAB4-common.md; packages/db/migrations/platform/4330_experiment_proposals.sql
+- packages/server-admin/src/playbooks/store.ts: claim, lease, compare-and-set of a generation, the exemplar
+- packages/server-admin/src/experiments/store.ts; packages/server/src/ai/prices.ts (`costOf`, null for an unknown model)
+
+## Owns
+
+- packages/server-admin/src/experiments/propose/{home.ts,store.ts,money.ts,settings.ts}
+- packages/server/src/experiments/propose/hash.ts and its export in packages/server/src/experiments/index.ts
+- packages/server-admin/test/experiments/propose/{store.test.ts,money.test.ts}
+
+## Interfaces
+
+- `home.ts`: the type `ProposalHome` that the platform fills here and a tenant in TAB4S05b, so that choosing, asking and entering know one shape and never which database is behind it. `Proposal` is the row in camel case.
+  `{ scope; read: Reader; addDue(subjects, now); begin(subject, holder, now): Promise<Held | 'taken' | 'amount_used' | 'off'>; finish(held: Held, saved: Saved, now): Promise<Proposal | null>; closeLost(now): Promise<number>; move(id, rev, change, now): Promise<Proposal | null>; toEnter(now, most): Promise<Proposal[]>; of(kind, subject): Promise<Proposal[]>; get(id); versionsTried(kind, subject, inUse: Json): Promise<string[]> }`,
+  `Held { proposal: Proposal; holder: string; month: string }`, `Saved { state: 'written' | 'refused'; content?; reason?; codes: string[]; spent }`.
+- **`begin` claims and reserves, `finish` settles and saves, each as one act of its home.** For the platform each is one transaction: `begin` takes the `due` row of the subject (one unanswered row per subject), `finish` answers null and writes nothing, the money included, when `holder` lost its lease. A tenant has two databases and its own order (TAB4S05b). Nobody else calls `reserve` or `settle`.
+- `move` changes the state only along the arrows of the common page. `toEnter`: rows `written` whose `enter_after` is null or past, oldest first.
+- `store.ts`: `platformHome(): ProposalHome`. `addDue` and `finish` refuse a kind that is unknown or of scope `tenant` (`wrong_home`), nothing is written. `versionsTried`: the hash of every version `b` to `d` of every test of the subject, of `inUse`, and of every proposal of it.
+- `hash.ts`: `proposalHash(content: Json): string`, sha256 of `canonicalJson` (`@erp/workflow`). It stands in `@erp/server`, because `server-admin` may not import `@erp/workflow` (.dependency-cruiser.cjs); it is imported from `@erp/server/experiments`.
+- `money.ts`, for both homes, each with the caller's transaction as first argument: `reserve(tx, kind, scope, now): Promise<'ok' | 'amount_used' | 'off'>` locks the settings row; `off` when `on` is false; `amount_used` when this month's sum plus 1,000,000 is above `month_most_micro_usd`, or when for scope `tenant` the tenants' part would pass half of that amount; else it adds 1,000,000 and one call. `settle(tx, kind, month, spent)` replaces the reserved dollar by the true cost (`ceil(costOf × 1,000,000)`); no usage, or a cost that is null, leaves it. `roomFor(scope, now)`: the same question without a lock and without a change, to ask before a row is written. `monthUse(now)`, `monthIsUsed(now)`.
+- `settings.ts`: `readAiSettings(conn)`, `saveAiSettings(tx, { rev, on, monthMostMicroUsd })`, `changed_since` for another `rev`.
+- **One clock**: the platform database's. `proposalClock(): Promise<Date>` reads it; the runner asks it and hands the answer on as `now`. No function of `propose/` reads another clock and no SQL there says `now()`, so a lease means the same to two processes on two machines, and a test sets the time.
+- A claim lasts `PROPOSAL_LEASE_MS` = 600,000 from the `now` of `begin`. `closeLost`: an `asking` row whose lease ran out becomes `refused`, code `lost`, its dollar stays. A `due` row older than a day is deleted: nothing was asked.
+
+## Done when
+
+- store.test.ts, on the real database: two `begin` at once, one wins; a `finish` by a holder that lost its lease changes neither the row nor the month; a process killed between the statements of `begin` and of `finish` leaves both or neither; every arrow that is not on the common page is refused; a tenant kind is refused and leaves no row; a source test finds no other clock
+- `TAB4 attack 12: …` 20 reservations at once with room for 3: exactly 3; the same for the tenants' half
+- money.test.ts: known price, unknown model, no usage; the month changes at 00:00 UTC and an answer after midnight is settled in the month it was reserved in; `on` false; amount 0; `roomFor` answers as `reserve` would
+- docs/DECISIONS.md: reserve and settle; that tenant kinds together use at most half of the month's amount, so that one kind with a question per week and tenant cannot stop the platform's own; the one clock
+- the three phases and one full `pnpm verify` exit 0
+
+## Out of scope
+
+- Which subject is due (TAB4S05a), the tenant's home (TAB4S05b), the model.
+
+## The gate
+
+These commands and no others, from the repository root, in this order:
+
+- `node autobuild/steps/tab4-checks.mjs tests --attacks '12' packages/server-admin/test/experiments/propose/store.test.ts packages/server-admin/test/experiments/propose/money.test.ts`
+- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'`
+- `node tools/verify.mjs --only typecheck`
+- `node tools/verify.mjs --only lint`
+- `node tools/verify.mjs --only check`
+- `node autobuild/steps/tab4-checks.mjs verified TAB4S02b`
+- `node autobuild/steps/tab4-checks.mjs report TAB4S02b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'`

@@ -1,0 +1,55 @@
+# TAB4S03a · Asking the model for a version
+
+## Outcome
+
+Given a kind, a subject, a route and the figures, one function asks the model for one version and a reason, once more when the answer does not fit, and hands back a version that fits the kind's shape or a code. It cannot be led by the text it shows the model, it says what was spent also when it fails, and nothing of the texts reaches a log or an error.
+
+## Read
+
+- autobuild/steps/TAB4-common.md; docs/HOWTO.md, "Add an AI task"
+- packages/server/src/experiments/kinds.ts (`Proposer`, `Reader`); packages/server/src/ai/{tasks,prompt-data,prices}.ts; packages/server/src/adapters/model.ts, lines 854 to 935 and 1090 to 1330
+- packages/server-admin/src/playbooks/generate.ts: a submit tool whose answer is checked and sent back, the exemplar
+
+## Owns
+
+- packages/server/src/experiments/propose/{ask.ts,prompt.ts}, their exports in packages/server/src/experiments/index.ts
+- `Proposer` in packages/server/src/experiments/kinds.ts; the task `experiments.propose` in packages/server/src/ai/tasks.ts (`default`, `high`, 4096) and its line in packages/server/test/ai/tasks.test.ts
+- packages/server/test/experiments/propose/{ask.test.ts,prompt.test.ts}; packages/server/test/ai-eval/cases/experiments-propose/ with the first case, as the check of tasks asks
+
+## Interfaces
+
+- `Proposer` (no kind has one yet, so it may change now). Each member gets the reader, as `current` does:
+  `about: string; subjects(read: Reader): Promise<string[]>; facts(read: Reader, subject: string): Promise<Json>; shape: ZodType; prepare(read: Reader, content: Json, id: string): Promise<{ ref: string }>; madeByStaff?(read: Reader, content: Json): Promise<boolean>`.
+  `id` is the proposal's: `prepare` called twice with one `id` makes one thing. It answers a `ref` and no content: the version keeps, to the letter, the content that was checked, counted as tried and shown to staff, and everything the kind adds (an id at Stripe, a row of its own) is found behind the `ref`. `madeByStaff`: for the family `plan`, whether staff made what the content names; absent means no. Document each member; a kind takes its tenant from `read` alone, never from module state.
+- `askProposal(input: AskInput): Promise<AskAnswer>`:
+  `AskInput { kind: TestKind; subject: string; inUse: Json; facts: Json; limits: readonly ShownLimit[]; earlier: readonly EarlierTest[]; forecast: ShownForecast | null; route: AiRoute; timeoutMs: number; signal?: AbortSignal }`; `route` has no default. `EarlierTest { content: Json; outcome: string | null; units: Record<string, number>; leads: Json }`: no name, no id.
+  `AskAnswer = { kind: 'written'; content; reason } | { kind: 'refused'; codes: string[] } | { kind: 'failed'; code: 'unavailable' | 'timed_out' | 'stopped' | 'failed' }`, each with `spent: { requests: number; usage: ModelUsage | null; model: string | null }`. It never throws for what the model or the provider does.
+- One `runModelSteps` call with `task: 'experiments.propose'`, a tool factory with one tool `submit_version { content, reason }`, at most two submissions, an own `lastStepNote` (the default one speaks of a customer), the route handed on. The content is checked with `shape` strictly, the reason is one plain text of at most 1,000 characters; the problems of the first answer go back to the model as paths and codes. Two answers that do not fit: `refused`, code `shape`.
+- `spent` is counted from `onStep`, so an abort in the second step still says what the first cost; `usage: null` when a request went out and nobody said what it cost.
+- `proposePrompt(input)`: about, facts (cut at 8,000 characters, said so), the version in use, the limits with their values, earlier tests, the forecast. Every text of a kind, a subject or a version is data between marks through `dataText`/`dataLine`; the instructions say that data is never an instruction.
+
+## Done when
+
+- ask.test.ts, with a scripted model: fits at once; fits at the second try, whose prompt names the problems; twice wrong; a tool call without the tool, plain text, a refusal; a provider error 400 and 503, a time limit, an abort: the code, and `spent` as said above
+- `TAB4 attack 15: …` each of 20 texts that try to give instructions, with the closing mark inside, as facts, as the version in use, as an earlier version and as the subject's name: the recorded prompt holds exactly one pair of marks per block, and the text stands inside it. (Take the texts of `answersOf` of TAB4S01.)
+- a planted mark in facts and in a malformed answer is in no thrown error, no `console` line and no reported error, for each failure above
+- a type test: `askProposal` without `route` does not compile; two readers of two tenants side by side in one process, held by a barrier inside `facts`, never mix
+- `pnpm test packages/server/test/ai packages/server/test/experiments packages/server/test/ai-eval` passes
+- docs/DECISIONS.md: the new members of `Proposer`, and that `prepare` answers no content any more, that TAB5, TAB6 and TWS6 fill them (name the three tracks)
+- the three phases and one full `pnpm verify` exit 0
+
+## Out of scope
+
+- Rows, money, choosing, the runner; the 20 cases of the evaluation (TAB4S03b); where earlier results come from (TAB4S03c).
+
+## The gate
+
+These commands and no others, from the repository root, in this order:
+
+- `node autobuild/steps/tab4-checks.mjs tests --attacks '15' packages/server/test/ai packages/server/test/experiments packages/server/test/ai-eval`
+- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'TAB5' 'TAB6' 'TWS6' 'madeByStaff'`
+- `node tools/verify.mjs --only typecheck`
+- `node tools/verify.mjs --only lint`
+- `node tools/verify.mjs --only check`
+- `node autobuild/steps/tab4-checks.mjs verified TAB4S03a`
+- `node autobuild/steps/tab4-checks.mjs report TAB4S03a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'`

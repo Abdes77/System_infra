@@ -1,0 +1,1904 @@
+{
+ "version": 1,
+ "project": "erp-final-TAB4",
+ "branch": "claude/final-build-tab4",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhVbz9akyiTBSGAWhq",
+ "notes": {
+  "groups": {
+   "a_needs_main_only": [
+    "TAB4S01",
+    "TAB4S02a",
+    "TAB4S02b",
+    "TAB4S03a",
+    "TAB4S03b",
+    "TAB4S05a",
+    "TAB4S05d",
+    "TAB4S05b",
+    "TAB4S07a"
+   ],
+   "b_needs_TAB2": [
+    "TAB4M2",
+    "TAB4S06a",
+    "TAB4S06b",
+    "TAB4S03c"
+   ],
+   "c_needs_TAB3": [
+    "TAB4M3",
+    "TAB4S04a",
+    "TAB4S04b",
+    "TAB4S05c",
+    "TAB4S07b",
+    "TAB4S07c",
+    "TAB4S08a",
+    "TAB4S08b",
+    "TAB4S09a",
+    "TAB4S09b"
+   ]
+  },
+  "session": "autobuild/steps/TAB4-session.md: what the track session does before and after which gate. ab.mjs reads none of these notes.",
+  "before_TAB4M2": "Merge point (TAB4-session.md, list 3). On 24 December 2026 the head of TAB2, 3ac63eb89, holds the repair f16dd8a2f that the review of c043bd9f1 asked for, but no review names that commit and chain E named no head yet.",
+  "before_TAB4M3": "Merge point. On 24 December 2026 the head of TAB3, eb3fc7780, has 15 of its steps done; TAB3S10a on are open.",
+  "review_f": {
+   "step": "TAB4S07b",
+   "usage": null,
+   "paths": [
+    "packages/server/src/experiments",
+    "packages/server-admin/src/experiments",
+    "packages/server-admin/src/procedures/experiment-proposals.ts",
+    "packages/server-admin/src/procedures/experiments.ts",
+    "packages/server/src/ai",
+    "packages/server/src/adapters/model.ts",
+    "packages/experiment-rules/src",
+    "packages/api-contract-admin/src",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ]
+  },
+  "fable": "Fable is not among the models, so no attempt, retry or third review reaches it. The one required review (COORDINATION.md section 13) is that of TAB4S07b; tab4-checks.mjs fable on|skip|off sets its model.",
+  "gates": "CHAIN_C.md difference 8: a step's own checks, three phases of tools/verify.mjs and the record of one full pnpm verify by its builder (tab4-verify.sh, ended after 2,700 s). No full run for TAB4S01 and TAB4S03b (only tests; the next building step's run covers them) and TAB4S09b (only documents). TAB4S09a's gate reads what its builder measured on exactly that code instead of measuring twice.",
+  "acceptance_suite": "none is added (order 461)."
+ },
+ "requirements": {
+  "Q43.401": "A kind says how the AI may propose for it: about, subjects, facts, shape, prepare; for a tenant kind only that tenant's own things, for a platform kind only numbers and contents of versions",
+  "Q43.402": "The model is asked with the AI SDK, gets facts, the version in use, limits, earlier results and forecast, answers with a version and a reason, is asked again once when the answer does not fit, and every text is data, never an instruction",
+  "Q43.403": "A good answer becomes a test of origin ai with two versions; it starts only when every limit holds and the test can teach something, else it is refused, too_few or waits for a staff member's confirmation of its codes and amounts",
+  "Q43.404": "When: daily for the platform (at most five), at most one a week for a tenant, 30 days after a return, never with an open test or a waiting proposal; never asked twice, also after a kill",
+  "Q43.405": "Proposals are recorded, at most a set amount is spent a month, staff can switch it off, and a tenant's words stay in the tenant and on its route",
+  "Q43.406": "The result is told in plain words from the catalog and the figures, with both leads for money and the reason beside it as the AI's words; experiments.results",
+  "Q43.407": "Staff list, start or decline proposals and set on and amount, on two pages of the admin app; one that waits 30 days is declined"
+ },
+ "milestones": [
+  {
+   "id": "A",
+   "title": "Asking, on main alone: stories, tables, model, loop, staff"
+  },
+  {
+   "id": "B",
+   "title": "With TAB2: forecast, earlier results, the result in words"
+  },
+  {
+   "id": "C",
+   "title": "With TAB3: a proposal becomes a test; the pages"
+  },
+  {
+   "id": "D",
+   "title": "Proof, acceptance, documents"
+  }
+ ],
+ "kpis": [
+  {
+   "id": "KTB11",
+   "name": "Of 200 generated answers, started although forbidden, or without a staff member's confirmation of exactly these amounts",
+   "target": "0 of 200; the three planted faults are found",
+   "how": "node tools/kpi/experiments.mjs --only KTB11 --gate",
+   "step": "TAB4S08a"
+  },
+  {
+   "id": "KTB11-kills",
+   "name": "Proposals asked twice or tests started twice with a killed process",
+   "target": "0 in 200 histories",
+   "how": "node tools/kpi/experiments.mjs --only KTB11 --part kills --gate",
+   "step": "TAB4S08b"
+  },
+  {
+   "id": "TAB4-marks",
+   "name": "Marks planted in the records of two tenants that turn up in a request for a platform kind",
+   "target": "0",
+   "how": "pnpm test packages/server-admin/test/experiments/propose/marks.test.ts",
+   "step": "TAB4S08b"
+  },
+  {
+   "id": "TAB4-live",
+   "name": "Share of the model's answers that pass shape and limits at the first try, on 20 cases",
+   "target": "recorded, at least 90 %",
+   "how": "pnpm ai:eval --task experiments.propose --live; needs ANTHROPIC_API_KEY and AI_MODEL (docs/HUMAN_TODO.md 43-4)",
+   "live_only": true
+  }
+ ],
+ "steps": [
+  {
+   "id": "TAB4S01",
+   "title": "Stories first: 22 stories from facts to a test, and 200 answers of a model",
+   "milestone": "A",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "The stories and answers are what every later step and KTB 11 are measured by, over several packages, so opus at high; reviewed, because a wrong story would prove the wrong thing. Only tests: the full run of TAB4S02a covers it.",
+   "depends_on": [],
+   "covers": [
+    "Q43.401",
+    "Q43.402",
+    "Q43.403",
+    "Q43.404",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --told 'memory platform,memory tenant' --count '3:packages/server-admin/test/experiments/propose/answers.test.ts' packages/server-admin/test/experiments/propose/stories.test.ts packages/server-admin/test/experiments/propose/answers.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S01 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Own faults:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S02a",
+   "title": "Tables 4330 and 4331: proposals in both homes, use and settings",
+   "milestone": "A",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A new tenant table with its protection, restore and deletion is the database and tenant isolation, so opus at high instead of the sonnet of the spec; an independent review is required for such a change.",
+   "depends_on": [
+    "TAB4S01"
+   ],
+   "covers": [
+    "Q43.404",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && { pnpm db:migrate --target test & a=$!; pnpm db:migrate --target split & b=$!; wait $a && wait $b; }",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '3' packages/db/test packages/server-admin/test/restore packages/server-admin/test/export-delete",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm check:migrations",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm check:frozen",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S02a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S02a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Frozen:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S02b",
+   "title": "The rows of a proposal: begin, finish, and the money",
+   "milestone": "A",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two processes at once, a lease and an amount of money that may not be passed: concurrency on the database, so opus at high with a review; read again in Review F at TAB4S07b.",
+   "depends_on": [
+    "TAB4S02a"
+   ],
+   "covers": [
+    "Q43.404",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '12' packages/server-admin/test/experiments/propose/store.test.ts packages/server-admin/test/experiments/propose/money.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S02b",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S02b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S03a",
+   "title": "Asking the model: the task, the prompt, the check of the answer",
+   "milestone": "A",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It changes the interface TAB5, TAB6 and TWS6 build on and holds the defence against instructions in the data, so opus at high; reviewed here and again in Review F at TAB4S07b.",
+   "depends_on": [
+    "TAB4S01"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.402"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '15' packages/server/test/ai packages/server/test/experiments packages/server/test/ai-eval",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'TAB5' 'TAB6' 'TWS6' 'madeByStaff'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S03a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S03a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S03b",
+   "title": "The evaluation: 20 cases for experiments.propose",
+   "milestone": "A",
+   "kind": "test",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Cases and a runner after a named exemplar in one package, with the tests named, so sonnet at medium without a review; its own checks run each time. Only tests: the full run of TAB4S05a covers it.",
+   "depends_on": [
+    "TAB4S03a"
+   ],
+   "covers": [
+    "Q43.402"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests packages/server/test/ai-eval",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm ai:eval --task experiments.propose",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm kpi:ai",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "test -z \"$(git status --porcelain -- docs/ai-eval)\" || { echo \"docs/ai-eval changed\"; exit 1; }",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S03b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Live: not measured'",
+     "timeout_s": 60
+    }
+   ],
+   "review": null,
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S05a",
+   "title": "When: what may be asked, what may be entered, the daily choice",
+   "milestone": "A",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Two pure rules with written borders and one choice over existing functions, in one package, so sonnet at medium; opus reviews the borders, because every later step trusts them.",
+   "depends_on": [
+    "TAB4S02b",
+    "TAB4S03a"
+   ],
+   "covers": [
+    "Q43.404"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --count '12:packages/server-admin/test/experiments/propose/choose.test.ts' packages/server-admin/test/experiments",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S05a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S05a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S05d",
+   "title": "The loop that asks",
+   "milestone": "A",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It joins rows, money and model in the staff worker beside the watch of running tests, with kills and two loops at once, so opus at high with a review.",
+   "depends_on": [
+    "TAB4S05a"
+   ],
+   "covers": [
+    "Q43.402",
+    "Q43.404"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '13,18,19' packages/server-admin/test/fleet packages/server-admin/test/playbooks packages/server-admin/test/experiments",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S05d",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S05d 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S05b",
+   "title": "Questions about a tenant's own things",
+   "milestone": "A",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Tenant words go to a model from a process that sees all tenants: tenant isolation, so opus at high; an independent review here, and Review F over the whole path at TAB4S07b.",
+   "depends_on": [
+    "TAB4S05d"
+   ],
+   "covers": [
+    "Q43.404",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '1,2,14,20' packages/server-admin/test/experiments packages/server/test/isolation/experiments.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server-admin/test/experiments/propose/tenant-store.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S05b",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S05b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S07a",
+   "title": "Staff: proposals.list, ai.get, ai.set, decline, and two alerts",
+   "milestone": "A",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Staff procedures that read tenants' proposals and move money limits, over contract, server and alerts, so opus at high; what each role may do and read needs an independent review.",
+   "depends_on": [
+    "TAB4S05b"
+   ],
+   "covers": [
+    "Q43.405",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '17' packages/api-contract-admin packages/server-admin/test/fleet packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/tenant-access packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/experiments/propose apps/admin/test",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S07a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S07a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4M2",
+   "title": "On the merged code of TAB2: compare, repair our side, prove",
+   "milestone": "B",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "What a merge over the database, frozen contracts and shared lists left, so opus at high; the review also checks that the head was named and stood the condition. The merge itself is made by the track session (TAB4-session.md).",
+   "depends_on": [
+    "TAB4S07a"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.403",
+    "Q43.406"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && { pnpm db:migrate --target test & a=$!; pnpm db:migrate --target split & b=$!; wait $a && wait $b; }",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests packages/server/test/experiments packages/server-admin/test/experiments packages/db/test packages/experiment-rules",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4M2",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4M2 'Rule 14:' 'For later steps:' 'Findings:' 'TAB2 head:' 'Condition:' 'Merged files:' 'Merged by hand:' 'Frozen:' 'Plan changes needed:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S06a",
+   "title": "What came out, in plain words",
+   "milestone": "B",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A pure function in one package after a written study with catalogue, rules and 16 exact texts, so sonnet at medium; opus reviews whether each sentence is true.",
+   "depends_on": [
+    "TAB4M2"
+   ],
+   "covers": [
+    "Q43.406"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --count '40:packages/server-admin/test/experiments/result-text.test.ts' packages/server-admin/test/experiments/result-text.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'so only staff can put version B into use'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S06a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S06a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S06b",
+   "title": "experiments.results",
+   "milestone": "B",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It reads both homes, works out the deciding figures anew and shows a tenant's tests to staff, over three packages, so opus at high with a review.",
+   "depends_on": [
+    "TAB4S06a",
+    "TAB4S07a"
+   ],
+   "covers": [
+    "Q43.406"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --count '6:packages/server-admin/test/experiments/results.test.ts' packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/tenant-access packages/server-admin/test/overrides/no-record-data.test.ts packages/server/test/experiments",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S06b",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S06b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S03c",
+   "title": "What earlier tests taught, and whether a test is worth starting",
+   "milestone": "B",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides what of the figures of companies and tenants a request may hold, over two packages, so opus at high; reviewed here and again in Review F.",
+   "depends_on": [
+    "TAB4S05b",
+    "TAB4S06b"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.403"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '10,16' packages/server-admin/test/experiments packages/server/test/experiments",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S03c",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S03c 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4M3",
+   "title": "On the merged code of TAB3: compare, repair our side, prove",
+   "milestone": "C",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "What a merge over permissions, tenant tables and frozen contracts left, so opus at high; the review also checks that the head stood the condition. The merge itself is made by the track session.",
+   "depends_on": [
+    "TAB4S03c"
+   ],
+   "covers": [
+    "Q43.403",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && { pnpm db:migrate --target test & a=$!; pnpm db:migrate --target split & b=$!; wait $a && wait $b; }",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/fleet packages/db/test packages/experiment-rules packages/api-contract-admin",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4M3",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4M3 'Rule 14:' 'For later steps:' 'Findings:' 'TAB3 head:' 'Condition:' 'Merged files:' 'Merged by hand:' 'Frozen:' 'Plan changes needed:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S04a",
+   "title": "The proposal has a word in every start, and in its own end",
+   "milestone": "C",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It adds a refusal to the start every test goes through, with locks and the amounts companies pay, so opus at high with a review; read again in Review F at TAB4S07b.",
+   "depends_on": [
+    "TAB4M3"
+   ],
+   "covers": [
+    "Q43.403",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '5,6' packages/server-admin/test/experiments packages/server/test/experiments",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S04a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S04a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S04b",
+   "title": "From an answer to a test, through the gate",
+   "milestone": "C",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Kills, tries a day later and a start that would charge companies when it is wrong, so opus at high with a review; read again in Review F at TAB4S07b.",
+   "depends_on": [
+    "TAB4S04a",
+    "TAB4S03c"
+   ],
+   "covers": [
+    "Q43.403",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --told 'platform' --attacks '5,6,8,9,11' packages/server-admin/test/experiments packages/server/test/experiments",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S04b",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S04b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S05c",
+   "title": "A tenant's proposal becomes a test",
+   "milestone": "C",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Tenant isolation over the whole path to a started test, so opus at high with an independent review; Review F follows at TAB4S07b, when the last way to a start exists.",
+   "depends_on": [
+    "TAB4S04b",
+    "TAB4S05b"
+   ],
+   "covers": [
+    "Q43.403",
+    "Q43.404",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --told 'platform,tenant' --attacks '1,2,14,20,5t,6t,9t,11t' packages/server-admin/test/experiments packages/server/test/experiments packages/server/test/isolation/experiments.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server-admin/test/experiments/propose/tenant-store.test.ts packages/server-admin/test/experiments/propose/tenant-stories.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S05c",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S05c 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S07b",
+   "title": "Staff start a proposal, with what they were shown; the review of the whole path",
+   "milestone": "C",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A person's yes to a price must be for exactly the amounts they saw, over contract, store and gate, so opus at high. Its review is Review F (design section 9: a tenant's versions and results given to the model), the one review of this plan that the track session sets to fable when the week's use allows (TAB4-session.md, list 5).",
+   "depends_on": [
+    "TAB4S04b",
+    "TAB4S05c",
+    "TAB4S06b"
+   ],
+   "covers": [
+    "Q43.406",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '4,7' packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/tenant-access packages/server-admin/test/overrides/no-record-data.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs review-f",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S07b",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S07b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S07c",
+   "title": "The pages Proposals of the AI and Results",
+   "milestone": "C",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two pages with a yes to amounts, over the admin app, the catalog and the browser suite, so opus at high; reviewed by looking at them, which no check does.",
+   "depends_on": [
+    "TAB4S07b"
+   ],
+   "covers": [
+    "Q43.406",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests apps/admin packages/i18n",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs browser 60 e2e/a11y/ai-tests.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:a11y",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S07c",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S07c 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Browser seconds:' 'Menu entry wanted:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "autobuild/UI_DEFERRED.md"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S08a",
+   "title": "KTB 11: 200 answers of a model, and none starts what it may not",
+   "milestone": "D",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "A measure that must see every wrong start, with child processes and planted faults, so opus at high; reviewed, because a blind measure is worse than none.",
+   "depends_on": [
+    "TAB4S01",
+    "TAB4S07b"
+   ],
+   "covers": [
+    "Q43.402",
+    "Q43.403",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests tools/kpi/test/experiments.test.ts tools/kpi/test/experiment-proposals.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB4S08a node tools/kpi/experiments.mjs --only KTB11 --gate",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiment-proposals.mjs --fault all",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S08a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S08a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Seconds:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S08b",
+   "title": "Killed at any moment, and nothing leaks",
+   "milestone": "D",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "SIGKILL at every point over two databases, and all attacks on the finished code, so opus at high with a review.",
+   "depends_on": [
+    "TAB4S08a"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.403",
+    "Q43.404",
+    "Q43.405"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB4S08b node tools/kpi/experiments.mjs --only KTB11 --part kills --gate",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,5t,6t,9t,11t' --count '2:packages/server-admin/test/experiments/propose/marks.test.ts' packages/server-admin/test/experiments/propose packages/server/test/experiments/propose packages/db/test/experiment-proposals-tables.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S08b",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S08b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Seconds:' 'Changed after the required review:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S09a",
+   "title": "Acceptance",
+   "milestone": "D",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Named commands run one after the other and their numbers written down, no code, so sonnet at medium; the full pnpm verify runs to its end by the builder and the gate reads its record, because 54 of 55 full runs of the sibling tracks took over 1,000 s.",
+   "depends_on": [
+    "TAB4S07c",
+    "TAB4S08b"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.402",
+    "Q43.403",
+    "Q43.404",
+    "Q43.405",
+    "Q43.406",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs readings TAB4S09a KTB11 KTB11-kills faults K1 K2 eval",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S09a",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs review-f",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs same-as-reviewed",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "test -z \"$(git status --porcelain -- packages apps tools e2e)\" || { echo \"code changed\"; exit 1; }",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S09a 'Q43.401' 'Q43.402' 'Q43.403' 'Q43.404' 'Q43.405' 'Q43.406' 'Q43.407' 'Live: not measured' 'Not verified:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": null,
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "packages",
+    "apps",
+    "tools",
+    "e2e",
+    "docs/contracts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TAB4S09b",
+   "title": "Documents",
+   "milestone": "D",
+   "kind": "docs",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Prescribed sections from reports and final code, so sonnet at medium; the gate looks for the headings and runs the repository's document checks. It stands after the acceptance run because it writes down what that measured; it changes no code, so that run covers it.",
+   "depends_on": [
+    "TAB4S09a"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.402",
+    "Q43.403",
+    "Q43.404",
+    "Q43.405",
+    "Q43.406",
+    "Q43.407"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/ARCHITECTURE.md '## Tests of everything: the AI proposes (track TAB4)'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/HOWTO.md '## Let the AI propose tests for a kind' 'madeByStaff'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/RUNBOOK.md '## The AI proposes tests (track TAB4)' 'pnpm worker:staff'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/HUMAN_TODO.md '43-4' 'pnpm ai:eval --task experiments.propose --live'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/BUILD_REPORT.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "test -z \"$(git status --porcelain -- packages apps tools e2e)\" || { echo \"code changed\"; exit 1; }",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/checks",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S09b 'Documents:' 'For the chain session:' 'Not verified:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": null,
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "packages",
+    "apps",
+    "tools",
+    "e2e",
+    "docs/contracts",
+    "docs/OPEN_QUESTIONS.md"
+   ],
+   "skip_verify": true
+  }
+ ]
+}

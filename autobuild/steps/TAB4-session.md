@@ -1,0 +1,92 @@
+# TAB4: what the track session follows, at every check-in and after every compaction
+
+`ab` = `node autobuild/ab.mjs`, `t4` = `node autobuild/steps/tab4-checks.mjs`, `gate` = `ab gate --wait 540`, repeated while it answers `running`. `commit "<text>"` = `git add -A && git commit -q -m "<text>" -m "<the two trailer lines of plan.json, commit_trailer>"`.
+
+**The rule behind every list.** A gate that ends the work of a step issues the next step in the same answer. Once an action is issued, neither may the plan or a brief change nor a branch be merged: the gate would count it as the agent's change. So `ab pause "<why>"` always comes **before** the gate, while the agent still works or has just ended. A paused run still runs its gate; it only issues nothing. `ab.mjs` knows nothing of the needs and models below: this page does.
+
+## 1. When to pause
+
+| While this works | Pause for | List |
+| --- | --- | --- |
+| builder of TAB4S03b, S05a, S06a, S09a, S09b (sonnet) | a failed attempt goes on with opus | 2 |
+| **reviewer of TAB4S07a** | the merge of TAB2 | 3 |
+| reviewer of TAB4M2, of TAB4M3 | `Plan changes needed:` | 4 |
+| **reviewer of TAB4S03c** | the merge of TAB3 | 3 |
+| builder of TAB4S07b, then its reviewer | the required review | 5 |
+| **reviewer of TAB4S08b** | was reviewed code changed since? | 6 |
+
+Every other gate as autobuild/ORCHESTRATOR.md says.
+
+## 2. A sonnet step
+
+1. `ab pause "gate of a sonnet step"`; `gate`.
+2. Passed: `ab resume`; `ab next`.
+3. Failed, and the answer names a next attempt: `t4 opus <step>`; `commit "<step>: next attempt on opus"`; `ab resume`; `ab next`.
+4. Failed, and the answer says rescue: `ab resume`; `ab next`; then list 8.
+
+## 3. A merge point (TAB2 before TAB4M2, TAB3 before TAB4M3)
+
+1. While the reviewer of the step before works: `ab pause "merge of TAB2"` (or TAB3). `gate`. Failed: `ab resume`, `ab next`, start that reviewer, and begin again. Passed: go on; `current` in autobuild/state.json is null now.
+2. `git fetch -q origin`; is this clone shallow (`git rev-parse --is-shallow-repository`), then `git fetch -q --unshallow origin` once. **Which head:** in `origin/main`? Then the head is `git rev-parse origin/main`. Else for TAB2 the head chain E names on the board (`node autobuild/coord.mjs orders`, an order after 494), never another; for TAB3 the head of its branch. `t4 condition TAB2 <head>` (or TAB3) must print it.
+3. **The condition does not hold: list 7.** Never issue TAB4M2 or TAB4M3 to see whether it passes.
+4. Only at the merge of TAB2: does `t4 condition TAB3` hold too, and is TAB2's head in TAB3's (`git merge-base --is-ancestor <TAB2 head> <TAB3 head>`)? Then merge TAB3's head alone, once: `t4 one-merge`, and both lines in point 7. TAB4M3 then proves both.
+5. `commit "TAB4: before a merge"` (a pause writes state.json, and git refuses to merge over it). Then
+   `git -c merge.renames=false -c merge.directoryRenames=false merge --no-commit --no-ff <head>`: with rename detection git may move this track's files into another track's archive.
+6. Ours are only these five: `for f in plan.json state.json SPEC.md PLAN_REVIEW.md kpi.json; do git checkout -q HEAD -- autobuild/$f; done`. **Everything else of its run comes in**: its reports, steps, FINDINGS, FABLE_OWED. They are the evidence `frozen.mjs --reviewed` and the next merge need; leaving them out would delete them in whatever this branch is merged into.
+7. One agent on opus at high, in this tree, before the commit: settle `git diff --name-only --diff-filter=U` by autobuild/CHAIN.md, "Rules that keep parallel tracks from colliding" (both sides of every shared list stay; a count is the sum of both; `Proposer` in kinds.ts is ours, the rest of the file theirs; `git checkout --theirs -- pnpm-lock.yaml`); `pnpm install`; `pnpm contract:record`, whose merge lines go to the end of docs/DECISIONS.md; in our section of docs/DECISIONS.md one line, exactly so: `- TAB4 merge: TAB2 at <40 digits>: <in main, or: before it is in main, all building steps reviewed; order <n>>`; autobuild/reports/TAB4-merge-TAB2.md (or -TAB3) with each conflict, what was kept, and under `Merged by hand:` every file of isolation, permission or guard code among them.
+8. `commit "TAB4: merge TAB2 (<head>)"`. Never `merge --abort` after the agent has worked: it loses the resolutions.
+9. The same agent on the committed merge: `pg_ctlcluster 16 main start`; `pnpm db:migrate`, `--target test`, `--target split`; the three phases; `node tools/checks/frozen.mjs --reviewed`; `pnpm test packages/db packages/experiment-rules packages/server/test/experiments packages/server/test/isolation packages/server-admin/test/experiments packages/server-admin/test/fleet`. What the merge broke it repairs here and adds to its report. `commit "TAB4: repairs after the merge of TAB2"`.
+10. `t4 needs TAB2` (or TAB3) passes; `git log -1 --format=%H -- autobuild/plan.json` is ours; `ls autobuild/steps/TAB4* autobuild/reports/TAB4*` still has all files. `ab replan`; `ab resume`; `ab next`: it issues TAB4M2 (or TAB4M3), an ordinary step on the merged tree.
+
+The same way when `main` has to come in later, with `origin/main` as head and no line of point 7; list 6 follows it.
+
+## 4. After TAB4M2 and TAB4M3
+
+1. `ab pause "plan changes"` while the reviewer works; `gate`.
+2. Read `Plan changes needed:` in the report and in the review. Something there: one agent on opus corrects those briefs (and plan.json, when a command changes); `ab replan` commits them. Nothing: go on.
+3. `ab resume`; `ab next`.
+
+## 5. The required review (TAB4S07b, the only one)
+
+plan.json has no Fable among its models, so no attempt, retry or third review of any step reaches it by itself. When the **builder** has ended:
+
+1. `ab pause "Review F"`; `gate`. Failed: `ab resume`, `ab next`, and begin again with the next builder.
+2. Read the week's Fable usage (autobuild/COORDINATOR_RUNBOOK.md, "Reading the usage"): the tool `list_events` of claude-code-remote on this session, kinds `["rate_limit_event"]`, limit 100; in the newest, `rate_limit_info.usageScopes`, the scope that begins with 264d05e766ec, its `utilization` times 100.
+3. Under 70: `t4 fable on <usage>`. 70 or more: `t4 fable skip <usage>`. No such event: `t4 fable skip unreadable`. Then `commit "TAB4S07b: model of the required review"`; `ab resume`; `ab next`. On opus the reviewer writes the line for TAB4S07b in autobuild/FABLE_OWED.md.
+4. The call on Fable is refused for usage: `ab pause "Fable refused"`, `t4 fable skip <usage or unreadable>`, commit only autobuild/plan.json, `ab resume`, `ab next`. Not three tries.
+
+When the **reviewer** has ended: `ab pause "after Review F"`; `gate`. Failed: `ab resume`, `ab next`; the next try stays on its model; begin this part again. Passed: `t4 fable off`; `commit "TAB4S07b: the required review is over"`; `ab resume`; `ab next`. The gate refuses a review without its model, its five answers, or without the owed line (`t4 review-f`).
+
+## 6. Code changed after the required review
+
+After TAB4S08b (paused, its gate passed), and after every later merge or repair: `t4 same-as-reviewed`. It passes: `ab resume`, `ab next`. It names files: that difference is due for the same review, before anything else is issued.
+
+1. The model as in list 5, points 2 and 3, but the agent is started by hand (general-purpose, effort high) while the run stays paused; plan.json does not change.
+2. Its task: "For the reviewer (Review F, required)" of autobuild/steps/TAB4S07b.md for `git diff <commit "TAB4S07b: review"> -- <the paths t4 named>`, nothing else. It repairs what it finds with a case, runs the three phases and the tests of those files, and writes autobuild/reports/TAB4S07b-since.review.md with `Model: …`, its findings and, last of all, `Read up to: <what t4 digest prints>`; on opus also a line for `TAB4S07b-since` in autobuild/FABLE_OWED.md.
+3. `t4 same-as-reviewed` passes; `commit "TAB4: the difference after the required review was read"`; `ab resume`; `ab next`.
+
+TAB4S09a reports `STATUS: BLOCKED` on this check: the list was missed. Do it now, then `ab retry`.
+
+## 7. Only waiting steps are left
+
+Every step before TAB4M2 needs only `main`; TAB4S06a, S06b and S03c need TAB2; everything from TAB4M3 on needs TAB3. No other order is possible, so when a condition does not hold:
+
+1. Stay paused: `ab pause "waits for TAB2: <what t4 condition said>"`; `commit "TAB4: waits for TAB2"`; push as the chain says.
+2. Tell the chain session in one message what is missing, word for word from `t4 condition`.
+3. At every check-in: `git fetch -q origin`; `node autobuild/coord.mjs orders`; `t4 condition TAB2` (or TAB3). It holds: list 3, from point 2.
+4. No stand-in for the missing track, no step taken out of its order, no attempt spent on a merge step.
+
+## 8. Rescue
+
+- `ab next` answers `rescue`. The builder gave up on something that can be done here: `ab retry` (it runs on opus at high), `ab next`.
+- The report says a track is not merged: a merge point was missed. `ab pause "merge"`; list 3 from point 2 with this step in rescue (`current` is not null; the working tree must be clean: keep what the builder left with `git stash push -u -- packages apps tools e2e`); then `ab retry`, `ab resume`, `ab next`.
+- Before any `ab block "<reason>"`: `ab pause "block"`, because `block` issues the next step at once. Never block TAB4M2, TAB4M3, TAB4S04a, S04b, S05c or S07b: everything after them would be left out.
+
+## 9. Two steps side by side: not done
+
+Two pairs own different files (TAB4S02a with S03a; S03b with S02b, S05a, S05b, S05d or S07a). They are still built one after the other, because it cannot be done safely here: `ab.mjs` holds one `current` step, its gate commits the whole working tree and counts every foreign change as the agent's; autobuild/ORCHESTRATOR.md forbids two build agents at once and any change of an agent's prompt, so work made in a second worktree has no way in through a gate; and every worktree of this machine shares one set of test databases (names fixed in tools/db/lib.mjs), which TAB4S02a migrates while the other would test, and four CPUs, on which two full verifies spoil each other. What saves time instead, without losing a proof: no full run for steps of tests or documents only, one test run a gate, one merge instead of two (list 3, point 4), and never a gate waiting for a pause that was forgotten.
+
+## 10. Closing
+
+- Move only this track's files into autobuild/archive/TAB4, by name (`TAB4*`, `tab4-*`, our plan.json, state.json, SPEC.md, PLAN_REVIEW.md, failed/): files of TAB2 and TAB3 in autobuild/steps and reports are guests and stay for their own closing. When one of those tracks was archived in a head that is merged, look afterwards that our plan.json, state.json, SPEC.md and PLAN_REVIEW.md are byte for byte ours.
+- List 6 after the merge of `main`; `pnpm test:e2e` whole; `minPassed` of the browser suites raised as docs/HOWTO.md says; the lines of TAB4S09b under `For the chain session:`, those for docs/OPEN_QUESTIONS.md and the board among them.

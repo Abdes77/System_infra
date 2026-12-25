@@ -1,0 +1,226 @@
+[
+ {
+  "id": 1,
+  "about": "running, a tie, more results needed",
+  "expected": "Test \"Headline of the start page\": version A, which was in use when the test started, against version B. It has run for 9 days. Results counted: 300 visitors for version A and 300 visitors for version B. Share that made a workspace within 7 days: 20.0% for version A and 20.0% for version B. In these results version B and version A are level. The real difference for version B lies between 9.9 percentage points behind and 9.9 percentage points ahead; a range like this is wrong in at most about 5 of 100 tests. It is too early to say which version is better. More results are needed. At the start the forecast was about 60 days to show a difference of 20%. Nothing has been decided, and version A is still the version in use.",
+  "input": {
+   "test": {"id":"x","name":"Headline of the start page","kind":"site.page","subject":"s","state":"running","outcome":null,"outcomeCode":null,"winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"signed_up","measure":"share","better":"more","role":"winner","afterHours":168,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":{"daysFor20":60,"daysFor50":12,"codes":[],"at":"2026-06-01T00:00:00.000Z"},"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":null},
+   "report": {"state":"running","outcome":null,"verdict":"too_early","winner":null,"drop":[],"leads":{"b":{"units":600,"lead":0,"low":-0.09935868348356673,"high":0.09935868348356673,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":9.4,"units":{"a":300,"b":300},"missing":{"signed_up":0},"waitingFor":"units"},
+   "decided": null,
+   "figures": [{"goal":"signed_up","stage":1,"version":"a","n":300,"sum":60,"squares":60,"hits":60},{"goal":"signed_up","stage":1,"version":"b","n":300,"sum":60,"squares":60,"hits":60}],
+   "apply": null,
+   "unit": "visitor",
+   "now": "2026-06-10T09:36:00.000Z"
+  }
+ },
+ {
+  "id": 2,
+  "about": "waits for staff, both leads agree",
+  "expected": "Test \"Price of Standard, monthly\": version A, which was in use when the test started, against version B. It has run for 90 days. Results counted: 200 people for version A and 200 people for version B. Average paid per person in the first 74 days, counted up to €100.00 each: €26.00 for version A and €37.00 for version B. In these results version B is €11.00 per person ahead of version A (42% of the €26.00 expected at the start). The real difference for version B, counted this way, lies between €1.28 per person ahead and €20.72 per person ahead; a range like this is wrong in at most about 5 of 100 tests. If no version were really better than version A when counted this way, a test like this would still name a winner in at most about 3 of 100 cases. This counts what was paid for each person up to €100.00 in the first 74 days. It does not show what the largest payers do: a version can win here and still earn less from them. Counted up to €400.00 each, version B is €26.00 per person ahead (46% of the €56.00 expected at the start); how sure this second figure is, the test does not say. Version B waits for staff: put it into use, or keep version A. After 30 days without a decision version A stays.",
+  "input": {
+   "test": {"id":"x","name":"Price of Standard, monthly","kind":"price","subject":"s","state":"waits","outcome":null,"outcomeCode":null,"winner":"b","versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"revenue_60d","measure":"amount","better":"more","role":"winner","afterHours":1776,"baseline":2600,"capMinor":10000,"uncutCapMinor":40000,"uncutBaseline":5600,"currency":"EUR","tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":null},
+   "report": {"state":"waits","outcome":null,"verdict":"winner","winner":"b","drop":[],"leads":{"b":{"units":400,"lead":1100,"low":127.83687267538812,"high":2072.163127324612,"enough":true,"uncutLead":2600}},"leadsDiffer":false,"settledUntil":"2026-06-05","days":90,"units":{"a":200,"b":200},"missing":{"revenue_60d":0},"waitingFor":"staff"},
+   "decided": null,
+   "figures": [{"goal":"revenue_60d","stage":1,"version":"a","n":200,"sum":520000,"squares":3280000000,"hits":100},{"goal":"revenue_60d:uncut","stage":1,"version":"a","n":200,"sum":1120000,"squares":33280000000,"hits":100},{"goal":"revenue_60d","stage":1,"version":"b","n":200,"sum":740000,"squares":4760000000,"hits":140},{"goal":"revenue_60d:uncut","stage":1,"version":"b","n":200,"sum":1640000,"squares":49760000000,"hits":140}],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-08-30T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 3,
+  "about": "waits for staff, the two leads differ",
+  "expected": "Test \"Price of Standard, monthly\": version A, which was in use when the test started, against version B. It has run for 90 days. Results counted: 200 people for version A and 200 people for version B. Average paid per person in the first 74 days, counted up to €100.00 each: €26.00 for version A and €36.20 for version B. In these results version B is €10.20 per person ahead of version A (39% of the €26.00 expected at the start). The real difference for version B, counted this way, lies between €1.65 per person ahead and €18.75 per person ahead; a range like this is wrong in at most about 5 of 100 tests. If no version were really better than version A when counted this way, a test like this would still name a winner in at most about 3 of 100 cases. This counts what was paid for each person up to €100.00 in the first 74 days. It does not show what the largest payers do: a version can win here and still earn less from them. Counted up to €400.00 each, version B is €1.20 per person ahead (2% of the €56.00 expected at the start); how sure this second figure is, the test does not say. The two figures do not agree, so only staff can put version B into use. Look at the largest customers before you decide. Version B waits for staff: put it into use, or keep version A. After 30 days without a decision version A stays.",
+  "input": {
+   "test": {"id":"x","name":"Price of Standard, monthly","kind":"price","subject":"s","state":"waits","outcome":null,"outcomeCode":null,"winner":"b","versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"revenue_60d","measure":"amount","better":"more","role":"winner","afterHours":1776,"baseline":2600,"capMinor":10000,"uncutCapMinor":40000,"uncutBaseline":5600,"currency":"EUR","tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":null},
+   "report": {"state":"waits","outcome":null,"verdict":"winner","winner":"b","drop":[],"leads":{"b":{"units":400,"lead":1020,"low":165.23249198002657,"high":1874.7675080199733,"enough":true,"uncutLead":120}},"leadsDiffer":true,"settledUntil":"2026-06-05","days":90,"units":{"a":200,"b":200},"missing":{"revenue_60d":0},"waitingFor":"staff"},
+   "decided": null,
+   "figures": [{"goal":"revenue_60d","stage":1,"version":"a","n":200,"sum":520000,"squares":3280000000,"hits":100},{"goal":"revenue_60d:uncut","stage":1,"version":"a","n":200,"sum":1120000,"squares":33280000000,"hits":100},{"goal":"revenue_60d","stage":1,"version":"b","n":200,"sum":724000,"squares":3736000000,"hits":160},{"goal":"revenue_60d:uncut","stage":1,"version":"b","n":200,"sum":1144000,"squares":24736000000,"hits":160}],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-08-30T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 4,
+  "about": "running, ahead up to the cap but behind in the second total; waitingFor says units",
+  "expected": "Test \"Price of Standard, monthly\": version A, which was in use when the test started, against version B. It has run for 90 days. Results counted: 200 people for version A and 200 people for version B. Average paid per person in the first 74 days, counted up to €100.00 each: €26.00 for version A and €35.00 for version B. In these results version B is €9.00 per person ahead of version A (35% of the €26.00 expected at the start). The real difference for version B, counted this way, lies between €0.71 per person ahead and €17.29 per person ahead; a range like this is wrong in at most about 5 of 100 tests. This counts what was paid for each person up to €100.00 in the first 74 days. It does not show what the largest payers do: a version can win here and still earn less from them. Counted up to €400.00 each, version B is €6.00 per person behind (11% of the €56.00 expected at the start); how sure this second figure is, the test does not say. With more of the large amounts counted version B is not ahead any more, so the test names no winner. It is too early to say which version is better. Nothing has been decided, and version A is still the version in use.",
+  "input": {
+   "test": {"id":"x","name":"Price of Standard, monthly","kind":"price","subject":"s","state":"running","outcome":null,"outcomeCode":null,"winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"revenue_60d","measure":"amount","better":"more","role":"winner","afterHours":1776,"baseline":2600,"capMinor":10000,"uncutCapMinor":40000,"uncutBaseline":5600,"currency":"EUR","tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":null},
+   "report": {"state":"running","outcome":null,"verdict":"too_early","winner":null,"drop":[],"leads":{"b":{"units":400,"lead":900,"low":71.17837028530255,"high":1728.8216297146973,"enough":true,"uncutLead":-600}},"leadsDiffer":false,"settledUntil":"2026-06-05","days":90,"units":{"a":200,"b":200},"missing":{"revenue_60d":0},"waitingFor":"units"},
+   "decided": null,
+   "figures": [{"goal":"revenue_60d","stage":1,"version":"a","n":200,"sum":520000,"squares":3280000000,"hits":100},{"goal":"revenue_60d:uncut","stage":1,"version":"a","n":200,"sum":1120000,"squares":33280000000,"hits":100},{"goal":"revenue_60d","stage":1,"version":"b","n":200,"sum":700000,"squares":3400000000,"hits":160},{"goal":"revenue_60d:uncut","stage":1,"version":"b","n":200,"sum":1000000,"squares":18400000000,"hits":160}],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-08-30T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 5,
+  "about": "undecided: too few results, forecast of 14 months, little history",
+  "expected": "Test \"Plan with 5 seats\": version A, which was in use when the test started, against version B. It ran for 254 days. Results counted: 40 people for version A and 40 people for version B. Average paid per person in the first 74 days, counted up to €100.00 each: €4.00 for version A and €5.00 for version B. In these results version B is €1.00 per person ahead of version A (4% of the €26.00 expected at the start). There are too few results to say whether that is more than chance. This counts what was paid for each person up to €100.00 in the first 74 days. It does not show what the largest payers do: a version can win here and still earn less from them. Counted up to €400.00 each, version B is €1.00 per person ahead (2% of the €56.00 expected at the start); how sure this second figure is, the test does not say. The test ended without an answer. At the start the forecast was about 14 months to show a difference of 20%. That forecast rests on fewer than 50 earlier results. Version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Plan with 5 seats","kind":"plan","subject":"s","state":"ended","outcome":"undecided","outcomeCode":"undecided","winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"revenue_60d","measure":"amount","better":"more","role":"winner","afterHours":1776,"baseline":2600,"capMinor":10000,"uncutCapMinor":40000,"uncutBaseline":5600,"currency":"EUR","tolerance":0.1}],"forecast":{"daysFor20":426,"daysFor50":96,"codes":["little_history"],"at":"2026-06-01T00:00:00.000Z"},"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2027-02-10T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"undecided","verdict":"undecided","winner":null,"drop":[],"leads":{"b":{"units":80,"lead":100,"low":-1854.7996178684543,"high":2054.7996178684543,"enough":false,"uncutLead":100}},"leadsDiffer":false,"settledUntil":"2026-11-27","days":254,"units":{"a":40,"b":40},"missing":{"revenue_60d":0},"waitingFor":null},
+   "decided": null,
+   "figures": [{"goal":"revenue_60d","stage":1,"version":"a","n":40,"sum":16000,"squares":64000000,"hits":4},{"goal":"revenue_60d:uncut","stage":1,"version":"a","n":40,"sum":16000,"squares":64000000,"hits":4},{"goal":"revenue_60d","stage":1,"version":"b","n":40,"sum":20000,"squares":80000000,"hits":5},{"goal":"revenue_60d:uncut","stage":1,"version":"b","n":40,"sum":20000,"squares":80000000,"hits":5}],
+   "apply": null,
+   "unit": "person",
+   "now": "2027-02-10T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 6,
+  "about": "no difference, ended",
+  "expected": "Test \"Colour of the button\": version A, which was in use when the test started, against version B. It ran for 30 days. Results counted: 5,000 visitors for version A and 5,000 visitors for version B. Share that made a workspace within 7 days: 50.0% for version A and 50.4% for version B. In these results version B is 0.4 percentage points ahead of version A. The real difference for version B lies between 2.9 percentage points behind and 3.7 percentage points ahead; a range like this is wrong in at most about 5 of 100 tests. The versions differ by less than 10% of the 50.0% expected at the start. The test calls that no difference; it does not show that they are the same. Version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Colour of the button","kind":"site.page","subject":"s","state":"ended","outcome":"no_difference","outcomeCode":"no_difference","winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"signed_up","measure":"share","better":"more","role":"winner","afterHours":168,"baseline":0.5,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2026-07-01T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"no_difference","verdict":"no_difference","winner":null,"drop":[],"leads":{"b":{"units":10000,"lead":0.004,"low":-0.029380213609040935,"high":0.03738021360904094,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":30,"units":{"a":5000,"b":5000},"missing":{"signed_up":0},"waitingFor":null},
+   "decided": null,
+   "figures": [{"goal":"signed_up","stage":1,"version":"a","n":5000,"sum":2500,"squares":2500,"hits":2500},{"goal":"signed_up","stage":1,"version":"b","n":5000,"sum":2520,"squares":2520,"hits":2520}],
+   "apply": null,
+   "unit": "visitor",
+   "now": "2026-07-01T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 7,
+  "about": "no better, three versions: b dropped earlier by the winner goal, c worse by a guard goal only",
+  "expected": "Test \"Three trial offers\": version A, which was in use when the test started, against versions B and C. It ran for 10 days. Results counted: 200 people for version A, 100 people for version B, and 200 people for version C. Share that paid within 1 day: 20.0% for version A, 1.0% for version B, and 21.0% for version C. In these results version C is 1.0 percentage points ahead of version A. The real difference for version C lies between 12.3 percentage points behind and 14.3 percentage points ahead; a range like this is wrong in at most about 5 of 100 tests. Version B did worse than version A and was taken out. If version B were really as good as version A on this goal, a test like this would still call it worse in at most about 4 of 100 cases. Version C was taken out because it did worse on a goal that can only stop a version: Share with \"refunded\" (less is better). If version C were really as good as version A on this goal, a test like this would still call it worse in at most about 4 of 100 cases. Version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Three trial offers","kind":"offer","subject":"s","state":"ended","outcome":"no_better","outcomeCode":"no_better","winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":"2026-06-09T00:00:00.000Z","dropCode":"worse:0"},{"key":"c","ref":"ref-c","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":4000,"b":2000,"c":4000}},{"no":2,"from":"2026-06-09T00:00:00.000Z","shares":{"a":6000,"b":0,"c":4000}}],"goals":[{"key":"paid","measure":"share","better":"more","role":"winner","afterHours":24,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1},{"key":"refunded","measure":"share","better":"less","role":"guard","afterHours":48,"baseline":0.1,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2026-06-11T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"no_better","verdict":"no_better","winner":null,"drop":[{"key":"c","goal":1}],"leads":{"c":{"units":400,"lead":0.01,"low":-0.12268539317092515,"high":0.14268539317092516,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":10,"units":{"a":200,"b":100,"c":200},"missing":{"paid":0,"refunded":0},"waitingFor":null},
+   "decided": null,
+   "figures": [{"goal":"paid","stage":1,"version":"a","n":200,"sum":40,"squares":40,"hits":40},{"goal":"paid","stage":1,"version":"b","n":100,"sum":1,"squares":1,"hits":1},{"goal":"paid","stage":1,"version":"c","n":200,"sum":42,"squares":42,"hits":42},{"goal":"refunded","stage":1,"version":"a","n":200,"sum":20,"squares":20,"hits":20},{"goal":"refunded","stage":1,"version":"b","n":100,"sum":10,"squares":10,"hits":10},{"goal":"refunded","stage":1,"version":"c","n":200,"sum":60,"squares":60,"hits":60}],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-06-11T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 8,
+  "about": "no better, but only because a limit stopped the version: no leads, no results",
+  "expected": "Test \"Price of Standard, monthly\": version A, which was in use when the test started, against version B. It ran for 3 days. No result had come in when it ended. Version B was taken out because a limit stopped it (price_floor:EUR). That says nothing about its results. Version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Price of Standard, monthly","kind":"price","subject":"s","state":"ended","outcome":"no_better","outcomeCode":"no_better","winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":"2026-06-04T00:00:00.000Z","dropCode":"price_floor:EUR"}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}},{"no":2,"from":"2026-06-04T00:00:00.000Z","shares":{"a":10000,"b":0}}],"goals":[{"key":"revenue_60d","measure":"amount","better":"more","role":"winner","afterHours":1776,"baseline":2600,"capMinor":10000,"uncutCapMinor":40000,"uncutBaseline":5600,"currency":"EUR","tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2026-06-04T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"no_better","verdict":"no_better","winner":null,"drop":[],"leads":{},"leadsDiffer":false,"settledUntil":null,"days":3,"units":{"a":0,"b":0},"missing":{"revenue_60d":0},"waitingFor":null},
+   "decided": null,
+   "figures": [],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-06-04T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 9,
+  "about": "applied by the platform, watched to the end; no result came in during the watch",
+  "expected": "Test \"Wording of the trial mails\": version A, which was in use when the test started, against version B. The versions were compared for 60 days; then version B was in use and watched for 14 days. Results counted: 500 companies for version A and 500 companies for version B. A company that was deleted before its result was read counts as 0, also when it had paid. Average paid per company in the first 30 days, counted up to $50.00 each: $10.00 for version A and $15.00 for version B. In these results version B is $5.00 per company ahead of version A (50% of the $10.00 expected at the start). The real difference for version B, counted this way, lies between $0.80 per company ahead and $9.20 per company ahead; a range like this is wrong in at most about 5 of 100 tests. If no version were really better than version A when counted this way, a test like this would still name a winner in at most about 3 of 100 cases. This counts what was paid for each company up to $50.00 in the first 30 days. It does not show what the largest payers do: a version can win here and still earn less from them. Counted up to $200.00 each, version B is $6.50 per company ahead (50% of the $13.00 expected at the start); how sure this second figure is, the test does not say. The platform put version B into use by itself. While it was watched no result for this goal came in, so the watch says nothing about it. It was still in use when the watch ended.",
+  "input": {
+   "test": {"id":"x","name":"Wording of the trial mails","kind":"text","subject":"s","state":"ended","outcome":"applied","outcomeCode":"watched","winner":"b","versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}},{"no":2,"from":"2026-07-31T00:00:00.000Z","shares":{"a":1000,"b":9000}}],"goals":[{"key":"revenue_30d","measure":"amount","better":"more","role":"winner","afterHours":720,"baseline":1000,"capMinor":5000,"uncutCapMinor":20000,"uncutBaseline":1300,"currency":"USD","tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":"2026-07-31T00:00:00.000Z","endedAt":"2026-08-14T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"applied","verdict":"too_early","winner":null,"drop":[],"leads":{},"leadsDiffer":false,"settledUntil":"2026-06-05","days":14,"units":{"a":500,"b":500},"missing":{"revenue_30d":0},"waitingFor":null},
+   "decided": {"state":"waits","outcome":null,"verdict":"winner","winner":"b","drop":[],"leads":{"b":{"units":1000,"lead":500,"low":80.2151108718835,"high":919.7848891281164,"enough":true,"uncutLead":650}},"leadsDiffer":false,"settledUntil":"2026-06-05","days":60,"units":{"a":500,"b":500},"missing":{"revenue_30d":0},"waitingFor":"staff"},
+   "figures": [{"goal":"revenue_30d","stage":1,"version":"a","n":500,"sum":500000,"squares":2500000000,"hits":100},{"goal":"revenue_30d:uncut","stage":1,"version":"a","n":500,"sum":650000,"squares":6250000000,"hits":100},{"goal":"revenue_30d","stage":1,"version":"b","n":500,"sum":750000,"squares":3750000000,"hits":150},{"goal":"revenue_30d:uncut","stage":1,"version":"b","n":500,"sum":975000,"squares":9375000000,"hits":150}],
+   "apply": {"by":"ai","undone":false},
+   "unit": "company",
+   "now": "2026-08-14T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 10,
+  "about": "returned: ahead in the test, worse while watched",
+  "expected": "Test \"Order of the start page\": version A, which was in use when the test started, against version B. The versions were compared for 20 days; then version B was in use and watched for 10 days. Results counted: 400 visitors for version A and 400 visitors for version B. Share that made a workspace within 7 days: 20.0% for version A and 30.0% for version B. In these results version B is 10.0 percentage points ahead of version A. The real difference for version B lies between 0.7 percentage points ahead and 19.3 percentage points ahead; a range like this is wrong in at most about 5 of 100 tests. If no version were really better than version A, a test like this would still name a winner in at most about 3 of 100 cases. The platform put version B into use by itself. While it was watched it did worse than version A, so version A came back.",
+  "input": {
+   "test": {"id":"x","name":"Order of the start page","kind":"site.page","subject":"s","state":"ended","outcome":"returned","outcomeCode":"worse:0","winner":"b","versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}},{"no":2,"from":"2026-06-21T00:00:00.000Z","shares":{"a":1000,"b":9000}}],"goals":[{"key":"signed_up","measure":"share","better":"more","role":"winner","afterHours":168,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":"2026-06-21T00:00:00.000Z","endedAt":"2026-07-01T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"returned","verdict":"no_better","winner":null,"drop":[{"key":"b","goal":0}],"leads":{"b":{"units":2000,"lead":-0.11,"low":-0.20795852387945168,"high":-0.01204147612054833,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":10,"units":{"a":600,"b":2200},"missing":{"signed_up":0},"waitingFor":null},
+   "decided": {"state":"waits","outcome":null,"verdict":"winner","winner":"b","drop":[],"leads":{"b":{"units":800,"lead":0.1,"low":0.0065473674961881445,"high":0.19345263250381187,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":20,"units":{"a":600,"b":2200},"missing":{"signed_up":0},"waitingFor":"staff"},
+   "figures": [{"goal":"signed_up","stage":1,"version":"a","n":400,"sum":80,"squares":80,"hits":80},{"goal":"signed_up","stage":1,"version":"b","n":400,"sum":120,"squares":120,"hits":120},{"goal":"signed_up","stage":2,"version":"a","n":200,"sum":40,"squares":40,"hits":40},{"goal":"signed_up","stage":2,"version":"b","n":1800,"sum":162,"squares":162,"hits":162}],
+   "apply": {"by":"ai","undone":true},
+   "unit": "visitor",
+   "now": "2026-07-01T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 11,
+  "about": "broken split: units but no figure may be told",
+  "expected": "Test \"Picture of the start page\": version A, which was in use when the test started, against version B. It ran for 2 days. The versions were not given out in the shares the test asked for. That almost never happens by chance, so do not use any figure of this test. Version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Picture of the start page","kind":"site.page","subject":"s","state":"ended","outcome":"broken","outcomeCode":"broken","winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"signed_up","measure":"share","better":"more","role":"winner","afterHours":168,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2026-06-03T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"broken","verdict":"broken","winner":null,"drop":[],"leads":{},"leadsDiffer":false,"settledUntil":null,"days":2,"units":{"a":240,"b":160},"missing":{"signed_up":0},"waitingFor":null},
+   "decided": null,
+   "figures": [{"goal":"signed_up","stage":1,"version":"a","n":240,"sum":48,"squares":48,"hits":48},{"goal":"signed_up","stage":1,"version":"b","n":160,"sum":48,"squares":48,"hits":48}],
+   "apply": null,
+   "unit": "visitor",
+   "now": "2026-06-03T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 12,
+  "about": "declined after 30 days; a currency without decimals; both limits the same",
+  "expected": "Test \"Price of Standard in Hungary\": version A, which was in use when the test started, against version B. It ran for 120 days. Results counted: 200 people for version A and 200 people for version B. Average paid per person in the first 74 days, counted up to HUF 10,000 each: HUF 2,600 for version A and HUF 3,700 for version B. In these results version B is HUF 1,100 per person ahead of version A (42% of the HUF 2,600 expected at the start). The real difference for version B, counted this way, lies between HUF 128 per person ahead and HUF 2,072 per person ahead; a range like this is wrong in at most about 5 of 100 tests. If no version were really better than version A when counted this way, a test like this would still name a winner in at most about 3 of 100 cases. This counts what was paid for each person up to HUF 10,000 in the first 74 days. It does not show what the largest payers do: a version can win here and still earn less from them. Both limits of this test are HUF 10,000, so there is no second figure that counts more of the large amounts. Nobody decided within 30 days, so version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Price of Standard in Hungary","kind":"price","subject":"s","state":"ended","outcome":"declined","outcomeCode":"not_decided","winner":"b","versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"revenue_60d","measure":"amount","better":"more","role":"winner","afterHours":1776,"baseline":2600,"capMinor":10000,"uncutCapMinor":10000,"uncutBaseline":2600,"currency":"HUF","tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2026-09-29T00:00:00.000Z"},
+   "report": {"state":"ended","outcome":"declined","verdict":"winner","winner":"b","drop":[],"leads":{"b":{"units":400,"lead":1100,"low":127.83687267538812,"high":2072.163127324612,"enough":true,"uncutLead":1100}},"leadsDiffer":false,"settledUntil":"2026-06-05","days":120,"units":{"a":200,"b":200},"missing":{"revenue_60d":0},"waitingFor":null},
+   "decided": null,
+   "figures": [{"goal":"revenue_60d","stage":1,"version":"a","n":200,"sum":520000,"squares":3280000000,"hits":100},{"goal":"revenue_60d:uncut","stage":1,"version":"a","n":200,"sum":520000,"squares":3280000000,"hits":100},{"goal":"revenue_60d","stage":1,"version":"b","n":200,"sum":740000,"squares":4760000000,"hits":140},{"goal":"revenue_60d:uncut","stage":1,"version":"b","n":200,"sum":740000,"squares":4760000000,"hits":140}],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-09-29T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 13,
+  "about": "stopped by staff before anything came in",
+  "expected": "Test \"Trial of 30 days\": version A, which was in use when the test started, against version B. It ran for less than a day. No result had come in when it ended. Staff stopped the test, and version A stayed in use.",
+  "input": {
+   "test": {"id":"x","name":"Trial of 30 days","kind":"offer","subject":"s","state":"ended","outcome":"stopped","outcomeCode":"by_staff","winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"paid","measure":"share","better":"more","role":"winner","afterHours":744,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":"2026-06-01T09:36:00.000Z"},
+   "report": {"state":"ended","outcome":"stopped","verdict":"too_early","winner":null,"drop":[],"leads":{},"leadsDiffer":false,"settledUntil":null,"days":0.4,"units":{"a":0,"b":0},"missing":{"paid":0},"waitingFor":null},
+   "decided": null,
+   "figures": [],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-06-01T09:36:00.000Z"
+  }
+ },
+ {
+  "id": 14,
+  "about": "proven lead, but 3 % of the results never came; waitingFor says units",
+  "expected": "Test \"Text of the sign-up form\": version A, which was in use when the test started, against version B. It has run for 15 days. Results counted: 194 visitors for version A and 194 visitors for version B. For 12 visitors the result never came. Share that made a workspace within 7 days: 20.6% for version A and 51.5% for version B. In these results version B is 30.9 percentage points ahead of version A. The real difference for version B lies between 16.0 percentage points ahead and 45.9 percentage points ahead; a range like this is wrong in at most about 5 of 100 tests. It is too early to say which version is better. The result never came for 3.0% of the visitors, and above 2% the test names no winner. Find out why these results are missing. Nothing has been decided, and version A is still the version in use.",
+  "input": {
+   "test": {"id":"x","name":"Text of the sign-up form","kind":"site.page","subject":"s","state":"running","outcome":null,"outcomeCode":null,"winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"signed_up","measure":"share","better":"more","role":"winner","afterHours":168,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":{"daysFor20":60,"daysFor50":12,"codes":[],"at":"2026-06-01T00:00:00.000Z"},"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":null},
+   "report": {"state":"running","outcome":null,"verdict":"too_early","winner":null,"drop":[],"leads":{"b":{"units":388,"lead":0.30927835051546393,"low":0.159987435922643,"high":0.4585692651082849,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":15,"units":{"a":194,"b":194},"missing":{"signed_up":12},"waitingFor":"units"},
+   "decided": null,
+   "figures": [{"goal":"signed_up","stage":1,"version":"a","n":194,"sum":40,"squares":40,"hits":40},{"goal":"signed_up","stage":1,"version":"b","n":194,"sum":100,"squares":100,"hits":100},{"goal":"signed_up:missing","stage":1,"version":"a","n":6,"sum":0,"squares":0,"hits":0},{"goal":"signed_up:missing","stage":1,"version":"b","n":6,"sum":0,"squares":0,"hits":0}],
+   "apply": null,
+   "unit": "visitor",
+   "now": "2026-06-16T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 15,
+  "about": "an advertisement given out by a platform: a winner without leads or a range",
+  "expected": "Test \"Advertisement for the spring sale\": version A, which was in use when the test started, against version B. It has run for 14 days. Results counted: 270 tries for version A and 270 tries for version B. Share of tries with \"clicked\": 10.0% for version A and 20.0% for version B. If no version were really better than version A, a test like this would still name a winner in at most about 3 of 100 cases. Version B waits for staff: put it into use, or keep version A. After 30 days without a decision version A stays.",
+  "input": {
+   "test": {"id":"x","name":"Advertisement for the spring sale","kind":"ads.text","subject":"s","state":"waits","outcome":null,"outcomeCode":null,"winner":"b","versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}}],"goals":[{"key":"clicked","measure":"rate","better":"more","role":"winner","afterHours":0,"baseline":0.1,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":7,"maxDays":28,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-06-29T00:00:00.000Z","watchFrom":null,"endedAt":null,"delivery":"outside"},
+   "report": {"state":"waits","outcome":null,"verdict":"winner","winner":"b","drop":[],"leads":{},"leadsDiffer":false,"settledUntil":null,"days":14,"units":{"a":270,"b":270},"missing":{"clicked":0},"waitingFor":"staff"},
+   "decided": null,
+   "figures": [{"goal":"clicked","stage":1,"version":"a","n":270,"sum":27,"squares":27,"hits":27},{"goal":"clicked","stage":1,"version":"b","n":270,"sum":54,"squares":54,"hits":54}],
+   "apply": null,
+   "unit": "try",
+   "now": "2026-06-15T00:00:00.000Z"
+  }
+ },
+ {
+  "id": 16,
+  "about": "extra: ahead before the least days, two stages, so the lead is not the difference of the two figures",
+  "expected": "Test \"Offer with a trial\": version A, which was in use when the test started, against version B. It has run for 13 days. Results counted: 260 people for version A and 140 people for version B. Share that paid within 1 day: 22.3% for version A and 45.7% for version B. In these results version B is 30.0 percentage points ahead of version A. The lead is worked out stage by stage from the shares given out, so it is not simply the difference of the figures above. The real difference for version B lies between 13.5 percentage points ahead and 46.5 percentage points ahead; a range like this is wrong in at most about 5 of 100 tests. It is too early to say which version is better. Version B is ahead, but no winner is named before day 14. Nothing has been decided, and version A is still the version in use.",
+  "input": {
+   "test": {"id":"x","name":"Offer with a trial","kind":"offer","subject":"s","state":"running","outcome":null,"outcomeCode":null,"winner":null,"versions":[{"key":"a","ref":"ref-a","content":null,"droppedAt":null,"dropCode":null},{"key":"b","ref":"ref-b","content":null,"droppedAt":null,"dropCode":null}],"stages":[{"no":1,"from":"2026-06-01T00:00:00.000Z","shares":{"a":5000,"b":5000}},{"no":2,"from":"2026-06-06T00:00:00.000Z","shares":{"a":8000,"b":2000}}],"goals":[{"key":"paid","measure":"share","better":"more","role":"winner","afterHours":24,"baseline":0.2,"capMinor":null,"uncutCapMinor":null,"uncutBaseline":null,"currency":null,"tolerance":0.1}],"forecast":null,"minDays":14,"maxDays":180,"startedAt":"2026-06-01T00:00:00.000Z","intakeUntil":"2026-11-28T00:00:00.000Z","watchFrom":null,"endedAt":null},
+   "report": {"state":"running","outcome":null,"verdict":"too_early","winner":null,"drop":[],"leads":{"b":{"units":400,"lead":0.3,"low":0.13532741776827006,"high":0.4646725822317299,"enough":true,"uncutLead":null}},"leadsDiffer":false,"settledUntil":null,"days":13.5,"units":{"a":260,"b":140},"missing":{"paid":0},"waitingFor":"days"},
+   "decided": null,
+   "figures": [{"goal":"paid","stage":1,"version":"a","n":100,"sum":10,"squares":10,"hits":10},{"goal":"paid","stage":1,"version":"b","n":100,"sum":40,"squares":40,"hits":40},{"goal":"paid","stage":2,"version":"a","n":160,"sum":48,"squares":48,"hits":48},{"goal":"paid","stage":2,"version":"b","n":40,"sum":24,"squares":24,"hits":24}],
+   "apply": null,
+   "unit": "person",
+   "now": "2026-06-14T12:00:00.000Z"
+  }
+ }
+]

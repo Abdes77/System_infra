@@ -1,0 +1,144 @@
+{
+  "tested": "Test \"{{name}}\": version A, which was in use when the test started, against {{others}}.",
+  "versions": {
+    "one": "version {{keys}}",
+    "other": "versions {{keys}}"
+  },
+  "ran": {
+    "open": "It has run for {{time}}.",
+    "ended": "It ran for {{time}}.",
+    "watching": "The versions were compared for {{time}}; version {{key}} has been in use and watched for {{watched}} since.",
+    "watched": "The versions were compared for {{time}}; then version {{key}} was in use and watched for {{watched}}."
+  },
+  "time": {
+    "short": "less than a day",
+    "days": {
+      "one": "{{n}} day",
+      "other": "{{n}} days"
+    },
+    "months": {
+      "one": "{{n}} month",
+      "other": "{{n}} months"
+    }
+  },
+  "units": {
+    "person": {
+      "one": "person",
+      "other": "people"
+    },
+    "company": {
+      "one": "company",
+      "other": "companies"
+    },
+    "visitor": {
+      "one": "visitor",
+      "other": "visitors"
+    },
+    "case": {
+      "one": "case",
+      "other": "cases"
+    },
+    "try": {
+      "one": "try",
+      "other": "tries"
+    }
+  },
+  "counted": {
+    "text": "Results counted: {{list}}.",
+    "item": "{{n}} {{units}} for version {{key}}",
+    "noneOpen": "No result has come in yet.",
+    "noneEnded": "No result had come in when it ended.",
+    "missing": "For {{n}} {{units}} the result never came.",
+    "left": "A company that was deleted before its result was read counts as 0, also when it had paid."
+  },
+  "figure": {
+    "text": "{{goal}}: {{list}}.",
+    "item": "{{value}} for version {{key}}"
+  },
+  "goals": {
+    "revenue": "Average paid per {{unit}} in the first {{time}}, counted up to {{cap}} each",
+    "amount": "Average of \"{{goal}}\" per {{unit}}, counted up to {{cap}} each",
+    "signed_up": "Share that made a workspace within {{time}}",
+    "paid": "Share that paid within {{time}}",
+    "share": "Share with \"{{goal}}\"",
+    "rate": "Share of tries with \"{{goal}}\"",
+    "less": "{{goal}} (less is better)"
+  },
+  "by": {
+    "amount": "{{amount}} per {{unit}} {{side}}",
+    "points": "{{points}} percentage points {{side}}",
+    "ahead": "ahead",
+    "behind": "behind"
+  },
+  "lead": {
+    "is": "In these results version {{key}} is {{by}} of version A.",
+    "isOf": "In these results version {{key}} is {{by}} of version A ({{percent}} of the {{baseline}} expected at the start).",
+    "level": "In these results version {{key}} and version A are level.",
+    "range": "The real difference for version {{key}} lies between {{low}} and {{high}}; a range like this is wrong in at most about 5 of 100 tests.",
+    "few": "There are too few results to say whether that is more than chance.",
+    "rangeAmount": "The real difference for version {{key}}, counted this way, lies between {{low}} and {{high}}; a range like this is wrong in at most about 5 of 100 tests.",
+    "notDifference": "The lead is worked out stage by stage from the shares given out, so it is not simply the difference of the figures above."
+  },
+  "sure": {
+    "winner": "If no version were really better than version A, a test like this would still name a winner in at most about 3 of 100 cases.",
+    "winnerAmount": "If no version were really better than version A when counted this way, a test like this would still name a winner in at most about 3 of 100 cases.",
+    "worse": "If version {{key}} were really as good as version A on this goal, a test like this would still call it worse in at most about 4 of 100 cases."
+  },
+  "money": {
+    "limit": "This counts what was paid for each {{unit}} up to {{cap}} in the first {{time}}. It does not show what the largest payers do: a version can win here and still earn less from them.",
+    "limitOther": "This counts each {{unit}} up to {{cap}}. It does not show what happens above that amount.",
+    "uncut": "Counted up to {{uncutCap}} each, version {{key}} is {{by}} ({{percent}} of the {{baseline}} expected at the start); how sure this second figure is, the test does not say.",
+    "uncutPlain": "Counted up to {{uncutCap}} each, version {{key}} is {{by}}; how sure this second figure is, the test does not say.",
+    "same": "Both limits of this test are {{cap}}, so there is no second figure that counts more of the large amounts.",
+    "none": "The second figure, which counts more of the large amounts, is not there, and without it the test names no winner.",
+    "differ": "The two figures do not agree, so only staff can put version {{key}} into use. Look at the largest customers before you decide.",
+    "hidden": "With more of the large amounts counted version {{key}} is not ahead any more, so the test names no winner."
+  },
+  "why": {
+    "early": "It is too early to say which version is better.",
+    "units": "More results are needed.",
+    "days": "Version {{key}} is ahead, but no winner is named before day {{minDays}}.",
+    "results": "Nobody new joins the test; the last results are still to come.",
+    "missing": "The result never came for {{percent}} of the {{units}}, and above 2% the test names no winner. Find out why these results are missing.",
+    "undecided": "The test ended without an answer.",
+    "same": "The versions differ by less than {{percent}} of the {{baseline}} expected at the start. The test calls that no difference; it does not show that they are the same.",
+    "broken": "The versions were not given out in the shares the test asked for. That almost never happens by chance, so do not use any figure of this test."
+  },
+  "forecast": {
+    "time": "At the start the forecast was about {{time}} to show a difference of {{percent}}.",
+    "none": "At the start the forecast gave no time for a difference of {{percent}}: it was more than 10 years, or there was too little to work it out from.",
+    "little": "That forecast rests on fewer than 50 earlier results."
+  },
+  "out": {
+    "worse": "Version {{key}} did worse than version A and was taken out.",
+    "guard": "Version {{key}} was taken out because it did worse on a goal that can only stop a version: {{goal}}.",
+    "limit": "Version {{key}} was taken out because a limit stopped it ({{code}}). That says nothing about its results.",
+    "shares": "Version {{key}} was taken out when its share was set to zero."
+  },
+  "done": {
+    "running": "Nothing has been decided, and version A is still the version in use.",
+    "winner": "The test names version {{key}} the winner. The next step has not been taken yet.",
+    "waits": "Version {{key}} waits for staff: put it into use, or keep version A. After 30 days without a decision version A stays.",
+    "waitsNoLonger": "Results that came in later changed this: the test would not name version {{key}} the winner now.",
+    "appliedAuto": "The platform put version {{key}} into use by itself.",
+    "appliedStaff": "Staff put version {{key}} into use.",
+    "watching": "For {{days}} days it is watched beside version A, which can come back.",
+    "watchWorse": "Since then it has done worse than version A. Because staff put it into use, it is not taken back by itself.",
+    "watchEmpty": "While it was watched no result for this goal came in, so the watch says nothing about it.",
+    "stayed": "It was still in use when the watch ended.",
+    "undone": "Later it was taken back, and what was in use before came back.",
+    "returnedWorse": "While it was watched it did worse than version A, so version A came back.",
+    "returnedLimit": "A limit stopped it ({{code}}), so version A came back.",
+    "returnedSplit": "While it was watched the versions were not given out in the shares asked for, so version A came back.",
+    "returnedStaff": "Staff took it back, and version A came back.",
+    "kept": "Version A stayed in use.",
+    "declinedTime": "Nobody decided within 30 days, so version A stayed in use.",
+    "declinedStaff": "Staff decided to keep version A.",
+    "stoppedStaff": "Staff stopped the test, and version A stayed in use.",
+    "stoppedStaffWatched": "Staff stopped the test, and version A came back.",
+    "stoppedFeature": "The test was stopped because the workspace no longer has the feature for tests. Version A is in use.",
+    "stoppedBlocked": "Version {{key}} had to go back, but something else had been put into use by then. That was left as it is.",
+    "stoppedChanged": "Somebody changed what is in use while the test ran, so the test was stopped and its winner was not put into use.",
+    "stoppedOther": "The test was stopped ({{code}})."
+  }
+}
