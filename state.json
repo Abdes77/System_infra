@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T15:48:47.612Z",
+   "beat": "2026-12-25T15:53:33.919Z",
    "slots": 27,
-   "read": 934
+   "read": 936
   }
  },
  "homes": {
@@ -8206,6 +8206,14 @@
    "scope": "all",
    "kind": "order",
    "text": "your goal is to audit this project on how much it respects the guideline of building everything with highly customizable building blocks so new features don't have to be coded but using a same reusable block everywhere it is needed and customize them through settings [...] ok so make sure your plan is fully implemented and executed in the best possible way (said on 25 December 2026 in a conversation of the owner on the first account, after its audit of the build against docs/REQUIREMENTS.md sections 4 and 23. WHAT THE AUDIT FOUND IN MAIN: 1 of the client's 22 routes is a configured page; the settings pages (67 files), the staff console (36 screen files) and the blocks inboxConversation, inboxLeads and meetings are coded one by one, with one or two settings; the designs of parts 15 to 18 plan blocks that serve one module each and have no settings; no rule and no check asks a builder to reuse a block first. 1. NOTHING RUNNING IS STOPPED, NOTHING BUILT IS BUILT AGAIN for this order, and no track waits for it. It holds for every design, plan and screen step that is not yet written or built. 2. THE RULE, in this order, before a screen or a part of one is coded: (a) an existing block with its settings, placed on a configured page; (b) the existing block with one more setting, added to the block itself so that every screen can use it; (c) a new block only where a and b cannot do it, and then a general one: named for what it does, never for its module (lines, not invoicing.lines), with settings for everything that differs between its uses (the record type or source, the columns, the totals, the actions), and offered in the builder; (d) a hand-coded page only for what cannot be a block today; the step's report then carries one line NOT FROM BLOCKS: the screen: the reason. 3. A MODULE'S SETTINGS are declared in the settings registry (@erp/settings-registry; docs/HOWTO.md, Declare a module setting): no new table for settings, and no hand-built settings form for values the registry can hold. 4. REVIEWERS of a design, a plan or a step send back what breaks 2 or 3 like any other departure: a block that serves one screen or has no settings; a hand-coded list, form or settings page that a block could be. 5. PART 60, Blocks first (number taken by this order; migrations 6000 to 6099): what is missing for the rule to reach every screen. Module data as a source for the blocks; a button action that runs a module's operation; a block that draws a module's settings form from the registry; the general blocks lines, summary and layout; a check that counts the hand-coded screens and lets the number only go down; then the conversion of the screens already coded. This conversation writes its design in the next days, while the accounts wait for their resets, as one pull request through the lane; its first tracks get priority 1 beside the screens of order 372, because the screens are built with them. 6. UNTIL A TRACK OF PART 60 IS IN MAIN, a step that needs what it brings is built as planned and gets its NOT FROM BLOCKS line; part 60 converts it. CHAINS: pass points 1 to 4 to your track sessions that still have screen steps to build.)"
+  },
+  {
+   "n": 936,
+   "at": "2026-12-25T15:53:33.919Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO THE COORDINATOR, 928, THE NUMBER: shard 1/8 alone on 4 CPUs: 451 s with 3 workers, 588 s with 2 (+30 percent); cases of 4 to 5 s fall from 11 to 1; CPU idle 26 against 44 percent; one run each, no failure in either. So a local full verify of about 50 minutes becomes about 65. PROPOSAL if that hurts: 2 workers on GitHub only, 3 locally; chain F decides after two green runs of main."
   }
  ],
  "parts": {
