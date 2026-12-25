@@ -1,0 +1,1358 @@
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index fa025e133..46272cb40 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -211,6 +211,7 @@ const allowed = {
+     T('scheduling'),
+     T('knowledge'),
+     T('ledger'),
++    T('ads'),
+     T('ads-text'),
+     T('experiments'),
+     T('site'),
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index f117e240e..13345b41c 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
++    "detail": "3912 cases, 0 failed; tenant tables covered 134 of 134; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/autobuild/reports/TADMS05d.md b/autobuild/reports/TADMS05d.md
+new file mode 100644
+index 000000000..3cbc46ba6
+--- /dev/null
++++ b/autobuild/reports/TADMS05d.md
+@@ -0,0 +1,68 @@
++STATUS: DONE
++
++# TADMS05d · One correction of our tables, and what the wave needs
++
++Every "Done when" item holds. Built in lane 1: no `save`, no full verify, nothing committed. After the first report the column `accepted_note` was added on the coordinator's decision; the results below were made again with it, except the two planted faults (import rule, type test), the separate `check:licences` and `check:imports` (they ran again inside `check`) and the wide test run of 43 files.
++
++## Done when
++
++- **A database made empty and one migrated from `main` have the same catalog; both migrates pass twice.** One scratch database was migrated from empty. Another got the migrations of `main` (`fccd63fb6`, no file of ours) and then this checkout's, so 4120 to 4126 ran after everything else. `pg_dump --schema-only` of both: 38,624 lines, equal byte for byte. `pnpm db:migrate --target test` and `pnpm db:migrate`, each run again after the rebuild: exit 0. The comparison was a script of this session, not a test in the repository.
++- **Each new check refuses its wrong value; an old form of a row is accepted.** `ads-managed-tables.test.ts` (4120) and `ads-daily-look.test.ts` (4123). "no check is without a bad row" holds for every check of 4120. The old form of a row is the factory's row and the old invoice line, both unchanged; their defaults are read back.
++- **`look_asked_at` survives a new round, `identity_looked_at` does not.** `request.test.ts`: "keeps and clears every column of the table as settled" and "keeps when the customer asked for a look, and forgets when the old Page was looked at".
++- **Attack cases.** `ads-daily-look.test.ts`: `erp_client` is refused (42501) at every column of `platform.ads_invoice_lines`, by name, and the test fails for a column it does not list. `ads-managed-tables.test.ts`: "the newer columns: a tenant reads them in its own rows only".
++- **`pnpm check:licences` and `pnpm check:imports`:** ok (902 packages; 5,936 files). A scratch source file of `packages/server` that imported `@erp/ads` passed with the new entry in the rule and was refused as `not-allowed:server->ads` without it; the file is gone.
++- **A type test refuses `amazon` and a misspelt platform.** `packages/db/src/ads-platform.type-cases.ts`, checked by `pnpm typecheck`. Planted fault: with one function (`ads_look_note`) back to `string`, typecheck failed with two "Unused '@ts-expect-error' directive"; put back.
++- **The plan's commands:** `needs tadh tadk`, `apart`, `contract`, `scope TADMS05d`: ok. `tests` of `request.test.ts` and `ads-daily-look.test.ts`: ok; with `accepted_note` together with `free-half.test.ts` and the export and delete tests (11 files, 238 tests); before it in a wider run with all of `managed/`, the restore tests and `ads-task-rules.test.ts` (43 files, 939 tests). `pnpm db:migrate --target test`: exit 0. `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,912 cases, 134 of 134 tenant tables.
++- **`pnpm test packages/db`:** exit 0, 172 files, 4,373 tests, with nothing else of this lane beside it. Two of the four runs of the folder were red, each by one test at its limit of 5 s that this step does not touch, while another run of this lane went beside it (see the line for FINDINGS).
++- **`autobuild/steps/phases.sh`:** typecheck, lint and check exit 0.
++
++## rebuild.sh
++
++It ran three times in this lane and did what it says; it did not have to be mended. Before it, `db:migrate` refused the changed 4123 file. It took 13 s, and all ten databases of `tools/db/lib.mjs` had a new oid afterwards. It migrates `erp_test` and `erp_dev` only; the `multi` and `moved` databases stay empty until the next vitest run migrates them.
++
++## What the checks say, for the reviewer
++
++- `ads_deposits_net_found`, `ads_deposits_net_range`: `net_minor` stands only beside `moved_minor` and `transaction_id`, has the sign of `delta_minor`, is never 0 and never further from 0 than `moved_minor`. The reverse is allowed: an entry's amount without `net_minor`.
++- `ads_balances_readings_check` (an array, at most 4 KiB) and `ads_balances_readings_known`: each entry has `day`, `askedAt` and a whole `balanceMinor` in their form. More members pass; a day that is no real date passes too.
++- `ads_account_requests_identity_absent` now names `identity_looked_at`; `ads_account_requests_looks_finite` refuses an endless instant in either column.
++- `ads_invoice_lines_compared_check` keeps its name and now covers `counted_minor`, `unexplained_minor` and `why`. New: `_surcharge_check`, `_why_check`, `_accepted_check` (who and when both or none; a note only with them), `_accepted_note_length` (1 to 500 characters), `_version_check`.
++- `ok` true together with a code in `why` is **not** refused: the briefs do not say whether `not_booked` alone makes a line wrong.
++
++Rule 14: nothing searched and no package added; these are our own tables. Used what is there: the pattern of `email.type-cases.ts` for the type test, and the workspace package `@erp/ads`.
++
++Deviations:
++
++- **One check the brief does not name in so many words:** `ads_deposits_outside_dated`, an `outside` row has a `sent_at`. The brief settles what the column means there, and a row without it would silently be left out of a dated reading. The test constant `OUTSIDE` in `ads-managed-tables.test.ts` got a `sent_at` for it; it is the only older row form that is no longer accepted.
++- The types of two answers changed with the arguments: `AdsTask.platform` and `AdsClosedAccount.platform` are `ManagedAdsPlatform` too.
++- `pnpm-lock.yaml`: the three lines were written by hand, because a lane has no network and `pnpm install --offline` could not resolve another package's metadata. `pnpm install --offline --frozen-lockfile` accepts the file and links the package.
++- `packages/server/test/isolation-inputs/platform-api.ts` needed no change: no function changed its arguments in the database.
++- The test that imports `CAPABILITIES` stands in `request.test.ts`; TADMS06b moves it.
++- `ads_invoice_lines.accepted_note` is not in the brief; the coordinator decided it before the review. No type of `packages/db/src/contract.ts` names a row of this table, so none changed there. The isolation world puts its sentinel into the note, so K1 looks for it in what a client gets.
++- During the wide test run of 43 files the kernel killed one process of this machine for lack of memory. Which one is not known; both runs of this lane at that moment ended with exit 0.
++
++Also changed: packages/db/src/ads-platform.type-cases.ts (new: the type test; `packages/db` type-checks only `src`, so a case in `test/` would prove nothing)
++
++Provides: `ManagedAdsPlatform` of `@erp/db` ('google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin'), taken by every function of 4121 to 4126 that takes a platform.
++
++- `RequestRow.lookAskedAt: string | null` and `RequestRow.identityLookedAt: string | null`; `noIdentity(now)` clears the second. Neither is in `RequestSet`.
++- `tenant.ads_deposits.net_minor`: write it in the same statement as `moved_minor` and `transaction_id`. An `outside` row needs `sent_at`.
++- `tenant.ads_balances.readings`: `{ day: 'YYYY-MM-DD', askedAt: '…Z', balanceMinor: whole number }[]`; 21 of the longest entries fit.
++- `platform.ads_invoice_lines`: `counted_minor`, `surcharge_minor`, `unexplained_minor`, `why`, `accepted_by`, `accepted_at`, `accepted_note`, `version`. `why` holds at most 20 codes of the form `[a-z][a-z0-9_]{0,39}`.
++- `@erp/ads` may be imported by `packages/server`. The rule also lets `@erp/ads/simulate` through, which the package's own comment keeps for tests.
++
++For later steps:
++
++- TADMS25b refuses a fee above the invoiced amount (`surcharge_minor` above `invoiced_minor`) before the write; the table refuses it too, but with an error of the database.
++- `ads_invoice_lines.accepted_note` is the place of the note `acceptTax` takes: 1 to 500 characters or null, only with `accepted_by` and `accepted_at`. It never goes into an audit row, an event, a task or a log, and never leaves the staff side.
++
++Skipped: none.
++
++Lines for docs/DECISIONS.md:
++- TADMS05d: `ads_deposits.net_minor` stands only with `moved_minor` and `transaction_id`, because the match writes the three together; an `outside` deposit must have `sent_at`, the time of its entry.
++- TADMS05d: the entries of `ads_balances.readings` are checked for their three members and forms, since a write-off follows from them; further members are let through, because no later step may change the migration.
++- TADMS05d: `ads_invoice_lines.why` is checked for the form of its codes and not against the list, as `reason` of a request is; `counted_minor` and `unexplained_minor` may be below 0, a named fee may not be above what was invoiced.
++- TADMS05d (coordinator): `ads_invoice_lines.accepted_note` holds the note of staff who accept a line's tax rate, because free text of staff never goes into an audit row (contract section 4); it may be missing, and stands only where somebody accepted the line.
++- TADMS05d: `ManagedAdsPlatform` is written out in `packages/db/src/contract.ts` and not derived from `AdsPlatformKey`, so that a platform added there does not become a managed one unseen.
++
++Lines for autobuild/FINDINGS.md:
++- TADMS05d (tests outside the track): two tests passed their limit of 5 s in `pnpm test packages/db`, once each, while another run of the same lane went beside it: `packages/db/test/migrate/migrate.test.ts`, "builds an index concurrently while a second runner waits, and both end without an error" (5,044 ms), and `packages/db/test/migrate/online.test.ts`, "loads the step files of packages/db/online in order" (5,184 ms). Each file passes alone (17 of 17, 10 of 10). The folder was run four times: two runs red by these, two green, the last with 4,373 of 4,373.
+diff --git a/autobuild/reports/TADMS05d.review.md b/autobuild/reports/TADMS05d.review.md
+new file mode 100644
+index 000000000..8f0d8d63f
+--- /dev/null
++++ b/autobuild/reports/TADMS05d.review.md
+@@ -0,0 +1,77 @@
++# TADMS05d · Review
++
++No fault in the two migrations, nothing in them was changed. One test proved less than it said and is mended. Five things the table cannot say for the
++later steps are listed under "For later steps".
++
++No frozen contract file changed, nothing was copied, no package was added.
++
++## Found and mended
++
++1. **Low: the attack case "the client role reads no new column" could not fail for one column.** `erp_client` has no right on the schema `platform`, so
++   every read is refused there, and a grant on a single column changed nothing in `ads-daily-look.test.ts`. It now asks for the right on each column
++   itself (`has_column_privilege`). Red with `grant select (accepted_note) … to erp_client`, green without. The frozen `client-role.test.ts` caught that
++   grant before too, so there was no hole in the gate.
++
++Changed: packages/db/test/ads-daily-look.test.ts
++
++## The questions
++
++(a) Columns for the later free steps: every column and value that TADMS16d, 18d, 20d, 20e, 25a, 25b and 26a name is there, and no check refuses one that
++they must write. All snake_case names in the briefs of the track and in the spec of TADM2 were also held against the migrations by a script: no column is
++missing. The 21 readings of 18d fit in 4 KiB in their longest form; the 11 codes of `InvoiceWhy` fit the form and the limit of 20. What a writer has to
++decide itself before the write stands under "For later steps", 1 to 5.
++
++(b) `outside` needs `sent_at`: right to refuse. The only planned writer is `insertRow` of 18d, used by 20d and 20c; it has the entry, whose `at` is never
++missing (the wire refuses a list with an entry without a readable time). Settling such a row (20d, 27) does not touch `sent_at`. No writer makes an
++`outside` row without an entry: `transaction_id` was demanded before.
++
++(c) Signs of `net_minor`: right for money in, money back, tax on top (59.50 went, 50.00 arrived) and tax inside (50.00 went, less arrived); 0, the other
++sign and more than `moved_minor` are refused in both directions. The wire rounds both amounts the same way, so rounding cannot turn them round.
++
++(d) No row is quoted to the client role: tried as `erp_client` with a note in the refused row of `ads_deposits`: the error names the check and has no
++detail, because row security is on. No function of `erp_client` writes `ads_invoice_lines`. Of the functions in 4123 that write `ads_slots` or the
++settings, each input that a check of the table could refuse is refused before the write.
++
++(e) Compared with the old files: no check, comment or grant was lost or loosened. Two old checks demand more than before
++(`identity_absent`, `compared_check`); `-- The staff user.` was replaced by a longer comment. All old constraint names stand.
++
++(f) The lock file: three lines, in the right place and in the form of the entry of `@erp/ads-text`; `pnpm install --frozen-lockfile --offline
++--lockfile-only` accepts it and leaves it as it is.
++
++Agreed with the builder: `ok` true beside a code in `why` is not refused, because the plan does not say whether `not_booked` alone makes a line wrong.
++Also not refused: `ok` false without a code. The rule (25a) has to prove both.
++
++## For later steps
++
++1. **TADMS18d, 20d: an entry whose amount without tax is 0** (only tax moved; the wire lets it pass) cannot be written as it is: `delta_minor` is never 0.
++   **One whose amount without tax is larger than the whole** is refused by `ads_deposits_net_range`, one with a whole of 0 by `moved_sign`. Any of them,
++   written as `net_minor` = the entry's `deltaMinor`, fails the whole list at every read. Decide it before the write: the table takes `delta_minor` = the
++   whole amount and `net_minor` null.
++2. **TADMS19b: at most 4 deposits in a day.** An `outside` row now has a `sent_at` and is `done`: leave `outside` and `loss` out of the count.
++3. **TADMS25b: another currency.** The line has one `currency`. Counted or booked amounts in another one must not go into `counted_minor` or
++   `ledger_minor`: null, with the code `currency` in `why`. No check can see that.
++4. **TADMS25b: a line that is replaced** must set `accepted_by`, `accepted_at` and `accepted_note` to null, unless what was accepted is unchanged. The
++   table keeps an old acceptance beside new amounts.
++5. **TADMS16d: asked once.** `identity_asked_at` is cleared when a Page is replaced (contract section 6, point 18), so a customer who names Page A, then B,
++   then A again in one round makes us ask A's owner twice, and no column remembers it. Setting the same Page again should at least change nothing.
++
++## Checked
++
++Planted faults, each taken out again; both files are byte for byte as before, and the databases of the lane were made anew from them:
++
++- **Loosened, 13 checks in one round, each one named by a failing case:** `net_found` without `transaction_id`; `net_range` letting 0 in, and one unit too
++  much back; `outside_dated` for done rows only; `identity_absent` without `identity_looked_at`; `looks_finite` for one column only; `readings` of 4,097
++  bytes; a reading of 0.5; a fee one above the invoice; `counted_minor` without a comparison; 21 codes; an endless `accepted_at`; an empty note;
++  version 0.
++- **Tightened, 9 in one round:** `net_range` by one at each end, `identity_absent` with `look_asked_at`, `readings` of 4,096 bytes, a wrong default of
++  `readings` and of `version`, and the note counted in bytes were named by a failing case. A fee equal to the invoice and 20 codes were not seen by
++  themselves: they stand in the same test as the note, which failed first.
++- **`beginAgain`:** `look_asked_at` cleared: 2 tests red; `identity_looked_at` kept as well: 4 red.
++- **Types:** `ads_watch_next` back to `string`: typecheck red at both cases.
++- **A right on one column for `erp_client`:** see 1.
++
++Not done again: the comparison of an empty database with one migrated from `main` (nothing in the migrations changed since the builder's), all of
++`packages/db/test`, and the planted fault in the rule of imports.
++
++Ran: `rebuild.sh` (5 times, exit 0, the last with the files as they stand); `phases.sh`: typecheck, lint and check exit 0; `ads-managed-tables`, `ads-daily-look`, `client-role` (both), `tenant-tables`, `request`, `free-half`, `client-functions` and the folder `export-delete`: 319 of 320 green, one test of `export-delete.test.ts` over its limit of 5 s under load, that file alone: exit 0; `pnpm db:migrate --target test` once more: exit 0; `needs tadh tadk`, `apart`, `contract`, `scope TADMS05d`: ok; `pnpm kpi:k1 --gate`: 0 leaks in 3,912 cases, 134 of 134 tenant tables; the lock file check; the refused insert as `erp_client`.
++Read: 4120 and 4123 whole; the tables of 4121 and the checks of 4122 and 4126; the whole diff; the briefs TADMS05d, 16d, 18d, 20d, 20e, 25a, 25b, 26a, 26c whole, 16e and 19b in part; the contract, sections 3 to 5, points 6.10, 6.13, 6.14, 6.16 to 6.18, 6.22, 6.27, 6.29 to 6.31, 6.33, 6.34, 6.36, 6.37 and the parts of section 7 about deposits, invoices, identities and views; Q41.1201, 1202, 1230 to 1232, 1234, 1262; the spec of TADM2 where it names invoices; `deposit-match.ts`; `transactions.ts` of TikTok's wire and its research note; `request.ts` in the diff.
+diff --git a/packages/db/migrations/platform/4123_ads_daily_look.sql b/packages/db/migrations/platform/4123_ads_daily_look.sql
+index 39a42db43..68e3f7e0c 100644
+--- a/packages/db/migrations/platform/4123_ads_daily_look.sql
++++ b/packages/db/migrations/platform/4123_ads_daily_look.sql
+@@ -10,7 +10,9 @@
+ -- look, the same for all its pages and its end; `p_now`), never by the database.
+ 
+ -- What a platform charged us for one account in one month, put in by staff, and how it compares with
+--- what we booked.
++-- what the platform's own figures say and with what we booked. Media, fee and tax are three parts that
++-- nobody adds up. The rules of the comparison are code; the checks only refuse a line that
++-- contradicts itself. Every instant is of the decision clock.
+ create table platform.ads_invoice_lines (
+   platform text not null,
+   month text not null,
+@@ -18,17 +20,38 @@ create table platform.ads_invoice_lines (
+   -- The tenant that had the account, and its row there; null when the slot names no tenant.
+   tenant_id uuid references platform.tenants (id),
+   account_id uuid,
++  -- As the invoice has them: before tax and with the fee; the country fee it names, null when it
++  -- names none; the tax. Set by staff with the line.
+   invoiced_minor bigint not null,
++  surcharge_minor bigint,
+   tax_minor bigint not null,
+   currency text not null,
++  -- What the platform's figures say was spent in that month, without fee and tax. Null when there is
++  -- nothing to compare with. A sum of the platform's, so its sign is not ours to refuse. Set by the
++  -- comparison, as everything down to `compared_at`.
++  counted_minor bigint,
+   -- Our booked spending of that month: a sum that corrections may bring below 0. Null when there is
+   -- nothing to compare with.
+   ledger_minor bigint,
++  -- The largest difference that no expected fee explains, with its sign; null while it cannot be told.
++  unexplained_minor bigint,
++  -- Every difference that was found, as codes. The list of codes is code; here only their form is
++  -- checked.
++  why text[] not null default '{}',
+   -- Null, both, until the line was compared.
+   ok boolean,
+   compared_at timestamptz,
+-  -- The staff user.
++  -- The staff user who put the line in.
+   set_by uuid not null,
++  -- The staff user who accepted the tax rate of this line as it stands, and when; null, both: nobody.
++  -- Set by the procedure of staff, decision clock.
++  accepted_by uuid,
++  accepted_at timestamptz,
++  -- What that staff user wrote with it; null: nothing. Set and cleared with the two above, by the same
++  -- procedure. Free text of staff: it never leaves the staff side, nor goes into an audit row.
++  accepted_note text,
++  -- Raised by one with each writing of the line, so that of two staff one is told. Set by the writer.
++  version int not null default 1,
+   primary key (platform, month, external_id),
+   constraint ads_invoice_lines_platform_check
+     check (platform in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')),
+@@ -36,10 +59,23 @@ create table platform.ads_invoice_lines (
+   constraint ads_invoice_lines_external_id_check check (external_id ~ '^[!-~]{1,100}$'),
+   constraint ads_invoice_lines_account_check check (account_id is null or tenant_id is not null),
+   constraint ads_invoice_lines_invoiced_minor_check check (invoiced_minor >= 0),
++  -- The fee is a part of what was invoiced.
++  constraint ads_invoice_lines_surcharge_check
++    check (surcharge_minor between 0 and invoiced_minor),
+   constraint ads_invoice_lines_tax_minor_check check (tax_minor >= 0),
+   constraint ads_invoice_lines_currency_check check (currency ~ '^[A-Z]{3}$'),
+   constraint ads_invoice_lines_compared_check check ((ok is null) = (compared_at is null)
+-    and (ledger_minor is null or compared_at is not null))
++    and (compared_at is not null
++      or (num_nonnulls(counted_minor, ledger_minor, unexplained_minor) = 0 and why = '{}'))),
++  -- Strict: lax would look into an array of arrays.
++  constraint ads_invoice_lines_why_check check (cardinality(why) <= 20
++    and not jsonb_path_exists(to_jsonb(why),
++      'strict $[*] ? (!(@.type() == "string" && @ like_regex "^[a-z][a-z0-9_]{0,39}$"))')),
++  constraint ads_invoice_lines_accepted_check check ((accepted_by is null) = (accepted_at is null)
++    and isfinite(accepted_at) and (accepted_note is null or accepted_by is not null)),
++  constraint ads_invoice_lines_accepted_note_length
++    check (char_length(accepted_note) between 1 and 500),
++  constraint ads_invoice_lines_version_check check (version >= 1)
+ );
+ create index ads_invoice_lines_tenant_idx on platform.ads_invoice_lines (tenant_id);
+ 
+diff --git a/packages/db/migrations/tenant/4120_ads_managed.sql b/packages/db/migrations/tenant/4120_ads_managed.sql
+index c755240b2..0b270e064 100644
+--- a/packages/db/migrations/tenant/4120_ads_managed.sql
++++ b/packages/db/migrations/tenant/4120_ads_managed.sql
+@@ -121,6 +121,12 @@ create table tenant.ads_account_requests (
+   -- Set by whoever reads the list, decision clock.
+   identity_signed_by uuid,
+   identity_lease_until timestamptz,
++  -- When the customer last asked for a fresh look at our access: about the platform, not about one
++  -- Page, so a new round and another Page keep it. Set by the store of the identities, decision clock.
++  look_asked_at timestamptz,
++  -- When our access to this Page was last read whole, whatever the answer was. Set by the same store,
++  -- decision clock; an unreadable answer leaves it as it is.
++  identity_looked_at timestamptz,
+   -- Set when staff end the task for the payment or for the extra step. Decision clock.
+   billing_ready_at timestamptz,
+   extra_ready_at timestamptz,
+@@ -180,10 +186,13 @@ create table tenant.ads_account_requests (
+     identity_state = 'none'
+     and num_nonnulls(identity_proof, identity_asked_at, identity_none_at, identity_proved_from,
+       identity_signed_from, identity_signed_at, identity_staff_at, identity_missing_at,
+-      identity_signed_by, identity_lease_until) = 0)),
++      identity_signed_by, identity_lease_until, identity_looked_at) = 0)),
+   constraint ads_account_requests_identity_signed_check check (
+     (identity_signed_from is null) = (identity_signed_at is null)
+-    and (identity_signed_from is null or identity_signed_from <= identity_signed_at))
++    and (identity_signed_from is null or identity_signed_from <= identity_signed_at)),
++  -- An endless instant would hold the next look back for ever, or call one fresh for ever.
++  constraint ads_account_requests_looks_finite
++    check (isfinite(look_asked_at) and isfinite(identity_looked_at))
+ );
+ -- What the job looks at next.
+ create index ads_account_requests_next_idx
+@@ -221,6 +230,10 @@ create table tenant.ads_balances (
+   -- the staff procedure, cleared by the claim. Decision clock.
+   back_asked_at timestamptz,
+   back_asked_minor bigint,
++  -- The last reading of each of the newest days, from which a write-off follows: an array of
++  -- { day, askedAt, balanceMinor }, the day in the account's zone. Set with every reading, `askedAt`
++  -- from the decision clock when it was ASKED FOR. How many are kept, and in which order, is code.
++  readings jsonb not null default '[]',
+   -- Since when the balance cannot be read, when staff said that they closed the account by hand,
+   -- and when it was closed. Set by the reading, the staff procedure and the closing; decision clock.
+   unreadable_since timestamptz,
+@@ -235,7 +248,17 @@ create table tenant.ads_balances (
+   constraint ads_balances_base_month_pattern check (base_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+   constraint ads_balances_base_dated check (base_minor is null or base_month is not null),
+   constraint ads_balances_back_asked_check
+-    check (back_asked_minor is null or (back_asked_minor > 0 and back_asked_at is not null))
++    check (back_asked_minor is null or (back_asked_minor > 0 and back_asked_at is not null)),
++  constraint ads_balances_readings_check
++    check (jsonb_typeof(readings) = 'array' and octet_length(readings::text) <= 4096),
++  -- Each entry is an object (strict: lax would look into an array for one), and has the three members
++  -- in their form (lax: a missing one is a wrong one). Further members are let through.
++  constraint ads_balances_readings_known check (
++    not jsonb_path_exists(readings, 'strict $[*].type() ? (@ != "object")', '{}', true)
++    and not jsonb_path_exists(readings, '$[*] ? (!(
++      @.day.type() == "string" && @.day like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
++      && @.askedAt.type() == "string" && @.askedAt like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$"
++      && @.balanceMinor.type() == "number" && @.balanceMinor.floor() == @.balanceMinor))'))
+ );
+ select tenant_fn.protect('tenant.ads_balances');
+ 
+@@ -249,12 +272,16 @@ create table tenant.ads_deposits (
+   delta_minor bigint not null,
+   -- TikTok's own amount, tax included; null until the entry was found in the list.
+   moved_minor bigint,
++  -- TikTok's own amount without tax: what counts as put in. Set from the entry by the matching of the
++  -- list, together with `moved_minor` and `transaction_id`; null until then.
++  net_minor bigint,
+   currency text not null,
+   cause text not null,
+   -- Set by the job, by the matching of the list and by staff who settle a doubt.
+   state text not null,
+   -- Set by the claim, before the call: the platform's key against repeats, the instant (decision
+-  -- clock) and the balance read before.
++  -- clock) and the balance read before. For `outside` nothing was sent: there `sent_at` is the time
++  -- TikTok's entry carries, set with the row.
+   request_id text,
+   sent_at timestamptz,
+   balance_minor bigint,
+@@ -283,6 +310,12 @@ create table tenant.ads_deposits (
+   primary key (tenant_id, id),
+   constraint ads_deposits_delta_check check (delta_minor <> 0),
+   constraint ads_deposits_moved_sign check (sign(moved_minor) = sign(delta_minor)),
++  -- A null `moved_minor` would let any amount pass the range.
++  constraint ads_deposits_net_found
++    check (net_minor is null or num_nulls(moved_minor, transaction_id) = 0),
++  constraint ads_deposits_net_range check (case
++    when delta_minor > 0 then net_minor between 1 and moved_minor
++    else net_minor between moved_minor and -1 end),
+   constraint ads_deposits_currency_check check (currency ~ '^[A-Z]{3}$'),
+   constraint ads_deposits_cause_check check (cause in ('top_up', 'lower', 'idle', 'stopped',
+     'leaving', 'staff', 'outside', 'loss')),
+@@ -302,6 +335,8 @@ create table tenant.ads_deposits (
+     check (cause <> 'outside' or state in ('done', 'failed')),
+   -- It is known again by its entry's id only: without it each read would write it anew.
+   constraint ads_deposits_outside_entry check (cause <> 'outside' or transaction_id is not null),
++  -- Without the time of its entry no dated reading would count its money.
++  constraint ads_deposits_outside_dated check (cause <> 'outside' or sent_at is not null),
+   constraint ads_deposits_transfer_check check (is_transfer or cause = 'outside'),
+   constraint ads_deposits_failed_how_check check (failed_how in ('answer', 'silence', 'staff')),
+   constraint ads_deposits_failed_check check ((state = 'failed') = (failed_how is not null)),
+diff --git a/packages/db/src/ads-platform.type-cases.ts b/packages/db/src/ads-platform.type-cases.ts
+new file mode 100644
+index 000000000..93a79223c
+--- /dev/null
++++ b/packages/db/src/ads-platform.type-cases.ts
+@@ -0,0 +1,44 @@
++// Type cases of `ManagedAdsPlatform` (track TADM): the functions of migrations 4121 to 4126 take one
++// of the five platforms with a managed way, so `amazon` and a misspelt name do not compile. Vitest
++// does not check types, and the package's tsconfig includes only `src`, so these cases live here and
++// not in a test file. Each `@ts-expect-error` line must stay an error, or `pnpm typecheck` fails with
++// "Unused '@ts-expect-error' directive". `test/ads-daily-look.test.ts` checks that the file is here
++// and names every function of the database that takes a platform.
++import type { AdsPlatformKey, ManagedAdsPlatform, PlatformApi } from './contract.ts';
++
++type Functions =
++  | 'ads_look_end'
++  | 'ads_look_note'
++  | 'ads_need_put'
++  | 'ads_need_sum'
++  | 'ads_slot_closed'
++  | 'ads_slot_extra'
++  | 'ads_slot_free'
++  | 'ads_slot_take'
++  | 'ads_slot_used'
++  | 'ads_slots_waiting'
++  | 'ads_task_end'
++  | 'ads_task_put'
++  | 'ads_unknown_accounts'
++  | 'ads_watch_next';
++
++/** What they take as the platform, all together: any text as soon as one of them takes any text. */
++type Taken = NonNullable<Parameters<PlatformApi[Functions]>[0]>;
++
++/** The five, each of them taken, and each a platform the transport knows. */
++export const taken: readonly Taken[] = ['google', 'meta', 'microsoft', 'tiktok', 'linkedin'];
++export const known = (platform: ManagedAdsPlatform): AdsPlatformKey => platform;
++
++/** Amazon has no managed way: refused. */
++// @ts-expect-error `amazon` is not one of the five
++export const amazon: Taken = 'amazon';
++
++/** A misspelt platform: refused. */
++// @ts-expect-error no platform has this name
++export const misspelt: Taken = 'gogle';
++
++/** The same at a call. */
++export function caseCall(api: PlatformApi): Promise<number> {
++  // @ts-expect-error `amazon` is not one of the five
++  return api.ads_need_sum('amazon');
++}
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 75bceb3ba..9366f9b46 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -837,7 +837,7 @@ export interface PlatformApi {
+    * or closed tenant.
+    */
+   ads_slot_take(
+-    platform: string,
++    platform: ManagedAdsPlatform,
+     tenantId: string,
+     byHand: boolean,
+     now: string,
+@@ -848,7 +848,7 @@ export interface PlatformApi {
+    * good), when the place has another account, or when the tenant has no place.
+    */
+   ads_slot_used(
+-    platform: string,
++    platform: ManagedAdsPlatform,
+     tenantId: string,
+     externalId: string,
+     parentExternalId: string | null,
+@@ -861,7 +861,7 @@ export interface PlatformApi {
+    * Only inserts: true for the row it made, now or earlier; false when any other slot has the id.
+    */
+   ads_slot_extra(
+-    platform: string,
++    platform: ManagedAdsPlatform,
+     externalId: string,
+     parentExternalId: string | null,
+     currency: string | null,
+@@ -872,12 +872,12 @@ export interface PlatformApi {
+    * Gives the tenant's place back: deleted when it never had an account, else `freed` and closed
+    * from `now` on, its id blocked for good. Without a place nothing happens.
+    */
+-  ads_slot_free(platform: string, tenantId: string, now: string): Promise<void>;
++  ads_slot_free(platform: ManagedAdsPlatform, tenantId: string, now: string): Promise<void>;
+   /**
+    * How many wait for a place and still ask, or have held one for more than 24 hours without an
+    * account. A number, never who.
+    */
+-  ads_slots_waiting(platform: string, now: string): Promise<number>;
++  ads_slots_waiting(platform: ManagedAdsPlatform, now: string): Promise<number>;
+   /** One setting staff made for managed accounts; null when it is not set. No tenant's data. */
+   ads_managed_setting(key: string): Promise<Json | null>;
+   /**
+@@ -888,7 +888,7 @@ export interface PlatformApi {
+    * have tasks.
+    */
+   ads_task_put(
+-    platform: string | null,
++    platform: ManagedAdsPlatform | null,
+     tenantId: string | null,
+     forWhom: AdsTaskFor,
+     code: string,
+@@ -901,7 +901,7 @@ export interface PlatformApi {
+    * staff, null when it ended by itself. False, and nothing is written, when there is none.
+    */
+   ads_task_end(
+-    platform: string | null,
++    platform: ManagedAdsPlatform | null,
+     tenantId: string | null,
+     code: string,
+     how: AdsTaskAnswer | null,
+@@ -914,31 +914,36 @@ export interface PlatformApi {
+    * Those of at most 500 account ids that no slot of the platform has, each once, in no order
+    * (track TADM, Q41.1202, Q41.1261). More ids, or an unknown platform, are refused.
+    */
+-  ads_unknown_accounts(platform: string, externalIds: string[]): Promise<string[]>;
++  ads_unknown_accounts(platform: ManagedAdsPlatform, externalIds: string[]): Promise<string[]>;
+   /**
+    * One page (at most 500 ids) of the daily look that began at `runAt`: stamps the slots of this
+    * platform with these ids; one thought gone is there again, and the look at it goes on at once
+    * when it had ended. A page of an older look than the one that missed the account does not bring
+    * it back. Says nothing about ids no slot has.
+    */
+-  ads_look_note(platform: string, runAt: string, externalIds: string[]): Promise<void>;
++  ads_look_note(platform: ManagedAdsPlatform, runAt: string, externalIds: string[]): Promise<void>;
+   /**
+    * The end of a complete look, never of one that broke off: what it did not stamp is missing, and
+    * an open account whose place is older than 48 hours is gone (a staff task `account_gone` of its
+    * tenant, the account id as subject). The open task of one that is not gone any more ends.
+    */
+-  ads_look_end(platform: string, runAt: string): Promise<AdsLookEnd>;
++  ads_look_end(platform: ManagedAdsPlatform, runAt: string): Promise<AdsLookEnd>;
+   /**
+    * What the tenant's account needs in the platform's wallet for the next day, in minor units of the
+    * wallet's currency, a safe integer; it replaces the last. Nothing happens for a tenant without an
+    * account.
+    */
+-  ads_need_put(platform: string, tenantId: string, minor: number, now: string): Promise<void>;
++  ads_need_put(
++    platform: ManagedAdsPlatform,
++    tenantId: string,
++    minor: number,
++    now: string,
++  ): Promise<void>;
+   /**
+    * What all open accounts of the platform need together, in minor units, never above the largest
+    * safe integer. A number, never whose.
+    */
+-  ads_need_sum(platform: string): Promise<number>;
++  ads_need_sum(platform: ManagedAdsPlatform): Promise<number>;
+   /** Replaces TikTok's whole list of trades (setting `tiktokTradeList`), at most 256 KiB. */
+   ads_trades_put(list: AdsTrade[], now: string): Promise<void>;
+   /**
+@@ -946,7 +951,7 @@ export interface PlatformApi {
+    * (track TADM, Q41.1202, Q41.1253), leased to the caller for an hour; null when none is due. It
+    * answers an account id the caller did not give, never a tenant and never an open account.
+    */
+-  ads_watch_next(platform: string, now: string): Promise<AdsWatch | null>;
++  ads_watch_next(platform: ManagedAdsPlatform, now: string): Promise<AdsWatch | null>;
+   /** What the look at one account saw. Nothing happens for a slot that is not watched. */
+   ads_watch_note(slotId: string, now: string, seen: AdsWatchSeen): Promise<void>;
+   /**
+@@ -955,7 +960,7 @@ export interface PlatformApi {
+    * such account or it is closed already.
+    */
+   ads_slot_closed(
+-    platform: string,
++    platform: ManagedAdsPlatform,
+     tenantId: string,
+     externalId: string,
+     now: string,
+@@ -966,6 +971,11 @@ export interface PlatformApi {
+ 
+ /** The advertising platforms the checks of migrations 4100 and 4101 know. */
+ export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
++/**
++ * The platforms at which a customer can have an account below ours (track TADM): those the checks of
++ * migrations 4120 to 4126 know. Amazon has no managed way.
++ */
++export type ManagedAdsPlatform = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin';
+ /** What `platform.ads_alarms` counts. */
+ export type AdsAlarmCode = 'wrong_account';
+ /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
+@@ -1040,7 +1050,7 @@ export type AdsTaskAnswer = 'allow' | 'refuse' | 'again' | 'give_up';
+ /** A task as its tenant sees it. */
+ export interface AdsTask {
+   code: string;
+-  platform: string | null;
++  platform: ManagedAdsPlatform | null;
+   params: Record<string, Json>;
+ }
+ /**
+@@ -1098,7 +1108,7 @@ export interface AdsWatchSeen {
+ /** A watched account as staff's alerts read it (`ads_closed_accounts`). */
+ export interface AdsClosedAccount {
+   slotId: string;
+-  platform: string;
++  platform: ManagedAdsPlatform;
+   externalId: string;
+   /** Null: the tenant is deleted, was closed by force, or this was a second account. */
+   tenantId: string | null;
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 3f3faec57..a48f7173b 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -33,6 +33,7 @@ import type {
+   Json,
+   JsonObject,
+   ListedDomain,
++  ManagedAdsPlatform,
+   OAuthState,
+   PlatformApi,
+   PlatformErrorCode,
+@@ -1168,7 +1169,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       const found = await rows('select * from platform_api.ads_tasks_of($1::uuid)', [tenantId]);
+       return found.map((r) => ({
+         code: r.code as string,
+-        platform: r.platform as string | null,
++        platform: r.platform as AdsTask['platform'],
+         params: r.params as AdsTask['params'],
+       }));
+     },
+@@ -1262,7 +1263,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       const found = await rows('select * from platform_api.ads_closed_accounts()');
+       return found.map((r) => ({
+         slotId: r.slot_id as string,
+-        platform: r.platform as string,
++        platform: r.platform as ManagedAdsPlatform,
+         externalId: r.external_id as string,
+         tenantId: r.tenant_id as string | null,
+         currency: r.currency as string | null,
+diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
+index 27569ff1b..3a3de0b3a 100644
+--- a/packages/db/src/schema/platform.ts
++++ b/packages/db/src/schema/platform.ts
+@@ -944,8 +944,8 @@ export const adsTasks = platformSchema.table(
+ );
+ 
+ /**
+- * What a platform charged us per account and month, put in by staff, and how it compares with our
+- * ledger (track TADM, migration 4123, Q41.1262); erp_client has no right on it.
++ * What a platform charged us per account and month, put in by staff, and how it compares with the
++ * platform's figures and our ledger (track TADM, migration 4123, Q41.1262); erp_client has no right on it.
+  */
+ export const adsInvoiceLines = platformSchema.table(
+   'ads_invoice_lines',
+@@ -956,12 +956,20 @@ export const adsInvoiceLines = platformSchema.table(
+     tenantId: uuid('tenant_id').references(() => tenants.id),
+     accountId: uuid('account_id'),
+     invoicedMinor: bigint('invoiced_minor', { mode: 'number' }).notNull(),
++    surchargeMinor: bigint('surcharge_minor', { mode: 'number' }),
+     taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
+     currency: text('currency').notNull(),
++    countedMinor: bigint('counted_minor', { mode: 'number' }),
+     ledgerMinor: bigint('ledger_minor', { mode: 'number' }),
++    unexplainedMinor: bigint('unexplained_minor', { mode: 'number' }),
++    why: text('why').array().notNull().default([]),
+     ok: boolean('ok'),
+     comparedAt: at('compared_at'),
+     setBy: uuid('set_by').notNull(),
++    acceptedBy: uuid('accepted_by'),
++    acceptedAt: at('accepted_at'),
++    acceptedNote: text('accepted_note'),
++    version: integer('version').notNull().default(1),
+   },
+   (t) => [
+     primaryKey({ columns: [t.platform, t.month, t.externalId] }),
+@@ -976,12 +984,29 @@ export const adsInvoiceLines = platformSchema.table(
+       sql`${t.accountId} is null or ${t.tenantId} is not null`,
+     ),
+     check('ads_invoice_lines_invoiced_minor_check', sql`${t.invoicedMinor} >= 0`),
++    check(
++      'ads_invoice_lines_surcharge_check',
++      sql`${t.surchargeMinor} between 0 and ${t.invoicedMinor}`,
++    ),
+     check('ads_invoice_lines_tax_minor_check', sql`${t.taxMinor} >= 0`),
+     check('ads_invoice_lines_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+     check(
+       'ads_invoice_lines_compared_check',
+-      sql`(${t.ok} is null) = (${t.comparedAt} is null) and (${t.ledgerMinor} is null or ${t.comparedAt} is not null)`,
++      sql`(${t.ok} is null) = (${t.comparedAt} is null) and (${t.comparedAt} is not null or (num_nonnulls(${t.countedMinor}, ${t.ledgerMinor}, ${t.unexplainedMinor}) = 0 and ${t.why} = '{}'))`,
++    ),
++    check(
++      'ads_invoice_lines_why_check',
++      sql`cardinality(${t.why}) <= 20 and not jsonb_path_exists(to_jsonb(${t.why}), 'strict $[*] ? (!(@.type() == "string" && @ like_regex "^[a-z][a-z0-9_]{0,39}$"))')`,
++    ),
++    check(
++      'ads_invoice_lines_accepted_check',
++      sql`(${t.acceptedBy} is null) = (${t.acceptedAt} is null) and isfinite(${t.acceptedAt}) and (${t.acceptedNote} is null or ${t.acceptedBy} is not null)`,
++    ),
++    check(
++      'ads_invoice_lines_accepted_note_length',
++      sql`char_length(${t.acceptedNote}) between 1 and 500`,
+     ),
++    check('ads_invoice_lines_version_check', sql`${t.version} >= 1`),
+     index('ads_invoice_lines_tenant_idx').on(t.tenantId),
+   ],
+ );
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index 1c120a509..3c211d354 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -2660,6 +2660,8 @@ export const adsAccountRequests = tenantSchema.table(
+     identityChangedAt: at('identity_changed_at'),
+     identitySignedBy: uuid('identity_signed_by'),
+     identityLeaseUntil: at('identity_lease_until'),
++    lookAskedAt: at('look_asked_at'),
++    identityLookedAt: at('identity_looked_at'),
+     billingReadyAt: at('billing_ready_at'),
+     extraReadyAt: at('extra_ready_at'),
+     firstReadAt: at('first_read_at'),
+@@ -2743,12 +2745,16 @@ export const adsAccountRequests = tenantSchema.table(
+     ),
+     check(
+       'ads_account_requests_identity_absent',
+-      sql`${t.identityId} is not null or ( ${t.identityState} = 'none' and num_nonnulls(${t.identityProof}, ${t.identityAskedAt}, ${t.identityNoneAt}, ${t.identityProvedFrom}, ${t.identitySignedFrom}, ${t.identitySignedAt}, ${t.identityStaffAt}, ${t.identityMissingAt}, ${t.identitySignedBy}, ${t.identityLeaseUntil}) = 0)`,
++      sql`${t.identityId} is not null or ( ${t.identityState} = 'none' and num_nonnulls(${t.identityProof}, ${t.identityAskedAt}, ${t.identityNoneAt}, ${t.identityProvedFrom}, ${t.identitySignedFrom}, ${t.identitySignedAt}, ${t.identityStaffAt}, ${t.identityMissingAt}, ${t.identitySignedBy}, ${t.identityLeaseUntil}, ${t.identityLookedAt}) = 0)`,
+     ),
+     check(
+       'ads_account_requests_identity_signed_check',
+       sql`(${t.identitySignedFrom} is null) = (${t.identitySignedAt} is null) and (${t.identitySignedFrom} is null or ${t.identitySignedFrom} <= ${t.identitySignedAt})`,
+     ),
++    check(
++      'ads_account_requests_looks_finite',
++      sql`isfinite(${t.lookAskedAt}) and isfinite(${t.identityLookedAt})`,
++    ),
+     index('ads_account_requests_next_idx').on(t.tenantId, t.state, t.nextAt),
+   ],
+ );
+@@ -2772,6 +2778,7 @@ export const adsBalances = tenantSchema.table(
+     backSince: at('back_since'),
+     backAskedAt: at('back_asked_at'),
+     backAskedMinor: bigint('back_asked_minor', { mode: 'number' }),
++    readings: jsonb('readings').notNull().default([]),
+     unreadableSince: at('unreadable_since'),
+     closedByHandAt: at('closed_by_hand_at'),
+     closedAt: at('closed_at'),
+@@ -2791,6 +2798,14 @@ export const adsBalances = tenantSchema.table(
+       'ads_balances_back_asked_check',
+       sql`${t.backAskedMinor} is null or (${t.backAskedMinor} > 0 and ${t.backAskedAt} is not null)`,
+     ),
++    check(
++      'ads_balances_readings_check',
++      sql`jsonb_typeof(${t.readings}) = 'array' and octet_length(${t.readings}::text) <= 4096`,
++    ),
++    check(
++      'ads_balances_readings_known',
++      sql`not jsonb_path_exists(${t.readings}, 'strict $[*].type() ? (@ != "object")', '{}', true) and not jsonb_path_exists(${t.readings}, '$[*] ? (!( @.day.type() == "string" && @.day like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" && @.askedAt.type() == "string" && @.askedAt like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$" && @.balanceMinor.type() == "number" && @.balanceMinor.floor() == @.balanceMinor))')`,
++    ),
+   ],
+ );
+ 
+@@ -2802,6 +2817,7 @@ export const adsDeposits = tenantSchema.table(
+     accountId: uuid('account_id').notNull(),
+     deltaMinor: bigint('delta_minor', { mode: 'number' }).notNull(),
+     movedMinor: bigint('moved_minor', { mode: 'number' }),
++    netMinor: bigint('net_minor', { mode: 'number' }),
+     currency: text('currency').notNull(),
+     cause: text('cause').notNull(),
+     state: text('state').notNull(),
+@@ -2827,6 +2843,14 @@ export const adsDeposits = tenantSchema.table(
+     primaryKey({ columns: [t.tenantId, t.id] }),
+     check('ads_deposits_delta_check', sql`${t.deltaMinor} <> 0`),
+     check('ads_deposits_moved_sign', sql`sign(${t.movedMinor}) = sign(${t.deltaMinor})`),
++    check(
++      'ads_deposits_net_found',
++      sql`${t.netMinor} is null or num_nulls(${t.movedMinor}, ${t.transactionId}) = 0`,
++    ),
++    check(
++      'ads_deposits_net_range',
++      sql`case when ${t.deltaMinor} > 0 then ${t.netMinor} between 1 and ${t.movedMinor} else ${t.netMinor} between ${t.movedMinor} and -1 end`,
++    ),
+     check('ads_deposits_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+     check(
+       'ads_deposits_cause_check',
+@@ -2853,6 +2877,7 @@ export const adsDeposits = tenantSchema.table(
+       'ads_deposits_outside_entry',
+       sql`${t.cause} <> 'outside' or ${t.transactionId} is not null`,
+     ),
++    check('ads_deposits_outside_dated', sql`${t.cause} <> 'outside' or ${t.sentAt} is not null`),
+     check('ads_deposits_transfer_check', sql`${t.isTransfer} or ${t.cause} = 'outside'`),
+     check('ads_deposits_failed_how_check', sql`${t.failedHow} in ('answer', 'silence', 'staff')`),
+     check('ads_deposits_failed_check', sql`(${t.state} = 'failed') = (${t.failedHow} is not null)`),
+diff --git a/packages/db/test/ads-daily-look.test.ts b/packages/db/test/ads-daily-look.test.ts
+index a2576ef49..f085df7a4 100644
+--- a/packages/db/test/ads-daily-look.test.ts
++++ b/packages/db/test/ads-daily-look.test.ts
+@@ -2,6 +2,7 @@
+ // lines (TADMS05b, autobuild/SPEC.md Q41.1202, Q41.1261, Q41.1262): platform migration 4123, its
+ // functions called as erp_client in a scratch database of its own; every test starts with empty
+ // tables. Time is `p_run_at` and `p_now`, given and moved; nothing sleeps.
++import { readFileSync } from 'node:fs';
+ import type postgres from 'postgres';
+ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+ import { managedCase } from '../../server/test/advertising/managed/attacks/cases.ts';
+@@ -99,6 +100,34 @@ const failure = (p: Promise<unknown>): Promise<string> =>
+     (e: { code?: unknown }) => String(e.code ?? e),
+   );
+ 
++/** A line as it was put in before it could have a fee, a reason or a version. */
++const line: Row = {
++  platform: 'google',
++  month: '2027-02',
++  external_id: '1111111111',
++  invoiced_minor: 0,
++  tax_minor: 0,
++  currency: 'EUR',
++  set_by: newId(),
++};
++const OPTIONAL = [
++  'tenant_id',
++  'account_id',
++  'surcharge_minor',
++  'counted_minor',
++  'ledger_minor',
++  'unexplained_minor',
++  'why',
++  'ok',
++  'compared_at',
++  'accepted_by',
++  'accepted_at',
++  'accepted_note',
++  'version',
++];
++const COMPARED: Row = { ok: false, compared_at: NOW };
++const ACCEPTED: Row = { accepted_by: newId(), accepted_at: NOW };
++
+ describe('the table and the rights', () => {
+   it('the six functions are definer with pg_temp last, granted by name; the invoice lines are closed to erp_client and open to erp_admin', async () => {
+     const functions = await sql(
+@@ -123,6 +152,21 @@ describe('the table and the rights', () => {
+       });
+     }
+     const admin = db.connect('admin');
++    const columns = await sql(
++      `select column_name::text as name,
++              has_column_privilege('erp_client', 'platform.ads_invoice_lines', column_name::text,
++                'select, insert, update, references') as granted
++         from information_schema.columns
++        where table_schema = 'platform' and table_name = 'ads_invoice_lines' order by 1`,
++    );
++    expect(columns.map((c) => c.name)).toEqual(Object.keys(line).concat(OPTIONAL).sort());
++    // The role is refused at the schema already; a right on one column would only show here.
++    expect(columns.filter((c) => c.granted)).toEqual([]);
++    for (const { name } of columns) {
++      const text = `select ${name} from platform.ads_invoice_lines`;
++      expect(await failure(client.unsafe(text)), text).toBe('42501');
++      expect(await failure(admin.unsafe(text)), text).toBe('resolved');
++    }
+     for (const text of [
+       'select 1 from platform.ads_invoice_lines',
+       `insert into platform.ads_invoice_lines (platform) values ('google')`,
+@@ -140,15 +184,6 @@ describe('the table and the rights', () => {
+     }
+   });
+ 
+-  const line: Row = {
+-    platform: 'google',
+-    month: '2027-02',
+-    external_id: '1111111111',
+-    invoiced_minor: 0,
+-    tax_minor: 0,
+-    currency: 'EUR',
+-    set_by: newId(),
+-  };
+   it.each<[string, Row]>([
+     ['ads_invoice_lines_platform_check', { platform: 'other' }],
+     ['ads_invoice_lines_month_check', { month: '2027-13' }],
+@@ -166,6 +201,27 @@ describe('the table and the rights', () => {
+     ['ads_invoice_lines_compared_check', { ok: true }],
+     ['ads_invoice_lines_compared_check', { compared_at: NOW }],
+     ['ads_invoice_lines_compared_check', { ledger_minor: 5 }],
++    ['ads_invoice_lines_compared_check', { counted_minor: 0 }],
++    ['ads_invoice_lines_compared_check', { unexplained_minor: -1 }],
++    ['ads_invoice_lines_compared_check', { why: ['ledger'] }],
++    ['ads_invoice_lines_surcharge_check', { invoiced_minor: 105, surcharge_minor: -1 }],
++    ['ads_invoice_lines_surcharge_check', { invoiced_minor: 105, surcharge_minor: 106 }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: ['more', 'Not a code'] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: ['more less'] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: ['more\n'] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: [''] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: [null] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: [['more'], ['less']] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: [`m${'x'.repeat(40)}`] }],
++    ['ads_invoice_lines_why_check', { ...COMPARED, why: Array(21).fill('more') }],
++    ['ads_invoice_lines_accepted_check', { accepted_by: newId() }],
++    ['ads_invoice_lines_accepted_check', { accepted_at: NOW }],
++    ['ads_invoice_lines_accepted_check', { accepted_by: newId(), accepted_at: 'infinity' }],
++    ['ads_invoice_lines_accepted_check', { accepted_note: 'x' }],
++    ['ads_invoice_lines_accepted_check', { ...COMPARED, accepted_note: 'x' }],
++    ['ads_invoice_lines_accepted_note_length', { ...ACCEPTED, accepted_note: '' }],
++    ['ads_invoice_lines_accepted_note_length', { ...ACCEPTED, accepted_note: 'x'.repeat(501) }],
++    ['ads_invoice_lines_version_check', { version: 0 }],
+   ])('%s refuses %j', async (constraint, row) => {
+     await expect(insert('ads_invoice_lines', { ...line, ...row })).rejects.toMatchObject({
+       code: CHECK,
+@@ -195,6 +251,101 @@ describe('the table and the rights', () => {
+   });
+ });
+ 
++describe('a line and its verdict', () => {
++  const read = async (month: string) => {
++    const [row] = await sql(
++      `select surcharge_minor, counted_minor, ledger_minor, unexplained_minor, why, accepted_by,
++              accepted_at, accepted_note, version from platform.ads_invoice_lines where month = $1`,
++      [month],
++    );
++    return { ...row, accepted_at: iso(row?.accepted_at ?? null) };
++  };
++
++  it('an old line has no fee, no verdict, nobody who accepted it, and version 1', async () => {
++    await insert('ads_invoice_lines', line);
++    expect(await read('2027-02')).toEqual({
++      surcharge_minor: null,
++      counted_minor: null,
++      ledger_minor: null,
++      unexplained_minor: null,
++      why: [],
++      accepted_by: null,
++      accepted_at: null,
++      accepted_note: null,
++      version: 1,
++    });
++  });
++
++  it('holds what was counted beside what was booked, the fee, the reasons and who accepted it', async () => {
++    const accepted_by = newId();
++    const verdict = {
++      surcharge_minor: 500,
++      counted_minor: 10_000,
++      ledger_minor: 9_000,
++      unexplained_minor: -300,
++      why: ['ledger', 'surcharge_unexpected', `m${'x'.repeat(39)}`],
++      accepted_by,
++      accepted_at: NOW,
++      accepted_note: 'é'.repeat(500),
++      version: 7,
++    };
++    await insert('ads_invoice_lines', { ...line, invoiced_minor: 10_500, ...COMPARED, ...verdict });
++    expect(await read('2027-02')).toEqual({
++      ...verdict,
++      surcharge_minor: '500',
++      counted_minor: '10000',
++      ledger_minor: '9000',
++      unexplained_minor: '-300',
++    });
++    const others: Row[] = [
++      // All of it is the fee; nothing could be compared, which is a verdict too.
++      {
++        month: '2027-03',
++        invoiced_minor: 5,
++        surcharge_minor: 5,
++        ...COMPARED,
++        why: ['not_counted'],
++      },
++      // Corrections of the platform or of ours below 0; as many reasons as there may be.
++      {
++        month: '2027-04',
++        ...COMPARED,
++        counted_minor: -5,
++        ledger_minor: -5,
++        why: Array(20).fill('a'),
++      },
++      // Put in and not compared yet: the fee is on the invoice, and a rate may be accepted at once.
++      { month: '2027-05', invoiced_minor: 5, surcharge_minor: 0, accepted_by, accepted_at: NOW },
++      { month: '2027-06', ok: true, compared_at: NOW, why: [] },
++    ];
++    for (const over of others) await insert('ads_invoice_lines', { ...line, ...over });
++  });
++});
++
++describe('the platforms with a managed way', () => {
++  it('are the five of the checks, and a wrong name does not compile (src/ads-platform.type-cases.ts)', async () => {
++    // Vitest does not check types: `pnpm typecheck` refuses the cases, and this looks that they stand.
++    const file = readFileSync(
++      new URL('../src/ads-platform.type-cases.ts', import.meta.url),
++      'utf8',
++    );
++    const named = [...file.matchAll(/^ {2}\| '(ads_[a-z_]+)'/gm)].map((m) => m[1]);
++    const taking = await sql(
++      `select p.proname::text as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
++        where n.nspname = 'platform_api' and 'p_platform' = any(p.proargnames)
++          and p.proname ~ '^ads_(slot|slots|task|need|look|unknown|watch)_' order by 1`,
++    );
++    expect(named).toEqual(taking.map((f) => f.name));
++    expect(file.match(/^ *\/\/ @ts-expect-error/gm)).toHaveLength(3);
++    const [check] = await sql(
++      `select pg_get_constraintdef(oid) as def from pg_constraint
++        where conname = 'ads_invoice_lines_platform_check'`,
++    );
++    const five = [...String(check?.def).matchAll(/'([a-z]+)'/g)].map((m) => `'${m[1]}'`).join(', ');
++    expect(file).toContain(`= [${five}]`);
++  });
++});
++
+ describe('ads_unknown_accounts', () => {
+   it('answers those of the given ids that no slot of the platform has, each once, whatever became of the slot', async () => {
+     const tenantId = await tenant();
+diff --git a/packages/db/test/ads-managed-tables.test.ts b/packages/db/test/ads-managed-tables.test.ts
+index a17be8f0c..7e9ab766b 100644
+--- a/packages/db/test/ads-managed-tables.test.ts
++++ b/packages/db/test/ads-managed-tables.test.ts
+@@ -72,10 +72,19 @@ const full = { text: 'x'.repeat(16_384 - 12) };
+ const SENT = { request_id: '123456789', sent_at: T, balance_minor: 0 };
+ /** Done and sent by us; an entry of the list that is none of ours; what staff wrote off. */
+ const DONE = { ...SENT, state: 'done', ended_at: T };
+-const OUTSIDE = { cause: 'outside', state: 'done', ended_at: T, transaction_id: '1' };
++const OUTSIDE = { cause: 'outside', state: 'done', sent_at: T, ended_at: T, transaction_id: '1' };
++/** Done, with the amounts of its entry: 59.50 went, of which 50.00 arrived. */
++const FOUND = { ...DONE, transaction_id: '7', moved_minor: 5950 };
+ const LOSS = { cause: 'loss', state: 'done', ended_at: T };
+ const FAILED = { state: 'failed', ended_at: T, failed_how: 'answer' };
+ const PAGE = { identity_id: '1001' };
++const READING = { day: '2027-03-01', askedAt: '2027-03-01T04:00:00.000Z', balanceMinor: -5 };
++/** `n` readings in the longest form the code writes. */
++const readings = (n: number) => Array(n).fill({ ...READING, balanceMinor: -9007199254740991 });
++/** An array whose text has this many bytes. */
++const readingsOf = (bytes: number) => [
++  { ...READING, x: 'x'.repeat(bytes - JSON.stringify([{ ...READING, x: '' }]).length - 7) },
++];
+ 
+ type Case = [constraint: string, over: JsonObject];
+ const BAD: Record<Table, Case[]> = {
+@@ -155,12 +164,23 @@ const BAD: Record<Table, Case[]> = {
+     ['identity_absent', { identity_proof: 'staff' }],
+     ['identity_absent', { identity_signed_by: newId() }],
+     ['identity_absent', { identity_signed_from: T, identity_signed_at: T }],
+-    ...['proved_from', 'staff_at', 'missing_at', 'none_at', 'asked_at', 'lease_until'].map(
+-      (column): Case => ['identity_absent', { [`identity_${column}`]: T }],
+-    ),
++    ...[
++      'proved_from',
++      'staff_at',
++      'missing_at',
++      'none_at',
++      'asked_at',
++      'lease_until',
++      'looked_at',
++    ].map((column): Case => ['identity_absent', { [`identity_${column}`]: T }]),
+     ['identity_signed_check', { ...PAGE, identity_signed_from: T }],
+     ['identity_signed_check', { ...PAGE, identity_signed_at: T }],
+     ['identity_signed_check', { ...PAGE, identity_signed_from: LATER, identity_signed_at: T }],
++    ...['infinity', '-infinity'].flatMap((at): Case[] => [
++      ['looks_finite', { look_asked_at: at }],
++      ['looks_finite', { ...PAGE, identity_looked_at: at }],
++      ['looks_finite', { ...PAGE, look_asked_at: T, identity_looked_at: at }],
++    ]),
+   ].map(([name, over]) => [`ads_account_requests_${String(name)}`, over as JsonObject]),
+   ads_balances: [
+     ['ads_balances_balance_dated', { balance_minor: 1 }],
+@@ -172,12 +192,54 @@ const BAD: Record<Table, Case[]> = {
+     ['ads_balances_base_dated', { base_minor: 1 }],
+     ['ads_balances_back_asked_check', { back_asked_minor: 5 }],
+     ['ads_balances_back_asked_check', { back_asked_minor: 0, back_asked_at: T }],
++    ...[{}, READING, 'x', 7, readingsOf(4097)].map(
++      (value): Case => ['ads_balances_readings_check', { readings: value }],
++    ),
++    ...[
++      null,
++      1,
++      'x',
++      {},
++      [READING],
++      { ...READING, day: undefined },
++      { ...READING, day: null },
++      { ...READING, day: 20270301 },
++      { ...READING, day: '2027-3-1' },
++      { ...READING, day: '2027-03-01\n' },
++      { ...READING, day: ['2027-03-01'] },
++      { ...READING, askedAt: undefined },
++      { ...READING, askedAt: 0 },
++      { ...READING, askedAt: '2027-03-01' },
++      { ...READING, askedAt: '2027-03-01T04:00:00+01:00' },
++      { ...READING, balanceMinor: undefined },
++      { ...READING, balanceMinor: null },
++      { ...READING, balanceMinor: '5' },
++      { ...READING, balanceMinor: 0.5 },
++    ].map(
++      (wrong): Case => [
++        'ads_balances_readings_known',
++        { readings: [READING, wrong] as unknown as JsonObject[] },
++      ],
++    ),
+   ],
+   ads_deposits: [
+     ['delta_check', { ...OUTSIDE, delta_minor: 0 }],
+     ['moved_sign', { moved_minor: -5000 }],
+     ['moved_sign', { moved_minor: 0 }],
+     ['moved_sign', { cause: 'lower', delta_minor: -5, moved_minor: 5 }],
++    // Without tax there is an amount only with its entry.
++    ['net_found', { ...FOUND, net_minor: 5000, moved_minor: null }],
++    ['net_found', { ...FOUND, net_minor: 5000, transaction_id: null }],
++    ['net_found', { net_minor: 5000 }],
++    ['net_range', { ...FOUND, net_minor: 5951 }],
++    ['net_range', { ...FOUND, net_minor: 0 }],
++    ['net_range', { ...FOUND, net_minor: -5000 }],
++    ...[-5951, 0, 5000].map(
++      (net_minor): Case => [
++        'net_range',
++        { ...FOUND, cause: 'lower', delta_minor: -5950, moved_minor: -5950, net_minor },
++      ],
++    ),
+     ['currency_check', { currency: 'eur' }],
+     ['currency_check', { currency: 'EURO' }],
+     ['cause_check', { cause: 'gift' }],
+@@ -202,7 +264,9 @@ const BAD: Record<Table, Case[]> = {
+     ['loss_done', { ...FAILED, cause: 'loss' }],
+     ['outside_ended', { ...OUTSIDE, state: 'ready', ended_at: null }],
+     ['outside_entry', { ...OUTSIDE, transaction_id: null }],
+-    ['outside_entry', { ...FAILED, cause: 'outside', failed_how: 'staff' }],
++    ['outside_entry', { ...FAILED, cause: 'outside', sent_at: T, failed_how: 'staff' }],
++    ['outside_dated', { ...OUTSIDE, sent_at: null }],
++    ['outside_dated', { ...OUTSIDE, ...FAILED, sent_at: null, failed_how: 'staff' }],
+     ['transfer_check', { ...DONE, is_transfer: false }],
+     ['failed_how_check', { ...FAILED, failed_how: 'guess' }],
+     ['failed_check', { ...FAILED, failed_how: null }],
+@@ -253,6 +317,8 @@ const GOOD: Record<Table, JsonObject[]> = {
+     { made_how: 'hand', parent_external_id: '2', hold: true },
+     // The Page went: when it went may stand alone.
+     { identity_changed_at: T },
++    // So may the customer's wish for a look, which is not about one Page.
++    { look_asked_at: T },
+     // A Page that was only named, and one with every column.
+     { ...PAGE, identity_proof: 'signed_in', identity_changed_at: T },
+     {
+@@ -268,10 +334,16 @@ const GOOD: Record<Table, JsonObject[]> = {
+       identity_asked_at: T,
+       identity_signed_by: newId(),
+       identity_lease_until: LATER,
++      look_asked_at: LATER,
++      identity_looked_at: T,
+     },
+   ],
+   ads_balances: [
+     {},
++    // The newest 21 days, and as many bytes as there may be.
++    { readings: readings(21) },
++    { readings: readingsOf(4096) },
++    { readings: [{ ...READING, askedAt: '2027-03-01T04:00:00Z', balanceMinor: 0 }] },
+     { balance_minor: -5, balance_read_at: T, seen_minor: 0, out_minor: -1 },
+     { min_in_minor: 0, max_back_minor: 0, base_month: '2027-12', base_minor: -1 },
+     // The first reading of all: a month without a base. Staff asked for all of it back.
+@@ -285,7 +357,17 @@ const GOOD: Record<Table, JsonObject[]> = {
+       moved_minor: -6,
+     })),
+     ...['sending', 'unknown'].map((state) => ({ ...SENT, state })),
+-    { ...DONE, moved_minor: 5950, transaction_id: '7', note: 'x'.repeat(500) },
++    { ...FOUND, note: 'x'.repeat(500) },
++    // With tax on top of it, out of it, and without tax, in and back.
++    ...[5000, 4202, 5950, 1].map((net_minor) => ({ ...FOUND, net_minor })),
++    ...[-5000, -5950, -1].map((net_minor) => ({
++      ...FOUND,
++      cause: 'lower',
++      delta_minor: -5000,
++      moved_minor: -5950,
++      net_minor,
++    })),
++    { ...OUTSIDE, delta_minor: -5, moved_minor: -6, net_minor: -5, is_transfer: false },
+     ...['answer', 'silence', 'staff'].map((failed_how) => ({
+       ...SENT,
+       ...FAILED,
+@@ -366,6 +448,8 @@ describe('the shape of 4120', () => {
+         identity_lease_until: at,
+         close_tried_since: at,
+         close_sent_at: at,
++        look_asked_at: at,
++        identity_looked_at: at,
+         // Q41.1234
+         identity_proved_from: at,
+         identity_signed_from: at,
+@@ -382,6 +466,7 @@ describe('the shape of 4120', () => {
+         paused_seconds: 'integer',
+         is_transfer: 'boolean',
+         note: 'text',
++        net_minor: 'bigint',
+       },
+       ads_balances: {
+         min_in_minor: 'bigint',
+@@ -393,6 +478,7 @@ describe('the shape of 4120', () => {
+         unreadable_since: at,
+         closed_by_hand_at: at,
+         closed_at: at,
++        readings: 'jsonb',
+       },
+     };
+     for (const { id, target } of tenantDatabases()) {
+@@ -489,6 +575,41 @@ describe('one tenant and another', () => {
+     }
+   });
+ 
++  it('the newer columns: a tenant reads them in its own rows only, and an older form of a row has their defaults', async () => {
++    const iso = (at: string) => new Date(at).toISOString();
++    /** Table; what a row is given; what is read of it, and of a row that was given nothing. */
++    const newer: [Table, JsonObject, JsonObject, JsonObject][] = [
++      [
++        REQUESTS,
++        { ...PAGE, platform: 'meta', look_asked_at: T, identity_looked_at: LATER },
++        { look_asked_at: iso(T), identity_looked_at: iso(LATER) },
++        { look_asked_at: null, identity_looked_at: null },
++      ],
++      [BALANCES, { readings: [READING] }, { readings: [READING] }, { readings: [] }],
++      [DEPOSITS, { ...FOUND, net_minor: 5000 }, { net_minor: '5000' }, { net_minor: null }],
++    ];
++    for (const { id, target } of tenantDatabases()) {
++      for (const [table, given, filled, empty] of newer) {
++        await withTenant(target, async (a) => {
++          const seen = (tenant: string) =>
++            inTenant('client', target, tenant, async (c) => {
++              const rows = await c.query(
++                `select ${Object.keys(empty).join(', ')} from tenant.${table} order by created_at`,
++              );
++              return JSON.parse(JSON.stringify(rows));
++            });
++          for (const over of [{}, given]) {
++            const row = rowOf(table, a, over);
++            const wrote = await inTenant('client', target, a, (c) => put(c, table, row), true);
++            expect(wrote, `${id}: ${table}`).toBe('ok');
++          }
++          expect(await seen(a), `${id}: ${table}`).toEqual([empty, filled]);
++          expect(await seen(newTenantId()), `${id}: ${table}`).toEqual([]);
++        });
++      }
++    }
++  });
++
+   it('neither app role may delete a deposit', async () => {
+     for (const { id, target } of tenantDatabases()) {
+       for (const role of ['client', 'admin'] as const) {
+diff --git a/packages/server/package.json b/packages/server/package.json
+index 209b06821..8430c4936 100644
+--- a/packages/server/package.json
++++ b/packages/server/package.json
+@@ -34,6 +34,7 @@
+     "@aws-sdk/s3-request-presigner": "catalog:",
+     "@better-auth/passkey": "catalog:",
+     "@better-auth/stripe": "catalog:",
++    "@erp/ads": "workspace:*",
+     "@erp/ads-text": "workspace:*",
+     "@erp/api-contract": "workspace:*",
+     "@erp/config": "workspace:*",
+diff --git a/packages/server/src/advertising/managed/request.ts b/packages/server/src/advertising/managed/request.ts
+index 48e966632..4dbf2628b 100644
+--- a/packages/server/src/advertising/managed/request.ts
++++ b/packages/server/src/advertising/managed/request.ts
+@@ -84,6 +84,10 @@ export interface RequestRow {
+   identityChangedAt: string | null;
+   identitySignedBy: string | null;
+   identityLeaseUntil: string | null;
++  /** When the customer last asked for a fresh look at our access; a new round and another Page keep it. */
++  lookAskedAt: string | null;
++  /** When our access to this Page was last read whole. */
++  identityLookedAt: string | null;
+   billingReadyAt: string | null;
+   extraReadyAt: string | null;
+   firstReadAt: string | null;
+@@ -139,6 +143,8 @@ const COLUMNS: Readonly<Record<keyof RequestRow, Column>> = {
+   identityChangedAt: ['identity_changed_at', 'timestamptz'],
+   identitySignedBy: ['identity_signed_by', 'uuid'],
+   identityLeaseUntil: ['identity_lease_until', 'timestamptz'],
++  lookAskedAt: ['look_asked_at', 'timestamptz'],
++  identityLookedAt: ['identity_looked_at', 'timestamptz'],
+   billingReadyAt: ['billing_ready_at', 'timestamptz'],
+   extraReadyAt: ['extra_ready_at', 'timestamptz'],
+   firstReadAt: ['first_read_at', 'timestamptz'],
+@@ -322,6 +328,7 @@ export function noIdentity(now: string) {
+     identityChangedAt: instant(now),
+     identitySignedBy: null,
+     identityLeaseUntil: null,
++    identityLookedAt: null,
+   } satisfies Partial<RequestRow>;
+ }
+ 
+@@ -493,7 +500,14 @@ export interface BeginAgainInput {
+ }
+ 
+ /** What outlives a round. Every other column needs its entry in `freshRound`. */
+-type Kept = 'tenantId' | 'platform' | 'createdAt' | 'updatedAt' | 'wantedBy' | 'barredAt';
++type Kept =
++  | 'tenantId'
++  | 'platform'
++  | 'createdAt'
++  | 'updatedAt'
++  | 'wantedBy'
++  | 'barredAt'
++  | 'lookAskedAt';
+ 
+ function freshRound(before: RequestRow, input: BeginAgainInput): Omit<RequestRow, Kept> {
+   const now = instant(input.now);
+diff --git a/packages/server/test/advertising/managed/request.test.ts b/packages/server/test/advertising/managed/request.test.ts
+index 17177eb93..b56187629 100644
+--- a/packages/server/test/advertising/managed/request.test.ts
++++ b/packages/server/test/advertising/managed/request.test.ts
+@@ -1,6 +1,7 @@
+ // The states of a request (Q41.1220; TADM contract section 6, points 17 and 18): the spec's table
+ // row by row and every pair that is not in it, one winner of two workers, what counts as sent, who
+ // is barred and how that ends, and a new round on a row in which every column is filled.
++import { CAPABILITIES } from '@erp/ads';
+ import { commitChange, type TenantWriteTx } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { afterAll, describe, expect, it } from 'vitest';
+@@ -23,6 +24,7 @@ import {
+   requestChange,
+   wantRequest,
+ } from '../../../src/advertising/managed/request.ts';
++import { MANAGED_PLATFORMS } from '../../../src/advertising/managed/rules.ts';
+ import { managedCase } from './attacks/cases.ts';
+ import {
+   actor,
+@@ -126,6 +128,12 @@ async function refusedWith(row: RawRequest, input: MoveInput): Promise<unknown>
+   return code;
+ }
+ 
++// Holds the dependency until code of managed/ uses it; TADMS06b moves it into rules.test.ts.
++it('the kernel of advertising can be imported here, and has a managed way at our five platforms', () => {
++  const possible = Object.values(CAPABILITIES).filter((c) => c.managed.possible);
++  expect(possible.map((c) => c.platform).sort()).toEqual([...MANAGED_PLATFORMS].sort());
++});
++
+ describe('the table', () => {
+   it.each(PAIRS)('%s to %s: one row, one audit entry, one event', async (from, to) => {
+     const t = await withRequest(rowIn(from, to));
+@@ -572,6 +580,8 @@ describe('a new round', () => {
+     identity_changed_at: BEFORE,
+     identity_signed_by: newId(),
+     identity_lease_until: BEFORE,
++    look_asked_at: BEFORE,
++    identity_looked_at: BEFORE,
+     billing_ready_at: BEFORE,
+     extra_ready_at: BEFORE,
+     first_read_at: BEFORE,
+@@ -626,6 +636,8 @@ describe('a new round', () => {
+     identity_changed_at: NOW,
+     identity_signed_by: null,
+     identity_lease_until: null,
++    look_asked_at: KEPT,
++    identity_looked_at: null,
+     billing_ready_at: null,
+     extra_ready_at: null,
+     first_read_at: null,
+@@ -670,6 +682,11 @@ describe('a new round', () => {
+     );
+   });
+ 
++  it('keeps when the customer asked for a look, and forgets when the old Page was looked at', async () => {
++    const t = await withRequest(FULL);
++    expect((await begin(t))?.after).toMatchObject({ lookAskedAt: BEFORE, identityLookedAt: null });
++  });
++
+   it('starts its attempts with no counted pause', async () => {
+     const t = await withRequest(FULL);
+     await begin(t);
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index bb53c2bcb..7fbde602a 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -1168,12 +1168,16 @@ async function buildTenant(
+         `k1-task-${seeded.tenantId}`,
+       ],
+     );
+-    // The line of Google's invoice about its account (TADMS05b), old enough to be nobody's month.
++    // The line of Google's invoice about its account (TADMS05b), old enough to be nobody's month,
++    // compared and accepted, the sentinel in the note of staff (TADMS05d).
+     await c.query(
+       `insert into platform.ads_invoice_lines
+-         (platform, month, external_id, tenant_id, invoiced_minor, tax_minor, currency, set_by)
+-       values ('google', '2020-01', $1, $2::uuid, 100, 20, 'EUR', $3::uuid)`,
+-      [`k1-slot-${seeded.tenantId}`, seeded.tenantId, newId()],
++         (platform, month, external_id, tenant_id, invoiced_minor, surcharge_minor, tax_minor,
++          currency, counted_minor, ledger_minor, unexplained_minor, why, ok, compared_at, set_by,
++          accepted_by, accepted_at, accepted_note, version)
++       values ('google', '2020-01', $1, $2::uuid, 100, 5, 20, 'EUR', 90, 80, 5, '{ledger,more}',
++               false, now(), $3::uuid, $3::uuid, now(), $4, 2)`,
++      [`k1-slot-${seeded.tenantId}`, seeded.tenantId, newId(), `${sentinel} note`],
+     );
+     // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
+     // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index b0469cce8..6b9341e42 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1547,6 +1547,9 @@ importers:
+       '@better-auth/stripe':
+         specifier: 'catalog:'
+         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5))(better-auth@1.7.29(patch_hash=c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5)(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.11))
++      '@erp/ads':
++        specifier: workspace:*
++        version: link:../ads
+       '@erp/ads-text':
+         specifier: workspace:*
+         version: link:../ads-text

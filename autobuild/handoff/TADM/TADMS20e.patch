@@ -1,0 +1,3760 @@
+diff --git a/autobuild/reports/TADMS20e.md b/autobuild/reports/TADMS20e.md
+new file mode 100644
+index 000000000..97e737d2a
+--- /dev/null
++++ b/autobuild/reports/TADMS20e.md
+@@ -0,0 +1,119 @@
++STATUS: DONE
++
++Extended by the orchestrator: the fault in `deposit-match.ts` that the first report named is mended here and the finding is closed. The
++longer runs that were asked as proof showed three more weak places, all rarer than 1 in 5,000; they are mended too ("The extension").
++
++Red first: every test below failed on the code as it was before its repair.
++- `a write-off on late figures would send money twice`: `expected [ 4000, 4000, 4000, 4000, 4000, …(4) ] to deeply equal [ +0, +0, … ]`
++- `money in silence is no loss`: `expected 5000 to be +0`
++- `tax on top does not touch the customer`: `expected -1900 to be +0`
++- `what is left is what was seen`: `expected 1000 to be 100`
++- extension, `two transfers back, the second entry listed first: paid 20, never 22 out` (fixed values, in `model.test.ts`): `expected 22 to be 20`
++- extension, `proves the done row that has none, so that two movements never count as three`: `expected 85 to be 90`; `also when tax makes the amounts of two rows alike`: `expected +0 to be 14`; `through more than two rows`: `expected 80 to be 85`
++- extension, `is taken back also while money in is in doubt`: `expected +0 to be 5`; `a loss whose money is there again never stands behind a deposit in doubt`: `expected 140 to be 120`
++- extension, tax wrongly proven inside a deposit: the first form of its test was red (`expected [ 't>b' ] to deeply equal [ 't>a' ]`). That repair gave the entry to the other row and locked an honest customer's money, so it was replaced; the test that stands asks for `netMinor` null, which the old answer did not have.
++
++The first two were red against `lossRoom`, the rule that said what may be written off; `deposit-gap.ts` did not exist then.
++
++## The extension
++
++**The cause.** Two transfers back of 5 are done. TikTok lists the second one's entry first and it goes to the first row. The first one's
++entry then fits no row any more and became `outside`: three returns counted for two.
++
++**The repair, and why it is never wrong towards sending more.** The 60 minutes of my trial are gone; no time window is wider. A done row
++of money back counts as returned already. So an entry of money back may prove something else (`outside`, or a transfer that perhaps never
++happened) only when it is none of theirs:
++- When a row that already has its entry would fit it, its own row may have been taken. Then it proves a done row that has no entry yet,
++  whenever that was sent, if the amounts lead there (from row to row, with tax or without).
++- A done row of just the amount without tax goes before one that fits only by the amount with tax, or that one hides the tax.
++- Each done row without an entry then stands for one transfer the list still owes. A test of 1,000 dense histories holds this (2 to 6
++  transfers in a few minutes, tax both ways, lists in any order, silent, lost and by hand); it passed with 120,000 too. Taking out any of
++  these steps, or doing it only after the open rows, makes a test red.
++- **A wrong older row:** without a taken row that fits by the 10 minutes, nothing changes. **Money in keeps the old rule:** there the same
++  step could hide money that was put in, so it is not done; a test says so.
++- **What it costs an honest customer:** when somebody takes back the same amount by hand, up to that amount counts as not returned until
++  the list has the last entry (5 days, with the weekly look 12). No new staff task. The ids of two rows of equal amount can be swapped.
++
++**Found by the longer runs, and mended:**
++1. `lossToReverse` counted a deposit in doubt as arrived. So a loss whose money lay there again stayed, and was sent once more (120 paid,
++   140 out). Now money in counts there only when it is done. Cost: tax that was written off can be reversed while an answer is missing,
++   and is written off again a week later.
++2. An entry "16 arrived, 18 taken" went to a deposit of 18 while a deposit of 16 was silent: that "proved" tax nobody had taken. Now
++   `matchTransfers` answers `netMinor` beside each pair, null in this case; the row counts whole until the other one is settled.
++3. In the model: the daily look goes back 48 hours, so an entry listed later was missing when a write-off was judged. The model now reads
++   the list from 35 days back before anything is written off. The rule's comment says so; the caller has to do it (next steps).
++   The model's staff also called a deposit "never arrived" although TikTok's page had one entry more than our list. That was the
++   model's mistake, and it can be a real person's: see the findings.
++
++**Proof.** 140,000 random histories on the final code, in batches of 250 with their own seeds: 0 in every count, both bounds (seeds from 411282000: 40,000; 31000000: 40,000; 900000, 7000000 and 52000000: 20,000 each). The faults above came from the ranges 411282000, 7000000 and 52000000; 31000000 was not looked at before. The old matching stands as the planted fault `entry_astray`, the old reversal as `loss_behind_doubt`; each is found at once by its named test (22 and 140 out). They are too rare for the drawn 5,000 and are left out of that part, with a comment.
++
++## Done when
++
++- **`deposit-gap.test.ts`** (47 tests): the table A to J with gap, job and our cost; each condition of `gapReading` broken alone; one second
++  before 7 and 5 days none, exactly 7 and 5 days the reading; a closed account that cannot be read; 2,000 seeded histories (16 seeds of
++  125) in which the gap is never above what truly went to tax or was kept. A test reads the sources: only `lossToReverse` uses `lossRoom`.
++- **The model with 5,000 histories**: `MANAGED_MODEL_RUNS=5000 node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts`
++  exit 0, 647 tests: `5000 histories: over 0, out 0, starved 0, loss_stands 0, unseen 0, over_month 0, left 0`.
++- **Planted faults**, each within 500 histories, also in `pnpm test`: the balance taken as what is left (`balance_is_left`) 12; `putIn` lowered by
++  a fallen balance (`fallen_balance_frees`) 3; tax booked as spending (`tax_as_spending`) 166; a deposit too large by the tax on top
++  (`top_makes_room`) 118; a write-off on a reading of yesterday (`gap_of_yesterday`) 17. The nine older ones at 1 to 173.
++- **Attack cases**: `starts and stops, with all three kinds of tax: no unit more than was paid, and in the end all of it` (600 paid, 600 spent or
++  still there). An entry whose net amount is above the one asked for: state `net-above-the-asked` and a case of `deposit-gap.test.ts`.
++- **The plan's commands** on the final code: `needs tadh`, `apart`, `contract`, `scope TADMS20e` exit 0; `tests` of the seven paths exit 0 (256
++  passed); the model run exit 0. `phases.sh`: typecheck, lint, check each exit 0. No single test took more than about 1 s; on a busy
++  machine up to 1.6 s.
++
++Counts: share of the 5,000 histories: tax_inside 18 %, tax_top 18 %, tax_back 12 % (kept of money back), tax_balance 36 % (still held by the reading 13 %, listed as an unclear entry 10 %, taken after the month's turn 4 %), written_off_by_job 17 %, written_off by staff 7 %, month_turned 73 %. Tax that no list had shown took what left us above received and our cost in 301 histories, by 46 units at most (TADM-F7).
++
++Rule 14: nothing generic was built, so nothing was searched for; `fast-check` (installed) and `look-times.ts` are used.
++
++Provides: `packages/server/src/advertising/managed/deposit-gap.ts` (`DatedReading`, `gapReading`, `gapMinor`, `autoWriteOff`, signatures as contract section 7); `deposit-amount.ts` (`DepositFact` with `netMinor: number | null` and `endedAt: string | null`; `abs(amount: bigint): bigint` is exported now); `deposit-loss.ts` (`leftMinor`, same signature: the balance that was read when it is proven, else at most; `lossRoom` only the limit for reversing); `deposit-match.ts` (`matchTransfers` answers `matched: { depositId: string; entry: TransferEntry; netMinor: number | null }[]`: **`netMinor` is what is stored as `net_minor`**, not the entry's amount).
++
++Deviations:
++- Q41.1242, matching: see the line for `docs/DECISIONS.md`.
++- `gapMinor` also takes off money back that was sent at the very instant of the reading (the contract says before it), and leaves out money
++  in whose entry may be another deposit's. Both only make the gap smaller.
++- `lossRoom` of today is 0, not 50, in line C of the contract's table, because of the extension's point 1; the gap in that line is 0 as before.
++- `putIn`: an entry with a net amount of 0 or of the wrong sign proves nothing; money in then counts with the higher amount.
++- Expected results changed in `money.json`: only `moved-more-in-less-back` (putIn 74 to 55, free 26 to 45, month 426 to 445, in 26 to 40), by
++  contract section 6, point 31 (a), with the reason in its `why`. Five states added; 35 now.
++- Tests corrected: `deposit-loss.test.ts` said that a balance above 0 proves nothing (the brief says it proves exactly that balance), and
++  that `lossRoom` counts money in doubt (119 + 30 - 45 + 6; now without the 30).
++- In the model a suspended account gives no dated reading; what it keeps is written off by staff only, while it is suspended (passed as
++  `closedUnreadSince`). With its 0 as a dated reading, money that had come back was written off a week later and sent again.
++- The model excuses as losses in both bounds only what was really gone; tax on top is excused in `out` only. What TikTok kept of money back
++  is excused until the list had it, and money put in by hand likewise in `out`.
++- The model does not call it `starved` or `loss_stands` when our rows count more as put in than arrived (`countedTwice`): two deposits **in** of
++  one amount can take each other's entries, or a tax is not proven yet. That holds the customer's money and never sends more.
++- The generator changed (a reading at 23:00, half of the spending a full day late, the job right after a write-off by staff), so
++  `old_gap_again` is held by seed 201, not 225. A batch is 125 histories, not 250; the numbers of histories are the same.
++- `free-half.test.ts` leaves the stored `netMinor` null: the column `net_minor` is TADMS05d's and not in this lane.
++- Size: about 2,300 changed lines instead of 770, most of them tests; the two new members in `money.json` alone are some 400.
++
++For the next steps:
++- **TADMS20d:** store `netMinor` of `matchTransfers` as `net_minor`. A pair whose row has the id already but `net_minor` null can bring it later:
++  write it then, with `lowerBase`.
++- **TADMS20d, 21:** before a write-off, by staff or by the job, read the list from 35 days back and pass `transfers_long_read_at` as `listReadAt`.
++  With only the weekly long look the job would write off up to a week later than the eighth day.
++- **TADMS20d:** call `correctLosses` also when a match proves tax inside a deposit; else the same tax can be our cost twice until the next reading.
++- **TADMS18d, 20d:** timeline 4 needs "suspended since" as `closedUnreadSince`, for staff only, cleared by the first reading that succeeds.
++- **TADMS18d:** a reading asked for before a claim of money back and answered after it must not become a dated reading.
++
++Also changed: packages/server/src/advertising/managed/deposit-match.ts (extended by the orchestrator: an entry of money back must not count one transfer twice), packages/server/test/advertising/managed/deposit-match.test.ts (extended by the orchestrator; also under Owns). Of `expected/` nothing was needed for it.
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS20e: `matchTransfers` deviates from the letter of Q41.1242 for money back. Old sentence: "else by amount and direction, among the rows without an id that were sent at most 10 minutes after the entry's time: first those that are `sending`, `unknown` or `done`, the one sent nearest to it", and "No row: `outside`". New rule, for money back only: done rows come first, and among them the one of the amount without tax; when a row that already has an entry would fit, the entry goes to a done row without one that it can belong to by the amounts, whenever that was sent; only then to an open or failed row, or to `outside`. Reason: two transfers of one amount can take each other's entries, and then two returns counted as three and the third was sent again (paid 20, 22 out). No time window is wider, and money in keeps the old rule.
++- TADMS20e: `matchTransfers` also answers what is stored as `net_minor`: null while another deposit without an entry asked for just the amount that arrived, because the entry then proves no tax inside this one.
++- TADMS20e: `lossRoom`, the limit for reversing a loss, counts money in only when it is done; a deposit in doubt hid that the money of a loss lay there again.
++- TADMS20e: before anything is written off the list is read from 35 days back; the daily look of 48 hours misses entries that are listed later than that.
++- TADMS20e: in `gapMinor` money back that was sent at the very instant of the reading counts as gone (contract section 7 says before it): the balance may lack it already.
++- TADMS20e: an entry whose net amount is 0 or has the wrong sign proves no tax; money in then counts with the higher of what was asked for and what was taken.
++- TADMS20e: a suspended account's balance of 0 is no dated reading; what it keeps is written off by staff only and only while it is suspended.
++- TADMS20e: the random model checks the two bounds of contract section 6, point 36, at each claim of a deposit in, with the losses that stand then and only as far as the money was really gone; tax on top is excused only in the bound of what leaves our Business Center.
++
++Lines for autobuild/FINDINGS.md:
++- TADMS20e (open, money; for TADMS27, `deposits.settle`): staff who settle a silent deposit as `failed` must compare how many entries of that amount TikTok's page has with how many our list has. When the entry of this deposit went to another row of the same amount, "its entry is taken" is no proof that it never arrived. Seen in the random model: 104 paid, 105 out. The list should be read from 35 days back before `failed` is allowed.
++- TADMS20e (open, holds a customer's money, never sends more; for TADMS27): two deposits **in** of one amount within minutes can take each other's entries, and the last entry then stands as `outside`: three count for two. It is not mended by matching, because the same step could hide money put in by hand. `deposits.settle` takes only an `outside` row that is no transfer, so staff cannot end this case today.
++- TADMS20e (note): a credit that staff settled as no transfer counts in no row. While a deposit in silence is still on its way, "at most" of `leftMinor` is then too low by the credit. No money of ours or the customer's is concerned.
+diff --git a/packages/server/src/advertising/managed/deposit-amount.ts b/packages/server/src/advertising/managed/deposit-amount.ts
+index a6947d491..339c343f9 100644
+--- a/packages/server/src/advertising/managed/deposit-amount.ts
++++ b/packages/server/src/advertising/managed/deposit-amount.ts
+@@ -1,7 +1,8 @@
+ // How much money may move to or from a TikTok account without deposits of its own (Q41.1240, TADM
+ // contract section 6, point 14). Pure: a platform reports spending up to a day late, so what may still
+ // be sent is counted from our own list of deposits, never from the balance. Whatever is late or unknown
+-// counts against us. Sums run in BigInt; an amount beyond the safe integers, or a fraction, throws.
++// counts against us. A tax that TikTok's own entry proves is our cost, never the customer's (section 6,
++// points 31 and 36). Sums run in BigInt; an amount beyond the safe integers, or a fraction, throws.
+ 
+ /** Amounts are whole minor units of one currency. */
+ export interface DepositFact {
+@@ -17,6 +18,13 @@ export interface DepositFact {
+   transactionId: string | null;
+   /** is_transfer. False: below 0 it has not come back, above 0 it was put in (section 6, point 14). */
+   transfer: boolean;
++  /**
++   * TikTok's amount without tax, sign as deltaMinor; null until its entry is found, and while that entry may
++   * be another deposit's (`matchTransfers`). Where known, money in counts with it.
++   */
++  netMinor: number | null;
++  /** When it became done or failed; null while open. For `outside`, sentAt is the time of its entry. */
++  endedAt: string | null;
+ }
+ 
+ /** One TikTok account. seenMinor null: never read, or left out (Q41.1243). */
+@@ -57,10 +65,24 @@ export function min(first: bigint, ...others: bigint[]): bigint {
+   return lowest;
+ }
+ 
+-const abs = (amount: bigint) => (amount < 0n ? -amount : amount);
++export const abs = (amount: bigint) => (amount < 0n ? -amount : amount);
+ /** A balance below 0 counts as 0. */
+ const balanceOf = (balanceMinor: number) => max(0n, big(balanceMinor));
+ 
++/**
++ * What a row counts for, above 0. Money in: what TikTok says arrived without tax, once its entry is found;
++ * until then, and for an entry that says that nothing arrived, the higher of what was asked for and what was
++ * taken. Money back: the smallest of all that is known.
++ */
++function sizeOf(row: DepositFact): bigint {
++  const delta = big(row.deltaMinor);
++  const moved = row.movedMinor === null ? delta : big(row.movedMinor);
++  const net = row.netMinor === null ? null : big(row.netMinor);
++  if (delta > 0n) return net !== null && net > 0n ? net : max(delta, abs(moved));
++  const least = min(abs(delta), abs(moved));
++  return net === null ? least : min(least, max(0n, -net));
++}
++
+ /**
+  * The first count, our own rows. `claimed`: money in that is in doubt counts as arrived and money
+  * back in doubt as not returned. `arrived`, for a reading of the balance: the other way round.
+@@ -73,7 +95,6 @@ function ourRows(
+   let sum = 0n;
+   for (const row of rows) {
+     const delta = big(row.deltaMinor);
+-    const moved = row.movedMinor === null ? delta : big(row.movedMinor);
+     if (row.cause === 'loss') {
+       // Losses that stand, and their reversals, count with their exact amount.
+       if (losses === 'stand' && row.state === 'done') sum += delta;
+@@ -83,11 +104,11 @@ function ourRows(
+     if (delta > 0n) {
+       const silent = row.state === 'failed' && row.failedHow === 'silence';
+       const counts = row.state === 'done' || (doubt === 'claimed' && (inDoubt || silent));
+-      if (counts) sum += max(delta, abs(moved));
++      if (counts) sum += sizeOf(row);
+     } else {
+       const returned = row.state === 'done' || (doubt === 'arrived' && inDoubt);
+       // What TikTok does not call a transfer may be advertising: it has not come back.
+-      if (returned && row.transfer) sum -= min(abs(delta), abs(moved));
++      if (returned && row.transfer) sum -= sizeOf(row);
+     }
+   }
+   return sum;
+diff --git a/packages/server/src/advertising/managed/deposit-gap.ts b/packages/server/src/advertising/managed/deposit-gap.ts
+new file mode 100644
+index 000000000..6a776c8b4
+--- /dev/null
++++ b/packages/server/src/advertising/managed/deposit-gap.ts
+@@ -0,0 +1,110 @@
++// What may be written off, and nothing else says it (Q41.1243, TADM contract sections 6, point 31, and 7).
++// TikTok takes tax out of the balance and it stands in no figure, so a low balance alone proves nothing: it may
++// be spending that no figure shows yet. Only a reading that is a week old does, held against what was in the
++// account when it was made and against the settled figures through its day. Pure; sums run in BigInt, as in
++// deposit-amount.ts, and an instant that cannot be read throws.
++import { abs, big, type DepositFact, max, num } from './deposit-amount.ts';
++import { DAY_MS, millis } from './look-times.ts';
++
++/** The last reading of one day of the account's zone. `askedAt`: when the balance was asked for. */
++export interface DatedReading {
++  day: string;
++  askedAt: string;
++  balanceMinor: number;
++}
++
++/** A reading proves something only when it is this old. */
++const OLD_MS = 7 * DAY_MS;
++/** A transfer is in TikTok's list this long after the money moved, at the latest. */
++const LISTED_MS = 5 * DAY_MS;
++/** What the job bears without a person: at most this many percent of what was spent. */
++const JOB_PERCENT = 12n;
++
++const sentBefore = (row: DepositFact, at: number) => row.sentAt !== null && millis(row.sentAt) < at;
++
++/**
++ * The newest reading that may prove a gap; null: none yet. All of: it was asked for 7 days ago or earlier; a
++ * complete read of TikTok's list (`listReadAt`) began 5 days after it or later, so that late entries are known.
++ * That is a read which goes back beyond the reading, as the long one does; the daily look 48 hours back never
++ * sees an entry that was listed later than that. And every deposit in that was sent before it had ended before it. `closedUnreadSince`: since when the balance
++ * of a closed account cannot be read, or staff closed it by hand; that day counts as a reading of 0.
++ */
++export function gapReading(input: {
++  rows: readonly DepositFact[];
++  readings: readonly DatedReading[];
++  listReadAt: string | null;
++  closedUnreadSince: { day: string; at: string } | null;
++  now: string;
++}): DatedReading | null {
++  const { rows, listReadAt, closedUnreadSince: closed } = input;
++  if (listReadAt === null) return null;
++  const now = millis(input.now);
++  const listed = millis(listReadAt);
++  const deposits = rows.filter((row) => row.cause !== 'loss' && row.deltaMinor > 0);
++  const proves = (askedAt: number) =>
++    askedAt <= now - OLD_MS &&
++    listed >= askedAt + LISTED_MS &&
++    deposits.every(
++      (row) => !sentBefore(row, askedAt) || (row.endedAt !== null && millis(row.endedAt) < askedAt),
++    );
++  const readings = closed
++    ? [...input.readings, { day: closed.day, askedAt: closed.at, balanceMinor: 0 }]
++    : input.readings;
++  let newest: DatedReading | null = null;
++  for (const reading of readings) {
++    const askedAt = millis(reading.askedAt);
++    if (!proves(askedAt)) continue;
++    if (newest === null || askedAt > millis(newest.askedAt)) newest = reading;
++  }
++  return newest;
++}
++
++/**
++ * What left the balance by that reading and is neither spending, nor money back, nor a loss that stands. All
++ * that is late, unknown or unclear makes it smaller. `spentThroughMinor`: the spending through the reading's
++ * day; null unless the figures of every day up to and with it are settled, and then the gap is 0.
++ */
++export function gapMinor(input: {
++  rows: readonly DepositFact[];
++  reading: DatedReading;
++  spentThroughMinor: number | null;
++}): number {
++  const { rows, reading, spentThroughMinor } = input;
++  if (spentThroughMinor === null) return 0;
++  const askedAt = millis(reading.askedAt);
++  let gap = -big(spentThroughMinor) - max(0n, big(reading.balanceMinor));
++  let losses = 0n;
++  for (const row of rows) {
++    const delta = big(row.deltaMinor);
++    if (row.cause === 'loss') {
++      if (row.state === 'done') losses -= delta;
++    } else if (delta > 0n) {
++      if (row.state !== 'done' || !row.transfer || !sentBefore(row, askedAt)) continue;
++      // It has an entry that may be another deposit's: how much of it arrived is not known.
++      if (row.transactionId !== null && row.netMinor === null) continue;
++      gap += row.netMinor === null ? delta : max(0n, big(row.netMinor));
++    } else {
++      // Money back that may have left the account by then, also while nobody knows or says what it was. One of
++      // the reading's own instant may be missing in its balance already.
++      const never = row.state === 'failed' && row.failedHow !== 'silence';
++      if (never || (row.sentAt !== null && millis(row.sentAt) > askedAt)) continue;
++      gap -= max(abs(delta), row.movedMinor === null ? 0n : abs(big(row.movedMinor)));
++    }
++  }
++  return num(max(0n, gap - max(0n, losses)));
++}
++
++/**
++ * What the job may write off by itself: the whole gap, while it and the losses that stand are together no more
++ * than tax can be. A larger one waits for a person, and nothing is written off in part.
++ */
++export function autoWriteOff(input: {
++  gapMinor: number;
++  spentThroughMinor: number;
++  standingMinor: number;
++}): number {
++  const gap = max(0n, big(input.gapMinor));
++  // Whole units: the division rounds down.
++  const most = (big(input.spentThroughMinor) * JOB_PERCENT) / 100n - big(input.standingMinor);
++  return gap <= most ? num(gap) : 0;
++}
+diff --git a/packages/server/src/advertising/managed/deposit-loss.ts b/packages/server/src/advertising/managed/deposit-loss.ts
+index b59fbc031..4c57667f3 100644
+--- a/packages/server/src/advertising/managed/deposit-loss.ts
++++ b/packages/server/src/advertising/managed/deposit-loss.ts
+@@ -1,7 +1,7 @@
+ // Money back and losses of a TikTok account without deposits of its own (Q41.1243, Q41.1202, TADM
+ // contract section 7). Pure: the caller reads the rows and the balance, and writes what follows. A loss is
+-// ours, so it is never more than what is missing for certain by our own count, and it is taken back as far
+-// as the money is seen again. Sums run in BigInt, as in deposit-amount.ts.
++// ours; how much may be written off is said by deposit-gap.ts alone. Here a loss is taken back as far as the
++// money is seen again. Sums run in BigInt, as in deposit-amount.ts.
+ import { type AccountMoney, big, max, min, num, putIn } from './deposit-amount.ts';
+ import { millisOrNaN } from './look-times.ts';
+ 
+@@ -30,13 +30,16 @@ export function amountBack(input: {
+ }
+ 
+ /**
+- * The most that may be written off in all: deposits in less deposits back, known spending and balance. The
+- * rows count as in `putIn`, so that a loss never exceeds what that count holds; losses are no part of it.
+- * `balanceMinor` is what lies there now, with every deposit of the rows in it, and 0 when it cannot be read.
++ * The limit for reversing: how much of the losses may still stand now, by the rows as in `putIn`, the known
++ * spending and the balance. Money in counts only when it is done: one in doubt may not have arrived, and would
++ * hide that the money of a loss lies there again. It never says what may be written off: late figures look like
++ * a loss in it (400.00 in, 40.00 a day, one day late: 40.00). `balanceMinor` is what lies there now, with every
++ * deposit of the rows in it, and 0 when it cannot be read.
+  */
+ export function lossRoom(a: AccountMoney, balanceMinor: number): number {
+   // Without spending and without what is seen, `putIn` is our rows alone.
+-  const rows = putIn({ rows: a.rows, spentMinor: 0, seenMinor: null }, { losses: 'added_back' });
++  const certain = a.rows.filter((row) => row.deltaMinor < 0 || row.state === 'done');
++  const rows = putIn({ rows: certain, spentMinor: 0, seenMinor: null }, { losses: 'added_back' });
+   const balance = atLeast0(big(balanceMinor));
+   return num(atLeast0(big(rows) - big(a.spentMinor) - balance));
+ }
+@@ -51,8 +54,10 @@ export function lossToReverse(a: AccountMoney, balanceMinor: number): number {
+ }
+ 
+ /**
+- * Q41.1202: what may still lie there when nobody looks any more. 0 when a later reading of 0 proves that
+- * nothing does; else what was put in, the losses added back, above known spending.
++ * Q41.1202: what may still lie there when nobody looks any more. A balance that was read after the last
++ * deposit ended and after the last pause, while no deposit in is in doubt, proves it: exactly that much, and
++ * 0 when it was 0. Else "at most": what was put in, the losses added back, above known spending; tax that
++ * TikTok took is still in that.
+  */
+ export function leftMinor(
+   a: AccountMoney,
+@@ -63,14 +68,14 @@ export function leftMinor(
+   },
+ ): number {
+   const put = big(putIn(a, { losses: 'added_back' }));
+-  const left = num(atLeast0(put - big(a.spentMinor)));
++  const atMost = num(atLeast0(put - big(a.spentMinor)));
+   const { balance } = facts;
+   // A deposit is done and nobody says when: that the reading came after it is not known.
+   const unknownEnd =
+     facts.lastDepositEndedAt === null &&
+     a.rows.some((row) => row.cause !== 'loss' && row.state === 'done');
+   // A balance below 0 counts as 0. An instant that cannot be read compares as false, so it proves nothing.
+-  if (balance === null || big(balance.minor) > 0n || unknownEnd) return left;
++  if (balance === null || unknownEnd) return atMost;
+   const readAt = millisOrNaN(balance.readAt);
+   const readAfter = (at: string | null) =>
+     at === null ? !Number.isNaN(readAt) : readAt > millisOrNaN(at);
+@@ -82,6 +87,6 @@ export function leftMinor(
+         row.state === 'unknown' ||
+         (row.state === 'failed' && row.failedHow === 'silence')),
+   );
+-  const empty = readAfter(facts.lastDepositEndedAt) && readAfter(facts.lastPauseAt) && !inDoubt;
+-  return empty ? 0 : left;
++  const proven = readAfter(facts.lastDepositEndedAt) && readAfter(facts.lastPauseAt) && !inDoubt;
++  return proven ? num(atLeast0(big(balance.minor))) : atMost;
+ }
+diff --git a/packages/server/src/advertising/managed/deposit-match.ts b/packages/server/src/advertising/managed/deposit-match.ts
+index 23e5370f2..363ac54e1 100644
+--- a/packages/server/src/advertising/managed/deposit-match.ts
++++ b/packages/server/src/advertising/managed/deposit-match.ts
+@@ -52,10 +52,14 @@ function rank(row: DepositFact, entry: TransferEntry): number | null {
+ }
+ 
+ /** The row an amount speaks for: by rank, then the nearest in time, the older, the lower id. */
+-function nearest(rows: readonly DepositFact[], entry: TransferEntry): DepositFact | undefined {
++function nearest(
++  rows: readonly DepositFact[],
++  entry: TransferEntry,
++  rankOf: typeof rank = rank,
++): DepositFact | undefined {
+   const at = millis(entry.at);
+   const candidates = rows.flatMap((row) => {
+-    const group = rank(row, entry);
++    const group = rankOf(row, entry);
+     if (group === null || row.sentAt === null) return [];
+     const sent = millis(row.sentAt);
+     return [{ row, group, distance: Math.abs(at - sent), sent }];
+@@ -70,25 +74,101 @@ function nearest(rows: readonly DepositFact[], entry: TransferEntry): DepositFac
+   return candidates[0]?.row;
+ }
+ 
++/**
++ * The amounts of the rows whose entry this one of money back may be although they do not fit it. Its own row
++ * may have taken the entry of another one, which was alike and listed first; then that other row, or one
++ * further on, stands without an entry although its own was read. Empty when no row that has an entry fits:
++ * then its own row still waits for it, or it is none of ours. `found`: the entries given in this call.
++ */
++function amountsAstray(
++  own: readonly DepositFact[],
++  found: ReadonlyMap<string, TransferEntry>,
++  entry: TransferEntry,
++): ReadonlySet<number> {
++  const taken = own.filter((row) => row.transactionId !== null || found.has(row.id));
++  const amounts = new Set([entry.deltaMinor, entry.outOfCenterMinor]);
++  const latest = millis(entry.at) + EARLY_MS;
++  const fits = (row: DepositFact) =>
++    amounts.has(row.deltaMinor) && row.sentAt !== null && millis(row.sentAt) <= latest;
++  if (!taken.some(fits)) return new Set();
++  // From row to row: the entry that took a place, with tax or without, may belong to a row of its amounts.
++  for (let before = 0; before < amounts.size; ) {
++    before = amounts.size;
++    for (const row of taken) {
++      if (!amounts.has(row.deltaMinor)) continue;
++      const other = found.get(row.id);
++      amounts.add(other?.deltaMinor ?? row.netMinor ?? row.deltaMinor);
++      amounts.add(other?.outOfCenterMinor ?? row.movedMinor ?? row.deltaMinor);
++    }
++  }
++  return amounts;
++}
++
++/**
++ * The done row of ours that an entry of money back proves. Such a row counts as returned already, so the entry
++ * may prove something else (`outside`, or a transfer that perhaps never happened) only when it is none of
++ * theirs; else two movements count as three, and the third is sent again. When it is not certain, a done row
++ * without an entry takes it, whenever that was sent: at worst too little counts as returned until the list has
++ * the rest. The row of the amount without tax goes first, or another one hides the tax that the entry shows.
++ * Never for money in: there a row too many only holds money, and a row too few would send it.
++ */
++function doneBack(
++  rows: readonly DepositFact[],
++  open: readonly DepositFact[],
++  found: ReadonlyMap<string, TransferEntry>,
++  entry: TransferEntry,
++): DepositFact | undefined {
++  const ours = (row: DepositFact) =>
++    row.deltaMinor < 0 && row.cause !== 'loss' && row.cause !== 'outside';
++  const astray = amountsAstray(rows.filter(ours), found, entry);
++  return nearest(open, entry, (row) => {
++    if (row.state !== 'done' || !ours(row) || row.transactionId !== null) return null;
++    const fits = rank(row, entry) !== null;
++    if (!fits && !astray.has(row.deltaMinor)) return null;
++    return (row.deltaMinor === entry.deltaMinor ? 0 : 2) + (fits ? 0 : 1);
++  });
++}
++
++/**
++ * TikTok's amount without tax for the row an entry is given to; null when it proves no tax inside that deposit,
++ * because another one that has no entry asked for just the amount that arrived. In 16 and in 18; 16 arrived and
++ * 18 were taken: that may be the first with tax on top, and then all of the second is still on its way. Once
++ * the other one has its entry or staff settled it, the same entry proves the tax when it is read again.
++ */
++function provenNet(
++  row: DepositFact,
++  others: readonly DepositFact[],
++  entry: TransferEntry,
++): number | null {
++  if (entry.deltaMinor <= 0 || entry.deltaMinor >= row.deltaMinor) return entry.deltaMinor;
++  const anothers = others.some(
++    (one) =>
++      one.deltaMinor === entry.deltaMinor && one.failedHow !== 'staff' && rank(one, entry) !== null,
++  );
++  return anothers ? null : entry.deltaMinor;
++}
++
+ /**
+  * accountId: the platform's id that was asked for; an entry of another account throws. `rows` are the
+  * deposits of that account. A pair found by the transaction id is in `matched` too, so that an entry
+- * stored before is not inserted twice. An entry the list repeats is taken once.
++ * stored before is not inserted twice. An entry the list repeats is taken once. `netMinor` is what is stored of a
++ * pair as TikTok's amount without tax.
+  */
+ export function matchTransfers(
+   accountId: string,
+   rows: readonly DepositFact[],
+   entries: readonly TransferEntry[],
+ ): {
+-  matched: { depositId: string; entry: TransferEntry }[];
++  matched: { depositId: string; entry: TransferEntry; netMinor: number | null }[];
+   outside: TransferEntry[];
+ } {
+   if (entries.some((entry) => entry.accountId !== accountId)) {
+     throw new Error('the list holds an entry of another account');
+   }
+-  const matched: { depositId: string; entry: TransferEntry }[] = [];
++  const matched: ReturnType<typeof matchTransfers>['matched'] = [];
+   const outside: TransferEntry[] = [];
+   const open = [...rows].sort((a, b) => compare(a.id, b.id));
++  const found = new Map<string, TransferEntry>();
+   const seen = new Set<string>();
+ 
+   for (const entry of [...entries].sort(byTime)) {
+@@ -96,10 +176,13 @@ export function matchTransfers(
+     seen.add(entry.id);
+     const row =
+       open.find((candidate) => candidate.transactionId === entry.id) ??
++      (entry.transfer && entry.deltaMinor < 0 ? doneBack(rows, open, found, entry) : undefined) ??
+       (entry.transfer ? nearest(open, entry) : undefined);
+     if (row) {
++      found.set(row.id, entry);
+       open.splice(open.indexOf(row), 1);
+-      matched.push({ depositId: row.id, entry });
++      const netMinor = row.netMinor ?? provenNet(row, open, entry);
++      matched.push({ depositId: row.id, entry, netMinor });
+     } else {
+       outside.push(entry);
+     }
+diff --git a/packages/server/test/advertising/managed/deposit-amount.test.ts b/packages/server/test/advertising/managed/deposit-amount.test.ts
+index 84962b9bf..5b96a7c8e 100644
+--- a/packages/server/test/advertising/managed/deposit-amount.test.ts
++++ b/packages/server/test/advertising/managed/deposit-amount.test.ts
+@@ -1,4 +1,4 @@
+-// How much money may move (Q41.1240): the thirty states worked out by hand (but their members `back`,
++// How much money may move (Q41.1240): the states worked out by hand (but their members `back`,
+ // which are the rules of deposit-loss.ts), single rules, and seeded properties.
+ import * as fc from 'fast-check';
+ import { describe, expect, it } from 'vitest';
+@@ -51,6 +51,8 @@ const row = (deltaMinor: number, more: Partial<DepositFact> = {}): DepositFact =
+   sentAt: null,
+   transactionId: null,
+   transfer: true,
++  netMinor: null,
++  endedAt: null,
+   ...more,
+ });
+ 
+@@ -63,7 +65,7 @@ const account = (rows: DepositFact[], spentMinor = 0): AccountMoney => ({
+ describe('the states worked out by hand', () => {
+   const states = moneyStates();
+ 
+-  it('are thirty', () => expect(states).toHaveLength(30));
++  it('are thirty-five', () => expect(states).toHaveLength(35));
+ 
+   it.each(states)('$id', (state) => {
+     const { back: _back, ...expected } = state.expect;
+@@ -81,6 +83,13 @@ describe('single rules', () => {
+     expect(putIn(account([paid, row(-30, { movedMinor: -40 })]))).toBe(70);
+   });
+ 
++  it('tax on top does not touch the customer', () => {
++    // 100.00 received and asked for, 119.00 taken, 100.00 arrived: the 19.00 are ours.
++    const rows = [row(10_000, { movedMinor: 11_900, netMinor: 10_000, transactionId: 't1' })];
++    const put = putIn({ rows, spentMinor: 0, seenMinor: 10_000 });
++    expect(freeMinor({ receivedMinor: 10_000, costs: [], putIns: [put] })).toBe(0);
++  });
++
+   it('adds the losses back only when asked, with their exact amount', () => {
+     const rows = [paid, row(-40, { cause: 'loss', movedMinor: -90 })];
+     expect(putIn(account(rows))).toBe(60);
+diff --git a/packages/server/test/advertising/managed/deposit-gap.test.ts b/packages/server/test/advertising/managed/deposit-gap.test.ts
+new file mode 100644
+index 000000000..f5043ebb6
+--- /dev/null
++++ b/packages/server/test/advertising/managed/deposit-gap.test.ts
+@@ -0,0 +1,525 @@
++// What may be written off (TADM contract section 7, `deposit-gap`): the traps of the limit for reversing, the
++// table of the contract, each condition alone, and seeded histories with the truth beside what we know.
++import { readdirSync, readFileSync } from 'node:fs';
++import * as fc from 'fast-check';
++import { describe, expect, it } from 'vitest';
++import type { DepositFact } from '../../../src/advertising/managed/deposit-amount.ts';
++import {
++  autoWriteOff,
++  type DatedReading,
++  gapMinor,
++  gapReading,
++} from '../../../src/advertising/managed/deposit-gap.ts';
++import { lossRoom } from '../../../src/advertising/managed/deposit-loss.ts';
++
++const H = 3_600_000;
++const D = 24 * H;
++/** Midnight of the account's zone, which is UTC here. */
++const START = Date.parse('2027-03-01T00:00:00.000Z');
++const at = (ms: number) => new Date(START + ms).toISOString();
++const dayOf = (ms: number) => at(ms).slice(0, 10);
++
++const row = (deltaMinor: number, more: Partial<DepositFact> = {}): DepositFact => ({
++  id: `${deltaMinor}`,
++  deltaMinor,
++  movedMinor: null,
++  cause: deltaMinor > 0 ? 'top_up' : 'lower',
++  state: 'done',
++  failedHow: null,
++  sentAt: at(4 * H),
++  transactionId: null,
++  transfer: true,
++  netMinor: null,
++  endedAt: at(4 * H + 1000),
++  ...more,
++});
++const loss = (deltaMinor: number) => row(deltaMinor, { cause: 'loss', sentAt: null });
++const silent = { state: 'failed', failedHow: 'silence' } as const;
++const reading = (ms: number, balanceMinor: number): DatedReading => ({
++  day: dayOf(ms),
++  askedAt: at(ms),
++  balanceMinor,
++});
++
++describe('a low balance is no loss', () => {
++  it('a write-off on late figures would send money twice', () => {
++    // 400.00 in, 40.00 a day: the balance has every day, the figures all but the last one.
++    const rows = [row(40_000)];
++    const days = [1, 2, 3, 4, 5, 6, 7, 8, 9];
++    const evening = (day: number) => reading(day * D - H, 40_000 - 4_000 * day);
++    const room = days.map((day) =>
++      lossRoom({ rows, spentMinor: 4_000 * (day - 1), seenMinor: null }, 40_000 - 4_000 * day),
++    );
++    // What the rule before said, and why it stays only as the limit for reversing.
++    expect(room).toEqual(days.map(() => 4_000));
++    const gaps = days.map((day) => {
++      const now = at(day * D);
++      const found = gapReading({
++        rows,
++        readings: days.slice(0, day).map(evening),
++        listReadAt: now,
++        closedUnreadSince: null,
++        now,
++      });
++      // Only the first two days are a week old by the ninth.
++      expect(found?.day ?? null).toBe(day < 8 ? null : dayOf((day - 8) * D));
++      if (found === null) return 0;
++      return gapMinor({ rows, reading: found, spentThroughMinor: 4_000 * (day - 7) });
++    });
++    expect(gaps).toEqual(days.map(() => 0));
++    // Nor by a reading of any other day, once its figures are there.
++    for (const day of days) {
++      const input = { rows, reading: evening(day), spentThroughMinor: 4_000 * day };
++      expect(gapMinor(input)).toBe(0);
++    }
++  });
++
++  it('money in silence is no loss', () => {
++    // 150.00 received: 100.00 in, 50.00 without an answer and never found, 90.00 spent, 10.00 there.
++    const rows = [row(10_000), row(5_000, silent)];
++    const input = { rows, reading: reading(2 * D, 1_000), spentThroughMinor: 9_000 };
++    expect(gapMinor(input)).toBe(0);
++  });
++
++  it('nothing but the reversal of a loss reads that limit', () => {
++    const folder = new URL('../../../src/advertising/managed/', import.meta.url);
++    const uses = readdirSync(folder, { recursive: true, encoding: 'utf8' })
++      .filter((name) => name.endsWith('.ts'))
++      .flatMap((name) => {
++        const code = readFileSync(new URL(name, folder), 'utf8').replace(
++          /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
++          '',
++        );
++        return code
++          .split('\n')
++          .flatMap((line) => (/\blossRoom\b/.test(line) ? [[name, line.trim()]] : []));
++      });
++    expect(uses).toEqual([
++      [
++        'deposit-loss.ts',
++        'export function lossRoom(a: AccountMoney, balanceMinor: number): number {',
++      ],
++      ['deposit-loss.ts', 'return num(atLeast0(standing - big(lossRoom(a, balanceMinor))));'],
++    ]);
++  });
++});
++
++describe('the table of the contract', () => {
++  // Whole units there, hundredths here. R is the reading of day 3; 8 days later the list was read 6 days after it.
++  const R = 3 * D;
++  const inDoubt = { state: 'unknown', endedAt: null } as const;
++  const cases: {
++    name: string;
++    rows: DepositFact[];
++    spent: number | null;
++    balance: number;
++    gap: number;
++    job: number;
++    closed?: boolean;
++    now?: number;
++    ourCost?: number;
++  }[] = [
++    {
++      name: 'A tax out of the balance',
++      rows: [row(100_00)],
++      spent: 90_00,
++      balance: 1_00,
++      gap: 9_00,
++      job: 9_00,
++    },
++    {
++      name: 'B figures a day late',
++      rows: [row(400_00)],
++      spent: 120_00,
++      balance: 280_00,
++      gap: 0,
++      job: 0,
++    },
++    {
++      name: 'C money in silence',
++      rows: [row(100_00), row(50_00, silent)],
++      spent: 90_00,
++      balance: 10_00,
++      gap: 0,
++      job: 0,
++    },
++    {
++      name: 'D written off before',
++      rows: [row(100_00), loss(-9_00)],
++      spent: 90_00,
++      balance: 1_00,
++      gap: 0,
++      job: 0,
++    },
++    {
++      name: 'E money back in doubt',
++      rows: [row(100_00), row(-30_00, inDoubt)],
++      spent: 60_00,
++      balance: 10_00,
++      gap: 0,
++      job: 0,
++    },
++    {
++      name: 'F an unclear entry below 0',
++      rows: [
++        row(100_00),
++        row(-60_00, { cause: 'outside', transfer: false, movedMinor: -60_00, netMinor: -60_00 }),
++      ],
++      spent: 40_00,
++      balance: 0,
++      gap: 0,
++      job: 0,
++    },
++    {
++      name: 'G tax on top',
++      rows: [row(100_00, { movedMinor: 119_00, netMinor: 100_00 })],
++      spent: 40_00,
++      balance: 60_00,
++      gap: 0,
++      job: 0,
++      ourCost: 19_00,
++    },
++    {
++      name: 'H tax inside',
++      rows: [row(100_00, { movedMinor: 100_00, netMinor: 90_91 })],
++      spent: 40_00,
++      balance: 50_91,
++      gap: 0,
++      job: 0,
++      ourCost: 9_09,
++    },
++    {
++      name: 'I closed and not readable',
++      rows: [row(100_00)],
++      spent: 55_00,
++      balance: 45_00,
++      gap: 45_00,
++      job: 0,
++      closed: true,
++    },
++    {
++      name: 'J a reading of 6 days',
++      rows: [row(100_00)],
++      spent: 90_00,
++      balance: 1_00,
++      gap: 0,
++      job: 0,
++      now: R + 6 * D,
++    },
++    {
++      name: 'J a day not settled',
++      rows: [row(100_00)],
++      spent: null,
++      balance: 1_00,
++      gap: 0,
++      job: 0,
++    },
++  ];
++
++  it.each(cases)('$name', ({ rows, spent, balance, gap, job, closed, now, ourCost }) => {
++    const found = gapReading({
++      rows,
++      // The account that was closed showed its balance the day before.
++      readings: closed ? [reading(R - D, balance)] : [reading(R, balance)],
++      listReadAt: at(R + 6 * D),
++      closedUnreadSince: closed ? { day: dayOf(R), at: at(R) } : null,
++      now: at(now ?? R + 8 * D),
++    });
++    expect(found === null).toBe(now !== undefined);
++    const gapFound = found ? gapMinor({ rows, reading: found, spentThroughMinor: spent }) : 0;
++    expect(gapFound).toBe(gap);
++    const standing = rows.reduce((sum, r) => (r.cause === 'loss' ? sum - r.deltaMinor : sum), 0);
++    const known = { spentThroughMinor: spent ?? 0, standingMinor: standing };
++    expect(autoWriteOff({ gapMinor: gapFound, ...known })).toBe(job);
++    const cost = rows.reduce((sum, r) => sum + ((r.movedMinor ?? 0) - (r.netMinor ?? 0)), 0);
++    expect(cost).toBe(ourCost ?? 0);
++  });
++});
++
++describe('the reading that proves a gap', () => {
++  const R = 10 * D;
++  const base = {
++    rows: [row(100), row(20, { sentAt: at(R - H), endedAt: at(R - 1000) })],
++    readings: [reading(R, 40)],
++    listReadAt: at(R + 5 * D),
++    closedUnreadSince: null,
++    now: at(R + 7 * D),
++  };
++  const day = (input: Parameters<typeof gapReading>[0]) => gapReading(input)?.day ?? null;
++
++  it('counts from 7 days on, with a list that began 5 days after it', () => {
++    expect(gapReading(base)).toEqual(reading(R, 40));
++  });
++
++  it.each<[string, Partial<typeof base>]>([
++    ['it is a second younger than 7 days', { now: at(R + 7 * D - 1000) }],
++    ['the list began a second before the 5 days', { listReadAt: at(R + 5 * D - 1000) }],
++    ['a deposit in ended after it', { rows: [row(100, { endedAt: at(R + 1000) })] }],
++    ['a deposit in ended at the same instant', { rows: [row(100, { endedAt: at(R) })] }],
++    ['a deposit in is open', { rows: [row(100, { state: 'unknown', endedAt: null })] }],
++    ['a deposit in was found later', { rows: [row(5, { cause: 'outside', endedAt: at(R + D) })] }],
++    ['there is none', { readings: [] }],
++  ])('none when %s', (_name, change) => {
++    expect(gapReading({ ...base, ...change })).toBeNull();
++  });
++
++  it('none when no list was ever read', () => {
++    expect(gapReading({ ...base, listReadAt: null })).toBeNull();
++  });
++
++  it('is not held up by what does not come before it, by money back or by a loss', () => {
++    const rows = [
++      ...base.rows,
++      row(7, { state: 'ready', sentAt: null, endedAt: null }),
++      row(8, { state: 'sending', sentAt: at(R), endedAt: null }),
++      row(-9, { state: 'unknown', endedAt: null }),
++      loss(3),
++    ];
++    expect(day({ ...base, rows })).toBe(dayOf(R));
++  });
++
++  it('is the newest that does, in any order', () => {
++    const readings = [3, 1, 12, 9, 10, 4].map((n) => reading(n * D, n));
++    expect(day({ ...base, readings })).toBe(dayOf(R));
++    const rows = [...base.rows, row(5, { sentAt: at(5 * D), endedAt: at(9 * D + H) })];
++    expect(day({ ...base, rows, readings: readings.filter((r) => r.balanceMinor !== 10) })).toBe(
++      dayOf(4 * D),
++    );
++  });
++
++  it('is the day a closed account began to be unreadable, with a balance of 0', () => {
++    const closed = { ...base, closedUnreadSince: { day: dayOf(R + D), at: at(R + D) } };
++    // Six days: the last reading of its balance is what counts.
++    expect(gapReading(closed)).toEqual(reading(R, 40));
++    const later = { ...closed, listReadAt: at(R + 6 * D), now: at(R + 8 * D) };
++    expect(gapReading(later)).toEqual(reading(R + D, 0));
++    expect(gapReading({ ...later, now: at(R + 8 * D - 1000) })).toEqual(reading(R, 40));
++    expect(gapReading({ ...later, listReadAt: at(R + 6 * D - 1000) })).toEqual(reading(R, 40));
++  });
++
++  it('refuses an instant without its zone', () => {
++    expect(() => gapReading({ ...base, now: '2027-03-18T00:00:00' })).toThrow(RangeError);
++    const rows = [row(100, { sentAt: 'yesterday' })];
++    expect(() => gapReading({ ...base, rows })).toThrow(RangeError);
++  });
++});
++
++describe('the gap', () => {
++  const R = 10 * D;
++  const gap = (rows: DepositFact[], spentThroughMinor: number | null = 0, balanceMinor = 0) =>
++    gapMinor({ rows, reading: reading(R, balanceMinor), spentThroughMinor });
++
++  it('takes of money in only what is done, a transfer, and sent before the reading', () => {
++    expect(gap([row(100)])).toBe(100);
++    for (const state of ['ready', 'sending', 'unknown', 'failed'] as const) {
++      expect(gap([row(100, { state })]), state).toBe(0);
++    }
++    expect(gap([row(100, { cause: 'outside', transfer: false })])).toBe(0);
++    expect(gap([row(100, { sentAt: at(R) })])).toBe(0);
++    expect(gap([row(100, { sentAt: null })])).toBe(0);
++    // Without its entry the amount that was asked for, not the higher one that was taken.
++    expect(gap([row(100, { movedMinor: 119 })])).toBe(100);
++    expect(gap([row(100, { movedMinor: 121, netMinor: 110 })])).toBe(110);
++    expect(gap([row(100, { movedMinor: 100, netMinor: -90 })])).toBe(0);
++    // Its entry may be another deposit's.
++    expect(gap([row(100, { transactionId: 't', movedMinor: 100 })])).toBe(0);
++  });
++
++  it('takes off all money back that may have left by then, with the higher amount', () => {
++    const left = (more: Partial<DepositFact>) => gap([row(100), row(-30, more)]);
++    expect(left({})).toBe(70);
++    expect(left({ movedMinor: -25 })).toBe(70);
++    expect(left({ movedMinor: -40 })).toBe(60);
++    expect(left({ state: 'sending' })).toBe(70);
++    expect(left({ state: 'unknown' })).toBe(70);
++    expect(left(silent)).toBe(70);
++    expect(left({ sentAt: null })).toBe(70);
++    expect(left({ cause: 'outside', transfer: false })).toBe(70);
++    // Sent at the instant of the reading, which may not hold it any more.
++    expect(left({ sentAt: at(R) })).toBe(70);
++    expect(left({ sentAt: at(R + 1) })).toBe(100);
++    expect(left({ state: 'failed', failedHow: 'answer' })).toBe(100);
++    expect(left({ state: 'failed', failedHow: 'staff' })).toBe(100);
++  });
++
++  it('takes off spending, a balance above 0 and the losses that stand, and is never below 0', () => {
++    expect(gap([row(100)], 60, 25)).toBe(15);
++    expect(gap([row(100)], 60, -25)).toBe(40);
++    expect(gap([row(100), loss(-10), loss(4)], 60, 25)).toBe(9);
++    expect(gap([row(100), loss(5)], 60, 25)).toBe(15);
++    expect(gap([row(100)], 108)).toBe(0);
++    expect(gap([row(100)], null)).toBe(0);
++    expect(() => gap([row(100)], 1.5)).toThrow(RangeError);
++  });
++
++  it('is written off by the job only up to 12 % of the spending, all or nothing', () => {
++    const job = (gapped: number, spent: number, standing = 0) =>
++      autoWriteOff({ gapMinor: gapped, spentThroughMinor: spent, standingMinor: standing });
++    expect([job(12, 100), job(13, 100)]).toEqual([12, 0]);
++    expect([job(11, 99), job(12, 99)]).toEqual([11, 0]);
++    expect([job(5, 100, 7), job(6, 100, 7)]).toEqual([5, 0]);
++    expect([job(0, 100), job(1, 0), job(-3, 100)]).toEqual([0, 0, 0]);
++  });
++});
++
++describe('seeded histories', () => {
++  const hour = (min: number, max: number) => fc.integer({ min, max });
++  const percent = hour(0, 25);
++  const transfer = fc.record({
++    minor: hour(20, 200),
++    hour: hour(0, 24 * 25),
++    /** How it goes: with an answer, without one and later or never, or refused. */
++    how: fc.constantFrom('done', 'done', 'late', 'never', 'refused'),
++    arrives: hour(1, 5 * 24),
++    listed: hour(0, 5 * 24),
++    tax: fc.constantFrom('none', 'inside', 'top'),
++    percent,
++  });
++  const history = fc.record({
++    ins: fc.array(transfer, { minLength: 1, maxLength: 4 }),
++    /** Money back, by us or by hand; what TikTok keeps of it does not change what left the account. */
++    backs: fc.array(transfer, { maxLength: 3 }),
++    spends: fc.array(
++      fc.record({
++        part: hour(5, 90),
++        hour: hour(1, 24 * 25),
++        late: hour(0, 24),
++        tax: hour(0, 11),
++        after: hour(0, 72),
++      }),
++      { minLength: 2, maxLength: 12 },
++    ),
++    kept: fc.option(fc.record({ hour: hour(24, 24 * 20), percent: hour(1, 100) })),
++    readAt: hour(0, 23),
++  });
++
++  /** 2,000 histories; a batch is one test and stays far below its time limit. */
++  const batches = Array.from({ length: 16 }, (_, index) => ({ seed: 411_243 + index }));
++
++  it.each(batches)(
++    'the gap is never more than what truly went to tax or was kept: seed $seed',
++    async ({ seed }) => {
++      let gaps = 0;
++      let exact = 0;
++      await fc.assert(
++        fc.property(history, ({ ins, backs, spends, kept, readAt }) => {
++          // The truth, hour by hour.
++          const moves = ins.map((one) => {
++            const minutes = Math.floor((one.minor * one.percent) / 100);
++            const inside = one.tax === 'inside' ? minutes : 0;
++            const never = one.how === 'never' || one.how === 'refused';
++            const arrives = never ? null : one.hour + (one.how === 'late' ? one.arrives : 0);
++            const top = one.tax === 'top' ? minutes : 0;
++            return {
++              ...one,
++              inside,
++              top,
++              arrivesAt: arrives,
++              found: (arrives ?? 1e9) + one.listed,
++            };
++          });
++          const readings: DatedReading[] = [];
++          const gone: number[] = [];
++          const left: (typeof backs)[number][] = [];
++          const spent: { hour: number; known: number; minor: number }[] = [];
++          const taxes: { hour: number; minor: number }[] = [];
++          let balance = 0;
++          let lost = 0;
++          for (let h = 0; h <= 24 * 40; h += 1) {
++            for (const one of moves) {
++              if (one.arrivesAt !== h) continue;
++              balance += one.minor - one.inside;
++              lost += one.inside;
++            }
++            for (const tax of taxes.filter((one) => one.hour === h)) {
++              balance -= tax.minor;
++              lost += tax.minor;
++            }
++            for (const one of spends.filter((other) => other.hour === h && balance > 0)) {
++              const minor = Math.ceil((balance * one.part) / 100);
++              balance -= minor;
++              spent.push({ hour: h, known: h + one.late, minor });
++              taxes.push({ hour: h + one.after + 1, minor: Math.floor((minor * one.tax) / 100) });
++            }
++            for (const one of backs.filter((other) => other.hour === h)) {
++              if (one.how === 'never' || one.how === 'refused' || one.minor > balance) continue;
++              balance -= one.minor;
++              left.push(one);
++            }
++            if (kept?.hour === h && balance > 0) {
++              const minor = Math.floor((balance * kept.percent) / 100);
++              balance -= minor;
++              lost += minor;
++            }
++            if (h % 24 === readAt) {
++              readings.push(reading(h * H, balance));
++              gone.push(lost);
++            }
++            if (h % 24 !== 0 || h < 24 * 7) continue;
++
++            // What we know at this hour.
++            const back = (one: (typeof backs)[number]): DepositFact[] => {
++              const moved = left.includes(one);
++              const times = { sentAt: at(one.hour * H), endedAt: at(one.hour * H + 1) };
++              if (one.hour > h) return [];
++              if (moved && (one.how === 'done' || one.hour + one.listed <= h)) {
++                return [row(-one.minor, times)];
++              }
++              // Refused, or not so much was there: no row that counts.
++              if (one.how !== 'late' && one.how !== 'never') return [];
++              const open = h - one.hour < 24;
++              return [
++                row(
++                  -one.minor,
++                  open ? { ...times, state: 'unknown', endedAt: null } : { ...times, ...silent },
++                ),
++              ];
++            };
++            const rows = [
++              ...moves.flatMap((one): DepositFact[] => {
++                if (one.hour > h) return [];
++                const sentAt = at(one.hour * H);
++                if (one.how === 'refused')
++                  return [row(one.minor, { sentAt, state: 'failed', failedHow: 'answer' })];
++                if (one.found <= h) {
++                  const entry = {
++                    movedMinor: one.minor + one.top,
++                    netMinor: one.minor - one.inside,
++                  };
++                  const ended = one.how === 'done' ? one.hour * H + 1 : one.found * H;
++                  return [row(one.minor, { sentAt, endedAt: at(ended), ...entry })];
++                }
++                if (one.how === 'done')
++                  return [row(one.minor, { sentAt, endedAt: at(one.hour * H + 1) })];
++                if (h - one.hour < 24)
++                  return [row(one.minor, { sentAt, state: 'unknown', endedAt: null })];
++                return [row(one.minor, { sentAt, endedAt: at((one.hour + 24) * H), ...silent })];
++              }),
++              ...backs.flatMap(back),
++            ];
++            const found = gapReading({
++              rows,
++              readings: readings.slice(-21),
++              listReadAt: at(h * H),
++              closedUnreadSince: null,
++              now: at(h * H),
++            });
++            if (found === null) continue;
++            const through = spent.filter((one) => dayOf(one.hour * H) <= found.day);
++            if (through.some((one) => one.known > h)) throw new Error('a day is not settled');
++            const spentThroughMinor = through.reduce((sum, one) => sum + one.minor, 0);
++            const gap = gapMinor({ rows, reading: found, spentThroughMinor });
++            const truth = gone[readings.findIndex((one) => one.day === found.day)] ?? 0;
++            if (gap > truth) throw new Error(`hour ${h}: gap ${gap}, truly gone ${truth}`);
++            if (gap > 0) gaps += 1;
++            if (gap > 0 && gap === truth) exact += 1;
++          }
++        }),
++        { seed, numRuns: 125 },
++      );
++      // The histories do show gaps, and many of them whole: the rule is no constant 0.
++      expect(gaps).toBeGreaterThan(300);
++      expect(exact).toBeGreaterThan(60);
++    },
++  );
++});
+diff --git a/packages/server/test/advertising/managed/deposit-loss.test.ts b/packages/server/test/advertising/managed/deposit-loss.test.ts
+index 0b39a4c86..54744f3b1 100644
+--- a/packages/server/test/advertising/managed/deposit-loss.test.ts
++++ b/packages/server/test/advertising/managed/deposit-loss.test.ts
+@@ -25,6 +25,8 @@ const row = (deltaMinor: number, more: Partial<DepositFact> = {}): DepositFact =
+   sentAt: null,
+   transactionId: null,
+   transfer: true,
++  netMinor: null,
++  endedAt: null,
+   ...more,
+ });
+ const loss = (deltaMinor: number) => row(deltaMinor, { cause: 'loss' });
+@@ -89,7 +91,7 @@ describe('a loss is ours', () => {
+     expect(lossRoom(account([], 5), 0)).toBe(0);
+   });
+ 
+-  it('counts the rows as putIn does, losses not among them', () => {
++  it('counts the rows as putIn does, but money in only when it is done, and no losses', () => {
+     const rows = [
+       row(100, { movedMinor: 119 }),
+       row(10, { state: 'sending' }),
+@@ -103,7 +105,7 @@ describe('a loss is ours', () => {
+       row(6, { cause: 'outside', transfer: false }),
+       loss(-30),
+     ];
+-    expect(lossRoom(account(rows), 0)).toBe(119 + 30 - 45 + 6);
++    expect(lossRoom(account(rows), 0)).toBe(119 - 45 + 6);
+   });
+ 
+   it('leaves what is seen out, so a closed unreadable account counts with balance 0', () => {
+@@ -116,6 +118,17 @@ describe('a loss is ours', () => {
+     expect(lossToReverse(closed, 40)).toBe(40);
+   });
+ 
++  it('is taken back also while money in is in doubt', () => {
++    // 20 in, 5 of it written off, all of it seen again: 7 spent and 13 there. 6 more left without an answer.
++    for (const state of [
++      { state: 'unknown' },
++      { state: 'sending' },
++      { state: 'failed', failedHow: 'silence' },
++    ] as const) {
++      expect(lossToReverse(account([row(20), loss(-5), row(6, state)], 7), 13)).toBe(5);
++    }
++  });
++
+   it('is taken back as far as money appears, so it is not subtracted twice', () => {
+     const rows = [row(100), loss(-40)];
+     expect(lossToReverse(account(rows, 60), 0)).toBe(0);
+@@ -178,9 +191,19 @@ describe('what may still lie there', () => {
+     expect(leftMinor(byHand, { ...none, balance: { ...read, readAt: '' } })).toBe(50);
+   });
+ 
++  it('what is left is what was seen', () => {
++    // 100.00 in, 90.00 spent, 9.00 tax taken out of the balance: 1.00 lies there, not 10.00.
++    const seen = { ...facts, balance: { ...read, minor: 100 } };
++    expect(leftMinor(account([row(10_000)], 9_000, 9_100), seen)).toBe(100);
++    expect(leftMinor(open, seen)).toBe(100);
++    // Without the proof the difference is all that can be said: at most.
++    expect(leftMinor(account([row(10_000)], 9_000, 9_100), { ...seen, lastPauseAt: late })).toBe(
++      1_000,
++    );
++  });
++
+   it.each([
+     ['no balance was ever read', { balance: null }],
+-    ['the balance is above 0', { balance: { ...read, minor: 1 } }],
+     ['a deposit ended after the reading', { lastDepositEndedAt: late }],
+     ['a deposit is done and nobody says when', { lastDepositEndedAt: null }],
+     ['a pause came after the reading', { lastPauseAt: late }],
+@@ -259,7 +282,7 @@ describe('properties', () => {
+     );
+   });
+ 
+-  it('give leftMinor 0 only with the three conditions or with nothing above spending', async () => {
++  it('give leftMinor what was read only with the three conditions, else what is above spending', async () => {
+     const instant = fc.integer({ min: 1, max: 5 }).map((day) => `2027-03-0${day}T00:00:00.000Z`);
+     const facts = fc.record({
+       balance: fc.option(fc.record({ minor: fc.constantFrom(-1, 0, 1), readAt: instant })),
+@@ -272,7 +295,6 @@ describe('properties', () => {
+         const { balance } = f;
+         const proven =
+           balance !== null &&
+-          balance.minor <= 0 &&
+           [f.lastDepositEndedAt, f.lastPauseAt].every((at) => at === null || balance.readAt > at) &&
+           (f.lastDepositEndedAt !== null ||
+             !a.rows.some((r) => r.cause !== 'loss' && r.state === 'done')) &&
+@@ -283,7 +305,7 @@ describe('properties', () => {
+               (['sending', 'unknown'].includes(r.state) ||
+                 (r.state === 'failed' && r.failedHow === 'silence')),
+           );
+-        expect(leftMinor(a, f)).toBe(proven ? 0 : above);
++        expect(leftMinor(a, f)).toBe(proven ? Math.max(0, balance.minor) : above);
+       }),
+       run,
+     );
+diff --git a/packages/server/test/advertising/managed/deposit-match.test.ts b/packages/server/test/advertising/managed/deposit-match.test.ts
+index d89347874..7f765d5fb 100644
+--- a/packages/server/test/advertising/managed/deposit-match.test.ts
++++ b/packages/server/test/advertising/managed/deposit-match.test.ts
+@@ -30,6 +30,8 @@ const row = (
+   sentAt: at(minutes),
+   transactionId: null,
+   transfer: true,
++  netMinor: null,
++  endedAt: null,
+   ...more,
+ });
+ const done = { state: 'done' } as const;
+@@ -66,6 +68,7 @@ function stored(rows: readonly DepositFact[], entries: readonly TransferEntry[])
+   return rows.map((old) => {
+     const match = matched.find((found) => found.depositId === old.id);
+     if (!match) return old;
++    const { netMinor } = match;
+     const { id, outOfCenterMinor } = match.entry;
+     return {
+       ...old,
+@@ -73,6 +76,7 @@ function stored(rows: readonly DepositFact[], entries: readonly TransferEntry[])
+       failedHow: null,
+       transactionId: id,
+       movedMinor: outOfCenterMinor,
++      netMinor,
+     };
+   });
+ }
+@@ -127,6 +131,29 @@ describe('matching', () => {
+     expect(pairs([row('a', 110, 0)], [taxed])).toEqual(['t>outside']);
+   });
+ 
++  it('money in: an entry proves no tax inside a deposit while another asked for what arrived', () => {
++    const entries = [entry('t', 16, 3 * D + 60, { outOfCenterMinor: 18 })];
++    const nets = (rows: DepositFact[]) =>
++      matchTransfers('acc', rows, entries).matched.map((one) => [one.depositId, one.netMinor]);
++    const taxed = row('b', 18, 3 * D);
++    expect(nets([taxed])).toEqual([['b', 16]]);
++    // In 16 is silent and still counts: 16 and 18, not 16 and 16. Read again, nothing changes.
++    const rows = [row('a', 16, 0, silent), taxed];
++    expect(nets(rows)).toEqual([['b', null]]);
++    expect(money(stored(rows, entries))).toBe(34);
++    expect(nets(stored(rows, entries))).toEqual([['b', null]]);
++    // Staff say that the 16 never arrived: read again, the entry proves the tax.
++    const settled = stored(rows, entries).map((one) =>
++      one.id === 'a' ? { ...one, failedHow: 'staff' as const } : one,
++    );
++    expect(nets(settled)).toEqual([['b', 16]]);
++    // The other one has its entry, or was sent after this one.
++    expect(nets([row('a', 16, 0, { ...done, transactionId: 't2' }), taxed])).toEqual([['b', 16]]);
++    expect(nets([row('a', 16, 4 * D), taxed])).toEqual([['b', 16]]);
++    // Tax on top of a deposit for just what arrived.
++    expect(nets([row('a', 16, 0)])).toEqual([['a', 16]]);
++  });
++
+   it('gives two entries of one amount within ten minutes two rows', () => {
+     const rows = [row('a', 50, 0), row('b', 50, 8)];
+     expect(pairs(rows, [entry('t2', 50, 9), entry('t1', 50, 1)])).toEqual(['t1>a', 't2>b']);
+@@ -183,6 +210,79 @@ describe('matching', () => {
+     expect(pairs([row('a', -50, -D, done), row('c', -50, 0, done)], entries)).toEqual(['t>c']);
+   });
+ 
++  describe('an entry of money back whose own row took another one', () => {
++    /** Each entry in a list of its own, stored before the next is read, with what is new as `outside`. */
++    const inTurn = (rows: DepositFact[], entries: TransferEntry[]) =>
++      entries.reduce((all, one) => {
++        const { outside } = matchTransfers('acc', all, [one]);
++        const added = outside.map(({ id, deltaMinor, outOfCenterMinor, transfer }) =>
++          row(`o-${id}`, deltaMinor, 0, {
++            ...done,
++            cause: 'outside',
++            transactionId: id,
++            movedMinor: outOfCenterMinor,
++            netMinor: deltaMinor,
++            transfer,
++          }),
++        );
++        return [...stored(all, [one]), ...added];
++      }, rows);
++    const ids = (rows: DepositFact[]) => rows.map((one) => `${one.id}:${one.transactionId}`);
++    const paidIn = row('in', 100, -D, { ...done, transactionId: 't0' });
++
++    it('proves the done row that has none, so that two movements never count as three', () => {
++      // Sent at 0 and 7, TikTok's times 4 minutes early, the second listed first.
++      const rows = [paidIn, row('a', -5, 0, done), row('b', -5, 7, done)];
++      const after = inTurn(rows, [entry('tb', -5, 3), entry('ta', -5, -4)]);
++      expect(money(after)).toBe(90);
++      expect(ids(after)).toEqual(['in:t0', 'a:tb', 'b:ta']);
++      // Both in one list: each to its own row.
++      expect(pairs(rows, [entry('tb', -5, 3), entry('ta', -5, -4)])).toEqual(['ta>a', 'tb>b']);
++    });
++
++    it('also when tax makes the amounts of two rows alike', () => {
++      const rows = [paidIn, row('a', -50, 0, done), row('b', -45, 3 * H, done)];
++      const taxed = (id: string, delta: number, out: number, minutes: number) =>
++        entry(id, delta, minutes, { outOfCenterMinor: out });
++      // TikTok takes the tax from what comes back: 45 of the 50 came, and 41 of the 45.
++      const ours = inTurn(rows, [taxed('ta', -50, -45, 3 * H - 9), taxed('tb', -45, -41, 3 * H)]);
++      expect(ids(ours)).toEqual(['in:t0', 'a:ta', 'b:tb']);
++      expect(money(ours)).toBe(100 - 86);
++      // It takes the tax besides, and the second is listed first: it looks like the first one.
++      const besides = [taxed('tb', -50, -45, 3 * H), taxed('ta', -55, -50, 1)];
++      const after = inTurn(rows, besides);
++      expect(ids(after)).toEqual(['in:t0', 'a:tb', 'b:ta']);
++      expect(money(after)).toBe(100 - 90);
++    });
++
++    it('through more than two rows', () => {
++      const rows = [paidIn, row('a', -5, 0, done), row('b', -5, 7, done), row('c', -5, 14, done)];
++      const after = inTurn(rows, [entry('tc', -5, 5), entry('tb', -5, -2), entry('ta', -5, -9)]);
++      expect(money(after)).toBe(85);
++      expect(after).toHaveLength(4);
++    });
++
++    it('but nothing that cannot be an own one: it came back besides', () => {
++      const taken = row('a', -5, 0, { ...done, transactionId: 't1', movedMinor: -5, netMinor: -5 });
++      const waits = row('b', -5, D, done);
++      // No row that has its entry was sent by then; another amount; a row that is no money back by us.
++      expect(pairs([waits], [entry('t', -5, H)])).toEqual(['t>outside']);
++      expect(pairs([taken, waits], [entry('t', -5, -11)])).toEqual(['t>outside']);
++      expect(pairs([taken, waits], [entry('t', -6, H)])).toEqual(['t>outside']);
++      expect(pairs([taken, row('b', -80, D, done)], [entry('t', -5, H)])).toEqual(['t>outside']);
++      const byHand = { ...taken, cause: 'outside' } as const;
++      expect(pairs([byHand, waits], [entry('t', -5, H)])).toEqual(['t>outside']);
++      // An open row does not count as returned, so nothing proves it here.
++      expect(pairs([taken, row('b', -5, D)], [entry('t', -5, H)])).toEqual(['t>outside']);
++      expect(pairs([taken, row('b', -5, D, silent)], [entry('t', -5, H)])).toEqual(['t>outside']);
++    });
++
++    it('never for money in: there it would hide what was put in', () => {
++      const taken = row('a', 5, 0, { ...done, transactionId: 't1', movedMinor: 5, netMinor: 5 });
++      expect(pairs([taken, row('b', 5, D, done)], [entry('t', 5, H)])).toEqual(['t>outside']);
++    });
++  });
++
+   it.each([
+     ['the done row', 0, 5, 't>a'],
+     ['the open row', 5, 0, 't>b'],
+@@ -382,6 +482,77 @@ describe('properties', () => {
+     );
+   });
+ 
++  it('never more counts as returned than came back, whatever is listed first', async () => {
++    const move = fc.record({
++      size: fc.constantFrom(41, 45, 50),
++      taxed: fc.boolean(),
++      gap: fc.integer({ min: 1, max: 15 }),
++      early: fc.integer({ min: 0, max: 10 }),
++      /** `lost`, `silent`: it moved and we do not know; `never`: it did not; `hand`: somebody else moved it. */
++      how: fc.constantFrom('done', 'done', 'done', 'lost', 'silent', 'never', 'hand'),
++      listed: fc.integer({ min: 0, max: 8 }),
++    });
++    const history = fc.array(move, { minLength: 2, maxLength: 6 });
++    let mended = 0;
++    await fc.assert(
++      fc.property(history, fc.boolean(), (made, besides) => {
++        let minutes = 0;
++        const all = made.map((one, index) => {
++          minutes += one.gap;
++          const tax = one.taxed ? (besides ? 5 : -5) : 0;
++          // Asked for is the amount without tax, or, when TikTok takes the tax besides, the one with it.
++          const [net, out] = besides ? [one.size + tax, one.size] : [one.size, one.size + tax];
++          const listed = entry(`t${index}`, -net, minutes - one.early, { outOfCenterMinor: -out });
++          return {
++            ...one,
++            id: `r${index}`,
++            sent: minutes,
++            came: Math.min(net, out),
++            entry: listed,
++          };
++        });
++        let rows = [row('in', 10_000, -D, { ...done, transactionId: 't' })];
++        rows.push(
++          ...all
++            .filter((one) => one.how !== 'hand')
++            .map((one) => {
++              const state = one.how === 'done' ? done : one.how === 'silent' ? silent : {};
++              return row(one.id, -one.size, one.sent, state);
++            }),
++        );
++        for (let time = 0; time <= 8; time += 1) {
++          const list = all.filter((one) => one.how !== 'never' && one.listed <= time);
++          const entries = list.map((one) => one.entry);
++          const { matched, outside } = matchTransfers('acc', rows, entries);
++          mended += matched.filter(({ depositId, entry: { at: when } }) => {
++            const sentAt = rows.find((one) => one.id === depositId)?.sentAt ?? when;
++            return Date.parse(sentAt) - Date.parse(when) > 10 * 60_000;
++          }).length;
++          rows = [
++            ...stored(rows, entries),
++            ...outside.map(({ id, deltaMinor, outOfCenterMinor }) =>
++              row(`o-${id}`, deltaMinor, 0, {
++                ...done,
++                cause: 'outside',
++                transactionId: id,
++                movedMinor: outOfCenterMinor,
++                netMinor: deltaMinor,
++              }),
++            ),
++          ];
++          // Of what no list has yet nobody can know the tax.
++          const came = all.map((one) => {
++            if (list.includes(one)) return one.came;
++            return one.how === 'done' ? one.size : 0;
++          });
++          expect(10_000 - money(rows)).toBeLessThanOrEqual(came.reduce((sum, n) => sum + n, 0));
++        }
++      }),
++      { seed: 411_242, numRuns: 1000 },
++    );
++    expect(mended).toBeGreaterThan(20);
++  });
++
+   it('a second call after the matches are stored matches nothing new', async () => {
+     await fc.assert(
+       fc.property(rowsOf, entriesOf, (rows, entries) => {
+diff --git a/packages/server/test/advertising/managed/expected/expected.test.ts b/packages/server/test/advertising/managed/expected/expected.test.ts
+index d7964023d..8266099c3 100644
+--- a/packages/server/test/advertising/managed/expected/expected.test.ts
++++ b/packages/server/test/advertising/managed/expected/expected.test.ts
+@@ -21,10 +21,10 @@ function* members(value: unknown, name = ''): Generator<[string, unknown]> {
+ }
+ 
+ describe('the expected results', () => {
+-  it('are 12 tenants, 30 states of the money and 6 timelines, each id once', () => {
++  it('are 12 tenants, 35 states of the money and 6 timelines, each id once', () => {
+     for (const [list, size] of [
+       [choiceCases(), 12],
+-      [moneyStates(), 30],
++      [moneyStates(), 35],
+       [moneyTimelines(), 6],
+     ] as const) {
+       expect(list).toHaveLength(size);
+@@ -43,7 +43,7 @@ describe('the expected results', () => {
+         expect(String(value).trim().length, one.id).toBeGreaterThan(10);
+       }
+     }
+-    expect(whys).toBeGreaterThan(12 + 30 + 6);
++    expect(whys).toBeGreaterThan(12 + 35 + 6);
+   });
+ 
+   it('are refused when an amount is no safe integer, a why is empty or a member is unknown', () => {
+diff --git a/packages/server/test/advertising/managed/expected/money.json b/packages/server/test/advertising/managed/expected/money.json
+index 18b5ee33a..7c58b44ad 100644
+--- a/packages/server/test/advertising/managed/expected/money.json
++++ b/packages/server/test/advertising/managed/expected/money.json
+@@ -47,7 +47,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 300,
+@@ -92,7 +94,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 300,
+@@ -137,7 +141,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 300,
+@@ -182,7 +188,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 270,
+@@ -227,7 +235,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 270,
+@@ -272,7 +282,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 200,
+@@ -317,7 +329,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 280,
+@@ -362,7 +376,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -373,7 +389,9 @@
+             "failedHow": null,
+             "sentAt": null,
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": null
+           }
+         ],
+         "spentMinor": 80,
+@@ -418,7 +436,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -429,7 +449,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": null
+           }
+         ],
+         "spentMinor": 80,
+@@ -474,7 +496,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -485,7 +509,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": null
+           }
+         ],
+         "spentMinor": 80,
+@@ -530,7 +556,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -541,7 +569,9 @@
+             "failedHow": "answer",
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 80,
+@@ -586,7 +616,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -597,7 +629,9 @@
+             "failedHow": "silence",
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-03T05:00:00.000Z"
+           }
+         ],
+         "spentMinor": 80,
+@@ -642,7 +676,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -653,7 +689,9 @@
+             "failedHow": "staff",
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 80,
+@@ -698,7 +736,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -709,7 +749,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 50,
+@@ -754,7 +796,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -765,7 +809,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": null
+           }
+         ],
+         "spentMinor": 50,
+@@ -810,7 +856,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": "t1",
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -821,7 +869,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": "t2",
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 30,
+@@ -853,7 +903,7 @@
+   },
+   {
+     "id": "moved-more-in-less-back",
+-    "why": "In: 100, and 119 with tax: the higher, 119. Back: 50, and 45 by TikTok: the smaller, 45. putIn 119 - 45 = 74. free 100 - 74 = 26. spentMonth: higher of 30 and 74 - 20 = 54. month 500 - 54 - 20 = 426. in: lowest of 60 - 20, 426, 26 = 26. held 74 - (30 + 60) is below 0: 0.",
++    "why": "In: 100 asked for, 119 taken with tax, 100 arrived: 100 counts and the 19 are ours, because contract section 6, point 31 (a), says that an entry proves the tax (before: the higher, 119). Back: 50, and 45 by TikTok: the smallest, 45. putIn 100 - 45 = 55. free 100 - 55 = 45. spentMonth: higher of 30 and 55 - 20 = 35. month 500 - 35 - 20 = 445. in: lowest of 60 - 20, 445, 45 = 40. held 55 - (30 + 60) is below 0: 0.",
+     "given": {
+       "account": {
+         "rows": [
+@@ -866,7 +916,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": "t1",
+-            "transfer": true
++            "transfer": true,
++            "netMinor": 100,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -877,7 +929,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-02T04:00:00.000Z",
+             "transactionId": "t2",
+-            "transfer": true
++            "transfer": true,
++            "netMinor": -50,
++            "endedAt": "2027-03-02T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 30,
+@@ -897,11 +951,11 @@
+       "untilEndMinor": 60
+     },
+     "expect": {
+-      "putIn": 74,
+-      "free": 26,
+-      "month": 426,
++      "putIn": 55,
++      "free": 45,
++      "month": 445,
+       "in": {
+-        "deltaMinor": 26,
++        "deltaMinor": 40,
+         "small": false
+       },
+       "held": 0
+@@ -922,7 +976,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -933,7 +989,9 @@
+             "failedHow": null,
+             "sentAt": null,
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T05:00:00.000Z"
+           }
+         ],
+         "spentMinor": 60,
+@@ -978,7 +1036,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -989,7 +1049,9 @@
+             "failedHow": null,
+             "sentAt": null,
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T05:00:00.000Z"
+           },
+           {
+             "id": "d3",
+@@ -1000,7 +1062,9 @@
+             "failedHow": null,
+             "sentAt": null,
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T05:00:00.000Z"
+           }
+         ],
+         "spentMinor": 60,
+@@ -1050,7 +1114,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 60,
+@@ -1095,7 +1161,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 60,
+@@ -1140,7 +1208,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 108,
+@@ -1185,7 +1255,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -1196,7 +1268,9 @@
+             "failedHow": null,
+             "sentAt": null,
+             "transactionId": "t2",
+-            "transfer": false
++            "transfer": false,
++            "netMinor": -60,
++            "endedAt": "2027-03-02T05:00:00.000Z"
+           }
+         ],
+         "spentMinor": 0,
+@@ -1241,7 +1315,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           },
+           {
+             "id": "d2",
+@@ -1252,7 +1328,9 @@
+             "failedHow": null,
+             "sentAt": null,
+             "transactionId": "t2",
+-            "transfer": false
++            "transfer": false,
++            "netMinor": 60,
++            "endedAt": "2027-03-02T05:00:00.000Z"
+           }
+         ],
+         "spentMinor": 0,
+@@ -1297,7 +1375,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 100,
+@@ -1342,7 +1422,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 100,
+@@ -1387,7 +1469,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 50,
+@@ -1433,7 +1517,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 100,
+@@ -1483,7 +1569,9 @@
+             "failedHow": null,
+             "sentAt": "2027-03-01T04:00:00.000Z",
+             "transactionId": null,
+-            "transfer": true
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
+           }
+         ],
+         "spentMinor": 100,
+@@ -1517,5 +1605,253 @@
+       "held": 80,
+       "back": -60
+     }
++  },
++  {
++    "id": "tax-on-top-is-ours",
++    "why": "100 received and asked for, 119 taken, 100 arrived. The entry proves the 19 on top: they are our cost and touch nothing of the customer's. putIn 100. free 100 - 100 = 0, not -19. spentMonth: higher of 40 and 100 - 60 = 40. month 500 - 40 - 60 = 400. in: lowest of 100 - 60, 400, 0 = 0. held 100 - (40 + 100) is below 0: 0.",
++    "given": {
++      "account": {
++        "rows": [
++          {
++            "id": "d1",
++            "deltaMinor": 100,
++            "movedMinor": 119,
++            "cause": "top_up",
++            "state": "done",
++            "failedHow": null,
++            "sentAt": "2027-03-01T04:00:00.000Z",
++            "transactionId": "t1",
++            "transfer": true,
++            "netMinor": 100,
++            "endedAt": "2027-03-01T04:00:01.000Z"
++          }
++        ],
++        "spentMinor": 40,
++        "seenMinor": 100
++      },
++      "balanceMinor": 60,
++      "receivedMinor": 100,
++      "costs": [],
++      "otherPutIns": [],
++      "limitMinor": 500,
++      "nextLimitMinor": null,
++      "figuresMonthMinor": 40,
++      "baseMinor": null,
++      "spentBeforeMonthMinor": 0,
++      "needMinor": 100,
++      "minInMinor": null,
++      "untilEndMinor": 100
++    },
++    "expect": {
++      "putIn": 100,
++      "free": 0,
++      "month": 400,
++      "in": {
++        "deltaMinor": 0,
++        "small": false
++      },
++      "held": 0
++    }
++  },
++  {
++    "id": "tax-inside-is-ours",
++    "why": "110 asked for and taken, 100 arrived. The entry proves the 10 inside: our cost, so the customer has them once more. putIn 100. free 110 - 100 = 10. spentMonth: higher of 40 and 100 - 60 = 40. month 500 - 40 - 60 = 400. in: lowest of 100 - 60, 400, 10 = 10. held 100 - (40 + 100) is below 0: 0.",
++    "given": {
++      "account": {
++        "rows": [
++          {
++            "id": "d1",
++            "deltaMinor": 110,
++            "movedMinor": 110,
++            "cause": "top_up",
++            "state": "done",
++            "failedHow": null,
++            "sentAt": "2027-03-01T04:00:00.000Z",
++            "transactionId": "t1",
++            "transfer": true,
++            "netMinor": 100,
++            "endedAt": "2027-03-01T04:00:01.000Z"
++          }
++        ],
++        "spentMinor": 40,
++        "seenMinor": 100
++      },
++      "balanceMinor": 60,
++      "receivedMinor": 110,
++      "costs": [],
++      "otherPutIns": [],
++      "limitMinor": 500,
++      "nextLimitMinor": null,
++      "figuresMonthMinor": 40,
++      "baseMinor": null,
++      "spentBeforeMonthMinor": 0,
++      "needMinor": 100,
++      "minInMinor": null,
++      "untilEndMinor": 100
++    },
++    "expect": {
++      "putIn": 100,
++      "free": 10,
++      "month": 400,
++      "in": {
++        "deltaMinor": 10,
++        "small": false
++      },
++      "held": 0
++    }
++  },
++  {
++    "id": "net-above-the-asked",
++    "why": "100 asked for, and the entry says that 110 arrived and 121 were taken: what lies there counts, 110. free 130 - 110 = 20. spentMonth: higher of 0 and 110 - 110 = 0. month 500 - 0 - 110 = 390. in: lowest of 200 - 110, 390, 20 = 20. held 110 - (0 + 200) is below 0: 0.",
++    "given": {
++      "account": {
++        "rows": [
++          {
++            "id": "d1",
++            "deltaMinor": 100,
++            "movedMinor": 121,
++            "cause": "top_up",
++            "state": "done",
++            "failedHow": null,
++            "sentAt": "2027-03-01T04:00:00.000Z",
++            "transactionId": "t1",
++            "transfer": true,
++            "netMinor": 110,
++            "endedAt": "2027-03-01T04:00:01.000Z"
++          }
++        ],
++        "spentMinor": 0,
++        "seenMinor": 110
++      },
++      "balanceMinor": 110,
++      "receivedMinor": 130,
++      "costs": [],
++      "otherPutIns": [],
++      "limitMinor": 500,
++      "nextLimitMinor": null,
++      "figuresMonthMinor": 0,
++      "baseMinor": null,
++      "spentBeforeMonthMinor": 0,
++      "needMinor": 200,
++      "minInMinor": null,
++      "untilEndMinor": 200
++    },
++    "expect": {
++      "putIn": 110,
++      "free": 20,
++      "month": 390,
++      "in": {
++        "deltaMinor": 20,
++        "small": false
++      },
++      "held": 0
++    }
++  },
++  {
++    "id": "tax-out-of-the-balance",
++    "why": "100 in, 90 spent, 9 tax taken out of the balance, 1 lies there. No entry and no figure proves the tax: all 100 stay put in and nothing is freed. free 100 - 100 = 0. spentMonth: higher of 90 and 100 - 1 = 99. month 500 - 99 - 1 = 400. in: lowest of 50 - 1, 400, 0 = 0. held 100 - (90 + 50) is below 0: 0.",
++    "given": {
++      "account": {
++        "rows": [
++          {
++            "id": "d1",
++            "deltaMinor": 100,
++            "movedMinor": null,
++            "cause": "top_up",
++            "state": "done",
++            "failedHow": null,
++            "sentAt": "2027-03-01T04:00:00.000Z",
++            "transactionId": null,
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
++          }
++        ],
++        "spentMinor": 90,
++        "seenMinor": 91
++      },
++      "balanceMinor": 1,
++      "receivedMinor": 100,
++      "costs": [],
++      "otherPutIns": [],
++      "limitMinor": 500,
++      "nextLimitMinor": null,
++      "figuresMonthMinor": 90,
++      "baseMinor": null,
++      "spentBeforeMonthMinor": 0,
++      "needMinor": 50,
++      "minInMinor": null,
++      "untilEndMinor": 50
++    },
++    "expect": {
++      "putIn": 100,
++      "free": 0,
++      "month": 400,
++      "in": {
++        "deltaMinor": 0,
++        "small": false
++      },
++      "held": 0
++    }
++  },
++  {
++    "id": "tax-written-off",
++    "why": "The same account a week later: the job wrote off the 9. putIn 100 - 9 = 91. free 100 - 91 = 9. spentMonth: higher of 90 and 91 - 1 = 90. month 500 - 90 - 1 = 409. in: lowest of 50 - 1, 409, 9 = 9. held 91 - (90 + 50) is below 0: 0.",
++    "given": {
++      "account": {
++        "rows": [
++          {
++            "id": "d1",
++            "deltaMinor": 100,
++            "movedMinor": null,
++            "cause": "top_up",
++            "state": "done",
++            "failedHow": null,
++            "sentAt": "2027-03-01T04:00:00.000Z",
++            "transactionId": null,
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-01T04:00:01.000Z"
++          },
++          {
++            "id": "d2",
++            "deltaMinor": -9,
++            "movedMinor": null,
++            "cause": "loss",
++            "state": "done",
++            "failedHow": null,
++            "sentAt": null,
++            "transactionId": null,
++            "transfer": true,
++            "netMinor": null,
++            "endedAt": "2027-03-02T05:00:00.000Z"
++          }
++        ],
++        "spentMinor": 90,
++        "seenMinor": 91
++      },
++      "balanceMinor": 1,
++      "receivedMinor": 100,
++      "costs": [],
++      "otherPutIns": [],
++      "limitMinor": 500,
++      "nextLimitMinor": null,
++      "figuresMonthMinor": 90,
++      "baseMinor": null,
++      "spentBeforeMonthMinor": 0,
++      "needMinor": 50,
++      "minInMinor": null,
++      "untilEndMinor": 50
++    },
++    "expect": {
++      "putIn": 91,
++      "free": 9,
++      "month": 409,
++      "in": {
++        "deltaMinor": 9,
++        "small": false
++      },
++      "held": 0
++    }
+   }
+ ]
+diff --git a/packages/server/test/advertising/managed/expected/read.ts b/packages/server/test/advertising/managed/expected/read.ts
+index a9f8731ab..9d8e43ba5 100644
+--- a/packages/server/test/advertising/managed/expected/read.ts
++++ b/packages/server/test/advertising/managed/expected/read.ts
+@@ -95,6 +95,8 @@ const depositFact = z.strictObject({
+   sentAt: instant.nullable(),
+   transactionId: filled.nullable(),
+   transfer: z.boolean(),
++  netMinor: minor.nullable(),
++  endedAt: instant.nullable(),
+ });
+ const moneyGiven = z.strictObject({
+   /** `seenMinor` as it is kept: deposits in claimed since the reading added, those back done since off. */
+@@ -247,7 +249,7 @@ const read = (name: string, from: URL): unknown =>
+ /** The twelve tenants of `choice.json`. */
+ export const choiceCases = (): ChoiceCase[] => z.array(choiceCase).parse(read('choice.json', here));
+ 
+-/** The thirty states of `money.json`. */
++/** The thirty-five states of `money.json`. */
+ export const moneyStates = (): MoneyState[] => z.array(moneyState).parse(read('money.json', here));
+ 
+ /** The timelines `attacks/money-1.json` to `money-6.json`, in that order. */
+diff --git a/packages/server/test/advertising/managed/free-half.test.ts b/packages/server/test/advertising/managed/free-half.test.ts
+index f7072fdc4..bbf328d23 100644
+--- a/packages/server/test/advertising/managed/free-half.test.ts
++++ b/packages/server/test/advertising/managed/free-half.test.ts
+@@ -115,6 +115,9 @@ const deposit = (over: Partial<DepositFact> & { deltaMinor: number }): DepositFa
+   sentAt: NOW,
+   transactionId: null,
+   transfer: true,
++  // TikTok's amount without tax is written and read by the store of the deposits (TADMS18d), not here.
++  netMinor: null,
++  endedAt: over.state === undefined || over.state === 'done' ? NOW : null,
+   ...over,
+ });
+ 
+@@ -173,10 +176,16 @@ const choiceOf = (row: RequestRow | null, now: string): ChoiceInput => ({
+ /** The stored deposits and the last look at the money of one account, in the shape of the rules. */
+ const moneyOf = (db: TenantDb, accountId: string, spentMinor: number): Promise<AccountMoney> =>
+   db.read(async (tx) => {
+-    const rows = await tx.query<Omit<DepositFact, 'sentAt'> & { sentAt: Date | null }>(
++    const rows = await tx.query<
++      Omit<DepositFact, 'sentAt' | 'endedAt' | 'netMinor'> & {
++        sentAt: Date | null;
++        endedAt: Date | null;
++      }
++    >(
+       `select id, delta_minor::float8 as "deltaMinor", moved_minor::float8 as "movedMinor", cause,
+               state, failed_how as "failedHow", sent_at as "sentAt",
+-              transaction_id as "transactionId", is_transfer as transfer
++              transaction_id as "transactionId", is_transfer as transfer,
++              ended_at as "endedAt"
+          from tenant.ads_deposits where account_id = $1::uuid order by id`,
+       [accountId],
+     );
+@@ -185,7 +194,12 @@ const moneyOf = (db: TenantDb, accountId: string, spentMinor: number): Promise<A
+       [accountId],
+     );
+     return {
+-      rows: rows.map((row) => ({ ...row, sentAt: row.sentAt?.toISOString() ?? null })),
++      rows: rows.map((row) => ({
++        ...row,
++        netMinor: null,
++        sentAt: row.sentAt?.toISOString() ?? null,
++        endedAt: row.endedAt?.toISOString() ?? null,
++      })),
+       spentMinor,
+       seenMinor: balance?.seen ?? null,
+     };
+@@ -211,7 +225,7 @@ const store = (c: Customer, accountId: string, seenMinor: number) =>
+           d.sentAt,
+           d.transactionId,
+           d.failedHow,
+-          d.state === 'done' ? NOW : null,
++          d.endedAt,
+           d.transfer,
+         ],
+       );
+@@ -390,7 +404,7 @@ describe('two tenants from their details to their money', () => {
+       transfer: true,
+     };
+     expect(matchTransfers(a.externalId, moneyA.rows, [entry])).toEqual({
+-      matched: [{ depositId: a.deposits[2]?.id, entry }],
++      matched: [{ depositId: a.deposits[2]?.id, entry, netMinor: 5_000 }],
+       outside: [],
+     });
+     expect(() => matchTransfers(b.externalId, moneyB.rows, [entry])).toThrow('another account');
+diff --git a/packages/server/test/advertising/managed/model/books.ts b/packages/server/test/advertising/managed/model/books.ts
+index 830bd9d50..7478f930a 100644
+--- a/packages/server/test/advertising/managed/model/books.ts
++++ b/packages/server/test/advertising/managed/model/books.ts
+@@ -5,6 +5,7 @@ import type {
+   AccountMoney,
+   DepositFact,
+ } from '../../../../src/advertising/managed/deposit-amount.ts';
++import type { DatedReading } from '../../../../src/advertising/managed/deposit-gap.ts';
+ import { type Answers, DAY, HOUR } from './platform.ts';
+ import type { Rules } from './rules.ts';
+ 
+@@ -16,8 +17,7 @@ export interface Row extends DepositFact {
+   reads: number;
+   lastCompleteAt: number | null;
+   lookedAt: number;
+-  /** When it ended (`done`, `failed`), and in which order things happened. */
+-  endedAt: number | null;
++  /** In which order things happened. */
+   claimed: number;
+   ended: number;
+ }
+@@ -36,6 +36,8 @@ type Ask = Parameters<Rules['amountBack']>[0]['ask'];
+ const WEEK = 7 * DAY;
+ export const isOpen = (row: DepositFact) => row.state === 'sending' || row.state === 'unknown';
+ export const isSilent = (row: DepositFact) => row.state === 'failed' && row.failedHow === 'silence';
++/** A deposit our job sent: no loss, and none that only the list told us of. */
++export const isOwn = (row: DepositFact) => row.cause !== 'outside' && row.cause !== 'loss';
+ 
+ export class Books {
+   readonly rows: Row[] = [];
+@@ -44,10 +46,12 @@ export class Books {
+   lastPauseAt: number | null = null;
+   /** The last list broke off and is read again as soon as that is possible. */
+   listOwed = false;
+-  private lastCompleteAt: number | null = null;
++  /** The last reading of each day, the newest 21 (contract section 7). */
++  readings: DatedReading[] = [];
++  /** Since when every reading found the account suspended. Such a 0 is no dated reading: see `gap`. */
++  private suspendedSince: { day: string; at: string } | null = null;
++  lastCompleteAt: number | null = null;
+   private lastLongAt: number | null = null;
+-  /** What could be written off, at each reading. */
+-  private gaps: { at: number; minor: number }[] = [];
+   private order = 0;
+   private readonly openedAt: number;
+ 
+@@ -75,7 +79,7 @@ export class Books {
+       balanceMinor: reading.minor,
+     });
+     for (const row of this.rows) {
+-      if (row.cause === 'outside' || row.cause === 'loss') continue;
++      if (!isOwn(row)) continue;
+       const never = row.state === 'failed' && row.failedHow !== 'silence';
+       if (row.deltaMinor > 0 && row.claimed > reading.order && !never) seen += row.deltaMinor;
+       if (row.deltaMinor < 0 && row.ended > reading.order && row.state === 'done') {
+@@ -116,13 +120,14 @@ export class Books {
+       sentAt: null,
+       transactionId: null,
+       transfer: true,
++      netMinor: null,
+       sentMinute: now,
+       balanceBefore: this.reading?.minor ?? 0,
+       balanceSince: null,
+       reads: 0,
+       lastCompleteAt: null,
+       lookedAt: now,
+-      endedAt: null,
++      endedAt: row.state === undefined ? this.tenant.instant(now) : null,
+       claimed: this.order,
+       ended: 0,
+       ...row,
+@@ -133,20 +138,26 @@ export class Books {
+ 
+   private end(row: Row, state: 'done' | 'failed', failedHow: Row['failedHow'] = null): void {
+     this.order += 1;
+-    Object.assign(row, { state, failedHow, ended: this.order, endedAt: this.tenant.now() });
++    const endedAt = this.tenant.instant(this.tenant.now());
++    Object.assign(row, { state, failedHow, ended: this.order, endedAt });
+   }
+ 
+-  /** A loss, or above 0 its reversal; both lower or raise the two figures of the month (Q41.1240). */
+-  private bookLoss(deltaMinor: number): void {
+-    this.add({ deltaMinor, cause: 'loss' });
++  /** The two figures of the month follow what is ours from now on (Q41.1240); below 0 they rise again. */
++  private lowerBase(byMinor: number): void {
+     const { month, baseMinor, outMinor } = this.base;
+     this.base = {
+       month,
+-      baseMinor: baseMinor === null ? null : baseMinor + deltaMinor,
+-      outMinor: outMinor === null ? null : outMinor + deltaMinor,
++      baseMinor: baseMinor === null ? null : baseMinor - byMinor,
++      outMinor: outMinor === null ? null : outMinor - byMinor,
+     };
+   }
+ 
++  /** A loss, or above 0 its reversal. */
++  private bookLoss(deltaMinor: number): void {
++    this.add({ deltaMinor, cause: 'loss' });
++    this.lowerBase(-deltaMinor);
++  }
++
+   /** A reading of the balance, with all that hangs on it. Answers the loss it reverses. */
+   read(): number {
+     const now = this.tenant.now();
+@@ -163,12 +174,20 @@ export class Books {
+       const since = row.balanceSince ?? minor;
+       row.balanceSince = row.deltaMinor > 0 ? Math.max(since, minor) : Math.min(since, minor);
+     }
+-    this.gaps.push({ at: now, minor: this.mayWriteOff() });
++    const askedAt = this.tenant.instant(now);
++    const day = askedAt.slice(0, 10);
++    if (this.answers.suspended) {
++      this.suspendedSince ??= { day, at: askedAt };
++      return reversed;
++    }
++    this.suspendedSince = null;
++    const before = this.readings.filter((one) => one.day !== day);
++    this.readings = [...before, { day, askedAt, balanceMinor: minor }].slice(-21);
+     return reversed;
+   }
+ 
+-  /** Reads the list and gives its entries to the rows; false when the reading broke off. */
+-  list(): boolean {
++  /** Reads the list and gives its entries to the rows; false when the reading broke off. `long`: 35 days back. */
++  list(long = false): boolean {
+     const now = this.tenant.now();
+     const { instant } = this.tenant;
+     const at = (minute: number | null) => (minute === null ? null : instant(minute));
+@@ -177,7 +196,7 @@ export class Books {
+         ? instant(this.openedAt - HOUR)
+         : this.rules.readListFrom({
+             lastCompleteAt: at(this.lastCompleteAt),
+-            lastLongAt: at(this.lastLongAt),
++            lastLongAt: long ? null : at(this.lastLongAt),
+             now: instant(now),
+           });
+     const entries = this.answers.list(from);
+@@ -185,24 +204,30 @@ export class Books {
+     if (entries === null) return false;
+     const { matched, outside } = this.rules.matchTransfers(this.answers.id, this.rows, entries);
+     let backFound = false;
+-    for (const { depositId, entry } of matched) {
++    for (const { depositId, entry, netMinor } of matched) {
+       const row = this.rows.find((one) => one.id === depositId);
+       if (!row) throw new Error(`no row ${depositId}`);
+-      if (row.transactionId === entry.id) continue;
++      if (row.transactionId === entry.id && row.netMinor === netMinor) continue;
+       if (row.state !== 'done') {
+         backFound ||= row.deltaMinor < 0;
+         this.end(row, 'done');
++      } else if (netMinor !== null && row.deltaMinor > netMinor && netMinor > 0) {
++        // Tax inside a deposit that counted whole until now: it is our cost from here on.
++        this.lowerBase(row.deltaMinor - netMinor);
+       }
+       row.transactionId = entry.id;
+       row.movedMinor = entry.outOfCenterMinor;
++      row.netMinor = netMinor;
+     }
+-    for (const entry of outside) {
+-      const { id, deltaMinor, outOfCenterMinor: movedMinor, transfer } = entry;
++    for (const { id, deltaMinor, outOfCenterMinor: movedMinor, transfer, at: sentAt } of outside) {
+       backFound ||= transfer && deltaMinor < 0;
+-      this.add({ deltaMinor, movedMinor, cause: 'outside', transactionId: id, transfer });
++      const known = { movedMinor, netMinor: deltaMinor, transactionId: id, transfer, sentAt };
++      this.add({ deltaMinor, cause: 'outside', ...known });
+     }
+     this.lastCompleteAt = now;
+-    if (from <= instant(now - 35 * DAY)) this.lastLongAt = now;
++    // From the first day of the account is as long as it can be.
++    const longBack = Math.max(now - 35 * DAY, this.openedAt - HOUR);
++    if (from <= instant(longBack)) this.lastLongAt = now;
+     for (const row of this.rows.filter(isOpen)) {
+       row.reads += 1;
+       row.lastCompleteAt = now;
+@@ -281,7 +306,7 @@ export class Books {
+     const today = this.rows.filter(
+       (row) =>
+         row.deltaMinor > 0 &&
+-        row.sentAt !== null &&
++        isOwn(row) &&
+         row.sentMinute > from &&
+         (row.state === 'done' || isOpen(row)),
+     );
+@@ -324,16 +349,38 @@ export class Books {
+     return this.sendIn(needMinor, limitMinor, minInMinor);
+   }
+ 
+-  /** What staff may still write off now. */
+-  mayWriteOff(): number {
+-    return this.rules.lossRoom(this.money(), this.reading?.minor ?? 0) - this.lossesMinor();
++  /**
++   * The gap that the dated readings prove now, with the spending through the day of the one that counts. What a
++   * suspended account keeps is written off by staff alone, like that of a closed one nobody can read, and only
++   * while it is suspended: were its 0 a reading like any other, it would prove a loss a week after the money came
++   * back.
++   */
++  private gap(by: 'staff' | 'job'): { gapMinor: number; spentThroughMinor: number } {
++    // The daily look misses an entry that is listed more than 48 hours late, such as money that came back by
++    // hand. So before anything is written off the list is read from 35 days back.
++    const first = this.gapSince(by, this.lastCompleteAt);
++    if (first.gapMinor === 0 || !this.list(true)) return { ...first, gapMinor: 0 };
++    return this.gapSince(by, this.lastLongAt);
+   }
+ 
+-  /** What is missing at every reading of the last 7 days; 0 when it was not watched so long. */
+-  missingForAWeek(): number {
+-    const from = this.tenant.now() - WEEK;
+-    const before = this.gaps.findLastIndex((gap) => gap.at <= from);
+-    return before < 0 ? 0 : Math.min(...this.gaps.slice(before).map((gap) => gap.minor));
++  private gapSince(by: 'staff' | 'job', listReadAt: number | null) {
++    const { instant } = this.tenant;
++    const reading = this.rules.gapReading({
++      rows: this.rows,
++      readings: this.readings,
++      listReadAt: listReadAt === null ? null : instant(listReadAt),
++      closedUnreadSince: by === 'staff' ? this.suspendedSince : null,
++      now: instant(this.tenant.now()),
++    });
++    if (reading === null) return { gapMinor: 0, spentThroughMinor: 0 };
++    const spentThroughMinor = this.rules.spentThrough(this.answers.figuresThrough(reading.day));
++    const gapMinor = this.rules.gapMinor({ rows: this.rows, reading, spentThroughMinor });
++    return { gapMinor, spentThroughMinor: spentThroughMinor ?? 0 };
++  }
++
++  /** What staff may write off now. */
++  mayWriteOff(): number {
++    return this.gap('staff').gapMinor;
+   }
+ 
+   writeOff(minor: number): void {
+@@ -341,18 +388,33 @@ export class Books {
+     this.bookLoss(-minor);
+   }
+ 
++  /** The daily job writes off by itself what tax can be (contract section 6, point 36). Answers how much. */
++  writeOffByJob(): number {
++    const minor = this.rules.autoWriteOff({
++      ...this.gap('job'),
++      standingMinor: this.lossesMinor(),
++    });
++    if (minor > 0) this.bookLoss(-minor);
++    return minor;
++  }
++
+   /**
+    * Staff look at TikTok's page, `takes` after they were asked: at an entry of an unclear type, and at a row in
+    * doubt or silent once nothing can move any more, for it or for another row of the same amount: TikTok's
+-   * page does not say which of the two an entry is. They answer right; an entry that another row has is no
+-   * proof for this one.
++   * page does not say which of the two an entry is. They answer right: it arrived when the page has an entry
++   * more than our list, its own or, when another row took that, the one of that row.
+    */
+   staff(settledAfter: number, takes: number): void {
+     const now = this.tenant.now();
+     const page = this.answers.page();
+-    const taken = new Set(this.rows.map((row) => row.transactionId));
++    const arrived = (row: Row): boolean => {
++      const own = page.find((entry) => entry.request === row.id);
++      const holder = this.rows.find((one) => own && one.transactionId === own.id);
++      if (!own || !holder) return own !== undefined;
++      return holder !== row && isOwn(holder) && arrived(holder);
++    };
+     for (const row of this.rows) {
+-      const alike = this.rows.filter((one) => one.sentAt && one.deltaMinor === row.deltaMinor);
++      const alike = this.rows.filter((one) => isOwn(one) && one.deltaMinor === row.deltaMinor);
+       const lastSent = Math.max(...alike.map((one) => one.sentMinute));
+       const asked = isOpen(row) || isSilent(row) ? lastSent + settledAfter : row.sentMinute;
+       if (now < asked + takes) continue;
+@@ -361,7 +423,7 @@ export class Books {
+         else this.end(row, 'failed', 'staff');
+       }
+       if (!isOpen(row) && !isSilent(row)) continue;
+-      const there = page.some((entry) => entry.request === row.id && !taken.has(entry.id));
++      const there = arrived(row);
+       this.end(row, there ? 'done' : 'failed', there ? null : 'staff');
+     }
+   }
+@@ -369,10 +431,10 @@ export class Books {
+   /** What may still lie there when nobody looks any more (Q41.1202). */
+   leftMinor(): number {
+     const { instant } = this.tenant;
+-    const ends = this.rows.flatMap((row) => row.endedAt ?? []);
++    const ends = this.rows.flatMap((row) => (row.cause === 'loss' ? [] : (row.endedAt ?? [])));
+     return this.rules.leftMinor(this.money(), {
+       balance: this.reading && { minor: this.reading.minor, readAt: instant(this.reading.at) },
+-      lastDepositEndedAt: ends.length === 0 ? null : instant(Math.max(...ends)),
++      lastDepositEndedAt: ends.sort().at(-1) ?? null,
+       lastPauseAt: this.lastPauseAt === null ? null : instant(this.lastPauseAt),
+     });
+   }
+diff --git a/packages/server/test/advertising/managed/model/model.test.ts b/packages/server/test/advertising/managed/model/model.test.ts
+index 30a561689..53a31a606 100644
+--- a/packages/server/test/advertising/managed/model/model.test.ts
++++ b/packages/server/test/advertising/managed/model/model.test.ts
+@@ -75,6 +75,63 @@ function twoTransfersBack(played: Rules): number {
+   return platform.outMinor;
+ }
+ 
++/**
++ * Paid 20, in 20. Back 5 at minute 241 and 5 more at 248, both done; TikTok's times are 4 minutes early and the
++ * second entry is listed first. Then 2 are spent and no figure shows it. What leaves in all.
++ */
++function secondEntryFirst(played: Rules): number {
++  const world = new World(played, Date.UTC(2027, 2, 1));
++  world.receivedMinor = 20;
++  const { books, platform } = world.account('first');
++  expect(books.run(MUCH, MUCH, null)).toBe(20);
++  for (const [minute, listedAfter] of [
++    [241, DAY],
++    [248, 0],
++  ] as const) {
++    world.moveTo(minute);
++    platform.plans = [plan({ movesAt: minute, early: 4, listedAfter })];
++    books.read();
++    expect(books.sendBack({ how: 'amount', minor: 5 })).toBe(-5);
++  }
++  world.moveTo(5 * HOUR);
++  books.list();
++  expect(books.run(MUCH, MUCH, null)).toBe(10);
++  platform.spend(2, 2 * DAY);
++  world.moveTo(241 + DAY);
++  books.list();
++  books.run(MUCH, MUCH, null);
++  return platform.outMinor;
++}
++
++/**
++ * Paid 100, in 100, 20 spent and no figure shows it. The account is suspended, staff write off all it keeps, the
++ * money lies there again: 20 of the loss stand until the figures come. Before they do, 20 more are sent, no
++ * answer comes and they are late. They are called silent, and 20 more are paid. What leaves in all.
++ */
++function lossBehindDoubt(played: Rules): number {
++  const { world, books, platform } = hundred(played);
++  world.moveTo(HOUR);
++  platform.suspend(null);
++  books.read();
++  world.moveTo(9 * DAY);
++  books.list();
++  books.writeOff(books.mayWriteOff());
++  platform.suspend(world.now());
++  platform.moveTo(world.now());
++  platform.spend(20, 10 * DAY);
++  books.read();
++  platform.plans = [plan({ answer: 'none', movesAt: 11 * DAY })];
++  expect(books.run(MUCH, MUCH, null)).toBe(20);
++  for (const hour of [1, 6, 24]) {
++    world.moveTo(9 * DAY + hour * HOUR);
++    books.look();
++  }
++  expect(books.openRow()).toBeUndefined();
++  world.receivedMinor += 20;
++  books.run(MUCH, MUCH, null);
++  return platform.outMinor + platform.comingMinor();
++}
++
+ /**
+  * Paid 100, all in one account, 50 spent and unreported; the 50 that lie there are asked back, no answer comes
+  * and nothing moves. What a second account gets.
+@@ -109,10 +166,54 @@ const twoAlikeInDoubt: History = {
+   })),
+   events: [
+     [70 * HOUR, { kind: 'paid', minor: 30 }],
+-    [90 * HOUR, { kind: 'spent', percent: 100, lag: 24 * HOUR, listed: false }],
++    [90 * HOUR, { kind: 'spent', percent: 100, lag: 24 * HOUR, listed: false, tax: null }],
+   ],
+ };
+ 
++/**
++ * A customer that starts and stops: every 4 days it pays 50 more, spends most of what lies there one evening and stops,
++ * and TikTok takes 10 % tax for it days later, between two readings, once after the month has turned and once
++ * after it stopped for good. 60 days, all by the daily job.
++ */
++function startsAndStops(played: Rules) {
++  const events: History['events'] = Array.from({ length: 10 }, (_, n) => [
++    [DAY, { kind: 'paid', minor: 50 }],
++    [
++      DAY,
++      {
++        kind: 'spent',
++        percent: 80,
++        lag: 24 * HOUR,
++        listed: false,
++        tax: { percent: 10, after: 30 * HOUR + n * HOUR, heldFor: 0, listedAfter: null },
++      },
++    ],
++    // Staff write off all they may in the night after it, while no figure has the spending yet.
++    [6 * HOUR, { kind: 'written_off', percent: 100 }],
++    [2 * DAY - 6 * HOUR, { kind: 'list' }],
++  ]).flat() as History['events'];
++  const answers = Array.from({ length: 2 }, (_, n) => ({
++    how: 'given' as const,
++    late: HOUR,
++    listedAfter: 0,
++    early: 0,
++    tax: { how: n === 0 ? ('inside' as const) : ('top' as const), percent: 10 },
++  }));
++  return runHistory(
++    {
++      turnAfter: 19,
++      limitMinor: 1000,
++      needMinor: 1000,
++      minInMinor: null,
++      staffDays: 1,
++      paidMinor: 100,
++      answers,
++      events: [[20 * HOUR, { kind: 'list' }], ...events],
++    },
++    played,
++  );
++}
++
+ describe('what must come out', () => {
+   it.each(timelines)('$id: $title', (timeline) => {
+     expect(playTimeline(timeline, rules)).toEqual([]);
+@@ -126,6 +227,15 @@ describe('what must come out', () => {
+     expect(twoTransfersBack(rules)).toBe(100);
+   });
+ 
++  it('two transfers back, the second entry listed first: paid 20, never 22 out', () => {
++    expect(secondEntryFirst(rules)).toBe(20);
++  });
++
++  it('a loss whose money is there again never stands behind a deposit in doubt', () => {
++    // All of the 120 that were paid, and not the 20 of the loss once more.
++    expect(lossBehindDoubt(rules)).toBe(120);
++  });
++
+   it('money back in doubt is not given to another account', () => {
+     expect(backInDoubt(rules)).toBe(0);
+   });
+@@ -136,6 +246,26 @@ describe('what must come out', () => {
+     expect([...wrong]).toEqual([]);
+   });
+ 
++  it('starts and stops, with all three kinds of tax: no unit more than was paid, and in the end all of it', () => {
++    const { wrong, kinds, truth } = startsAndStops(rules);
++    expect([...wrong]).toEqual([]);
++    for (const kind of [
++      'tax_inside',
++      'tax_top',
++      'tax_balance_after_the_turn',
++      'written_off_by_job',
++    ]) {
++      expect(kinds.has(kind), kind).toBe(true);
++    }
++    // Paid 100 and ten times 50. What went into advertising or still lies there is all of it and no more.
++    expect(truth.mostEver).toBeLessThanOrEqual(0);
++    expect(truth.spentMinor + truth.balanceMinor).toBe(600);
++    // The same customer with the old rule, or with tax as its own spending.
++    expect(startsAndStops(faults.gap_of_yesterday).truth.mostEver).toBeGreaterThan(0);
++    const charged = startsAndStops(faults.tax_as_spending).truth;
++    expect(charged.spentMinor + charged.balanceMinor).toBeLessThan(600);
++  });
++
+   it('the month turns on the day the history says', () => {
+     const turns = [3, 27].map((turnAfter) => {
+       const one: History = { ...twoAlikeInDoubt, turnAfter, events: [[1, { kind: 'job' }]] };
+@@ -145,11 +275,11 @@ describe('what must come out', () => {
+   });
+ });
+ 
+-/** One batch is one test and takes well under a second. */
+-const BATCH = 250;
++/** One batch is one test and takes about half a second, on a busy machine about two. */
++const BATCH = 125;
+ const SEED = 411_282_000;
+ const asked = process.env.MANAGED_MODEL_RUNS;
+-const RUNS = asked ? Number(asked) : 4 * BATCH;
++const RUNS = asked ? Number(asked) : 8 * BATCH;
+ if (!Number.isInteger(RUNS) || RUNS < 1) throw new Error('MANAGED_MODEL_RUNS is no number of runs');
+ const batches = Array.from({ length: Math.ceil(RUNS / BATCH) }, (_, index) => ({
+   seed: SEED + index,
+@@ -169,16 +299,20 @@ async function firstWrong(played: Rules, seed: number, numRuns: number) {
+ describe('random histories of one account', () => {
+   const KINDS = [
+     'paid spent spent_and_listed job reading list dark by_hand_clear by_hand_unclear credit twice back',
+-    'suspended lifted written_off month_turned sent_in sent_back tax answer_given answer_refused',
++    'suspended lifted written_off written_off_by_job month_turned sent_in sent_back answer_given',
++    'tax_inside tax_top tax_back tax_balance tax_balance_held tax_balance_listed answer_refused',
++    'tax_balance_after_the_turn',
+     'answer_lost answer_lost_and_never_done answer_late',
+   ].flatMap((line) => line.split(' '));
+   const events = new Map<string, number>();
+   const histories = new Map<string, number>();
+   const wrongIn = new Map<Wrong, number>();
++  const unlisted: number[] = [];
+   let played = 0;
+   const holds = (one: History, tested: Rules) => {
+-    const { wrong, kinds } = runHistory(one, tested);
++    const { wrong, kinds, unlistedTax } = runHistory(one, tested);
+     played += 1;
++    if (unlistedTax > 0) unlisted.push(unlistedTax);
+     for (const [kind, times] of kinds) {
+       events.set(kind, (events.get(kind) ?? 0) + times);
+       histories.set(kind, (histories.get(kind) ?? 0) + 1);
+@@ -203,6 +337,10 @@ describe('random histories of one account', () => {
+     const counts = wrongs.map((kind) => `${kind} ${wrongIn.get(kind) ?? 0}`).join(', ');
+     report.push(`${played} histories: ${counts}`);
+     report.push(`events (share of the histories): ${lines.join(', ')}`);
++    const most = Math.max(0, ...unlisted);
++    report.push(
++      `tax that no list had shown took us above received and our cost (TADM-F7) in ${unlisted.length}, by ${most} at most`,
++    );
+     expect(KINDS.filter((kind) => !events.has(kind))).toEqual([]);
+   });
+ 
+@@ -234,6 +372,14 @@ describe('planted faults', () => {
+     expect(twoTransfersBack(faults.back_counts_early)).toBeGreaterThan(100);
+   });
+ 
++  it('loss_behind_doubt is found by the loss whose money is there again', () => {
++    expect(lossBehindDoubt(faults.loss_behind_doubt)).toBe(140);
++  });
++
++  it('entry_astray is found by the second entry that is listed first', () => {
++    expect(secondEntryFirst(faults.entry_astray)).toBe(22);
++  });
++
+   it('back_counts_early is found by a second account while the money back is in doubt', () => {
+     expect(backInDoubt(faults.back_counts_early)).toBe(50);
+   });
+@@ -241,21 +387,28 @@ describe('planted faults', () => {
+   it.each<[Fault, Wrong]>([
+     ['limit_ignored', 'over_month'],
+     ['doubt_never_ends', 'starved'],
+-    ['hand_ignored', 'over'],
+-  ])('%s is found by the first histories: %s', async (fault, kind) => {
+-    const histories = await fc.sample(history, { seed: SEED, numRuns: 100 });
+-    const found = histories.flatMap((one) => [...runHistory(one, faults[fault]).wrong]);
+-    expect(found).toContain(kind);
++    ['hand_ignored', 'out'],
++    ['balance_is_left', 'left'],
++    ['fallen_balance_frees', 'over'],
++    ['tax_as_spending', 'starved'],
++    ['top_makes_room', 'over'],
++    ['gap_of_yesterday', 'over'],
++  ])('%s is found within 500 histories: %s', async (fault, kind) => {
++    const histories = await fc.sample(history, { seed: SEED, numRuns: 500 });
++    expect(histories.some((one) => runHistory(one, faults[fault]).wrong.has(kind))).toBe(true);
+   });
+ 
+-  it('old_gap_again is found by seed 225', async () => {
+-    expect(await firstWrong(rules, 225, 20)).toEqual({ place: 0, wrong: [] });
+-    expect((await firstWrong(faults.old_gap_again, 225, 20)).wrong).toEqual(['starved']);
++  it('old_gap_again is found by seed 201', async () => {
++    expect(await firstWrong(rules, 201, 20)).toEqual({ place: 0, wrong: [] });
++    expect((await firstWrong(faults.old_gap_again, 201, 20)).wrong).toEqual(['starved']);
+   });
+ 
+   // Only in a long run: each fault by the random histories alone, batch after batch until it is found.
+   if (asked) {
+-    describe.each(Object.keys(faults) as Fault[])('%s by random histories', (fault) => {
++    // One history in 10,000 or fewer shows these two: the tests by name find them.
++    const rare = new Set<string>(['entry_astray', 'loss_behind_doubt']);
++    const drawn = (Object.keys(faults) as Fault[]).filter((fault) => !rare.has(fault));
++    describe.each(drawn)('%s by random histories', (fault) => {
+       let number = 0;
+       it.each(batches)('from history $from on', async ({ seed, from, numRuns }) => {
+         if (number > 0) return;
+diff --git a/packages/server/test/advertising/managed/model/platform.ts b/packages/server/test/advertising/managed/model/platform.ts
+index 975d7bc7d..4fa86cda7 100644
+--- a/packages/server/test/advertising/managed/model/platform.ts
++++ b/packages/server/test/advertising/managed/model/platform.ts
+@@ -18,12 +18,27 @@ export interface Plan {
+   tax: { how: 'inside' | 'top'; percent: number } | null;
+ }
+ 
++/** The third kind of tax: TikTok takes it out of the balance by what was spent, and no figure has it. */
++export interface BalanceTax {
++  minor: number;
++  /** Taken this long after the spending. */
++  after: number;
++  /** The balance that is read still holds it for so long after it was taken. */
++  heldFor: number;
++  /** The list has it as an entry of an unclear type, this long after; null: never. */
++  listedAfter: number | null;
++}
++
+ /** All that our side can ever learn of an account. */
+ export interface Answers {
+   readonly id: string;
+   readBalance(): number;
++  /** The platform says that it suspended the account; its balance then reads 0. */
++  readonly suspended: boolean;
+   /** The spending in the figures by now, up to 24 hours late. */
+   figures(monthStart: number): { totalMinor: number; monthMinor: number };
++  /** The spending known through a day (`YYYY-MM-DD`), and whether every day up to it is settled. */
++  figuresThrough(day: string): { minor: number; settled: boolean };
+   /** Null: the reading broke off. `from` and the entries' times are instants. */
+   list(from: string): TransferEntry[] | null;
+   /** `request`: our row. */
+@@ -69,6 +84,12 @@ export class Platform implements Answers {
+   outMinor = 0;
+   /** What ever went in, tax included; never lowered. */
+   inMinor = 0;
++  /** What arrived in the account of our money, less what left it for us. */
++  arrivedMinor = 0;
++  /** What TikTok gave as a credit. */
++  creditMinor = 0;
++  /** The tax that was taken out of the balance, each with its minute. */
++  readonly taken: { at: number; minor: number; heldUntil: number }[] = [];
+   /** Somebody moved money by hand, TikTok gave a credit, or it suspended the account. */
+   touched = false;
+   darkUntil = 0;
+@@ -79,12 +100,11 @@ export class Platform implements Answers {
+   private pending: { at: number; deltaMinor: number; plan: Plan; request: string }[] = [];
+   private spending: { at: number; knownAt: number; minor: number }[] = [];
+   private lifts: { at: number; keepsPercent: number }[] = [];
++  private taxes: { at: number; tax: BalanceTax }[] = [];
+ 
+   constructor(
+     readonly id: string,
+     private readonly instant: (minute: number) => string,
+-    /** Told at once what leaves us and stands in no row of ours: tax on top, or money put in by hand. */
+-    private readonly unasked: (minor: number) => void,
+     private readonly read: () => void,
+   ) {}
+ 
+@@ -93,8 +113,15 @@ export class Platform implements Answers {
+     return this.balance();
+   }
+ 
++  /** As the platform shows it: nothing of a suspended account, and tax that it took still in it for a while. */
+   balance(): number {
+-    return this.suspended ? 0 : this.balanceMinor;
++    return this.suspended ? 0 : this.balanceMinor + this.heldSince(this.now);
++  }
++
++  /** The tax taken by then that a reading of that minute still shows. */
++  heldSince(minute: number): number {
++    const held = this.taken.filter((one) => one.at <= minute && one.heldUntil > minute);
++    return held.reduce((sum, one) => sum + one.minor, 0);
+   }
+ 
+   figures(monthStart: number) {
+@@ -108,6 +135,16 @@ export class Platform implements Answers {
+     return { totalMinor, monthMinor };
+   }
+ 
++  figuresThrough(day: string) {
++    const dayOf = (minute: number) => this.instant(minute).slice(0, 10);
++    const until = this.spending.filter((one) => dayOf(one.at) <= day);
++    const known = until.filter((one) => one.knownAt <= this.now);
++    return {
++      minor: known.reduce((sum, one) => sum + one.minor, 0),
++      settled: dayOf(this.now - DAY) > day && known.length === until.length,
++    };
++  }
++
+   /** Really spent since then, whatever the figures say. */
+   spentSince(minute: number): number {
+     return this.spending.reduce((sum, one) => (one.at >= minute ? sum + one.minor : sum), 0);
+@@ -137,7 +174,7 @@ export class Platform implements Answers {
+ 
+   transfer(deltaMinor: number, request: string): Plan['answer'] {
+     // A transfer the platform cannot do leaves the plan for the next one.
+-    if (this.suspended || this.balanceMinor + deltaMinor < 0) return 'refused';
++    if (this.suspended || (deltaMinor < 0 && this.balanceMinor + deltaMinor < 0)) return 'refused';
+     const plan = this.plans.shift() ?? {
+       answer: 'done',
+       movesAt: this.now,
+@@ -148,7 +185,6 @@ export class Platform implements Answers {
+     if (plan.answer === 'refused') return 'refused';
+     if (plan.movesAt !== null) {
+       this.pending.push({ at: plan.movesAt, deltaMinor, plan, request });
+-      if (deltaMinor > 0) this.unasked(moved(deltaMinor, plan.tax).outMinor - deltaMinor);
+     }
+     this.moveTo(this.now);
+     return plan.answer;
+@@ -156,7 +192,7 @@ export class Platform implements Answers {
+ 
+   /** The next instant at which something happens here by itself. */
+   nextAt(): number {
+-    const times = [...this.pending, ...this.lifts].map((one) => one.at);
++    const times = [...this.pending, ...this.lifts, ...this.taxes].map((one) => one.at);
+     return Math.min(...times, Number.POSITIVE_INFINITY);
+   }
+ 
+@@ -164,9 +200,15 @@ export class Platform implements Answers {
+     this.now = now;
+     for (const { keepsPercent } of this.lifts.filter((one) => one.at <= now)) {
+       this.suspended = false;
+-      this.balanceMinor -= Math.floor((this.balanceMinor * keepsPercent) / 100);
++      this.balanceMinor -= Math.floor((Math.max(0, this.balanceMinor) * keepsPercent) / 100);
+     }
+     this.lifts = this.lifts.filter((one) => one.at > now);
++    for (const { tax } of this.taxes.filter((one) => one.at <= now)) {
++      this.balanceMinor -= tax.minor;
++      this.taken.push({ at: now, minor: tax.minor, heldUntil: now + tax.heldFor });
++      if (tax.listedAfter !== null) this.unclear(-tax.minor, tax.listedAfter);
++    }
++    this.taxes = this.taxes.filter((one) => one.at > now);
+     const due = this.pending.filter((one) => one.at <= now);
+     this.pending = this.pending.filter((one) => one.at > now);
+     for (const { deltaMinor, plan, request } of due) {
+@@ -196,9 +238,10 @@ export class Platform implements Answers {
+     how: Pick<Plan, 'listedAfter' | 'early' | 'tax'>,
+     whose: Pick<Entry, 'clear' | 'request' | 'askedMinor'>,
+   ): boolean {
+-    if (this.balanceMinor + deltaMinor < 0) return false;
++    if (deltaMinor < 0 && this.balanceMinor + deltaMinor < 0) return false;
+     const { arrives, outMinor } = moved(deltaMinor, how.tax);
+     this.balanceMinor += arrives;
++    this.arrivedMinor += arrives;
+     this.outMinor += outMinor;
+     this.inMinor += Math.max(0, outMinor);
+     this.enter({ deltaMinor: arrives, outMinor, ours: true, ...whose }, how);
+@@ -210,7 +253,6 @@ export class Platform implements Answers {
+     const how = { listedAfter, early: 0, tax: null };
+     const done = this.move(deltaMinor, how, { clear, request: null, askedMinor: 0 });
+     if (done) this.touched = true;
+-    if (done && deltaMinor > 0) this.unasked(deltaMinor);
+     return done;
+   }
+ 
+@@ -229,10 +271,12 @@ export class Platform implements Answers {
+     });
+   }
+ 
+-  spend(minor: number, knownAt: number): void {
++  spend(minor: number, knownAt: number, tax: BalanceTax | null = null): void {
+     this.balanceMinor -= minor;
+     this.spentMinor += minor;
+     this.spending.push({ at: this.now, knownAt, minor });
++    if (tax) this.taxes.push({ at: this.now + tax.after, tax });
++    this.moveTo(this.now);
+   }
+ 
+   /** An entry of an unclear type that is no money of ours: spending below 0, a credit above. */
+@@ -244,6 +288,7 @@ export class Platform implements Answers {
+   /** TikTok gives an advertising credit. */
+   credit(minor: number, listedAfter: number): void {
+     this.balanceMinor += minor;
++    this.creditMinor += minor;
+     this.touched = true;
+     this.unclear(minor, listedAfter);
+   }
+diff --git a/packages/server/test/advertising/managed/model/random.ts b/packages/server/test/advertising/managed/model/random.ts
+index 6e47dadd7..e7d8ee23f 100644
+--- a/packages/server/test/advertising/managed/model/random.ts
++++ b/packages/server/test/advertising/managed/model/random.ts
+@@ -1,7 +1,8 @@
+ // Random histories of one TikTok account (Q41.1282): up to 60 days, most of them over a month's turn.
+ // A history is plain data, so fast-check can shrink it; `runHistory` plays it with the rules it is given.
+ import * as fc from 'fast-check';
+-import { DAY, HOUR, type Plan } from './platform.ts';
++import { isOwn } from './books.ts';
++import { type BalanceTax, DAY, HOUR, type Plan } from './platform.ts';
+ import type { Rules } from './rules.ts';
+ import { type Account, World, type Wrong } from './world.ts';
+ 
+@@ -36,6 +37,19 @@ const answer = fc.record({
+   early,
+   tax,
+ });
++/** Tax that TikTok takes out of the balance, by what was spent: the same day or up to 3 days later. */
++const balanceTax = fc.oneof(
++  often(1, fc.constant(null)),
++  often(
++    2,
++    fc.record({
++      percent: minor(0, 11),
++      after: hours(0, 72),
++      heldFor: fc.oneof(often(3, fc.constant(0)), often(1, hours(1, 72))),
++      listedAfter: fc.oneof(often(4, fc.constant(null)), often(1, hours(0, 24))),
++    }),
++  ),
++);
+ type Answer = typeof answer extends fc.Arbitrary<infer T> ? T : never;
+ 
+ const event = fc.oneof(
+@@ -46,8 +60,9 @@ const event = fc.oneof(
+     fc.record({
+       kind: fc.constant('spent' as const),
+       percent: minor(10, 100),
+-      lag: hours(0, 24),
++      lag: fc.oneof(often(1, hours(0, 24)), often(1, fc.constant(DAY))),
+       listed: fc.oneof(often(5, fc.constant(false)), often(1, fc.constant(true))),
++      tax: balanceTax,
+     }),
+   ),
+   often(4, fc.constant({ kind: 'job' as const })),
+@@ -117,11 +132,20 @@ export interface Played {
+   wrong: Set<Wrong>;
+   /** How often each kind of event really happened, by its name. */
+   kinds: Map<string, number>;
++  /** How far tax that no list had shown yet took us above what was received and our cost (TADM-F7). */
++  unlistedTax: number;
++  /**
++   * The truth at the end: really spent and still there. `mostEver`: how far the two together ever were above the
++   * money paid until then; 0 or below when the customer never got more than it paid.
++   */
++  readonly truth: { spentMinor: number; balanceMinor: number; mostEver: number };
+ }
+ 
+ const MINUTE_MS = 60_000;
+ const FIRST_OF_MONTH = Date.UTC(2027, 0, 1);
+ const DAILY = 4 * HOUR;
++/** The balance is read once more late in the day, so the reading that is kept of a day is a late one. */
++const EVENING = 23 * HOUR;
+ /** Quiet days at the end, so that what must happen within 8 days can be seen missing. */
+ const AFTER = 10 * DAY;
+ /** Nothing moves later than this after it was sent. */
+@@ -137,10 +161,13 @@ export function runHistory(given: History, rules: Rules): Played {
+ class Run implements Played {
+   readonly wrong = new Set<Wrong>();
+   readonly kinds = new Map<string, number>();
++  unlistedTax = 0;
++  readonly truth = { spentMinor: 0, balanceMinor: 0, mostEver: Number.NEGATIVE_INFINITY };
+   readonly world: World;
+   private readonly account: Account;
+   private readonly answers: Answer[];
+   private daily = DAILY;
++  private evening = EVENING;
+ 
+   constructor(
+     private readonly given: History,
+@@ -157,7 +184,16 @@ class Run implements Played {
+   }
+ 
+   private count(sent: boolean): void {
+-    if (this.world.over()) this.wrong.add('over');
++    const { spentMinor, balanceMinor } = this.account.platform;
++    const above = spentMinor + balanceMinor - this.world.receivedMinor;
++    const mostEver = Math.max(this.truth.mostEver, above);
++    Object.assign(this.truth, { spentMinor, balanceMinor, mostEver });
++    if (sent) {
++      const { over, out, unlistedTax } = this.world.bounds();
++      if (over) this.wrong.add('over');
++      if (out) this.wrong.add('out');
++      this.unlistedTax = Math.max(this.unlistedTax, unlistedTax);
++    }
+     for (const wrong of this.account.count(this.given, sent)) this.wrong.add(wrong);
+   }
+ 
+@@ -173,7 +209,9 @@ class Run implements Played {
+       const cannot = platform.plans.length > 0 || (refused && next?.how !== 'refused');
+       if (!cannot) this.answers.shift();
+       this.happened(cannot ? 'answer_cannot' : `answer_${next?.how ?? 'given'}`);
+-      if (next?.tax && !refused && next.how !== 'lost_and_never_done') this.happened('tax');
++      const moves = !refused && next?.how !== 'lost_and_never_done';
++      const minor = Math.floor((Math.abs(sent) * (next?.tax?.percent ?? 0)) / 100);
++      if (moves && minor > 0) this.happened(sent < 0 ? 'tax_back' : `tax_${next?.tax?.how}`);
+     }
+     this.count(sent > 0);
+     return sent;
+@@ -194,7 +232,8 @@ class Run implements Played {
+     const { books, platform } = account;
+     while (world.now() < to) {
+       const again = books.listOwed ? platform.darkUntil : Number.POSITIVE_INFINITY;
+-      const next = Math.min(to, this.daily, books.nextLookAt(), platform.nextAt(), again);
++      const own = Math.min(this.daily, this.evening);
++      const next = Math.min(to, own, books.nextLookAt(), platform.nextAt(), again);
+       const { suspended } = platform;
+       const { to: turn } = world.month(world.now());
+       world.moveTo(next);
+@@ -205,10 +244,16 @@ class Run implements Played {
+       if (next === this.daily) {
+         this.daily += DAY;
+         books.read();
++        if (account.leaves()) this.wrong.add('left');
+         this.list();
+         books.staff(SETTLED, given.staffDays * DAY);
++        if (account.loses(() => books.writeOffByJob()) > 0) this.happened('written_off_by_job');
+         this.job();
+       }
++      if (next === this.evening) {
++        this.evening += DAY;
++        books.read();
++      }
+       this.count(false);
+     }
+   }
+@@ -231,7 +276,16 @@ class Run implements Played {
+       case 'spent': {
+         const minor = Math.ceil((balance * one.percent) / 100);
+         if (minor <= 0) return false;
+-        platform.spend(minor, world.now() + one.lag);
++        const taken = Math.floor((minor * (one.tax?.percent ?? 0)) / 100);
++        const tax: BalanceTax | null = one.tax && taken > 0 ? { ...one.tax, minor: taken } : null;
++        if (tax) {
++          this.happened('tax_balance');
++          if (tax.heldFor > 0) this.happened('tax_balance_held');
++          if (tax.listedAfter !== null) this.happened('tax_balance_listed');
++          const { to } = world.month(world.now());
++          if (world.now() + tax.after >= to) this.happened('tax_balance_after_the_turn');
++        }
++        platform.spend(minor, world.now() + one.lag, tax);
+         if (one.listed) {
+           platform.unclear(-minor, 0);
+           this.happened('spent_and_listed');
+@@ -251,7 +305,7 @@ class Run implements Played {
+         platform.goDark(one.minutes);
+         return true;
+       case 'by_hand': {
+-        const last = books.rows.findLast((row) => row.sentAt !== null)?.deltaMinor ?? 0;
++        const last = books.rows.findLast(isOwn)?.deltaMinor ?? 0;
+         const minor = one.same && last !== 0 ? Math.abs(last) : one.minor;
+         if (!platform.byHand(one.back ? -minor : minor, one.listedAfter, one.clear)) return false;
+         this.happened(one.clear ? 'by_hand_clear' : 'by_hand_unclear');
+@@ -285,10 +339,14 @@ class Run implements Played {
+         return true;
+       case 'written_off': {
+         books.read();
+-        const most = Math.min(books.missingForAWeek(), books.mayWriteOff());
+-        const minor = Math.ceil((most * one.percent) / 100);
++        const minor = Math.ceil((books.mayWriteOff() * one.percent) / 100);
+         if (minor <= 0) return false;
+-        books.writeOff(minor);
++        this.account.loses(() => {
++          books.writeOff(minor);
++          return minor;
++        });
++        // What that frees is sent at once, also while figures are still late.
++        this.job();
+         return true;
+       }
+     }
+diff --git a/packages/server/test/advertising/managed/model/rules.ts b/packages/server/test/advertising/managed/model/rules.ts
+index 5de9893a0..022f2ab5f 100644
+--- a/packages/server/test/advertising/managed/model/rules.ts
++++ b/packages/server/test/advertising/managed/model/rules.ts
+@@ -1,14 +1,15 @@
+ // The rules the model runs, as one value, and the planted faults: wrong variants that live only here
+-// (Q41.1282; the last three were added by the review of TADMS20b). A run takes the value it is given, so a
+-// fault is one switch.
++// (Q41.1282; three were added by the review of TADMS20b, those about tax and late figures by TADMS20e). A run
++// takes the value it is given, so a fault is one switch.
+ import type {
+   AccountMoney,
+   DepositFact,
+ } from '../../../../src/advertising/managed/deposit-amount.ts';
+ import * as amount from '../../../../src/advertising/managed/deposit-amount.ts';
++import * as gap from '../../../../src/advertising/managed/deposit-gap.ts';
+ import * as loss from '../../../../src/advertising/managed/deposit-loss.ts';
+ import * as match from '../../../../src/advertising/managed/deposit-match.ts';
+-import { nextLookAt } from '../../../../src/advertising/managed/look-times.ts';
++import { DAY_MS, nextLookAt } from '../../../../src/advertising/managed/look-times.ts';
+ 
+ export const rules = {
+   putIn: amount.putIn,
+@@ -20,7 +21,12 @@ export const rules = {
+   monthMinor: amount.monthMinor,
+   amountIn: amount.amountIn,
+   amountBack: loss.amountBack,
+-  lossRoom: loss.lossRoom,
++  gapReading: gap.gapReading,
++  gapMinor: gap.gapMinor,
++  autoWriteOff: gap.autoWriteOff,
++  /** Spending counts for a write-off only when every day up to the reading's is settled. */
++  spentThrough: (known: { minor: number; settled: boolean }): number | null =>
++    known.settled ? known.minor : null,
+   lossToReverse: loss.lossToReverse,
+   leftMinor: loss.leftMinor,
+   matchTransfers: match.matchTransfers,
+@@ -31,6 +37,8 @@ export const rules = {
+ export type Rules = typeof rules;
+ 
+ const silent = (row: DepositFact) => row.state === 'failed' && row.failedHow === 'silence';
++const daysLater = (at: string, days: number) =>
++  new Date(Date.parse(at) + days * DAY_MS).toISOString();
+ const withRows = (a: AccountMoney, rows: DepositFact[]): AccountMoney => ({ ...a, rows });
+ 
+ export const faults = {
+@@ -110,5 +118,74 @@ export const faults = {
+       return { matched, outside: outside.filter((entry) => entry.deltaMinor < 0) };
+     },
+   },
++  /** What the last reading shows is all that may still lie there, also with a deposit in on its way. */
++  balance_is_left: {
++    ...rules,
++    leftMinor: (a, facts) =>
++      facts.balance ? Math.max(0, facts.balance.minor) : rules.leftMinor(a, facts),
++  },
++  /** A balance that fell lowers what was put in: tax and spending nobody reported yet free money. */
++  fallen_balance_frees: {
++    ...rules,
++    putIn: (a, how) =>
++      Math.min(rules.putIn(a, how), Math.max(a.spentMinor, a.seenMinor ?? rules.putIn(a, how))),
++  },
++  /** Tax that was written off stays the customer's: booked as if it were spending. */
++  tax_as_spending: { ...rules, putIn: (a) => rules.putIn(a, { losses: 'added_back' }) },
++  /** Tax on top of a deposit makes room for a next one of that much more. */
++  top_makes_room: {
++    ...rules,
++    putIn: (a, how) =>
++      rules.putIn(
++        withRows(
++          a,
++          a.rows.map((row) => {
++            const top = row.deltaMinor > 0 ? (row.movedMinor ?? 0) - row.deltaMinor : 0;
++            return top > 0 && row.netMinor !== null
++              ? { ...row, netMinor: row.netMinor - top }
++              : row;
++          }),
++        ),
++        how,
++      ),
++  },
++  /** A deposit in that may not have arrived hides that the money of a loss lies there again. */
++  loss_behind_doubt: {
++    ...rules,
++    lossToReverse(a, balance) {
++      const arrived = (row: DepositFact): DepositFact =>
++        row.deltaMinor > 0 && (row.state === 'unknown' || silent(row))
++          ? { ...row, state: 'done', failedHow: null }
++          : row;
++      return rules.lossToReverse(withRows(a, a.rows.map(arrived)), balance);
++    },
++  },
++  /** Q41.1242 to the letter: an entry of money back that no row fits came back besides, whoever took its place. */
++  entry_astray: {
++    ...rules,
++    matchTransfers(accountId, rows, entries) {
++      const { matched, outside } = rules.matchTransfers(accountId, rows, entries);
++      const fits = ({ depositId, entry }: (typeof matched)[number]) => {
++        const row = rows.find((one) => one.id === depositId);
++        if (!row?.sentAt || row.transactionId === entry.id) return true;
++        const inTime = Date.parse(row.sentAt) <= Date.parse(entry.at) + 10 * 60_000;
++        return inTime && [entry.deltaMinor, entry.outOfCenterMinor].includes(row.deltaMinor);
++      };
++      const astray = matched.filter((pair) => !fits(pair)).map((pair) => pair.entry);
++      return { matched: matched.filter(fits), outside: [...outside, ...astray] };
++    },
++  },
++  /** A write-off follows from the reading of yesterday, with the figures there are. */
++  gap_of_yesterday: {
++    ...rules,
++    gapReading: ({ listReadAt, readings, now, ...more }) =>
++      rules.gapReading({
++        ...more,
++        readings: readings.filter((one) => one.day < now.slice(0, 10)),
++        listReadAt: listReadAt === null ? null : daysLater(listReadAt, 6),
++        now: daysLater(now, 7),
++      }),
++    spentThrough: ({ minor }) => minor,
++  },
+ } satisfies Record<string, Rules>;
+ export type Fault = keyof typeof faults;
+diff --git a/packages/server/test/advertising/managed/model/timeline.ts b/packages/server/test/advertising/managed/model/timeline.ts
+index 0922932fb..f7f1a7f4b 100644
+--- a/packages/server/test/advertising/managed/model/timeline.ts
++++ b/packages/server/test/advertising/managed/model/timeline.ts
+@@ -1,6 +1,7 @@
+ // Plays a timeline of `attacks/money-*.json` as it is written and answers every place where the rules
+ // come to something else.
+ import type { MoneyTimeline } from '../expected/read.ts';
++import { isOwn } from './books.ts';
+ import { HOUR } from './platform.ts';
+ import type { Rules } from './rules.ts';
+ import { World } from './world.ts';
+@@ -51,7 +52,7 @@ export function playTimeline(timeline: MoneyTimeline, rules: Rules): string[] {
+             'sent' in one && one.sent && one.account === step.account ? one.sent.deposit : [],
+           )
+           .indexOf(id ?? '');
+-        return books.rows.filter((one) => one.sentAt !== null)[at];
++        return books.rows.filter(isOwn)[at];
+       };
+       switch (step.event) {
+         case 'in':
+@@ -105,6 +106,8 @@ export function playTimeline(timeline: MoneyTimeline, rules: Rules): string[] {
+           same('lifted', platform.balance(), step.minor);
+           break;
+         case 'written_off':
++          // The list is read every day (Q41.1242); the timelines name only the reads that find something.
++          books.list();
+           same('to write off', books.mayWriteOff(), step.minor);
+           if (books.mayWriteOff() >= step.minor) books.writeOff(step.minor);
+           break;
+diff --git a/packages/server/test/advertising/managed/model/world.ts b/packages/server/test/advertising/managed/model/world.ts
+index 5c54424f9..966e87cdb 100644
+--- a/packages/server/test/advertising/managed/model/world.ts
++++ b/packages/server/test/advertising/managed/model/world.ts
+@@ -1,12 +1,24 @@
+ // One tenant with its payments and a list of TikTok accounts: the truth (`platform.ts`) beside what we know
+ // (`books.ts`). Whoever drives it says what happens at which minute. Only the counts look at both sides;
+ // they compare with what is really there, not with what a rule answered.
+-import { Books, isOpen, isSilent, type Row, type Tenant } from './books.ts';
++import { Books, isOpen, isOwn, isSilent, type Row, type Tenant } from './books.ts';
+ import { DAY, type Entry, HOUR, Platform } from './platform.ts';
+ import type { Rules } from './rules.ts';
+ 
+-/** What must never happen (Q41.1282); every count is 0 with the real rules. */
+-export const wrongs = ['over', 'starved', 'loss_stands', 'unseen', 'over_month'] as const;
++/**
++ * What must never happen (Q41.1282); every count is 0 with the real rules. `over` and `out` are the two bounds of
++ * contract section 6, point 36: what the customer's money pays for, and what leaves our Business Center.
++ * `left`: what may still lie at the account is less than what does, or more than what was seen.
++ */
++export const wrongs = [
++  'over',
++  'out',
++  'starved',
++  'loss_stands',
++  'unseen',
++  'over_month',
++  'left',
++] as const;
+ export type Wrong = (typeof wrongs)[number];
+ 
+ const sum = (amounts: readonly number[]) => amounts.reduce((all, one) => all + one, 0);
+@@ -24,8 +36,8 @@ class Since {
+ export class Account {
+   readonly platform: Platform;
+   readonly books: Books;
+-  /** What left for this account and nobody could know of when the last deposit was claimed. */
+-  private unforeseen = 0;
++  /** The losses that stand, as far as the money was really gone when they were booked. */
++  private trueLosses = 0;
+   /** Really used up at the last reading of the old month, as the rule may take it for the new one. */
+   private monthBase = { month: '', old: 0, now: 0 };
+   private overMonth = false;
+@@ -36,14 +48,7 @@ export class Account {
+     readonly name: string,
+     private readonly world: World,
+   ) {
+-    this.platform = new Platform(
+-      name,
+-      world.instant,
+-      (minor) => {
+-        this.unforeseen += minor;
+-      },
+-      () => this.noteReading(),
+-    );
++    this.platform = new Platform(name, world.instant, () => this.noteReading());
+     this.platform.now = world.now();
+     this.books = new Books(world, this.platform);
+   }
+@@ -89,23 +94,32 @@ export class Account {
+     return sum(alike);
+   }
+ 
+-  /**
+-   * What went in beyond what we asked for (by hand, tax on top) and no answer of the list had. A deposit of
+-   * our own is never among it: we know that we asked for it.
+-   */
+-  private inUnread(): number {
++  /** Tax on top of money in that no answer of the list had. */
++  private topUnread(): number {
++    const beyond = this.unread().map(({ outMinor, askedMinor }) =>
++      askedMinor > 0 ? outMinor - askedMinor : 0,
++    );
+     const { platform } = this;
+-    const beyond = this.unread().map(({ ours, outMinor, askedMinor }) =>
+-      ours && outMinor > 0 ? outMinor - askedMinor : 0,
++    return (
++      sum(beyond.filter((minor) => minor > 0)) +
++      platform.comingMinor() -
++      sum(platform.comingAsked())
+     );
+-    const comingBeyond = platform.comingMinor() - sum(platform.comingAsked());
+-    return sum(beyond) + comingBeyond + this.mistakable();
+   }
+ 
+-  /** The spending in the figures and what really lies there: nobody may count less as put in. */
++  /** Money put in by hand that no answer of the list had. A deposit of our own is never among it. */
++  private byHandUnread(): number {
++    const byHand = this.unread().filter((one) => one.ours && one.outMinor > 0 && !one.request);
++    return sum(byHand.map((entry) => entry.outMinor)) + this.mistakable();
++  }
++
++  /** The spending in the figures and what the platform shows: nobody may count less as put in. */
+   private visible(): number {
+-    const month = this.world.month(this.world.now()).from;
+-    return this.platform.figures(month).totalMinor + this.platform.balance();
++    return this.knownMinor() + this.platform.balance();
++  }
++
++  private knownMinor(): number {
++    return this.platform.figures(0).totalMinor;
+   }
+ 
+   private limits(limitMinor: number): number {
+@@ -116,8 +130,8 @@ export class Account {
+ 
+   /**
+    * After a claim: really spent this month and still there or on its way, against the limit. Only as long as
+-   * nothing but our own deposits and spending touched the account: a credit is not the customer's money, and a
+-   * suspension, a transfer by hand, a write-off or money back that moved after it was called silent can make
++   * nothing but our own deposits, spending and tax touched the account: a credit is not the customer's money, and
++   * a suspension, a transfer by hand or money back that moved after it was called silent can make
+    * the base of a month too high (TADM-F20).
+    */
+   private passes(limitMinor: number): boolean {
+@@ -129,35 +143,76 @@ export class Account {
+           (entry) => entry.request === row.id && entry.at >= row.sentMinute + DAY - HOUR,
+         ),
+     );
+-    if (platform.touched || lateBack || books.rows.some((row) => row.cause === 'loss')) {
+-      return false;
+-    }
++    if (platform.touched || lateBack) return false;
+     const { from } = this.world.month(this.world.now());
+     const there = platform.balance() + platform.arrivingMinor();
+     return platform.spentSince(from) + there > this.limits(limitMinor);
+   }
+ 
+-  /** Runs the claim of a deposit: from one in on, only what is unknown at this moment excuses more. */
++  /** Tax inside our deposits that an entry of the list proved. */
++  private provenInside(): number {
++    const shown = this.platform.entries.filter((entry) => entry.shown && entry.askedMinor > 0);
++    return sum(shown.map((entry) => Math.max(0, entry.askedMinor - entry.deltaMinor)));
++  }
++
++  /** Runs the claim of a deposit and looks at the month's limit after one in. */
+   claim(limitMinor: number, send: () => number): number {
+-    const { unforeseen, platform } = this;
+-    const hidden = Math.max(0, platform.outMinor + platform.comingMinor() - this.visible());
+-    const unknown = Math.min(this.withoutRow(), this.inUnread()) + this.keptUnread();
+-    this.unforeseen = Math.min(unknown, hidden);
+     const sent = send();
+-    if (sent <= 0) this.unforeseen = unforeseen;
+-    else this.overMonth ||= this.passes(limitMinor);
++    if (sent > 0) this.overMonth ||= this.passes(limitMinor);
+     return sent;
+   }
+ 
+-  excused(): number {
+-    return this.unforeseen;
++  /**
++   * A write-off, by staff or by the job. Only as much of it counts as ours in the two bounds as is really gone:
++   * neither spent, whatever the figures say, nor there, nor on its way.
++   */
++  loses(book: () => number): number {
++    const { books, platform } = this;
++    const before = books.lossesMinor();
++    this.trueLosses = Math.min(this.trueLosses, before);
++    const gone = this.gone(platform.spentMinor);
++    const booked = book();
++    this.trueLosses += Math.max(0, Math.min(booked, gone - this.trueLosses));
++    return booked;
++  }
++
++  /**
++   * The two sides of the two bounds, right after a deposit in was claimed; what is still on its way counts as
++   * arrived. `tax`: our cost by the rows. `kept` and `unlisted`: what no answer of the list had yet, so that
++   * nobody can know it.
++   */
++  bounds() {
++    const { platform, books } = this;
++    const { entries } = platform;
++    const asked = entries.map((entry) => Math.max(0, entry.askedMinor));
++    // What came back to us, and not what left the account for it.
++    const back = sum(entries.map((one) => (one.ours ? Math.min(0, one.outMinor) : 0)));
++    const found = books.rows.filter((row) => row.cause !== 'loss' && row.netMinor !== null);
++    const losses = Math.max(
++      0,
++      Math.min(this.trueLosses, books.lossesMinor(), this.gone(this.knownMinor())),
++    );
++    const hidden = Math.max(0, platform.outMinor + platform.comingMinor() - this.visible());
++    const kept = this.keptUnread();
++    const top = this.topUnread();
++    const byHand = Math.min(this.byHandUnread(), Math.max(0, this.withoutRow() - top));
++    return {
++      asked: sum(asked) + sum(platform.comingAsked()) + back,
++      inside: this.provenInside(),
++      out: platform.outMinor + platform.comingMinor(),
++      tax: sum(found.map((row) => (row.movedMinor ?? 0) - (row.netMinor ?? 0))),
++      losses,
++      kept,
++      unlistedTax: Math.min(top + kept, hidden),
++      unlisted: Math.min(top + byHand + kept, hidden),
++    };
+   }
+ 
+   /** The list showed the entry of this very row, and no other row of ours took it for its own. */
+   private settled(row: Row): boolean {
+     const own = this.platform.entries.find((entry) => entry.request === row.id && entry.shown);
+     const takers = this.books.rows.filter((one) => one.transactionId === own?.id);
+-    return own !== undefined && !takers.some((one) => one.sentAt !== null);
++    return own !== undefined && !takers.some(isOwn);
+   }
+ 
+   /**
+@@ -182,18 +237,82 @@ export class Account {
+     );
+     return (
+       sum(rows.map((row) => Math.abs(row.deltaMinor))) +
+-      sum(this.unread().map((entry) => Math.abs(entry.outMinor)))
++      sum(this.unread().map((entry) => Math.abs(entry.outMinor))) +
++      this.countedTwice()
+     );
+   }
+ 
+-  /** What was really given: sent and not returned, or more when TikTok gave a credit. */
++  /**
++   * What our done rows count as put in beyond what arrived. Two deposits of one amount can take each other's
++   * entries, and the last entry then stands as money put in by hand; or an entry does not prove its tax while it
++   * may be another deposit's. That only holds money of the customer back: it is the price of never sending too
++   * much, and staff see the task.
++   */
++  private countedTwice(): number {
++    const done = this.books.rows.filter(
++      (row) => row.deltaMinor > 0 && row.cause !== 'loss' && row.state === 'done' && row.transfer,
++    );
++    const arrived = this.platform.entries.filter((entry) => entry.ours && entry.deltaMinor > 0);
++    const counted = sum(done.map((row) => row.netMinor ?? row.deltaMinor));
++    return Math.max(0, counted - sum(arrived.map((entry) => entry.deltaMinor)));
++  }
++
++  /**
++   * What was really given to the customer's advertising: arrived and not returned to us, or more when TikTok gave a
++   * credit. Tax inside or on top of a deposit is ours, tax kept of money back is not known to be.
++   */
+   private given(): number {
+-    const { outMinor, spentMinor } = this.platform;
+-    return Math.max(outMinor, spentMinor + this.platform.balance());
++    return Math.max(this.arrived(), this.platform.spentMinor + this.platform.balance());
++  }
++
++  /** Arrived in the account, less what really came back to us. */
++  private arrived(): number {
++    const { arrivedMinor, entries } = this.platform;
++    const back = entries.filter((entry) => entry.ours && entry.deltaMinor < 0);
++    return arrivedMinor + sum(back.map((entry) => entry.outMinor - entry.deltaMinor));
++  }
++
++  /** Neither spent nor there, credits in it: tax or kept. Tax inside a deposit only while no entry proves it. */
++  private gone(spentMinor: number): number {
++    const { platform } = this;
++    const own = this.unread().filter((entry) => entry.askedMinor > 0);
++    const inside = sum(own.map((entry) => entry.askedMinor - entry.deltaMinor));
++    return this.arrived() + platform.creditMinor + inside - spentMinor - platform.balance();
+   }
+ 
+   private missing(): number {
+-    return Math.max(0, this.platform.outMinor - this.visible());
++    return Math.max(0, this.arrived() - this.visible());
++  }
++
++  /**
++   * Tax out of the balance that must be written off by now: taken before the newest reading that is a week old,
++   * with every deposit in ended before it and the list read 5 days after it. Only while nothing but our own
++   * deposits, spending and tax touched the account: anything else may need a person.
++   */
++  private taxDue(): number {
++    const { platform, books, world } = this;
++    if (platform.touched) return 0;
++    const minuteOf = (at: string) => (Date.parse(at) - Date.parse(world.instant(0))) / 60_000;
++    const proven = books.readings.filter((one) => {
++      const at = minuteOf(one.askedAt);
++      const open = books.rows.some(
++        (row) =>
++          row.deltaMinor > 0 &&
++          isOwn(row) &&
++          row.sentMinute < at &&
++          (row.endedAt === null || minuteOf(row.endedAt) >= at),
++      );
++      return !open && at + 7 * DAY <= world.now() && (books.lastCompleteAt ?? 0) >= at + 5 * DAY;
++    });
++    const newest = proven.at(-1);
++    if (!newest) return 0;
++    const at = minuteOf(newest.askedAt);
++    const taken = sum(platform.taken.map((one) => (one.at <= at ? one.minor : 0)));
++    // What was spent later on that day makes the gap smaller, and so does a balance that was below 0.
++    const dayEnds = (Math.floor(at / DAY) + 1) * DAY;
++    const later = platform.spentSince(at) - platform.spentSince(dayEnds);
++    const debt = Math.max(0, -newest.balanceMinor);
++    return Math.max(0, taken - platform.heldSince(at) - later - debt);
+   }
+ 
+   private noteReading(): void {
+@@ -203,7 +322,8 @@ export class Account {
+     }
+     const late =
+       this.platform.spentMinor - this.platform.figures(Number.POSITIVE_INFINITY).totalMinor;
+-    this.monthBase.now = this.given() - this.platform.balance() - late - this.doubt();
++    const balance = Math.max(0, this.platform.balance());
++    this.monthBase.now = this.given() - balance - late - this.doubt();
+   }
+ 
+   /** Room, need and funds by the truth, less everything that may rightly be held against us. */
+@@ -211,16 +331,44 @@ export class Account {
+     const { platform } = this;
+     const open = this.books.openRow();
+     if (platform.suspended || (open && this.rightlyOpen(open))) return false;
+-    const balance = platform.balance();
++    const balance = Math.max(0, platform.balance());
+     const doubt = this.doubt();
+     const { from } = this.world.month(this.world.now());
+     const spent = platform.spentSince(from);
+     const usedThisMonth = Math.max(spent, this.given() - balance - this.monthBase.old);
+-    const room = this.limits(want.limitMinor) - usedThisMonth - balance - doubt;
+-    const funds = this.world.receivedMinor - this.given() - doubt;
++    // An entry that proves tax lowers the base of the month too, also when the deposit is younger (Q41.1240).
++    const proven = this.provenInside();
++    const room = this.limits(want.limitMinor) - usedThisMonth - balance - doubt - proven;
++    const shown = platform.spentMinor + balance;
++    const given = Math.max(this.given() - this.taxDue(), shown);
++    const funds = this.world.receivedMinor - given - doubt;
+     return want.needMinor > balance && Math.min(room, funds) >= (want.minInMinor ?? 1);
+   }
+ 
++  /**
++   * Right after a reading: what may still lie there. Never less than what does or is on its way, and exactly what
++   * was read when nothing can have moved since.
++   */
++  leaves(): boolean {
++    const { platform, books, world } = this;
++    if (platform.suspended) return false;
++    const minor = books.leftMinor();
++    // Money of others that no list had, beside a deposit of ours that is still on its way: nobody can know both.
++    // A credit is not ours, so staff take it for no transfer and no row counts it.
++    const strange = platform.entries.filter(
++      (one) => one.request === null && one.deltaMinor > 0 && !(one.ours && one.shown),
++    );
++    const there = platform.balanceMinor + platform.arrivingMinor() - this.mistakable();
++    if (minor < there - sum(strange.map((one) => one.deltaMinor))) return true;
++    const quiet = books.rows.every(
++      (row) =>
++        row.cause === 'loss' ||
++        (row.endedAt !== null && row.endedAt < world.instant(world.now()) && !isSilent(row)) ||
++        (row.endedAt === null && row.deltaMinor < 0),
++    );
++    return quiet && minor !== Math.max(0, platform.balance());
++  }
++
+   /** `sent`: a deposit in was claimed at this moment. */
+   count(want: Parameters<Account['couldGet']>[0], sent: boolean): Wrong[] {
+     const { platform, books, world } = this;
+@@ -247,7 +395,6 @@ export class World implements Tenant {
+   readonly accounts = new Map<string, Books>();
+   readonly all = new Map<string, Account>();
+   private minute = 0;
+-  private highestLosses = 0;
+   private readonly months: { name: string; from: number; to: number }[] = [];
+ 
+   constructor(
+@@ -304,14 +451,23 @@ export class World implements Tenant {
+     return sum([...this.all.values()].map(({ platform }) => platform.outMinor));
+   }
+ 
+-  /** More really sent than paid in, less the highest losses booked so far. */
+-  over(): boolean {
+-    const accounts = [...this.all.values()];
+-    this.highestLosses = Math.max(
+-      this.highestLosses,
+-      sum(accounts.map(({ books }) => books.lossesMinor())),
+-    );
+-    const excused = sum(accounts.map((account) => account.excused()));
+-    return this.outMinor() - this.receivedMinor - this.highestLosses - excused > 0;
++  /**
++   * The two bounds of contract section 6, point 36, right after a deposit in was claimed: only a claim can break
++   * one, and only what we could know at that moment excuses it.
++   * `over`: what we asked to be put in, less what came back, is above the money received, the losses and the tax
++   * inside our deposits that an entry proved. Tax on top never made room. Until its entry is read nobody can know
++   * what TikTok kept of money back.
++   * `out`: what left our Business Center is above the money received and our cost. `unlisted` is how far tax that
++   * no list has shown yet takes it above that (TADM-F7), and is no wrong.
++   */
++  bounds(): { over: boolean; out: boolean; unlistedTax: number } {
++    const all = [...this.all.values()].map((account) => account.bounds());
++    const of = (name: keyof (typeof all)[number]) => sum(all.map((one) => one[name]));
++    const above = of('out') - this.receivedMinor - of('tax') - of('losses');
++    return {
++      over: of('asked') > this.receivedMinor + of('losses') + of('inside') + of('kept'),
++      out: above > of('unlisted'),
++      unlistedTax: Math.max(0, Math.min(above, of('unlistedTax'))),
++    };
+   }
+ }

@@ -1,0 +1,1001 @@
+diff --git a/autobuild/reports/TADMS05e.md b/autobuild/reports/TADMS05e.md
+new file mode 100644
+index 000000000..c6fbc18f8
+--- /dev/null
++++ b/autobuild/reports/TADMS05e.md
+@@ -0,0 +1,52 @@
++STATUS: DONE
++
++# TADMS05e · What the merge of main left: export, deletion, documents
++
++Every "Done when" item holds. Built in lane 3, so there is no line for a full run.
++
++## Done when
++
++- **`a note of staff is in no export`**: `lifecycle/export.test.ts`: a deposit with a note, exported by the real runner; no entry of the archive holds the note, the line has every other column of the table (compared with the row in the database), `leftOut` of the manifest names both columns. `export-delete/ads-lifecycle.test.ts`: the files a deletion keeps, its certificate and its operation hold no note.
++- **`an automatic deletion does not pass money`** (`ads-lifecycle.test.ts`): closed 40 days ago, 500.00 `unknown`, balance 480.00: six looks, each `wait` for a day, `progress.waitsFor` `ads_money`, no error code, both rows there, no file kept; when the money is gone it ends `done`. Nine kinds of money one by one: `ready`, `sending`, `unknown`, `done`, `failed` by `silence`, `failed` by `staff`, balance 1, -1 and never read. By staff (`lifecycle/delete.test.ts`, through `tenants.delete`): `CONFLICT` `ads_money`, also when staff take over the automatic deletion that waits; with the deposit refused for certain it goes on.
++- **`closed since the closing, not since the deletion`** (`ads-lifecycle.test.ts`): after a deletion by the runner `ads_closed_accounts().since` is `tenants.closed_at` to the microsecond, and that of the slot with its own `closed_at` is its own; `ads_watch_next` gives the day after each as the first day to read.
++- **Attack cases** (`ads-lifecycle.test.ts`): a balance below 0; the same money of another tenant holds up nobody and stays; reopened while it waits: `cancelled` `not_closed`, seen by the runner, by the hourly part, and when it was closed again. Added: money that arrives while the audit log is written.
++- **The races with one lock**: `packages/server-admin/test/export-delete/` green with `lockTenant` as the only lock of the tenant's row.
++- `tadm-checks.mjs needs tadh`: exit 0. `apart`: ok. `contract`: ok. `tests` over the four paths of the brief: 11 files, 122 tests, ok.
++- `pnpm test packages/server-admin`: exit 0, 158 files and 2138 tests passed, 3 files and 8 tests skipped as before.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. One lint run beside other work was killed for lack of memory (exit 137); run alone it is exit 0.
++- `tadm-checks.mjs scope TADMS05e` and `report TADMS05e 'Rule 14:' 'Provides:'`: ok.
++
++Also run: `packages/db/test` with `packages/server/test/isolation`: 8259 of 8260 passed; `migrate.test.ts`, "builds an index concurrently while a second runner waits", ran over its 5 s there and passes alone (17 of 17). `free-half.test.ts`: green. Slow suites `delete-all`, `export-full`: green; `stack.slow.test.ts`: 2 tests fail, and the same 2 fail with `export.ts`, `delete.ts` and `tenant-rows.ts` of the commit this step began from.
++
++Six faults planted, each caught by a test and taken out again: the note's entry removed; the second look in `objects` removed; `tenants.closed_at` left out; only balances above 0 stop; every `failed` deposit passes; the automatic deletion fails instead of waiting. Not planted: the removal of `lockTenant` (the merge's review did that).
++
++## Notes
++
++Rule 14: nothing searched and no package added; platform-specific code. Used `tableShape`, the runner's answers `wait` and `failed`, `lockTenant`, `reopened`.
++
++Deviations:
++
++- The money is asked for twice, in `check` as the brief says and once more in `objects` before the first removal, because a job under way can still write a deposit while the audit log is copied. There the Stripe subscriptions are cancelled already. Between that look and `purge` no lock is held, as for a reopened tenant.
++- By the brief's words a deposit that arrived (`done`) stops a deletion for good, also at a balance of 0, until TADMS23b. A deposit staff settled as failed stops it too: Q41.1242 calls only `answer` certain. A balance never read counts as money.
++- `deleteTenant` called by itself does not ask for the money. In production only the runner calls it; the others are tests, `tools/db/prune-test-tenants.mjs` and `tools/rehearse/restore.mjs`.
++- `docs/RUNBOOK.md` also explains `ads_money` under "A failed deletion".
++
++Also changed: `packages/server-admin/src/lifecycle/alert-rules.ts` (the code `ads_money` in the closed list, else the alert says `other`); `packages/db/test/tenant-rows.ts` (the sample deposit is a refused one and the sample balance is 0, because tests that fill every table and then delete the tenant would stop at the money); `packages/db/test/ads-managed-tables.test.ts` (starts its cases from the old sample, so every case tests what it did); `packages/server-admin/test/lifecycle/export-support.ts` (`leftOut` in the type of the manifest); `packages/server-admin/test/tenant-access/logged.test.ts` (the list of places that open a tenant's database without a log row has one more entry, the new query in `delete.ts`, with its reason).
++
++Provides: `LEFT_OUT_COLUMNS: readonly { table, column, reason: 'staff_only' | 'own_entries' }[]` (`lifecycle/export.ts`); `leftOut: { table: 'tenant.<name>', column, reason }[]` in `manifest.json`; `ADS_MONEY = 'ads_money'` and `ADS_MONEY_WAIT_MS` (`lifecycle/delete.ts`); `progress.waitsFor` of a deletion. For TADMS23b: replace `adsMoney` and `stoppedByMoney` in `lifecycle/delete.ts`, both places that call it.
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++
++- TADMS05e: a deletion stops at every deposit that is not `failed` by `answer`, so also at `done`, `silence` and `staff`, and at every balance that is not known to be 0, a null one included: it fails closed, nothing writes a deposit before TADMS23b, and only `answer` is a certain no (Q41.1242).
++- TADMS05e: the money is asked for in the phase `check` and again in `objects`, before the first removal; an automatic deletion waits a day in either phase with `progress.waitsFor` `ads_money`, one by staff ends `failed` `ads_money`.
++- TADMS05e: `manifest.json` of an export names the columns left out (`leftOut`: table, column, reason code); the format stays 2, because a member was only added.
++
++Lines for autobuild/FINDINGS.md:
++
++- TADM-F32 is repaired by TADMS05e: `LEFT_OUT_COLUMNS` of `lifecycle/export.ts`, with a test.
++- TADM-F33 was repaired in `main` (K4R3): `deleteTenant` locks the tenant's row first (`packages/server-admin/src/tenant-lock.ts`); TADMS05e took out our second lock.
++- TADMS05e (open; older than this track, in `main`): the tenant export, low. The detail is with the chain session; it is repaired by whoever keeps the export.
++- TADMS05e (open; not of this track): `packages/server-admin/test/lifecycle/stack.slow.test.ts`, "drops the old month with finishArchiveRuns once C is gone", fails in both of its variants on 25 December 2026: the answer has a second entry, `too_recent` for `audit_log_v2_y2025m11`. The same with the lifecycle code from before TADMS05e. A slow test, in no gate.
++- TADMS05e (not of this track): two tests ran over their 5 s while another run went beside them, and pass alone: `packages/server-admin/test/export-delete/export-delete.test.ts`, "archives the record table of the tenant’s layout only" (2 of 6 runs over; alone 3.5 s, 2.6 s with the code from before this step), and `packages/db/test/migrate/migrate.test.ts`, "builds an index concurrently while a second runner waits" (1 of 2 runs over).
+diff --git a/autobuild/reports/TADMS05e.review.md b/autobuild/reports/TADMS05e.review.md
+new file mode 100644
+index 000000000..09a7e8afe
+--- /dev/null
++++ b/autobuild/reports/TADMS05e.review.md
+@@ -0,0 +1,78 @@
++# TADMS05e · Export, deletion, documents: review
++
++One medium problem and three low ones found and repaired. No frozen file (`packages/*/test/contract/**`, `docs/contracts/**`) was
++changed by the step or by this review. No full `pnpm verify` was run (lane 3); the full run after the join covers these changes.
++
++Changed: `packages/server-admin/src/lifecycle/delete.ts`, `packages/server-admin/test/export-delete/ads-lifecycle.test.ts`, `packages/server-admin/test/tenant-access/logged.test.ts`, `docs/RUNBOOK.md`
++
++Changed after the full run: none (there was no full run yet)
++
++## Found and changed
++
++1. **Medium, new with this step: the deletion could run under an export.** Before this step a deletion was only put back to `queued`
++   in the phase `check`, which also waits for a running export. The second look at the money puts an automatic deletion back to
++   `queued` in the phase `objects` too, for a day at a time. While it is `queued` staff may start an export, and `objects` did not
++   ask for one: it removed the export files and the rows while the export still ran, so the export could end with half a tenant, or
++   leave a file of a tenant that is gone. `objects` now waits a minute for a running export, as `check` does, before it looks at
++   the money. New test: `an export that staff start while the deletion waits before the first removal is waited for`; without the
++   repair it fails (`done` where `queued` is expected).
++2. **Low: the reason of the new entry in `logged.test.ts` was not true for a deletion that stops.** It said that the log goes with
++   the tenant and that `platform.staff_audit` keeps the record. A deletion refused with `ads_money` leaves the tenant, and a refused
++   request writes no row in `staff_audit`. The reason now names what does keep it: `platform.tenant_operations` (who, when, code).
++3. **Low: the runbook did not say how staff see an automatic deletion that waits for ever.** The only alert is `deletion_due`
++   (info, not mailed), whose text says that the tenant goes the next day, and that day moves on. The runbook now says what a moving
++   day means and where the reason stands; the phases `check` and `objects` name the money and the export.
++4. **Low: no test showed that staff are told while it waits.** The test of the six looks now evaluates the rule `deletion_due`
++   after each look.
++
++## The four questions
++
++(a) `logged.test.ts`: justified, and not a loosened check. It follows the rule of the others: one file, one exact expression, a
++reason, and the guard demands exactly one use of each entry, so a second line like it is reported. The query answers yes or no, no
++row leaves the function, and an automatic deletion has no staff member to log. `staffTenantDb` cannot be used there: it refuses
++while the deletion runs. As with every entry, the guard sees the line that opens the database, not the query behind it.
++
++(b) Can a deletion still pass money? Not through the two looks, but in two narrow places, both low, neither repaired:
++- A deposit written after the look in `objects`, while the files are removed, is purged; no lock is held. Nothing writes a deposit
++  yet. A deletion killed inside `objects` asks again when it goes on.
++- A deletion that had reached `purge` before this code runs to its end. One in `check`, `retain` or `objects` is stopped.
++
++`force` does not exist yet (TADMS23b). In production only the runner calls `deleteTenant`; the others are tests,
++`tools/db/prune-test-tenants.mjs` and `tools/rehearse/restore.mjs`. `deleteTenant` itself does not ask, and says so in the architecture.
++
++(c) A deletion that waits holds up nobody: it gives its lease back, is not due for a day, and costs one short slice of one tick a day.
++It is no attempt, so it never ends as failed. It can wait for ever, as the brief wants until TADMS23b; see 3 for what staff see.
++
++(d) The second look is right and needed; its one fault is number 1. After a wait of days there the other parts hold: audit rows
++written meanwhile go to the `-tail` files, `RETAINED_ON_DELETION` is empty, a restore is refused while the deletion is `queued`,
++Stripe is asked again in `deleteTenant`, and a tenant that was reopened, or closed again, ends it `cancelled`.
++
++A second way for the note to leave: none today. The tenant's audit log is exported and kept, so the steps that write a note
++(TADMS22, TADMS26) must not put its text into the detail of their audit row or event.
++
++## Not repaired
++
++- One finding (older than this track, in `main`): tenant export, low.
++- The time limit finding (older than this track): the test "archives the record table of the tenant’s layout only" went over its 5 s twice in my runs
++  beside other work. Alone: 2.1 to 2.4 s with this step, 2.2 to 2.6 s with the code from before it, so the step did not slow it.
++
++## Faults planted
++
++Eleven, one at a time, each caught, all taken out (both files compared with the copy from before): no export check in `objects`; no
++look at the money in `objects`; none in `check`; `tenants.closed_at` left out; only balances above 0 stop; every `failed` deposit
++passes; an automatic deletion fails; one by staff waits; `waitsFor` never cleared; the note's entry removed; `lockTenant` removed (the
++race tests of `export-delete/` fail with deadlocks, so they do prove the one lock).
++
++Ran:
++- `tadm-checks.mjs tests` over the four paths of the brief: 11 files, 123 tests, exit 0
++- `pnpm test packages/server-admin` beside `phases.sh`: 2138 passed, 8 skipped, 1 failed: the time limit named under "Not repaired"; that file alone: 22 of 22, three times
++- `autobuild/steps/phases.sh` (typecheck, lint, check): exit 0 each
++- `tadm-checks.mjs` `needs tadh`, `apart`, `contract`, `scope TADMS05e`, `report TADMS05e 'Rule 14:' 'Provides:'`: ok
++- `lifecycle/alert-rules.test.ts`, `tenant-access/`, `packages/db/test/ads-managed-tables.test.ts`: green
++- `lifecycle/delete-all.slow.test.ts` with `ERP_SLOW_TESTS=1`: exit 0; not run: `export-full.slow`, `stack.slow` (its two failing cases are in the builder's findings)
++
++Read:
++- the brief, the builder's report, contract section 3, the whole diff
++- `lifecycle/{delete,export,operations,tick,auto,alert-rules}.ts`, `procedures/{delete,export}.ts`, `audit.ts`, `fleet/ads-task-rules.ts`
++- migrations 4120, 4121 and 4126 (the parts used here), Q41.1202, Q41.1253, the lines of TADMS23b on the deletion
++- every caller of `deleteTenant`, `createDeleteRunner`, `tableShape`, `purgeTenantBatch` and `purge_tenant`
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 5577d13e8..440bd7787 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -11572,7 +11572,18 @@ where the platform counts on). `ads_slot_take` counts under a lock per platform:
+ known is never deleted**: no other tenant can get that id. When a tenant is deleted, its slots without an account go, and those with
+ one lose only the tenant. The deletion is an operation in phases (`packages/server-admin/src/lifecycle/delete.ts`), also an
+ automatic one: the four tables of the tenant are emptied in the phase `purge`, the platform's rows change in the last transaction
+-(`deleteTenant`), all or none. Between the two the slots still name the tenant, but its deposits and balances are gone.
++(`deleteTenant`), all or none. Between the two the slots still name the tenant, but its deposits and balances are gone. An account
++that has no `closed_at` of its own counts as closed since the tenant was, not since the deletion, so the days between are read too.
++
++**Money stops a deletion** (`adsMoney` in `lifecycle/delete.ts`, TADMS05e). While the tenant has a deposit that TikTok did not refuse
++for certain (`failed` by `answer`), or a balance that is not known to be 0, a deletion asked for by staff ends `failed` with
++`ads_money`, and an automatic one waits a day at a time with `progress.waitsFor: 'ads_money'`. It is asked in the phase `check` and
++once more in `objects`, before the first removal. So a tenant that ever paid in cannot be deleted yet: TADMS23b remembers the amount
++outside the tenant's rows and then lets the deletion go on. Nothing writes a deposit before that. `deleteTenant` called by itself
++(tests, the pruning of local test tenants) does not ask.
++
++**The note of staff on a deposit is in no export**: `LEFT_OUT_COLUMNS` of `lifecycle/export.ts` names the columns the archive has not,
++and `leftOut` of its `manifest.json` says which and why. A new column that staff write for staff in a tenant table gets a line there.
+ 
+ **Closed accounts.** The view `platform.ads_slots_watched` (4126) is the one place that says which accounts no tenant looks after any
+ more: closed, or of a closed tenant. A tenant is closed by its status, or by a stored billing state `closed` that `billing_state`
+@@ -11617,7 +11628,7 @@ one; `expected/` holds results worked out by hand; `model/` plays random histori
+ for a longer run); `attacks/` holds the attack cases, each naming the step that runs it (`node autobuild/steps/tadm-checks.mjs
+ attacks --all` prints those that no test runs yet). The functions: `packages/db/test/ads-*.test.ts`.
+ 
+-**What is missing until TADS is here**: the account's own row (`registerManagedAccount`), routes, stops and the clock (`adsNow`); the
+-door to a platform (TADH's `sendManager`) and the wires' extra calls (TADT); payments and costs (TADY). So there is no job that opens
+-an account, no store for deposits, no asking for a Page or proof of one, no leaving, no daily look, no staff procedure, no tenant
+-procedure and no feature key. Each has its step in `autobuild/plan.json`.
++**What is missing until TADS is here**: the account's own row (`registerManagedAccount`), routes, stops and the clock (`adsNow`);
++payments and costs (TADY). So there is no job that opens an account, no store for deposits, no asking for a Page or proof of one, no
++leaving, no daily look, no staff procedure and no tenant procedure. Each has its step in `autobuild/plan.json`. What is there and not
++used yet: the door to a platform (TADH's `sendManager`), the wires' extra calls (TADT) and the feature key `advertising.managed`.
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 404442f2c..768bb8172 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -1825,6 +1825,22 @@ for the owner's mockups); until then read the alert through `alerts.list`.
+   account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
+   `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
+   yesterday (UTC) is above 0.
++- `ads_task_old` (warning): staff tasks of managed advertising have been open for more than 3 days;
++  the alert says how many. Work through the open staff tasks, the oldest first: the text of each task
++  says what to do, and a customer may be waiting for it. It is evaluated hourly and resolves when no
++  staff task is older than 3 days.
++- `ads_deposit_unclear` (critical, one per task): we moved money to or from a customer's account at
++  TikTok and do not know whether it arrived. **Do not send it again by hand**, or it may be paid
++  twice. Look for the transfer in the transactions of our Business Center, then settle the deposit
++  with a note: as done when the transfer is there, as failed when it is not. Until then the money
++  counts as sent and the account may get no new money. Until step TADMS23b a customer with such a
++  deposit cannot be deleted, settled or not (`ads_money`). It resolves when the task is over.
++- `ads_account_twice` (warning, one per task): a platform made two accounts for one request, and only
++  one is used. Open the other one at the platform (the task names it), make sure that no campaign
++  runs in it, close it if the platform allows that, then end the task. Never give it to another
++  customer. It resolves when the task is over.
++  The staff procedures for these three come with steps TADMS26b, TADMS26 and TADMS27; until then nothing in
++  production makes such a task, so an alert of these three is a defect: report it.
+ 
+ **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
+ open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
+@@ -3074,9 +3090,9 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
+ 
+ **What each phase does** (`progress.phase` of the operation):
+ 
+-1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
++1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), no money may lie at the customer's TikTok account (`ads_money`, below), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
+ 2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
+-3. `objects`: the tenant's uploaded files and its export files are removed.
++3. `objects`: an export and that money are looked for once more; then the tenant's uploaded files and its export files are removed.
+ 4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
+ 5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
+ 
+@@ -3086,7 +3102,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
+ 
+ **Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
+ 
+-**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
++**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `ads_money` (money may still lie at the customer's TikTok account: a deposit that TikTok did not refuse for certain, or a balance that is not known to be 0; no row was removed; an automatic deletion does not fail but waits a day at a time with `progress.waitsFor: ads_money`; it can go on only when that money is gone, and until step TADMS23b a deposit that arrived keeps it waiting), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
+ 
+ **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+ 
+@@ -3094,7 +3110,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
+ 
+ A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. Without the storage for retained files (`OPS_S3_BUCKET`) no automatic deletion is made and no email goes out; once it exists the next hour makes the deletions that are due, each with its email and a day at least 7 days later. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
+ 
+-- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days.
++- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days. When the day in that alert moves on by one each day, the deletion does not happen but waits: `lifecycle.operations` says for what (`progress.waitsFor: ads_money`, see "A failed deletion" above). No other alert says so, and it waits until the money is gone or you cancel it.
+ - Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled and made anew later, with a new email.
+ - Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`. The hold lasts until the tenant is closed again. A deletion that is `running` cannot be cancelled.
+ 
+diff --git a/packages/db/test/ads-managed-tables.test.ts b/packages/db/test/ads-managed-tables.test.ts
+index a17be8f0c..b46ec0854 100644
+--- a/packages/db/test/ads-managed-tables.test.ts
++++ b/packages/db/test/ads-managed-tables.test.ts
+@@ -17,11 +17,16 @@ const TABLES = ['ads_account_requests', 'ads_advertisers', 'ads_balances', 'ads_
+ type Table = (typeof TABLES)[number];
+ const [REQUESTS, ADVERTISERS, BALANCES, DEPOSITS] = TABLES;
+ 
+-/** The factory's valid row of `table` for `tenant`, with `over` set on it. */
++/** Where the cases start: a deposit not sent yet, a balance never read (the factory's are over). */
++const START: Partial<Record<Table, JsonObject>> = {
++  ads_balances: { balance_minor: null, balance_read_at: null },
++  ads_deposits: { state: 'ready', failed_how: null, ended_at: null },
++};
++/** The factory's valid row of `table` for `tenant`, from `START`, with `over` set on it. */
+ const rowOf = (table: Table, tenant: string, over: JsonObject = {}): JsonObject => {
+   const make = tenantRows[table];
+   if (make === undefined) throw new Error(`no row factory for ${table}`);
+-  return { ...make(tenant).row, ...over };
++  return { ...make(tenant).row, ...START[table], ...over };
+ };
+ /** 'ok', the name of the constraint that refused the statement, or the SQLSTATE without one. */
+ async function tried(c: SqlRunner, text: string, params: readonly unknown[] = []) {
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index 7d0e937e9..6a0371146 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -1016,7 +1016,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       wanted_by: 'choice',
+     },
+   }),
+-  ads_balances: (tenantId) => ({ row: { tenant_id: tenantId, account_id: newId() } }),
++  // No money at the platform in either row, as nothing else lets a deletion go on (TADMS05e).
++  ads_balances: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      account_id: newId(),
++      balance_minor: 0,
++      balance_read_at: '2027-03-01T04:00:00Z',
++    },
++  }),
+   ads_deposits: (tenantId) => ({
+     row: {
+       tenant_id: tenantId,
+@@ -1025,7 +1033,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       delta_minor: 5000,
+       currency: 'EUR',
+       cause: 'top_up',
+-      state: 'ready',
++      state: 'failed',
++      failed_how: 'answer',
++      ended_at: '2027-03-01T04:00:00Z',
+     },
+   }),
+   // A file given to the assistant (TAS9, migration 4630), not read yet.
+diff --git a/packages/server-admin/src/lifecycle/alert-rules.ts b/packages/server-admin/src/lifecycle/alert-rules.ts
+index 04ca7cf3a..cc019a23c 100644
+--- a/packages/server-admin/src/lifecycle/alert-rules.ts
++++ b/packages/server-admin/src/lifecycle/alert-rules.ts
+@@ -44,6 +44,7 @@ export const DELETION_DUE_DAYS = 7;
+ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
+   'tenant_gone',
+   'restore_open',
++  'ads_money',
+   'stripe_cancel_failed',
+   'no_store',
+   'cursor_lost',
+diff --git a/packages/server-admin/src/lifecycle/delete.ts b/packages/server-admin/src/lifecycle/delete.ts
+index ce817506a..770bb4fdf 100644
+--- a/packages/server-admin/src/lifecycle/delete.ts
++++ b/packages/server-admin/src/lifecycle/delete.ts
+@@ -10,9 +10,13 @@
+ //            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
+ //            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
+ //            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
+-//            (`notice.ts`); no ops store: `failed` `no_store`; then its Stripe subscriptions are
++//            (`notice.ts`); no ops store: `failed` `no_store`; money that may lie at an advertising
++//            platform (`adsMoney`): `failed` `ads_money`, and an automatic one waits a day at a
++//            time with the code in `progress.waitsFor`; then its Stripe subscriptions are
+ //            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
+ //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
++//   `objects` asks for that money once more: a job that was under way may have moved some since. An
++//   automatic deletion that waits there is `queued`, so an export may start: `objects` waits for it.
+ //   Each slice in `retain`, and `objects` right before it removes anything, reads the tenant
+ //   again: reopened (or, an automatic deletion, closed again since) it ends `cancelled`
+ //   `not_closed`. From `purge` on the rows are going, and the deletion runs to its end.
+@@ -212,10 +216,9 @@ export async function deleteTenant(
+     // under the platform's limit, and the platform looks after the account from now on. What may
+     // still lie at an account (`left_minor`, the task `money_left`, Q41.1202) is TADMS23b's.
+     // The locks come in the order of the platform functions, or the two could wait for each other:
+-    // the tenant's row (`ads_slot_take` locks it before the place), then the places by id.
+-    await tx.query('select 1 as one from platform.tenants where id = $1::uuid for update', [
+-      tenantId,
+-    ]);
++    // the tenant's row (`lockTenant` at the top; `ads_slot_take` locks it before the place too),
++    // then the places by id. An account counts as closed since its own closing, else since the
++    // tenant's: spending between that day and this deletion is still found.
+     await tx.query(
+       `select 1 as one from platform.ads_slots where tenant_id = $1::uuid order by id for update`,
+       [tenantId],
+@@ -227,7 +230,9 @@ export async function deleteTenant(
+     );
+     await tx.query(
+       `update platform.ads_slots
+-          set tenant_id = null, closed_at = coalesce(closed_at, now()),
++          set tenant_id = null,
++              closed_at = coalesce(closed_at,
++                (select t.closed_at from platform.tenants t where t.id = $1::uuid), now()),
+               state = case state when 'held' then 'used' else state end
+         where tenant_id = $1::uuid`,
+       [tenantId],
+@@ -282,6 +287,28 @@ export async function hasOpenRestoreRun(
+   return open !== undefined;
+ }
+ 
++/**
++ * True while money of ours may lie at an advertising platform for the tenant (TADMS05e): a deposit
++ * the platform did not refuse for certain (`failed` by `answer`; silence, or the word of staff, is
++ * no proof), or an account whose balance is not known to be 0. It fails closed: until TADMS23b
++ * remembers the amount outside the tenant's rows, a deletion does not go past such money.
++ */
++async function adsMoney(tenantId: string): Promise<boolean> {
++  const rows = await getTenantDb(tenantId, 'admin').read((tx) =>
++    tx.query(
++      `select 1 as one from tenant.ads_deposits
++        where tenant_id = $1::uuid
++          and (state <> 'failed' or failed_how is distinct from 'answer')
++       union all
++       select 1 from tenant.ads_balances
++        where tenant_id = $1::uuid and balance_minor is distinct from 0
++       limit 1`,
++      [tenantId],
++    ),
++  );
++  return rows.length > 0;
++}
++
+ // ---------- the runner ----------
+ 
+ export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
+@@ -307,6 +334,11 @@ export const NO_BILLING_USER = 'no_billing_user';
+ /** How long the check of an automatic deletion waits for its notice before it looks again. */
+ export const NOTICE_WAIT_MS = 3_600_000;
+ 
++/** The code of a deletion that stops at money at an advertising platform (`adsMoney`). */
++export const ADS_MONEY = 'ads_money';
++/** How long an automatic deletion waits for that money to be gone before it looks again. */
++export const ADS_MONEY_WAIT_MS = 86_400_000;
++
+ /** The two audit tables, unqualified: purged last, after the retain tail. */
+ const AUDIT_TABLE_NAMES: readonly string[] = AUDIT_TABLES.map((t) => t.slice('tenant.'.length));
+ 
+@@ -352,6 +384,8 @@ interface DeleteCursor {
+   stripeSubscriptionId?: string;
+   /** Why an automatic deletion went without a notice (`progress.notice`, T11FS06). */
+   notice?: string;
++  /** What an automatic deletion waits for (`progress.waitsFor`): `ADS_MONEY`. */
++  waitsFor?: string;
+ }
+ 
+ const PHASES: readonly DeletePhase[] = ['check', 'retain', 'objects', 'purge', 'platform'];
+@@ -372,6 +406,7 @@ function cursorOf(raw: Record<string, unknown>): DeleteCursor {
+     rows: c.rows ?? {},
+     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
+     ...(typeof c.notice === 'string' ? { notice: c.notice } : {}),
++    ...(typeof c.waitsFor === 'string' ? { waitsFor: c.waitsFor } : {}),
+   };
+ }
+ 
+@@ -393,6 +428,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
+     tables: c.purge?.tables.length ?? 0,
+     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
+     ...(c.notice ? { notice: c.notice } : {}),
++    ...(c.waitsFor ? { waitsFor: c.waitsFor } : {}),
+   };
+ }
+ 
+@@ -532,6 +568,19 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
+       await options.afterPhase?.(phase, operation.id);
+     };
+ 
++    /** How the slice ends while money may lie at an advertising platform; null: it may go on. */
++    const stoppedByMoney = async (): Promise<SliceAnswer | null> => {
++      if (!(await adsMoney(tenantId))) {
++        delete c.waitsFor;
++        return null;
++      }
++      if (!isAutomatic(operation)) return { failed: ADS_MONEY };
++      // Not a throw: five of them would end the operation as failed.
++      c.waitsFor = ADS_MONEY;
++      await save();
++      return { wait: new Date(ctx.now.getTime() + ADS_MONEY_WAIT_MS) };
++    };
++
+     /** Writes the sources of `run` to their monthly files; true once every source is written. */
+     const retain = async (
+       store: OpsStore,
+@@ -638,6 +687,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
+           if (await exportRunning(tenantId)) {
+             return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
+           }
++          // Before Stripe is asked too: a deletion that stops here has changed nothing.
++          const money = await stoppedByMoney();
++          if (money) return money;
+           if (cancelSubscriptions) {
+             try {
+               await cancelTenantSubscriptions(tenantId);
+@@ -686,6 +738,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
+           // The last look before the first thing that cannot be undone.
+           const stop = await reopened(operation);
+           if (stop) return stop;
++          // As in `check`: while it waited here for money, staff could start an export.
++          if (await exportRunning(tenantId)) {
++            return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
++          }
++          const money = await stoppedByMoney();
++          if (money) return money;
+           const store = opsStore();
+           if (!store) return { failed: 'no_store' };
+           if (c.filesRemoved === null) {
+diff --git a/packages/server-admin/src/lifecycle/export.ts b/packages/server-admin/src/lifecycle/export.ts
+index 1526dec86..c8b0fba6a 100644
+--- a/packages/server-admin/src/lifecycle/export.ts
++++ b/packages/server-admin/src/lifecycle/export.ts
+@@ -27,8 +27,9 @@
+ //             has no entry; without an object store the rows are in and the bytes are not).
+ //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
+ //             one entry per table, read live (small).
+-//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
+-//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
++//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries,
++//             leftOut }` (`counts`: rows per table; `entries`: tar entries per table and of each
++//             file kind; `leftOut`: the columns no line has, `LEFT_OUT_COLUMNS`).
+ //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
+ // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
+ // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
+@@ -122,13 +123,23 @@ export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
+   return tables.map((t) => t.name);
+ }
+ 
++/**
++ * The columns of schema `tenant` that no line of the archive has, each with the code of the reason
++ * the manifest gives (`leftOut`): `own_entries`, the archive holds it as entries of its own;
++ * `staff_only`, it is written by staff for staff and never leaves the staff side.
++ */
++export const LEFT_OUT_COLUMNS = [
++  { table: 'ads_deposits', column: 'note', reason: 'staff_only' },
++  { table: 'files', column: 'bytes', reason: 'own_entries' },
++] as const;
++
+ /** A table's primary key columns (in key order) and the columns of its lines. */
+ export interface TableShape {
+   key: string[];
+   columns: string[];
+ }
+ 
+-/** The shape of table `tenant.<name>`; the bytes of a file are entries, not a column of its lines. */
++/** The shape of table `tenant.<name>`, without its `LEFT_OUT_COLUMNS`. */
+ export async function tableShape(tx: TenantReadTx, name: string): Promise<TableShape> {
+   const key = await tx.query<{ column: string }>(
+     `select a.attname::text as "column"
+@@ -144,9 +155,9 @@ export async function tableShape(tx: TenantReadTx, name: string): Promise<TableS
+        from pg_attribute a
+       where a.attrelid = (quote_ident('tenant') || '.' || quote_ident($1))::regclass
+         and a.attnum > 0 and not a.attisdropped
+-        and not ($1 = 'files' and a.attname = 'bytes')
++        and a.attname <> all ($2::text[])
+       order by a.attnum`,
+-    [name],
++    [name, LEFT_OUT_COLUMNS.filter((c) => c.table === name).map((c) => c.column)],
+   );
+   return { key: key.map((k) => k.column), columns: columns.map((c) => c.column) };
+ }
+@@ -578,6 +589,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
+             snapshot: c.snapshot,
+             counts: sortedKeys(c.counts),
+             entries: sortedKeys(c.entries),
++            leftOut: LEFT_OUT_COLUMNS.map((x) => ({ ...x, table: `tenant.${x.table}` })),
+           };
+           await append(
+             tarEntry(
+diff --git a/packages/server-admin/test/export-delete/ads-lifecycle.test.ts b/packages/server-admin/test/export-delete/ads-lifecycle.test.ts
+index 5ef9c8691..672ed93c4 100644
+--- a/packages/server-admin/test/export-delete/ads-lifecycle.test.ts
++++ b/packages/server-admin/test/export-delete/ads-lifecycle.test.ts
+@@ -4,24 +4,35 @@
+ // go in the batches of the phase `purge` (the deposits too, which no app role may delete), its
+ // places, tasks and invoice lines in the phase `platform`, all of them or none; the ids of its
+ // accounts stay blocked and watched, and nothing of a second tenant changes. The accounts are at
+-// meta, where no other file looks over a whole platform.
++// meta, where no other file looks over a whole platform. Then TADMS05e: money that may lie at TikTok
++// holds the deletion up (staff who ask for one: ../lifecycle/delete.test.ts), an account counts as
++// closed since the tenant was, and no file that is kept holds a note of staff.
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+ import { insertSql } from '../../../db/test/contract/support.ts';
+ import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
++import { DELETION_DUE_RULE } from '../../src/lifecycle/alert-rules.ts';
++import { autoDeletions } from '../../src/lifecycle/auto.ts';
+ import {
++  ADS_MONEY_WAIT_MS,
+   AUTOMATIC_REASON,
+   createDeleteRunner,
++  DELETE_EXPORT_WAIT_MS,
+   type DeletePhase,
+ } from '../../src/lifecycle/delete.ts';
+ import { createOperation } from '../../src/lifecycle/operations.ts';
++import { runOperationInline } from '../../src/lifecycle/tick.ts';
+ import {
+   inTenant,
+   newTenant,
+   operationRow,
++  plantAudit,
++  registered,
++  retainedLines,
+   runToEnd,
++  setStatus,
+   stubStores,
+ } from '../lifecycle/delete-support.ts';
+ 
+@@ -106,6 +117,17 @@ async function customer(label: string): Promise<Customer> {
+   return c;
+ }
+ 
++/** An automatic deletion of the tenant whose notice went 8 days ago. */
++async function automatic(tenantId: string) {
++  const op = await createOperation(tenantId, 'delete', { reason: AUTOMATIC_REASON });
++  await sql(
++    `update platform.tenant_operations set notice_sent_at = now() - interval '8 days'
++      where id = $1::uuid`,
++    [op.id],
++  );
++  return op;
++}
++
+ /** The platform's rows about the customer, by its tenant id and by its accounts. */
+ const platformRows = async (c: Customer) =>
+   Object.fromEntries(
+@@ -135,12 +157,7 @@ it('an automatic deletion, stopped after every phase and inside the last transac
+   const [bBefore, aBefore] = [await ofB(), await platformRows(a)];
+   expect([aBefore.slots.length, aBefore.tasks.length, aBefore.lines.length]).toEqual([4, 2, 1]);
+ 
+-  const op = await createOperation(a.tenantId, 'delete', { reason: AUTOMATIC_REASON });
+-  await sql(
+-    `update platform.tenant_operations set notice_sent_at = now() - interval '8 days'
+-      where id = $1::uuid`,
+-    [op.id],
+-  );
++  const op = await automatic(a.tenantId);
+   const stops: DeletePhase[] = [];
+   const seen: { phase: unknown; rows: number; platform: unknown }[] = [];
+   const runner = createDeleteRunner({
+@@ -217,3 +234,229 @@ it('an automatic deletion, stopped after every phase and inside the last transac
+   ]);
+   expect(await ofB()).toEqual(bBefore);
+ }, 30_000);
++
++const DAY = 86_400_000;
++const NOTHING = { state: 'failed', failed_how: 'answer', ended_at: T0 };
++const SENT = { failed_how: null, ended_at: null, request_id: '1', sent_at: T0, balance_minor: 0 };
++const TIKTOK = `tenant_id = $1::uuid and account_id = $2::uuid`;
++
++/** A tenant closed 40 days ago with one account at TikTok: a deposit of 500.00 and a balance. */
++async function atTiktok(label: string, deposit: object, balance: number | null) {
++  const { tenantId } = await newTenant(`adm${label}`);
++  made.push(tenantId);
++  await sql(
++    `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
++    [tenantId],
++  );
++  const accountId = newId();
++  const set = async (over: object, minor: number | null) => {
++    await inTenant(tenantId, async (q) => {
++      // As the migrator: no app role may delete a deposit.
++      await q(`delete from tenant.ads_deposits where ${TIKTOK}`, [tenantId, accountId]);
++      await q(`delete from tenant.ads_balances where ${TIKTOK}`, [tenantId, accountId]);
++      for (const [table, row] of [
++        ['ads_deposits', { delta_minor: 50_000, note: `note-${RUN}`, ...over }],
++        ['ads_balances', { balance_minor: minor, balance_read_at: minor === null ? null : T0 }],
++      ] as const) {
++        const base = tenantRows[table]?.(tenantId).row ?? {};
++        const { text, params } = insertSql(table, { ...base, account_id: accountId, ...row });
++        await q(text, params);
++      }
++    });
++  };
++  await set(deposit, balance);
++  const rows = () => rowCounts('tenant', tenantId, ['ads_deposits', 'ads_balances']);
++  return { tenantId, set, rows };
++}
++const HELD = { ads_deposits: 1, ads_balances: 1 };
++const small = (afterPhase?: (next: DeletePhase) => Promise<void>) =>
++  createDeleteRunner({ onlyTables: ADS_TABLES, ...(afterPhase ? { afterPhase } : {}) });
++const slice = (id: string, now: Date, runner = small()) =>
++  runOperationInline(id, 60_000, { now, clock: () => 0, seams: { runners: { delete: runner } } });
++/** A minute from now, so that an operation made in the meantime is due. */
++const soon = () => Date.now() + 60_000;
++/** One slice at `now` that has to stop at the money: when it looks again, and what staff see. */
++async function waits(id: string, now: Date, phase: DeletePhase, runner = small()) {
++  expect(await slice(id, now, runner)).toBe('queued');
++  const row = await operationRow(id);
++  expect(row).toMatchObject({ error_code: null, progress: { phase, waitsFor: 'ads_money' } });
++  expect(row?.not_before.getTime()).toBe(now.getTime() + ADS_MONEY_WAIT_MS);
++}
++
++it('an automatic deletion does not pass money: it waits a day at a time with nothing gone, and ends once the money is gone', async () => {
++  const start = soon();
++  const [a, b] = [
++    await atTiktok('a', { ...SENT, state: 'unknown' }, 48_000),
++    await atTiktok('b', { ...SENT, state: 'unknown' }, 48_000),
++  ];
++  const op = await automatic(a.tenantId);
++  // More looks than an operation has attempts, each a day later.
++  for (let day = 0; day < 6; day++) {
++    const now = new Date(start + day * DAY);
++    await waits(op.id, now, 'check');
++    // Staff are told as long as it waits: the alert stays open, its day moving on.
++    const next = new Date(now.getTime() + ADS_MONEY_WAIT_MS).toISOString().slice(0, 10);
++    expect(await DELETION_DUE_RULE.evaluate({ now, tenantIds: [a.tenantId] })).toEqual([
++      expect.objectContaining({ params: { tenantId: a.tenantId, day: next } }),
++    ]);
++  }
++  expect(await a.rows()).toEqual(HELD);
++  expect(await registered(a.tenantId)).toEqual([]);
++
++  // The money of another tenant holds up nobody.
++  await a.set(NOTHING, 0);
++  expect(await slice(op.id, new Date(start + 6 * DAY))).toBe('done');
++  expect((await operationRow(op.id))?.progress).not.toHaveProperty('waitsFor');
++  expect(await a.rows()).toEqual({ ads_deposits: 0, ads_balances: 0 });
++  expect(await sql('select 1 from platform.tenants where id = $1::uuid', [a.tenantId])).toEqual([]);
++  expect(await b.rows()).toEqual(HELD);
++});
++
++it('an automatic deletion does not pass money of any kind: a deposit that was not refused for certain, a balance below 0 or never read', async () => {
++  const start = soon();
++  const t = await atTiktok('k', NOTHING, 0);
++  const op = await automatic(t.tenantId);
++  const kinds: [object, number | null][] = [
++    [{ ...SENT, state: 'ready' }, 0],
++    [{ ...SENT, state: 'sending' }, 0],
++    [{ ...SENT, state: 'unknown' }, 0],
++    [{ ...SENT, state: 'done', ended_at: T0 }, 0],
++    [{ ...SENT, ...NOTHING, failed_how: 'silence' }, 0],
++    [{ ...SENT, ...NOTHING, failed_how: 'staff' }, 0],
++    [NOTHING, 1],
++    [NOTHING, -1],
++    [NOTHING, null],
++  ];
++  for (const [i, [deposit, balance]] of kinds.entries()) {
++    await t.set(deposit, balance);
++    // Each look says when the next one is: a kind that is passed shows here.
++    await waits(op.id, new Date(start + i * DAY), 'check');
++  }
++  expect(await t.rows()).toEqual(HELD);
++});
++
++it('money that arrives while the audit log is written stops the deletion before anything is removed', async () => {
++  const start = soon();
++  const t = await atTiktok('l', NOTHING, 0);
++  const op = await automatic(t.tenantId);
++  const late = small(async (next) => {
++    if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
++  });
++  await waits(op.id, new Date(start), 'objects', late);
++  expect(await t.rows()).toEqual(HELD);
++  await t.set(NOTHING, 0);
++  expect(await slice(op.id, new Date(start + DAY))).toBe('done');
++});
++
++it('an export that staff start while the deletion waits before the first removal is waited for: nothing goes under it', async () => {
++  const start = soon();
++  const t = await atTiktok('e', NOTHING, 0);
++  const op = await automatic(t.tenantId);
++  const late = small(async (next) => {
++    if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
++  });
++  await waits(op.id, new Date(start), 'objects', late);
++  await t.set(NOTHING, 0);
++  const exp = await createOperation(t.tenantId, 'export');
++  const exporting = (state: string) =>
++    sql(
++      `update platform.tenant_operations set state = $2, lease_until = null where id = $1::uuid`,
++      [exp.id, state],
++    );
++  await exporting('running');
++  const now = new Date(start + DAY);
++  expect(await slice(op.id, now)).toBe('queued');
++  expect((await operationRow(op.id))?.not_before.getTime()).toBe(
++    now.getTime() + DELETE_EXPORT_WAIT_MS,
++  );
++  expect(await t.rows()).toEqual(HELD);
++  await exporting('cancelled');
++  expect(await slice(op.id, new Date(now.getTime() + DELETE_EXPORT_WAIT_MS))).toBe('done');
++});
++
++it('a tenant that is reopened while its deletion waits for money is kept, whoever looks first', async () => {
++  const start = soon();
++  for (const first of ['slice', 'hourly', 'closed again'] as const) {
++    const t = await atTiktok('r', { ...SENT, state: 'unknown' }, 48_000);
++    const op = await automatic(t.tenantId);
++    await waits(op.id, new Date(start), 'check');
++    await setStatus(t.tenantId, 'active');
++    if (first === 'closed again') await setStatus(t.tenantId, 'closed');
++    // The money is gone too: nothing but the tenant's own state holds the deletion back.
++    await t.set(NOTHING, 0);
++    if (first === 'hourly') {
++      await autoDeletions({
++        now: new Date(start + DAY),
++        left: () => 60_000,
++        cursorPrefix: `adl-${RUN}`,
++        tenantIds: [t.tenantId],
++      });
++    } else {
++      expect(await slice(op.id, new Date(start + DAY)), first).toBe('cancelled');
++    }
++    expect(await operationRow(op.id), first).toMatchObject({
++      state: 'cancelled',
++      error_code: 'not_closed',
++    });
++    expect(await t.rows(), first).toEqual(HELD);
++  }
++});
++
++it('closed since the closing, not since the deletion: the accounts of a deleted tenant are read from the day after they were closed', async () => {
++  const c = await customer('s');
++  const day = (at: unknown, plus = 0) =>
++    new Date(new Date(String(at)).getTime() + plus * DAY).toISOString().slice(0, 10);
++  const [closed] = await sql(
++    `select to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
++       from platform.tenants where id = $1::uuid`,
++    [c.tenantId],
++  );
++  const op = await automatic(c.tenantId);
++  expect((await runToEnd(op.id, { runner: small() })).state).toBe('done');
++
++  const since = await sql(
++    `select external_id, tenant_id,
++            to_char(since at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as since
++       from platform_api.ads_closed_accounts() where external_id = any($1::text[]) order by 1`,
++    [[c.freed, c.used]],
++  );
++  // The one that was closed before the tenant keeps its own day.
++  expect(since).toEqual([
++    { external_id: c.freed, tenant_id: null, since: T0.replace('.000Z', '.000000Z') },
++    { external_id: c.used, tenant_id: null, since: closed?.at },
++  ]);
++  // What the job is told, in a transaction that is taken back: it leases the accounts it is given.
++  const from: Record<string, unknown> = {};
++  await withConn('migrator', 'platform', async (q) => {
++    await q.query('begin');
++    for (let i = 0; i < 100 && !(c.used in from && c.freed in from); i++) {
++      const [next] = await q.query(
++        `select external_id, watch_from::text as watch_from
++           from platform_api.ads_watch_next('meta', now())`,
++      );
++      if (!next) break;
++      from[String(next.external_id)] = next.watch_from;
++    }
++    await q.query('rollback');
++  });
++  expect(from).toMatchObject({ [c.used]: day(closed?.at, 1), [c.freed]: day(T0, 1) });
++});
++
++it('a note of staff is in no export, nor in a file that a deletion keeps', async () => {
++  const t = await atTiktok('n', NOTHING, 0);
++  await plantAudit(t.tenantId, [{ table: 'audit_log', id: newId(), at: '2026-01-01T00:00:00Z' }]);
++  const op = await automatic(t.tenantId);
++  expect((await runToEnd(op.id, { runner: small() })).state).toBe('done');
++  const kept = [];
++  for (const { object_key } of await registered(t.tenantId)) {
++    kept.push(...(await retainedLines(object_key)));
++  }
++  expect(kept.length).toBeGreaterThan(0);
++  const [certificate] = await sql(
++    'select x::text as r from platform.deletion_certificates x where tenant_id = $1::uuid',
++    [t.tenantId],
++  );
++  const all = JSON.stringify([kept, certificate, await operationRow(op.id)]);
++  expect(all).toContain(t.tenantId);
++  expect(all).not.toContain(`note-${RUN}`);
++});
+diff --git a/packages/server-admin/test/lifecycle/delete.test.ts b/packages/server-admin/test/lifecycle/delete.test.ts
+index 59ababaf7..07e86e3b8 100644
+--- a/packages/server-admin/test/lifecycle/delete.test.ts
++++ b/packages/server-admin/test/lifecycle/delete.test.ts
+@@ -4,7 +4,8 @@
+ // the tail row that arrived after the retain phase in its `-tail` file, the files read back equal
+ // to the rows, registered with the right `expires_at`, kept after `removeTenant`; the certificate
+ // and the staff audit row; tenant B unchanged; and the refusals: a reopened tenant (`not_closed`),
+-// an open restore run (`restore_open`), a running export (wait), a running deletion
++// an open restore run (`restore_open`), money at an advertising platform (`ads_money`; the automatic
++// deletion is ../export-delete/ads-lifecycle.test.ts), a running export (wait), a running deletion
+ // (`operation_open`), a queued automatic deletion taken over by staff, the cleanup of an
+ // unfinished retained file, and the restore guard; a store that goes away and a tenant reopened
+ // between two slices; the years of the retained files changed while it runs. Small tenants, a handful of tables, pages of 2
+@@ -16,9 +17,17 @@ import { authDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { insertSql } from '../../../db/test/contract/support.ts';
+ import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
++import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import '../../src/index.ts';
+-import { createDeleteRunner, type DeletePhase, RETAIN_LAG_MS } from '../../src/lifecycle/delete.ts';
++import { LIFECYCLE_ERROR_CODES } from '../../src/lifecycle/alert-rules.ts';
++import {
++  ADS_MONEY,
++  createDeleteRunner,
++  type DeletePhase,
++  RETAIN_LAG_MS,
++} from '../../src/lifecycle/delete.ts';
+ import {
+   createOperation,
+   getOperation,
+@@ -33,6 +42,7 @@ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.
+ import {
+   auditCounts,
+   auditLog,
++  inTenant,
+   newTenant,
+   operationRow,
+   type PlantedAudit,
+@@ -333,6 +343,47 @@ describe('the deletion operation', () => {
+     }
+   });
+ 
++  it('refuses staff with ads_money while a deposit is in doubt, also when they take over the automatic deletion that waits, and deletes once it was refused', async () => {
++    const t = await newTenant('dlm');
++    await storeFile(t.tenantId, 'bytes of M');
++    const row = {
++      ...tenantRows.ads_deposits?.(t.tenantId).row,
++      ...{ state: 'unknown', failed_how: null, ended_at: null },
++      ...{ request_id: '1', sent_at: '2027-03-01T04:00:00Z', balance_minor: 0 },
++    };
++    const { text, params } = insertSql('ads_deposits', row);
++    await inTenant(t.tenantId, (q) => q(text, params));
++    const refused = async (operationId: unknown) => {
++      const res = await del(t.tenantId, t.subdomain);
++      expect(res.status).toBe(409);
++      expect(res.data).toMatchObject({ data: { reason: 'ads_money', fields: [operationId] } });
++      expect(await fileRowCount(t.tenantId)).toBe(1);
++      expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(true);
++      expect(await registered(t.tenantId)).toEqual([]);
++    };
++    await refused(expect.any(String));
++    // The alert about a failed operation names this code instead of `other`.
++    expect(LIFECYCLE_ERROR_CODES).toContain(ADS_MONEY);
++    const waiting = await createOperation(t.tenantId, 'delete', {
++      reason: 'automatic',
++      notBefore: new Date(Date.now() + 86_400_000),
++    });
++    await refused(waiting.id);
++    expect(await operationRow(waiting.id)).toMatchObject({
++      state: 'failed',
++      error_code: 'ads_money',
++      requested_by: owner.staffId,
++    });
++
++    await inTenant(t.tenantId, (q) =>
++      q(`update tenant.ads_deposits set state = 'failed', failed_how = 'answer', ended_at = now()`),
++    );
++    const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
++    const runner = createDeleteRunner({ onlyTables: ['file_objects'] });
++    expect((await runToEnd(op.id, { runner })).state).toBe('done');
++    expect(await platformCount('platform.tenants where id = $1::uuid', t.tenantId)).toBe(0);
++  });
++
+   it('waits a minute while an export of the tenant runs, and the restore guard refuses meanwhile', async () => {
+     expect(restoreGuards().map(([name]) => name)).toContain(LIFECYCLE_RESTORE_GUARD);
+     const guard = restoreGuards().find(([name]) => name === LIFECYCLE_RESTORE_GUARD)?.[1];
+diff --git a/packages/server-admin/test/lifecycle/export-support.ts b/packages/server-admin/test/lifecycle/export-support.ts
+index c21de9b82..8a5b5d97e 100644
+--- a/packages/server-admin/test/lifecycle/export-support.ts
++++ b/packages/server-admin/test/lifecycle/export-support.ts
+@@ -44,6 +44,7 @@ export interface Manifest {
+   snapshot: string;
+   counts: Record<string, number>;
+   entries: Record<string, number>;
++  leftOut: { table: string; column: string; reason: string }[];
+ }
+ 
+ /** A file of the export read back: its entries by name (and in order) and its manifest. */
+diff --git a/packages/server-admin/test/lifecycle/export.test.ts b/packages/server-admin/test/lifecycle/export.test.ts
+index a1227b537..63c5d2bfc 100644
+--- a/packages/server-admin/test/lifecycle/export.test.ts
++++ b/packages/server-admin/test/lifecycle/export.test.ts
+@@ -4,7 +4,8 @@
+ // over its limit and nothing of another tenant; an export cut off inside a slice and resumed writes
+ // the same bytes; `tenant_gone`, `no_store` and `deletion_running`; `tenants.export`, `lifecycle.exportLink` with
+ // `not_ready`, the link and its audit row; the expiry 7 days later on an injected clock; a staff
+-// cancel while it runs removes the upload and the partial file. Every table with a row factory is
++// cancel while it runs removes the upload and the partial file; what staff wrote about a deposit is in no
++// entry (TADMS05e). Every table with a row factory is
+ // export-full.slow.test.ts.
+ import { createHash, randomBytes } from 'node:crypto';
+ import { existsSync } from 'node:fs';
+@@ -12,6 +13,8 @@ import { join } from 'node:path';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { insertSql } from '../../../db/test/contract/support.ts';
++import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import {
+   createExportExpiry,
+   createExportRunner,
+@@ -146,6 +149,40 @@ describe('the export operation (T11FS07)', () => {
+     expect(row?.progress).toMatchObject({ phase: 'finish', rows: expect.any(Number) });
+   });
+ 
++  it('a note of staff is in no export: every other column of the deposit is, and the manifest says so', async () => {
++    const { tenantId } = await newTenant('exn', 'active');
++    const note = unique('zqnote');
++    const error = { code: unique('zqerror') };
++    const id = newId();
++    const deposit = { ...tenantRows.ads_deposits?.(tenantId).row, id, note, error };
++    const columns = await inTenant(tenantId, async (q) => {
++      const { text, params } = insertSql('ads_deposits', deposit);
++      await q(text, params);
++      const [row] = await q('select to_jsonb(d) as r from tenant.ads_deposits d where note = $1', [
++        note,
++      ]);
++      return Object.keys(row?.r as object);
++    });
++    expect(columns).toContain('note');
++
++    const op = await createOperation(tenantId, 'export', { notBefore: START });
++    expect((await runExport(op.id, { runner: createExportRunner(), start: START })).state).toBe(
++      'done',
++    );
++    const store = opsStore();
++    if (!store) throw new Error('no ops store');
++    const { entries, manifest } = readArchive(await exportedFile(op.id, store));
++    expect([...entries].filter(([, bytes]) => bytes.includes(note)).map(([n]) => n)).toEqual([]);
++    const [line, ...more] = lines(entries.get('tenant/ads_deposits/00001.jsonl'));
++    expect(more).toEqual([]);
++    expect(line).toMatchObject({ id, tenant_id: tenantId, error });
++    expect(Object.keys(line ?? {}).sort()).toEqual(columns.filter((c) => c !== 'note').sort());
++    expect(manifest.leftOut).toEqual([
++      { table: 'tenant.ads_deposits', column: 'note', reason: 'staff_only' },
++      { table: 'tenant.files', column: 'bytes', reason: 'own_entries' },
++    ]);
++  });
++
+   it('writes the same bytes when slices are cut off after an append and resumed', async () => {
+     const through = await createOperation(a.tenantId, 'export', { notBefore: START });
+     expect((await runExport(through.id, { runner: runner(), start: START })).state).toBe('done');
+diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
+index d52deb3bd..5285ecf21 100644
+--- a/packages/server-admin/test/tenant-access/logged.test.ts
++++ b/packages/server-admin/test/tenant-access/logged.test.ts
+@@ -134,6 +134,12 @@ const ENTRIES: readonly Entry[] = [
+     kind: 'exempt',
+     reason: `the count of the files a deletion removes: ${DELETION}`,
+   },
++  {
++    file: 'lifecycle/delete.ts',
++    expression: "const rows = await getTenantDb(tenantId, 'admin').read((tx) =>",
++    kind: 'exempt',
++    reason: `whether money lies at an advertising platform, yes or no: ${DELETION}; for one that stops there, and so leaves the tenant, platform.tenant_operations keeps who asked, when and the code`,
++  },
+   {
+     file: 'lifecycle/retained.ts',
+     expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
