@@ -113,7 +113,7 @@ const office = (open: boolean) =>
       enabled: true,
       business: { ...TEST_BUSINESS, timeZone: 'UTC' },
       hours: {
-        weekly: open ? sameHoursOn(EVERY_DAY, '00:00', '23:59') : {},
+        weekly: sameHoursOn(open ? EVERY_DAY : [], '00:00', '23:59'),
         usFederalHolidays: false,
         afterHoursMode: open ? 'normal' : 'silent',
       },
