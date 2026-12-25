@@ -59,7 +59,8 @@ export function PersonalSwitchPage() {
       state={
         me.data && !allowed
           ? 'notAllowed'
-          : current.data
+          : // What stood before a reading that failed is not shown as what stands; an open question is kept.
+            current.data && (question || !current.isError)
             ? current.data
             : (me.isError || current.isError) && !me.isFetching && !current.isFetching
               ? 'failed'
@@ -80,7 +81,10 @@ export function PersonalSwitchPage() {
       onReason={setReason}
       // What is on its way cannot be taken back: the question stays until it is answered.
       onCancel={() => {
-        if (!sending.current) setQuestion(null);
+        if (sending.current) return;
+        setQuestion(null);
+        // The change that failed may be stored all the same, when only its answer was lost.
+        if (change.isError) void current.refetch();
       }}
       onConfirm={() => {
         if (!question || sending.current) return;

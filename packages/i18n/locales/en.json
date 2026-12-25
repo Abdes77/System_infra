@@ -2547,7 +2547,7 @@
         "confirmStop": "Stop for ALL companies",
         "confirmAllow": "Allow for ALL companies",
         "sending": "Sending…",
-        "failed": "The change could not be made. Your reason is kept: try again."
+        "failed": "The change was not confirmed. Your reason is kept: try again, or cancel to see the state as it is now."
       },
       "done": {
         "stop": "“{{part}}” is stopped for all companies.",

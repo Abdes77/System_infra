@@ -5,7 +5,7 @@
 // modules afresh and has a server of its own.
 import { readFileSync } from 'node:fs';
 import { contract } from '@erp/api-contract';
-import type { QueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -288,6 +288,7 @@ afterEach(async () => {
     client.clear();
     mounted = null;
   }
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
@@ -364,6 +365,23 @@ describe('the company’s page of the personal layer', () => {
       expect(host.textContent).not.toContain(TEXT.saved);
     },
   );
+
+  it('personal settings page: without a connection a save fails at once, is said, and is not sent later', async () => {
+    const { host } = await open();
+    onlineManager.setOnline(false);
+    server.refuse['settings/module/set'] = 'NETWORK';
+    await click(control(host, TEXT.layout as string));
+    await until(() => expect(alerts(host)).toEqual([TEXT.saveFailed]));
+    await idle(host);
+    expect(isOn(control(host, TEXT.layout as string))).toBe(true);
+    const tried = sets().length;
+    server.refuse = {};
+    await act(async () => onlineManager.setOnline(true));
+    await settle();
+    expect(sets()).toHaveLength(tried);
+    expect(server.settings.layout?.value).toBe(true);
+    expect(isOn(control(host, TEXT.layout as string))).toBe(true);
+  });
 
   it('personal settings page: a CONFLICT says that somebody else changed it and shows the newest values', async () => {
     const { host } = await open();

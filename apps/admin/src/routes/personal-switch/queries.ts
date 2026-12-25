@@ -19,6 +19,8 @@ export const personalSwitchQuery = () =>
     queryKey: ['personal-switch'],
     queryFn: () => api.personalSwitch.get(),
     gcTime: 0,
+    // Without a connection it fails at once, and the page says so instead of waiting.
+    networkMode: 'always',
   });
 
 export const valuesOf = ({ layout, fields, pages, share }: SwitchValues): SwitchValues => ({

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { personalSwitchInputSchema } from '@erp/api-contract-admin';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,8 @@ function newServer() {
     last: { reason: null, setBy: null, setAt: null } as Record<string, string | null>,
     refuse: {} as Record<string, string | undefined>,
     hold: {} as Record<string, Promise<void> | undefined>,
+    /** A change is stored and its answer is lost on the way. */
+    loseAnswer: false,
     sent: [] as Sent[],
   };
 }
@@ -74,6 +76,7 @@ async function fakeFetch(target: RequestInfo | URL, init?: RequestInit): Promise
     const { reason, ...values } = input as Values & { reason: string };
     server.values = values;
     server.last = { reason, setBy: 'staff-1', setAt: NOW };
+    if (server.loseAnswer) throw new TypeError('Failed to fetch');
     return json({ ...server.values, ...server.last }, 200);
   }
   if (path === 'personalSwitch/get') return json(read, 200);
@@ -199,6 +202,7 @@ afterEach(async () => {
     client.clear();
     mounted = null;
   }
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
@@ -422,6 +426,55 @@ describe('the staff page that stops the personal layer', () => {
     },
   );
 
+  it('personal switch page: after a stop whose answer was lost, Cancel shows what stands now, never the old state', async () => {
+    const { host } = await open();
+    const from = rowButton(host, 'layout', true);
+    await click(from);
+    await type('A good reason');
+    server.loseAnswer = true;
+    await click(confirm());
+    await until(() => expect(alerts(dialog())).toEqual([tx('ask.failed')]));
+    expect(server.values.layout).toBe(false);
+    const read = gets();
+    await click(button(dialog(), 'Cancel'));
+    await until(() => expect(states(host).layout).toBe(STOPPED));
+    expect(gets()).toBe(read + 1);
+    expect(sets()).toHaveLength(1);
+    expect(page(host).textContent).toContain('A good reason');
+    expect(document.activeElement).toBe(rowButton(host, 'layout', false));
+
+    // When that cannot be read either, no state is shown as if it stood.
+    await click(rowButton(host, 'layout', false));
+    await type('A good reason');
+    server.refuse['personalSwitch/get'] = 'NETWORK';
+    await click(confirm(true));
+    await until(() => expect(alerts(dialog())).toEqual([tx('ask.failed')]));
+    await click(button(dialog(), 'Cancel'));
+    await until(() => expect(alerts(page(host))).toEqual([tx('loadFailed')]));
+    expect(page(host).querySelectorAll('[data-part]')).toHaveLength(0);
+    server.refuse = {};
+    await click(button(page(host), 'Try again'));
+    await until(() => expect(states(host).layout).toBe(STOPPED));
+    expect(sets()).toHaveLength(1);
+  });
+
+  it('personal switch page: without a connection a stop fails at once and is not sent later', async () => {
+    const { host } = await open();
+    await click(rowButton(host, 'layout', true));
+    await type('A good reason');
+    onlineManager.setOnline(false);
+    server.refuse['personalSwitch/get'] = 'NETWORK';
+    await click(confirm());
+    await until(() => expect(alerts(dialog())).toEqual([tx('ask.failed')]));
+    await click(button(dialog(), 'Cancel'));
+    await until(() => expect(alerts(page(host))).toEqual([tx('loadFailed')]));
+    server.refuse = {};
+    await act(async () => onlineManager.setOnline(true));
+    await settle();
+    expect(sets()).toEqual([]);
+    expect(server.values.layout).toBe(true);
+  });
+
   it('personal switch page: a stop a colleague made meanwhile is not lifted: nothing is sent and the new state is shown', async () => {
     const { host } = await open();
     await click(rowButton(host, 'layout', true));
@@ -538,6 +591,33 @@ describe('the staff page that stops the personal layer', () => {
     expect(page(host).textContent).not.toContain('Typed by the first');
     expect(page(host).textContent).not.toContain(tx('done.stop', { part: NAMES.layout }));
     expect(sets()).toHaveLength(1);
+  });
+
+  it('personal switch page: the answer to a save of the first does not stop what the second is reading', async () => {
+    const { host, client } = await open();
+    await click(rowButton(host, 'layout', true));
+    await type('Typed by the first');
+    let release = () => {};
+    server.hold['personalSwitch/set'] = new Promise((resolve) => {
+      release = resolve;
+    });
+    await click(confirm());
+    await until(() => expect(sets()).toHaveLength(1));
+    let answer = () => {};
+    server.hold['personalSwitch/get'] = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const read = gets();
+    server.me = { ...server.me, staffId: 'staff-2' };
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['me'] });
+    });
+    await until(() => expect(gets()).toBe(read + 1));
+    await act(async () => release());
+    await settle();
+    await act(async () => answer());
+    await until(() => expect(page(host).querySelectorAll('[data-part]')).toHaveLength(4));
+    expect(gets()).toBe(read + 1);
   });
 
   it('personal switch page: its menu label holds no other entry’s label, and none holds it', () => {
