@@ -36,7 +36,7 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 In this order, so that the full verify sees the final tree:
 
-1. **`main` is not merged for this step.** The coordinator merged it before TIP1S05 and merges it once more at the closing of the track (autobuild/CHAIN.md, step 6 b). You never merge, fetch
+1. **`main` is not merged for this step.** The coordinator merged it before TIP1S05 and again right before this step, and merges it once more at the closing of the track (autobuild/CHAIN.md, step 6 b). You never merge, fetch
    or switch a branch, and that `origin/main` has moved is no reason to stop. Write `Merge of main: <the 40 characters of git merge-base origin/main HEAD>` into the report: the last state of
    `main` this tree holds. Then look: `ls packages/posts` (track TPO9): when it exists, the section `post_kinds` (a key of a section has no capital; the design writes `postKinds`) is left
    to a step of its own. A pack writes the plain key of a kind and the section's file puts `pack.<pack>.` in front before `checkPostKind` is asked; for that the step first adds the pack's key
