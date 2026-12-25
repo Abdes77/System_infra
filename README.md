@@ -876,6 +876,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 234, TIMPVG, chain d. Deploy: nothing
 5. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 6. Pull request 244, Advertising contract types (TADS step 25a), types and forms only, nothing mounted, chain e. Deploy: nothing
+7. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
 
 ## Who builds what
 
@@ -970,7 +971,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 850; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 850; marked away until 2026-12-29T21:00Z; 12 places
 - e: last heard from 2026-12-25T09:21Z, orders read 850 of 850; 26 places
-- f: last heard from 2026-12-25T09:24Z, orders read 849 of 850; 27 places
+- f: last heard from 2026-12-25T09:25Z, orders read 849 of 850; 27 places
 
 ## Held by the owner
 
