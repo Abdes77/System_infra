@@ -23,7 +23,7 @@ import {
   editComment,
   listTimeline,
 } from '../../../server/src/comments/store.ts';
-import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
+import { type AccessPolicy, buildAccessPolicy, type RoleDef } from '../../src/index.ts';
 import {
   ALLOW,
   actorOf,
@@ -95,21 +95,20 @@ describe.each(STORAGES)('comment permission matrix of part 07c on %s storage', (
       rules: read ? { [typeId]: { read } } : {},
     };
   };
+  /** The user's policy under the role of `rule`. */
+  const policyOf = (rule: ReadRule): AccessPolicy =>
+    buildAccessPolicy([roleOf(rule)], { id: USER });
   /** The user's store under the role of `rule`. */
   const storeAs = (rule: ReadRule): RecordStore =>
-    createRecordStore({
-      db,
-      schema,
-      policy: buildAccessPolicy([roleOf(rule)], { id: USER }),
-      actor: actorOf(USER),
-    });
+    createRecordStore({ db, schema, policy: policyOf(rule), actor: actorOf(USER) });
   /** The store of another user that reads everything. */
   const sys = (): RecordStore =>
     createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
-  /** The comment caller of `userId` with `store`: no `customize`, as a member without grants. */
-  const callerOf = (store: RecordStore, userId = USER): CommentCaller => ({
+  /** The comment caller of `userId` with `store` and its policy: no `customize`, no grants. */
+  const callerOf = (store: RecordStore, policy: AccessPolicy, userId = USER): CommentCaller => ({
     db,
     store,
+    access: { schema, policy },
     actor: actorOf(userId),
     features: ['records.comments'],
     lang: 'en',
@@ -167,7 +166,7 @@ describe.each(STORAGES)('comment permission matrix of part 07c on %s storage', (
     // and another user's comment on it that mentions the user.
     const record = await sys().create(typeId, { values: { [email]: SEEN } });
     const recordId = record.id;
-    const theirs = await createComment(callerOf(sys(), OTHER), {
+    const theirs = await createComment(callerOf(sys(), systemPolicy(), OTHER), {
       typeId,
       recordId,
       body: `the other user's comment for @[${USER}]`,
@@ -176,7 +175,7 @@ describe.each(STORAGES)('comment permission matrix of part 07c on %s storage', (
     // The user's own comment, posted while their role let them read the record.
     const own =
       operation === 'comments.edit own' || operation === 'comments.remove own'
-        ? await createComment(callerOf(storeAs('allowed')), {
+        ? await createComment(callerOf(storeAs('allowed'), policyOf('allowed')), {
             typeId,
             recordId,
             body: 'my own words',
@@ -187,7 +186,7 @@ describe.each(STORAGES)('comment permission matrix of part 07c on %s storage', (
     const reads = await answers(store, recordId);
     // The policy is real: the role's read rule decides what `get` answers.
     expect(reads, 'store.get answers').toBe(READS[rule]);
-    const caller = callerOf(store);
+    const caller = callerOf(store, policyOf(rule));
     const before = await written();
 
     if (operation === 'mention notification') {
