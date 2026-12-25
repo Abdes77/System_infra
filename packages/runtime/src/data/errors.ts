@@ -87,6 +87,13 @@ function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
   return issues.length > 0 ? issues : undefined;
 }
 
+/**
+ * True when the server cannot go on from the `cursor` it was given: it says nothing of the rows
+ * that were read before. A release may change what a cursor holds while a list is open.
+ */
+export const isInvalidCursor = (error: unknown): boolean =>
+  toDataError(error).issues?.some((issue) => issue.code === 'invalid_cursor') ?? false;
+
 const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
 
 /**

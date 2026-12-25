@@ -2,8 +2,9 @@
 // (docs/design/part-31.md 2.19, Q31.44): a deployment visits only the tenants and the databases its
 // region serves, so the scheduled work of one region never touches another. Staff code (role
 // `admin`) is not split by region and visits all. `tools/checks/region-sweeps.mjs` keeps
-// `sweep_tenants` and the lists of every region's databases out of the client's code. The list of
-// the job queues, `localDispatchIds`, is in queue.ts: this file never loads pg-boss.
+// `sweep_tenants` and the lists of every region's databases out of the client's code. The lists of
+// the job queues, `queueDatabases` and `localDispatchIds`, are in queue.ts: this file never loads
+// pg-boss.
 import { configuredDatabaseIds } from './change-feed.ts';
 import type { DbRole, PlatformApi } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
@@ -77,7 +78,7 @@ export function errorFields(error: unknown): { code?: string; message: string } 
 }
 
 /** Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. */
-function servesNone(env?: Env): boolean {
+export function servesNone(env?: Env): boolean {
   const problem = appRegionProblem(env);
   if (problem !== null) console.error(`regions.unfit ${problem}: no tenant database is served`);
   return problem !== null;
@@ -88,7 +89,7 @@ function servesNone(env?: Env): boolean {
  * that need no list to be this deployment's own (`servedByMemory`); the others wait until it can be
  * read.
  */
-function listFailed(role: DbRole, error: unknown): void {
+export function listFailed(role: DbRole, error: unknown): void {
   console.error(`regions.list_failed ${JSON.stringify({ role, ...errorFields(error) })}`);
 }
 
@@ -134,8 +135,12 @@ function servedByMemory(
   });
 }
 
-/** Whether this deployment serves `databaseId`, which its environment names. */
-async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
+/** Whether this deployment serves `databaseId`; rejects while its region cannot be read. */
+export async function servesDatabase(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): Promise<boolean> {
   try {
     return servingRegion(await databaseRegion(databaseId, role, env)) === appRegion(env);
   } catch (error) {
@@ -155,7 +160,7 @@ async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Prom
   // Also when every region is remembered: a list that cannot be read has one answer.
   await listDatabases({ role: reader, env });
   const served: string[] = [];
-  for (const id of ids) if (await isServed(id, reader, env)) served.push(id);
+  for (const id of ids) if (await servesDatabase(id, reader, env)) served.push(id);
   return served;
 }
 

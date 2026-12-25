@@ -26,6 +26,12 @@ export interface RunRequest {
   };
 }
 
+/**
+ * How a run ended. `status` `timeout`, the times and every `limit` found outside the script's process
+ * are the platform's own finding. An `ok` or `error`, the output, the logs and `calls` are what that
+ * process answered: held to the run's limits, but the script's word. Nothing that must be true
+ * (billing, rights, the record of what a script did) may rest on them.
+ */
 export interface RunResult {
   status: 'ok' | 'error' | 'timeout' | 'limit';
   output?: Json;

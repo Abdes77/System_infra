@@ -1,0 +1,4 @@
+region-sweeps check failed:
+  packages/server/src/pass.ts:1: namedQueueDatabases reaches the databases of every region (use queueDatabases of @erp/db/queue)
+  packages/server/src/pass.ts:5: namedQueueDatabases reaches the databases of every region (use queueDatabases of @erp/db/queue)
+  packages/server/src/pass.ts:6: databaseIds reaches the databases of every region (leave it out: the default is queueDatabases of @erp/db/queue)
