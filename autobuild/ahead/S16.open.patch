@@ -1,9 +1,9 @@
 diff --git a/autobuild/reports/TUI05S16.md b/autobuild/reports/TUI05S16.md
 new file mode 100644
-index 0000000000..d05b2bbb61
+index 0000000000..698fb6692a
 --- /dev/null
 +++ b/autobuild/reports/TUI05S16.md
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,36 @@
 +STATUS: BLOCKED
 +
 +(BLOCKED only because the step is not finished yet; the product code stands.)
@@ -21,6 +21,10 @@ index 0000000000..d05b2bbb61
 +
 +- `pnpm test packages/builder/test packages/i18n`: exit 0, 75 files, 2,651 tests (final product code so far).
 +- `node tools/verify.mjs --only typecheck`: exit 0, but BEFORE the two new test files were written; run again.
++
++## Progress
++
++- Browser look run once, passed; only fault found: sort row and columns cramped at 390 px in ar-XB, mended in ViewEditor.tsx, looking again.
 +
 +## Half done
 +
