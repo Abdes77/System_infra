@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "37626a07f9c5a18e964f29b96eda5b5fbc067ef3",
-    "issued": false,
-    "issued_at": "2026-12-25T07:38:09Z",
+    "issued": true,
+    "issued_at": "2026-12-25T07:56:32Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "3ff535588f3795d139605f2824f6469d871c54ac"
   },
   "steps": {
     "T12HS01": {
