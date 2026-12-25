@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "016RdqYh3z7myF7d7zFtLhNG",
   "lean": false,
-  "current": {
-    "id": "T15US05",
-    "phase": "rescue",
-    "attempt": 2,
-    "base": "ad7087a1c53e6224ca6b351518bb4590a4317935",
-    "issued": false,
-    "issued_at": "2026-12-25T21:56:17Z",
-    "idle": 0,
-    "rescue_reason": "blocked_report"
-  },
+  "current": null,
   "steps": {
     "T15US01": {
       "status": "done",
@@ -49,7 +40,7 @@
     },
     "T15US05": {
       "status": "todo",
-      "attempts": 2,
+      "attempts": 0,
       "rescued": true
     },
     "T15US06": {
