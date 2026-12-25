@@ -18,7 +18,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
   next key; the drag library listens for arrow keys only from the task after the lift.
 - A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
-- `scan` and `scanBoth` (`a11y/scan.ts`) wait until the page has come to rest, so a test waits for its own content and never for a time.
+- `scan` and `scanBoth` (`a11y/scan.ts`) wait until the page has come to rest (at least half a second, and as long as a sign of loading is there; a page that loads for ever fails the test); `scanState` of a journey leaves the half second out, so it only follows an `expect` of the content it scans. A request on its way shows no sign: after a click a test first waits for the content it means to scan, never for a time.
 - Journeys through the money and data settings share `journey.ts`: `adminOfGallery(browser)` (one kept sign-in,
   made anew when it is missing or refused), `scanState(page, label)` (a scan once the animations are over)
   and `ensureCompany(page)` (a company with a country).

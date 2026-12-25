@@ -41,6 +41,7 @@ test('signup, both steps', async ({ page }) => {
   const email = `${unique('a11y')}@signup.test`;
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByLabel('Code')).toBeVisible();
   await scanBoth(page, 'signup, code step');
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -89,6 +90,7 @@ test('billing and members', async ({ page }) => {
   await signIn(page, 'admin@acme.test', ACME);
   await page.goto(`http://${ACME}/billing`);
   await expect(page.getByRole('main').last()).toBeVisible();
+  await expect(page.locator('[data-slot="billing-state"]')).toBeVisible();
   await expect(page.getByText('Loading')).toHaveCount(0);
   await scanBoth(page, 'billing');
 
@@ -100,6 +102,9 @@ test('billing and members', async ({ page }) => {
   await page.getByRole('link', { name: 'See when support signed in to this workspace' }).click();
   await expect(page).toHaveURL(`http://${ACME}/settings/staff-access`);
   await expect(page.getByRole('heading', { name: 'Staff sign-ins', level: 1 })).toBeVisible();
+  await expect(
+    page.locator('[data-staff-access], [data-slot="staff-access-empty"]').first(),
+  ).toBeVisible();
   await expect(page.getByText('Loading')).toHaveCount(0);
   await scanBoth(page, 'staff access');
   await page.goBack();
@@ -124,7 +129,7 @@ test("the builder's page editor, roles editor and version history", async ({ pag
   await scanBoth(page, 'page editor');
 
   await sections.getByRole('button', { name: 'Roles', exact: true }).click();
-  await expect(page.locator('[data-slot="role-list"]')).toBeVisible();
+  await expect(page.locator('[data-slot="role-list"]').getByRole('button').first()).toBeVisible();
   await scanBoth(page, 'roles editor');
   await page.locator('[data-slot="role-list"]').getByRole('button').first().click();
   await expect(page.locator('[data-slot="role-work"]')).toBeVisible();

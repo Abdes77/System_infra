@@ -37,8 +37,12 @@ export async function goTo(page: Page, path: string): Promise<void> {
   await page.evaluate((to) => window.history.pushState(null, '', to), path);
 }
 
-/** Scans the state a journey passes: `scan` of `e2e/a11y/scan.ts`. */
-export const scanState = scan;
+/**
+ * Scans the state a journey passes: `scan` of `e2e/a11y/scan.ts` without its least time. So it only
+ * follows an `expect` of the content it scans, never an action.
+ */
+export const scanState = (page: Page, label: string): Promise<void> =>
+  scan(page, label, { leastMs: 0 });
 
 export interface Company {
   id: string;

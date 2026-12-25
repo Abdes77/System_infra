@@ -72,3 +72,41 @@ test('a scan sees what the page adds a moment later, also when it never stops ch
   await atRest(page);
   expect(await built()).toBe(1);
 });
+
+for (const [name, sign] of [
+  ['a mark', '<div aria-busy="true"></div>'],
+  ['a text', '<p>Loading members…</p>'],
+  ['a text in the test language', '<p>⟦Ļöáðíñĝ ɱéɱƀéŕš…⟧</p>'],
+] as const) {
+  test(`a page that loads, shown by ${name}, is scanned when it is there, or never`, async ({
+    page,
+  }) => {
+    await page.setContent(pageWith(`<div id="parts">${sign}</div>`));
+    // Longer than a page is given at least, and than changes alone hold a scan back.
+    await page.evaluate(() => {
+      setTimeout(() => {
+        const parts = document.getElementById('parts');
+        if (parts) parts.innerHTML = '<input type="search">';
+      }, 2_000);
+    });
+    await atRest(page);
+    expect((await findings(page)).join('\n')).toContain('label');
+
+    await page.setContent(pageWith(sign));
+    await expect(atRest(page, { withinMs: 1_000 })).rejects.toThrow(
+      'did not come to rest in 1000 ms',
+    );
+  });
+}
+
+test('what comes without any sign within half a second is seen too', async ({ page }) => {
+  await page.setContent(pageWith('<div id="parts"></div><p hidden>Loading…</p>'));
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const parts = document.getElementById('parts');
+      if (parts) parts.innerHTML = '<input type="search">';
+    }, 400);
+  });
+  await atRest(page);
+  expect((await findings(page)).join('\n')).toContain('label');
+});

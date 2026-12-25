@@ -48,6 +48,9 @@ test('the five tabs of the Email page', async ({ page }) => {
 
     await page.getByRole('tab', { name: 'Log' }).click();
     await expect(page.getByRole('button', { name: 'Apply filters' })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="email-log"]').or(page.getByText('No messages match.')).first(),
+    ).toBeVisible();
     await scanBoth(page, 'email, log');
 
     await page.getByRole('tab', { name: 'Suppressions' }).click();
