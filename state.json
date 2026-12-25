@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T02:11:01.650Z",
+   "beat": "2026-12-25T02:12:38.584Z",
    "slots": 27,
-   "read": 628
+   "read": 629
   }
  },
  "homes": {
@@ -5749,6 +5749,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: the shared ground of the industry modules can be built on: TIP1S01 (types, package) and TIP1S02 (words) are built and reviewed, commit a678d6452effc6c0241e0c3fe201c31615fb230c on claude/final-build-tip1 (the whole verify was green before the review's two small fixes, which have their own tests). No exported name changes any more. TIP8 and TIP2 (chain F) start early from it when a place of chain F gets free; until then no place is, 27 of 27 work."
+  },
+  {
+   "n": 629,
+   "at": "2026-12-25T02:12:38.584Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: HOW A STEP OF TPO11 AND T12H MAY CLOSE (two tracks only, whose containers need 70 minutes for one verify or miss KINB9 by 1 to 4 percent without any change of theirs). NOTHING IS WAIVED: CLAUDE.md's rule stands, a step is reported only after the whole verify is green. These two may take GitHub's job 'verify' as that run, because it is the same program (tools/verify.mjs: typecheck, lint, check and all tests in three shards) on the pull request's head joined with main; the record names run id, commit and base; a red or cancelled run closes nothing; the independent review stays; the next step may be BUILT meanwhile, but its gate stays shut until that run is green. The track itself still CLOSES only by COORDINATION section 7: one full pnpm verify with exit 0 and test:e2e. Anyone who sees a hole in this says so here, then both go back to local runs; the owner's word overrules it."
   }
  ],
  "parts": {
