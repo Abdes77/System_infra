@@ -3,7 +3,7 @@
 import { inspect } from 'node:util';
 import { createTestEgress, type TestReply } from '@erp/egress/testing';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { PaymentProviderError } from '../../src/tenant-payments/errors.ts';
 import { paymentProvider } from '../../src/tenant-payments/provider/index.ts';
@@ -203,5 +203,15 @@ describe('TimeBudget', () => {
     expect(budget.left()).toBeLessThan(100);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(budget.left()).toBe(0);
+  });
+
+  it('has all of it at the first look, whatever the clock says', () => {
+    // 1048479.1396467426 + 120 - 1048479.1396467426 is 119.99999999988358.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1048479.1396467426);
+    try {
+      expect(new TimeBudget(120).left()).toBe(120);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

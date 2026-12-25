@@ -15,6 +15,7 @@ import { isDbUnavailable, raisedInTransaction } from '../../src/connection-failu
 import { UnknownDatabaseError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
+import { closeTenantUnless } from '../../src/purge.ts';
 import { databaseUrl, resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import {
@@ -57,7 +58,10 @@ const ROT = id('rot'); // shared: reached as a login role of this file, whose pa
  * erp_client is a defect there).
  */
 const ROLE_PREFIX = 'ts6a_pools_';
-const rotRole = `${ROLE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
+const loginRole = (): string =>
+  `${ROLE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
+/** One for each app role whose credential rotates here. */
+const rotRoles = { client: loginRole(), admin: loginRole() };
 
 let scratch = '';
 let env: Env = {};
@@ -84,12 +88,16 @@ function wrongUrl(app: string): string {
   return url.toString();
 }
 
-async function seal(databaseId: string, url: string): Promise<void> {
+async function seal(
+  databaseId: string,
+  url: string,
+  role: 'client' | 'admin' = 'client',
+): Promise<void> {
   await migrator?.unsafe(
     `insert into platform.database_credentials (database_id, role, sealed, key_id)
-     values ($1, 'client', $2, $3)
+     values ($1, $4, $2, $3)
      on conflict (database_id, role) do update set sealed = excluded.sealed`,
-    [databaseId, sealSecret(url, credentialAad(databaseId, 'client'), keys), keys[0]?.kid ?? ''],
+    [databaseId, sealSecret(url, credentialAad(databaseId, role), keys), keys[0]?.kid ?? '', role],
   );
 }
 
@@ -169,7 +177,7 @@ afterAll(async () => {
   await endTenantPools();
   await migrator?.end({ timeout: 5 });
   dropScratch(scratch);
-  superuserSql(`drop role if exists "${rotRole}"`);
+  for (const name of Object.values(rotRoles)) superuserSql(`drop role if exists "${name}"`);
 }, SCRATCH_TIMEOUT_MS);
 
 beforeEach(async () => {
@@ -313,6 +321,7 @@ describe('an authentication failure (28P01) of a sealed URL', () => {
   });
 
   it("refetches a rotated password of a warm pool once and never reruns the caller's function", async () => {
+    const rotRole = rotRoles.client;
     const before = secret();
     const after = secret();
     secrets.push(before, after);
@@ -361,20 +370,21 @@ describe('an authentication failure (28P01) of a sealed URL', () => {
   });
 });
 
-/** Gives the rotation cases' login role `password` (made on first use) and seals ROT's URL with it. */
-async function rotateTo(password: string): Promise<void> {
+/** Gives the login role of `role` `password` (made on first use) and seals ROT's URL with it. */
+async function rotateTo(password: string, role: 'client' | 'admin' = 'client'): Promise<void> {
+  const rotRole = rotRoles[role];
   secrets.push(password);
   superuserSql(
     `do $$ begin
        if exists (select from pg_roles where rolname = '${rotRole}') then
          execute format('alter role %I password %L', '${rotRole}', '${password}');
        else
-         execute format('create role %I login password %L in role erp_client', '${rotRole}', '${password}');
+         execute format('create role %I login password %L in role erp_${role}', '${rotRole}', '${password}');
        end if;
      end $$;
      grant connect on database "${scratch}" to "${rotRole}"`,
   );
-  await seal(ROT, scratchUrl(ROT, { name: rotRole, password }));
+  await seal(ROT, scratchUrl(ROT, { name: rotRole, password }), role);
 }
 
 /** A new tenant of the database ROT. */
@@ -392,11 +402,11 @@ async function rotTenant(): Promise<string> {
 }
 
 /** A warm, proven pool of ROT whose password then rotates; its connections close (as when idle). */
-async function rotatedWarmPool(): Promise<Sql> {
-  await rotateTo(secret());
-  const warm = await openTenantPool(ROT, 'client', env);
+async function rotatedWarmPool(role: 'client' | 'admin' = 'client'): Promise<Sql> {
+  await rotateTo(secret(), role);
+  const warm = await openTenantPool(ROT, role, env);
   expect(await one(warm)).toBe(1);
-  await rotateTo(secret());
+  await rotateTo(secret(), role);
   await warm.close();
   return warm;
 }
@@ -457,6 +467,35 @@ describe('a rotated password of a warm sealed pool (review)', () => {
       expect(raisedInTransaction(lost)).toBe(true);
       expect(isDbUnavailable(lost)).toBe(false);
       expectClean(lost);
+    } finally {
+      await migrator?.unsafe(
+        `insert into hosting.settings (key, value) values ('database_id', 'main')
+         on conflict (key) do nothing`,
+      );
+    }
+  });
+
+  it('closes a tenant once on the refetched credential of the admin role (closeTenantUnless)', async () => {
+    // As above: without its own id the scratch database serves ROT too.
+    await migrator?.unsafe(`delete from hosting.settings where key = 'database_id'`);
+    try {
+      const tenantId = await rotTenant();
+      const warm = await rotatedWarmPool('admin');
+      let asked = 0;
+      const { outcome, lines } = await refetches(() =>
+        closeTenantUnless(
+          tenantId,
+          async () => {
+            asked += 1;
+            return false;
+          },
+          env,
+        ),
+      );
+      expect(outcome).toEqual({ status: 'fulfilled', value: true });
+      expect(lines).toHaveLength(1);
+      expect(asked).toBe(1);
+      expect(await openTenantPool(ROT, 'admin', env)).not.toBe(warm);
     } finally {
       await migrator?.unsafe(
         `insert into hosting.settings (key, value) values ('database_id', 'main')

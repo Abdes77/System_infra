@@ -474,9 +474,24 @@ export const FEATURES = [
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
   {
+    key: 'assistant.core',
+    description:
+      'The assistant: it runs the actions of the app as the signed-in user, and asks before it saves; works with ai.chat, ai.history and ai.actions; off unless granted',
+  },
+  {
+    key: 'assistant.autosave',
+    description:
+      "Lets a user switch off the assistant's question before saving; works only with assistant.core; off unless granted",
+  },
+  {
     key: 'lifecycle.auto_delete',
     description:
       'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
   },
   { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
   {
