@@ -69,7 +69,7 @@ State: done. Review: accept with two low points (a late refusal still reached it
 
 Verdict: accept with points; both causes reproduced by the reviewer on main's file. Its first point was real: a leak only in the workers stayed green in 5 of 12 runs (main's file: 6 of 12), because the leader had read every row before a worker started. Repaired with `parallel_leader_participation` off (the reviewer: 48 of 48 cases red with it), and the statement is now explained before and after the answer.
 
-## Reviews closed (03:40 UTC)
+## Reviews closed (03:34 UTC)
 
 - Item 1: accepted at 76f148e70; 30 of 30 runs green beside 8 busy processes; every plant that escaped the first version is red on a count. One new plant escaped (a search in a typed array, which allocates nothing): named in `work.ts`, left to the tripwire.
 - Item 5: accepted at 1411822cf; a leak only in the workers is red in 12 of 12 runs.
