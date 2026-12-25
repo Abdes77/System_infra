@@ -277,8 +277,10 @@ export async function askProposal(input: AskInput): Promise<AskAnswer> {
     signal?.aborted ? 'stopped' : deadline.aborted ? 'timed_out' : (null as Run['halted']);
   /** Asked before every request: whether it may go out. One that may is counted. */
   const mayAsk = (): boolean => {
+    // First: after the last answer nothing was left to stop, so an end that comes then is no failure.
+    if (run.turns.length >= MOST_REQUESTS) return false;
     run.halted = haltedNow();
-    if (run.halted !== null || run.turns.length >= MOST_REQUESTS) return false;
+    if (run.halted !== null) return false;
     run.sent += 1;
     return true;
   };

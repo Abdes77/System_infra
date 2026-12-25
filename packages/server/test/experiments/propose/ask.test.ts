@@ -415,6 +415,25 @@ describe('a failure is a code, with what was spent and without a word of the tex
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
+  it('stopped after the second answer that does not fit: both were given, so it is `shape`', async () => {
+    vi.stubEnv('AI_FALLBACK_MODEL', 'model-b');
+    for (const second of [submits(MISFIT), declines()]) {
+      const caller = new AbortController();
+      const model = use(submits(MISFIT), second, submits(FITS));
+      let steps = 0;
+      setModelStepListenerForTests(() => {
+        steps += 1;
+        if (steps === 2) caller.abort();
+      });
+      expect(await askProposal(question({ signal: caller.signal }))).toEqual({
+        kind: 'refused',
+        codes: ['shape'],
+        spent: { requests: 2, usage: used(2), model: 'model-a' },
+      });
+      expect(model.doGenerateCalls).toHaveLength(2);
+    }
+  });
+
   it('a kind that writes no versions throws before anything is asked', async () => {
     const model = use(submits(FITS));
     const { propose: _, ...kind } = kindOf();
