@@ -645,12 +645,66 @@ describe('what the reads do beside the order', () => {
       expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }], ...extra });
       api.totals.mockRejectedValue(new FakeApiError('FORBIDDEN'));
       await did(() => client.refetchQueries({ queryKey: KEYS.totals }));
-      // The answer is still in the cache; the hook shows none of it.
-      expect(client.getQueryData(KEYS.totals)).toMatchObject(extra);
+      // The answer left the cache with the refusal; the hook shows none of it.
+      expect(client.getQueryData(KEYS.totals)).toBeUndefined();
       expect(seen.totals).toMatchObject({ status: 'error', groups: [], truncated: false });
       expect(seen.totals).not.toHaveProperty(member);
     },
   );
+
+  it('what a related refusal left in doubt is answered by neither the cache nor the device', async () => {
+    const offline = fakeOffline();
+    offline.store(KEYS.list, {
+      pages: [{ rows: [row('a')], nextCursor: null }],
+      pageParams: [null],
+    });
+    offline.rows = WORKING_SET;
+    const api = fakeApi();
+    const { client } = await mount(api, offline.runtime, <All />);
+    expect(seen.list.rows).not.toEqual([]);
+    api.get.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    for (const read of [api.list, api.labels, api.totals]) read.mockRejectedValue(networkFailure());
+    await did(() => client.refetchQueries({ queryKey: KEYS.record }));
+    await tick(1);
+    expect(seen.list).toMatchObject({ status: 'error', rows: [] });
+    expect(seen.totals).toMatchObject({ status: 'error', groups: [] });
+    expect(seen.labels.labels).toEqual({});
+  });
+
+  it('a cursor the server does not take refuses no row: the list starts over with them on screen', async () => {
+    const offline = fakeOffline();
+    const api = fakeApi();
+    const page = (id: string, nextCursor: string | null) => ({ rows: [row(id)], nextCursor });
+    api.list.mockResolvedValue(page('a', 'old'));
+    await mount(api, offline.runtime, <ListProbe />);
+    const first = deferred<ReturnType<typeof page>>();
+    api.list.mockImplementation(async (input) => {
+      if (input?.cursor === 'new') return page('b', null);
+      if (input?.cursor === undefined) return first.promise;
+      throw new FakeApiError('VALIDATION', {
+        issues: [{ path: 'cursor', code: 'invalid_cursor' }],
+      });
+    });
+    await did(() => seen.list.loadMore());
+    expect(seen.list).toMatchObject({ status: 'success', error: null, rows: [{ id: 'a' }] });
+    await did(() => first.resolve(page('a', 'new')));
+    await tick(1);
+    expect(seen.list).toMatchObject({ status: 'success', rows: [{ id: 'a' }, { id: 'b' }] });
+  });
+
+  it('a read refused before offline use began is not answered by the device after', async () => {
+    const offline = fakeOffline();
+    offline.store(KEYS.record, row('a', { title: 'stored' }));
+    const api = fakeApi();
+    const { client, render } = await mount(api, undefined, <RecordProbe />);
+    api.get.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    await did(() => client.refetchQueries({ queryKey: KEYS.record }));
+    await did(() => render(<RecordProbe />, offline.runtime));
+    api.get.mockRejectedValue(networkFailure());
+    await did(() => offline.connection.set('offline'));
+    await did(() => client.refetchQueries({ queryKey: KEYS.record }));
+    expect(seen.record).toMatchObject({ status: 'error', row: null });
+  });
 
   it('a record the server no longer has is not brought back from the device', async () => {
     const offline = fakeOffline();

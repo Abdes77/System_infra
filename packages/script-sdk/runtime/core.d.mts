@@ -25,6 +25,14 @@ export interface RunAnswer {
   errorCode?: string;
   errorMessage?: string;
 }
+/** The answer of a run without one of its own, as JSON text. */
+export declare function failureText(errorCode: string, errorMessage?: string): string;
+/** Calls `deliver` once with the answer as JSON text; asks no built-in a script may have replaced. */
+export declare function runText(
+  request: unknown,
+  deliver: (text: string) => void,
+  opts?: { load?: () => Promise<{ default?: unknown }> },
+): Promise<void>;
 export declare function runOnce(
   request: unknown,
   opts?: { load?: () => Promise<{ default?: unknown }> },

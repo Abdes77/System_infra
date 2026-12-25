@@ -24,7 +24,10 @@ import {
   useMemo,
   useState,
 } from 'react';
-import type { BlockProps, RecordSort } from '../../contract.ts';
+import type { BlockProps, RecordSort, TotalsQuery } from '../../contract.ts';
+import { ConvertedNote } from '../../fields/ConvertedNote.tsx';
+import { ConvertGate } from '../../fields/ConvertGate.tsx';
+import { conversionSummary, shownAmounts } from '../../fields/convertedTotal.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
 import {
   ComputedNotes,
@@ -36,6 +39,7 @@ import {
   useReadWhenReady,
   useRowComputed,
 } from '../../fields/index.ts';
+import { useConvertedTotals } from '../../fields/useConvertedTotals.ts';
 import {
   type BlockDataError,
   type MeasureMoney,
@@ -43,7 +47,6 @@ import {
   useFormulaPlans,
   usePageScope,
   useRecords,
-  useTotals,
   useView,
 } from '../../hooks.ts';
 import { listWithView } from '../view.ts';
@@ -101,6 +104,7 @@ function Cell({ row, field, read }: { row: RecordRow; field: ListField; read: bo
       entry={computed.entry(row.id, field.ref)}
       loading={read && computed.loading}
       choiceAs="badge"
+      converted={false}
     />
   );
 }
@@ -338,12 +342,20 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
             ))}
           </TableBody>
           {totals ? (
-            <TotalsRow
-              query={totals.query}
-              index={totals.index}
-              shown={shown}
-              label={t('list.total')}
-            />
+            <ConvertGate
+              on={settings.convertMoney}
+              pending={<TotalsFooter index={totals.index} shown={shown} label={t('list.total')} />}
+            >
+              {(convert) => (
+                <TotalsRow
+                  query={totals.query}
+                  convert={convert}
+                  index={totals.index}
+                  shown={shown}
+                  label={t('list.total')}
+                />
+              )}
+            </ConvertGate>
           ) : null}
         </Table>
       </Computed.Provider>
@@ -436,27 +448,45 @@ function ListStatus({
 
 function TotalsRow({
   query,
-  index,
-  shown,
-  label,
-}: {
-  query: Parameters<typeof useTotals>[0];
+  convert,
+  ...rest
+}: FooterProps & { query: TotalsQuery; convert: boolean }) {
+  const totals = useConvertedTotals(query, convert);
+  const filling = useFilling(totals, JSON.stringify(query));
+  return <TotalsFooter {...rest} totals={totals} filling={filling} />;
+}
+
+interface FooterProps {
   index: ReadonlyMap<string, number>;
   shown: readonly Shown[];
   label: string;
+}
+
+function TotalsFooter({
+  index,
+  shown,
+  label,
+  totals,
+  filling = false,
+}: FooterProps & {
+  /** Absent while the money context is waited for. */
+  totals?: ReturnType<typeof useConvertedTotals>;
+  /** A field of the totals is still being calculated. */
+  filling?: boolean;
 }) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
-  const totals = useTotals(query);
-  const filling = useFilling(totals, JSON.stringify(query));
-  const values = totals.groups[0]?.values ?? [];
+  const values = totals?.groups[0]?.values ?? [];
   const show = (v: number | null | MeasureMoney[] | undefined): string => {
     if (v === null || v === undefined) return '—';
-    if (Array.isArray(v))
-      return v.length === 0 ? '—' : v.map((m) => formatMoney(m, lang)).join(', ');
+    if (Array.isArray(v)) {
+      const amounts = shownAmounts(v, totals?.conversion);
+      return amounts.length === 0 ? '—' : amounts.map((m) => formatMoney(m, lang)).join(', ');
+    }
     return formatNumber(v, lang);
   };
   const firstWithout = shown.findIndex(({ column }) => !index.has(column.field));
+  const noted = totals?.refused || conversionSummary(totals?.conversion) !== null;
   return (
     <TableFooter>
       <TableRow data-slot="list-totals">
@@ -471,11 +501,11 @@ function TotalsRow({
               ) : filling ? (
                 // One cell asks again for the whole row.
                 at === 0 ? (
-                  <Filling short onRetry={() => totals.refetch?.()} />
+                  <Filling short onRetry={() => totals?.refetch?.()} />
                 ) : (
                   <span className="text-muted-foreground">{t('computed.fillingShort')}</span>
                 )
-              ) : totals.status === 'success' ? (
+              ) : totals?.status === 'success' ? (
                 show(values[at])
               ) : (
                 '…'
@@ -484,6 +514,13 @@ function TotalsRow({
           );
         })}
       </TableRow>
+      {totals && noted ? (
+        <TableRow data-slot="list-totals-note">
+          <TableCell colSpan={shown.length}>
+            <ConvertedNote conversion={totals.conversion} refused={totals.refused} />
+          </TableCell>
+        </TableRow>
+      ) : null}
     </TableFooter>
   );
 }

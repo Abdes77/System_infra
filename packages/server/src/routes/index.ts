@@ -2,6 +2,9 @@
 // one line here; `createApp` mounts the list. Not in the list: `GET /api/audit/export`
 // (audit-export.ts), a signed-in route that needs the checks of the rpc calls and their deps, so
 // `createApp` mounts it itself next to the router.
+import { authDb } from '@erp/db';
+import { signInWithoutAddress } from '../auth/rate-limit.ts';
+import { gatherReadinessFacts } from '../health/facts.ts';
 import { cronRoute } from './cron.ts';
 import { emailEventsRoute } from './email-events.ts';
 import { filesRoute } from './files.ts';
@@ -22,7 +25,9 @@ import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
 /** `GET /api/health/ready` with the real facts. */
-export const readinessRoute: RouteModule = readinessRouteWith();
+export const readinessRoute: RouteModule = readinessRouteWith(() =>
+  gatherReadinessFacts({ signInWithoutAddress: () => signInWithoutAddress(authDb('client')) }),
+);
 export const routes: readonly RouteModule[] = [
   healthRoute,
   readinessRoute,

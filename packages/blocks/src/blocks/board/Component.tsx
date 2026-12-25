@@ -23,6 +23,8 @@ import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
 import { Button, cn } from '@erp/ui';
 import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react';
 import type { BlockProps, TotalsQuery } from '../../contract.ts';
+import { ConvertedNote } from '../../fields/ConvertedNote.tsx';
+import { ConvertGate } from '../../fields/ConvertGate.tsx';
 import {
   type ComputedModes,
   ComputedNotes,
@@ -34,6 +36,7 @@ import {
   useReadWhenReady,
   useRowComputed,
 } from '../../fields/index.ts';
+import { useConvertedTotals } from '../../fields/useConvertedTotals.ts';
 import {
   type BlockDataError,
   type MeasureMoney,
@@ -41,7 +44,6 @@ import {
   useFormulaPlans,
   usePageScope,
   useRecords,
-  useTotals,
 } from '../../hooks.ts';
 import { useWithView, ViewNotice } from '../figure/ViewGate.tsx';
 import { bindScope, knownSort } from '../list/query.ts';
@@ -95,12 +97,43 @@ export default function BoardBlock(props: BlockProps<BoardSettings>) {
   const column = type ? columnField(type, props.settings) : undefined;
   if (!type || !column) return notice('mismatch');
   if ('problem' in shown) return notice(shown.problem);
-  return <Board {...props} settings={shown.settings} type={type} column={column} />;
+  const { settings } = shown;
+  // The whole board waits for the money context: mounted once, it keeps what the user does. The
+  // plans, which may say later whether there is a sum, do not change what stands here.
+  return (
+    <ConvertGate
+      on={settings.convertMoney && sumField(type, settings) !== undefined}
+      pending={<BoardPending id={props.id} />}
+    >
+      {(convert) => (
+        <Board {...props} settings={settings} type={type} column={column} convert={convert} />
+      )}
+    </ConvertGate>
+  );
 }
 
 type ViewProps = BlockProps<BoardQuery> & { type: ResolvedRecordType; column: ResolvedField };
 
-function Board({ id, settings, emit, type, column }: ViewProps) {
+function BoardPending({ id }: { id: string }) {
+  const { t } = useTranslation('records');
+  return (
+    <section data-slot="board-block" data-block-id={id}>
+      <p className="text-muted-foreground text-sm">{t('list.loading')}</p>
+    </section>
+  );
+}
+
+function Board({
+  id,
+  settings,
+  emit,
+  type,
+  column,
+  convert,
+}: ViewProps & {
+  /** Whether the column sums are asked converted. */
+  convert: boolean;
+}) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { scope } = usePageScope();
@@ -225,6 +258,7 @@ function Board({ id, settings, emit, type, column }: ViewProps) {
           {notice}
         </p>
       ) : null}
+      {sums && convert ? <SumsNote query={sums} /> : null}
       <DndContext
         id={dndId}
         sensors={canMove ? sensors : []}
@@ -244,7 +278,11 @@ function Board({ id, settings, emit, type, column }: ViewProps) {
               column={col}
               label={optionLabel(col.id)}
               droppable={canMove && col.id !== NO_VALUE}
-              sum={sums ? <ColumnSum query={sums} columnId={col.id} first={at === 0} /> : undefined}
+              sum={
+                sums ? (
+                  <ColumnSum query={sums} convert={convert} columnId={col.id} first={at === 0} />
+                ) : undefined
+              }
               sumLabel={money ? pickText(money.name ?? {}, lang) || money.id : ''}
             >
               {col.rows.map((row) => (
@@ -301,15 +339,17 @@ function shownValue(
  */
 function ColumnSum({
   query,
+  convert,
   columnId,
   first,
 }: {
   query: TotalsQuery;
+  convert: boolean;
   columnId: string;
   first: boolean;
 }) {
   const { t, i18n } = useTranslation('records');
-  const totals = useTotals(query);
+  const totals = useConvertedTotals(query, convert);
   const filling = useFilling(totals, JSON.stringify(query));
   if (filling) {
     // One column asks again for all of them.
@@ -324,7 +364,17 @@ function ColumnSum({
     (g) => (typeof g.key === 'string' ? g.key : NO_VALUE) === columnId,
   );
   const money = group?.values[0];
-  return formatSum(Array.isArray(money) ? (money as MeasureMoney[]) : [], i18n.language);
+  return formatSum(
+    Array.isArray(money) ? (money as MeasureMoney[]) : [],
+    i18n.language,
+    totals.conversion,
+  );
+}
+
+/** What is said once, above the columns, about their converted sums. */
+function SumsNote({ query }: { query: TotalsQuery }) {
+  const totals = useConvertedTotals(query, true);
+  return <ConvertedNote conversion={totals.conversion} refused={totals.refused} />;
 }
 
 function Column({
@@ -455,6 +505,7 @@ function CardBody({
       value={row.values[f.id]}
       entry={computed.entry(row.id, f.id)}
       loading={modes[f.id] === 'read' && computed.loading}
+      converted={false}
     />
   );
   // A field without a value is left off the card, unless there is something to say about it.

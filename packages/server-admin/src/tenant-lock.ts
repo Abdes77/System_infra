@@ -11,8 +11,9 @@
 // them for one tenant go one after the other and never wait for each other in a ring. That holds
 // for a plain insert too: its foreign key asks for the tenant's row after the new row is there.
 //
-// Not everything goes through this function. `lifecycle/auto.ts`, `lifecycle/retained.ts` and
-// `procedures/experiments.ts` lock the same row first with SQL of their own. Of `platform_api`, the
+// Not everything goes through this function. `lifecycle/auto.ts`, `lifecycle/retained.ts`,
+// `procedures/experiments.ts` and `record-type-moves/store.ts` (`for share`, in the statement of the
+// request) lock the same row first with SQL of their own. Of `platform_api`, the
 // functions that claim something for a tenant take the tenant first and `billing_advance` skips
 // locked rows; `domain_request`, `handoff_create`, `signin_handoff_create`, `usage_add` and
 // `email_tenant_pause` take no lock on it, nor does the insert of a run in `restore/engine.ts`: one

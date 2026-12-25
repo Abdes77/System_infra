@@ -4,8 +4,9 @@ import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/confi
 import type { RecordRow } from '@erp/records/model';
 import type { DataNeed, Scope, TotalsQuery } from '../../contract.ts';
 import { type ComputedModes, queryable } from '../../fields/computed.ts';
+import { shownAmounts } from '../../fields/convertedTotal.ts';
 import { formatMoney } from '../../fields/format.ts';
-import type { MeasureMoney } from '../../hooks.ts';
+import type { MeasureMoney, TotalsConversion } from '../../hooks.ts';
 import { viewedSettings } from '../figure/query.ts';
 import { bindScope } from '../list/query.ts';
 import { boardWithView } from '../view.ts';
@@ -47,9 +48,14 @@ export function sumField(
   return !modes || queryable(f, modes) ? f : undefined;
 }
 
-/** A column's sum as text, one amount per currency. */
-export function formatSum(money: readonly MeasureMoney[], lang: string): string {
-  return money.length === 0 ? '—' : money.map((m) => formatMoney(m, lang)).join(', ');
+/** A column's sum as text, one amount per currency; a converted one first (`shownAmounts`). */
+export function formatSum(
+  money: readonly MeasureMoney[],
+  lang: string,
+  conversion?: TotalsConversion,
+): string {
+  const amounts = shownAmounts(money, conversion);
+  return amounts.length === 0 ? '—' : amounts.map((m) => formatMoney(m, lang)).join(', ');
 }
 
 export interface BoardColumn {
@@ -118,7 +124,8 @@ export function boardNeeds(
       limit: settings.pageSize,
     },
   ];
-  if (settings.sumFieldId) {
+  // A converted total is not read before the money context has answered.
+  if (settings.sumFieldId && !settings.convertMoney) {
     needs.push({
       source: 'records',
       kind: 'totals',

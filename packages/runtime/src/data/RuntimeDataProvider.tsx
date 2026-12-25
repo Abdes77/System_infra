@@ -83,10 +83,14 @@ import {
   feedPolling,
   followOwner,
   followPolling,
+  followRefusals,
   gateFeedPolling,
   isWithheld,
   leaveTo,
+  namesForgotten,
+  nextPage,
   type OwnCache,
+  onNamesForgotten,
   onOtherUser,
   onOwner,
   ownCache,
@@ -94,9 +98,9 @@ import {
   POLL_MS,
   pollEvery,
   queryOf,
-  readAfterWrite,
   registerRuntimeClient,
   rereadEmptied,
+  rereadType,
   sameOwner,
   serveOffline,
   setFeedPolling,
@@ -116,6 +120,7 @@ import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { historyOptions, historyState } from './history.ts';
 import { createInboxAccess } from './inbox.ts';
 import {
+  historyKey,
   labelsKey,
   listKey,
   listPrefix,
@@ -124,6 +129,7 @@ import {
   peopleSearchKey,
   personKey,
   recordKey,
+  timelineKey,
   totalsKey,
   typeKey,
 } from './keys.ts';
@@ -141,6 +147,7 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
+import { askFor } from './own.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import {
   CURRENCIES_FEATURE,
@@ -155,6 +162,7 @@ import {
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
+  sendOnce,
   type TimelineData,
   timelineLimit,
   timelineOptions,
@@ -162,6 +170,7 @@ import {
   type WriteRetry,
   withRetry,
 } from './timeline.ts';
+import { useImportJobs } from './use-import-jobs.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
@@ -169,7 +178,7 @@ type InboxClient = ContractRouterClient<TenantContract>['inbox'];
 type ScheduleClient = ContractRouterClient<TenantContract>['schedule'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
- * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`use-import-jobs.ts`).
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 /**
@@ -521,9 +530,10 @@ interface ReadResult {
 }
 
 /**
- * What a read shows of its query. With offline use, data of this device is not shown once the
- * window has closed, nor data the server refused (`withheld`); and `OFFLINE` beside data that may
- * be shown only says that there is no more of it here.
+ * What a read shows of its query. What the server refused is no longer in the cache
+ * (`followRefusals`). With offline use, data of this device is not shown once the window has closed
+ * (`withheld`); and `OFFLINE` beside data that may be shown only says that there is no more of it
+ * here.
  */
 function shownOf(
   q: ReadResult,
@@ -673,7 +683,9 @@ function useRecordsImpl(
     error: shown.error,
     hasMore: hasNextPage,
     loadMore: () => {
-      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (hasNextPage && !isFetchingNextPage) {
+        nextPage(client, listKey(tenantId, asked), fetchNextPage);
+      }
     },
     refetch: () => void refetch(),
   };
@@ -754,7 +766,7 @@ function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
             rates: Object.fromEntries(
               Object.entries(table.rates).map(([code, r]) => [
                 code,
-                { rate: r.rate, stale: r.stale },
+                { rate: r.rate, stale: r.stale, day: r.day },
               ]),
             ),
           }
@@ -845,6 +857,9 @@ function usePeopleImpl(query: string): PeopleState {
 function useNamesImpl(ids: readonly string[]): Record<string, string> {
   const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
+  // The remembered names have no observer: this hook is told when a refusal took them.
+  const subscribe = useCallback((l: () => void) => onNamesForgotten(client, l), [client]);
+  useSyncExternalStore(subscribe, () => namesForgotten(client));
   const wanted = [...new Set(ids)].sort();
   // `null`: asked, and not a member; `undefined`: never asked.
   const known = (id: string) => client.getQueryData<string | null>(personKey(tenantId, id));
@@ -911,6 +926,7 @@ function useTimelineImpl(
   options?: TimelineOptions,
 ): TimelineState {
   const { api, tenantId } = useData();
+  const client = useQueryClient();
   const comments = api.comments;
   if (!comments) throw new Error('comments is not in the client given to RuntimeDataProvider');
   const limit = timelineLimit(options?.limit);
@@ -926,7 +942,16 @@ function useTimelineImpl(
   );
   const { status, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
   return timelineState(
-    { status, data, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch },
+    {
+      status,
+      data,
+      error,
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPage: () =>
+        nextPage(client, timelineKey(tenantId, typeId, recordId, limit), fetchNextPage),
+      refetch,
+    },
     entries,
     reading,
   );
@@ -934,13 +959,25 @@ function useTimelineImpl(
 
 function useRecordHistoryImpl(typeId: string, id: string | null): HistoryState {
   const { api, tenantId } = useData();
+  const client = useQueryClient();
   const q = useInfiniteQuery({
     ...historyOptions(api.records, tenantId, typeId, id ?? ''),
     enabled: id !== null,
   });
-  const { data } = q;
+  const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
   const entries = useMemo(() => data?.pages.flatMap((p) => p.entries) ?? [], [data]);
-  return historyState(q, entries, id !== null);
+  return historyState(
+    {
+      isPending,
+      error,
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPage: () => nextPage(client, historyKey(tenantId, typeId, id ?? ''), fetchNextPage),
+      refetch,
+    },
+    entries,
+    id !== null,
+  );
 }
 
 // ---------- changes ----------
@@ -953,14 +990,6 @@ interface MutationContext {
 function applyConflict(client: OwnCache, tenantId: string, error: unknown): void {
   const e = toDataError(error);
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
-}
-
-/**
- * Reads the type's lists, records, totals and what is computed from them again after an own write
- * (`readAfterWrite`), unless somebody else is signed in by now.
- */
-function rereadType(client: QueryClient, cache: OwnCache, tenantId: string, typeId: string): void {
-  if (cache.mine()) readAfterWrite(client, tenantId, typeId);
 }
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */
@@ -1315,6 +1344,7 @@ export function RuntimeDataProvider({
     // Before anything else listens to the client, so nobody sees another user's `me` beside the
     // data of the one before.
     followOwner(client);
+    followRefusals(client);
     // Before the first render, so the first page is drawn from the confirmed copy.
     device?.hydrate(client);
     return client;
@@ -1464,33 +1494,36 @@ function MeGate({
     [api, tenantId, userId, features, view, cache],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
+  // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
-  const csv = useMemo<CsvTransfer | undefined>(
-    () =>
-      hasCsv
-        ? {
-            exportCsv: async (query) => {
-              try {
-                return await api.records.exportCsv(query);
-              } catch (error) {
-                throw toDataError(error);
+  const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
+  const csv = useMemo<CsvTransfer | undefined>(() => {
+    const ask = askFor(cache);
+    /** The call for the user who asks, with its refusal in the runtime's words. */
+    const own = <T,>(call: () => Promise<T>): Promise<T> =>
+      ask(call).catch((error: unknown) => {
+        throw toDataError(error);
+      });
+    return hasCsv
+      ? {
+          exportCsv: (query) => own(() => api.records.exportCsv(query)),
+          importCsv: async (request) => {
+            try {
+              // Once: a file carries no command id, so a repeat could write its rows twice. A file
+              // chosen before somebody else signed in is not sent, nor checked, as theirs.
+              return await own(() =>
+                sendOnce(writeRetryOf(cache), () => api.records.importCsv(request)),
+              );
+            } finally {
+              if (!request.dryRun && tenantId) {
+                rereadType(client, cache, tenantId, request.typeId);
               }
-            },
-            importCsv: async (request) => {
-              try {
-                return await api.records.importCsv(request);
-              } catch (error) {
-                throw toDataError(error);
-              } finally {
-                if (!request.dryRun && tenantId) {
-                  rereadType(client, cache, tenantId, request.typeId);
-                }
-              }
-            },
-          }
-        : undefined,
-    [hasCsv, api, client, cache, tenantId],
-  );
+            }
+          },
+          ...(jobs ? { jobs } : {}),
+        }
+      : undefined;
+  }, [hasCsv, api, client, cache, tenantId, jobs]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
@@ -1647,6 +1680,7 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            hasMoneyRates: features.includes(CURRENCIES_FEATURE),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),

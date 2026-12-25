@@ -4,12 +4,14 @@ export {
   type ErrorMap,
   type FormLookups,
   FormLookupsProvider,
+  type PickerDataSource,
   type PickerField,
   type PickerPage,
   type PickerRecordType,
   type PickerView,
   TypeScopeProvider,
 } from './context.tsx';
+export { DataSourcePicker } from './data-source.tsx';
 export { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
 export { ExprWithFormula } from './ExprWithFormula.tsx';
 export { exprToQuery, parseExprText, queryToExpr, type RuleField } from './expr-rules.ts';

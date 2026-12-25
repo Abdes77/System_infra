@@ -46,6 +46,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'measure.field': field('measure'),
     label: text,
     format: plain,
+    convertMoney: plain,
     viewId: { is: 'refused' },
   },
   chart: {
@@ -57,6 +58,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'measure.field': field('measure'),
     kind: plain,
     label: text,
+    convertMoney: plain,
     viewId: { is: 'refused' },
   },
   list: {
@@ -68,9 +70,10 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'sort[].dir': plain,
     pageSize: plain,
     userFilter: plain,
+    createLabel: text,
+    convertMoney: plain,
     // A view changes what the list asks for, and `callsOf` and the cut judge only what stands here.
     viewId: { is: 'refused' },
-    createLabel: text,
   },
   // The catalogue does not hold the field types of a board: `columnFieldId` and `sumFieldId`.
   board: {
@@ -81,6 +84,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     filter,
     sumFieldId: field('measure', 'money'),
     pageSize: plain,
+    convertMoney: plain,
     viewId: { is: 'refused' },
   },
   calendar: {

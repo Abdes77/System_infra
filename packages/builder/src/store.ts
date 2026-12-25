@@ -57,9 +57,10 @@ export interface DraftStore {
   /**
    * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
    * `draftApply`, after the page edits that wait. Resolves to false when the draft refused them;
-   * the draft is shown as it is then.
+   * the draft is shown as it is then. With `onRefused` the caller gets the error and says it
+   * itself; `error` stays as it was.
    */
-  applyOps(ops: DraftOp[]): Promise<boolean>;
+  applyOps(ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean>;
   /**
    * Asks the source for a proposal: sends the waiting edits, makes sure the state is the stored
    * draft, asks. A `CONFLICT` loads the draft and asks once more; any other error, and a second
@@ -271,7 +272,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
   }, [adopt, dropEdits]);
 
   const applyOps = useCallback(
-    async (ops: DraftOp[]): Promise<boolean> => {
+    async (ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean> => {
       if (ops.length === 0) return true;
       await flush();
       const run = chain.current.then(async () => {
@@ -283,7 +284,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
           setError(null);
           return true;
         } catch (e) {
-          setError(describeError(e));
+          if (onRefused) onRefused(e);
+          else setError(describeError(e));
           try {
             adopt(await sourceRef.current.load());
           } catch {

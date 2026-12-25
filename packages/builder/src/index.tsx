@@ -7,6 +7,7 @@ export type { AssistTexts } from './assist/AssistPanel.tsx';
 export { Builder, type BuilderProps } from './Builder.tsx';
 export * from './condition/index.ts';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
+export * from './datasource-editor/index.ts';
 export * from './forms/index.ts';
 export * from './nav-editor/index.ts';
 export {

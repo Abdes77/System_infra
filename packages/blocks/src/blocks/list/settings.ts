@@ -64,6 +64,10 @@ export const listSettings = z
       .record(z.string().min(1).max(35), z.string().max(200))
       .optional()
       .meta(label('createLabel', 'Text of the create button')),
+    convertMoney: z
+      .boolean()
+      .optional()
+      .meta(label('convertMoney', 'Convert amounts to the base currency')),
     viewId: z
       .string()
       .regex(UUID)

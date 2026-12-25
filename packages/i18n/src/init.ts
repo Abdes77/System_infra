@@ -27,6 +27,8 @@ export const NAMESPACES = [
   'views',
   'inbox',
   'meetings',
+  'datasources',
+  'imports',
 ] as const;
 
 export type InitOptions = {

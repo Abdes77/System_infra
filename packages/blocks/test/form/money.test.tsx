@@ -317,17 +317,34 @@ describe('the base currency', () => {
     expect(sent(PRICE)).toEqual({ amount: 13, currency: 'JPY' });
   });
 
-  it('asks again for an amount refused in the guessed currency that it may have', async () => {
+  it('reads a text refused in the guessed currency again: it stands as typed, and is saved', async () => {
     await show();
     await setValue(field(PRICE), '12.50');
     await setValue(field(PRICE), '12.505');
     await press();
     await money.answer('KWD');
     await wait(0);
+    // The press was refused, not put off: nothing is saved without another one.
     expect(saves()).toBe(0);
-    // The refused text is neither replaced by the amount before it nor dropped.
+    // The refused text is neither replaced by the amount before it nor dropped. The input itself
+    // reads it in the currency that is known now and shown beside it, so nothing is asked again.
     expect(field(PRICE).value).toBe('12.505');
-    expect(again(PRICE)?.textContent).toContain('KWD');
+    expect($(`[data-field="${PRICE}"]`)?.textContent).toContain('KWD');
+    expect(complaint(PRICE)).toBeNull();
+    await press();
+    expect(sent(PRICE)).toEqual({ amount: 12505, currency: 'KWD' });
+  });
+
+  it('keeps a text the base currency refuses as well, and saves nothing until it is changed', async () => {
+    await show();
+    await setValue(field(PRICE), '12.50');
+    await setValue(field(PRICE), '12.5055');
+    await money.answer('KWD');
+    await wait(0);
+    expect(field(PRICE).value).toBe('12.5055');
+    expect(complaint(PRICE)).not.toBeNull();
+    await press();
+    expect(saves()).toBe(0);
     await setValue(field(PRICE), '12.506');
     await press();
     expect(sent(PRICE)).toEqual({ amount: 12506, currency: 'KWD' });

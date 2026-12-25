@@ -40,7 +40,8 @@ export function viewedSettings<S extends { viewId?: string | undefined }, R exte
 
 /**
  * What the figure reads before the user acts (`BlockDefinition.data`). A figure that names a view
- * reads nothing without it.
+ * reads nothing without it, and one with `convertMoney` nothing: a converted total depends on the
+ * default company, which is not known here.
  */
 export function figureNeeds(
   own: FigureSettings,
@@ -49,5 +50,6 @@ export function figureNeeds(
   views?: readonly ResolvedView[],
 ): DataNeed[] {
   const settings = viewedSettings(own, views, figureWithView);
-  return settings ? [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }] : [];
+  if (!settings || settings.convertMoney) return [];
+  return [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }];
 }
