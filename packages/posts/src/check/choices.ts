@@ -36,8 +36,13 @@ export function checkChoices({ channel, known, say }: ChannelCase): void {
   for (const choice of asked) {
     const { key, required, type, max } = choice;
     const answer = answerOf(options, key);
-    if (answer === null || (required && isBlank(answer))) {
+    if (answer === null) {
       if (required) say('choice_missing', { in: 'option', key });
+      continue;
+    }
+    // Also one that need not be given: an answer that is there goes out, and a blank one is none.
+    if (isBlank(answer)) {
+      say('choice_missing', { in: 'option', key });
       continue;
     }
     const over = type === 'text' && max !== null ? answer.length - max : 0;
