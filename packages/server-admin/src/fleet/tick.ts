@@ -11,6 +11,7 @@
 // `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
 // `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b),
 // `experiments` in `../experiments/tick.ts` (TAB1S08).
+// `revenue` (the daily reading from Stripe) in `../revenue/daily.ts` (TAB2S05d).
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
@@ -18,6 +19,7 @@ import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
 import { experimentsPart } from '../experiments/tick.ts';
 import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
+import { revenuePart } from '../revenue/index.ts';
 import { FLEET_RULES, rulesPart } from './alert-rules.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budget.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
@@ -26,7 +28,14 @@ import { isolationPart } from './isolation.ts';
 
 export { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET };
 
-export type FleetPartName = 'isolation' | 'rules' | 'experiments' | 'credits' | 'health' | 'sweep';
+export type FleetPartName =
+  | 'isolation'
+  | 'rules'
+  | 'experiments'
+  | 'credits'
+  | 'revenue'
+  | 'health'
+  | 'sweep';
 
 export interface FleetContext {
   /** Every "is it due" decision uses this clock. */
@@ -226,6 +235,7 @@ export function defaultFleetParts(): FleetPart[] {
     rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
     experimentsPart(),
     creditsPart(),
+    revenuePart(),
     healthPart(),
     sweepPart(),
   ];

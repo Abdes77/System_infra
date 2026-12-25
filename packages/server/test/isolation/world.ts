@@ -109,6 +109,7 @@ import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { seedRecording } from '../voice/recordings-support.ts';
 import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
@@ -250,9 +251,11 @@ export interface World {
   };
 }
 
-/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
+/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core`, `staff` or `lifecycle.auto_delete` (it deletes). */
 async function ensurePlan(): Promise<void> {
-  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
+  const features = FEATURE_KEYS.filter(
+    (key) => key !== 'admin.core' && key !== 'staff' && key !== 'lifecycle.auto_delete',
+  );
   await onHeld('platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
@@ -1063,6 +1066,15 @@ async function buildTenant(
       'select id::text from auth.member where organization_id = $1::uuid and user_id = $2::uuid',
       [seeded.tenantId, user(email('member'))],
     );
+    // What the company paid (TAB2S02a): one invoice line, its invoice named after the tenant id.
+    await c.query(
+      `insert into platform.revenue_entries
+         (source, source_id, line, tenant_id, user_id, signed_up_at, amount_minor, currency,
+          paid_at, period_from, period_to)
+       values ('invoice', $1, 'k1-line', $2::uuid, $3::uuid, now(), 4900, 'EUR', now(), now(),
+               now() + interval '30 days')`,
+      [`k1-in-${seeded.tenantId}`, seeded.tenantId, user(ownerEmail)],
+    );
     // Tenant mail's platform rows (T09CS01), derived from ids the registry knows: a verified
     // sending domain named after the subdomain and a noted send of the tenant's own record.
     await c.query(
@@ -1177,6 +1189,19 @@ async function buildTenant(
       `insert into platform.experiment_units (test_id, unit, version, stage, share, user_id, seen_at)
        values ($1::uuid, 'user:' || $2::text, 'a', 1, 5000, $2::uuid, now())`,
       [PLATFORM_TEST, user(ownerEmail)],
+    );
+    // The company itself as a unit of that test, and totals handed in under its id: the two rows of
+    // TAB1 and TAB2 that hold a tenant's id as text.
+    await c.query(
+      `insert into platform.experiment_units (test_id, unit, version, stage, share, seen_at)
+       values ($1::uuid, $2, 'b', 1, 5000, now())`,
+      [PLATFORM_TEST, seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.experiment_totals
+         (test_id, goal, stage, version, source, n, sum, squares, hits, seq)
+       values ($1::uuid, 'paid', 1, 'b', $2, 3, 1, 1, 1, 1)`,
+      [PLATFORM_TEST, seeded.tenantId],
     );
     await c.query(
       `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
@@ -1461,6 +1486,12 @@ async function buildTenant(
     }),
     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
   });
+  // Two kept voice recordings of the owner (TAS3S05), the second past its day: `voice.recordings.sweep`
+  // of another tenant would take it if it looked beyond its own.
+  const voiceRecording = await seedRecording(seeded.tenantId, user(ownerEmail));
+  const oldRecording = await seedRecording(seeded.tenantId, user(ownerEmail), {
+    ageHours: 31 * 24,
+  });
   // A report export of each format the owner asked for (part 10, T10B), `queued`: the jobs
   // `reports.export.pdf` and `reports.export.xlsx` make them.
   const reportOutput = async (format: 'pdf' | 'xlsx'): Promise<string> => {
@@ -1701,6 +1732,7 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    voiceRecordingId: voiceRecording.id,
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
@@ -1799,6 +1831,10 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.voiceRecordingId,
+      voiceRecording.fileId,
+      oldRecording.id,
+      oldRecording.fileId,
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
@@ -2401,7 +2437,13 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
+    // Also what a deleted company of B's owner paid: such a row names the person alone.
+    'platform.revenue_entries': [
+      'x::text',
+      'platform.revenue_entries x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
+    ],
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
+    'platform.meter_reports': ['x::text', 'platform.meter_reports x where x.tenant_id = $1::uuid'],
     'platform.email_domains': ['x::text', 'platform.email_domains x where x.tenant_id = $1::uuid'],
     'platform.email_sends': ['x::text', 'platform.email_sends x where x.tenant_id = $1::uuid'],
     'platform.email_tenant_state': [
@@ -2440,10 +2482,16 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
+    // No column names the tenant (`catalogPlatformTables` does not find these two): a unit may be a
+    // company, by its id, or a person, as `user:<id>`; a source of totals may be a tenant's id.
     'platform.experiment_units': [
       'x::text',
-      'platform.experiment_units x where x.user_id = $1::uuid',
-      'owner',
+      `platform.experiment_units x where x.user_id = $2::uuid
+         or x.unit in ($1::text, 'user:' || $2::text)`,
+    ],
+    'platform.experiment_totals': [
+      'x::text',
+      'platform.experiment_totals x where x.source = $1::text',
     ],
     'platform.trial_uses': ['x::text', 'platform.trial_uses x where x.tenant_id = $1::uuid'],
     'platform.billing_notices': [
@@ -2508,8 +2556,14 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
   whole(
     () => readFingerprint(t),
     () => onHeld('tenant', catalogTables),
-    // One entry of each schema the second statement of the reading covers.
-    ['auth.organization', 'platform.tenants'],
+    // One entry of each schema the second statement of the reading covers, and the tables that hold a
+    // tenant's id as text, which no catalog finds.
+    [
+      'auth.organization',
+      'platform.tenants',
+      'platform.experiment_units',
+      'platform.experiment_totals',
+    ],
     () => onHeld('platform', catalogPlatformTables),
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';

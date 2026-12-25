@@ -2,6 +2,7 @@
 // goes beside the ids, and Microsoft sends no id back. Done is what `changeResult` says, no more.
 import { amount, biddingScheme, NO_END } from './create.ts';
 import { changeResult } from './errors.ts';
+import { withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import { campaignRequest, dayObject, idText, refuse } from './request.ts';
 import type {
@@ -80,7 +81,7 @@ export const setStatus: WireOperations['setStatus'] = {
   parse: (_ctx, input, response) => changed(response, input.id),
 };
 
-export const setBudget: WireOperations['setBudget'] = {
+export const setBudget: WireOperations['setBudget'] = withCurrency({
   effect: 'change',
   build(ctx, input) {
     campaignOnly(input.kind);
@@ -97,7 +98,7 @@ export const setBudget: WireOperations['setBudget'] = {
     });
   },
   parse: (_ctx, input, response) => changed(response, input.id),
-};
+});
 
 export const setEndDay: WireOperations['setEndDay'] = {
   effect: 'change',
@@ -129,7 +130,7 @@ export const setEndDay: WireOperations['setEndDay'] = {
   },
 };
 
-export const setBid: WireOperations['setBid'] = {
+export const setBid: WireOperations['setBid'] = withCurrency({
   effect: 'change',
   build(ctx, input) {
     campaignOnly(input.kind);
@@ -139,15 +140,16 @@ export const setBid: WireOperations['setBid'] = {
     });
   },
   parse: (_ctx, input, response) => changed(response, input.id),
-};
+});
 
 // ---------- notes ----------
 
 const PAGES = 'https://learn.microsoft.com/en-us/advertising/campaign-management-service';
-const DONE =
+const LISTED =
   'Done only with a 2xx answer that has the list PartialErrors and no error in it. An answer ' +
-  'without the list, {} too, is outcome unknown: read the object back. This is unconfirmed (no page ' +
-  'shows the answer of a change that went well).';
+  'without the list, {} too, is outcome unknown';
+const UNCONFIRMED = 'This is unconfirmed (no page shows the answer of a change that went well).';
+const DONE = `${LISTED}: read the object back. ${UNCONFIRMED}`;
 const ONLY_FIELD = 'Only the changed field goes beside the ids; what is left out stays as it is';
 
 export const CHANGE_NOTES: Record<string, WireNote> = {
@@ -201,6 +203,8 @@ export const CHANGE_NOTES: Record<string, WireNote> = {
       '(max_conversions after target_cost) probably stays as it was and holds the bids down: ' +
       "unconfirmed, and the caller sees it only in Microsoft's screens or in the live check. " +
       'Refused: an ad group (a strategy there is passed over without an error), target_cost ' +
-      `without a target above 0 or with one too large to be sent without a change. ${DONE}`,
+      `without a target above 0 or with one too large to be sent without a change. ${LISTED}. ` +
+      `${UNCONFIRMED} No operation reads a bid strategy back: after the outcome unknown send the same ` +
+      'setBid again, which sets the same strategy once more.',
   },
 };

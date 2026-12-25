@@ -19,7 +19,8 @@ export interface SetTargetsOutput {
   /** One for each row: the wanted places, then the excluded ones, each in the order of the input. */
   criterionIds: string[];
 }
-export type TargetType = 'Location' | 'Radius' | 'LocationIntent';
+const TARGET_TYPES = ['Location', 'Radius', 'LocationIntent'] as const;
+export type TargetType = (typeof TARGET_TYPES)[number];
 export interface ReadTargetsInput {
   campaignId: string;
   type: TargetType;
@@ -50,7 +51,9 @@ const IDS = 'CampaignCriterionIds';
 const WANTED = 'BiddableCampaignCriterion';
 const EXCLUDED = 'NegativeCampaignCriterion';
 const MAX_ROWS = 100;
+/** Microsoft's largest radius in each unit. */
 const MAX_KM = 800;
+const MAX_MILES = 500;
 const KM_PER_MILE = 1.609344;
 
 const within = (value: unknown, limit: number): value is number =>
@@ -96,6 +99,12 @@ function rowsOf({ campaignId, targeting, hasPlace }: SetTargetsInput): Row[] {
   const { places, excludedPlaces } = targeting;
   const CampaignId = idText(campaignId, 'campaignId');
   refuseLimits(targeting);
+  // `for of` sees a hole too, which `map` passes over: it would go out as `null`.
+  for (const [name, list] of Object.entries({ places, excludedPlaces })) {
+    for (const place of list) {
+      if (!isObject(place)) refuse('bad_place', `targeting.${name}`, 'This entry is no place.');
+    }
+  }
   const count = places.length + excludedPlaces.length;
   if (count === 0 || (places.length === 0 && hasPlace !== true)) {
     refuse('no_place', 'targeting.places', 'Without a wanted place the campaign runs worldwide.');
@@ -139,6 +148,8 @@ function placeOf(type: TargetType, criterion: Row): WirePlace | null {
   const size = Number(idFrom(criterion.Radius));
   if (!isLatitude(latitude) || !isLongitude(longitude) || size === 0) return null;
   if (unit !== 'Kilometers' && unit !== 'Miles') return null;
+  // No request can have set it, and a circle around half the earth is no limit.
+  if (!within(size, unit === 'Miles' ? MAX_MILES : MAX_KM)) return null;
   const km = unit === 'Miles' ? Number((size * KM_PER_MILE).toFixed(3)) : size;
   return { kind: 'radius', latitude: latitude as number, longitude: longitude as number, km };
 }
@@ -175,7 +186,8 @@ export const setTargets: WireOperation<SetTargetsInput, SetTargetsOutput> = {
     // The other rows are in force.
     if (refused) return { ok: false, error: { ...refused, outcome: 'unknown' } };
     const criterionIds = ids.map(idFrom).filter((id) => id !== null);
-    return ids.length === count && criterionIds.length === count
+    // One id for two rows says that one of them is not there.
+    return ids.length === count && new Set(criterionIds).size === count
       ? { ok: true, value: { criterionIds } }
       : { ok: false, error: unreadable(IDS) };
   },
@@ -183,14 +195,17 @@ export const setTargets: WireOperation<SetTargetsInput, SetTargetsOutput> = {
 
 export const readTargets: WireOperation<ReadTargetsInput, ReadTargetsOutput> = {
   effect: 'read',
-  build: (ctx, { campaignId, type }) =>
-    campaignRequest(
+  build(ctx, { campaignId, type }) {
+    if (!TARGET_TYPES.includes(type))
+      refuse('not_supported', 'type', 'This type is not read here.');
+    return campaignRequest(
       ctx,
       'POST',
       `${PATH}/QueryByIds`,
       { CampaignId: idText(campaignId, 'campaignId'), [IDS]: null, CriterionType: type },
       MAX_LIST_BYTES,
-    ),
+    );
+  },
   parse(_ctx, input, response) {
     const { type } = input;
     const answer = readRows(response, LIST);
@@ -260,11 +275,11 @@ export const TARGETING_NOTES: Record<string, WireNote> = {
       'whether an explicit one in the first call would be kept is not confirmed. Not sent: languages ' +
       '(createCampaign sent them), the label of a place. Kilometres are rounded up to whole ones, so ' +
       'a radius reads back larger than it was asked for: compare with the rounded one. Refused: no place ' +
-      'at all; excluded places alone while hasPlace is false, because then the campaign runs in the rest ' +
+      'at all; an entry that is no place; excluded places alone while hasPlace is false, because then the campaign runs in the rest ' +
       'of the world; more than 100 rows; an excluded radius; ageMin, ageMax, a gender and targets, which ' +
       'only change bids in search campaigns; a radius of 0 or over 800 km; a latitude beyond 85 or a ' +
       'longitude beyond 180 degrees. hasPlace true is the word of the caller that readTargets has just ' +
-      'shown a wanted place or radius in force. Done only when every row has an id and none an error. ' +
+      'shown a wanted place or radius in force. Done only when every row has an id of its own and none an error. ' +
       'When Microsoft refuses any row, the answer is the error of the first one with the outcome unknown, ' +
       'because the other rows are in force: read back and send only the missing rows. Which code says ' +
       'that a place is there already is not confirmed (4517, 4521, 1043 and 807 are possible, all of ' +
@@ -283,7 +298,8 @@ export const TARGETING_NOTES: Record<string, WireNote> = {
       'one. A row that is not Active stays in the list with inForce false. An excluded place is no proof ' +
       'that the campaign is limited. An intent that is not known, or not in force, is other. That Location ' +
       'gives wanted and excluded places together is our reading. Miles come back as kilometres with three ' +
-      'decimals. A list that is null, missing or holds null, a row that cannot be read, of another type ' +
+      'decimals; a radius over 800 km or 500 miles, which Microsoft does not take, cannot be read. Refused: ' +
+      'another type than the three. A list that is null, missing or holds null, a row that cannot be read, of another type ' +
       'or of another campaign, two rows of intent and a partial error are errors, never a shorter list. ' +
       'What comes for a campaign without a row is not confirmed: code 4526 is an error of class notFound, ' +
       'and it means "open to the world" as well. A place that Microsoft has deprecated can lose its effect ' +

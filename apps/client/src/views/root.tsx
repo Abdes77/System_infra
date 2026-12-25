@@ -2,7 +2,15 @@
 // to sign-in.
 import { appliedDesign, DEFAULT_DESIGN_PACK_KEY, designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
-import { type AppliedDesign, directionOf, ThemeProvider, Toaster, toast } from '@erp/ui';
+import {
+  type AppliedDesign,
+  directionOf,
+  ThemeProvider,
+  Toaster,
+  type ToasterProps,
+  toast,
+  useIsMobile,
+} from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -22,12 +30,23 @@ export function forgetSession(): void {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
 }
 
-/** Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language. */
-export function toastPlacement(lang: string): {
-  dir: 'ltr' | 'rtl';
-  position: 'bottom-left' | 'bottom-right';
-} {
+/** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
+const BELOW_NOTCH = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
+
+/**
+ * Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language.
+ * On a phone, where the page's main button and the bottom bar are at the lower edge, they sit at
+ * the top.
+ */
+export function toastPlacement(
+  lang: string,
+  phone: boolean,
+): Pick<ToasterProps, 'position' | 'offset' | 'mobileOffset'> & { dir: 'ltr' | 'rtl' } {
   const dir = directionOf(lang);
+  if (phone) {
+    // `mobileOffset` counts under 600 px, `offset` above it; the shell's phone ends at 768 px.
+    return { dir, position: 'top-center', offset: BELOW_NOTCH, mobileOffset: BELOW_NOTCH };
+  }
   return { dir, position: dir === 'rtl' ? 'bottom-left' : 'bottom-right' };
 }
 
@@ -48,6 +67,7 @@ export function Root() {
   const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
+  const phone = useIsMobile();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
   // The app host shows no workspace's branding: its design pack is the platform default. So does
@@ -121,7 +141,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster {...toastPlacement(i18n.language)} />
+      <Toaster {...toastPlacement(i18n.language, phone)} />
       <Outlet />
     </ThemeProvider>
   );

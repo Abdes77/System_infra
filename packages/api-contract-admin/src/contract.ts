@@ -10,6 +10,7 @@ import { advertisingManagers } from './advertising/managers.ts';
 import { finder } from './finder.ts';
 import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
+import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
@@ -672,9 +673,21 @@ const overrides = {
 };
 
 const support = {
-  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  /**
+   * Opens a tenant's workspace as one of its users; the reason goes to the audit log. `staffId` is
+   * the staff member who typed it: when the session is another's by now (two people, one browser),
+   * the answer is `CONFLICT` `other_staff` and nothing is written. Optional in the shape only, so
+   * that the contract stays additive: without it the answer is `VALIDATION` (`staffId`, `required`).
+   */
   start: adminProcedure('support.signin')
-    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        userId: z.string(),
+        reason: z.string(),
+        staffId: z.string().optional(),
+      }),
+    )
     .output(z.object({ url: z.string() })),
 };
 
@@ -737,11 +750,23 @@ export const usageDaySchema = z.object({
 });
 export type UsageDay = z.infer<typeof usageDaySchema>;
 
+/** What was reported to Stripe of a tenant's use of one metric in one UTC month. */
+export const usageMeterSchema = z.object({
+  metric: z.string(),
+  /** The first day of the month, `YYYY-MM-DD`. */
+  month: z.string(),
+  reported: z.number(),
+});
+export type UsageMeter = z.infer<typeof usageMeterSchema>;
+
 const usage = {
-  /** One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first. */
+  /**
+   * One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first;
+   * `meter`: what was reported to Stripe for each month the range touches, oldest first.
+   */
   daily: adminProcedure('usage.read')
     .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
-    .output(z.object({ days: z.array(usageDaySchema) })),
+    .output(z.object({ days: z.array(usageDaySchema), meter: z.array(usageMeterSchema) })),
 };
 
 export const limitsRowSchema = z.object({
@@ -809,8 +834,9 @@ const emailOps = {
   pause: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), reason: z.string() }))
     .output(z.object({ ok: z.literal(true) })),
+  /** `staffId`: who typed the reason; another one's session answers `CONFLICT` `other_staff`. */
   resume: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .input(z.object({ tenantId: z.string(), reason: z.string(), staffId: z.string().optional() }))
     .output(z.object({ ok: z.literal(true) })),
 };
 
@@ -1045,13 +1071,17 @@ const credits = {
   setSchedule: adminProcedure('credits.manage')
     .input(z.object({ bands: z.array(creditBandSchema) }))
     .output(z.object({ bands: z.array(creditBandSchema) })),
-  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  /**
+   * Types the availability of a month that is over (0 to 100; note at most 500 characters).
+   * `staffId`: who typed it; another one's session answers `CONFLICT` `other_staff`.
+   */
   setUptime: adminProcedure('credits.manage')
     .input(
       z.object({
         month: z.string(),
         availabilityPct: z.number(),
         note: z.string().nullable().optional(),
+        staffId: z.string().optional(),
       }),
     )
     .output(creditMonthSchema),
@@ -2133,11 +2163,69 @@ export const experimentSwitchSchema = z.object({
   setBy: z.string(),
   at: z.string(),
 });
+const experimentVersionSchema = z.enum(['a', 'b', 'c', 'd']);
+/**
+ * What the figures of a test say now; of an ended test, what they said at its end. By version: `leads`
+ * over `a` as the winner goal measures (of an amount an average in minor units, so not a whole number),
+ * and `units`, those with a result for that goal. By goal: `missing`, the units whose result never came.
+ */
+export const experimentReportSchema = z.object({
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  verdict: z.enum(['too_early', 'winner', 'no_better', 'no_difference', 'undecided', 'broken']),
+  winner: experimentVersionSchema.nullable(),
+  /** Versions shown worse: by the winner goal (`goal` 0) or by the guard goal `goal` - 1. */
+  drop: z.array(z.object({ key: experimentVersionSchema, goal: z.number().int() })),
+  leads: z.record(
+    z.string(),
+    z.object({
+      units: z.number(),
+      lead: z.number(),
+      low: z.number(),
+      high: z.number(),
+      enough: z.boolean(),
+      uncutLead: z.number().nullable(),
+    }),
+  ),
+  /** The two leads of an amount say different things: staff decide. */
+  leadsDiffer: z.boolean(),
+  /** For an amount: the UTC day up to which every unit has its result. */
+  settledUntil: z.string().nullable(),
+  days: z.number(),
+  units: z.record(z.string(), z.number()),
+  missing: z.record(z.string(), z.number()),
+  waitingFor: z.enum(['units', 'days', 'results', 'staff']).nullable(),
+});
+/**
+ * A total of one goal, stage and version, summed over its sources. `goal` is the key of a goal,
+ * `<key>:uncut` for the second total of an amount, or `<key>:missing`. With a `currency` the `sum` is
+ * an amount in whole minor units.
+ */
+export const experimentFigureSchema = z.object({
+  goal: z.string(),
+  stage: z.number().int(),
+  version: experimentVersionSchema,
+  n: z.number(),
+  sum: z.number(),
+  squares: z.number(),
+  hits: z.number(),
+  currency: z.string().nullable(),
+});
+/** The days until a lead of 20 and of 50 percent of the baseline is proven; null: it cannot be said. */
+export const experimentForecastSchema = z.object({
+  daysFor20: z.number().nullable(),
+  daysFor50: z.number().nullable(),
+  codes: z.array(z.enum(['little_history'])),
+  at: z.string(),
+});
 export type ExperimentRow = z.infer<typeof experimentRowSchema>;
 export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
 export type ExperimentDetail = z.infer<typeof experimentSchema>;
 export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
 export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+export type ExperimentReport = z.infer<typeof experimentReportSchema>;
+export type ExperimentFigure = z.infer<typeof experimentFigureSchema>;
+export type ExperimentForecast = z.infer<typeof experimentForecastSchema>;
 
 const experimentPage = {
   cursor: z.string().optional(),
@@ -2176,6 +2264,29 @@ const experiments = {
   events: adminProcedure('experiments.read')
     .input(experimentRef.extend(experimentPage))
     .output(z.object({ rows: z.array(experimentEventSchema), nextCursor: z.string().nullable() })),
+  /**
+   * What the figures of a test say, with its totals. `currency`: of the leads, when the winner goal is an
+   * amount. `sources`: how many the totals come from.
+   */
+  report: adminProcedure('experiments.read')
+    .input(experimentRef)
+    .output(
+      z.object({
+        report: experimentReportSchema,
+        currency: z.string().nullable(),
+        figures: z.array(experimentFigureSchema),
+        sources: z.number().int(),
+      }),
+    ),
+  /** How long a test needs: `stored` at its start, and of a draft `now` what a start would store. */
+  forecast: adminProcedure('experiments.read')
+    .input(experimentRef)
+    .output(
+      z.object({
+        stored: experimentForecastSchema.nullable(),
+        now: experimentForecastSchema.nullable(),
+      }),
+    ),
   /**
    * A draft. The first version is the one in use now; without `goals` it gets those of its kind. A
    * `key` that exists answers the test it already names.
@@ -2228,6 +2339,7 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  recordTypeMoves: recordTypeMovesContract,
   totalsRollups,
   emailOps,
   connectorTypes,
