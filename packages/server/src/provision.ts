@@ -12,8 +12,9 @@
 // member and no role, so a founder the workspace removed or demoted stays so (`provisionState`).
 // Runs for the same signup in one process share one run. A run cut short after the signup was
 // paid (for example a database error while the webhook was answered) is finished by
-// `resumeProvision`, which `signup.status` calls while the owner waits: Stripe's retry of the
-// webhook would not run it again, because each event id is processed once.
+// `resumeProvision`, which `signup.status` calls while the owner waits, and by Stripe's retry of
+// the webhook, which may come much later and also writes the subscription row and the seat
+// limit (an event counts as processed only when its work is done, `billing/events.ts`).
 // The tenant row comes before the organization because creating an organization writes its
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.

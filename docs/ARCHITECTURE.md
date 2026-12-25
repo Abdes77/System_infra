@@ -3272,9 +3272,16 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
   `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+- A payment event is processed once, and counts as processed only when its work is done (table
+  `platform.billing_events`, migration `0647`): `platform_api.billing_event_begin(event_id,
+  lease)` takes the event (`first`, or `again` for one that was released or whose lease of 300 s
+  is over), answers `done` for an event whose work was finished (the route then answers 200,
+  `processed: false`) and `busy` while another run holds it (the route answers 409, so Stripe
+  sends it again). After the work `billing_event_done`; when the work throws
+  `billing_event_release`, and the route answers 500, so Stripe's retry does what is left. The
+  handlers are each safe to run twice and beside themselves; a run that is a repeat reads the
+  subscription from Stripe, so an old event does not undo a newer one.
+  `billing_event_once` remains for a build that still calls it and records a finished event.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.

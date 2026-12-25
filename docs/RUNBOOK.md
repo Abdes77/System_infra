@@ -2291,6 +2291,73 @@ the model declined the question.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
+## Paid, but no subscription row or no workspace
+
+Until migration `0647` a payment event was recorded before its work. When the work failed once
+(the database or Stripe did not answer while the webhook ran), Stripe's retry was answered as done
+and the work was never finished (`docs/DECISIONS.md`, "Chain F repairs 14"). Since `0647` the
+retry finishes it. Customers hit before are found with the three lists below; run them once
+after the release, and again whenever a customer reports a paid signup that did not open. The
+lists only read: run them with `psql` on the platform database between `begin transaction read
+only;` and `rollback;`.
+
+1. **A workspace without a subscription row.** It works, but has no seat limit from the
+   subscription (the plan's limit applies) and the billing page shows no subscription.
+
+   ```sql
+   select s.id as signup_id, s.email, s.seats, s.created_at, t.id as tenant_id, t.subdomain
+     from platform.signups s
+     join platform.tenants t on t.id = s.tenant_id
+     left join platform.tenant_billing b on b.tenant_id = t.id
+    where s.status = 'provisioned' and t.status = 'active'
+      and b.trial_ends_at is null
+      and not exists (select 1 from auth.subscription a where a.reference_id = t.id)
+    order by s.created_at;
+   ```
+
+   A tenant with a `trial_ends_at` is a card-less trial and has no subscription by design, so
+   it is left out.
+
+2. **A paid signup without a workspace.** `signup.status` finishes it only while the owner has
+   the signup page open.
+
+   ```sql
+   select s.id as signup_id, s.email, s.company_name, s.subdomain, s.seats, s.created_at
+     from platform.signups s
+    where s.status = 'paid' and s.tenant_id is null
+      and s.created_at < now() - interval '1 hour'
+    order by s.created_at;
+   ```
+
+3. **Paid at Stripe, but the signup still says `started`.** The platform holds no trace of the
+   payment, so this list starts at Stripe: in the dashboard, the paid Checkout sessions of the
+   time in question, each with its `client_reference_id` (the signup id). Put the ids in:
+
+   ```sql
+   select s.id as signup_id, s.email, s.status, s.tenant_id, s.created_at
+     from platform.signups s
+    where s.id = any ('{<signup id>,<signup id>}'::uuid[]) and s.status = 'started';
+   ```
+
+**What to do with a row, the same for all three.** In Stripe's dashboard find the Checkout
+session of the signup (search the signup id) and its event `checkout.session.completed`, and
+send that event again ("Resend"). Its work is safe to repeat: it marks the signup paid, makes or
+completes the one workspace of the signup, and writes the subscription row and the seat limit.
+
+- Answer 200 with `processed: true`: done; the row is gone from the list.
+- Answer 200 with `processed: false`: the event id was recorded before `0647`, as done. The id
+  must be freed first: `delete from platform.billing_events where event_id = '<evt id>';` with
+  the migrator's connection, then resend. This is the only write of this section; name the
+  event id and the signup in the incident note.
+- Answer 409: another run of the same event is at work; Stripe sends it again by itself.
+- Answer 500: the work failed again; the server's log names the cause. Stripe sends it again
+  for three days in live mode, then no more: resend it after the cause is repaired.
+
+Stripe keeps an event for resending for 30 days. For an older row of list 1 change nothing in
+the database: any change of the subscription in Stripe (for example a metadata note) makes a new
+`customer.subscription.updated` event, which writes the row and the seat limit of a workspace
+that exists. An older row of list 2 or 3 goes to a developer.
+
 ## Plans, trial offers, stage overrides and the billing sweep (track T06B)
 
 The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
