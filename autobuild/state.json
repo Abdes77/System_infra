@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15IS04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "d699b3ce446bab00483b989883594d26ef5c73d0",
+    "issued": false,
+    "issued_at": "2026-12-24T22:37:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -107,7 +116,7 @@
     },
     "T15IS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15IS06": {
       "status": "todo",
@@ -205,6 +214,5 @@
     "T15IS20"
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
-  "runner_started_at": "2026-12-23T02:54:16Z",
-  "reason": "T15I: findings on the record store before T15IS04"
+  "runner_started_at": "2026-12-23T02:54:16Z"
 }

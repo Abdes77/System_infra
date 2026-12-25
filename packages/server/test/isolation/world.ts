@@ -38,7 +38,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FEATURE_KEYS, type Pin } from '@erp/config';
+import { type ConfigDoc, FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -224,6 +224,13 @@ export interface Tenant {
    */
   portal: { cookie: string; portalUserId: string; email: string };
 }
+/** The invoice types of the CRM template (docs/design/part-15.md 4.6). */
+const INVOICE_TYPE_IDS = {
+  invoice: '01a2a4c9-29a4-74a2-b780-eafb8b022a24',
+  line: '01a2a4c9-29a4-74a3-8200-19f8b537aca8',
+  tax: '01a2a4c9-29a4-74a4-8390-8472b4460e50',
+} as const;
+
 export interface World {
   a: Tenant;
   b: Tenant;
@@ -404,6 +411,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             [own.typeId as string]: rule,
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
+            ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
           },
         },
       },
@@ -721,6 +729,19 @@ export async function uploadAttachment(
   }
   return fileId;
 }
+
+/** The field of a CRM type that holds a column of its table. */
+const columnsOfType = (typeId: string) => {
+  const { doc } = readTemplate(join(templatesDir, 'crm')) as { doc: ConfigDoc };
+  return (column: string): string => {
+    const field = doc.objects.find((o) => {
+      const body = o.body as { typeId?: string; column?: string } | undefined;
+      return o.kind === 'field' && body?.typeId === typeId && body.column === column;
+    });
+    if (!field) throw new Error(`world: no field holds the column ${column}`);
+    return field.id;
+  };
+};
 
 /** The CRM template, seeded (or found seeded) on the platform, as a pin. */
 async function crmPin(): Promise<Pin> {
@@ -1159,6 +1180,26 @@ async function buildTenant(
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
   );
 
+  // A draft invoice of the entity with one line (T15IS04), made as the owner makes
+  // one; the buyer's name, a person's, and the line's text carry the sentinel.
+  const invoiceFields = columnsOfType(INVOICE_TYPE_IDS.invoice);
+  const lineFields = columnsOfType(INVOICE_TYPE_IDS.line);
+  const invoiced = async (typeId: string, values: Record<string, unknown>): Promise<string> => {
+    const res = await as.call('records.create', { typeId, values });
+    if (res.status !== 200) throw new Error(`world: records.create answered ${res.status}`);
+    return (res.data as { id: string }).id;
+  };
+  const invoiceId = await invoiced(INVOICE_TYPE_IDS.invoice, {
+    [invoiceFields('legal_entity_id')]: entity.id,
+    [invoiceFields('buyer_name')]: `${sentinel} buyer`,
+  });
+  await invoiced(INVOICE_TYPE_IDS.line, {
+    [lineFields('invoice_id')]: invoiceId,
+    [lineFields('description')]: `${sentinel} work`,
+    [lineFields('quantity')]: 1,
+    [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
+  });
+
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
     kind: 'system.test',
@@ -1549,6 +1590,7 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     taxRegistrationId,
+    invoiceId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1643,6 +1685,7 @@ async function buildTenant(
       ids.groupId,
       ids.entityId,
       ids.taxRegistrationId,
+      ids.invoiceId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

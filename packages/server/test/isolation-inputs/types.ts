@@ -235,6 +235,11 @@ export interface TenantIds {
    */
   taxRegistrationId: string;
   /**
+   * A draft invoice of `entityId` with one line, to a person (T15IS04); the buyer's name and the
+   * line's text carry the sentinel. It is calculated once the entity has its country pack.
+   */
+  invoiceId: string;
+  /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */

@@ -1,11 +1,16 @@
 // Helpers of the invoicing tests: a CRM workspace of the calling file with the invoicing features
 // granted, legal entities made in it, and reads of what a change left behind. Each file makes its
 // own workspace; nothing here is shared between files.
-import type { ConfigObject } from '@erp/config';
-import { ValidationError } from '@erp/db';
+import { type ConfigObject, effectiveConfig } from '@erp/config';
+import { loadConfigInput, toSchemaView } from '@erp/config/server';
+import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+import { createRecordStore, type ValuesPatch } from '@erp/records';
 import type { LegalEntity } from '@erp/records/entities';
 import { inTenant } from '../../../db/test/contract/support.ts';
+import type { InvoicingContext } from '../../src/invoicing/context.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
 import {
   createEntity,
@@ -49,9 +54,12 @@ export interface InvoicingWorkspace {
   addEntity: (over?: Partial<EntityInput>) => Promise<LegalEntity>;
 }
 
-/** A workspace with `invoicing.core` and `money.entities` on, and one legal entity. */
-export async function invoicingWorkspace(): Promise<InvoicingWorkspace> {
-  const ws = await crmWorkspace('standard', [tenantPage]);
+/**
+ * A workspace with `invoicing.core` and `money.entities` on, and one legal entity; `extra` objects
+ * of the tenant's own are published with it.
+ */
+export async function invoicingWorkspace(extra: ConfigObject[] = []): Promise<InvoicingWorkspace> {
+  const ws = await crmWorkspace('standard', [tenantPage, ...extra]);
   await overrideFeatures(ws.tenantId, { 'invoicing.core': true, 'money.entities': true });
   const ctx: MoneyCallContext = {
     db: ws.db,
@@ -73,6 +81,66 @@ export async function invoicingWorkspace(): Promise<InvoicingWorkspace> {
   return { ws, ctx, entity: await addEntity(), addEntity };
 }
 
+// ---------- documents ----------
+
+/** The invoice types of the CRM template and the two types an invoice points at. */
+export const TYPES = {
+  invoice: objectOf('record_type', 'invoice').id,
+  line: objectOf('record_type', 'invoice_line').id,
+  tax: objectOf('record_type', 'invoice_tax').id,
+  product: objectOf('record_type', 'product').id,
+  company: objectOf('record_type', 'company').id,
+};
+export type TypeName = keyof typeof TYPES;
+/** The id of a field of the template by its key. */
+export const fieldId = (type: TypeName, key: string): string =>
+  objectOf('field', key, TYPES[type]).id;
+/** Values by field key as the store takes them, by field id. */
+export const valuesOf = (type: TypeName, values: ValuesPatch): ValuesPatch =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [fieldId(type, key), value]));
+
+/** A role of the template, by its key. */
+export function templateRole(key: 'admin' | 'sales' | 'viewer' | 'finance'): RoleDef {
+  const { id, body } = objectOf('role', key);
+  const { grants, rules } = body as Pick<RoleDef, 'grants' | 'rules'>;
+  return { id, grants, rules };
+}
+/**
+ * The template's role `admin` as a role of its own that hides fields (by type and key) and, with
+ * `rules`, has another rule on a type; null takes the rule away.
+ */
+export function adminWithout(
+  hidden: Partial<Record<TypeName, string[]>>,
+  rules: Partial<Record<TypeName, RoleDef['rules'][string] | null>> = {},
+): RoleDef {
+  const role = structuredClone(templateRole('admin'));
+  for (const [type, rule] of Object.entries(rules) as [TypeName, RoleDef['rules'][string]][]) {
+    if (rule === null) delete role.rules[TYPES[type]];
+    else role.rules[TYPES[type]] = rule;
+  }
+  for (const [type, keys] of Object.entries(hidden) as [TypeName, string[]][]) {
+    const rule = role.rules[TYPES[type]];
+    if (!rule) throw new Error(`the role has no rule on ${type}`);
+    rule.fields = {
+      ...rule.fields,
+      ...Object.fromEntries(keys.map((key) => [fieldId(type, key), 'hidden' as const])),
+    };
+  }
+  return { ...role, id: newId() };
+}
+
+/** What a member who holds `role` calls the functions of `src/invoicing` with. */
+export async function memberOf(
+  w: InvoicingWorkspace,
+  role: RoleDef,
+  db: TenantDb = w.ws.db,
+): Promise<InvoicingContext> {
+  const schema = toSchemaView(effectiveConfig(await loadConfigInput(w.ws.tenantId)));
+  const { actor } = w.ctx;
+  const policy = buildAccessPolicy([role], { id: actor.userId });
+  return { ...w.ctx, db, schema, policy, store: createRecordStore({ db, schema, policy, actor }) };
+}
+
 /** One statement in a workspace's tenant as the database's admin; kept with `commit`. */
 export const sql = <T = Record<string, unknown>>(
   tenantId: string,
@@ -89,10 +157,15 @@ export const errorOf = (fn: () => Promise<unknown>): Promise<unknown> =>
     (e: unknown) => e,
   );
 
-/** The issues of a `ValidationError`, the reason of a conflict, `NOT_FOUND`, else the error. */
+/**
+ * The issues of a `ValidationError`, the reason of a conflict, `FORBIDDEN`, `NOT_FOUND` with its
+ * reason when it has one, else the error.
+ */
 export const refusal = (e: unknown): unknown => {
   if (e instanceof ValidationError) return e.issues.map(({ path, code }) => ({ path, code }));
   if (e instanceof InvoicingConflict) return { conflict: e.reason };
+  if (e instanceof ForbiddenError) return 'FORBIDDEN';
+  if (e instanceof InvoicingNotFound && e.reason) return { notFound: e.reason };
   if (e instanceof InvoicingNotFound || e instanceof MoneyEntityNotFound) return 'NOT_FOUND';
   return e;
 };
@@ -150,4 +223,13 @@ export async function whileHeld<T>(
       await c.query(done ? 'commit' : 'rollback');
     }
   });
+}
+
+/** A clock that is at a second before midnight in Stockholm at its first reading, and past it later. */
+export function pastMidnight(): () => Date {
+  let read = 0;
+  return () => {
+    read += 1;
+    return new Date(read === 1 ? '2026-06-15T21:59:59Z' : '2026-06-15T22:00:01Z');
+  };
 }

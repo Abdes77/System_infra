@@ -25,7 +25,8 @@ async function answered(call: PrepareCall, path: string, input: unknown): Promis
   return res.data;
 }
 
-async function withPack(call: PrepareCall, t: TenantIds): Promise<void> {
+/** Puts the tenant's entity in Sweden with the shipped pack; both calls can run again. */
+export async function withPack(call: PrepareCall, t: TenantIds): Promise<void> {
   await answered(call, 'money.entities.update', {
     id: t.entityId,
     expectedVersion: t.entityVersion,

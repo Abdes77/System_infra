@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import {
   type CreditedInvoice,
   computeInvoice,
+  documentLanguage,
+  exemptionTextOf,
   type InvoiceInput,
   type InvoiceLine,
   taxPointOf,
@@ -424,6 +426,11 @@ describe('computeInvoice of a credit note', () => {
       exemptionText: credited.rows[0]?.exemptionText,
     });
     expect(row?.exemptionText).not.toBeNull();
+    // As a tax row stores it: one text, repeated word for word.
+    const text = 'Omvänd betalningsskyldighet';
+    const read = { ...credited, rows: credited.rows.map((r) => ({ ...r, exemptionText: text })) };
+    const again = await credit([line('c', { supply: 'services', taxCode: 'AE' })], read);
+    expect(again.breakdown.map((r) => r.exemptionText)).toEqual([text]);
   });
 
   it('keeps the rate of the invoice after a rate change', async () => {
@@ -577,5 +584,54 @@ describe('computeInvoice of a credit note', () => {
       { path: 'credits', code: 'required' },
       { path: 'lines.a', code: 'too_precise' },
     ]);
+  });
+});
+
+describe('the text of an exemption', () => {
+  const text = { fi: 'Suomeksi', sv: 'På svenska', en: 'In English' };
+
+  it('is in the language of the pack at home and for a buyer without a country, else English', () => {
+    expect(documentLanguage(SE, 'SE', 'SE')).toBe('sv');
+    expect(documentLanguage(SE, 'SE', null)).toBe('sv');
+    expect(documentLanguage(SE, 'SE', '')).toBe('sv');
+    expect(documentLanguage(SE, 'SE', 'FI')).toBe('en');
+    expect(documentLanguage({}, 'SE', 'SE')).toBe('en');
+  });
+
+  it('is that language of the map, else English, else the first there is', () => {
+    expect(exemptionTextOf(text, 'sv')).toBe('På svenska');
+    expect(exemptionTextOf(text, 'en')).toBe('In English');
+    expect(exemptionTextOf(text, 'de')).toBe('In English');
+    expect(exemptionTextOf({ fi: 'Suomeksi', sv: 'x' }, 'de')).toBe('Suomeksi');
+    expect(exemptionTextOf({}, 'sv')).toBeNull();
+  });
+
+  it('is repeated word for word when it is stored', () => {
+    expect(exemptionTextOf('as printed', 'sv')).toBe('as printed');
+    expect(exemptionTextOf(null, 'sv')).toBeNull();
+  });
+});
+
+describe('a line whose supply hangs on a hidden kind', () => {
+  const hidden = (over: Partial<Product>) =>
+    line('a', {
+      supply: null,
+      product: product({ ...over, hidden: { taxCode: false, kind: true } }),
+    });
+
+  it('is neither goods nor services: supply_required, whatever the kind is', async () => {
+    const answers = await Promise.all(
+      ['goods', 'service', null].map((kind) =>
+        run([hidden({ kind })], { buyer: german(), vatValid: true }),
+      ),
+    );
+    expect(answers[0]?.issues).toEqual([{ path: 'lines.a', code: 'supply_required' }]);
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+  });
+
+  it('is credited with the tax of the invoice all the same', async () => {
+    const credited = await posted([line('a')]);
+    const result = await credit([{ ...hidden({}), taxCode: 'S25' }], credited);
+    expect(result).toMatchObject({ issues: [], total: 25_000 });
   });
 });

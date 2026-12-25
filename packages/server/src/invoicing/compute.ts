@@ -2,10 +2,12 @@
 // D11, D14 and D16; Q15.63 and Q15.66). The draft's figures, the job and the posting give the same
 // rows to the same function, so they agree. Pure: no database, no clock, no rights. The caller
 // reads the rows and says which values it may not see.
+import type { CountryPack } from '@erp/country-packs';
 import {
   type CalcLine,
   type Calculation,
   calculateDocument,
+  type LanguageMap,
   lineNet,
   TaxCalcError,
   type TaxCategory,
@@ -22,7 +24,8 @@ import {
 } from './tax-engine.ts';
 import { supplyOf } from './terms.ts';
 
-const MAX_LINES = 1000;
+/** The most lines a document may have. */
+export const MAX_LINES = 1000;
 const COUNTRY = /^[A-Z]{2}$/;
 
 export interface InvoiceLine {
@@ -33,7 +36,8 @@ export interface InvoiceLine {
   unitPrice: number | null;
   currency: string | null;
   discountPercent: number | null;
-  supply: 'goods' | 'services';
+  /** `null`: it would come from the product's kind and the caller may not see that. */
+  supply: 'goods' | 'services' | null;
   taxCode: string | null;
   /** `hidden`: the caller may not see that value of the product; what it holds is not used. */
   product: {
@@ -43,8 +47,12 @@ export interface InvoiceLine {
   } | null;
 }
 
+/** What a row says about its exemption: by language as computed, or the one text a row stored. */
+export type ExemptionText = LanguageMap | string | null;
+
 /** A tax row of the posted invoice: its amounts and what it said about the tax. */
-export type InvoiceRow = CreditedRow & Pick<TaxRow, 'taxCode' | 'exemptionCode' | 'exemptionText'>;
+export type InvoiceRow = CreditedRow &
+  Pick<TaxRow, 'taxCode' | 'exemptionCode'> & { exemptionText: ExemptionText };
 
 export interface CreditedInvoice {
   /** The posted lines, each with the code that was decided for it. */
@@ -91,7 +99,12 @@ export interface ComputedLine {
 }
 
 /** The base amounts are set only on a row that a credit note uses up (`creditAmounts`). */
-export type ComputedRow = TaxRow & { taxableBase?: number; taxBase?: number };
+export type ComputedRow = Omit<TaxRow, 'exemptionText'> & {
+  /** A stored text on a credit note's row: `exemptionTextOf` gives the one text of either form. */
+  exemptionText: ExemptionText;
+  taxableBase?: number;
+  taxBase?: number;
+};
 
 export interface ComputedInvoice {
   currency: string;
@@ -112,6 +125,30 @@ export function taxPointOf(
   today: string,
 ): string {
   return header.deliveryDate ?? header.issueDate ?? today;
+}
+
+/**
+ * The language a document says its exemptions in: that of the seller's country pack for a buyer at
+ * home or without a country, else English. `buyerCountry` is the one computed with, so the
+ * customer's where the invoice names none.
+ */
+export function documentLanguage(
+  pack: Pick<CountryPack, 'locale'>,
+  entityCountry: string,
+  buyerCountry: string | null,
+): string {
+  const home = !buyerCountry || buyerCountry === entityCountry;
+  return (home ? pack.locale?.language : undefined) ?? 'en';
+}
+
+/**
+ * The one text of a tax row's exemption, as a posted document stores it: in `language`
+ * (`documentLanguage`), else in English, else in the first language there is. A text already stored
+ * is repeated word for word.
+ */
+export function exemptionTextOf(text: ExemptionText, language: string): string | null {
+  if (text === null || typeof text === 'string') return text;
+  return text[language] ?? text.en ?? Object.values(text)[0] ?? null;
 }
 
 type Issue = ComputedInvoice['issues'][number];
@@ -153,16 +190,21 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
   // A credit note repeats the invoice's tax, so today's product kind says nothing about it.
   if (kind === 'invoice' && product !== null && !product.hidden.kind) {
     const supply = supplyOf(product.kind);
-    if (supply !== null && supply !== line.supply) return refuse('supply_mismatch');
+    if (supply !== null && line.supply !== null && supply !== line.supply) {
+      return refuse('supply_mismatch');
+    }
   }
   if (line.taxCode === null && product?.hidden.taxCode === true) return refuse('tax_code_required');
+  // Goods and services are taxed differently, so a hidden kind is not read as either.
+  if (kind === 'invoice' && line.supply === null) return refuse('supply_required');
   const sound: TaxDocLine = {
     lineId: id,
     taxCode: line.taxCode ?? product?.taxCode ?? null,
     quantity,
     unitPrice,
     discountPercent: line.discountPercent,
-    supply: line.supply,
+    // Only a credit note comes here without one, and its tax is that of the invoice.
+    supply: line.supply ?? 'services',
     taxClass: null,
   };
   const unfit = netIssue(sound);
@@ -181,8 +223,8 @@ function netIssue(line: TaxDocLine): string | null {
 }
 
 /** By position (none last), then id. */
-function inOrder(lines: readonly InvoiceLine[]): InvoiceLine[] {
-  const place = (line: InvoiceLine) => line.position ?? Number.MAX_VALUE;
+export function inOrder<T extends Pick<InvoiceLine, 'id' | 'position'>>(lines: readonly T[]): T[] {
+  const place = (line: T) => line.position ?? Number.MAX_VALUE;
   return [...lines].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
@@ -337,7 +379,11 @@ function decideCredit(input: InvoiceInput, lines: TaxDocLine[]): Decided {
       category: row.category as TaxCategory,
       taxCode,
       exemptionCode,
-      exemptionText: exemptionText === null ? null : { ...exemptionText },
+      // A stored text is repeated word for word: spread, it would fall into its letters.
+      exemptionText:
+        exemptionText === null || typeof exemptionText === 'string'
+          ? exemptionText
+          : { ...exemptionText },
     };
   });
   const netTotal = breakdown.reduce((sum, row) => sum + row.taxable, 0);

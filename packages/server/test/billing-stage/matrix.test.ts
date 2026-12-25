@@ -154,7 +154,7 @@ describe('the classification of the contract', () => {
       screens.check webhooks.events webhooks.list webhooks.deliveries
       finance.periods.list
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
-      finance.vat.history invoicing.settings.get`.split(/\s+/);
+      finance.vat.history invoicing.documents.calculate invoicing.settings.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [
