@@ -36,6 +36,15 @@ index 0000000000..d05b2bbb61
 +- The editor keeps only the changed members, so a save puts them on the body stored then.
 +- Problems of grouping, measures and roles (no editor before S17) stand together above the buttons.
 +- Switching the builder's section or the preview drops unsaved edits without asking (as the field form does); only choosing another view or "New view" asks.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 00ff7fd7a4..57abbac3da 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12936,3 +12936,4 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S13: the view's filter offers no field of a type this build has no operators for (its stored line is kept in words), and keeps every page parameter it has seen while it is open. No unit or people lookup (TUI02 brought none to the builder): an id is typed.
+ - TUI05S13: `ExprEditor` hands nothing on while an amount line that was begun cannot be read (no currency, or emptied), and says so: the condition stored before stays, never one without the line; other unfinished lines are still left out. Nothing blocks Publish: neither editor has a way for a field to do that.
+ - TUI05S13, review: `ExprEditor` says "This change is not saved yet. Write the currency after each amount" (new text `forms.amountWaits`) while it hands nothing on; the words before asked for a currency and did not say that the stored condition stays. In the filter of a view the first press on "Edit as text" or "Replace" settles the currency as an edit does, and a page parameter first written into the text is offered in the lines only when the filter is opened again: either would otherwise close the text while the person writes.
++- TUI05S16: the view editor keeps only the members a person changed and puts them on the stored body at Save; `viewIssues(body, type, known?)` takes the draft's `RecordTypeDef` and the ids of fields and roles; problems of grouping, measures and roles stand together above the buttons until S17 gives them editors; only choosing another view or "New view" asks about unsaved changes (leaving the section or opening the preview drops them, as the field form does); that the tab's code loads late is proven by a test of the sources.
 diff --git a/e2e/zz-s16-look.spec.ts b/e2e/zz-s16-look.spec.ts
 new file mode 100644
 index 0000000000..586a080396
@@ -209,10 +218,10 @@ index 80c9388ba1..cea96e7315 100644
    { key: 'roles', Component: RolesEditor, grant: 'config.edit.roles' },
 diff --git a/packages/builder/src/views-editor/ViewEditor.tsx b/packages/builder/src/views-editor/ViewEditor.tsx
 new file mode 100644
-index 0000000000..3b51ae76cf
+index 0000000000..e4590b287d
 --- /dev/null
 +++ b/packages/builder/src/views-editor/ViewEditor.tsx
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,304 @@
 +// One view (QU05.51 to .53, .56, .63, .64): its name, columns, filter and sort, saved with a
 +// button. A view is never stored with a part of its filter: while a line is unfinished, Save is off.
 +
@@ -249,6 +258,8 @@ index 0000000000..3b51ae76cf
 +/** The parts that have no editor of their own yet: their problems stand together. */
 +const ELSEWHERE: ReadonlySet<ViewPart> = new Set(['groupBy', 'measures', 'roles']);
 +const partClass = 'm-0 flex min-w-0 flex-col gap-1.5 border-0 p-0';
++// On a narrow screen the buttons of a list's row go under its controls, which would be cut off.
++const listClass = `${partClass} max-sm:[&_[data-slot=settings-list-item]]:flex-wrap max-sm:[&_[data-slot=settings-list-item]>div:first-child]:basis-full`;
 +
 +export function ViewEditor({
 +  view,
@@ -403,7 +414,7 @@ index 0000000000..3b51ae76cf
 +
 +      <fieldset
 +        data-part="columns"
-+        className={partClass}
++        className={listClass}
 +        aria-describedby={`${base}-columns-hint ${base}-columns-error`}
 +      >
 +        <FieldListPicker
@@ -430,7 +441,7 @@ index 0000000000..3b51ae76cf
 +        />
 +      </div>
 +
-+      <fieldset data-part="sort" className={partClass} aria-describedby={`${base}-sort-error`}>
++      <fieldset data-part="sort" className={listClass} aria-describedby={`${base}-sort-error`}>
 +        <ListEditor<ViewSort>
 +          label={t('sort')}
 +          items={sort}
@@ -439,7 +450,7 @@ index 0000000000..3b51ae76cf
 +          makeItem={nextSort}
 +          renderItem={(item, _i, onItem) => (
 +            <div className="flex flex-wrap gap-2">
-+              <div className="min-w-32 flex-1">
++              <div className="min-w-0 flex-1 basis-32">
 +                <FieldPicker
 +                  label={t('sortField')}
 +                  typeId={body.typeId}
@@ -451,7 +462,7 @@ index 0000000000..3b51ae76cf
 +                  onChange={(field) => onItem({ ...item, field: field ?? '' })}
 +                />
 +              </div>
-+              <div className="min-w-32 flex-1">
++              <div className="min-w-0 flex-1 basis-32">
 +                <select
 +                  aria-label={t('sortDir')}
 +                  className={selectClass}
