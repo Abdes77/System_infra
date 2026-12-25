@@ -156,3 +156,9 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   time limit is raised. `docs/HUMAN_TODO.md` 12.T05-1 says that no customer may be required to use a second
   factor before the pages for renewing backup codes and for a forgotten password exist (board, for TUI01).
   The uncounted wrong passwords at `/two-factor/enable` are repairs 3's.
+- S2's brief is `chain-f-lifecycle-1-S2-brief.md`; where it differs from "The line" above, the brief holds
+  (the question about documents stands inside `objects`; a takeover starts with the closing staff saw; a
+  retention lengthened by more than 7 days ends `extended` at look 1). Accepted: after a deletion that
+  failed half-way `removalBegun` stays true, also after a restore, so such an account cannot be reopened.
+  For chain D, with the commit of S2: that sentence, and that its reopen should end or refuse every queued
+  deletion, also one staff asked for, and locks overrides before the tenant, against `tenant-lock.ts`.
