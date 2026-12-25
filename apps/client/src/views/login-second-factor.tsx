@@ -23,7 +23,7 @@ import {
   type EndedWhy,
   type Enrolment,
   enable,
-  type Outcome,
+  type Refusal,
   readSession,
   verify,
 } from './login-second-factor-calls';
@@ -66,7 +66,7 @@ export function SecondFactorPage() {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   /** The answer to the first code whose effect is not known: the server could not be asked. */
-  const [unsettled, setUnsettled] = useState<Outcome | null>(null);
+  const [unsettled, setUnsettled] = useState<Refusal | null>(null);
   const [saved, setSaved] = useState(false);
   /** How often leaving was refused because the codes are not saved. */
   const [reminded, setReminded] = useState(0);
@@ -75,7 +75,8 @@ export function SecondFactorPage() {
   const field = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLButtonElement>(null);
   const channel = useRef<BroadcastChannel | null>(null);
-  const savedNow = useRef(false);
+  /** The codes are saved, or there are none on screen: leaving is free. */
+  const savedNow = useRef(true);
   /** One call at a time. */
   const calling = useRef(false);
   /** Grows when the page is left or its secret dropped: an answer from before changes nothing. */
@@ -90,7 +91,7 @@ export function SecondFactorPage() {
   /** A new view; everything typed or shown before is gone. */
   function show(to: View): void {
     if (to.name === 'scan') maybeAccepted.current = false;
-    savedNow.current = false;
+    savedNow.current = to.name !== 'codes';
     setSaved(false);
     setReminded(0);
     setTyped('');
@@ -157,7 +158,7 @@ export function SecondFactorPage() {
   }
 
   /** What an answer other than "ok" leads to, outside `scan`. */
-  async function refused(out: Exclude<Outcome, { is: 'ok' }>, live: () => boolean): Promise<void> {
+  async function refused(out: Refusal, live: () => boolean): Promise<void> {
     if (out.is !== 'lost') lost.current = 0;
     switch (out.is) {
       case 'wrong':
@@ -207,11 +208,7 @@ export function SecondFactorPage() {
    * The first code of a new authenticator got `out`, and the server may have set it up all the
    * same: the backup codes are shown unless the session says it did not.
    */
-  async function settle(
-    out: Exclude<Outcome, { is: 'ok' }>,
-    codes: string[],
-    live: () => boolean,
-  ): Promise<void> {
+  async function settle(out: Refusal, codes: string[], live: () => boolean): Promise<void> {
     const answer = await readSession();
     if (!live()) return;
     if (!answer) {
@@ -229,7 +226,7 @@ export function SecondFactorPage() {
   }
 
   /** The answers to a first code that say for certain that it was not accepted. */
-  function plainInScan(out: Outcome, live: () => boolean): boolean {
+  function plainInScan(out: Refusal, live: () => boolean): boolean {
     const plain =
       out.is === 'wrong' ||
       out.is === 'wait' ||
@@ -519,13 +516,11 @@ export function SecondFactorPage() {
     }
   }
 
-  const retryButton = (out: Outcome, codes: string[]) => (
+  const retryButton = (out: Refusal, codes: string[]) => (
     <Button
       type="button"
       disabled={busy}
-      onClick={() =>
-        void run((live) => (out.is === 'ok' ? Promise.resolve() : settle(out, codes, live)))
-      }
+      onClick={() => void run((live) => settle(out, codes, live))}
     >
       {t('secondFactor.tryAgain')}
     </Button>

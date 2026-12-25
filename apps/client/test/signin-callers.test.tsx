@@ -87,7 +87,7 @@ async function fetchFake(input: unknown): Promise<Response> {
   }
 }
 
-let mounted: { root: Root; host: HTMLElement } | null = null;
+let mounted: { root: Root; host: HTMLElement; destroy: () => void } | null = null;
 
 async function settle(n = 12): Promise<void> {
   for (let k = 0; k < n; k++) {
@@ -110,7 +110,8 @@ async function open(path: string) {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  mounted = { root, host };
+  // The history of a case before must not follow the addresses of the next.
+  mounted = { root, host, destroy: router.history.destroy };
   /** Every address the app was at. */
   const visited: string[] = [];
   router.history.subscribe(({ location }) => visited.push(location.pathname));
@@ -151,8 +152,9 @@ async function open(path: string) {
 
 async function unmount(): Promise<void> {
   if (!mounted) return;
-  const { root, host } = mounted;
+  const { root, host, destroy } = mounted;
   await act(async () => root.unmount());
+  destroy();
   host.remove();
   mounted = null;
 }

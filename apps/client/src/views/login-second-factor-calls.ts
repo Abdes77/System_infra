@@ -4,9 +4,8 @@
 // the raw session token: its body is never read. `trustDevice` is never sent.
 import { emitAppEvent } from '../api';
 
-/** What the server's answer means for the page. */
-export type Outcome =
-  | { is: 'ok' }
+/** What an answer other than "yes" means for the page. */
+export type Refusal =
   | { is: 'wrong'; problem: 'wrongCode' | 'wrongBackup' | 'wrongPassword' }
   /** Two backup codes at once: the same one may be tried again. */
   | { is: 'again' }
@@ -18,6 +17,7 @@ export type Outcome =
   | { is: 'ended'; why: EndedWhy }
   /** No answer, or a failure of the server: what was asked may have been done all the same. */
   | { is: 'lost' };
+export type Outcome = { is: 'ok' } | Refusal;
 export type EndedWhy = 'expired' | 'tooMany' | 'locked' | 'networkRefused' | 'elsewhere';
 
 /** What a new authenticator needs, shown once. */
@@ -73,9 +73,9 @@ function tooOld(code: string | undefined): boolean {
   return true;
 }
 
-const ended = (why: EndedWhy): Outcome => ({ is: 'ended', why });
+const ended = (why: EndedWhy): Refusal => ({ is: 'ended', why });
 
-async function refusal(route: Route, res: Response): Promise<Outcome> {
+async function refusal(route: Route, res: Response): Promise<Refusal> {
   const code = await codeOf(res);
   if (tooOld(code)) return { is: 'lost' };
   switch (`${res.status} ${code ?? ''}`) {
@@ -135,13 +135,13 @@ export function secretOf(uri: string): string {
 export async function enable(
   issuer: string,
   password?: string,
-): Promise<{ is: 'started'; enrolment: Enrolment } | Exclude<Outcome, { is: 'ok' }>> {
+): Promise<{ is: 'started'; enrolment: Enrolment } | Refusal> {
   const res = await call('/api/auth/two-factor/enable', {
     issuer,
     ...(password === undefined ? {} : { password }),
   });
   if (!res) return { is: 'lost' };
-  if (!res.ok) return (await refusal('enable', res)) as Exclude<Outcome, { is: 'ok' }>;
+  if (!res.ok) return refusal('enable', res);
   try {
     const { totpURI: uri, backupCodes: codes } = (await res.json()) as Record<string, unknown>;
     if (typeof uri !== 'string' || !Array.isArray(codes) || codes.length === 0) {
