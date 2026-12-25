@@ -8,7 +8,7 @@ import { type AskPart, type BlockRuntime, BlockRuntimeContext, type RecordsQuery
 import { AnswerParts } from '../../src/blocks/chat/AnswerParts.tsx';
 import { PlainValue } from '../../src/blocks/chat/parts/PlainValue.tsx';
 import { useValueWords, type ValueWords } from '../../src/blocks/chat/parts/value-words.ts';
-import type { WidgetField } from '../../src/fields/format.ts';
+import { formatDateTime, type WidgetField } from '../../src/fields/format.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import { click, itemType, QTY, row, SECRET, TITLE, TYPE } from '../list/helpers.tsx';
 
@@ -191,6 +191,11 @@ describe('the parts of an answer', () => {
     await show([table([OTHER, id(99)])]);
     expect(page.host.querySelector('table')).toBeNull();
     expect(page.host.textContent).toContain('2 records are not available.');
+
+    // No row is drawn, so none is said to be shown.
+    await show([table(ids(101, 112))]);
+    expect(page.host.querySelector('table, button')).toBeNull();
+    expect(page.host.textContent).toBe('Items12 records are not available.');
   });
 
   it('says that the table loads, and that it failed with a way to try again', async () => {
@@ -263,6 +268,35 @@ describe('the parts of an answer', () => {
     expect(page.host.querySelector('[data-slot="record-chip"]')?.textContent).toContain('Item 1');
   });
 
+  it('has the button of a row only once its name is there', async () => {
+    const link: ResolvedRecordType['fields'][number] = {
+      id: '0190a2c4-0000-7000-8000-000000000021',
+      key: 'x_link',
+      typeId: TYPE,
+      type: 'reference',
+      targetTypeId: TYPE,
+      name: { en: 'Link' },
+      order: 50,
+      readonly: false,
+    };
+    const type = { ...itemType(), fields: [...itemType().fields, link] };
+    const record = row(1);
+    Object.assign(record.values, { [link.id]: id(2) });
+    const f = fake({ type, rows: [record], labels: { [id(2)]: 'Second' } });
+    const ready = f.runtime.useLabels;
+    f.runtime.useLabels = () => ({ status: 'pending', labels: {} });
+    await show([table([id(1)], [link.id])], f);
+    expect(page.host.querySelector('tbody button')).toBeNull();
+    expect(page.host.querySelector('tbody [data-slot="skeleton"]')).not.toBeNull();
+    expect(page.host.textContent).not.toContain('Not available');
+
+    f.runtime = { ...f.runtime, useLabels: ready };
+    await show([table([id(1)], [link.id])], f);
+    expect(page.host.querySelector('tbody button')?.getAttribute('aria-label')).toBe(
+      'Open Second (Item)',
+    );
+  });
+
   it('an unknown part', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await show([
@@ -321,6 +355,7 @@ const OPTIONS = [
 const ONE = '0190a2c4-0000-7000-8000-000000000101';
 const TWO = '0190a2c4-0000-7000-8000-000000000102';
 const GONE = '0190a2c4-0000-7000-8000-000000000103';
+const WHEN = '2030-01-02T12:00:00.000Z';
 const to = { targetTypeId: TYPE };
 const ok = (text: string | null, exact = true): ValueWords => ({ status: 'ready', text, exact });
 const no = ok(null, false);
@@ -338,7 +373,10 @@ const CASES: Record<string, Case[]> = {
   number: [[field('number'), 1234.5, ok('1,234.5')]],
   money: [[field('money'), { amount: 1234, currency: 'EUR' }, ok('€12.34')]],
   date: [[field('date'), '2030-01-02', ok('Jan 2, 2030')]],
-  dateTime: [[field('dateTime'), 'not a date', ok('not a date')]],
+  dateTime: [
+    [field('dateTime'), WHEN, ok(formatDateTime(WHEN, 'en'))],
+    [field('dateTime'), 'not a date', ok('not a date')],
+  ],
   boolean: [
     [field('boolean'), true, ok('Yes')],
     [field('boolean'), false, ok('No')],

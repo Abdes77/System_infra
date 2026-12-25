@@ -83,15 +83,15 @@ function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRe
   const found = new Map(records.rows.map((row) => [row.id, row]));
   const missing = wanted.filter((id) => !found.has(id)).length;
   const shown = all ? wanted : wanted.slice(0, FIRST_ROWS);
+  const none = missing === wanted.length || columns.length === 0;
   const notes = [
-    ...(shown.length < wanted.length
+    ...(!none && shown.length < wanted.length
       ? [t('chat.parts.showing', { shown: shown.length, total: wanted.length })]
       : []),
     ...(missing > 0 ? [t('chat.parts.missing', { count: missing })] : []),
     ...(lost > 0 ? [t('chat.parts.columns', { count: lost })] : []),
     ...(ids.length >= MOST_IDS ? [t('chat.parts.most')] : []),
   ];
-  const none = missing === wanted.length || columns.length === 0;
 
   return (
     <div data-slot="part-table" className="flex w-full min-w-0 flex-col items-start gap-1.5">
@@ -169,7 +169,8 @@ function OpenCell({
   const opener = useRecordOpener();
   const value = row.values[field.id];
   const words = useValueWords(field, value);
-  if (!opener || opener.hrefOf(type.id, row.id) === null) {
+  // Until its name is there a button would be called "Not available".
+  if (words.status === 'pending' || !opener || opener.hrefOf(type.id, row.id) === null) {
     return <PlainValue field={field} value={value} />;
   }
   return (
