@@ -26,6 +26,8 @@ the kept steps were renumbered).
 Tracks that are only UI and wait at the end: T08D (the workflow editor), T19S (console layout per
 staff role), T19W (the staff workspace app). Their specs keep their steps for then.
 
+**Blocks first (owner, 25 December 2026, order 935).** A row below that asks for a block of one module (`invoicing.lines`, `inventory.summary`, `purchasing.payments`, `ledger.*`, `console.<screen>` and the like), for a settings page or for a hand-built list is overruled by `docs/design/part-60.md`, section 11, which says per track what is built instead. What the screen must do stays as the row says.
+
 | Track | Step (old id) | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | T05 | T05S14 | Client sign-in pages: the tenant's sign-in page offering the methods its policy accepts, with the "Stay signed in" box (unticked, remembered on the device); password, second-factor (authenticator, backup code) and passkey screens; the platform login page taking `workspace`, `method` and `next`; Passkey, Google and Microsoft buttons leading to the platform address; tenant logo and colours with the line `auth:securedBy` | `GET /api/signin/options`; the Better Auth routes of design section 4.4 (email code, password, two-factor, passkey, social); `tenants.handoff` |

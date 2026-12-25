@@ -731,6 +731,8 @@ column); `completeCommand`.
 `post`, `reverse`, `fillCount`), filled by the runtime's provider through the procedures above.
 Blocks (feature `inventory.core`, lazily loaded, registered in `packages/blocks/src/standard.ts`):
 
+> **Overruled on 25 December 2026** (order 935 of the board, `docs/REQUIREMENTS.md` section 4.2): the blocks named for this module below, their "settings: none" and the new member of `BlockHooks` are not built. `docs/design/part-60.md`, section 11, says what is built instead: the general blocks `lines`, `summary` and `list` on the views and operations this module registers.
+
 - `inventory.lines` (settings: none; the page's record is the move): an editable table of lines
   through the record hooks (add, change, reorder by `position`, remove), a product picker, the
   quantity column that fits the kind (quantity, signed quantity, counted quantity), `unit_cost` for
