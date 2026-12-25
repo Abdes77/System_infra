@@ -3394,8 +3394,8 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
-  `invoice.marked_uncollectible` (a debt that went without a payment; the second only when staff
-  forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
+  `invoice.marked_uncollectible` (a debt that went without a payment; the second counts only when
+  a person forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
 - A payment event is processed once, and counts as processed only when its work is done. A row
   in `platform.billing_events` means done. In front of it stands
   `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,
@@ -3410,8 +3410,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
   (an event that says the end is saved as it is); the non-payment clock starts when the
   subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
-  still open after an attempt, and it is cleared only when no attempted invoice of the
-  subscription is left open; after either write Stripe is asked once more, because another event may
+  still open after an attempt (never for the first payment of a Checkout that did not go
+  through; also after the subscription ended, unless the workspace runs on another one), and it is cleared only by proof that nothing is owed: no invoice of the workspace's
+  own subscription is open after an attempt or written off by Stripe itself (`settled`; the table
+  of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24"); an update of the subscription
+  that reads `active` is an occasion to look, too. A second subscription of the customer gets no
+  row while the workspace runs on one. After either write Stripe is asked once more, because another event may
   have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
   raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
   changed: a build that still calls it records an event before its work, and does not see claims.
