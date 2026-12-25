@@ -1,0 +1,124 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/bidding/strategy-types",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A target cost on Performance Max is the same field as on search: 32.75 USD is 32,750,000. Only Google Ads Help, no API page, says that `PRESENCE` holds on this kind (OP5); it is sent all the same and never dropped. That `AUTOMATED_VIDEO_CRAWL` and `GENERATE_IMAGE_EXTRACTION` may be sent as opted out at creation is not shown (OP4).",
+  "context": {},
+  "input": {
+    "name": "Spring everywhere [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "performance_max",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "target_cost",
+      "targetMinor": 3275,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "campaignBudgetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/campaignBudgets/-1",
+              "name": "Spring everywhere [abcdefghijkl]",
+              "amountMicros": "50000000",
+              "period": "DAILY",
+              "deliveryMethod": "STANDARD",
+              "explicitlyShared": false
+            }
+          }
+        },
+        {
+          "campaignOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/campaigns/-2",
+              "name": "Spring everywhere [abcdefghijkl]",
+              "status": "PAUSED",
+              "advertisingChannelType": "PERFORMANCE_MAX",
+              "campaignBudget": "customers/1234567890/campaignBudgets/-1",
+              "startDateTime": "2027-01-05 00:00:00",
+              "endDateTime": "2027-02-05 23:59:59",
+              "containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
+              "geoTargetTypeSetting": {
+                "positiveGeoTargetType": "PRESENCE",
+                "negativeGeoTargetType": "PRESENCE"
+              },
+              "maximizeConversions": {
+                "targetCpaMicros": "32750000"
+              },
+              "brandGuidelinesEnabled": false,
+              "assetAutomationSettings": [
+                {
+                  "assetAutomationType": "TEXT_ASSET_AUTOMATION",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_ENHANCED_YOUTUBE_VIDEOS",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_IMAGE_ENHANCEMENT",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_IMAGE_EXTRACTION",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "AUTOMATED_VIDEO_CRAWL",
+                  "assetAutomationStatus": "OPTED_OUT"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "campaignCriterionOperation": {
+            "create": {
+              "campaign": "customers/1234567890/campaigns/-2",
+              "location": {
+                "geoTargetConstant": "geoTargetConstants/21167"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

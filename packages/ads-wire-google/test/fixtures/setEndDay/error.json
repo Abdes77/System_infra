@@ -1,0 +1,66 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The day has passed. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupIds": ["222", "224"],
+    "endDay": "2026-12-01"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00191"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "dateRangeError": "CANNOT_SET_DATE_TO_PAST"
+              },
+              "message": "Cannot set date to past time",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "update"
+                  },
+                  {
+                    "fieldName": "end_date_time"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00191"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "dateRangeError.CANNOT_SET_DATE_TO_PAST",
+      "message": "Cannot set date to past time",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_operation.update.end_date_time",
+      "outcome": "not_applied"
+    }
+  }
+}

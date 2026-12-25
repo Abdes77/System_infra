@@ -5,6 +5,7 @@ import { instantOf } from '../time.ts';
 import type { CommentNotice, FoundComment } from '../wire.ts';
 import { hostOf } from './form.ts';
 import type { Ask } from './read.ts';
+import type { Refusal } from './refusals.ts';
 import { isEmpty, isWellFormed } from './words.ts';
 
 export interface Said {
@@ -13,7 +14,7 @@ export interface Said {
   headers?: Record<string, string>;
 }
 export const told = (status: number, body: unknown): Said => ({ status, body });
-export const no = (status: number, code: string): Said => told(status, { refused: code });
+export const no = (status: number, code: Refusal): Said => told(status, { refused: code });
 
 export type Figures = Partial<Record<FigureKey, number>>;
 export interface KeptComment {

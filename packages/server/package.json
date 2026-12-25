@@ -34,6 +34,7 @@
     "@aws-sdk/s3-request-presigner": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
+    "@erp/ads-text": "workspace:*",
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/country-packs": "workspace:*",

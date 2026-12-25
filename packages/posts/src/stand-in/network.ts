@@ -33,6 +33,7 @@ import {
 } from './form.ts';
 import { isPartRight, judgeFile, judgePost } from './judge.ts';
 import { type Call, opOf, type PartCall, readCall } from './read.ts';
+import type { Refusal } from './refusals.ts';
 import { placesIn } from './words.ts';
 
 export interface PretendedAccount {
@@ -219,7 +220,7 @@ const DEFAULT_ACCOUNT: PretendedAccount = {
 };
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-const later = (code: string, ms: number): Said => ({
+const later = (code: Refusal, ms: number): Said => ({
   ...no(429, code),
   headers: { 'retry-after': `${Math.max(1, Math.ceil(ms / 1_000))}` },
 });
@@ -832,13 +833,15 @@ class Pretended implements PretendedNetwork {
 
   #told(post: KeptPost, now: number) {
     const id = `post-${post.n}`;
-    const { text, link } = post.post;
+    const { text, link, options } = post.post;
+    // An offer at Google has its address in an answer.
+    const answer = Object.hasOwn(options, 'redeem_at') ? options.redeem_at : undefined;
     return {
       id,
       state: now >= post.shown ? 'public' : 'working',
       url: `https://${hostOf(this.#rules.network)}/posts/${id}`,
       text,
-      link: link?.url ?? null,
+      link: link?.url ?? answer ?? null,
       links: placesIn(text).addresses.map(({ from, to }) => text.slice(from, to)),
       at: instantOf(post.at),
       app: 'app-1',

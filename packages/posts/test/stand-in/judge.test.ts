@@ -89,6 +89,11 @@ const PAIRS: Readonly<Record<string, Pair>> = {
     pictureOf(w, { alt: 'a'.repeat(n + 1) }),
     'alt_too_long',
   ],
+  'linkTitle.max': (w, n) => {
+    const titled = (title: string) =>
+      planOf(w, 'text', { link: { url: 'https://ours.example.com/a', title } });
+    return [titled('a'.repeat(n)), titled('a'.repeat(n + 1)), 'link_title_too_long'];
+  },
   'video.secondsFrom': (w, n) => [
     videoOf(w, { seconds: n }),
     videoOf(w, { seconds: n - 0.1 }),
@@ -159,7 +164,8 @@ const NUMBERS: Readonly<Record<Network, Readonly<Record<string, number>>>> = {
     'text.max': 3_000,
     'pictures.max': 10,
     'pictures.maxPixels': 36_152_319,
-    'pictures.altMax': 4_086,
+    'linkTitle.max': 399,
+    'pictures.altMax': 4_085,
     'video.secondsFrom': 3,
     'video.secondsTo': 1_800,
     'video.parts.least': 1,
@@ -351,6 +357,8 @@ describe('every other rule', () => {
     Object.fromEntries(Object.entries(tiktok).filter(([one]) => one !== key));
   const link = (url: string, title: string | null = null) => ({ link: { url, title } });
   const ours = 'https://ours.example.com/a';
+  const linked = (options: Record<string, string>) =>
+    planOf('google_business', 'text', { options, ...link(ours) });
   const strange = (more: object) => more as Partial<SendMedia>;
 
   /** Name, network, the post that is right, the one that is not, the code. */
@@ -594,9 +602,44 @@ describe('every other rule', () => {
     [
       'an answer that is none',
       'google_business',
-      google({ button: 'book' }),
-      google({ button: 'buy' }),
+      linked({ button: 'book' }),
+      linked({ button: 'buy' }),
       'choice_answer',
+    ],
+    [
+      'the button to call with a link',
+      'google_business',
+      google({ button: 'call' }),
+      linked({ button: 'call' }),
+      'link_not_taken',
+    ],
+    ...['learn_more', 'book'].map((button): [string, Network, SendPlan, SendPlan, string] => [
+      `the button ${button} without a link`,
+      'google_business',
+      linked({ button }),
+      google({ button }),
+      'link_missing',
+    ]),
+    [
+      'a link beside an offer',
+      'google_business',
+      linked({ ...offer, topic: 'event' }),
+      linked(offer),
+      'link_not_taken',
+    ],
+    [
+      'a button on an offer',
+      'google_business',
+      google({ ...offer, topic: 'event', button: 'call' }),
+      google({ ...offer, button: 'call' }),
+      'choice_unknown',
+    ],
+    [
+      'a link without a button',
+      'google_business',
+      linked({}),
+      planOf('google_business', 'text', link('http://ours.example.com')),
+      'link_address',
     ],
     [
       'a day that is none',

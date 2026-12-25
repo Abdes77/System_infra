@@ -1,6 +1,6 @@
 {
   "network": "linkedin",
-  "rev": 1,
+  "rev": 2,
   "text": {
     "max": 3000,
     "count": "utf16",
@@ -17,7 +17,7 @@
     "video": "in_text"
   },
   "linkTitle": {
-    "max": null,
+    "max": 399,
     "required": true
   },
   "pictures": {
@@ -32,7 +32,7 @@
     "ratioFrom": null,
     "ratioTo": null,
     "oneRatio": false,
-    "altMax": 4086,
+    "altMax": 4085,
     "by": "bytes"
   },
   "video": {
@@ -113,6 +113,13 @@
       "note": null
     },
     {
+      "what": "linkTitle.max",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/version/article-ads-integrations",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": null
+    },
+    {
       "what": "pictures.max",
       "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
       "read": "2026-12-23",
@@ -128,10 +135,10 @@
     },
     {
       "what": "pictures.altMax",
-      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
-      "read": "2026-12-23",
+      "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/version/article-ads-integrations",
+      "read": "2026-12-25",
       "confirmed": true,
-      "note": null
+      "note": "one number for every alternative text: under 4,086 for an article's picture (this page), so 4085; a single picture and a picture among several may have 4,086 (the Images and MultiImage API pages)"
     },
     {
       "what": "pictures.by",

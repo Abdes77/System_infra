@@ -49,6 +49,8 @@ const allowedMajor = {
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
+  // Wide characters for the text length of an ad (TADWS01, `@erp/ads-text`; MIT).
+  'get-east-asian-width': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
@@ -173,8 +175,13 @@ const allowedMajor = {
   // Types of papaparse and yauzl, which ship none (MIT, development only).
   '@types/papaparse': '5',
   '@types/yauzl': '3',
-  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  // Property tests of @erp/experiment-rules (TAB7S01) and generated histories in the tests of
+  // @erp/ads (TADKS01); MIT, development only.
   'fast-check': '5',
+  // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
+  'emoji-regex': '11',
+  // The top-level domains that exist, to find an address in a post's text (TPO9S03a; MIT, no dependencies).
+  tlds: '1',
   // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
   'openid-client': '6',
   // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
@@ -184,10 +191,6 @@ const allowedMajor = {
   // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
   // (TLFCS01, design part 39 section 1.4; MIT).
   '@duckdb/node-api': '2',
-  // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
-  'emoji-regex': '11',
-  // The top-level domains that exist, to find an address in a post's text (TPO9S03a; MIT, no dependencies).
-  tlds: '1',
 };
 
 // A package whose every version carries a suffix, with the one exact form it must match. Every

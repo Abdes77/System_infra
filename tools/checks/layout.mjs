@@ -46,7 +46,9 @@ const expected = {
     'knowledge',
     'ledger',
     'linkedin-restli',
+    'ads-text',
     'intake',
+    'ads',
     'ads-wire-linkedin',
     'ads-wire-meta',
     'ads-wire-tiktok',
@@ -54,6 +56,8 @@ const expected = {
     'posts',
     'posts-wire-linkedin',
     'site',
+    'ads-wire-microsoft',
+    'ads-wire-google',
   ],
 };
 

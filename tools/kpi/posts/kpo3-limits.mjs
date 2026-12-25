@@ -9,6 +9,7 @@ import {
   goodOptions,
   goodPicture,
   goodVideo,
+  LINKS,
   NETWORKS,
   newCase,
   OUR_LIMITS,
@@ -170,6 +171,25 @@ export const LIMITS = {
     has: ({ plan }, r) => [countText(plan.title ?? '', r.title.count)],
     stricter: (r, n) => {
       r.title.max = n - 1;
+    },
+  },
+  'linkTitle.max': {
+    of: (r) => r.linkTitle?.max ?? null,
+    build(next, kase, network, at) {
+      const rules = rulesOf(network);
+      // Only where the link has a field of its own does its title go out.
+      const form = pick(
+        next,
+        formsOf(rules).filter((one) => rules.link[one] === 'field'),
+      );
+      const files = addFiles(next, kase, rules, form, 2);
+      const more = { script: pick(next, SCRIPT_NAMES) };
+      const linkTitle = exactText(next, rules.linkTitle.max + at, 'utf16', more);
+      addChannel(next, kase, network, { files, link: pick(next, LINKS), linkTitle });
+    },
+    has: ({ plan }) => (plan.link?.title ? [plan.link.title.length] : []),
+    stricter: (r, n) => {
+      r.linkTitle.max = n - 1;
     },
   },
   'pictures.max': {
@@ -451,7 +471,10 @@ export const RULES = {
       const key = pick(next, [...Object.keys(options), 'other']);
       if (at === 1 && chance(next, 0.5)) delete options[key];
       else if (at === 1) options[key] = pick(next, ['', ' ', 'other', 'constructor', '2027-02-30']);
-      withWords(next, kase, network, { options });
+      // Where an answer asks something of the link, half of the documents have one.
+      const isAsked = rules.choices.some((one) => one.link);
+      const link = isAsked && chance(next, 0.5) ? pick(next, LINKS) : null;
+      withWords(next, kase, network, { options, link });
     },
   },
 };

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Fitting pictures and videos (autobuild/steps/TPO9-DEFINITIONS.md, rules 10 to 14).
+// Fitting pictures and videos (autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md, rules 10 to 14).
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {

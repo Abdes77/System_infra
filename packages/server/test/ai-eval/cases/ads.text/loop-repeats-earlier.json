@@ -1,0 +1,82 @@
+{
+  "id": "ads.text.loop-repeats-earlier",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Harrowgate IT Support",
+      "what": "Looks after the computers, networks and backups of offices.",
+      "where": "Raleigh, North Carolina",
+      "tone": "plain"
+    },
+    "offer": "Network checkup",
+    "audience": "Office managers",
+    "keywords": [],
+    "facts": {
+      "proven": ["Local technicians in Raleigh"],
+      "brands": ["Harrowgate"],
+      "otherBrands": ["Netspan Partners"]
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": ["IT support for Raleigh offices"],
+          "longHeadlines": [],
+          "descriptions": ["Computers, networks and backups in good hands."],
+          "primaryTexts": [
+            "Printers that will not print, slow networks, backups nobody has tested. Local technicians in Raleigh look after all of it."
+          ],
+          "paths": [],
+          "businessName": "Harrowgate IT Support"
+        },
+        "verdict": "worse"
+      }
+    ],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["IT support for Raleigh offices"],
+            "longHeadlines": [],
+            "descriptions": ["Computers, networks and backups in good hands."],
+            "primaryTexts": [
+              "Printers that will not print, slow networks, backups nobody has tested. Local technicians in Raleigh look after all of it."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["A checkup for your office network"],
+            "longHeadlines": [],
+            "descriptions": ["Computers, networks and backups in good hands."],
+            "primaryTexts": [
+              "We look at the network, the backups and the old switch in the closet, and tell you in plain words what we found."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["IT support for Raleigh offices"]
+  },
+  "note": "The first answer is a text that ran before, word for word. The checker has nothing against it; the loop has."
+}

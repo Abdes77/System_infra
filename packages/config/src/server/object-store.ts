@@ -612,7 +612,10 @@ export function rollback(
     authorize: noAuthorize,
     async validate(tx) {
       current = await locked(tx);
-      const { toVersion } = input;
+      const { toVersion, expectedVersion } = input;
+      if (expectedVersion !== undefined && expectedVersion !== current.state.publishedVersion) {
+        throw conflict('stale_base');
+      }
       if (
         !Number.isInteger(toVersion) ||
         toVersion < 1 ||
