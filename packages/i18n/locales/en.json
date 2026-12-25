@@ -35,7 +35,8 @@
     "codeSentTo": "We sent a code to {{email}}.",
     "sendFailed": "The code could not be sent. Try again.",
     "codeRefused": "That code was not accepted. Check it or ask for a new one.",
-    "useAnotherEmail": "Use another email"
+    "useAnotherEmail": "Use another email",
+    "workspaceSignIn": "Sign in here with the code we email you. Passkeys and Google or Microsoft sign-in work at your workspace's own address."
   },
   "shell": {
     "navigation": {

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { brandingQuery, sendCode, verifyCode } from '../api';
+import { SignInNote } from '../app-kind';
 import { isAppHost } from '../host';
 import { forgetSession } from './root';
 
@@ -107,6 +108,7 @@ export function LoginPage() {
         ) : null}
         <LanguageSwitch appEnv={showSwitch} />
       </form>
+      <SignInNote />
     </AuthLayout>
   );
 }
