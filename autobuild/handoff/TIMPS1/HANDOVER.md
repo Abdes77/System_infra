@@ -1,5 +1,9 @@
 # TIMPS1 · Hand-over (25 December 2026, 05:18 UTC)
 
+**THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for the session that built this track, at its first wake after any stop of more than two hours, before any work:**
+(1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed the track, or this branch or a copy of it (a name ending -b, -e or -f) holds commits that are not
+yours: change nothing, push nothing, send the chain session two lines on what you saw and wait. (3) Only if the track is still chain D's and the branch is as you left it (the last commits: this one and "result of the whole verify"): go on below, first merging main.
+
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
 `autobuild/CORRECTIONS.md` (wins). Notes for the closing report: `CLOSING_NOTES.md` beside this file.
