@@ -40,7 +40,7 @@ Center stays shut out.
 - **Look first, build only what is missing.** For what the merged door holds, only the attack test is written. The report says entry by entry `held by
   <track>` or `built here`. By `TADT2S06.door.md`: entries 1 and 2 are held; of entry 3 the refusal of our Business Center is held. **TADM builds**
   (its step TADMS07b, confirmed on 25 December 2026): `/identity/get/` closed for managed rows with every `identity_type`, and the row of `sendManager`.
-  **Left to build:** the case without a row of our manager, and entry 4.
+  **Left to build:** the state the prompt names, and entry 4.
 - Entry 1 (held): `identity_authorized_bc_id` has the role **`manager`** and must equal the row's `parentExternalId` (`other_manager`), in connected and
   managed accounts. TikTok's `tiktok()` in `reach.ts` refuses every id of that role for a managed row, with **one** opening: method `POST`, path
   exactly `/open_api/v1.3/smart_plus/ad/create/`, `vouched` true, and in the **parsed body every** id of role `manager` stands at
@@ -54,10 +54,9 @@ Center stays shut out.
   `sendDiscovery`: with it TikTok would list every tenant's TikTok accounts. This is held, with the code
   `manager_call`: `ourCenterFor` in `discovery.ts` reads our manager's row for this one path only and hands the id to the pure `checkAccount`; when the
   read throws, nothing is sent. A tenant's list with its own BC passes.
-  **Without a row of our manager** `ourCenter` is null and nothing is compared. Judge whether that can be while a managed account exists; write a case
-  for it, and when it can be, close it so that nothing is sent.
+  One state of this check is still to be judged, with a case of its own, and closed when it can occur. The prompt says which (order 685).
   For a **managed** row: `/bc/`, `/oauth2/`, `/user/` and the whole path **`/identity/get/`**, whatever `objects` and `owned`
-  say and whatever kind is asked (contract section 4, isolation 1). At `60cd040ec` `TT_USER` and `CUSTOMIZED_USER` pass (attack-24, 25, 159, 160).
+  say and whatever kind is asked (contract section 4, isolation 1). In `main` this is not complete yet (isolation, medium, TADM).
   TADMS07b closes it. **This step never writes that line of `reach.ts`** (built on TADM's branch: 960b0c03f). It tests that the path is refused at the tenant's door for every
   `identity_type`; when it still passes: `STATUS: BLOCKED` with the need for TADM. Connected rows and `sendDiscovery` list their own identities as before.
 - **The other half:** TADM's row of `sendManager` for `/identity/get/` (one named account, our Business Center, `BC_AUTH_TT` only) must be in

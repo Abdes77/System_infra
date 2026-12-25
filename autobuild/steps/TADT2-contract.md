@@ -82,6 +82,9 @@ one line `Changed after the full run:` that names every changed file by full pat
     a time names the file in its report and takes no such test as proof (448, 450).
   - Time-outs of `packages/records/test/rollup/store-answer.test.ts` or `packages/records/test/owner/stored-totals.test.ts`: exactly those two files
     may be taken from commit 9bd16328a, with a DECISIONS line, while it is not in `main` (516).
+  - Orders 675 to 723: no push to a branch with an open pull request before the chain session says "at the head". No `URL.canParse`: `new URL` in a `try`.
+    A job we add names what it does in an account that does not pay (`defineJob({ account })`) once that form is in `main`. Lists sorted by a time page
+    with microseconds since `f4948a84c`. Known reds of `main` that are not ours: order 723, point 6; run that file once more, weaken nothing.
   - Migration numbers: only `tenant/4198`. Another number: ask the chain session first (442, 446).
   - After PR 211 `$n::jsonb` with JSON text stores an object, and `$n::text::jsonb` stays right; a new `postgres(` call needs the constant of the JSON
     types (432).
@@ -126,6 +129,9 @@ No other pair: every later step uses the database, or needs the one before. At m
 
 ## 4. Rules of the track
 
+- **The repository is public** (order 685). How a fault can be used that is not yet repaired in `main` (sign-in, permissions, isolation, money) stands in
+  no pushed brief, report, commit or pull request: only number, area, severity and who repairs it. The steps go to the orchestrator in the final
+  message, and into the report once the repair is in `main`.
 - **Screens** have tracks of their own now, TADU1 and TADU2: no row goes into `autobuild/UI_DEFERRED.md`. What a screen must show of ours (readiness, a
   live check that is owed, a need, an alarm) stands in the step's report under `For the screens:`.
 - **No call to an advertising platform's API, no real credential, nothing that spends or moves money, no deploy, no hosted migration, no screen, no
@@ -245,7 +251,8 @@ No other pair: every later step uses the database, or needs the one before. At m
     only attacks it.
 25. **A wrong pair of currency and digits is refused** (orders 477, 494, 502 and 508 of the board; one rule for all five wires). A context whose
     `currencyDigits` differs from our digits of its `currency`, or whose currency is unknown, is refused before anything is sent and is never read
-    as an amount. Tried on 24 December 2026: our wire takes USD with 0 digits, sends 10,000 for a budget of 100.00 and reads "100.00" as 1.00.
+    as an amount. The wire in `main` does not do this yet (money, severity high while a deposit or a
+    budget goes live; repaired by TADT2S02).
     TADT2S02 repairs it. **The wire imports nothing of ours**, `@erp/money` neither: our digits stand as data inside the wire, a copy of
     `CURRENCY_CODES` with `DIGITS_NOT_TWO` of `packages/money/src/currencies.ts`, and a test in `packages/server/test` compares the two both ways:
     same codes, same digits. **Not plain ISO 4217**: our minor units are counted with that table (HUF, IDR, COP, PKR, ALL: 0 where ISO has 2; IQD: 0 where

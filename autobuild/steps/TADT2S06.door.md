@@ -8,13 +8,13 @@ meant (discovery and manager calls, which pass at their own doors) or comes from
 
 **Attack cases.** 69 of 69 door cases ran, 61 as expected.
 
-- attack-24, 25, 159, 160: `/identity/get/` with `TT_USER` or `CUSTOMIZED_USER` for a managed row **passes both looks**. It must be refused:
-  TADT2S06 closes the whole path for managed rows.
+- Four cases are not refused in `main` yet (isolation, managed accounts, severity medium). TADM repairs it in TADMS07b. Which cases, and how: the
+  orchestrator says it in the prompt, not in a pushed file (order 685).
 - attack-53 to 56: refused as expected, but the code is `manager_call`, not `other_manager`. A name, not a behaviour: correct the case.
 
 **`/identity/get/` with our Business Center**: refused for managed, connected (also when our Business Center is the row's parent) and discovery
-(`accounts.ts:799-801`, `discovery.ts:54-56`). `ourCenter` comes from the manager's row (`discovery.ts:24-31`); with no such row it is null and
-**nothing is compared**: judge in TADT2S06 whether that state can occur while a managed account exists, with a case.
+(`accounts.ts:799-801`, `discovery.ts:54-56`). One state is still to be judged by
+TADT2S06, with a case; the orchestrator says which in the prompt (order 685).
 
 **`sendManager` has no row for `/identity/get/`** (`MANAGER_CALLS` in `accounts.ts`). TADM brings it. Until then no door answers the yes or no
 about a managed account's identity: TADT2S05 checks that TADM's row is there before TADT2S06 closes the path.

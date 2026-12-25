@@ -17,7 +17,7 @@ STATUS: DONE
 - **`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`**: exit 0 each. `scope TADT2S01`: exit 0.
 - **`save`**: not run, because a pair runs (contract section 3).
 
-One check beyond the brief: the 63 door cases were run in a scratch folder, not in the repository, through `checkAccount` and `staysInAccount` of the branch `claude/final-build-tadh`, with the changes of Q41.1579 made by hand: the role `manager`, `call_to_action_id` as an object, the one opening for the ad create, and `/identity/get/` closed for managed rows. 60 gave exactly the expected refusal. The other three, attack-54 to attack-56 (our Business Center at a connected row and through discovery), passed the door. That is the check TADT2S06 has to build where the merged door lacks it.
+One check beyond the brief: the 63 door cases were run in a scratch folder against the door as its branch had it on 23 December 2026. 60 gave the expected refusal; three did not (isolation; repaired by TADH before its merge). The steps stand in the cases.
 
 Rule 14: nothing generic is built here (JSON files and a reader for our own form), so nothing was searched; `node:fs` and `vitest` only, no new package.
 
