@@ -769,6 +769,8 @@ describe('H11 refresh', () => {
     const open = await opened(a, id);
     expect(await account(open)).toBe('signed_out');
     expect([tokenPosts().length, dataGets().length]).toEqual([1, 0]);
+    // It is this refusal that is final, and stays so when the others no longer are (G3).
+    expect((await readOAuthStatus(a.db, id))?.refreshFailedCode).toBe('oauth_invalid_grant');
     expect(await account(open)).toBe('signed_out');
     expect(await slice(open, null)).toMatchObject({ state: 'stopped', code: 'signed_out' });
     expect(vendor.requests).toHaveLength(1);
