@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:50:12Z",
   "runner": "016RdqYhFBKGiX7RGvJWHoBL",
   "lean": true,
-  "current": {
-    "id": "TIMPVDS05a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "85d4b2c9684e479cfdf2e86ad1b3cf01cd95c52c",
-    "issued": false,
-    "issued_at": "2026-12-25T11:06:05Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVDS01a": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TIMPVDS05a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:50:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIMPVDS05b": {
       "status": "todo",

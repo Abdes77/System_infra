@@ -338,12 +338,15 @@ describe.skipIf(!token)('live intake-monday', () => {
     const [long] = classic
       .filter((board) => itemsCount(board) > 100)
       .sort((a, b) => itemsCount(a) - itemsCount(b));
+    /** One classic board as it was read whole, for the check of one group. */
+    let whole: { board: string; read: Walk } | null = null;
     if (long === undefined) {
       say('cursor: no classic board of over 100 items, not settled');
     } else {
       const input = { board: String(long.id), columns: [] };
       const mixed = await walk('cursor 100 then 500', input, 100, 500);
       const straight = await walk('pages of 500', input, 500, 500);
+      whole = { board: input.board, read: straight };
       say(
         `cursor 100 then 500: rows ${mixed.ids.length}, twice ${repeated(mixed.ids)}, ` +
           `cursor length ${mixed.cursorLength}`,
@@ -358,30 +361,41 @@ describe.skipIf(!token)('live intake-monday', () => {
       }
     }
 
-    // One group by itself, of the first classic board with a group and rows.
-    const [grouped] = classic.filter((board) => itemsCount(board) > 0);
-    if (grouped !== undefined) {
-      const fields = await call('fields for a group', 'import_fields', {
-        board: String(grouped.id),
-      });
-      const about = fields !== null && isObject(fields.board) ? fields.board : null;
-      const [group] = objectsIn(about?.groups);
-      if (group === undefined) {
-        say('one group: no group, not settled');
-      } else {
-        const read = await walk(
-          'one group',
-          { board: String(grouped.id), columns: [], group: String(group.id) },
-          500,
-          500,
-        );
-        const foreign = read.rows.filter(
-          (row) => !isObject(row.group) || row.group.id !== group.id,
-        ).length;
-        say(
-          `one group: rows ${read.ids.length}, twice ${repeated(read.ids)}, ` +
-            `of another group ${foreign}, ended ${Number(read.ended)}`,
-        );
+    // One group by itself, against the same group in the whole read. Its first page asks for half of
+    // its rows at most, so that a cursor of a group is used however small the group is.
+    const [filled] = classic.filter((board) => itemsCount(board) > 0);
+    if (whole === null && filled !== undefined) {
+      const board = String(filled.id);
+      whole = { board, read: await walk('a board for a group', { board, columns: [] }, 500, 500) };
+    }
+    const groupOf = (row: JsonObject) => (isObject(row.group) ? String(row.group.id) : null);
+    const members = new Map<string, string[]>();
+    for (const row of whole?.read.rows ?? []) {
+      const group = groupOf(row);
+      if (group !== null) members.set(group, [...(members.get(group) ?? []), String(row.id)]);
+    }
+    const [largest] = [...members].sort(([, one], [, other]) => other.length - one.length);
+    if (whole === null || largest === undefined) {
+      say('one group: no group with rows, not settled');
+    } else {
+      const [group, expected] = largest;
+      const read = await walk(
+        'one group',
+        { board: whole.board, columns: [], group },
+        Math.min(100, Math.ceil(expected.length / 2)),
+        500,
+      );
+      const foreign = read.rows.filter((row) => groupOf(row) !== group).length;
+      say(
+        `one group: rows ${read.ids.length}, twice ${repeated(read.ids)}, ` +
+          `of another group ${foreign}, with a cursor ${Number(read.cursorLength > 0)}, ` +
+          `ended ${Number(read.ended)}`,
+      );
+      if (whole.read.ended && read.ended) {
+        const lost = missing(read.ids, expected);
+        const extra = missing(expected, read.ids);
+        say(`one group: lost ${lost}, only by itself ${extra}`);
+        if (lost + extra + repeated(read.ids) > 0) failed('one group', 'rows_moved');
       }
     }
 
@@ -406,7 +420,10 @@ describe.skipIf(!token)('live intake-monday', () => {
         'multi-level',
         {
           board: String(levels.id),
-          columns: [...options.keys()].filter((key) => !key.includes('.')),
+          // Only the columns with options: with all of them 500 rows may be too large an answer.
+          columns: [...options].flatMap(([key, known]) =>
+            known === undefined || key.includes('.') ? [] : [key],
+          ),
           all_levels: true,
         },
         100,
@@ -447,7 +464,9 @@ describe.skipIf(!token)('live intake-monday', () => {
         board: childOf.child,
         parent: childOf.board,
       });
-      say(`boards(ids:) of a sub-item board: answered ${Number(sub !== null)}`);
+      const same = sub !== null && isObject(sub.board) && sub.board.id === childOf.child;
+      say(`boards(ids:) of a sub-item board: answered ${Number(same)}`);
+      if (sub !== null && !same) failed('boards(ids:) of a sub-item board', 'another_board');
 
       let next: string | null = null;
       let parents = 0;
