@@ -79,3 +79,54 @@ passed). Typecheck of all packages, biome, `pnpm check`. The page in Chromium wi
 and ar-XB: no serious axe finding, no overflow; the "deletion has begun" and delete views were seen in English only.
 NOT RUN: `pnpm verify`, the browser suites (`erp_e2e` was in use; the changed e2e specs were only read), an old server
 beside the new one (reasoned from the code and from the removal "mark: not set").
+
+# Second review, 25 December 2026: opening again, fitted to main's deletion in phases (commit d902aea8fc)
+
+**SHIP**, with the repairs below (uncommitted, in the working tree). The part above judged the old deletion and its mark
+`removal_started_at`; that mark is gone. No frozen contract file was changed. Nothing in `lifecycle/` or `tenant-lock.ts` was changed.
+
+## Found and repaired
+
+1. **Critical, rare. A workspace could be opened (answer 200) and deleted whole at the same moment.** `tenants.delete` makes its
+   operation without a lock on the tenant. One made after `tenants.reopen` had ended the open deletion and before its commit
+   still read the tenant as closed, passed every look and removed files, rows and the tenant. ARCHITECTURE named the gap as
+   harmless. The window is some milliseconds, longer when the server stalls. Now the opening locks `tenant_operations` against
+   new rows until it commits (`procedures/reopen.ts`). The new test was red without the lock: `deleted: true` beside the opening.
+2. **Medium. Staff were not told that the subscription may be gone.** A deletion cancels at Stripe in `check`, long before it
+   removes anything. An opened workspace whose subscription it cancelled opens in full, and the tab Billing says "Paid".
+   The dialog and the RUNBOOK say it now, also for a deletion that failed earlier. The word "Paid" itself is older; see below.
+   Text only: no test of its own.
+3. **Small. RUNBOOK: `lifecycle.operations` does not say whether the notice went out** (`notice_sent_at` is not in the answer).
+   It now says how to tell: `reason` `automatic`, unless `progress.notice` is `no_billing_user`.
+
+## Judged and right
+
+- Files begin to go only after `filesRemoved` is saved by a fenced checkpoint; a `running` deletion in `objects` counts as begun before
+  that. In both orders the row lock of the operation decides. Failed half-way, retried, two deletions, certificate alone: refused.
+- Queued, `check`, `retain`, automatic and staff's: ended in the same transaction, no hold on a later closing.
+- `closed_tenants_of`: definer, fixed path with `pg_temp` last, granted to the two API roles only, the asked user's workspaces only.
+- Feature `admin.core`, permission `tenants.write`; the audit row holds reason, closing, end and the ended deletion.
+- `sameSession` guards: right in the normal case, the caches are filled as before.
+- Day counts (30 read-only, closed, notice from day 23, deleted from day 30 and 7 days after the notice) match the code. No text
+  for the customer names a day of deletion, apart from the lifecycle's own notice.
+
+## Open, not changed
+
+- "Paid" on the tab Billing for a workspace whose subscription has ended is false; it needs the state of the subscription in `overrides.get`.
+- The cancelling at Stripe can still go on for some seconds after an opening: only `lifecycle/delete.ts` could stop between two
+  subscriptions. The cleaner end of point 1 is there too: `createOperation` for a deletion under the lock of the tenant.
+- A notice that is being sent at the moment of the opening still goes out.
+- `apps/admin/test/staff-change.test.tsx` has one red test on this commit ("puts the answer to a save of the first into no cache of the
+  second"). It is not of this change: `claude/final-build-tui08` already corrects the test (cd65a9a298); it merges without conflict.
+
+## RUN and READ
+
+RUN on `erp_rev_ro` (one worker, dropped): `test/tenants` and `test/lifecycle` of server-admin with the slow files (216 passed, 2 failed);
+`reopen` and `trials/lock-order` (40 passed); client functions, platform API, client role, closed workspace (804 passed). The 2 failures are
+`lifecycle/stack.slow.test.ts` "drops the old month": the audit month of November 2025 is answered `too_recent`. It touches nothing of this
+change; the cause was not looked into, and it was not run without the change.
+Planted faults: 12 in `reopen.ts` and 4 in the SQL function, each red. 70 rounds of opening, deleting, extending, grace, retention,
+the billing sweep, the hourly part and the tick at once on one tenant: 27 opened, all whole; no deadlock, no 500 (a throwaway test, removed).
+Staff pages touched and i18n: 294 passed, 3 failed under load, all in `staff-change`; run alone only the one above stays red.
+Typecheck of server-admin, biome on the changed files, `pnpm check` exit 0.
+NOT RUN: `pnpm verify`, browser suites, the merge with the newest branch commit; the longer dialog text was not seen in a browser.

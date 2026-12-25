@@ -102,14 +102,16 @@ staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lif
 
 Opening the tenant ends a deletion that is planned, also one that staff asked for, and one that runs but has removed
 nothing yet. `lifecycle.operations { tenantId }` shows it as `cancelled` with `not_closed`. After a later closing the days
-count anew, with a new email. **Nobody writes to the customer that the day no longer holds: when `lifecycle.operations` or the
-customer says that the email went out, tell him.** What stays as it is: the days staff set for this tenant, and an export
+count anew, with a new email. **Nobody writes to the customer that the day no longer holds: when an email went out, tell
+him.** It did when that list shows a deletion with the `reason` `automatic` that ended so, unless its `progress` says
+`notice: no_billing_user` (or it was planned within the hour and its email could not be sent yet). What stays as it is: the days staff set for this tenant, and an export
 under way.
 
 It is refused when somebody else opened or closed the tenant since the page was read; while its data is being
 restored; and once a deletion has begun to remove data, also when that failed half-way: then only the deletion can go
 on, by itself or with **Delete** (a restore brings the rows back but not the files, so it does not make such a tenant open
-again). If a deletion was running when staff opened the tenant, its subscriptions may be cancelled already: look at the
+again). If a deletion was running when staff opened the tenant, or an earlier one had failed, its subscriptions may be cancelled
+already. The tab Billing does not say so: its state stays "Paid" for a customer whose subscription has ended. Look at the
 customer in Stripe.
 
 - A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,

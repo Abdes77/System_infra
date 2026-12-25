@@ -63,8 +63,14 @@ export async function removalBegun(tx: SqlRunner, tenantId: string): Promise<boo
  * one. A `running` one keeps a lease, so that the tick cleans up after it, and its holder stops at its
  * next checkpoint. The lock of the row makes that sure: the phase `objects` begins with a checkpoint,
  * which waits for this transaction and then finds the operation ended.
+ *
+ * A deletion that has no row yet cannot be locked, and `tenants.delete` makes one without a lock on the
+ * tenant: until the commit it would read the tenant as closed and remove everything beside the opening.
+ * So the table takes no new row, and no other change, from here to the commit (some milliseconds). Who
+ * holds a row of it waits for no tenant (each takes the tenant first), so this is no ring.
  */
 async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | null> {
+  await tx.query('lock table platform.tenant_operations in share row exclusive mode');
   const [ended] = await tx.query<{ id: string }>(
     `update platform.tenant_operations o
         set state = 'cancelled', error_code = $2, finished_at = now(),

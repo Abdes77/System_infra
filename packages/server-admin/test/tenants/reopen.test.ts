@@ -660,6 +660,30 @@ describe('tenants.reopen and the deletion', () => {
     expect((await rowOf(t.tenantId)).status).toBe('active');
   });
 
+  it('a deletion that staff ask for between the end of the old one and the commit waits, and removes nothing', async () => {
+    const t = await closed();
+    const file = upload(t.tenantId);
+    const { opening, deleting } = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        // Holds the opening at its last statement, the row of the log: the tenant still reads as closed.
+        await c.query('lock table platform.staff_audit in share mode');
+        const opening = reopen(t.tenantId);
+        await blocked(c);
+        const deleting = del(t);
+        await blocked(c, 2);
+        await c.query('commit');
+        return { opening: await opening, deleting: await deleting };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(opening.status, JSON.stringify(opening.data)).toBe(200);
+    expect(reasonOf(deleting)).toBe('not_closed');
+    expect(existsSync(file)).toBe(true);
+    expect(await rowOf(t.tenantId)).toMatchObject({ status: 'active', closed_at: null });
+  });
+
   it.each(['objects', 'purge', 'platform'] as const)(
     'refuses from the first removal on: phase %s, and the deletion goes to its end',
     async (phase) => {
