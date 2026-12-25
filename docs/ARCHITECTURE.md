@@ -4727,7 +4727,21 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
    It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
    processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
-   recorded done without running (staff jobs are not checked). The handler gets a
+   recorded done without running (staff jobs are not checked). **An account that does not
+   pay** (`packages/jobs/src/account.ts`; design part 49, 4.6; review I): the runner reads
+   `billing_state` on every run of a tenant job. A running trial loses the features its offer
+   switches off (`jobFeatures`). An account is open when its status is `active` and its stage
+   is neither `restricted` nor `shut` (`accountOpen`); for one that is not, the job does what
+   its `account` says: `records` goes on, `drops` is recorded done without running, `waits`
+   (the default) is queued again after 3,600 seconds on the other of two keys, neither done nor
+   failed, and `runSchedules` queues only `records` jobs for that tenant. A job that is
+   dropped can end what waits for its event: its `dropped(ctx)` (at `defineJob`, or by name in
+   `nameJobDropped`) runs before the event is recorded done; `inbox.send` ends its queued
+   message `failed`, `account_not_active` (`inbox/send/unsent.ts`), so nothing sends it after
+   the payment. A job names its
+   account at `defineJob`, or by name in `nameJobAccounts` (the server's
+   `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
+   `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a
    `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
@@ -4795,6 +4809,15 @@ all with policy `exclusive` (`QUEUE_POLICY`):
   the failed job's id, its queue, job, tenant, outbox id, attempts, code, message; `expired`
   after an expiry, when it also calls `failEvent`). `queue.failures.deleteOlderThan(90)` runs at
   start and hourly in every worker.
+- **A job's own "failed for good".** `defineJob` takes `failed(ctx)` (`packages/jobs/src/failed.ts`):
+  the runner calls it after the last attempt failed, and `consumeDead` calls it for a job that
+  expired without a runner, in the job's tenant, with the event and the failure's code, within
+  5 seconds; what it throws is logged (`job.failed_hook`, names only) and changes nothing. It
+  closes what the handler could not when the run failed outside it: `workflows.step` ends the
+  step and its run `failed` with `retries_exhausted`, `workflows.fire` queues `workflows.arm`,
+  `formula.recalc` sets the type's `filling` fields `failed`. It may run twice or never, so each
+  of them also has a daily pass: `workflows.cleanup` (`closeLost`) and the daily run of
+  `formula.reconcile` (`requeueLostRecalcs`).
 
 ### 20.5 The names of `@erp/db/queue`
 
@@ -4816,7 +4839,7 @@ superviseIntervalSeconds?, schema?, onError? })`: pg-boss on one tenant database
 | `work(queue, handler)` | pg-boss's worker loop with the limits above; a thrown `JobFailure` keeps its code and message, anything else becomes `internal` |
 | `beat(worker, { at? })` | the process's row of `jobs.workers` |
 | `liveWorker(kind, seconds, { now?, ids? })`, `liveBuilds(seconds, { now?, ids? })` | heartbeats younger than `seconds`; the distinct builds of `worker` and `drain` rows |
-| `syncSchedules(defs)`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
+| `syncSchedules(defs)`, `dueSchedules(names, { now? })`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
 | `failures.add`, `failures.get`, `failures.list`, `failures.resolve`, `failures.deleteOlderThan` | `jobs.failures` |
 | `stats()` | the numbers of the staff overview (`QueueOverview`) |
 | `close({ timeoutMs? })` | stops pg-boss (running `work` handlers may end within `timeoutMs`, default 25000) |
@@ -4909,8 +4932,12 @@ worker returns after its expiry.
 
 `syncSchedules(queue, { scheduleNames?, tenantIds? })` writes the registered schedules (the job
 by name, `QueueSchedule`) into the queue's `jobs.schedules`. `runSchedules(queue, { tenantIds?,
-scheduleNames? })` claims, with `queue.claimSchedules`, only names registered in this process
-(or the subset `scheduleNames`) and sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
+scheduleNames? })` asks first which of the names registered in this process (or the subset
+`scheduleNames`) are due (`queue.dueSchedules`, which changes nothing), reads the tenants, and
+only then claims with `queue.claimSchedules`: a tick that cannot read the tenants leaves the
+schedule due for the next tick. A claim sets the next time to the time the schedule was due plus
+as many whole intervals as it takes to pass now, so a late claim does not move the later times.
+It sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
 active tenant (`sweep_tenants` in pages) whose `tenant_runtime(…).databaseId` is the queue's
 database; the exclusive key keeps a second job away while an earlier run for that tenant still
 waits or runs. It resolves to `{ claimed, sent, waiting }`. With `tenantIds` and no

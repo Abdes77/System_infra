@@ -2,6 +2,7 @@
 // takes and which schedules exist. Pure bookkeeping: nothing here touches the database.
 import type { Actor, Change, Json, OutboxHandler, TenantDb } from '@erp/db';
 import type { WorkQueueName } from '@erp/db/queue';
+import { DEFAULT_JOB_ACCOUNT, JOB_ACCOUNTS, type JobAccount } from './account.ts';
 import type { JobErrorReporter } from './report.ts';
 
 /** The queues a job may name: the work queues of `@erp/db/queue` (never `dead`). */
@@ -35,12 +36,45 @@ export interface JobContext {
 // biome-ignore lint/suspicious/noConfusingVoidType: handlers that return nothing are `Promise<void>`
 export type JobResult = void | { again: { afterSeconds?: number; loop?: true } };
 
+/** What a job's `failed` gets: the run that failed for good (`failed.ts`). */
+export interface FailedContext {
+  job: string;
+  tenantId: string;
+  /** `getTenantDb(tenantId)` in the worker's role. */
+  db: TenantDb;
+  /** The system actor; request id `job:<queue job id>`. */
+  actor: Actor;
+  /** None when the job was scheduled. */
+  event?: { id: string; topic: string; payload: Json; createdAt: Date };
+  /** The code the job failed with. */
+  code: string;
+  /** Aborted when the hook's own time is over. */
+  signal: AbortSignal;
+}
+
 export interface JobDef {
   name: string;
   queue: QueueName;
   /** A feature key; `@erp/jobs` may import `@erp/db` only, so it is a plain string here. */
   feature: string;
+  /**
+   * What the job does for an account that is not open (`account.ts`): named at `defineJob`, or
+   * for the job's name in the list given to `nameJobAccounts`; neither is `waits`.
+   */
+  account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
+  /**
+   * Closes what the job began when it failed for good outside its handler (`failed.ts`). Safe to
+   * repeat; may never run, so a daily pass closes what is left.
+   */
+  failed?(ctx: FailedContext): Promise<void>;
+  /**
+   * For a job that `drops`: ends what waits for the dropped event (a queued message becomes
+   * `failed`), so that nothing finds it open and sends it once the account is open again. Called
+   * by the runner before the event is recorded done, with code `account_not_open`; when it
+   * throws the job fails and is tried again.
+   */
+  dropped?(ctx: FailedContext): Promise<void>;
 }
 
 export interface ScheduleDef {
@@ -70,6 +104,8 @@ const schedules = new Map<string, ScheduleDef>();
 // topic (exact, or `<prefix>.*`) -> jobs in registration order
 const subscriptions = new Map<string, JobDef[]>();
 const outboxEntries = new Map<string, OutboxHandler>();
+const namedAccounts = new Map<string, JobAccount>();
+const namedDropped = new Map<string, (ctx: FailedContext) => Promise<void>>();
 let scrub: ((text: string) => string) | undefined;
 let reporter: JobErrorReporter | undefined;
 let afterRunHook: ((tenantId: string) => void | Promise<void>) | undefined;
@@ -80,6 +116,52 @@ export function clearRegistry(): void {
   schedules.clear();
   subscriptions.clear();
   outboxEntries.clear();
+  // `namedAccounts` stays: it is said about names, not about what is registered now.
+}
+
+/**
+ * Names the `account` of jobs by their name, for a process that keeps one list of all its jobs
+ * (the server's `jobs/accounts.ts`). A job that names its own at `defineJob` keeps it.
+ */
+export function nameJobAccounts(list: Readonly<Record<string, JobAccount>>): void {
+  for (const [name, account] of Object.entries(list)) {
+    if (!JOB_ACCOUNTS.includes(account)) {
+      throw new Error(`job "${name}": unknown account "${String(account)}"`);
+    }
+    namedAccounts.set(name, account);
+  }
+}
+
+/**
+ * Names the `dropped` of jobs by their name, as `nameJobAccounts` names their account: for a job
+ * whose `defineJob` call the list's owner does not change. A job's own `dropped` wins.
+ */
+export function nameJobDropped(
+  list: Readonly<Record<string, (ctx: FailedContext) => Promise<void>>>,
+): void {
+  for (const [name, dropped] of Object.entries(list)) {
+    if (typeof dropped !== 'function') throw new Error(`job "${name}": dropped must be a function`);
+    namedDropped.set(name, dropped);
+  }
+}
+
+/** The `dropped` of a job: its own, else the one named for it; undefined when it has none. */
+export function droppedOf(
+  job: Pick<JobDef, 'name' | 'dropped'>,
+): ((ctx: FailedContext) => Promise<void>) | undefined {
+  return job.dropped ?? namedDropped.get(job.name);
+}
+
+/** The `account` a job named, at `defineJob` or in a list; undefined when it named none. */
+export function namedAccountOf(job: Pick<JobDef, 'name' | 'account'>): JobAccount | undefined {
+  // A handler of the old outbox (`on.<topic>`) is the platform's own notice (security, domains).
+  if (job.name.startsWith(OUTBOX_PREFIX)) return 'records';
+  return job.account ?? namedAccounts.get(job.name);
+}
+
+/** What a job does for an account that is not open: what it named, else `waits`. */
+export function accountOf(job: Pick<JobDef, 'name' | 'account'>): JobAccount {
+  return namedAccountOf(job) ?? DEFAULT_JOB_ACCOUNT;
 }
 
 /**
@@ -132,6 +214,15 @@ function add(def: JobDef, internal: boolean): JobDef {
     throw new Error(`job "${name}": a feature key is required`);
   }
   if (typeof def.handler !== 'function') throw new Error(`job "${name}": a handler is required`);
+  if (def.dropped !== undefined && typeof def.dropped !== 'function') {
+    throw new Error(`job "${name}": dropped must be a function`);
+  }
+  if (def.failed !== undefined && typeof def.failed !== 'function') {
+    throw new Error(`job "${name}": failed must be a function`);
+  }
+  if (def.account !== undefined && !JOB_ACCOUNTS.includes(def.account)) {
+    throw new Error(`job "${name}": unknown account "${String(def.account)}"`);
+  }
   const staffName = name.startsWith(STAFF_PREFIX);
   if (staffName && def.queue !== 'staff') {
     throw new Error(`job "${name}": a name starting with "staff." belongs on queue "staff"`);
@@ -144,7 +235,10 @@ function add(def: JobDef, internal: boolean): JobDef {
     name,
     queue: def.queue,
     feature: def.feature,
+    ...(def.account === undefined ? {} : { account: def.account }),
     handler: def.handler,
+    ...(def.failed === undefined ? {} : { failed: def.failed }),
+    ...(def.dropped === undefined ? {} : { dropped: def.dropped }),
   };
   jobs.set(name, registered);
   return registered;
@@ -155,7 +249,10 @@ export function defineJob(def: {
   name: string;
   queue: QueueName;
   feature: string;
+  account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
+  failed?(ctx: FailedContext): Promise<void>;
+  dropped?(ctx: FailedContext): Promise<void>;
 }): JobDef {
   return add(def, false);
 }

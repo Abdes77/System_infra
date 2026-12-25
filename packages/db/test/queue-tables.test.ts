@@ -234,6 +234,49 @@ describe('schedules', () => {
     expect(later.map((c) => c.name)).toEqual([name]);
   });
 
+  it('a late claim keeps the grid: the next time is the due time plus whole intervals, never now plus the interval', async () => {
+    const name = scheduleName('grid');
+    await queue.syncSchedules([{ name, job: 'test.grid', everySeconds: 3600 }]);
+    const start = (await read([name]))[0]?.next_run_at.getTime() as number;
+    // Four claims, each 40 seconds late: the fourth is still due on the hour.
+    for (let i = 0; i < 4; i++) {
+      const at = new Date(start + i * 3_600_000 + 40_000);
+      expect(await queue.dueSchedules([name], { now: new Date(at.getTime() - 41_000) })).toEqual(
+        [],
+      );
+      expect(await queue.dueSchedules([name], { now: at })).toEqual([name]);
+      const [claim] = await queue.claimSchedules([name], { now: at });
+      expect(claim?.dueAt.getTime()).toBe(start + i * 3_600_000);
+      expect((await read([name]))[0]?.next_run_at.getTime()).toBe(start + (i + 1) * 3_600_000);
+    }
+    // A claim after a long stop (three and a half intervals late) runs once and lands on the grid.
+    const late = new Date(start + 4 * 3_600_000 + 3.5 * 3_600_000);
+    expect(await queue.claimSchedules([name], { now: late })).toHaveLength(1);
+    expect((await read([name]))[0]?.next_run_at.getTime()).toBe(start + 8 * 3_600_000);
+    // On a time of the grid (the row keeps microseconds a Date has not, hence the millisecond):
+    // the next one is a whole interval later.
+    const onGrid = new Date(start + 8 * 3_600_000 + 1);
+    expect(await queue.claimSchedules([name], { now: onGrid })).toHaveLength(1);
+    expect((await read([name]))[0]?.next_run_at.getTime()).toBe(start + 9 * 3_600_000);
+  });
+
+  it('dueSchedules names the due rows among the names passed and changes nothing', async () => {
+    const name = scheduleName('due');
+    const other = scheduleName('dueother');
+    await queue.syncSchedules([
+      { name, job: 'test.due', everySeconds: 60 },
+      { name: other, job: 'test.due', everySeconds: 60 },
+    ]);
+    const before = (await read([name]))[0];
+    expect(await queue.dueSchedules([name])).toEqual([name]);
+    expect(await queue.dueSchedules([])).toEqual([]);
+    const after = (await read([name]))[0];
+    expect(after?.next_run_at.getTime()).toBe(before?.next_run_at.getTime());
+    expect(after?.last_run_at).toBeNull();
+    expect(await queue.claimSchedules([name])).toHaveLength(1);
+    expect(await queue.dueSchedules([name, other])).toEqual([other]);
+  });
+
   it('never claims a due row whose name was not passed', async () => {
     const known = scheduleName('known');
     const unknown = scheduleName('unknown');

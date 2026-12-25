@@ -654,6 +654,55 @@ describe('workflows.step', () => {
     expect((await state(runId)).run.status).toBe('done');
   }, 30_000);
 
+  it('a read-only tenant whose billing policy took the workflow features waits; it is not failed feature_off', async () => {
+    // In `restricted` a policy's `readonly_features` removes features from the state the job
+    // reads: that is a pause until the company pays, not the company's own switch.
+    const runId = await start(W.chain);
+    setStepRuntime(
+      patched((s) => ({
+        billing: { ...s.billing, stage: 'restricted' } as TenantState['billing'],
+        features: s.features.filter((key) => !key.startsWith('workflows.')),
+      })),
+    );
+    const runs = calls.length;
+    expect(stepJobs(await runJobs())).toEqual(['again']);
+    expect(calls.length).toBe(runs);
+    const waiting = await state(runId);
+    expect(waiting.run.status).toBe('paused');
+    expect(waiting.run.error_code).toBeNull();
+    expect(waiting.steps.map((s) => s.status)).toEqual(['queued']);
+    // Paid: the features are back and the run goes on to its end.
+    setStepRuntime(runtimeReader());
+    expect(await callHandler(waiting.steps[0]?.outbox_id as string)).toBeUndefined();
+    await runJobs();
+    expect((await state(runId)).run.status).toBe('done');
+  }, 30_000);
+
+  it('a sending step whose run waited more than 24 hours for the account does not send: the run fails account_waited for a person', async () => {
+    const runId = await start(W.chain);
+    setStepRuntime(readOnly());
+    expect(stepJobs(await runJobs())).toEqual(['again']);
+    const paused = await state(runId);
+    expect(paused.run.status).toBe('paused');
+    // The account stayed read-only for 25 hours, then the company paid.
+    await asOwner((tx) =>
+      tx.query(
+        `update tenant.workflow_runs set updated_at = now() - interval '25 hours' where id = $1`,
+        [runId],
+      ),
+    );
+    setStepRuntime(runtimeReader());
+    const runs = calls.length;
+    expect(await callHandler(paused.steps[0]?.outbox_id as string)).toBeUndefined();
+    // The step did not run: nothing was sent.
+    expect(calls.length).toBe(runs);
+    const after = await state(runId);
+    expect(after.run).toMatchObject({ status: 'failed', error_code: 'account_waited' });
+    expect(after.steps.map((s) => [s.status, s.error_code])).toEqual([
+      ['failed', 'account_waited'],
+    ]);
+  }, 30_000);
+
   it('a formula naming a field removed since the run started fails definition_stale', async () => {
     behaviours.set(S.stale as string, async (ctx) => {
       const step = ctx.step as { when: { formula: string } };

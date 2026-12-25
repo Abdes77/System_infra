@@ -1640,8 +1640,14 @@ Use this when a workflow's run does not finish, or a person says "nothing happen
    (Operations) with its error text; fix the cause (for example a feature key or a connection),
    then retry the job there or `workflows.retry` the run.
    Correction to this item: those jobs are rows of the staff procedure `jobs.failures` (filter
-   by tenant), retried with `jobs.retry`. A `workflows.step` job never ends there: on its last
-   attempt it fails the step and the run with `retries_exhausted`, so `workflows.retry` the run.
+   by tenant), retried with `jobs.retry`. A `workflows.step` job that failed for good leaves no
+   run `running`: on its last attempt it fails the step and the run with `retries_exhausted`;
+   when the job ended outside its handler (the platform could not be read, the run was cut off
+   at its time limit, the job expired without a runner) the job's own `failed` does the same, and
+   the daily `workflows.cleanup` closes what both missed. So `workflows.retry` the run, not the
+   job. A `workflows.fire` job that failed for good queues `workflows.arm`, which arms the
+   schedule from now; the daily `workflows.cleanup` does the same for a schedule no job will
+   fire. The missed time is not made up.
 
 ## Workflows: cancel all runs of a workflow
 
