@@ -368,28 +368,38 @@ export async function claimRefreshLease(
   });
 }
 
+type LeasedRow = {
+  refresh_failed_at: Date | null;
+  refresh_refused_code: string | null;
+  refresh_tries: number;
+};
+
 /**
  * Locks the connection row (`for key share`) and then the OAuth row while it holds `leaseId`;
  * `OAuthLeaseLostError` when it does not (or either row is gone).
  */
-async function lockLeased(
-  tx: TenantWriteTx,
-  id: string,
-  leaseId: string,
-): Promise<{ refresh_failed_at: Date | null }> {
+async function lockLeased(tx: TenantWriteTx, id: string, leaseId: string): Promise<LeasedRow> {
   const connection = await tx.query(
     `select 1 from tenant.integration_connections where id = $1::uuid for key share`,
     [id],
   );
   if (connection.length === 0) throw new OAuthLeaseLostError();
-  const [row] = await tx.query<{ refresh_failed_at: Date | null }>(
-    `select refresh_failed_at from tenant.integration_oauth
+  const [row] = await tx.query<LeasedRow>(
+    `select refresh_failed_at, refresh_refused_code, refresh_tries from tenant.integration_oauth
       where connection_id = $1::uuid and refresh_lease_id = $2::uuid for update`,
     [id, leaseId],
   );
   if (row === undefined) throw new OAuthLeaseLostError();
   return row;
 }
+
+/**
+ * The mark of a code-flow connection the vendor refused for a day with a code that does not say that
+ * the token is dead. Only a likely end, so the vendor is still asked, once in so many seconds: when it
+ * was no more than a long fault, the connection comes back by itself.
+ */
+export const REFUSED_CODE = 'oauth_refresh_refused';
+export const REFUSED_ASK_AGAIN_SECONDS = 6 * 60 * 60;
 
 /**
  * Records that the vendor refused a refresh: sets `refresh_failed_code`, and `refresh_failed_at`
@@ -438,12 +448,13 @@ export async function markRefreshFailed(
             set refresh_failed_at = case when flow = 'client_credentials' then now()
                                          else coalesce(refresh_failed_at, now()) end,
                 refresh_failed_code = $2,
-                refresh_retry_at = null, refresh_tries = 0,
-                refresh_refused_since = null, refresh_refused_code = $3,
+                refresh_retry_at = case when flow = 'code' and $2 = $4
+                                        then now() + make_interval(secs => $5::int) end,
+                refresh_tries = 0, refresh_refused_since = null, refresh_refused_code = $3,
                 refresh_lease_id = null, refresh_lease_until = null,
                 version = version + 1, updated_at = now()
           where connection_id = $1::uuid`,
-        [id, code, vendorCode],
+        [id, code, vendorCode, REFUSED_CODE, REFUSED_ASK_AGAIN_SECONDS],
       );
       const turned = before.refresh_failed_at === null;
       if (turned) {
@@ -522,16 +533,35 @@ export async function pauseRefresh(
 }
 
 /**
- * Gives a lease back without a result (the vendor could not be reached: the next run tries
- * again); false when the lease was no longer this caller's.
+ * The waits after failures that pass by themselves (the vendor cannot be reached, is overloaded or
+ * says "later"), in seconds: none after the first and the second in a row, then `first`, doubled up
+ * to `most`. A vendor that names a time (`Retry-After`) gets it, up to `asked`.
+ */
+export const REFRESH_WAIT_SECONDS = { first: 15, most: 300, asked: 1800 } as const;
+
+const PASSES =
+  /^(?:timeout|connect_failed|dns_failed|tls|http_(?:408|429|[5-9]\d\d)|oauth_(?:temporarily_unavailable|server_error))$/;
+
+/** Whether a failed refresh says nothing of the token, the client or the request: it passes. */
+export const passesByItself = (code: string): boolean => PASSES.test(code);
+
+/**
+ * Gives a lease back without a result; false when the lease was no longer this caller's. With
+ * `passed` (a failure of `passesByItself`) the row counts how many in a row there were and says when
+ * the vendor may be asked again (`REFRESH_WAIT_SECONDS`). The count and the time of refusals
+ * (`pauseRefresh`) and a mark stay as they are: a vendor that is away says nothing of them.
  */
 export async function releaseRefreshLease(
   db: TenantDb,
   actor: Actor,
   connectionId: string,
   leaseId: string,
+  passed?: { code: string; retryAfterSeconds?: number },
 ): Promise<boolean> {
   if (!isId(leaseId)) throw new TypeError('releaseRefreshLease: not a lease id');
+  if (passed !== undefined && !passesByItself(passed.code)) {
+    throw new TypeError('releaseRefreshLease: not a failure that passes');
+  }
   if (!isId(connectionId)) return false;
   const id = connectionId.toLowerCase();
   return commitChange(db, {
@@ -541,16 +571,36 @@ export async function releaseRefreshLease(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      await lockLeased(tx, id, leaseId);
+      const row = await lockLeased(tx, id, leaseId);
       await tx.query(
         `update tenant.integration_oauth
             set refresh_lease_id = null, refresh_lease_until = null
           where connection_id = $1::uuid`,
         [id],
       );
+      if (passed === undefined) return true;
+      const { first, most, asked } = REFRESH_WAIT_SECONDS;
+      const last = row.refresh_refused_code;
+      const refused = last !== null && !passesByItself(last);
+      const tries = refused ? row.refresh_tries : last === null ? 0 : row.refresh_tries + 1;
+      let wait: number = most;
+      if (!refused) wait = tries < 2 ? 0 : Math.min(first * 2 ** Math.min(tries - 2, 10), most);
+      wait = Math.max(wait, Math.min(passed.retryAfterSeconds ?? 0, asked));
+      await tx.query(
+        `update tenant.integration_oauth
+            set refresh_retry_at = case when $2::int > 0
+                                        then now() + make_interval(secs => $2::int) end,
+                refresh_tries = $3::int,
+                refresh_refused_since = case when $4::boolean then refresh_refused_since
+                                             else coalesce(refresh_refused_since, now()) end,
+                refresh_refused_code = $5,
+                version = version + 1, updated_at = now()
+          where connection_id = $1::uuid`,
+        [id, wait, tries, refused, refused ? last : passed.code],
+      );
       return true;
     },
-    audit: () => ({}),
+    audit: (): Record<string, string> => (passed === undefined ? {} : { code: passed.code }),
     events: () => [{ topic: 'connection.oauth.released', payload: { connectionId: id } }],
   }).catch((error: unknown) => {
     if (error instanceof OAuthLeaseLostError) return false;

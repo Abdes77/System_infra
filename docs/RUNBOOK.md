@@ -2061,7 +2061,7 @@ Use this when a customer wrote and the AI did not answer, though the channel is 
 When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
 
 1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
-2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
+2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. One marked `oauth_refresh_refused` (a day of refusals that did not say that the token is dead) is still asked every six hours and comes back by itself when the vendor says yes. A client-credentials connection is tried again by itself at most every 15 minutes. A vendor that is away (5xx, 429, a timeout) marks nothing: it is asked again after waits of at most five minutes, or as long as its `Retry-After` says, up to half an hour.
 3. A fault of the platform's own app at the vendor (a wrong or expired client secret) marks no connection and tells no customer. Staff get the alert `oauth_client_refused`, once per connector ("What each alert means"). Check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor. After the repair nothing else is to do: every connection is asked again by itself, at the latest after 30 minutes (`refresh_retry_at` of `tenant.integration_oauth`). A call in between answers `oauth_refresh_paused`.
 4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
 
@@ -2133,7 +2133,8 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   deploy; no customer signs in again, each connection is asked again within 30 minutes ("Connections: an OAuth
   refresh failed"). It resolves two hours after the last refusal.
 - `oauth_refusal_unlisted` (warning): a vendor refuses to renew a customer's token, three times in a row or more,
-  with a code our code does not know. After a day the connection ends and the customer's administrators are told.
+  with a code our code does not know. After a day the connection is marked, the customer's administrators are told,
+  and the vendor is asked only every six hours.
   Look the code up at the vendor and list it in `packages/server/src/connectors/oauth/refresh.ts`. It resolves two
   hours after the last refusal.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the

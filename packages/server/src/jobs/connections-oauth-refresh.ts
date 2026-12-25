@@ -10,8 +10,8 @@
 // platform client is configured, whose OAuth row (`tenant.integration_oauth`) expires within the
 // next hour, oldest expiry first; plus the connections of a client-credentials connector whose box
 // holds no `oauthAccessToken` (no row, or a row made by a lease alone). Skipped: a code-flow row
-// marked because its token is dead (it waits for a new sign-in), a row whose refresh is paused
-// through a fault of ours (`refresh_retry_at`), a token stored less than 5 minutes ago
+// marked because its token is dead (it waits for a new sign-in), a row whose vendor is not to be
+// asked yet (`refresh_retry_at`: a pause, a wait, a mark that may still heal), a token stored less than 5 minutes ago
 // (a one-hour token is always "within the hour"; without this an `again` would refresh what the run
 // just refreshed), a client-credentials row refused less than 15 minutes ago (the rule of
 // `connectors/oauth/refresh.ts`) and a row whose refresh lease another caller holds now. At most 20

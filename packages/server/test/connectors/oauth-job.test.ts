@@ -502,6 +502,29 @@ describe('a refused refresh', () => {
     await expectNoLeak();
   });
 
+  it('asks a connection marked after such a day again when its six hours are over', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    const mark = (retry: string) =>
+      asMigrator(
+        `update tenant.integration_oauth
+            set refresh_failed_at = now(), refresh_failed_code = 'oauth_refresh_refused',
+                refresh_refused_code = 'http_403', refresh_retry_at = ${retry}
+          where connection_id = $1::uuid`,
+        [id],
+      );
+    await mark(`now() + interval '5 hours'`);
+    await run();
+    expect(tokenRequests()).toHaveLength(0);
+    await mark('now()');
+    await run();
+    expect(grants()).toEqual(['refresh_token']);
+    expect(await oauthRow(id)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_failed_code: null,
+    });
+  });
+
   it('asks again for a row an earlier version marked for a fault of ours', async () => {
     const id = await connectionOf();
     await connect(id, 40 * MINUTE);

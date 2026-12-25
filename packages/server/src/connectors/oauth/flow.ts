@@ -398,7 +398,7 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
 /** The longest `scope` text taken from an answer. */
 const MAX_SCOPE_TEXT = 4096;
 
-/** A secret shorter than this is no secret, and would be found in every scope. */
+/** A secret shorter than this is not looked for inside a scope, only as a whole one. */
 const MIN_SECRET = 8;
 
 /**
@@ -415,20 +415,21 @@ function scopesOf(texts: readonly string[], secrets: readonly string[]): string[
     .flatMap((text) =>
       forms.reduce((rest, form) => rest.replaceAll(form, '\u0000'), text).split(' '),
     )
-    .filter((scope) => scope !== '' && !scope.includes('\u0000'))
+    .filter((scope) => scope !== '' && !scope.includes('\u0000') && !secrets.includes(scope))
     .slice(0, MAX_SCOPES);
 }
 
 /** What the caller of `readTokenAnswer` knows beside the answer. */
 export interface TokenAnswerContext {
   /**
-   * What was sent to the vendor and must not come back in a scope or as an error: the code or the
-   * refresh token, and what stands for the client's secret (`clientSecretValues`).
+   * What must not come back in a scope or as an error: the code or the refresh token that was sent,
+   * the access token held until now, and what stands for the client's secret (`clientSecretValues`).
    */
   sent?: readonly string[];
   /**
    * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
-   * can read loses only the scopes (the ones held stay), never the new tokens.
+   * can read loses only the scopes (the ones held stay), and an `expires_in` nobody can read gives
+   * the default lifetime; never are the new tokens lost for it.
    */
   refresh?: boolean;
 }
@@ -468,8 +469,11 @@ export function readTokenAnswer(
   if (!tokenOk(answer.access_token)) return BAD;
   const refresh = answer.refresh_token;
   if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) return BAD;
-  const lifetime = lifetimeOf(answer.expires_in);
-  if (lifetime === 'bad') return BAD;
+  let lifetime = lifetimeOf(answer.expires_in);
+  if (lifetime === 'bad') {
+    if (!refreshing) return BAD;
+    lifetime = DEFAULT_LIFETIME_SECONDS;
+  }
   const secrets = [answer.access_token, ...(refresh ? [refresh as string] : []), ...sent];
   let scopes = scopesOf(requested, secrets);
   const { scope } = answer;

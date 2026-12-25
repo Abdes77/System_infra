@@ -268,6 +268,7 @@ describe('the rules', () => {
             'oauth_invalid_request',
             'oauth_invalid_scope',
             'oauth_unsupported_grant_type',
+            'oauth_deleted_client',
             'http_401',
           ],
         },
