@@ -132,3 +132,18 @@ that did not see the work. Each step leaves `pnpm verify` green.
 
 Order: T17LS01 and T17LS02 first; T17LS03 after both; T17LS04 after T17LS01; T17LS05 after T17LS03 and
 T17LS04; T17LS06 after T17LS03; then T17LS07 to T17LS09 in order.
+
+## Added by the designs of parts 49 and 53
+
+Added 24 December 2026 (chain C; `docs/DECISIONS.md`). T17I can undo a linked supplier payment whose month is
+locked by a counter-payment (its Q17.96). The rule of Q17.67 would book that as a refund at the day's rate.
+
+- **Q17.97 A counter-payment is the mirror of its payment.** The source `supplier-payment` books a row with
+  `reverses_id` as the posted entry of that row with its sides swapped, with the same base amounts, on the
+  counter-payment's own day; no rate is asked and no exchange difference arises. If the first row has no
+  posted entry yet, the counter-payment waits for it. The payable effect is the opposite of the first one.
+  Example: EUR 75,000.00 set off on 15 December at 11.50 and undone on 10 January, when the rate is 11.60:
+  862,500.00 SEK both times, so nothing is left on the accounts (at the day's rate 7,500.00 SEK would stay).
+
+It is built in T17LS02 (rule) and T17LS03 (source), with this example as a test in each, and is part of KP7 in
+T17LS05. No step is added.
