@@ -215,7 +215,7 @@ describe('edit', () => {
     expect(body).not.toHaveProperty('roles');
   });
 
-  it('adds, moves and removes columns by buttons, at least one and at most 50', async () => {
+  it('adds, moves and removes columns by buttons, at least one', async () => {
     await open({ own: [orders()] });
     await pressed('Edit Orders');
     const list = () => place(b.host, 'columns');
@@ -224,7 +224,28 @@ describe('edit', () => {
     await pressed('Remove item 1', list());
     expect(columns()).toBe(1);
     expect(press('Remove item 1', list())).toHaveProperty('disabled', true);
-    for (let n = 1; n < 50; n++) await click(press('Add', list()));
+    await click(press('Add', list()));
+    expect(columns()).toBe(2);
+  });
+
+  it('takes at most 50 columns', async () => {
+    // Two below the limit: each click draws every row again, so the way there is not clicked.
+    const some = Array.from({ length: 48 }, (_, n) => ({
+      key: `column_${n + 1}`,
+      name: { en: `Column ${n + 1}` },
+      type: 'text' as const,
+      from: `/c${n + 1}`,
+    }));
+    const source = orders({ columns: some });
+    expect(dataSourceObjectBodySchema.safeParse(source.body).success).toBe(true);
+    await open({ own: [source] });
+    await pressed('Edit Orders');
+    const list = () => place(b.host, 'columns');
+    expect(columns()).toBe(48);
+    await click(press('Add', list()));
+    expect(columns()).toBe(49);
+    expect(press('Add', list())).toHaveProperty('disabled', false);
+    await click(press('Add', list()));
     expect(columns()).toBe(50);
     expect(press('Add', list())).toHaveProperty('disabled', true);
   });
