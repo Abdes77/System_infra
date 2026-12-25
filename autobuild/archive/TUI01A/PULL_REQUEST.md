@@ -32,6 +32,14 @@ Deploy: nothing to set; `pnpm seed:templates` publishes a new version of the tem
 
 After the merges for the lane (pull requests 244 to 248, 250, 251, 254; `MERGE3.md` in the archive): first load **344.13 kB** of 350; K1 0 leaks in 4,116 cases; typecheck, lint, check, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` exit 0; the tests of the touched packages green. The whole verify and the browser suite on this tree run on GitHub.
 
+K1 and K2 on the final code were read beside GitHub's run: see pull request 256.
+
+**Also in this pull request**, so that the lane needs one run only:
+
+- Keeper's repairs 13 (TUI02-F3, permissions): with `access.rules` off, platform staff are asked for the feature key at a rollback of a workspace's configuration too, as they already were at a change of the draft, and the refusal names the key. Reviewed independently (`autobuild/reports/TUI02F3.review.md`); contract clause 7.15 of `docs/contracts/configuration.md` has its record line. A row of the threat model for the tests with real visitors.
+- Three repairs of tests that went red by chance on GitHub: `ads-pace.test.ts` (the seed runs without the table's triggers), `inbox-admin.test.ts` (one long case is four, every check kept), `lock-order.test.ts` and eight more files (they count only processes that wait for the rows they look at). No limit raised, no check dropped.
+- Chain F's change of the checks (order 928): half of the CPUs stay free for PostgreSQL while tests run (4 CPUs: 2 workers, before 3), and the job `tests` runs in 8 parts instead of 5. Every test still runs once, no time limit is raised. A local `pnpm verify` most likely gets longer by it; chain F measures it.
+
 New for people through these merges: Legal entities, Currencies and Imports (TUI06), Meeting hours (TUI17) and Voice (TAS3) have their entry in Settings, with the feature and right their pages ask. With the voice feature on, every member has "Settings" in the menu.
 
 ## Not met

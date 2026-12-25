@@ -1,5 +1,5 @@
 # CI: runs on pull requests and on pushes to `main`. `pnpm verify` is split over machines: `static`
-# (typecheck, lint, check) and `tests` (the test files in three equal parts, a machine and a
+# (typecheck, lint, check) and `tests` (the test files in eight parts, a machine and a
 # PostgreSQL each); `verify` is green only when all of them are. In the same way `browser` runs the
 # browser suite in three parts and `e2e` is green only when all of them are. Then `migrate` (main
 # only) and `deploy` (main only, after verify, e2e and migrate).
