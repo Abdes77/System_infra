@@ -158,3 +158,10 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | 2207042 as the state of a container: waiting never revives it | S08: made anew once, then the limit says `later` |
 | An id beside `success: false` was believed by every reader, not only Instagram's | S08: `readAnswer` |
 | The lock per Page for the field list is built by TADI | S12, `For TPO6:` |
+
+| Readers of S08 to S15 against the code as built, 25 December 2026 | S08b, S10, S13, S15 and the check script; S09, S11, S12 and S14 fit as they were |
+| Three requests name no account and must not; S08b asked it of every one | S08b names them |
+| `hide` of a comment with one number was a request the guard always refuses | S10: `TypeError`; the guard stays |
+| The live tool's function could not see `--yes` | S13: `args`, and no default for `send` |
+| Hiding the account's own comment at Instagram proves nothing | S13: at Facebook alone |
+| The check script did not run from the archive | `root` by git; S15 names the test instead |

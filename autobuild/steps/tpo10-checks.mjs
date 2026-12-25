@@ -17,7 +17,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const here = dirname(fileURLToPath(import.meta.url));
+// Also from autobuild/archive/TPO10/steps, where the closing measures the KPI again.
+const root = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' }).stdout.trim();
 const PKG = 'packages/posts-wire-meta';
 const RESEARCH = 'docs/research/posting-meta.md';
 const errors = [];
@@ -45,7 +47,7 @@ const TESTS = {
   TPO10S07: { 'instagram/post.test.ts': 35 },
   TPO10S07b: { 'facebook/post.test.ts': 62, 'facebook/reel.test.ts': 125 },
   TPO10S08: { 'instagram/post.test.ts': 175, 'facebook/look.test.ts': 25, 'instagram/look.test.ts': 15, 'change.test.ts': 15 },
-  TPO10S08b: { 'account-of.test.ts': 150, 'accounts.test.ts': 18 },
+  TPO10S08b: { 'account-of.test.ts': 150, 'accounts.test.ts': 44, 'errors.test.ts': 168, 'facebook/post.test.ts': 77, 'facebook/reel.test.ts': 244 },
   TPO10S09: { 'notices.test.ts': 40 },
   TPO10S10: { 'comments.test.ts': 30 },
   TPO10S11: { 'figures.test.ts': 15, 'fields.test.ts': 8 },
