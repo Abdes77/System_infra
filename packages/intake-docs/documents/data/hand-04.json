@@ -1,0 +1,68 @@
+{
+  "id": "hand-04",
+  "group": "hand",
+  "language": "sv",
+  "format": "pdf",
+  "features": ["a list of customers in handwriting", "a scan"],
+  "style": {
+    "look": "ledger",
+    "size": "13pt",
+    "hand": true
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 1.7
+      }
+    ],
+    "ground": {
+      "colour": [210, 210, 208],
+      "grain": 0
+    },
+    "ink": 44,
+    "paper": 222,
+    "noise": 6,
+    "specks": 60,
+    "grey": true,
+    "blur": 0.3,
+    "quality": 62
+  },
+  "content": [
+    {
+      "title": "Ringlista, höst"
+    },
+    {
+      "table": {
+        "name": "Ringlista, höst",
+        "columns": [
+          {
+            "name": "Namn",
+            "width": "34%"
+          },
+          {
+            "name": "Telefon",
+            "width": "34%"
+          },
+          {
+            "name": "Ska ha",
+            "width": "32%"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["Gunilla Ståhl", "070-174 06 61", "Vinterdäck"],
+          ["Amira Haddad", "070-174 06 62", "Ny kedja"],
+          ["Åke Söderqvist", "070-174 06 63", "Lampa fram"],
+          ["Restaurang Måsen", "08-465 004 71", "Två lådcyklar"],
+          ["Kerstin Blåvik", "070-174 06 64", "Barnsits"],
+          ["Jamal Haidari", "070-174 06 65", "Service"],
+          ["Solveig Åhman", "070-174 06 66", "Punktering"],
+          ["Ekbackens skola", "08-465 004 72", "Åtta hjälmar"],
+          ["Viktor Hjälm", "070-174 06 67", "Växelvajer"],
+          ["Ingela Blom", "070-174 06 68", "Sadel, bred"],
+          ["Håkan Sund", "070-174 06 69", "Bromsar"]
+        ]
+      }
+    }
+  ]
+}
