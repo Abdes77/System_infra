@@ -6,14 +6,14 @@
 //   are never clean: they answer pending with the value as `detail`, so the scan job decides.
 // - FILES_SCAN=eicar: the stand-in of development and the suites, named on purpose. It reads the
 //   bytes from the active object store and answers infected exactly when they contain the EICAR
-//   test string, clean otherwise. It is no scanner on the hosted production (`refusalApplies`).
-// - Anything else (unset, empty, a mistyped value, the stand-in on the hosted production): there
+//   test string, clean otherwise. It is a scanner only for the local store of a local run
+//   (`standInAllowed`), never beside a bucket or on a host.
+// - Anything else (unset, empty, a mistyped value, the stand-in anywhere else): there
 //   is no scanner, and no file is called clean: the answer is pending with the detail
 //   `no scanner`, so the scan job keeps the file out of reach and fails it after 24 hours. The
 //   readiness check names `FILES_SCAN` as missing on a production that stores files
 //   (`health/facts.ts`).
 import { GetObjectTaggingCommand } from '@aws-sdk/client-s3';
-import { refusalApplies } from '../domain.ts';
 import {
   type ObjectRef,
   type ObjectStore,
@@ -57,15 +57,29 @@ export function guardDutyVerdict(status: string | undefined): ScanResult {
 /** The detail of the pending answer when no scanner is set. */
 export const NO_SCANNER = 'no scanner';
 
+const norm = (value: string | undefined): string => (value ?? '').trim().toLowerCase();
+
+/**
+ * Whether the stand-in may judge: there is no real bucket, and the run is known to be local
+ * (`APP_ENV` says `development` or `test`, and nothing says it is a host: `VERCEL_ENV`, Render's
+ * `RENDER`, `NODE_ENV=production`). The environment has to say it is local; a missing or mistyped
+ * `APP_ENV` never allows it, so a host nobody recognised cannot call a customer's file clean.
+ */
+function standInAllowed(env: NodeJS.ProcessEnv): boolean {
+  if (norm(env.FILES_S3_BUCKET) !== '' || norm(env.RENDER) !== '') return false;
+  if (!['development', 'test'].includes(norm(env.APP_ENV))) return false;
+  return ['', 'development'].includes(norm(env.VERCEL_ENV)) && norm(env.NODE_ENV) !== 'production';
+}
+
 /**
  * The scanner `FILES_SCAN` names (case and spaces do not count): `guardduty`, the stand-in
- * `eicar`, or null for none. An unset or unknown value names none, and so does the stand-in on
- * the hosted production: it calls every file but one clean, which is no scan of a customer's file.
+ * `eicar`, or null for none. An unset or unknown value names none, and so does the stand-in where
+ * it may not judge: it calls every file but one clean, which is no scan of a customer's file.
  */
 export function scanMode(env: NodeJS.ProcessEnv = process.env): 'guardduty' | 'eicar' | null {
-  const value = (env.FILES_SCAN ?? '').trim().toLowerCase();
+  const value = norm(env.FILES_SCAN);
   if (value === 'guardduty') return 'guardduty';
-  if (value === 'eicar' && !refusalApplies(env)) return 'eicar';
+  if (value === 'eicar' && standInAllowed(env)) return 'eicar';
   return null;
 }
 

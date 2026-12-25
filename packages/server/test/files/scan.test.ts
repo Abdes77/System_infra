@@ -126,7 +126,7 @@ describe('no scanner (FILES_SCAN unset, unknown, or the stand-in on the hosted p
   it('reads the setting: guardduty, the named stand-in, or no scanner', () => {
     expect(scanMode({ FILES_SCAN: ' GuardDuty ' })).toBe('guardduty');
     expect(scanMode({ FILES_SCAN: 'eicar', APP_ENV: 'test' })).toBe('eicar');
-    expect(scanMode({ FILES_SCAN: 'EICAR' })).toBe('eicar');
+    expect(scanMode({ FILES_SCAN: 'EICAR', APP_ENV: ' Development ' })).toBe('eicar');
     for (const value of [undefined, '', '  ', 'guard-duty', 'on', 'true', 'none', 'clamav']) {
       expect(scanMode({ FILES_SCAN: value, APP_ENV: 'test' })).toBeNull();
     }
@@ -134,6 +134,24 @@ describe('no scanner (FILES_SCAN unset, unknown, or the stand-in on the hosted p
     expect(scanMode({ FILES_SCAN: 'eicar', APP_ENV: 'production' })).toBeNull();
     expect(scanMode({ FILES_SCAN: 'eicar', APP_ENV: 'test', VERCEL_ENV: 'production' })).toBeNull();
     expect(scanMode({ FILES_SCAN: 'guardduty', APP_ENV: 'production' })).toBe('guardduty');
+  });
+
+  it('takes the stand-in only without a bucket and only where the environment says it is local', () => {
+    const local = { FILES_SCAN: 'eicar', APP_ENV: 'test' };
+    expect(scanMode(local)).toBe('eicar');
+    expect(scanMode({ ...local, VERCEL_ENV: 'development' })).toBe('eicar');
+    // A host whose APP_ENV is missing or mistyped, with and without a bucket.
+    for (const APP_ENV of [undefined, '', ' ', 'prod', 'live', 'staging', 'preview', 'tset']) {
+      expect(scanMode({ ...local, APP_ENV })).toBeNull();
+      expect(scanMode({ ...local, APP_ENV, NODE_ENV: 'production' })).toBeNull();
+    }
+    // A real bucket, whatever the environment says.
+    expect(scanMode({ ...local, FILES_S3_BUCKET: 'erp-files' })).toBeNull();
+    expect(scanMode({ ...local, APP_ENV: 'development', FILES_S3_BUCKET: 'b' })).toBeNull();
+    // A host that carries a copied local environment file.
+    expect(scanMode({ ...local, VERCEL_ENV: 'preview' })).toBeNull();
+    expect(scanMode({ ...local, RENDER: 'true' })).toBeNull();
+    expect(scanMode({ ...local, NODE_ENV: 'production' })).toBeNull();
   });
 
   it('answers pending, never clean, for an unset or unknown setting', async () => {
