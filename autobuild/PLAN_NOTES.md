@@ -214,3 +214,4 @@ The run goes on on `claude/final-build-tadi-e`; `main` f4948a84c is merged (TADG
 9. The acceptance core is full (order 764): this track adds no suite to the core list of `tools/accept/suites.json`. Its KAD runs stand
    outside with their own command and reading, named in the closing report as "not in the acceptance run yet" (17a, 17b, 18, 19).
 10. A feature key stands after `main`'s in `packages/config/src/features.ts` and in the list of `contract.test.ts` (04b).
+11. No tenant column named `version` unless it is a save counter: a restore renumbers it (order 810). 4150 and 4151 have none; 04a's 4152 neither.
