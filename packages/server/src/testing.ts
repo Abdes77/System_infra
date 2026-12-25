@@ -21,6 +21,7 @@ import {
   createPortalApp,
   dropPortalSettings,
   PORTAL_COOKIE,
+  PORTAL_LINK_HEADER,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   type PortalAppDeps,
@@ -81,6 +82,11 @@ export interface PortalTestApp {
   fetch(request: Request): Promise<Response>;
   /** A client on one portal hostname, with a portal session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): PortalTestClient;
+  /**
+   * A client whose requests carry the token of a public link (`x-portal-link`, any text), and the
+   * cookie of `session` beside it when one is given.
+   */
+  asLink(token: string, host: string, session?: { cookie: string }): PortalTestClient;
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
@@ -271,10 +277,12 @@ function clientOn(
   fetch: (request: Request) => Promise<Response>,
   session: { cookie: string } | null,
   host: string,
+  always: Record<string, string> = {},
 ): PortalTestClient {
   const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
     origin: `https://${host}`,
     ...(session ? { cookie: session.cookie } : {}),
+    ...always,
     ...extra,
   });
   return {
@@ -402,7 +410,12 @@ export function testApp(deps?: AppDeps): TestApp {
 export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
   const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
   const fetch = async (request: Request): Promise<Response> => app.fetch(request);
-  return { fetch, as: (session, host) => clientOn(fetch, session, host) };
+  return {
+    fetch,
+    as: (session, host) => clientOn(fetch, session, host),
+    asLink: (token, host, session) =>
+      clientOn(fetch, session ?? null, host, { [PORTAL_LINK_HEADER]: token }),
+  };
 }
 
 /**

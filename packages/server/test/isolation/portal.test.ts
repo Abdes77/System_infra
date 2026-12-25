@@ -12,7 +12,8 @@
 // on the real clock), B's rows of the four portal tables never reach A, the request buckets never
 // cross (T20C: A's portal traffic never draws on B's, a portal user's or a link's bucket is never a
 // member's or a key's, one id in two tenants is two buckets, a preview name charges the tenant it
-// names only, a cookie of B on A's host is a stranger's), and A at its ceiling of portal users changes nothing for B. Nothing of B may come
+// names only, a cookie of B on A's host is a stranger's), A at its ceiling of portal users changes nothing for B, and
+// a public link is nobody outside its own tenant and after its end (T20D). Nothing of B may come
 // back and nothing of B may change. Tenants of the world and of this file only; the fake inbox
 // only through `readFakeInboxSince`.
 import './faults.ts';
@@ -32,6 +33,7 @@ import {
   CODE_INVALID,
   dropPortalSettings,
   PORTAL_COOKIE,
+  PORTAL_LINK_HEADER,
   PORTAL_LOGO_PATH,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
@@ -41,7 +43,7 @@ import {
   portalHostFor,
   portalRateSubject,
 } from '../../src/portal/index.ts';
-import { portalTokenHash } from '../../src/portal/session.ts';
+import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import {
   portalApp,
   portalSignIn,
@@ -1077,7 +1079,8 @@ describe("B's rows of the portal tables never reach A", () => {
       expect(markers.length).toBeGreaterThan(0);
       const answers = await answersToA();
       for (const [what, answer] of answers) {
-        expect(answer.status, `${what}: ${JSON.stringify(answer.data)}`).toBe(200);
+        const valid = portalEntryOf(what)?.valid ?? [200];
+        expect(valid, `${what}: ${JSON.stringify(answer.data)}`).toContain(answer.status);
       }
       expectNoneOf(answers, markers);
       // A search for B's sentinel or B's address finds no portal user.
@@ -1107,6 +1110,138 @@ describe("B's rows of the portal tables never reach A", () => {
       answers.push([path, answer]);
     }
     expectNoneOf(answers, markers);
+    await expectBUnchanged();
+  });
+});
+
+describe('a public link never crosses tenants and ends for good (T20D)', () => {
+  /** A link of A's own for these cases: the world's one is revoked by the case of `portalLinks.*`. */
+  let ofA: { id: string; token: string };
+  const made: string[] = [];
+  async function linkOfA(over: Parameters<typeof seedLink>[2] = {}) {
+    const token = newPortalToken();
+    const id = await seedLink(w.a.ids.tenantId, w.a.ids.ownerId, {
+      typeId: w.a.ids.sharedTypeId,
+      recordId: w.a.ids.portalRecordId,
+      roleId: w.a.ids.portalRoleId,
+      pageId: w.a.ids.portalLinkPageId,
+      paramName: 'item',
+      ...over,
+      token,
+    });
+    made.push(id);
+    return { id, token };
+  }
+  beforeAll(async () => {
+    ofA = await linkOfA();
+  });
+  afterAll(async () => {
+    await onWorld(
+      w.a,
+      'delete from tenant.portal_links where tenant_id = $1::uuid and id = any($2::uuid[])',
+      [made],
+    );
+  });
+
+  /** A call with a link's token on a portal host, and A's or B's cookie beside it. */
+  const asLink = (
+    token: string,
+    path: string,
+    opts: { on?: Tenant; cookie?: string; input?: unknown } = {},
+  ) =>
+    callAs(
+      portal,
+      {
+        host: (opts.on ?? w.a).ids.portalHost,
+        cookie: opts.cookie ?? null,
+        headers: { [PORTAL_LINK_HEADER]: token },
+      },
+      path,
+      opts.input,
+    );
+  const linkReadable = () =>
+    portalContractProcedures.filter((p) => p.meta.access === 'session-or-link').map((p) => p.path);
+
+  it("tenant portal: T20D: A's link token on B's portal host is NOT_FOUND", async () => {
+    // The premise: on its own host each of the two links shows its own record (`portal.me`, since an
+    // opening is counted in B's usage).
+    const ofB = { id: w.b.ids.portalLinkId, token: w.b.portalLink.token };
+    for (const [on, link] of [
+      [w.a, ofA],
+      [w.b, ofB],
+    ] as const) {
+      const { status, data } = await asLink(link.token, 'portal.me', { on });
+      expect(status, JSON.stringify(data)).toBe(200);
+      expect(data).toMatchObject({ link: { id: link.id }, record: { id: on.ids.portalRecordId } });
+    }
+    const unknown = await asLink('u'.repeat(43), 'portal.linkOpen', { on: w.b });
+    for (const path of linkReadable()) {
+      for (const cookie of [undefined, w.a.portal.cookie, w.b.portal.cookie]) {
+        const answer = await asLink(ofA.token, path, {
+          on: w.b,
+          input: portalEntryOf(path)?.input(w.b.ids),
+          ...(cookie === undefined ? {} : { cookie }),
+        });
+        expect(answer, path).toEqual(unknown);
+      }
+    }
+    expect(unknown).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
+    await expectBUnchanged();
+  });
+
+  it("tenant portal: T20D: A's link names A's record only, also beside B's portal cookie", async () => {
+    for (const cookie of [undefined, w.a.portal.cookie, w.b.portal.cookie]) {
+      const more = cookie === undefined ? {} : { cookie };
+      const me = await asLink(ofA.token, 'portal.me', more);
+      expect(me.status).toBe(200);
+      expect(me.data).toMatchObject({
+        portalUser: null,
+        link: { id: ofA.id },
+        tenant: { id: w.a.ids.tenantId },
+        record: { typeId: w.a.ids.sharedTypeId, id: w.a.ids.portalRecordId },
+      });
+      expect(leaksOf(me.data, w.b)).toEqual([]);
+    }
+    await expectBUnchanged();
+  });
+
+  it('tenant portal: T20D: an expired and a revoked link of A are NOT_FOUND on every procedure they could read', async () => {
+    const expired = await linkOfA({ expiresAt: 'now()' });
+    const revoked = await linkOfA({ revokedAt: 'now()' });
+    // The control: the same row opens while it is neither.
+    expect((await asLink(ofA.token, 'portal.linkOpen')).status).toBe(200);
+    for (const path of linkReadable()) {
+      for (const { token } of [expired, revoked]) {
+        const answer = await asLink(token, path, {
+          cookie: w.a.portal.cookie,
+          input: portalEntryOf(path)?.input(w.a.ids),
+        });
+        expect([answer.status, codeOf(answer.data)], path).toEqual([404, 'NOT_FOUND']);
+      }
+    }
+  });
+
+  it('tenant portal: T20D: every change procedure with a link is 401 and changes nothing, in A and in B', async () => {
+    const changes = portalContractProcedures.filter((p) => p.meta.effect === 'change');
+    expect(changes.map((p) => p.path)).toContain('portal.records.create');
+    await refresh(w.a);
+    const beforeA = await fingerprint(w.a);
+    for (const { path, meta } of changes) {
+      expect(meta.access, path).toBe('session');
+      for (const [on, token] of [
+        [w.a, ofA.token],
+        [w.b, ofA.token],
+        [w.b, w.b.portalLink.token],
+      ] as const) {
+        const answer = await asLink(token, path, {
+          on,
+          cookie: on.portal.cookie,
+          input: portalEntryOf(path)?.input(on.ids),
+        });
+        expect([answer.status, codeOf(answer.data)], path).toEqual([401, 'UNAUTHENTICATED']);
+      }
+    }
+    expect(changed(beforeA, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
     await expectBUnchanged();
   });
 });

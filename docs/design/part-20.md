@@ -321,8 +321,18 @@ in the URL `https://<portal host>/l#<token>`: a fragment is sent to no server. T
 the token from the fragment into `sessionStorage`, removes it from the address
 (`history.replaceState`), and sends it as header `x-portal-link` on each call. Each call checks the row (`expires_at > now()`,
 `revoked_at is null`) with one indexed read, never cached, so an expired or revoked link stops at
-the next request. A link request ignores the `erp_portal` cookie. Opening a link writes nothing
-(counted only in usage: metric `portal_link_opens`). Rejected: the token in a query string
+the next request. The same statement asks whether the portal is switched on, because the gate keeps
+that answer for 30 seconds and the switch ends no link, and reads the member roles the creator holds
+now. Every call then asks `loadLinkAccess` and reads the record through the link's own policy, and
+needs the feature `portal.links`, whichever procedure it calls. The presence of the header alone
+makes a link request, also when it is empty, malformed or sent twice: the `erp_portal` cookie is
+neither read nor set, and nothing falls back to it. Whatever is missing, the answer is one and the
+same `404 NOT_FOUND`. Its time is not made equal (no statement for a malformed token, one for an
+unknown one, several for a live row that lacks its ground): only whoever holds a token of 256 random
+bits could tell the last from the others. No change made in a link's name is ever committed,
+whatever its policy says. Opening a link writes nothing
+(counted only in usage: metric `portal_link_opens`, one for each `portal.linkOpen` that is answered).
+Rejected: the token in a query string
 (logged by proxies), a signed token without a row (cannot be revoked).
 
 **2.22 No server-side rendering.** Decision 002 ("When to revisit") suggested a small
@@ -503,10 +513,10 @@ platform one replaces one function body with the same signature.
 | `session.ts` | `readPortalSession(db, cookie)`: one read: `select s.id, s.portal_user_id, s.expires_at, u.name, u.email, u.status, u.record_type_id, u.record_id, u.role_ids, u.version from tenant.portal_sessions s join tenant.portal_users u on u.tenant_id = s.tenant_id and u.id = s.portal_user_id where s.tenant_id = $1 and s.token_hash = $2 and s.expires_at > now() and u.status = 'active'`; `PORTAL_COOKIE = 'erp_portal'`; cookie writer and clearer |
 | `signin.ts` | 2.5: `startSignIn`, `verifySignIn`, constants `PORTAL_CODE_TTL_S`, `PORTAL_CODE_TRIES` (5), `PORTAL_CODES_PER_HOUR` (5), `PORTAL_TENANT_CODES_PER_HOUR` (200), `PORTAL_START_MIN_MS` (800) |
 | `emails.ts` | `sendPortalCode({ tenantId, to, code, portalName })`, `sendPortalInvitation({ tenantId, to, inviterName, portalName, url })` through `sendEmail`; templates `packages/server/src/emails/portal-code.tsx`, `portal-invitation.tsx`; texts `portalCode.*`, `portalInvitation.*` in `packages/server/src/emails/locales/en.json` |
-| `context.ts` | `PortalContext = { requestId, host, tenant, runtime, features, limits, db, portalUser: PortalUserInfo \| null, link: PortalLinkInfo \| null, subject: { kind: 'user' \| 'link'; id: string } \| null, actor, config, schema, policy, store, configVersion, usage }` (T20A fills up to `actor`; T20B the rest; T20D `link`) |
+| `context.ts` | `PortalContext = { requestId, host, tenant, runtime, features, limits, db, portalUser: PortalUserInfo \| null, link: PortalLinkInfo \| null, subject: { kind: 'user' \| 'link'; id: string } \| null, actor, config, schema, policy, store, configVersion, usage }` (T20A fills up to `actor`; T20B the rest; T20D `link`: `{ id, expiresAt, typeId, recordId, roleId, pageId, paramName }`) |
 | `access.ts` (T20B) | `withPortalAccess(ctx)`: `loadPortalAccess`, the store, `permissionsVersion` (2.13) |
-| `link.ts` (T20D) | `readPortalLink(db, token)`, `withLinkAccess(ctx)` (2.19) |
-| `rpc.ts` | `portalRpcStage(deps)`: the meta of 4.3 per path; access `session`: no valid cookie `401 UNAUTHENTICATED`; `session-or-link`: a link header makes it a link request, else as `session`; `none`; tenant state; `effect`; then the oRPC router with the `PortalContext` |
+| `link.ts` (T20D) | `readPortalLink(db, token)`: the one read of 2.21, null for a value that is no token without a query; `withLinkAccess(ctx, link)` (2.19): `loadLinkAccess`, the link's store, the read of its record; null when a ground is missing |
+| `rpc.ts` | `portalRpcStage(deps)`: the meta of 4.3 per path; access `session`: no valid cookie `401 UNAUTHENTICATED`; `session-or-link`: a link header makes it a link request, else as `session`; `none`; tenant state; `effect`; then the oRPC router with the `PortalContext`. A link request, in this order: `session` `401` and `none` `404`, nothing read; `portal.links` or the procedure's feature off `404`; `readPortalLink` null `404`; `rate.perLink`; tenant state; `effect`; `withLinkAccess` null `404` |
 | `routes/index.ts` | `portalRoutes: PortalRouteModule[]` (`stage: 'open' \| 'host'`, like `RouteModule`): `GET /api/health`, `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the three sign-in routes |
 | `app.ts` | `createPortalApp(deps?)`: request id `p-<newId()>`, the security headers plus `x-robots-tag: noindex, nofollow` and `cache-control: private, no-store` on every answer, the origin check (F-08), the 2 MB body limit, the build check, open routes, `portalHostStage`, usage (`usageStage`), host routes, `portalStateStage`, `/api/rpc/*` to `portalRpcStage`, everything else `404`. The helpers it shares with `createApp` (request id, security headers, origin check, body limit) move to `packages/server/src/middleware/common.ts` and both apps use them |
 | `index.ts` | exports `createPortalApp`, `portalRoutes`, `portalUrlFor`, `resolvePortalHost` |
@@ -541,10 +551,13 @@ Routes of the portal API (no session):
 | `portal.records.list`, `.get`, `.totals`, `.labels` | T20B | `portal`, `session-or-link`, read | as `records.*` | as `records.*` |
 | `portal.records.create`, `.update`, `.remove` | T20B | `portal`, `session`, change | as `records.*` | as `records.*` |
 | `portal.files.info`, `.download` | T20B | `portal`, `session-or-link`, read | as T03's `files.info`, `files.download` | as those |
-| `portal.linkOpen` | T20D | `portal.links`, `session-or-link`, read | none (the header) | `{ link: { id, expiresAt, typeId, recordId, pageId, paramName } }`; `NOT_FOUND` without a valid link |
+| `portal.linkOpen` | T20D | `portal.links`, `session-or-link`, read | none (the header) | `{ link: { id, expiresAt, typeId, recordId, pageId, paramName } }`; `NOT_FOUND` without a valid link, for a signed-in portal user too |
 
 Each handler is one call of `ctx.store` (or the T03 file helpers on top of it), as in the member
 API. In T20A `portal.me` answers `record.label` null and `configVersion` 0; T20B fills them.
+For a link `portal.me` answers `portalUser` null, the `link`, its record with the label the link's
+store gives, and a `permissionsVersion` of the role, the configuration version, the link and the
+record.
 `pnpm contract:export` also writes `contracts/<date>-<build id>-portal.json`, and `pnpm
 check:contract` compares the portal contract with the portal exports of the last 30 days
 (`tools/contract/current.mjs` returns `{ tenant, admin, portal }`).
@@ -1049,6 +1062,10 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   its link. An unknown token has no link, so a stranger could have used up the bucket of the members,
   and in `observe` nothing would have held them off: link requests have three buckets of their own
   that always act.
+- **2.21, 4.2, 4.3 (T20DS04b):** a link request was to check its row only. The portal's switch stands
+  in the gate's cache of 30 seconds and ends no link, so the row's statement asks it; the role, the
+  creator, the page and the record are judged on every request too; `portal.links` is needed for every
+  procedure; the header alone decides, and what the time of a `404` tells is written down.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

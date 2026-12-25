@@ -3,7 +3,8 @@
 // user `readPortalSession` read from their row in this request, in the host's tenant. This never
 // gets the `Request`, so no header, body or query can reach it. A write of that store asks again, in
 // its own transaction, whether the row still says what the access was built from (T20BS09), and
-// whether the rules it is judged by take only what the writer reads (`rules.ts`, T20BS09b).
+// whether the rules it is judged by take only what the writer reads (`rules.ts`, T20BS09b). The access
+// of a public link is made in `link.ts`; nothing changed in its name is ever committed.
 import { loadPortalAccess } from '@erp/config/server';
 import { type Actor, ForbiddenError, registerPreCommitCheck } from '@erp/db';
 import { createRecordStore, type RecordStore } from '@erp/records';
@@ -21,6 +22,15 @@ interface Writer {
 }
 const writers = new WeakMap<Actor, Writer>();
 
+/** The actors of public links: a link only reads, whatever its policy or a handler says. */
+const readers = new WeakSet<Actor>();
+
+/** `actor` as one whose changes are refused before they commit (`ForbiddenError`). */
+export function readOnlyActor(actor: Actor): Actor {
+  readers.add(actor);
+  return actor;
+}
+
 /** The session a write came with is over, or its user is no longer active. */
 export class PortalSessionEnded extends Error {}
 
@@ -30,10 +40,11 @@ export class PortalSessionEnded extends Error {}
  * same record as when the request began (else `ForbiddenError`; the next request is judged by the new
  * ones). It runs once the write has its record's lock, and `for share` makes a disabling, an ending
  * or a change of the user that comes later wait for the write. Then the rules of the type: one that
- * takes something out of the writer's reach refuses the write (`onlyReadableRules`). Every other
- * change passes.
+ * takes something out of the writer's reach refuses the write (`onlyReadableRules`). A change of a
+ * public link is always refused. Every other change passes.
  */
 registerPreCommitCheck(async (change, tx) => {
+  if (readers.has(change.actor)) throw new ForbiddenError();
   const writer = writers.get(change.actor);
   if (writer === undefined) return;
   const { user, write } = writer;

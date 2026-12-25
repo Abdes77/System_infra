@@ -1,13 +1,20 @@
 // `/api/rpc/*` of a portal host (docs/design/part-20.md 4.2 and 4.3), driven by each portal
 // procedure's `meta`, in the order of design 4.2: an unknown path is not found; the access rule
 // (`session`: the `erp_portal` cookie of this host read with `readPortalSession` in the host's
-// tenant, else `401 UNAUTHENTICATED`; `session-or-link` behaves as `session` until T20D adds
-// links); the subject's request bucket (`rate.portal`, `rate.ts`; the tenant's was charged by
+// tenant, else `401 UNAUTHENTICATED`; `session-or-link` the same, or a public link); the subject's
+// request bucket (`rate.portal`, `rate.ts`; the tenant's was charged by
 // `portalRateStage` before this stage and is not charged again); the tenant's state and the
 // feature key; the non-payment stage (`restricted` refuses `change` with `TENANT_READ_ONLY`); then
 // the oRPC router of the portal contract with a `PortalContext`. Only `portalContract` is served
 // here: no member procedure has a path on a portal host. The member API never reads `erp_portal`,
 // and this stage never reads the sign-in library's cookie (tenancy §6.7).
+//
+// A link request (`isLinkRequest`: the header `x-portal-link` is present, with any value) is judged by
+// that header alone (design 2.21, permissions.md §5.7): the cookie is neither read nor set, and
+// nothing falls back to it. It needs the feature `portal.links` whatever it calls, its link's own
+// bucket (`rate.perLink`) is charged once the row is read and `rate.portal` never, and every reason
+// why a link does not open is the one `404 NOT_FOUND`. A `session` procedure answers it `401`
+// before anything about the link is read.
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
 import { getTenantDb } from '@erp/db';
 import { implement, type Router } from '@orpc/server';
@@ -22,7 +29,13 @@ import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
 import { withPortalAccess } from './access.ts';
 import type { PortalContext, PortalEnv, PortalSubject, PortalUserInfo } from './context.ts';
-import { portalRateRefusal } from './rate.ts';
+import {
+  PORTAL_LINKS_FEATURE,
+  type PortalLinkRow,
+  readPortalLink,
+  withLinkAccess,
+} from './link.ts';
+import { isLinkRequest, PORTAL_LINK_HEADER, portalLinkRefusal, portalRateRefusal } from './rate.ts';
 import { portalCookieOf, readPortalSession, sessionHostOf } from './session.ts';
 
 export const PORTAL_RPC_PREFIX = '/api/rpc';
@@ -62,14 +75,26 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     const host = c.get('host');
     const tenant = host?.tenant;
     const requestId = c.get('requestId');
-    if (!meta || !tenant) return errorResponse('NOT_FOUND', undefined, requestId);
+    const notFound = () => errorResponse('NOT_FOUND', undefined, requestId);
+    const unauthenticated = () => errorResponse('UNAUTHENTICATED', undefined, requestId);
+    if (!meta || !tenant) return notFound();
     const db = getTenantDb(tenant.id);
 
-    // Access. `session-or-link` is `session` until T20D: no link is read yet.
+    // Access: the link of a link request, and nothing else of it; else the session.
     let portalUser: PortalUserInfo | null = null;
-    if (meta.access !== 'none') {
+    let link: PortalLinkRow | null = null;
+    if (isLinkRequest(c.req.raw)) {
+      if (meta.access === 'session') return unauthenticated();
+      const { features, limits } = c.get('runtime');
+      if (meta.access === 'none' || !features.includes(PORTAL_LINKS_FEATURE)) return notFound();
+      if (!features.includes(meta.feature)) return notFound();
+      link = await readPortalLink(db, c.req.header(PORTAL_LINK_HEADER));
+      if (link === null) return notFound();
+      const limited = await portalLinkRefusal(c, { tenantId: tenant.id, limits, linkId: link.id });
+      if (limited) return limited;
+    } else if (meta.access !== 'none') {
       portalUser = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
-      if (portalUser === null) return errorResponse('UNAUTHENTICATED', undefined, requestId);
+      if (portalUser === null) return unauthenticated();
     }
     const subject: PortalSubject | null = portalUser ? { kind: 'user', id: portalUser.id } : null;
 
@@ -85,9 +110,8 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
 
     // The tenant's state and the procedure's feature key.
     const runtime = await deps.runtime.get(tenant.id);
-    if (runtime?.status !== 'active') return errorResponse('NOT_FOUND', undefined, requestId);
-    if (!runtime.features.includes(meta.feature))
-      return errorResponse('NOT_FOUND', undefined, requestId);
+    if (runtime?.status !== 'active') return notFound();
+    if (!runtime.features.includes(meta.feature)) return notFound();
 
     // The effect: `restricted` refuses `change`, `shut` everything (`portalShutStage` already did).
     const refused = stageRefusal(meta, runtime.billing.stage);
@@ -112,12 +136,14 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
       configVersion: 0,
       usage: usageOf(c.req.raw),
     };
+    // Every procedure whose `access` is not `none` has a portal user or a link here, and so an access.
+    const acting = link ? await withLinkAccess(context, link) : await withPortalAccess(context);
+    if (acting === null) return notFound();
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: PORTAL_RPC_PREFIX,
-      // Every procedure whose `access` is not `none` has a portal user here, and so an access.
-      context: await withPortalAccess(context),
+      context: acting,
     });
-    if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
+    if (!matched) return notFound();
     response.headers.set('x-request-id', requestId);
     await retryAfterOf(response);
     return withRetryAfter(context, response);

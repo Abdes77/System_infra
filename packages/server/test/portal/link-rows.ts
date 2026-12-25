@@ -1,11 +1,12 @@
-// Rows of `tenant.portal_links` for the suites of what ends a link (T20DS03b): written and read as the
-// table's owner, inside the tenant's setting. A link made here need not open: only its creator, its
-// end and whether it is revoked count.
+// Rows of `tenant.portal_links` for the suites of what ends a link (T20DS03b) and of what opens one
+// (T20DS04b): written and read as the table's owner, inside the tenant's setting. A link made here
+// opens only when the test gives it a token it knows and the ids of its own configuration.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 
-async function onTenant<T>(tenantId: string, sql: string, params: unknown[]): Promise<T[]> {
+/** Runs `sql` on a tenant's rows; `$1` is the tenant's id, `params` follow. */
+export async function onTenant<T>(tenantId: string, sql: string, params: unknown[]): Promise<T[]> {
   return withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
@@ -33,7 +34,7 @@ export interface LinkRow {
 export async function seedLink(
   tenantId: string,
   createdBy: string,
-  over: Partial<LinkRow> = {},
+  over: Partial<LinkRow> & { token?: string } = {},
 ): Promise<string> {
   const id = over.id ?? newId();
   await onTenant(
@@ -46,7 +47,7 @@ export async function seedLink(
              ${over.createdAt ?? 'now()'})`,
     [
       id,
-      portalTokenHash(newPortalToken()),
+      portalTokenHash(over.token ?? newPortalToken()),
       over.typeId ?? newId(),
       over.recordId ?? newId(),
       over.roleId ?? newId(),
@@ -57,6 +58,36 @@ export async function seedLink(
     ],
   );
   return id;
+}
+
+/**
+ * Every row of the tenant as text, by table: every table of schema `tenant`, from the catalog, so a
+ * table added later is read too.
+ */
+export async function tenantRows(tenantId: string): Promise<Record<string, string>> {
+  return withConn('migrator', 'tenant', async (c) => {
+    const tables = (await c.query(
+      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition order by 1`,
+    )) as { name: string }[];
+    await c.query('begin');
+    await c.query(
+      `select set_config('app.tenant_id', $1, true),
+              set_config('max_parallel_workers_per_gather', '0', true)`,
+      [tenantId],
+    );
+    const rows = (await c.query(
+      tables
+        .map(
+          ({ name }) =>
+            `select '${name}' as name, coalesce(string_agg(x::text, chr(10) order by x::text), '') as rows
+               from tenant."${name}" x`,
+        )
+        .join(' union all '),
+    )) as { name: string; rows: string }[];
+    await c.query('commit');
+    return Object.fromEntries(rows.map((row) => [row.name, row.rows]));
+  });
 }
 
 /** Whether each of these links is revoked, in the order given. */
