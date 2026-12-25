@@ -2887,6 +2887,86 @@ export const countryPackEntities = tenantSchema.table(
   ],
 );
 
+export const taxEntitySettings = tenantSchema.table(
+  'tax_entity_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    packId: text('pack_id').notNull(),
+    offeredCodes: text('offered_codes').array(),
+    defaultSalesCode: text('default_sales_code'),
+    defaultPurchaseCode: text('default_purchase_code'),
+    exemptionOptions: text('exemption_options').array().notNull().default(sql`'{}'::text[]`),
+    knownCodes: text('known_codes').array().notNull().default(sql`'{}'::text[]`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('tax_entity_settings_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+  ],
+);
+
+export const taxRegistrations = tenantSchema.table(
+  'tax_registrations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    country: text('country').notNull(),
+    region: text('region'),
+    scheme: text('scheme').notNull(),
+    vatNumber: text('vat_number').notNull().default(''),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('tax_registrations_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check('tax_registrations_region_check', sql`${t.region} is null or ${t.region} ~ '^[A-Z]{2}$'`),
+    check('tax_registrations_scheme_check', sql`${t.scheme} in ('vat', 'oss', 'us_sales_tax')`),
+    check(
+      'tax_registrations_region_scheme_check',
+      sql`(${t.scheme} = 'us_sales_tax') = (${t.region} is not null)`,
+    ),
+    uniqueIndex('tax_registrations_key').on(
+      t.tenantId,
+      t.legalEntityId,
+      t.country,
+      sql`coalesce(${t.region}, '')`,
+      t.scheme,
+    ),
+  ],
+);
+
+export const taxVatChecks = tenantSchema.table(
+  'tax_vat_checks',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    country: text('country').notNull(),
+    number: text('number').notNull(),
+    status: text('status').notNull(),
+    name: text('name').notNull().default(''),
+    address: text('address').notNull().default(''),
+    requestIdentifier: text('request_identifier').notNull().default(''),
+    requester: text('requester').notNull().default(''),
+    source: text('source').notNull(),
+    checkedAt: at('checked_at').notNull(),
+    checkedBy: uuid('checked_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('tax_vat_checks_status_check', sql`${t.status} in ('valid', 'invalid')`),
+    check('tax_vat_checks_source_check', sql`${t.source} in ('vies', 'fixture')`),
+    index('tax_vat_checks_number_idx').on(t.tenantId, t.country, t.number, t.checkedAt.desc()),
+  ],
+);
+
 // Tests with real visitors, companies or cases (track TAB1, migration 4301, docs/design/part-43.md):
 // the tests about the tenant's own things; schema `platform` has the same three tables. The database
 // refuses a change of what is tested after the start.

@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (25 December 2026, 05:16 UTC)
+# TIMPS1 · Hand-over (25 December 2026, 05:18 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -8,6 +8,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 - 20 of 21 steps built, reviewed, closed and pushed: all but **S12**. The independent review of the whole track (S11) and its own review both say approve. Last whole verify: exit 0 in 3,164 s, 97,621 tests (S11, no code changed since), K1 0 leaks in 4,006
   cases, K2 100 %. That tree holds main up to b069e2035.
+- After S11 main 8bd90d915 was merged (TIMPL1, T15K, repairs 4 and 5 of the keeper). Typecheck, lint and check pass on it. **Its whole verify was started at 05:20 UTC and writes its own result to `VERIFY_MERGE.md` beside this file; without that file it was not finished.**
 - **The run is paused** (`ab.mjs resume` before `next`). The account is cut off about 05:45 UTC on 25 December until 29 December 21:00 UTC.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
@@ -35,7 +36,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Not verified
 
-- The last whole `pnpm verify` that passed is that of S08b's review (3,043 s, 95,219 tests), before the merge of b069e2035.
+- The merge of main 8bd90d915: see `VERIFY_MERGE.md`. K1 on that tree was not run.
 - `pnpm test:e2e` was not run on this branch. A worker with one core was not measured. No step was tried on a hosted system.
 
 ## Traps
