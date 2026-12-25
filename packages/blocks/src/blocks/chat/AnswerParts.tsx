@@ -1,8 +1,13 @@
 // One answer: its text, or why there is none, in the bubble; every other part under the bubble in
-// the answer's order, so that a reader sees that it belongs to this answer.
+// the answer's order, so that a reader sees that it belongs to this answer. This file holds the
+// one switch over the kinds of a part and is the only place that knows them.
 import { useTranslation } from '@erp/i18n';
+import { Component, type ReactNode } from 'react';
+import type { AskPart } from '../../hooks.ts';
 import { AnswerText } from './AnswerText.tsx';
 import type { Decisions } from './decisions.ts';
+import { PartTable } from './parts/PartTable.tsx';
+import { RecordChip } from './parts/RecordChip.tsx';
 import { answerNotice, type ShownMessage, textOf } from './shown.ts';
 
 export interface AnswerPartsProps {
@@ -26,15 +31,51 @@ export function AnswerParts({ message }: AnswerPartsProps) {
           {text ? <AnswerText text={text} /> : null}
         </div>
       ) : null}
-      {others.map((_, i) => (
-        <p
-          // The parts of an answer keep their order.
-          key={`${i}`}
-          className="text-muted-foreground text-sm"
-        >
-          {t('chat.parts.unknown')}
-        </p>
+      {others.map((part, i) => (
+        // The parts of an answer keep their order.
+        <PartBoundary key={`${i}`}>
+          <Part part={part} />
+        </PartBoundary>
       ))}
     </>
   );
+}
+
+function Unknown() {
+  const { t } = useTranslation('records');
+  return <p className="text-muted-foreground text-sm">{t('chat.parts.unknown')}</p>;
+}
+
+// Part 46 (TAS5, TAS7): a part of the kind of a screen is drawn here with `AnswerScreen` of the
+// runtime; not built.
+function Part({ part }: { part: AskPart }) {
+  switch (part.kind) {
+    case 'text': {
+      const { text }: Extract<AskPart, { kind: 'text' }> = part;
+      return <AnswerText text={text} />;
+    }
+    case 'record': {
+      const { typeId, id }: Extract<AskPart, { kind: 'record' }> = part;
+      return <RecordChip typeId={typeId} id={id} />;
+    }
+    case 'table': {
+      const { typeId, ids, fieldIds }: Extract<AskPart, { kind: 'table' }> = part;
+      return <PartTable typeId={typeId} ids={ids} fieldIds={fieldIds} />;
+    }
+    default:
+      return <Unknown />;
+  }
+}
+
+/** A part that fails to draw says so and leaves the rest of the answer. */
+class PartBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render() {
+    return this.state.failed ? <Unknown /> : this.props.children;
+  }
 }

@@ -9714,3 +9714,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI16S05: when the server refuses the cursor of "Load more" (`invalid_cursor`), the list starts over from its first page without an error (board order 644); every other failure keeps what is shown and says so.
 - TUI16S05: an entry on both the old list and the page read again joins them only when it stayed in its place; one that moved up with a new answer does not (entries between could be missing).
 - TUI16S05: after a delete that failed the focus is on "Delete" in the dialog (both buttons were disabled while it ran, and a disabled button loses the focus).
+- TUI16S06: a table of an answer shows its first 10 rows and "Show all"; rows the person may not read stay in their place as "Not available" and are counted, and with 20 ids it says there may be more (default 6 of the track's spec: more rows than shown is said).
+- TUI16S06: a value without words (an org unit, an unknown option, an unreadable reference, person or company) is "Not available", never its id (default 7 of the track's spec; blocks have no names of units yet).
+- TUI16S06: a table whose chosen columns are all unavailable shows the type's label field (else its first field), so that the rows can still be told apart; one with no row left shows its name and the note only.

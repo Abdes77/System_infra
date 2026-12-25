@@ -676,7 +676,7 @@ describe('what is drawn and said', () => {
     expect(item.querySelector('a, img, button, b, [data-slot]')).toBeNull();
     expect(item.textContent).toContain('<b>raw</b> [here](https://x.test)');
     // The other parts stand under the bubble, in the same item.
-    expect(item.lastElementChild?.textContent).toBe('This part cannot be shown.');
+    expect(item.lastElementChild?.textContent).toBe('Not available');
     expect(item.lastElementChild?.querySelector('h4')).toBeNull();
   });
 

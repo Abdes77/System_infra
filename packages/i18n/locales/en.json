@@ -622,7 +622,20 @@
         "new": "New conversation"
       },
       "parts": {
-        "unknown": "This part cannot be shown."
+        "unknown": "This part cannot be shown.",
+        "notAvailable": "Not available",
+        "empty": "Empty",
+        "open": "Open {{label}} ({{type}})",
+        "table": "Table: {{type}}",
+        "tableLoading": "Loading the table…",
+        "tableFailed": "The table could not be loaded.",
+        "showAll": "Show all {{total}}",
+        "showing": "Showing {{shown}} of {{total}} rows.",
+        "missing_one": "{{count}} record is not available.",
+        "missing_other": "{{count}} records are not available.",
+        "columns_one": "{{count}} column is not available.",
+        "columns_other": "{{count}} columns are not available.",
+        "most": "A table holds at most 20 records; there may be more."
       },
       "said": {
         "table_one": "With {{count}} table.",
