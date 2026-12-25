@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T20DS02a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "ced1a27c062929ce715009787008bc12b6d92137",
     "issued": false,
-    "issued_at": "2026-12-25T02:34:35Z"
+    "issued_at": "2026-12-25T02:35:14Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T20DS01": {
@@ -75,7 +77,7 @@
     "T20DS06",
     "T20DS07"
   ],
-  "watchdog": null,
+  "watchdog": "trig_012EBHb8aCwVo5VG1U2JofVZ",
   "runner_started_at": "2026-12-25T00:30:41Z",
   "taken_over_at": "2026-12-25T02:35:11Z"
 }

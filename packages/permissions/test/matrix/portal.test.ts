@@ -2,7 +2,8 @@
 // frozen `../contract/matrix.test.ts`). Every case of `portal-oracle.ts` runs through
 // `buildAccessPolicy`, with the linked record of a portal user as `portalRecord`, and through the
 // record store on both storage settings. Records are made and the stored state is read through a
-// `systemPolicy()` store, and what is observed must be what the suite's own model expects.
+// `systemPolicy()` store, and what is observed must be what the suite's own model expects. The
+// policy of a public link is narrowed as a link's is (2.19): `restrictRecord`, `readOnlyPolicy`.
 import { isDeepStrictEqual } from 'node:util';
 import {
   ForbiddenError,
@@ -23,7 +24,12 @@ import {
 } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type AccessPolicy, buildAccessPolicy } from '../../src/index.ts';
+import {
+  type AccessPolicy,
+  buildAccessPolicy,
+  readOnlyPolicy,
+  restrictRecord,
+} from '../../src/index.ts';
 import { roleSets } from '../contract/matrix-oracle.ts';
 import { actorOf } from '../contract/support.ts';
 import {
@@ -38,6 +44,7 @@ import {
   type FilterKey,
   fieldKeys,
   idOf,
+  isLink,
   type KeyValues,
   LINK,
   linkedOf,
@@ -94,10 +101,44 @@ it('the portal matrix has at least 300 cases (design part 20, 5.3)', () => {
   expect(count).toBeGreaterThanOrEqual(300);
 });
 
+/** Allowed: the record is shown, listed, saved or deleted; anything else is a refusal. */
+const allowed = (o: Outcome) =>
+  o === 'deleted' || (typeof o === 'object' && !('listed' in o && o.listed.length === 0));
+
+it('at least 150 cases are of a public link, on both storage settings (design part 20, 5.3)', () => {
+  const named = STORAGES.map((s) =>
+    portalCases(portalTypes(s), roleSets).filter((c) => /\blink\b/.test(c.name)),
+  );
+  expect(named.flat().every((c) => isLink(c.subject))).toBe(true);
+  expect(named.flat().length).toBeGreaterThanOrEqual(150);
+  for (const cases of named) expect(cases.length).toBeGreaterThanOrEqual(75);
+});
+
+it('a link reads its record and what is tied to it, and writes nothing (design part 20, 2.19)', () => {
+  const cases = portalCases(portalTypes('json'), roleSets).filter((c) => c.subject === 'link to A');
+  const writes = cases.filter((c) => c.action !== 'get' && c.action !== 'list');
+  expect(new Set(writes.map((c) => c.action))).toEqual(new Set(['create', 'update', 'remove']));
+  expect(writes.filter((c) => c.expected !== 'forbidden' && c.expected !== 'not_found')).toEqual(
+    [],
+  );
+  /** The records some role set shows a link to account A, by `get` and by `list`. */
+  const gets = cases.filter((c) => c.action === 'get' && allowed(c.expected));
+  const lists = cases.flatMap((c) =>
+    typeof c.expected === 'object' && 'listed' in c.expected ? c.expected.listed : [],
+  );
+  const tied = [
+    'account A',
+    'invoice of A',
+    'project of A',
+    'project of A and B',
+    'ticket of A',
+    "ticket of A, the member's",
+  ];
+  expect([...new Set(gets.map((c) => c.record))].sort()).toEqual(tied);
+  expect([...new Set(lists)].sort()).toEqual(tied);
+});
+
 it('every action has cases it allows and cases it refuses (design part 20, 5.3)', () => {
-  /** Allowed: the record is shown, listed, saved or deleted; anything else is a refusal. */
-  const allowed = (o: Outcome) =>
-    o === 'deleted' || (typeof o === 'object' && !('listed' in o && o.listed.length === 0));
   const cases = portalCases(portalTypes('json'), roleSets);
   for (const action of ACTIONS) {
     const seen = new Set(cases.filter((c) => c.action === action).map((c) => allowed(c.expected)));
@@ -126,7 +167,10 @@ describe.each(STORAGES)('portal matrix on %s storage', (storage) => {
   /** The id behind an account key: the shared account, or the case's own one of that key. */
   const accountId = (key: AccountKey, c?: PortalCase): string =>
     (c?.record === key ? own.get(c.name) : undefined)?.id ?? shared[key].id;
-  /** The store of a case: its roles' policy for its subject with the subject's linked record. */
+  /**
+   * The store of a case: its roles' policy for its subject with the subject's linked record, for a
+   * link narrowed to that record and read-only.
+   */
   const as = (c: PortalCase): RecordStore => {
     const id = userIds[c.subject];
     const linked = linkedOf(c.subject);
@@ -135,17 +179,19 @@ describe.each(STORAGES)('portal matrix on %s storage', (storage) => {
       linked === undefined
         ? { id }
         : { id, portalRecord: linked === null ? null : accountId(linked, c) };
-    return store(buildAccessPolicy(c.roles, user), c.subject);
+    const policy = buildAccessPolicy(c.roles, user);
+    if (!isLink(c.subject)) return store(policy, c.subject);
+    const recordId = accountId(linked as AccountKey, c);
+    return store(readOnlyPolicy(restrictRecord(policy, types.account.id, recordId)), c.subject);
   };
 
   /** Values by field key as the store takes them: by field id, an account by its id. */
   function real(type: TypeKey, values: KeyValues): Values {
-    const link = type === 'account' ? undefined : LINK[type];
-    const key = link && (values[link] as AccountKey | null | undefined);
-    return byId(
-      types[type],
-      link && key ? { ...values, [link]: accountId(key) } : values,
-    ) as Values;
+    const link = LINK[type];
+    const named = link && (values[link] as AccountKey | AccountKey[] | null | undefined);
+    if (!link || !named) return byId(types[type], values) as Values;
+    const ids = Array.isArray(named) ? named.map((key) => accountId(key)) : accountId(named);
+    return byId(types[type], { ...values, [link]: ids }) as Values;
   }
   const seed = (record: RecordKey): Promise<RecordRow> => {
     const s = seedOf(record);

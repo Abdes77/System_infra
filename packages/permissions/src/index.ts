@@ -18,6 +18,7 @@ export {
   namedRule,
   readOnlyPolicy,
 } from './policy.ts';
+export { restrictRecord } from './portal.ts';
 export { buildServicePolicy, type CoverIssue, coverIssues } from './service.ts';
 export { expandTagRules, hasUnexpandedTags } from './tags.ts';
 export * from './vars.ts';

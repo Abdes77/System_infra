@@ -270,10 +270,13 @@ link names a record, a portal role, a page with an `id` parameter, and an expiry
 needs no sign-in. Its access is the portal role's policy built with `user = { id: <link id>,
 portalRecord: <record id> }`, then narrowed: `restrictRecord(policy, typeId, recordId)` (new pure
 function, `packages/permissions/src/portal.ts`) adds `and id eq <record id>` to every action of
-the record's own type, and `readOnlyPolicy` (part 4) removes every write. Other types are reached
-only through the role's own rules, which for a portal role are written relative to
-`user.portalRecord`. So a link role is written for the record it shares ("shared quote": quote
-read `id eq user.portalRecord`, quote lines read `via quote`).
+the record's own type, and `readOnlyPolicy` (part 4) removes every write. Another type stays
+readable only when every way its `read` allows is tied to that record: a condition that names the
+record in a field, or a link rule, which leads to the record or to rows of a type that is tied
+itself. Of any other type a link shows nothing, so labels of untied types disappear, and a type
+read `via` an untied one, the linked type included, shows nothing (a quote read `via` a project
+that is read by a condition of its own). So a link role is written for the record it shares
+("shared quote": quote read `id eq user.portalRecord`, quote lines read `via quote`).
 
 **2.20 Who may create a link.** Any member, feature `portal.links`, when all hold: they can read
 the record (`store.get`), the record type's named action `export` allows it (T12D:
@@ -561,9 +564,18 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
   For the type, each action whose rule allows becomes: `when` = `X` when it had none, else
   `{ op: 'and', args: [when.root, X] }` (version 1); each `via` branch's own `when` likewise.
   Since a rule allows the rows where `when` holds or a branch holds (part 12, 2.10), every allowed
-  row then has that id. An action that did not allow stays `{ allow: false }`; other types and the
-  `hidden` and `readonly` lists are unchanged. A combined condition that grows past the limits of
-  records.md §4.1 is refused and allows nothing (permissions §2.6).
+  row then has that id. A rule with `via` and no `when` gets the false `when`, not `X`: it admits
+  through its branches only. "Each action" includes the named ones; a type that only `all` allows
+  gets an entry of its own. An action that did not allow stays `{ allow: false }`. A combined
+  condition that grows past the limits of records.md §4.1 is refused and allows nothing
+  (permissions §2.6); in a branch, that branch goes.
+  Every other type, and `all`: when the `when` of its `read` is not tied to the record, every
+  action is `{ allow: false }`. Tied is a node that compares a field with `recordId` (`eq`; `in`
+  and `hasAny` with that value alone; `hasAll` whose list holds it), an `and` with a tied argument
+  and an `or` whose arguments are all tied (the empty one is false); nothing else, `not` and `ne`
+  included. A `via` branch needs no test: the store follows it one step under this same policy.
+  Each other action of a tied type is judged alone in the same way. A `recordId` that is no
+  lower-case UUID allows nothing at all; the `hidden` and `readonly` lists are unchanged.
 
 ### 4.6 Jobs and events
 
@@ -689,8 +701,10 @@ field; a portal role with `OWN_RECORDS` on update; a member role holding `user.p
 (allows nothing through it); each pair with the frozen four roles. Subjects: portal users of two
 linked records and none. Actions: `get`, `list` with a filter, `update`, `create`, `remove`, on
 both storage settings. T20D adds the link: `restrictRecord` plus `readOnlyPolicy` over the same
-role sets, for the linked record, another record of the type and a line through `via`. At least
-300 cases (T20B) and 150 more (T20D).
+role sets, for the linked record, another record of the type, a line through `via`, a line of
+another record, a record that names the linked one in a `multiReference` and a record of an untied
+type; every write is refused. The model reads by itself, from the roles, which rules are tied. At
+least 300 cases (T20B) and 150 more (T20D).
 
 ### 5.4 What each independent reviewer must examine
 
@@ -954,6 +968,9 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   T06C: the true needs are per track above. Part 12's remark that part 20 "passes `kind: 'portal'`
   to the network check" does not apply: the portal API never runs that check (portal users are not
   members; 2.2).
+- **2.19, 4.5, 5.3 (T20DS02a):** `restrictRecord` was to change no other type than the linked one. A
+  role may read another type by a condition of its own, or without one, and a link would then show
+  all of it: another type stays readable only where it is tied to the record.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

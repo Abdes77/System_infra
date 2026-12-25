@@ -5,12 +5,17 @@
 // `update` and `remove` on the linked record, on another record of its type and on the lines
 // (invoices) and tickets of either.
 //
+// The cases of a public link (design part 20, 2.19 and 5.3; T20DS02a) run the same role sets once
+// more, for subjects that are links: what the role reads, but of the linked record's type that
+// record only, of another type only what each reading rule ties to the record, and no write. The
+// model says so by itself: which rule is tied it reads from the `RoleDef`s.
+//
 // The model is independent of the code it judges: it reads the `RoleDef`s, puts the linked record
 // of the subject in the place of `user.portalRecord` itself, follows the one `via` step itself
 // from the rows below, and evaluates conditions with its own small evaluator. It uses neither
-// `expandRoleVars` nor `buildAccessPolicy` nor the record store nor `evaluate`, and imports types
-// only. The clauses it follows (docs/contracts/permissions.md): §1.3, §1.5, §2.1 to §2.4, §3.1,
-// §3.2, §3.4, §3.5, §4.1 to §4.3.
+// `expandRoleVars` nor `buildAccessPolicy` nor `restrictRecord` nor the record store nor
+// `evaluate`, and imports types only. The clauses it follows (docs/contracts/permissions.md):
+// §1.3, §1.5, §2.1 to §2.4, §3.1, §3.2, §3.4, §3.5, §4.1 to §4.3.
 //
 // The model works in keys, not ids: a record is `'account A'`, a subject `'customer of A'`. The
 // test maps the keys to the ids it made; the roles name no id but field and type ids.
@@ -23,18 +28,31 @@ type Json = Record<string, unknown>;
 
 export const STORAGES = ['json', 'table'] as const;
 export type Storage = (typeof STORAGES)[number];
-export const TYPE_KEYS = ['account', 'invoice', 'ticket'] as const;
+/** The types the cases of the portal users run on; those of a link run on all of them. */
+const PORTAL_TYPE_KEYS = ['account', 'invoice', 'ticket'] as const;
+export const TYPE_KEYS = [...PORTAL_TYPE_KEYS, 'project', 'note'] as const;
 export type TypeKey = (typeof TYPE_KEYS)[number];
 export type PortalTypes = Record<TypeKey, RecordTypeDef>;
-/** The field that points at the account: the link a `via` rule follows. */
-export const LINK = { invoice: 'customer', ticket: 'account' } as const;
+/** The field that points at the account (a project: at several); an account and a note have none. */
+export const LINK: Partial<Record<TypeKey, string>> = {
+  invoice: 'customer',
+  ticket: 'account',
+  project: 'accounts',
+};
+
+const linkKey = (type: TypeKey): string => {
+  const key = LINK[type];
+  if (!key) throw new Error(`portal: ${type} points at no account`);
+  return key;
+};
 
 const sid = (n: number) => `0190da70-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 
 /**
  * The suite's own types for one storage setting. Each has the three fields of the frozen roles
  * (`number`, `choice`, `money`); an invoice has a reference `customer` and a ticket a reference
- * `account`, both to the account type. On `table` storage every field but `choice` has a column.
+ * `account`, both to the account type; a project has a multi-reference `accounts` to it, a note
+ * nothing. On `table` storage every field but `choice` and `accounts` has a column.
  */
 export function portalTypes(storage: Storage): PortalTypes {
   const base = storage === 'json' ? 0x100 : 0x200;
@@ -57,9 +75,12 @@ export function portalTypes(storage: Storage): PortalTypes {
         field(1, 'number', { type: 'number' }, 'c_numeric'),
         field(2, 'choice', { type: 'choice', options }, ''),
         field(3, 'money', { type: 'money' }, 'c_money'),
-        ...(key === 'account'
-          ? []
-          : [field(4, LINK[key], { type: 'reference', targetTypeId: accountId }, 'c_uuid')]),
+        ...(key === 'invoice' || key === 'ticket'
+          ? [field(4, linkKey(key), { type: 'reference', targetTypeId: accountId }, 'c_uuid')]
+          : []),
+        ...(key === 'project'
+          ? [field(4, linkKey(key), { type: 'multiReference', targetTypeId: accountId }, '')]
+          : []),
       ],
     };
   };
@@ -67,6 +88,8 @@ export function portalTypes(storage: Storage): PortalTypes {
     account: type(0x10, 'account'),
     invoice: type(0x20, 'invoice'),
     ticket: type(0x30, 'ticket'),
+    project: type(0x40, 'project'),
+    note: type(0x50, 'note'),
   };
 }
 export const schemaOf = (types: PortalTypes): SchemaView => ({
@@ -84,7 +107,8 @@ export function idOf(type: RecordTypeDef, key: string): string {
 /**
  * Who asks. `linked` is the record a portal user stands for, `null` for a portal user without one;
  * a member has no such member at all (§2.1). `a deleted account` is one more portal user: only for
- * them does the line of a deleted customer name their own linked record.
+ * them does the line of a deleted customer name their own linked record. The last ones are public
+ * links (`link`): their `user.id` is the id of the link, and their access is narrowed to the record.
  */
 export const SUBJECTS = {
   'customer of A': { linked: 'account A' },
@@ -92,9 +116,16 @@ export const SUBJECTS = {
   'customer without a record': { linked: null },
   'customer of a deleted account': { linked: 'deleted account' },
   member: {},
-} as const satisfies Record<string, { linked?: string | null }>;
+  'link to A': { linked: 'account A', link: true },
+  'link to B': { linked: 'account B', link: true },
+  'link to a deleted account': { linked: 'deleted account', link: true },
+} as const satisfies Record<string, { linked?: string | null; link?: true }>;
 export type SubjectKey = keyof typeof SUBJECTS;
 export const SUBJECT_KEYS = Object.keys(SUBJECTS) as SubjectKey[];
+/** True for a public link. */
+export const isLink = (subject: SubjectKey): boolean => 'link' in SUBJECTS[subject];
+const LINK_KEYS = SUBJECT_KEYS.filter(isLink);
+const PORTAL_SUBJECT_KEYS = SUBJECT_KEYS.filter((s) => !isLink(s));
 /** The key of the account a subject is linked to; `undefined` for a member. */
 export const linkedOf = (subject: SubjectKey): AccountKey | null | undefined => {
   const of: { linked?: AccountKey | null } = SUBJECTS[subject];
@@ -109,8 +140,8 @@ export interface Seed {
   owner: SubjectKey;
   number: number;
   choice: 'todo' | 'doing' | 'done';
-  /** The account the link field points at; `null` for none, absent on an account. */
-  link?: AccountKey | null;
+  /** The account (of a project: accounts) the link field points at; `null` for none. */
+  link?: AccountKey | readonly AccountKey[] | null;
   deleted?: true;
 }
 export const MONEY = { amount: 100, currency: 'EUR' };
@@ -180,6 +211,29 @@ export const RECORDS = {
     choice: 'done',
     link: 'account B',
   },
+  'project of A': {
+    type: 'project',
+    owner: 'member',
+    number: 5,
+    choice: 'done',
+    link: ['account A'],
+  },
+  // The links own records too, so a rule on the owner shows itself.
+  'project of B': {
+    type: 'project',
+    owner: 'link to A',
+    number: 5,
+    choice: 'todo',
+    link: ['account B'],
+  },
+  'project of A and B': {
+    type: 'project',
+    owner: 'member',
+    number: 5,
+    choice: 'done',
+    link: ['account B', 'account A'],
+  },
+  note: { type: 'note', owner: 'link to A', number: 5, choice: 'todo' },
 } as const satisfies Record<string, Seed>;
 export type RecordKey = keyof typeof RECORDS;
 export const RECORD_KEYS = Object.keys(RECORDS) as RecordKey[];
@@ -190,7 +244,7 @@ export const fieldKeys = (type: TypeKey): string[] => [
   'number',
   'choice',
   'money',
-  ...(type === 'account' ? [] : [LINK[type]]),
+  ...(LINK[type] === undefined ? [] : [linkKey(type)]),
 ];
 
 /** The filter of `list`: `number eq 5`, or "has a money value", refused when it is hidden. */
@@ -199,6 +253,8 @@ export const FILTERS: Record<TypeKey, FilterKey> = {
   account: 'number',
   invoice: 'number',
   ticket: 'money',
+  project: 'money',
+  note: 'number',
 };
 
 /** Values by field key; an account by its key. */
@@ -236,6 +292,8 @@ export const CREATES = {
     values: { ...made, account: 'deleted account' },
   },
   'a ticket without an account': { type: 'ticket', values: made },
+  'a project of A': { type: 'project', values: { ...made, accounts: ['account A'] } },
+  'a note': { type: 'note', values: made },
 } as const satisfies Record<string, { type: TypeKey; values: KeyValues }>;
 export type CreateKey = keyof typeof CREATES;
 
@@ -254,17 +312,33 @@ const roleOf = (n: number, rules: Record<string, TypeRule>): RoleDef => ({
   rules,
 });
 
-/** The roles of the matrix that name `user.portalRecord`, by the name of their set. */
-export function portalRoles({ account, invoice, ticket }: PortalTypes): Record<string, RoleDef> {
+/**
+ * The roles of the matrix that name `user.portalRecord`, by the name of their set. Only the cases
+ * of a link read projects, which each role ties to the record in its own words, and notes, which
+ * none ties to it.
+ */
+export function portalRoles(types: PortalTypes): Record<string, RoleDef> {
+  const { account, invoice, ticket, project, note } = types;
   const linked = rule(eqVar('id', 'user.portalRecord'));
   const own = rule(eqVar('ownerId', 'user.id'));
-  const byCustomer: AccessRule = { allow: true, via: [{ field: idOf(invoice, LINK.invoice) }] };
-  const byAccount: AccessRule = { allow: true, via: [{ field: idOf(ticket, LINK.ticket) }] };
+  const byCustomer: AccessRule = {
+    allow: true,
+    via: [{ field: idOf(invoice, linkKey('invoice')) }],
+  };
+  const byAccount: AccessRule = { allow: true, via: [{ field: idOf(ticket, linkKey('ticket')) }] };
+  const names = (op: 'hasAny' | 'hasAll'): Json => ({
+    op,
+    left: { field: idOf(project, linkKey('project')) },
+    right: [{ var: 'user.portalRecord' }],
+  });
+  const five = rule({ op: 'eq', left: { field: idOf(note, 'number') }, right: { value: 5 } });
   // The typical rules of design part 20, 2.11.
   const customer = {
     [account.id]: { read: linked },
     [invoice.id]: { read: byCustomer },
     [ticket.id]: { read: byAccount, create: byAccount, update: own },
+    [project.id]: { read: rule(names('hasAny')) },
+    [note.id]: { read: five },
   };
   const hideMoney = (type: RecordTypeDef): TypeRule => ({
     ...customer[type.id],
@@ -272,7 +346,7 @@ export function portalRoles({ account, invoice, ticket }: PortalTypes): Record<s
   });
   // A member role: the linked record by `id`, by a link rule and by the value of a reference
   // field; `ownOrLinked` allows a member their own tickets, and nothing through the variable.
-  const accountLinked = eqVar(idOf(ticket, LINK.ticket), 'user.portalRecord');
+  const accountLinked = eqVar(idOf(ticket, linkKey('ticket')), 'user.portalRecord');
   const ownOrLinked = rule({ op: 'or', args: [eqVar('ownerId', 'user.id'), accountLinked] });
   return {
     customer: roleOf(0x10, customer),
@@ -280,11 +354,18 @@ export function portalRoles({ account, invoice, ticket }: PortalTypes): Record<s
       [account.id]: hideMoney(account),
       [invoice.id]: hideMoney(invoice),
       [ticket.id]: hideMoney(ticket),
+      [project.id]: hideMoney(project),
+      [note.id]: hideMoney(note),
     }),
     'customer, updates own records': roleOf(0x12, {
       [account.id]: { ...customer[account.id], update: own },
       [invoice.id]: { ...customer[invoice.id], update: own },
       [ticket.id]: { ...customer[ticket.id], update: own },
+      [project.id]: {
+        read: rule({ op: 'or', args: [names('hasAny'), names('hasAll')] }),
+        update: own,
+      },
+      [note.id]: { read: own, update: own },
     }),
     'member role': roleOf(0x13, {
       [account.id]: { read: linked, update: linked, delete: linked },
@@ -295,6 +376,8 @@ export function portalRoles({ account, invoice, ticket }: PortalTypes): Record<s
         update: ownOrLinked,
         delete: ownOrLinked,
       },
+      [project.id]: { read: rule(names('hasAll')), update: rule(names('hasAll')) },
+      [note.id]: { read: { allow: true }, create: { allow: true }, delete: { allow: true } },
     }),
   };
 }
@@ -303,7 +386,7 @@ export function portalRoles({ account, invoice, ticket }: PortalTypes): Record<s
 export const SINGLES = ['viewer', 'sales', 'clerk', 'admin'] as const;
 export type FrozenRoles = (type: RecordTypeDef) => Record<string, RoleDef[]>;
 
-/** One frozen role over all three types: its rule for each, as `roleSets` gives it. */
+/** One frozen role over all types: its rule for each, as `roleSets` gives it. */
 function frozenRole(name: string, types: PortalTypes, frozen: FrozenRoles): RoleDef {
   const parts = TYPE_KEYS.map((key) => {
     const [role] = frozen(types[key])[name] ?? [];
@@ -356,7 +439,7 @@ export const seedValues = ({ type, number, choice, link }: Seed): KeyValues => (
   number,
   choice,
   money: MONEY,
-  ...(type === 'account' ? {} : { [LINK[type]]: link }),
+  ...(LINK[type] === undefined ? {} : { [linkKey(type)]: link }),
 });
 const rowOf = (types: PortalTypes, key: RecordKey): ModelRow => {
   const seed = seedOf(key);
@@ -374,9 +457,20 @@ function operand(o: unknown, row: ModelRow, subject: SubjectKey): unknown {
   if (x.var === 'user.portalRecord') return linkedOf(subject) ?? null;
   throw new Error(`portal: unknown operand ${JSON.stringify(o)}`);
 }
-/** The model's evaluator: the two operators the roles of this suite use (records.md §4.5). */
+/** The model's evaluator: the operators the roles of this suite use (records.md §4.5). */
 function holdsNode(node: Json, row: ModelRow, subject: SubjectKey): boolean {
   if (node.op === 'or') return (node.args as Json[]).some((a) => holdsNode(a, row, subject));
+  if (node.op === 'hasAny' || node.op === 'hasAll') {
+    const held = operand(node.left, row, subject) as unknown[] | null;
+    // A null entry is left out, and a list without an entry is false (§1.5).
+    const wanted = (node.right as Json[])
+      .map((o) => operand(o, row, subject))
+      .filter((v) => v !== null);
+    if (held === null || wanted.length === 0) return false;
+    return node.op === 'hasAny'
+      ? wanted.some((v) => held.includes(v))
+      : wanted.every((v) => held.includes(v));
+  }
   if (node.op !== 'eq') throw new Error(`portal: unknown operator ${String(node.op)}`);
   const left = operand(node.left, row, subject);
   const right = operand(node.right, row, subject);
@@ -384,6 +478,19 @@ function holdsNode(node: Json, row: ModelRow, subject: SubjectKey): boolean {
 }
 const holds = (a: AccessRule, row: ModelRow, subject: SubjectKey): boolean =>
   a.when === undefined || holdsNode(a.when.root as unknown as Json, row, subject);
+
+/**
+ * True when every row a role's rule admits is tied to the linked record: it follows a link (to that
+ * record, the only one of its type a link reads), or its condition names `user.portalRecord` in
+ * each alternative.
+ */
+function tiedToRecord(a: AccessRule): boolean {
+  const names = (node: Json): boolean => {
+    if (node.op === 'or') return (node.args as Json[]).every(names);
+    return [node.right].flat().every((o) => (o as Json).var === 'user.portalRecord');
+  };
+  return a.via !== undefined || (a.when !== undefined && names(a.when.root as unknown as Json));
+}
 
 /** What a role set allows a subject on one type. */
 function model(roles: RoleDef[], types: PortalTypes, type: TypeKey, subject: SubjectKey) {
@@ -396,11 +503,12 @@ function model(roles: RoleDef[], types: PortalTypes, type: TypeKey, subject: Sub
     if (key === undefined) return false;
     const account = key as AccountKey;
     if (seedOf(account).deleted) return false;
+    if (isLink(subject) && account !== linkedOf(subject)) return false;
     const row = rowOf(types, account);
     return rulesOf('account').some((r) => r.read?.allow === true && holds(r.read, row, subject));
   };
   /** Union: one role allows the action on this row, by its condition and, with `via`, a link. */
-  const may = (action: RuleAction, row: ModelRow): boolean =>
+  const allowed = (action: RuleAction, row: ModelRow): boolean =>
     allowing(action).some((r) => {
       const a = r[action] as AccessRule;
       if (!holds(a, row, subject)) return false;
@@ -410,12 +518,25 @@ function model(roles: RoleDef[], types: PortalTypes, type: TypeKey, subject: Sub
   // marks it.
   const marks = (r: TypeRule, key: string) => r.fields?.[idOf(types[type], key)];
   const readers = allowing('read');
+  // A link writes nothing, reads the linked record alone of its type, and reads another type only
+  // when each rule that lets a role read it is tied to that record.
+  const untied =
+    isLink(subject) &&
+    type !== 'account' &&
+    !readers.every((r) => tiedToRecord(r.read as AccessRule));
+  const may = (action: RuleAction, row: ModelRow): boolean => {
+    if (isLink(subject)) {
+      if (action !== 'read' || untied) return false;
+      if (type === 'account' && row.key !== linkedOf(subject)) return false;
+    }
+    return allowed(action, row);
+  };
   const hidden = (key: string) =>
     readers.length > 0 && readers.every((r) => marks(r, key) === 'hidden');
   const writers = rules.filter((r) => r.create?.allow === true || r.update?.allow === true);
   const locked = (key: string) =>
     hidden(key) || (writers.length > 0 && writers.every((r) => marks(r, key) !== undefined));
-  return { readable: readers.length > 0, may, hidden, locked };
+  return { readable: readers.length > 0 && !untied, may, hidden, locked };
 }
 
 export type FieldState = 'new' | 'old' | 'none';
@@ -501,31 +622,41 @@ function expectedOf(types: PortalTypes, c: Omit<PortalCase, 'expected'>): Outcom
   return afterSave(c.type, seedValues(seed), sent, m);
 }
 
-/** The subjects of a set: all of them for one role, the one the pair is about for a pair. */
+/**
+ * The portal users and the member of a set: all of them for one role, the one the pair is about for
+ * a pair.
+ */
 const subjectsOf = ({ name, pairedWith }: RoleSet): readonly SubjectKey[] => {
-  if (pairedWith === undefined) return SUBJECT_KEYS;
+  if (pairedWith === undefined) return PORTAL_SUBJECT_KEYS;
   return name.startsWith('member role') ? ['member'] : ['customer of A'];
 };
 
-/** What one role set and subject do; every one lists the records of each type besides. */
+/** What one role set and subject do; every one lists the records of each of `types` besides. */
 interface Scope {
+  types: readonly TypeKey[];
   gets: readonly RecordKey[];
   updates: readonly RecordKey[];
   moves: readonly RecordKey[];
   removes: readonly RecordKey[];
   creates: readonly CreateKey[];
 }
-const LIVE = RECORD_KEYS.filter((key) => !seedOf(key).deleted);
+const forPortal = (type: TypeKey): boolean =>
+  (PORTAL_TYPE_KEYS as readonly string[]).includes(type);
+const PORTAL_RECORD_KEYS = RECORD_KEYS.filter((key) => forPortal(seedOf(key).type));
+const LIVE = PORTAL_RECORD_KEYS.filter((key) => !seedOf(key).deleted);
+const CREATE_KEYS = Object.keys(CREATES) as CreateKey[];
 /** Each role alone, for customer A: every action on every record, and every new record. */
 const ALL: Scope = {
-  gets: RECORD_KEYS,
+  types: PORTAL_TYPE_KEYS,
+  gets: PORTAL_RECORD_KEYS,
   updates: LIVE,
   moves: Object.keys(MOVES) as RecordKey[],
   removes: LIVE,
-  creates: Object.keys(CREATES) as CreateKey[],
+  creates: CREATE_KEYS.filter((key) => forPortal(CREATES[key].type)),
 };
 /** The other sets and subjects: the records that tell them apart, which keeps K2 in its time. */
 const SOME: Scope = {
+  types: PORTAL_TYPE_KEYS,
   gets: ['account A', 'account B', 'invoice of A', 'invoice of the deleted account', 'ticket of B'],
   updates: ['account A', 'ticket of A'],
   moves: [],
@@ -539,23 +670,51 @@ const UNLINKED: Scope = {
   creates: [...SOME.creates, 'a ticket without an account'],
 };
 const scopeOf = ({ pairedWith }: RoleSet, subject: SubjectKey): Scope => {
+  if (isLink(subject)) return pairedWith === undefined ? LINK_ALL : LINK_SCOPE;
   if (pairedWith === undefined && subject === 'customer of A') return ALL;
   return linkedOf(subject) == null ? UNLINKED : SOME;
 };
+
+/**
+ * What a link does, in every role set: each action on the linked record, on another one of its
+ * type, on a line of either, on a record that names the linked one among several, and on a record
+ * of a type that nothing ties to it.
+ */
+const LINK_RECORDS: readonly RecordKey[] = [
+  'account A',
+  'account B',
+  'invoice of A',
+  'invoice of B',
+  'project of A and B',
+  'note',
+];
+const LINK_SCOPE: Scope = {
+  types: TYPE_KEYS,
+  gets: LINK_RECORDS,
+  updates: LINK_RECORDS,
+  moves: [],
+  removes: LINK_RECORDS,
+  creates: ['an account', 'an invoice of A', 'a project of A', 'a note'],
+};
+/** One role alone: every record. */
+const LINK_ALL: Scope = { ...LINK_SCOPE, gets: RECORD_KEYS };
+/** The links of a set: one to each account for one role, one to account A for a pair. */
+const linksOf = ({ pairedWith }: RoleSet): readonly SubjectKey[] =>
+  pairedWith === undefined ? LINK_KEYS : ['link to A'];
 
 /** Every case of one storage setting: role set x subject x (record, filter, change, new record). */
 export function portalCases(types: PortalTypes, frozen: FrozenRoles): PortalCase[] {
   const cases: Omit<PortalCase, 'expected'>[] = [];
   for (const set of portalRoleSets(types, frozen)) {
-    for (const subject of subjectsOf(set)) {
+    for (const subject of [...subjectsOf(set), ...linksOf(set)]) {
       const base = { set: set.name, subject, roles: set.roles };
       const add = (what: string, c: Pick<PortalCase, 'type' | 'action'> & Partial<PortalCase>) =>
         cases.push({ ...base, name: `${set.name}, ${subject}: ${c.action} ${what}`, ...c });
-      const { gets, updates, moves, removes, creates } = scopeOf(set, subject);
+      const { types: listed, gets, updates, moves, removes, creates } = scopeOf(set, subject);
       for (const record of gets) {
         add(record, { type: seedOf(record).type, action: 'get', record });
       }
-      for (const type of TYPE_KEYS) {
+      for (const type of listed) {
         add(`${type} by ${FILTERS[type]}`, { type, action: 'list', filter: FILTERS[type] });
       }
       for (const create of creates) {
