@@ -47,6 +47,11 @@ blocked. No other word is kept anywhere.
 
 ## Done when
 
+- the reader leaves out words already blocked in the campaign, else the same five words fill the five places a day for four weeks
+  (TADP-F5 of autobuild/FINDINGS.md, TADPS11a.review.md); a test over two Mondays
+- a blocked word works as a phrase at Google and Microsoft: the second reading also hands over the words **with a lead** that contain a
+  candidate, or drops those candidates, so that the protection in `terms.ts` sees them; a test (candidate "shoes", a lead on "buy red
+  shoes" in another slice: not blocked)
 - on the simulated Google: three pages, stopped after each and resumed; the blocked words arrive as `add_negative_keywords` once
 - 10,001 rows, an error on page 2, a repeated cursor: `list_incomplete`, no change, the budgets of the day are decided
 - a platform without the operation is not asked; on a Tuesday neither
