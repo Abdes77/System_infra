@@ -45,8 +45,11 @@ const NOT_CODES = new Set([
   'oauth_unsupported_grant_type',
   'oauth_temporarily_unavailable',
   'oauth_server_error',
+  'oauth_deleted_client',
   'http_401',
   'http_408',
+  // What the refresh notes for staff when a vendor is away (`oauth_refresh_outcome_note`), never answered.
+  'vendor_away',
   // The kind of object of an audit row.
   'import_schedule',
 ]);
