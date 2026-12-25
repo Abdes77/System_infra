@@ -1,12 +1,13 @@
 // The stored figures as the report and later tracks read them (Q41.1186, Q41.1189). Days are those of
 // each account's zone. Nothing here asks a platform.
+
+import type { AdsPlatform } from '@erp/ads';
 import type { TenantDb, TenantReadTx } from '@erp/db';
 import { type AdsAccountRow, accountsIn, isAccountId } from '../accounts/rows.ts';
 import { addDays, adsNow, localDayOf } from '../core/clock.ts';
 import { KEEP_MONTHS } from '../core/keep.ts';
 import { checkedMinor } from '../limits/money.ts';
 import type { FigureLevel } from '../sync/figures-store.ts';
-import type { AdsPlatform } from '../wire.ts';
 import { type Counts, countsOf, NOTHING, plus } from './math.ts';
 
 /** The most days of one question, the first and the last included. */

@@ -2,10 +2,11 @@
 // tracks register, and are added up. A part of a sum never looks like the whole: a provider that throws
 // or answers what cannot be fails the report, and one that names an object that is not this tenant's is
 // not believed in anything (attack case A2-21), so what it gives counts as given by nobody.
+
+import type { AdsPlatform } from '@erp/ads';
 import { ADS_PLATFORM_KEYS, type TenantDb } from '@erp/db';
 import { isAccountId } from '../accounts/rows.ts';
 import { addDays } from '../core/clock.ts';
-import type { AdsPlatform } from '../wire.ts';
 import { accountsById, checkSpan, type Span } from './figures.ts';
 
 /** Our ids, null where the origin is not known; the day in the account's zone. */

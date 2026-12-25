@@ -1,5 +1,7 @@
 // @vitest-environment node
 // Q41.1122: the one way a managed account's row appears, and everything it refuses.
+
+import type { AdsPlatform } from '@erp/ads';
 import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
@@ -11,7 +13,6 @@ import {
 import { AccountInUse, routeSeam } from '../../../src/advertising/accounts/routes.ts';
 import { readAccount, readAccounts } from '../../../src/advertising/accounts/rows.ts';
 import { lockSettings } from '../../../src/advertising/core/settings.ts';
-import type { AdsPlatform } from '../../../src/advertising/wire.ts';
 import { attackCase } from '../attacks/cases.ts';
 import {
   audits,

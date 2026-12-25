@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Q41.1101: `advertising/wire.ts` is the shared contract of part 41, byte for byte, like the copy of
-// every wire package.
+// every wire package. `transport/wire-types.ts` holds no copy: it hands that one on.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -30,6 +30,12 @@ describe('the contract copy', () => {
   it('is byte for byte the contract in the server and in every wire package', () => {
     expect(copies.length).toBeGreaterThan(2);
     expect(copies.filter((path) => !isContract(read(path)))).toEqual([]);
+  });
+
+  it('is what the door has too: `wire-types.ts` declares nothing of its own', () => {
+    const text = read('packages/server/src/advertising/transport/wire-types.ts').toString('utf8');
+    const code = text.split('\n').filter((line) => line !== '' && !line.startsWith('//'));
+    expect(code).toEqual(["export type * from '../wire.ts';"]);
   });
 
   it('fails for a copy with one other byte', () => {

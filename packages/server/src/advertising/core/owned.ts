@@ -14,6 +14,7 @@
 // `noteAsset` and `noteConversion` are the two ways to make an id known by hand. Both write only below
 // an account of the tenant of the transaction.
 import { createHash } from 'node:crypto';
+import type { AdsPlatform } from '@erp/ads';
 import {
   type JsonObject,
   platformApi,
@@ -25,7 +26,6 @@ import { newId } from '@erp/db/id';
 import { canonicalJson } from '@erp/workflow/canonical';
 import { routeText } from '../accounts/routes.ts';
 import { isAccountId, lockAccount } from '../accounts/rows.ts';
-import type { AdsPlatform } from '../wire.ts';
 import { adsNow } from './clock.ts';
 
 const MAX_IDS = 200;

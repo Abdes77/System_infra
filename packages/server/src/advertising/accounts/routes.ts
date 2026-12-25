@@ -9,6 +9,8 @@
 //   hangs under our own manager account and nobody else may ever connect it;
 // - `page` (the Page, organisation or TikTok identity): an account that is not closed.
 // The kinds `form`, `hook` and `target` belong to other tracks; nothing here touches them.
+
+import type { AdsPlatform } from '@erp/ads';
 import {
   type AdsRoute,
   type AdsRouteKind,
@@ -21,7 +23,6 @@ import { newId } from '@erp/db/id';
 import { scrubError } from '../../adapters/scrub.ts';
 import { adsNow } from '../core/clock.ts';
 import { lockSettings } from '../core/settings.ts';
-import type { AdsPlatform } from '../wire.ts';
 import {
   type AdsAccountRow,
   accountsIn,

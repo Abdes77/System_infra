@@ -1,5 +1,7 @@
 // The rows of `tenant.ads_accounts` as the code reads them (Q41.1111). Every id is looked up among the
 // rows of the tenant of the transaction, so another tenant's id reads as one that does not exist.
+
+import type { AdsPlatform } from '@erp/ads';
 import {
   type Change,
   commitChange,
@@ -9,7 +11,6 @@ import {
   ValidationError,
 } from '@erp/db';
 import { checkedMinor } from '../limits/money.ts';
-import type { AdsPlatform } from '../wire.ts';
 
 export type AccountStatus = 'requested' | 'active' | 'lost_access' | 'closed';
 

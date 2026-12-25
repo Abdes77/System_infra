@@ -4,6 +4,8 @@
 // of the database refuse a time of their own, so `now` is the real one and stored times are moved back.
 // A process that dies between the claim and the commit is a seam that never answers: nothing after it
 // runs, not even the clean-up.
+
+import type { AdsPlatform } from '@erp/ads';
 import { platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -22,7 +24,6 @@ import {
 } from '../../../src/advertising/accounts/routes.ts';
 import { readAccounts } from '../../../src/advertising/accounts/rows.ts';
 import { lockSettings } from '../../../src/advertising/core/settings.ts';
-import type { AdsPlatform } from '../../../src/advertising/wire.ts';
 import { attackCase } from '../attacks/cases.ts';
 import {
   type AccountOptions,
