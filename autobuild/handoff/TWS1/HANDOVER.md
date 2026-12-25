@@ -6,13 +6,13 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (25 December 2026, 05:12 UTC)
+## Where it stands (25 December 2026, 06:08 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, 9 of 18. S08a2 is built and its review is complete, but the review changed code (`headers.ts` and two tests), and **the full verify after it is owed**. The change is committed as 47b75d48d91f. A script started at 05:13 UTC on 25 December runs that verify and pushes `verify-S08a2-review.txt` here by itself. Its line "code unchanged while it ran" will say NO only because the change was committed meanwhile; look instead whether `git diff 47b75d48d91f HEAD -- packages docs apps tools` is empty. If it is, and the file says exit code 0: add the line `Verify: exit 0 in <seconds> s` to `autobuild/reports/TWS1S08a2.review.md`, then `node autobuild/ab.mjs gate --wait 540`. If the file is missing or red: run the full verify again.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, S08a2, 10 of 18. The last full run, on the final code of S08a2: exit 0 in 3,260 s, 107,068 passed. Nothing is half done. Next: main, then the small step of the rulings, then S08b.
 
 ## What comes next
 
-1. The review of S08a2, then the small step the chain session ordered on 25 December (style after a release, robots.txt: top of `NOTES.md`), then S08b, then S09, and on to S13b (`node autobuild/ab.mjs next` prints the prompt). What each prompt must say besides, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`.
+1. Merge main (between two steps: `ab.mjs pause`, merge, `resume`; the run is paused now), then the small step the chain session ordered on 25 December (style after a release, robots.txt: top of `NOTES.md`), then S08b, then S09, and on to S13b (`node autobuild/ab.mjs next` prints the prompt). What each prompt must say besides, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`.
 2. **TWS1 cannot land before TWS18**: its head 18d94bb5c is merged here, and there S13c, S13b, S14 to S16 are still open (S14: second review of the door). Chain A is away until 29 December 2026, 16:00 UTC. Never push to `claude/final-build-tws18`.
 3. S13b's check `report.mjs --extras` is red on main itself (rows of `docs/BUILD_REPORT.md`): main has to repair it; the check stays as it is.
 

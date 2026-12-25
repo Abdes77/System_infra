@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "01Mqro98ShsW5JcpgVULimLH",
   "lean": true,
-  "current": {
-    "id": "TWS1S08a2",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ee1ec52e8f72c0ce666a6d2b99a858ec520b14b3",
-    "issued": true,
-    "issued_at": "2026-12-25T04:59:11Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "b0eb9c72dde1a1f4c8a93ce86673884f580c0dd4"
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -91,8 +81,12 @@
       "review": "applied"
     },
     "TWS1S08a2": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:10:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S08b": {
       "status": "todo",
@@ -148,5 +142,6 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z"
+  "runner_started_at": "2026-12-23T16:48:29Z",
+  "reason": "main has to be merged and the small step of the rulings of 25 December added before S08b"
 }

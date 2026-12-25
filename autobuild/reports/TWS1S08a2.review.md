@@ -1,5 +1,9 @@
 Review of TWS1S08a2 "Serving: style, script, pictures, tickets, robots, sitemap, previews".
 
+Verify: exit 0 in 3260 s
+
+(Added by the orchestrator: the full run was started by a script after the review ended, 25 December, 05:13 to 06:07 UTC, on the code of 47b75d48d: 107,068 tests passed, 63 skipped, nothing red; `autobuild/handoff/TWS1/verify-S08a2-review.txt`. That file says "code unchanged: NO" only because the change was committed while it ran; `git diff 47b75d48d HEAD -- packages docs apps tools` is empty.)
+
 One problem found and fixed. **The full `pnpm verify` is still owed**: code and tests changed after the builder's run, and I did not start a new one, as the assignment said. No frozen contract file was changed by the step or by me.
 
 ## Found and changed
