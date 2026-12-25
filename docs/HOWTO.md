@@ -2445,6 +2445,67 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
 8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
    work (`CLAUDE.md`).
 
+## Add a public endpoint to sites
+
+`openDoor` (`@erp/server/sites/door`) goes first, before anything else reads the body. An endpoint needs a line in `DOOR_RULES` (`sites/door/rules.ts`; `openDoor` throws `TypeError` without it or for another `usedBy`) and **a driver** with exactly that rule in `DRIVERS` (`packages/server/test/sites/door/drivers.ts`), through which `rules.test.ts` sends one ticket twice; it fails for a line without one. Lines stand in the order of the name.
+
+```ts
+export const DOOR_RULES: readonly DoorRule[] = [
+  // TWS8's form (Q45.811): 10 an hour for an address; 30 an hour on the site without a check; above 2,000 all suspect
+  { name: 'form', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 2000 }, proofAfter: 30, usedBy: 'caller' },
+  { name: 'report', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 500 }, proofAfter: 30, usedBy: 'door' },
+];
+```
+
+**`usedBy: 'door'` is the normal case.** The door lets a ticket through once and answers a second sending with `confirm`, `repeat: true` and a fresh ticket that carries `ticket.command` on. It cannot know whether the first one came to its end, so that ticket passes and your code runs again. It must do **twice without harm**: the same end state and answer (an answer set, a cancelling), or, for whatever adds, counts or sends, noted once by `ticket.command`, never `ticket.id`:
+
+```ts
+const sent = await openDoor(request, site, rule); // `rule`: your line; `site` from the host table, never from the request
+if (!sent.ok) return wantsJson(request) ? doorRefusal(sent) : ownPage(sent); // `Accept` asks for JSON: the script
+const { ticket, body, suspect } = sent;
+const actor = { userId: null, staffId: null, requestId };
+const id = newId();
+const change: Change<void> = { actor, action: 'site.report', object: { kind: 'site.report', id },
+  authorize: async (tx) => { // before every check, so a repeat is answered as the first was
+    const claim = await claimCommand(tx, { commandId: ticket.command, actor, action: 'site.report',
+      object: { kind: 'site.report', id: site.siteId } });
+    if (claim.replay) throw new Replay(claim.result); // your own error class; it rolls back
+  },
+  validate: async (tx) => { /* the ticket's place belongs to the site and takes sendings; then the fields */ },
+  apply: async (tx) => { /* store */ await completeCommand(tx, ticket.command, { typeId: site.siteId, id, version: 1 }); },
+  audit, events };
+await commitChange(getTenantDb(site.tenantId), change); // `Replay`: noted before, answer as the first time
+```
+
+**`usedBy: 'caller'`**, for a form, booking or order: the door notes nothing, so **your** change must keep `ticket.command`, or a double press is stored twice. `CALLER_KEEPS` names the table (`command_log` for `form`, `booking`, `order`; another name needs a line there, else `TypeError`). The same code with `object: { kind, id: `${site.siteId}:${ticket.digest}` }`: `Replay` gives the first answer; `ValidationError` `key_reused` means other words with a used ticket, nothing stored: answer `askAgain(site, sent)` as you answer a refusal, never "sent". By `ticket.command` alone a person's corrected words would be lost.
+
+- A refusal of your own (a wrong field; the transaction rolled back, nothing stored) is a 4xx. Any other error: 5xx, for it may be stored all the same. After the commit answer 2xx, 3xx or 5xx, never 4xx: without `x-door` an answer below 500 ends the script's ticket, and another press stores twice. A limiter of your own before the door refuses a script with `doorRefusal({ ok: false, status: 429, code: 'too_many' })`, which keeps it.
+- `confirm`, with `repeat` or without, is a question: a `cache-control: no-store` page with every name and value of `body` again (a stranger's text: escape it), `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
+- `DoorUnavailable` (database away or slow; from `openDoor` and `countDoor`): answer 5xx without `x-door`, store nothing; the script keeps the ticket and the words.
+- Numbers: windows 1 to 86,400 s. `perAddress.max` holds per lane (script, no script), five times that over all sites. `proofAfter` (at most `perSite.max`): trusted sendings of the whole site in `perSite.window`; above it a script solves a sum and no script means `suspect`. `proofAfter: 0`: always a sum (pass `{ ...rule, proofAfter: 0 }` for one sending); without script there is none, and the sending passes as `suspect`. `addressTrust` (at most `perAddress.max`) may be added to give one address fewer trusted ones.
+- `perSite` stops nothing by itself: above it everybody is `suspect`. Say what `suspect` means (a form: the entry waits for a person), or cap your own writes with `countDoor`.
+- `countDoor(key, rule)` counts everything else that counts strangers, never `countRequest`: `{ allowed, count, retryAfter }`. The key starts with a word of your own and names what and who; it is hashed under the app's own secret (`SITES_SIGNING_KEY`, else `AUTH_SECRET`) and counted for that app alone.
+- Form: the hidden place fields, the empty unseen trap `_more`, **never a ticket in a page** (`confirm` excepted), referrer policy not `no-referrer`, no second click after an answer. A field that changes between two tries (clock, random value) makes it a new sending, stored twice.
+- The script is `packages/site/src/client/ticket.ts` (`doorClient`; its head says what the form's script gives it). `refused` with the code `confirm` means it got a second repeat: it may be done, say so and let the person press again. `send` rejects (no answer came) or the answer is a 5xx: the same.
+- `GET /_s/ticket?for=<name>`: `return ticketAnswer(request, site)`, behind one `createMemoryRateLimiter` for the process, keyed `addressKey(clientIp(request) ?? 'none')` (`middleware/route-limiter.ts`, `middleware/client-ip.ts`; `@erp/server` exports none of the three yet). Anybody can ask a ticket for any place: the check in `validate` is yours.
+- Put `doorState()` in the health answer. The door needs `SITES_SIGNING_KEY` (32 or more characters), else all is `door_closed`. The proxy must write the bare client address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`); with none all senders share one.
+- Admitted, `door` noting by `command`: other words sent without script on a repeat's page, or with a used ticket over a day old, count as the first and are dropped (where that must not happen, use `caller`). Twice is possible: the same words pressed after 23 hours on an open page, or after the 14 days `command_log` keeps.
+- Not protected: a program that fetches tickets and solves sums is held by the lane only; a ticket proves no person. Many addresses, or a few IPv6 networks, use up the site's trust or make all `suspect`; people behind a robot's address can be refused, with script or without; an address starts anew at midnight UTC; no limit per tenant; at TWS8's 30, people without script are `suspect` once a busy site used them. All limits: docs/DECISIONS.md, `TWS18S`.
+
+## Make a foreign picture safe
+
+`safePicture(bytes, { widths, waitMs })` (`@erp/server/images`) returns `{ sha256, width, height, files }` (new WebP files, no metadata) or `{ error }`. Store and serve only `files`, never the original.
+
+- In: JPEG, PNG or WebP by content (no SVG, no CMYK, no animated WebP), at most 10 MB, 40 million pixels, 16,383 a side. One to four widths of 16 to 2,560; none is made wider than the picture, so `files` can be fewer than the widths.
+- Errors: `picture_empty`, `_bytes`, `_kind`, `_animated`, `_sides`, `_pixels`, `_memory` (within the limits yet too costly, such as a very large transparent or tall one), `_broken`, `_time` (10 s), `_busy`, and `picture_unavailable`.
+- `picture_unavailable`: this server lacks a file of its own, the thread's script or one of five `.wasm` files. It is answered before the picture is looked at, whatever its kind; do not tell the sender their picture is bad.
+- Only `picture_busy` is worth another try. Wrong options are a `TypeError`.
+- One picture at a time in a process, 20 may wait, 8 s by default; a job passes a longer `waitMs` (up to 60,000).
+- Call it before the database change, never inside it: it can take the wait and then 10 s.
+- The process needs an instance of at least 1 GB (one picture adds up to 512 MB). Waiting pictures are held by their callers.
+- No tenant or visitor limit: whoever offers it to the public limits how many pictures each sends.
+- A hosted function gets `picture-worker.mjs` and `wasm/<name>.wasm` beside its bundle by itself when the bundle holds `safe.ts` (`FUNCTION_FILES` in `tools/build/functions.mjs`).
+
 ## Add a part to the sites
 
 A part is a kind of section that a public website of a tenant can have: `hero`, `text`, `services`. It is code of ours in `packages/site`; a site document only names it and fills its fields. Copy the folder of the part that is nearest to yours: `services` for a list of things, `contact` for values with a rule, `text` for Markdown.
@@ -3400,6 +3461,112 @@ Answer by running it:
 
 - Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
 - TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
+
+## Take a payment for a module
+
+A module that sells something defines a **purpose** once and calls `preparePayment` inside its own change. The rest (the page at Stripe, events, looking again) is done for it (`docs/ARCHITECTURE.md`, "Tenant payments (track TWS9)").
+
+The example sells tickets. `orderOfCommand`, `insertOrder` and `markOrder` stand for the module's own code.
+
+```ts
+// packages/server/src/tickets/pay.ts
+import { type Actor, commitChange, type TenantDb } from '@erp/db';
+import { preparePayment } from '../tenant-payments/prepare.ts';
+import { definePaymentPurpose } from '../tenant-payments/purposes.ts';
+import type { PreparePaymentRefusal } from '../tenant-payments/types.ts';
+
+export const TICKET_SALE = definePaymentPurpose({
+  key: 'tickets.sale', // stored with each payment: never change it
+  paid: (tx, p) => markOrder(tx, p.referenceId, 'paid'),
+  waiting: (tx, p) => markOrder(tx, p.referenceId, 'waiting'),
+  expired: (tx, p) => markOrder(tx, p.referenceId, 'expired'),
+  refunded: (tx, p, amountMinor) => markOrder(tx, p.referenceId, 'refunded', amountMinor),
+  disputed: (tx, p) => markOrder(tx, p.referenceId, `dispute_${p.dispute}`),
+  differs: (tx, p) => markOrder(tx, p.referenceId, 'check_the_sum'), // deliver nothing
+});
+
+class NotStarted extends Error {
+  constructor(readonly code: PreparePaymentRefusal) {
+    super(code);
+  }
+}
+
+export async function buyTicket(
+  db: TenantDb,
+  actor: Actor,
+  input: { commandId: string; email: string; site: string },
+) {
+  try {
+    return await commitChange(db, {
+      actor,
+      action: 'tickets.order',
+      object: { kind: 'ticket_order', id: input.commandId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        // The same command must find the same order, with the same id and the same price.
+        const order =
+          (await orderOfCommand(tx, input.commandId)) ?? (await insertOrder(tx, input.commandId));
+        const made = await preparePayment(tx, {
+          purpose: TICKET_SALE.key,
+          referenceId: order.id,
+          commandId: input.commandId,
+          currency: 'SEK',
+          lines: [{ name: 'Ticket', quantity: 1, unitMinor: order.priceMinor, kind: 'item' }],
+          email: input.email,
+          automaticTax: false,
+          successUrl: `https://${input.site}/thanks`,
+          cancelUrl: `https://${input.site}/tickets`,
+        });
+        if (!made.ok) throw new NotStarted(made.code); // takes the order back too
+        return { orderId: order.id, paymentId: made.paymentId, payUrl: made.payUrl };
+      },
+      audit: ({ orderId }) => ({ orderId }),
+      events: ({ orderId }) => [{ topic: 'tickets.ordered', payload: { orderId } }],
+    });
+  } catch (error) {
+    if (!(error instanceof NotStarted)) throw error;
+    return { refused: error.code };
+  }
+}
+```
+
+**`preparePayment`** writes the payment in your change and calls nobody. Rules:
+
+- Prices include tax. `unitMinor` and the sum are whole minor units, `currency` is in upper case and is one of `MINIMUM_MINOR` (`amounts.ts`). A line has `kind` `item` or `delivery`.
+- `commandId` is a UUID in lower case, as `newId()` makes it.
+- `referenceId` is an id (letters, digits, `.`, `_`, `:`, `-`, at most 100), never a name or an address: it is kept in audit rows.
+- `successUrl` and `cancelUrl` are https addresses of the tenant's own sites, else it throws `not_own_address`.
+- A refusal (`ok: false`) has written nothing of the payment: `account_not_ready`, `tenant_restricted`, `pay_key_missing`. Show a sentence, and take your own writes back as above.
+- The same `commandId` with the same purpose, reference, amount and currency gives the **same `payUrl`**, before anything about the tenant is asked. With other values it throws `key_reused`.
+- A process of the public sites imports `prepare.ts` and `purposes.ts`, not `index.ts`, which brings the code that talks to Stripe.
+
+**The six handlers** (`paid`, `waiting`, `expired`, `refunded`, `disputed`, `differs`):
+
+- They run in the transaction that stores the fact. Keep them short and call nothing outside; queue a job (`enqueueJob`) for a mail or a call. If one throws, nothing is stored and the whole event comes again.
+- The purpose's file must be imported in the client app and the worker, or payments of it cannot be worked off.
+- `paid` can come after `expired`: money wins. Be ready to deliver, or to give back.
+- `refunded` gets the change of the total in `receivedCurrency`. It is **negative** when a bank returned a refund. It can come without a `paid` before it: a sum that `differs` was given back.
+- They run while the payment's row is locked. A change of yours that touches an order **and** its existing payment has to touch the payment first; the other order can end in a deadlock with an event.
+- `differs`: money came that is not our sum (`p.receivedMinor`, `p.receivedCurrency`). Deliver nothing.
+- `disputed`: read `p.dispute` (`open`, `won`, `lost`).
+
+**A person is erased:** call `forgetPayer(tx, { purpose: 'tickets.sale', referenceId })` (`prepare.ts`) for each order of the person, in the same change and before the change writes to the orders (it locks the payments, see above). It empties the payer's e-mail address.
+
+**Giving back and accepting.** The procedure `payments.refund` exists already. To offer either from your own procedure, give it the grant `customize`, call `assertMoneyActor(tenantContext(context))` first (no support session, a sign-in of the last 15 minutes), then `refundPayment(db, actor, { paymentId, amountMinor, commandId })` or `acceptPayment(db, actor, { paymentId, commandId })` (from `differs` to `paid`; your `paid` runs, and what came in is `p.receivedMinor`, not `p.amountMinor`). Both are in `tenant-payments/index.ts`. Both work while the feature is off. A sum in another currency cannot be accepted, only given back.
+
+**A test** uses `packages/server/test/tenant-payments/payments-rig.ts`: the stand-in for Stripe and the whole client app. Define your purpose by importing its file, and make the order row your handlers expect.
+
+```ts
+const rig = await startPaymentsRig(); // in beforeAll; then rig.use(), and rig.close() in afterAll
+const shop = await payingTenant(rig); // from ./support.ts
+const p = await rig.start(shop, { referenceId: orderId }, 'tickets.sale');
+const sessionId = await rig.open(p); // the payer opens the pay address
+for (const event of await rig.during(() => rig.connect.paySession(sessionId))) {
+  expect(await rig.send(event)).toBe(200);
+}
+expect((await storedPayment(p)).state).toBe('paid');
+```
 
 ## Add a panel to a record's page
 

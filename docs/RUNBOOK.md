@@ -3561,6 +3561,31 @@ and files that the new operation removed; the counts of the first one are in its
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.
 
+## The public door's table grows, or a process stays closed (track TWS18)
+
+The door of the public sites (`docs/ARCHITECTURE.md`, "The public door and safe pictures") keeps its counters and
+used tickets in `platform.door_marks`. The job `door-clean` of the scheduled call deletes what is past its end.
+
+**Alarm: the table is over 1 GB.** `select pg_total_relation_size('platform.door_marks')`, as `erp_migrator`. That is
+some 6 million used tickets, 66 a second for 25 hours. Nothing in the door limits it, and nothing sends this alarm yet:
+look when the database grows.
+
+1. As `erp_migrator`, the table's owner (no other role may read it):
+   `select length(key) = 36 as used_ticket, expires_at <= now() as expired, count(*) from platform.door_marks group by 1, 2`.
+2. Many expired rows: the scheduled call does not run `door-clean`. See "When the scheduled job stops"; a failed run
+   writes the line `door.clean_failed`.
+3. Many rows that are not expired: a flood. Block its networks at the host's firewall, or lower `perAddress.max` of the
+   endpoint in `DOOR_RULES` (`packages/server/src/sites/door/rules.ts`) and release. Taking `SITES_SIGNING_KEY` away
+   closes every door (`door_closed`).
+4. Never empty the table while the key stays: used tickets would open again. After a new `SITES_SIGNING_KEY` is live in
+   every process the old tickets hold no more and the table may be emptied. Every count then starts again, those of the
+   client app too, and a sending repeated after a lost answer can be noted twice.
+5. The size does not fall after a clean; the room is used again.
+
+**A process still answers `DoorUnavailable` after the database is back: start it again.** When a network swallowed
+packets without closing the connections, both turns of the door stay taken until the kernel gives the connections up
+(by Linux's defaults about a quarter of an hour, not measured), and that process lets no sending through until then.
+
 ## Large record types: prepare, confirm, cancel, retry (track TS10S)
 
 A very large record type can be moved to a table of its own. Staff handle this through the admin
@@ -3898,3 +3923,53 @@ or the database made from the copy, and "the restore point" its data-up-to or `t
 
 Use recorded after the restore point is gone from `platform.usage_daily`, so such a tenant is billed
 again only once its recorded use passes what Stripe already holds.
+
+## Payments by a tenant's own customers (track TWS9)
+
+The money is the tenant's: it goes to the tenant's own Stripe account and Stripe carries the losses. Nothing here was run against the real Stripe yet (`docs/HUMAN_TODO.md`, 12.TWS9-1).
+
+**The event address** at Stripe is `https://app.<domain>/api/hooks/payments`, an endpoint for events of **connected accounts** (not the billing endpoint). Its signing secret is `STRIPE_CONNECT_WEBHOOK_SECRET`. Event types: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated`, `account.application.deauthorized`. The answers: 400 wrong signature; 404 the key or secret is missing; 500 nothing was stored and Stripe sends it again (log line `payments hook: <type> {ids}`).
+
+**Alarms.** A log line `payments: <code> {"tenantId":...,"paymentId":...}` (account alarms: `tenant payments: <code>`, without ids) and, with `SENTRY_DSN`, an error report with the code. Look the payment up in the tenant's Stripe account: its id is in the metadata `erp_payment`.
+
+| Code | Means | Do |
+| --- | --- | --- |
+| `session_mismatch` | Stripe shows a page for this payment that is not ours (another page, sum or name) | Nothing was changed. Compare in Stripe; somebody with access to the account may have made a page with our id |
+| `session_refused` | Stripe will never make the page; the payer got a sentence and the way back | The customer orders again. If many: check the tenant's account, and that the platform's key may act on it |
+| `amount_mismatch` | a paid page later shows another sum | Nothing was changed. Compare in Stripe |
+| `payment_stuck` | no end is known after 14 days; the look job stops | See in Stripe what happened and tell the tenant. An event of it that was never worked off (Stripe lists failed deliveries; send it again) causes a look; one we have stored does nothing when repeated |
+| `refund_stuck` | for 7 days nobody could find out whether a refund was made; it is tried once a day | Look for the refund in Stripe. Fix what stops the call (key, account, outage) |
+| `refund_double` | Stripe has two live refunds for one of ours: money left twice | Tell the tenant; only the tenant and the payer can settle it |
+| `refund_excess` | more was given back than came in | Tell the tenant; see the charge in Stripe |
+| `account_revoked` | Stripe refuses our access to an account, without the event that says the tenant removed us | If it is many tenants, the platform's key is wrong. If one, the tenant disconnects and connects again |
+| `account_taken` | Stripe gave an account id that another tenant holds | Do not change rows by hand. Stop and look: this should be impossible |
+| `mail_not_configured` | the admins could not be told: the worker cannot send mail | Set `RESEND_API_KEY` and `EMAIL_FROM` in the worker, and tell the tenant yourself |
+| `no_admin` | the tenant has no admin who can be told | Find a person of the tenant |
+
+A key that Stripe does not know (mistyped, replaced or expired) raises **no** alarm: every payer without a page reads that the payment page cannot be reached (503), and looks and refunds are tried again later. The log says why: `/api/pay/:token: request <id>: ... payment provider: openCheckout: http_401`, and `payments look: ... http_401` in the worker. Set the right key in the client app and the worker.
+
+**Notices to the tenant's admins** (in the notification centre with `notifications.inbox`, else by mail):
+
+| Notice | Means | The tenant does |
+| --- | --- | --- |
+| `payments.differs` | money came that is not the agreed sum; nothing was delivered | gives it back (`payments.refund`, or in Stripe's dashboard), or accepts it (same currency only) once a module offers that; no screen exists yet |
+| `payments.dispute` | the payer's bank asks the money back; the last day to answer is named | answers in Stripe's dashboard before that day |
+| `payments.dispute_closed` | the bank decided | nothing; a lost one cannot be refunded here |
+| `payments.refund_failed` | a refund did not reach the payer, or nobody can find out | looks in Stripe and pays the customer another way if needed |
+
+**A payment hangs** (`started` or `waiting`). A look comes 31 minutes after the start, after the page ends, then daily for 14 days, and the daily run `payments.daily` queues overdue looks again. A payment nobody opened ends by itself after 65 minutes. `waiting` can take days (a method that pays later). In the tenant's database: `select state, look_at, looked_at, alarm_code, session_id from tenant.payments where tenant_id = '<tenant>' and id = '<payment>';`. If `look_at` is long past, see that the worker runs. An event we have not worked off, sent again from Stripe's dashboard, causes a look; one that was stored is ignored. Never set a state by hand.
+
+**A refund hangs** (`asked`). It is tried every hour, after 7 days once a day, and holds its amount until it is known what became of it: `select state, error_code, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and payment_id = '<payment>';`. With `error_code` `account_closed` there is no further try: the tenant looks in Stripe.
+
+**Switch off.**
+
+- One tenant: set the override `payments.tenant` to off ("Turn a feature on or off for one customer").
+- All tenants: override the tenants that have it, or remove `STRIPE_CONNECT_SECRET_KEY` from the client app and the worker. Removing the key also stops the event address (404) and every look. It does not stop new orders: `preparePayment` asks for the feature and the stored account, not for the key, so an order still begins, its payer reads that the payment cannot be made at the moment, and the payment ends unpaid after 65 minutes. To stop orders too, use the override.
+- What happens to running payments. With the feature off: no new payment starts and a pay address that has no page yet shows a sentence; a page made before can still be paid, and events and looks work as before. Without the key: a page made before can still be paid at Stripe, but we do not hear of it until the key is back. A payment that is still open here (`started` or `waiting`) is then looked at within six hours, however old it is. For one that was paid before, a refund or dispute made meanwhile can be missed: Stripe sends a refused event again for some days only, and the daily run compares only payments of the last three days, payments refunded in the last 30 days and refunds under way. Anything older has to be checked in Stripe.
+- Refunds then. `payments.refund` works while the feature is off, and while the workspace is read-only or shut for not paying us. Without the key, or when the tenant took the platform's access away (`account_closed`), give money back in Stripe's dashboard. In the first case the events bring those refunds here once the key is back, with the limits above.
+
+**A tenant removed the platform at Stripe.** The account becomes `closed`; open payments end as `expired` a day later, at the next look. A refund is refused with `account_closed`; Stripe's dashboard is the way.
+
+**A workspace that took payments is closed or deleted.** From the closing on its jobs do not run and the event address ignores events about its payments: an open payment is not looked at, and a refund that is still `asked` is not sent. Before you close such a workspace, look for those refunds (`select payment_id, amount_minor, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and state = 'asked';`) and tell the tenant to give that money back in Stripe's dashboard; the account at Stripe is its own and stays. The deletion waits for no payment and no refund: the rows go with the tenant, the audit rows are kept with the audit log. A workspace opened again: `payments.daily` runs again and queues the overdue looks and refunds; an open payment older than 15 days gets `payment_stuck` instead of a look (the table above says what to do). The events ignored while it was closed are **not** sent again, because Stripe got a 200 for each, also after a closing of an hour. The daily run then compares only payments of the last three days, payments refunded in the last 30 days and refunds under way. For anything older, read in Stripe's dashboard which events of the account were delivered while the workspace was closed, and send each one about a refund or a dispute again from there: nothing of it was stored, so it causes a look.
+
+**`SITES_SIGNING_KEY` changed.** Addresses given out before go on working. Repeating an order made before the change answers `pay_key_missing` instead of its address. It matters for one hour, as long as the old address makes a page.
