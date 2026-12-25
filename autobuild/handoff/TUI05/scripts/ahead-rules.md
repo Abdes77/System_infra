@@ -1,0 +1,16 @@
+# Working ahead in a worktree (track TUI05): what differs from the brief
+
+- The root is the worktree you were given. Never read or write /home/user/System_infra or a neighbouring worktree. Never commit.
+- **No full `pnpm verify`.** Leave out the brief's gate note about `tui05-checks.mjs verify`; the orchestrator runs one full verify for several reviewed steps (board order 159). Your proof is: the brief's narrow test commands, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (each exit 0), and the step's other commands. Write in the report, exactly: `Verify: shared run, not run yet`.
+- **Nothing runs beside a full verify.** Every command that runs tests, a type check, a build, a browser, a server or PostgreSQL goes through `node autobuild/steps/tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh <your name> <command...>`. It waits while a full verify runs (up to an hour), so start it in the background (`run_in_background`, or `setsid nohup … > file`), and read, write and think on meanwhile. Put several commands that belong together into one call (`bash -c 'a; echo "exit $?"; b; echo "exit $?"'`). Never `pg_ctlcluster` inside tui05-iso.sh. What a command writes inside it is thrown away except `.tmp`, which stays in /tmp/tui05-iso-<your name>/dottmp.
+- Files made by a generator (`pnpm i18n:test-language`, `pnpm ai:catalogue`, biome's formatting) are made without tui05-iso.sh; they need no database.
+- Wait for a background command in one call of at most 9 minutes at a time; do not end your turn while one of your commands still runs.
+- Where a test shows success after an API call, fake oRPC's link under the real client, not the whole client.
+
+# For every reviewer (board rule, 24 December 2026)
+
+- RUN the step's own tests, and try to break them: take guards out one at a time in a throw-away copy (inside tui05-iso.sh) and see that a test goes red. Try the step's behaviour with inputs its tests do not have.
+- Follow each new procedure, hook, function or operation to ALL its callers, and each changed one to all its old callers.
+- The review report ends with two lists: what you ran (command, exit code, counts) and what you read (files). "No change, no rerun" is never a reason to run nothing.
+- A screen with a form (rule of the chain, 24 December): ask AND RUN: (1) what does the form send when a person opens it and saves without touching anything, and is that exactly what the server would do by itself for a record made without the form? (2) for an edit: does an untouched save change nothing (no field written, no default over a stored value, no empty over a limit, a setting or a filter)? (3) does the procedure behind it read a missing member as "none" or "unlimited"? Write the answers in the review report.
+- State your screens keep on the client beyond the runtime's cache (a module-level map, a store, sessionStorage, a draft kept between visits, a preview's cache) is keyed by the user id of `me.get` or dropped when that id changes; record values never go to localStorage (keeper's order 387). The reviewer asks and runs: B signs in after A in the same browser with the same role; is anything of A's shown or sent? The runtime's own cache and the shell are another chain's: not repaired here.

@@ -6,8 +6,16 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 ## Where it stands (11:00 UTC, 25 December, chain F)
 - 14:10 UTC: 30 of 35 closed (S31 and S16 too, full verify exit 0 with 117,522 tests). `ab.mjs` is paused between two steps.
-- 19:45 UTC: main 55ff2d86d (TUI06, TUI01) is merged into the branch and reviewed (autobuild/reports/TUI05-merge-main.review.md). S26, S27, S29 and S19 are built and reviewed, each one commit on it: autobuild/ahead/joined.bundle (`git fetch <bundle> HEAD`; "local only: <step>").
-- Under way: browser time and K6 measured anew on that tree, then one shared full verify of S19, S26, S27, S29 and their gates. Then S28, closing.
+- 20:45 UTC, 25 December: PAUSED for the account's weekly limit; goes on from Thursday 31 December 13:00 UTC with the check-in.
+- Done: main 55ff2d86d (TUI06, TUI01) merged and reviewed. S19, S26, S27, S29 built and independently reviewed (repairs in), one commit each ("local only: <step>") in autobuild/ahead/joined.bundle: `git fetch autobuild/ahead/joined.bundle HEAD` on this branch. Nothing is unreviewed except one line of the orchestrator in e2e/a11y/formulas.spec.ts (`goHome`: waits for the landing page; 10 of 10 runs green).
+- Ran on that tree: typecheck, lint, check 0; 12,115 unit tests of the touched packages; the four own browser suites; K6 met (347.67 kB, 90.1 ms). Browser time: 58.1 s by the lines of the steps, 69.0 s measured together on 25 December (S19's review says why): S28 records both.
+- Running at the pause: shared full verify "V14" (scripts/verify-and-close.sh), which gates and pushes the four steps by itself when green.
+
+### Next step
+1. `git fetch`, `git log`, `node autobuild/ab.mjs status`. 34 of 35 done: V14 went through, go to 3. Still 30: go to 2. In between: go on with the first step not closed.
+2. If the scratchpad is alive, read V14.log there (red: mend, run again). If the container is new: fetch the bundle, worktree `wt-V14` at its HEAD in the scratchpad, copy scripts/ into the scratchpad (their paths name it), `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then `verify-and-close.sh V14 wt-V14 S19=<commit> S26=<commit> S27=<commit> S29=<commit>`.
+3. S28 (acceptance, sonnet; review opus) by its brief. Then the closing: see "For the closing" and CHAIN.md step 6. origin/main has moved far past 55ff2d86d: that merge is made at the closing, needs its own entry in MERGED_KB, and a review.
+Open findings: F1, F2, F3 (others lie in NOTES.md without a number and go into autobuild/FINDINGS.md at the closing).
 
 ## Where the unfinished work lies: autobuild/ahead/
 See its README. The scripts of chain D's session are in the tools.tar.gz of commit 85ebd97cd.

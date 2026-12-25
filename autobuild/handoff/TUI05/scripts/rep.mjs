@@ -1,0 +1,1 @@
+export default class { t0=0; t1=0; onTestBegin(){ this.t0 ||= Date.now(); } onTestEnd(){ this.t1=Date.now(); } onStepEnd(){ this.t1=Date.now(); } onEnd(r){ console.log(`SPAN ${((this.t1-this.t0)/1000).toFixed(1)} s ${r.status}`); } }
