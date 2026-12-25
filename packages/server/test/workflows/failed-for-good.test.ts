@@ -8,7 +8,7 @@ import type { ConfigObject } from '@erp/config';
 import { failEvent, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { runJob } from '@erp/jobs';
+import { registeredSchedules, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
@@ -30,7 +30,8 @@ vi.mock('@erp/db', async (orig) => {
 });
 
 import { registerServerJobs } from '../../src/jobs/index.ts';
-import { closeLost } from '../../src/jobs/workflows-cleanup.ts';
+import { closeLost, WORKFLOWS_CLEANUP_JOB } from '../../src/jobs/workflows-cleanup.ts';
+import { failStepForGood } from '../../src/jobs/workflows-step.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { retryRun, startRun } from '../../src/workflows/runs.ts';
 import { WORKFLOWS_FIRE_JOB } from '../../src/workflows/schedules.ts';
@@ -80,8 +81,8 @@ const fakeQueue = {
   complete: async () => true,
   fail: async () => true,
 } as never;
-/** The last attempt of `job` for the event `ref`, as the worker runs it. */
-const last = (job: string, ref: string) =>
+/** The last attempt of `job` for the event `ref` (null: a schedule's run), as the worker runs it. */
+const last = (job: string, ref: string | null) =>
   runJob(
     {
       id: newId(),
@@ -224,4 +225,60 @@ it('G2: a step run whose job was killed with no runner is closed by the daily pa
     step: 'failed',
   });
   expect(await closeLost({ db: ws.db, actor })).toEqual({ steps: 0, armed: false });
+}, 60_000);
+
+it('G2: the daily pass leaves a run alone whose job waits or failed only for now, and the run goes on', async () => {
+  const waiting = await begin();
+  const retried = await begin();
+  // Nine of ten: the event is tried again.
+  await own((tx) =>
+    tx.query('update tenant.outbox set attempts = 9 where tenant_id = $1 and id = $2', [
+      ws.tenantId,
+      retried.ref,
+    ]),
+  );
+  expect(await closeLost({ db: ws.db, actor })).toEqual({ steps: 0, armed: false });
+  for (const r of [waiting, retried]) {
+    expect(await runOf(r.runId)).toMatchObject({ status: 'running', step: 'queued' });
+  }
+  await own((tx) =>
+    tx.query('update tenant.outbox set attempts = 0 where tenant_id = $1 and id = $2', [
+      ws.tenantId,
+      retried.ref,
+    ]),
+  );
+  await jobs();
+  for (const r of [waiting, retried]) expect((await runOf(r.runId)).status).toBe('done');
+}, 60_000);
+
+it('G2: the end of an event the step run no longer waits for ends nothing', async () => {
+  const r = await begin();
+  const { id: stepRunId } = (
+    await own((tx) =>
+      tx.query<{ id: string }>(
+        'select id::text as id from tenant.workflow_step_runs where tenant_id = $1 and run_id = $2',
+        [ws.tenantId, r.runId],
+      ),
+    )
+  )[0] as { id: string };
+  // The job that is dead is an older one of the same step run (a wait that queued its wake-up).
+  const ids = { runId: r.runId, stepRunId };
+  expect(await failStepForGood(ws.db, { ...ids, outboxId: newId() }, 'expired')).toBe(false);
+  expect(await runOf(r.runId)).toMatchObject({ status: 'running', step: 'queued' });
+  expect(await failStepForGood(ws.db, { ...ids, outboxId: r.ref }, 'expired')).toBe(true);
+  expect((await runOf(r.runId)).status).toBe('failed');
+}, 60_000);
+
+it('G2: the scheduled run of workflows.cleanup closes a lost step run', async () => {
+  expect(registeredSchedules().find((s) => s.job.name === WORKFLOWS_CLEANUP_JOB)).toMatchObject({
+    everySeconds: 86_400,
+  });
+  const r = await begin();
+  await failEvent(ws.db, r.ref);
+  expect(await last(WORKFLOWS_CLEANUP_JOB, null)).toBe('done');
+  expect(await runOf(r.runId)).toMatchObject({
+    status: 'failed',
+    error_code: 'retries_exhausted',
+    step: 'failed',
+  });
 }, 60_000);

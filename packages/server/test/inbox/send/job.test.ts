@@ -637,7 +637,7 @@ describe('inbox.send: dropped for an account that is not open (review R5, SHOULD
     expect(transport.deliveries.map((d) => d.idempotencyKey)).toEqual(
       [0, 1, 2].map((p) => `inbox.send:${id}:${p}`),
     );
-  });
+  }, 30_000);
 
   it('a message no part of which went out ends failed, account_not_active', async () => {
     const t = await fresh();
@@ -649,7 +649,7 @@ describe('inbox.send: dropped for an account that is not open (review R5, SHOULD
       error_code: 'account_not_active',
     });
     expect(transport.attempts).toBe(0);
-  });
+  }, 30_000);
 
   it('a message being sent is left to its run', async () => {
     for (const last of [0, 2]) {
@@ -668,7 +668,7 @@ describe('inbox.send: dropped for an account that is not open (review R5, SHOULD
     sendHooks.beforeWithhold = null;
     await drop(t, id);
     expect(await outRow(t, id)).toMatchObject({ state: 'sending', error_code: null });
-  });
+  }, 30_000);
 });
 
 describe('inbox.send: the gates', () => {

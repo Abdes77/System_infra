@@ -21,6 +21,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { enqueueJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { stepTypes } from '@erp/workflow';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { PAUSE_SECONDS, STEP_LIMIT } from '../../src/jobs/workflows-step.ts';
@@ -91,6 +92,7 @@ const S = Object.fromEntries(
     'write',
     'told',
     'toldAgain',
+    'sends',
   ].map((k) => [k, newId()]),
 ) as Record<string, string>;
 const W = {
@@ -102,6 +104,7 @@ const W = {
   single: newId(),
   removed: newId(),
   tell: newId(),
+  sends: newId(),
 };
 /** A field of the tenant's own on deals, removed by a later version in one test. */
 const FLAG = newId();
@@ -164,6 +167,7 @@ const BODIES: Record<keyof typeof W, Body> = {
     notify(S.told as string, S.toldAgain),
     notify(S.toldAgain as string),
   ]),
+  sends: bodyOf('Sends', S.sends as string, [notify(S.sends as string)]),
 };
 const workflowObjects = (Object.keys(W) as (keyof typeof W)[]).map(
   (k) =>
@@ -775,6 +779,70 @@ describe('workflows.step', () => {
     await callHandler(paused.steps[0]?.outbox_id as string);
     await runJobs();
     expect((await state(runId)).run).toMatchObject({ status: 'done', error_code: null });
+  }, 30_000);
+
+  it.each(['notify', 'email', 'callConnector'])(
+    'after more than 24 hours for the account a step of type %s does not send',
+    async (type) => {
+      const feature = stepTypes().find((d) => d.type === type)?.feature as string;
+      const withFeature = (s: TenantState) => ({ features: [...s.features, feature] });
+      setTestStepRunner(type, testRunner);
+      const runId = await start(W.sends);
+      // The step's type as the run reads it: only its runner would look at the other members.
+      const setType = (to: string) =>
+        asOwner((tx) =>
+          tx.query(
+            `update tenant.workflow_definitions
+              set body = jsonb_set(body, '{steps,0,type}', to_jsonb($2::text))
+            where workflow_id = $1`,
+            [W.sends, to],
+          ),
+        );
+      await setType(type);
+      try {
+        setStepRuntime(readOnly());
+        expect(stepJobs(await runJobs())).toEqual(['again']);
+        const outboxId = (await state(runId)).steps[0]?.outbox_id as string;
+        await asOwner((tx) =>
+          tx.query(
+            `update tenant.workflow_runs set updated_at = now() - interval '25 hours' where id = $1`,
+            [runId],
+          ),
+        );
+        setStepRuntime(patched(withFeature));
+        const runs = calls.length;
+        expect(await callHandler(outboxId)).toBeUndefined();
+        expect(calls.length).toBe(runs);
+        expect((await state(runId)).run).toMatchObject({
+          status: 'failed',
+          error_code: 'account_waited',
+        });
+      } finally {
+        await setType('notify');
+      }
+    },
+    30_000,
+  );
+
+  it('a step that writes nothing waits too while a read-only tenant lacks its feature; it is not failed feature_off', async () => {
+    const runId = await start(W.branch);
+    setStepRuntime(
+      patched((s) => ({
+        billing: { ...s.billing, stage: 'restricted' } as TenantState['billing'],
+        features: s.features.filter((key) => !key.startsWith('workflows.')),
+      })),
+    );
+    const runs = calls.length;
+    expect(stepJobs(await runJobs())).toEqual(['again']);
+    expect(calls.length).toBe(runs);
+    const waiting = await state(runId);
+    expect(waiting.run).toMatchObject({ status: 'paused', error_code: null });
+    expect(waiting.steps.map((s) => [s.step_id, s.status])).toEqual([[S.cond, 'queued']]);
+    setStepRuntime(runtimeReader());
+    behaviours.set(S.cond as string, async () => ({ kind: 'done', branch: 'then' }));
+    expect(await callHandler(waiting.steps[0]?.outbox_id as string)).toBeUndefined();
+    await runJobs();
+    expect((await state(runId)).run.status).toBe('done');
   }, 30_000);
 
   it('a formula naming a field removed since the run started fails definition_stale', async () => {

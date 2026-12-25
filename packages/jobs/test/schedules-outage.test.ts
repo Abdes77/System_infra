@@ -13,7 +13,7 @@ import {
 } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-const outage = vi.hoisted(() => ({ on: false, gone: '' }));
+const outage = vi.hoisted(() => ({ on: false, gone: '', away: '' }));
 vi.mock('@erp/db', async (orig) => {
   const real = await orig<typeof import('@erp/db')>();
   return {
@@ -30,6 +30,15 @@ vi.mock('@erp/db', async (orig) => {
           if (outage.gone && k === 'billing_state') {
             return async (id: string) => {
               if (id === outage.gone) throw new real.PlatformApiError('TENANT_NOT_FOUND');
+              return t.billing_state(id);
+            };
+          }
+          // The platform fails for one tenant only, with another error than "not found".
+          if (outage.away && k === 'billing_state') {
+            return async (id: string) => {
+              if (id === outage.away) {
+                throw Object.assign(new Error('connection lost'), { code: 'ECONNRESET' });
+              }
               return t.billing_state(id);
             };
           }
@@ -70,6 +79,7 @@ beforeAll(async () => {
 afterAll(async () => {
   outage.on = false;
   outage.gone = '';
+  outage.away = '';
   await withConn('dispatch', 'tenant', (c) =>
     c.query('delete from jobs.schedules where name like $1', [`schedout.${suffix}.%`]),
   );
@@ -117,4 +127,27 @@ it('a tenant deleted between the two reads is passed by alone: the round goes on
   } finally {
     outage.gone = '';
   }
+}, 60_000);
+
+it('any other error of the billing state passes no tenant by: the round ends, the schedule stays due and the next tick sends to all', async () => {
+  const job = defineJob({
+    name: `schedout.${suffix}.job3`,
+    queue: 'interactive',
+    feature: 'core',
+    async handler() {},
+  });
+  const third = `schedout.${suffix}.third`;
+  defineSchedule({ name: third, job, everySeconds: 86_400 });
+  const options = { tenantIds: [tenant.tenantId, other.tenantId], scheduleNames: [third] };
+  await syncSchedules(scratch.queue, options);
+  outage.away = other.tenantId;
+  try {
+    await expect(runSchedules(scratch.queue, options)).rejects.toMatchObject({
+      code: 'ECONNRESET',
+    });
+  } finally {
+    outage.away = '';
+  }
+  expect(await scratch.queue.dueSchedules([third])).toEqual([third]);
+  expect(await runSchedules(scratch.queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
 }, 60_000);

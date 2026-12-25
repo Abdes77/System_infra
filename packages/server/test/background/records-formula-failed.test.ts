@@ -5,7 +5,7 @@
 // `formula.reconcile` (`requeueLostRecalcs`).
 import { failEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { jobByName, runFailedHook } from '@erp/jobs';
+import { jobByName, registeredSchedules, runFailedHook, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
@@ -166,6 +166,26 @@ it('G3: with the newer event waiting, the field an old event left ends ready wit
     },
     'client',
   );
+  await runJobsUntilIdle({ tenantIds: [k.tenant.tenantId] });
+  expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'ready' });
+}, 90_000);
+
+it('G3: the daily schedule of formula.reconcile itself queues a lost recalculation again', async () => {
+  expect(registeredSchedules().find((s) => s.job.name === FORMULA_RECONCILE_JOB)).toMatchObject({
+    everySeconds: 86_400,
+  });
+  const { k, eventId } = await filling();
+  await failEvent(k.db, eventId);
+  const scheduled = {
+    id: newId(),
+    queue: 'automation',
+    data: { v: 1, job: FORMULA_RECONCILE_JOB, tenantId: k.tenant.tenantId, ref: null, n: 0 },
+    attempt: 1,
+    lastAttempt: false,
+    createdOn: new Date(),
+  };
+  const queue = { send: async () => newId(), complete: async () => true, fail: async () => true };
+  expect(await runJob(scheduled as never, { queue: queue as never, role: 'client' })).toBe('done');
   await runJobsUntilIdle({ tenantIds: [k.tenant.tenantId] });
   expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'ready' });
 }, 90_000);
