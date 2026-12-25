@@ -6,11 +6,13 @@ import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { registerAutomationsResultsJob } from '../automations/results-job.ts';
 import { outboxHandlers } from '../cron.ts';
+import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
+import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
 import { registerApiKeysAuditJob } from './api-keys-audit.ts';
@@ -38,6 +40,10 @@ import { registerRecordsImportJob } from './records-import.ts';
 import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
+import { registerSsoDomainsRecheckJob } from './sso-domains-recheck.ts';
+import { registerTotalsCheckJob } from './totals-check.ts';
+import { registerTotalsPlanJob } from './totals-plan.ts';
+import { registerTotalsSyncJob } from './totals-sync.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -100,6 +106,12 @@ export function registerServerJobs(): void {
   registerLifecycleSweepJob();
   registerAutomationsResultsJob();
   registerAiConversationsExpireJob();
+  registerExperimentsTenantTickJob();
   registerApiKeysAuditJob();
+  registerSsoDomainsRecheckJob();
+  registerWebhookJobs();
+  registerTotalsSyncJob();
+  registerTotalsCheckJob();
+  registerTotalsPlanJob();
   registerOutboxHandlers(outboxHandlers);
 }

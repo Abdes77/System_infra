@@ -1,0 +1,111 @@
+{
+  "id": "scan-03",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": [
+    "price list with section headings that are the category",
+    "grey paper",
+    "the largest turn but one"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 3.6
+      }
+    ],
+    "ground": {
+      "colour": [90, 90, 92],
+      "grain": 0
+    },
+    "ink": 38,
+    "paper": 186,
+    "noise": 5,
+    "specks": 60,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 62
+  },
+  "tables": [
+    {
+      "name": "Workshop prices",
+      "columns": {
+        "group": "Category",
+        "job": "Job",
+        "price": "Price",
+        "note": "Description"
+      },
+      "chosen": ["Category", "Job", "Description"],
+      "rule": "The heading is the category. The line under a job is its description. The price for storing wheels stands inside a description and is no row of its own; the telephone number belongs to nobody in the list."
+    }
+  ],
+  "content": [
+    {
+      "title": "Workshop prices"
+    },
+    {
+      "text": "Lockyer Motors, Unit 6, Canal Wharf. Prices include VAT and labour. Parts are extra where we say so."
+    },
+    {
+      "heading": "{group>|Servicing}"
+    },
+    {
+      "priced": [
+        ["{+job|Interim service}", "{price|£129}", "{note|Oil, oil filter and 35 checks}"],
+        [
+          "{+job|Full service}",
+          "{price|£219}",
+          "{note|As the interim service, with air filter, cabin filter and brake fluid test}"
+        ],
+        ["{+job|Service book stamped again}", "{price|£15}"]
+      ]
+    },
+    {
+      "heading": "{group>|Tyres}"
+    },
+    {
+      "priced": [
+        ["{+job|Puncture repair}", "{price|£18}"],
+        [
+          "{+job|Tyre fitted and balanced}",
+          "{price|£14.50}",
+          "{note|For each wheel, tyre not included}"
+        ],
+        ["{+job|Four wheel alignment}", "{price|£65}"],
+        [
+          "{+job|Seasonal wheel change}",
+          "{price|£32}",
+          "{note|We store the other set for £8 a month}"
+        ]
+      ]
+    },
+    {
+      "heading": "{group>|Brakes}"
+    },
+    {
+      "priced": [
+        ["{+job|Front pads}", "{price|from £95}"],
+        ["{+job|Front pads and discs}", "{price|from £185}"],
+        ["{+job|Brake fluid change}", "{price|£45}"],
+        ["{+job|Handbrake adjusted}", "{price|£25}"]
+      ]
+    },
+    {
+      "heading": "{group>|Air conditioning}"
+    },
+    {
+      "priced": [
+        ["{+job|Recharge, older gas}", "{price|£59}"],
+        ["{+job|Recharge, newer gas}", "{price|£119}", "{note|Most cars from 2017 on}"],
+        ["{+job|Smell treatment}", "{price|£24}"]
+      ]
+    },
+    {
+      "text": "Call 020 7946 0440 before nine and we can often take the car the same day."
+    }
+  ]
+}

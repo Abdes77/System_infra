@@ -24,6 +24,7 @@ import {
   inboxModelTurn,
 } from '../../../src/inbox/ai/model.ts';
 import { turnTools } from '../../../src/inbox/ai/tools/definitions.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/context.ts';
 import { countDaily } from '../../../src/procedures/ai.ts';
 
@@ -80,16 +81,20 @@ const toolResultsOf = (call: CallOptions) =>
 
 let written: UsageItem[][];
 let limit: number | undefined;
+let limits: Record<string, number>;
 
 beforeEach(() => {
   written = [];
   limit = undefined;
+  limits = {};
   inboxModelHooks.writeUsage = async (batch) => {
     written.push(batch);
   };
   inboxModelHooks.runtime = {
     get: async () =>
-      ({ limits: limit === undefined ? {} : { aiRequests: limit } }) as unknown as TenantState,
+      ({
+        limits: { ...limits, ...(limit === undefined ? {} : { aiRequests: limit }) },
+      }) as unknown as TenantState,
   };
 });
 
@@ -257,6 +262,103 @@ describe('the daily limit and the usage', () => {
     expect(
       written.map((batch) => Object.fromEntries(batch.map((item) => [item.metric, item.value]))),
     ).toEqual([{ ai_requests: 1, ai_tokens: STEP_TOKENS }]);
+  });
+});
+
+describe('the AI tokens of the month', () => {
+  const read = vi.fn(async (tenantId: string) =>
+    tenantId === spender
+      ? [{ metric: 'ai_tokens', latest: 0, latestDay: '2000-01-01', monthSum: 500 }]
+      : [],
+  );
+  const spender = newId();
+  let was: ReturnType<typeof quotaUsageCache>;
+  let model: MockLanguageModelV4;
+  beforeEach(() => {
+    read.mockClear();
+    was = setQuotaUsage(quotaUsageCache({ read }));
+    model = new MockLanguageModelV4({ doGenerate: async () => textStep('Hello.') });
+    modelHooks.languageModel = model;
+  });
+  afterEach(() => {
+    setQuotaUsage(was);
+  });
+
+  it('used up: refused before the model, no usage, no request of the day or of the chats counted', async () => {
+    limits = { 'ai.tokens_month': 500, 'limits.enforce': 1 };
+    limit = 2;
+    const chat = (tenantId: string) =>
+      inboxModelTurn({
+        ...{ tenantId, task: 'inbox.reply', channelKind: 'widget', system: 'You answer.' },
+        ...{ messages, tools: turnTools([]) },
+      });
+    for (let n = 0; n < 3; n += 1) {
+      const refused = await chat(spender).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(InboxAiLimitError);
+      expect(refused).toMatchObject({ code: 'ai_limit', period: 'month', limit: 500 });
+    }
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(written).toEqual([]);
+    // Raised: the day's two requests and the chats' one are all still there.
+    limits = { 'ai.tokens_month': 100_000, 'limits.enforce': 1 };
+    await expect(chat(spender)).resolves.toMatchObject({ text: 'Hello.' });
+    await expect(chat(spender)).rejects.toMatchObject({ period: 'day', limit: 1 });
+    await expect(turn(spender)).resolves.toMatchObject({ text: 'Hello.' });
+    await expect(turn(spender)).rejects.toMatchObject({ period: 'day', limit: 2 });
+  });
+
+  it("a turn's tokens stop the next one at once; another tenant's never do", async () => {
+    limits = { 'ai.tokens_month': STEP_TOKENS, 'limits.enforce': 1 };
+    const tenantId = newId();
+    await turn(tenantId);
+    await expect(turn(tenantId)).rejects.toMatchObject({ period: 'month' });
+    await turn(newId());
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('room for two turns lets two through: a turn counts once, and not when its write failed', async () => {
+    limits = { 'ai.tokens_month': STEP_TOKENS + 1, 'limits.enforce': 1 };
+    const tenantId = newId();
+    const store = inboxModelHooks.writeUsage;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    inboxModelHooks.writeUsage = async () => {
+      throw new Error('away');
+    };
+    // Two failed writes are worth more than the limit, had they counted.
+    await turn(tenantId);
+    await turn(tenantId);
+    inboxModelHooks.writeUsage = store;
+    await turn(tenantId);
+    await turn(tenantId);
+    await expect(turn(tenantId)).rejects.toMatchObject({ period: 'month' });
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("the website chats' share is each tenant's own", async () => {
+    limit = 2;
+    const chat = (tenantId: string) =>
+      inboxModelTurn({
+        ...{ tenantId, task: 'inbox.reply', channelKind: 'widget', system: 'You answer.' },
+        ...{ messages, tools: turnTools([]) },
+      });
+    const [one, two] = [newId(), newId()];
+    await chat(one);
+    await expect(chat(one)).rejects.toMatchObject({ period: 'day', limit: 1 });
+    await expect(chat(two)).resolves.toMatchObject({ text: 'Hello.' });
+  });
+
+  it('without a value no reading is made; in observe the turn runs and over.<key> is counted', async () => {
+    limits = { 'limits.enforce': 1 };
+    await turn(spender);
+    expect(read).not.toHaveBeenCalled();
+    limits = { 'ai.tokens_month': 500, 'limits.enforce': 0 };
+    await turn(spender);
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(written.map((batch) => batch.map((item) => item.metric))).toEqual([
+      ['ai_requests', 'ai_tokens'],
+      ['over.ai.tokens_month', 'ai_requests', 'ai_tokens'],
+    ]);
   });
 });
 

@@ -2,6 +2,15 @@
 // roles. Staff only: never imported by the client app.
 export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-contract';
 export {
+  ADVERTISING_MANAGER_PLATFORMS,
+  type AdvertisingManager,
+  type AdvertisingManagerCredentialInput,
+  type AdvertisingManagerPlatform,
+  advertisingManagerCredentialInputSchema,
+  advertisingManagerPlatformSchema,
+  advertisingManagerSchema,
+} from './advertising/managers.ts';
+export {
   type AutomationDetail,
   type AutomationEvent,
   type AutomationPart,
@@ -25,10 +34,13 @@ export { permissionProblems } from './check.ts';
 export {
   type AdminContract,
   type AlertEntry,
+  type ArchiveRun,
   type AuditEntry,
   adminContract,
   alertSchema,
   alertSeveritySchema,
+  archiveRunSchema,
+  archiveRunStateSchema,
   auditEntrySchema,
   type BillingPolicy,
   type BillingPolicySaveInput,
@@ -51,6 +63,20 @@ export {
   creditBandSchema,
   creditMonthSchema,
   creditRowSchema,
+  type DeletionCertificate,
+  deletionCertificateSchema,
+  type ExperimentDetail,
+  type ExperimentEvent,
+  type ExperimentIndexRow,
+  type ExperimentRow,
+  type ExperimentSwitch,
+  type ExportLink,
+  experimentEventSchema,
+  experimentIndexRowSchema,
+  experimentRowSchema,
+  experimentSchema,
+  experimentSwitchSchema,
+  exportLinkSchema,
   type FleetOverview,
   fleetOverviewSchema,
   type HealthStateValue,
@@ -67,7 +93,11 @@ export {
   jobsOverviewSchema,
   type MergeUnit,
   mergeUnitSchema,
+  type OperationEntry,
   type Overrides,
+  operationKindSchema,
+  operationSchema,
+  operationStateSchema,
   overridesSchema,
   type Plan,
   type PlanSaveInput,
@@ -78,6 +108,8 @@ export {
   platformDesignSchema,
   type RecordStorageTenant,
   type RestoreRunDetail,
+  type RetainedArchive,
+  type Retention,
   type RolloutDetail,
   type RolloutEntry,
   type RolloutRollbackResult,
@@ -85,6 +117,8 @@ export {
   recordStorageTenantSchema,
   restoreRunSchema,
   restoreRunSummarySchema,
+  retainedArchiveSchema,
+  retentionSchema,
   rolloutDetailSchema,
   rolloutGateReasonSchema,
   rolloutRollbackResultSchema,
@@ -135,6 +169,15 @@ export {
   upgradePlanResultSchema,
   usageDaySchema,
 } from './contract.ts';
+export {
+  type FinderCatalogueRelease,
+  type FinderChangeEntry,
+  type FinderRemovalEntry,
+  finderCatalogueCountrySchema,
+  finderCatalogueReleaseSchema,
+  finderChangeSchema,
+  finderRemovalSchema,
+} from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
 export {

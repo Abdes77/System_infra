@@ -1,8 +1,15 @@
-// The gallery layer: all seventeen field types, the role `member`, one page and one navigation
+// The gallery layer: all eighteen field types, the role `member`, one page and one navigation
 // item per page file, and the files named `admin-*` in the group "Admin area".
 import { describe, expect, it } from 'vitest';
+import { isFeatureKey } from '../../packages/config/src/features.ts';
 import { FIELD_TYPE_KEYS } from '../../packages/records/src/contract.ts';
-import { ADMIN_GROUP, galleryOps, readPageFiles, resolveRefs } from './gallery.mjs';
+import {
+  ADMIN_GROUP,
+  GALLERY_FEATURES,
+  galleryOps,
+  readPageFiles,
+  resolveRefs,
+} from './gallery.mjs';
 import { valueFor } from './index.mjs';
 
 const admin = {
@@ -36,6 +43,18 @@ describe('seed gallery', () => {
     expect(added.find((o: { key: string }) => o.key === 'x_member')).toBeDefined();
   });
 
+  it('has a page for each block of the inbox and the meetings, with that block alone', () => {
+    const bodies = new Map(
+      readPageFiles().map((p: { name: string; body: { root: { type: string } } }) => [
+        p.name,
+        p.body,
+      ]),
+    );
+    for (const type of ['inboxLeads', 'inboxConversation', 'meetings']) {
+      expect(bodies.get(type)?.root.type, type).toBe(type);
+    }
+  });
+
   it('wants nothing more once its objects exist', () => {
     const first = run();
     const existing = first.ops
@@ -47,6 +66,25 @@ describe('seed gallery', () => {
     };
     existing.push({ id: override.id, kind: 'role', key: 'admin', rev: 1, body: override.body });
     expect(run(existing).ops).toEqual([]);
+  });
+});
+
+describe('seed gallery features', () => {
+  it('switches on exactly these features, each one a key of the registry', () => {
+    expect([...GALLERY_FEATURES].sort()).toEqual([
+      'calendar.view',
+      'connectors.core',
+      'connectors.http',
+      'datasources.core',
+      'design.packs',
+      'imports.scheduled',
+      'money.currencies',
+      'money.entities',
+      'money.packs',
+      'records.csv',
+      'settings.module',
+    ]);
+    expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
   });
 });
 
@@ -85,7 +123,13 @@ describe('seed values', () => {
     for (const t of FIELD_TYPE_KEYS) {
       const field = { id: 'f2', key: 'k', type: t, options: [{ id: 'one' }] };
       const v = valueFor(field, type, 0, ctx);
-      if (t === 'reference' || t === 'multiReference' || t === 'attachment' || t === 'orgUnit') {
+      if (
+        t === 'reference' ||
+        t === 'multiReference' ||
+        t === 'attachment' ||
+        t === 'orgUnit' ||
+        t === 'legalEntity'
+      ) {
         expect(v).toBeNull();
       } else expect(v).not.toBeNull();
     }

@@ -3,6 +3,7 @@
     "includes": [
       "**",
       "!**/node_modules",
+      "!!**/node_modules/.vitest-cache",
       "!**/dist",
       "!**/.turbo",
       "!**/.vercel",
@@ -26,7 +27,10 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "nursery": {
+        "noFloatingPromises": "error"
+      }
     }
   },
   "css": {

@@ -82,6 +82,8 @@ export async function stageInbound(
     );
   }
   const inbound = fitPayload(parsed.data);
+  // Read before the payload is cut to fit, which drops the metadata.
+  const sender = senderMarks(parsed.data);
   if (inbound.channel !== channel.kind) {
     throw new ValidationError([{ path: 'channel', code: 'invalid_channel' }]);
   }
@@ -117,9 +119,9 @@ export async function stageInbound(
         const inserted = await tx.query(
           `insert into tenant.inbox_messages
              (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
-              external_id, command_id, payload, received_at)
+              external_id, command_id, payload, received_at, sender_proven, automated)
            values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'in', 'staged',
-                   $6, $7::uuid, $8::jsonb, now())
+                   $6, $7::uuid, $8::jsonb, now(), $9, $10)
            on conflict (tenant_id, channel_id, direction, external_id)
              where external_id is not null do nothing
            returning message_id`,
@@ -132,6 +134,8 @@ export async function stageInbound(
             inbound.externalMessageId,
             newId(),
             JSON.stringify(inbound),
+            sender.proven,
+            sender.automated,
           ],
         );
         // Staged by a delivery at the same moment: roll back, so no audit row nor event is left.
@@ -148,6 +152,23 @@ export async function stageInbound(
     return { messageId: first, duplicate: true };
   }
   return { messageId, duplicate: false };
+}
+
+/**
+ * What the adapter says of the sender in `metadata`, for the row's own columns (migration 3618):
+ * the payload is cleared once the message is stored. `automated`: no automatic turn may answer the
+ * message, on any channel; a mark that is no code is one all the same. `proven`: of an email only.
+ */
+function senderMarks({ channel, metadata }: NormalizedInbound): {
+  proven: boolean | null;
+  automated: string | null;
+} {
+  const { automated, senderProven } = metadata;
+  const mark = typeof automated === 'string' && /^[a-z_]{1,40}$/.test(automated) ? automated : null;
+  return {
+    proven: channel === 'email' ? senderProven === true : null,
+    automated: automated ? (mark ?? 'unknown') : null,
+  };
 }
 
 /** The message id staged before for the provider id on the channel, if any. */

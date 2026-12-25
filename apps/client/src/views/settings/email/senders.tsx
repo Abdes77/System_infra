@@ -313,7 +313,8 @@ export function SendersTab() {
         onSaved={() => {
           setEditing(null);
           setNotice(t('senders.saved'));
-          refresh();
+          // Never rejects: a read that fails is shown by the list itself.
+          void refresh();
         }}
       />
       <Dialog open={removing !== null} onOpenChange={(open) => (open ? null : setRemoving(null))}>

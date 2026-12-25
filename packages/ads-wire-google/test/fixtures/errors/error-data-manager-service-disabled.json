@@ -1,0 +1,44 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The interface is not switched on in the Google Cloud project.",
+  "context": {},
+  "input": null,
+  "status": 403,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 403,
+      "message": "Data Manager API has not been used in project 000000000000 before or it is disabled. Enable it by visiting https://console.cloud.google.com/apis/api/datamanager.googleapis.com/overview?project=000000000000 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+      "status": "PERMISSION_DENIED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "SERVICE_DISABLED",
+          "domain": "googleapis.com",
+          "metadata": {
+            "consumer": "projects/000000000000",
+            "service": "datamanager.googleapis.com",
+            "containerInfo": "000000000000",
+            "serviceTitle": "Data Manager API",
+            "activationUrl": "https://console.cloud.google.com/apis/api/datamanager.googleapis.com/overview?project=000000000000"
+          }
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "SERVICE_DISABLED",
+      "message": "Data Manager API has not been used in project 000000000000 before or it is disabled. Enable it by visiting https://console.cloud.google.com/apis/api/datamanager.googleapis.com/overview?project=000000000000 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -235,7 +235,7 @@ const WRONG_TYPE: KeyCase[] = [
   { name: 'nothing defined', type: 'text', value: undefined, key: null },
 ];
 
-/** The twelve types that are no match type, each with a value it may hold. */
+/** The thirteen types that are no match type, each with a value it may hold. */
 const OTHER_TYPES: KeyCase[] = (
   [
     ['longText', 'Prefers a call in the morning'],
@@ -250,6 +250,7 @@ const OTHER_TYPES: KeyCase[] = (
     ['multiReference', ['0192f0c1-2b3c-7d4e-8f50-61728394a5b6']],
     ['attachment', ['0192f0c1-2b3c-7d4e-8f50-61728394a5b8']],
     ['orgUnit', '0192f0c1-2b3c-7d4e-8f50-61728394a5b9'],
+    ['legalEntity', '0192f0c1-2b3c-7d4e-8f50-61728394a5ba'],
   ] as const
 ).map(([type, value]) => ({ name: 'no match type', type, value, key: null }));
 
@@ -283,4 +284,5 @@ export const MATCH_TYPES: Readonly<Record<FieldTypeKey, boolean>> = {
   multiReference: false,
   attachment: false,
   orgUnit: false,
+  legalEntity: false,
 };

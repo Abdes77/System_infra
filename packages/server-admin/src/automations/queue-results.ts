@@ -10,8 +10,9 @@
 import { authDb } from '@erp/db';
 import { dispatchConfigured, type Queue, type QueueJobData } from '@erp/db/queue';
 import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
+import { fleetErrorCode } from '../fleet/budget.ts';
 import { type CursorDbOption, updateCursor } from '../fleet/cursors.ts';
-import { type FleetContext, fleetErrorCode } from '../fleet/tick.ts';
+import type { FleetContext } from '../fleet/tick.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 
 export const RESULTS_PAGE = 200;

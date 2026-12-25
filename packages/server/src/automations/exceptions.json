@@ -37,6 +37,15 @@
       "track": "TSI5"
     },
     {
+      "file": "packages/server/src/ai/ads-text/index.ts",
+      "reason": "the texts of ads; the track that connects advertising registers them",
+      "track": "TSI6"
+    },
+    {
+      "file": "packages/server/src/intake/ai-map.ts",
+      "reason": "the mapping of a file to import: a person confirms the plan before it is imported"
+    },
+    {
       "file": "packages/server-admin/src/playbooks/generate.ts",
       "reason": "the staff's research: a person reads, edits and publishes every draft"
     }
@@ -67,7 +76,14 @@
         "inbox.sweep",
         "inbox.routes.reconcile",
         "inbox.whatsapp.templates.sync",
-        "automations.results"
+        "automations.results",
+        "experiments.tenant-tick",
+        "schedule.calendars.sync",
+        "sso.domains.recheck",
+        "totals.check",
+        "totals.plan",
+        "totals.sync",
+        "webhooks.cleanup"
       ]
     }
   ]

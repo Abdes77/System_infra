@@ -44,6 +44,8 @@ export {
   formulaReadsHidden,
   withComputedTags,
 } from '../formula/classify.ts';
+export { computedModes } from '../formula/modes.ts';
+export { formatPattern, parsePattern } from './pattern.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
 export { normalizeValue, validateValues } from './values.ts';
 

@@ -90,8 +90,8 @@ export interface RoleDef {
 }
 /**
  * The user a policy is built for; `id: null` (nobody signed in) allows nothing. The other members
- * are the user's attributes that the role variables of design part 12, 2.7 name (§1.5, §2.1); an
- * absent list counts as empty and an absent `primaryOrgUnit` as null.
+ * are the user's attributes that the role variables of design part 12, 2.7 and part 20, 2.11 name
+ * (§1.5, §2.1); an absent list counts as empty, an absent `primaryOrgUnit` or `portalRecord` as null.
  */
 export interface PolicyUser {
   id: string | null;
@@ -105,6 +105,11 @@ export interface PolicyUser {
   colleagues?: string[];
   /** The id of the user's primary unit, or null (`user.primaryOrgUnit`). */
   primaryOrgUnit?: string | null;
+  /**
+   * The id of the record a portal user stands for, or null (`user.portalRecord`). It comes from
+   * the portal user's own row and from nothing else; members never have it.
+   */
+  portalRecord?: string | null;
 }
 
 /** "Own records only" (§1.5). */

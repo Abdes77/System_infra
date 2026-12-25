@@ -1,0 +1,30 @@
+$ git apply autobuild/wip/two-users-console.patch && pnpm test:e2e e2e/two-users.spec.ts -g "staff console" --trace off   (on 15db2044a, product unchanged; 2026-12-24, about 21:50 UTC; red in 2 of 2 runs)
+
+  ✘  1 [chromium] › e2e/two-users.spec.ts:497:1 › the staff console: once the tab knows the second staff member, it holds nothing of the first (4.3s)
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 6
+
+      Object {
+    -   "held": Array [],
+    +   "held": Array [
+    +     Array [
+    +       "staff",
+    +       "users",
+    +     ],
+    +   ],
+        "role": "support",
+      }
+
+      531 |     }, STAFF.owner.email);
+      532 |   await expect.poll(async () => (await tab()).role).toBe('support');
+    > 533 |   expect(await tab()).toEqual({ role: 'support', held: [] });
+          |                       ^
+      534 |   await page.goBack();
+      535 |   await expect(page.getByText('You do not have access to manage staff.')).toBeVisible();
+      536 |   await expect(owner).toHaveCount(0);
+        at /home/user/System_infra/e2e/two-users.spec.ts:533:23
+
+  1 failed

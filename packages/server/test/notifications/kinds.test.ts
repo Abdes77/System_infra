@@ -51,6 +51,25 @@ describe('the kinds', () => {
     expect(notificationText('connections.oauth.failed.body')).toMatch(/refused to renew/);
   });
 
+  it('defines staff.read_tests with its defaults, no link and texts that name nobody', () => {
+    const kind = getKind('staff.read_tests');
+    expect(kind).toMatchObject({
+      key: 'staff.read_tests',
+      feature: 'notifications.inbox',
+      defaults: { inbox: true, email: 'digest', push: false },
+      titleKey: 'staff.read_tests.title',
+      bodyKey: 'staff.read_tests.body',
+    });
+    expect(kind?.link).toBeUndefined();
+    expect(kind?.authorText).toBeUndefined();
+    expect(notificationText('staff.read_tests.body')).toMatch(
+      /member of the platform's staff looked at the tests of your workspace/,
+    );
+    for (const part of ['title', 'title.noRecord', 'body', 'label']) {
+      expect(notificationText(`staff.read_tests.${part}`), part).not.toMatch(/[{}]/);
+    }
+  });
+
   it('gives every defined kind its title, title without a record, body and label', () => {
     for (const kind of notificationKinds()) {
       expect(hasNotificationText(kind.titleKey), kind.titleKey).toBe(true);

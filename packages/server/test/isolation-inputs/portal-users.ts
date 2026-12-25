@@ -1,5 +1,6 @@
 // Isolation inputs of `portalUsers.*` (T20AS12): portal user ids of tenant B in place of A's, and
-// B's record in place of A's as the record an invitation links. The world seeds one `invited`
+// B's record in place of A's as the record an invitation links, and B's portal role in place of A's
+// as the role an invitation or an update gives (T20BS06a). The world seeds one `invited`
 // portal user per tenant (`portalUserId`, its name and address carry the sentinel). The valid
 // calls run in this order: `update` reads the user's version again first (`portalUserVersion`,
 // through `portalUsers.list`), `resendInvitation` and `sessionsEnd` find the user still invited,
@@ -34,12 +35,18 @@ export const procedures: ProcedureInputs = {
       email: `portal.${newId().slice(-12)}@example.test`,
       name: `Invited ${t.subdomain}`,
       record: { typeId: t.sharedTypeId, id: t.recordId },
+      roleIds: [t.portalRoleId],
     }),
-    swap: { recordId: 'recordId' },
+    swap: { recordId: 'recordId', portalRoleId: 'portalRoleId' },
   },
   'portalUsers.update': {
-    input: (t) => ({ id: t.portalUserId, version: t.portalUserVersion, name: 'Renamed user' }),
-    swap: { portalUserId: 'portalUserId' },
+    input: (t) => ({
+      id: t.portalUserId,
+      version: t.portalUserVersion,
+      name: 'Renamed user',
+      roleIds: [t.portalRoleId],
+    }),
+    swap: { portalUserId: 'portalUserId', portalRoleId: 'portalRoleId' },
     prepare: readVersion,
   },
   'portalUsers.resendInvitation': byId(),

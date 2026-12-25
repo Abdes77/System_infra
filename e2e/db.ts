@@ -243,6 +243,47 @@ export async function setStripeCustomer(tenantId: string, customerId: string): P
 }
 
 /**
+ * Removes (marks deleted, as the store does) every record of the type in the workspace whose text
+ * field `fieldId` starts with `prefix`, and their index and search rows: the cleanup of a test
+ * that made too many records to remove one by one. Answers how many there were.
+ */
+export async function removeRecordsStarting(
+  subdomain: string,
+  typeId: string,
+  fieldId: string,
+  prefix: string,
+): Promise<number> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      let removed = 0;
+      // A tenant's records are in one of the two tables; the other has none of them.
+      for (const [table, index] of [
+        ['records', 'record_index'],
+        ['records_v2', 'record_index_v2'],
+      ] as const) {
+        const rows = await tx<{ id: string }[]>`
+          update ${tx(`tenant.${table}`)} set deleted_at = now()
+           where tenant_id = ${tenantId}::uuid and type_id = ${typeId}::uuid
+             and deleted_at is null and starts_with(data ->> ${fieldId}, ${prefix})
+          returning id::text as id`;
+        if (rows.length === 0) continue;
+        removed += rows.length;
+        await tx`
+          delete from ${tx(`tenant.${index}`)}
+           where tenant_id = ${tenantId}::uuid and record_id = any(${rows.map((r) => r.id)}::uuid[])`;
+        await tx`
+          delete from tenant.search_index
+           where tenant_id = ${tenantId}::uuid and type_id = ${typeId}::uuid
+             and record_id = any(${rows.map((r) => r.id)}::uuid[])`;
+      }
+      return removed;
+    }),
+  );
+}
+
+/**
  * Registers `knowledge.extract` as the fleet tick would (the browser stack runs no fleet work):
  * the row, and version 1 with the text of the code in use. Beside it version 2, a text that was in
  * use before (state `kept`), for staff to put back. What is there already stays as it is.

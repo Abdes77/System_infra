@@ -52,6 +52,9 @@ const fieldOf = (type: FieldTypeKey): FieldBody =>
     ...(type === 'reference' || type === 'multiReference' ? { targetTypeId: TARGET } : {}),
   });
 
+/** Types whose values another system cannot give: a wish for one becomes text. */
+const FOREIGN: readonly FieldTypeKey[] = ['orgUnit', 'legalEntity'];
+
 const WIDER: [FieldTypeKey, FieldTypeKey][] = [
   ['email', 'text'],
   ['phone', 'text'],
@@ -62,7 +65,15 @@ const WIDER: [FieldTypeKey, FieldTypeKey][] = [
 describe('fields: the wanted type', () => {
   it('keeps a type that needs nothing more', () => {
     const plain = FIELD_TYPE_KEYS.filter(
-      (t) => !['orgUnit', 'reference', 'multiReference', 'choice', 'multiChoice'].includes(t),
+      (t) =>
+        ![
+          'orgUnit',
+          'legalEntity',
+          'reference',
+          'multiReference',
+          'choice',
+          'multiChoice',
+        ].includes(t),
     );
     expect(plain).toHaveLength(12);
     for (const type of plain) {
@@ -71,10 +82,11 @@ describe('fields: the wanted type', () => {
     }
   });
 
-  it('makes text of an unknown type and of an organization unit', () => {
+  it('makes text of an unknown type, an organization unit and a legal entity', () => {
     const text = { typeId: TYPE, type: 'text', options: [], notes: ['became_text'] };
     expect(wantedField(wish('other'), TYPE, undefined)).toEqual(text);
     expect(wantedField(wish('orgUnit'), TYPE, TARGET)).toEqual(text);
+    expect(wantedField(wish('legalEntity'), TYPE, TARGET)).toEqual(text);
   });
 
   it('keeps a reference only with a known target', () => {
@@ -109,18 +121,26 @@ describe('fields: the wanted type', () => {
 
 describe('fields: fitting', () => {
   it('fits a field of the same type', () => {
-    for (const type of FIELD_TYPE_KEYS.filter((t) => t !== 'orgUnit')) {
+    for (const type of FIELD_TYPE_KEYS.filter((t) => !FOREIGN.includes(t))) {
       expect(fitsField(wantedOf(type), fieldOf(type)), type).toBe(true);
     }
   });
 
   it('fits exactly four wider types', () => {
-    const found = FIELD_TYPE_KEYS.filter((t) => t !== 'orgUnit').flatMap((from) =>
+    const found = FIELD_TYPE_KEYS.filter((t) => !FOREIGN.includes(t)).flatMap((from) =>
       FIELD_TYPE_KEYS.filter((to) => to !== from && fitsField(wantedOf(from), fieldOf(to))).map(
         (to) => `${from} ${to}`,
       ),
     );
     expect(found.sort()).toEqual(WIDER.map((p) => p.join(' ')).sort());
+  });
+
+  it('fits no wish into an existing organization unit or legal entity field', () => {
+    for (const to of FOREIGN) {
+      for (const from of FIELD_TYPE_KEYS) {
+        expect(fitsField(wantedOf(from), fieldOf(to)), `${from} into ${to}`).toBe(false);
+      }
+    }
   });
 
   it('refuses the pairs that look close', () => {

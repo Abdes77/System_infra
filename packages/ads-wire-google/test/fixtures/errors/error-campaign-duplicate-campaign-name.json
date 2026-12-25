@@ -1,0 +1,65 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "`trigger` holds what was sent and never stands in the message. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00034"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "campaignError": "DUPLICATE_CAMPAIGN_NAME"
+              },
+              "message": "Trying to modify the name of an active or paused campaign, where the name is already assigned to another active or paused campaign.",
+              "trigger": {
+                "stringValue": "Spring offer [abcdefgh2345]"
+              },
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "name"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00034"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "campaignError.DUPLICATE_CAMPAIGN_NAME",
+      "message": "Trying to modify the name of an active or paused campaign, where the name is already assigned to another active or paused campaign.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_operation.create.name",
+      "outcome": "not_applied"
+    }
+  }
+}

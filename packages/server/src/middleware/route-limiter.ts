@@ -5,7 +5,7 @@
 // (the sign-in's `auth/rate-limit.ts`, F-03; the webhook endpoint's 120 calls a minute in
 // `workflows/hooks.ts`) stay the deployment-wide limits. The fixed-window limiter is ported from
 // the owner's repository (`packages/observability/src/limiter.ts`, see THIRD_PARTY.md).
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { clientIp } from './client-ip.ts';
 import type { AppEnv } from './context.ts';
 import { tooManyRequests } from './errors.ts';
@@ -18,6 +18,8 @@ export interface MemoryRateLimiter {
     readonly count: number;
     readonly retryAfterSeconds: number;
   };
+  /** What the next `hit` of `key` would answer, without counting it. */
+  peek(key: string): { readonly allowed: boolean; readonly retryAfterSeconds: number };
   /** How many keys are tracked (bounded by `maxKeys`). */
   size(): number;
 }
@@ -54,10 +56,11 @@ export function createMemoryRateLimiter({
       if (entry.start + windowMs <= current) windows.delete(key);
     }
     // Still too many live windows: forget the oldest (a Map keeps insertion order), first those
-    // still under the limit, so a flood of fresh keys does not wipe a refused key's count.
+    // still under the limit, so a flood of fresh keys does not wipe a refused key's count. A key at
+    // the limit is refused by `peek` already, and never hit again (`failedAuthLimiter`).
     for (const [key, entry] of windows) {
       if (windows.size <= pruneTo) return;
-      if (entry.count <= max) windows.delete(key);
+      if (entry.count < max) windows.delete(key);
     }
     for (const key of windows.keys()) {
       if (windows.size <= pruneTo) return;
@@ -80,6 +83,15 @@ export function createMemoryRateLimiter({
       return {
         allowed: entry.count <= max,
         count: entry.count,
+        retryAfterSeconds: Math.max(1, Math.ceil((start + windowMs - current) / 1000)),
+      };
+    },
+    peek(key) {
+      const current = now();
+      const start = Math.floor(current / windowMs) * windowMs;
+      const entry = windows.get(key);
+      return {
+        allowed: entry?.start !== start || entry.count < max,
         retryAfterSeconds: Math.max(1, Math.ceil((start + windowMs - current) / 1000)),
       };
     },
@@ -160,7 +172,7 @@ export interface OpenRouteLimit {
 /**
  * The open routes limited by default. The provider prefixes cannot know the tenant before the
  * database is read, so they count per address across tenants (docs/DECISIONS.md, track TOBX);
- * `/api/hooks/*` names its tenant by hostname and counts per hostname too. The widget rows are
+ * `/api/hooks/*` and `/api/sso/*` name their tenant by hostname and count per hostname too. The widget rows are
  * the source's `EDGE_LIMITS`; message polling is not limited here (many visitors share one NAT
  * address; the session token and the database counters bound it). `/api/v1/*` bounds guessing at
  * API keys: it knows neither a raised `rate.tenant` nor `observe`. A later open route adds its row
@@ -173,6 +185,7 @@ export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
   { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
   { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
   { route: '/api/v1/*', windowSeconds: 60, max: 6000, keyByHost: true },
+  { route: '/api/sso/*', windowSeconds: 60, max: 60, keyByHost: true },
 ];
 
 /**
@@ -200,5 +213,34 @@ export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
     const { allowed, retryAfterSeconds } = limiter.hit(key);
     if (!allowed) return tooManyRequests(c.get('requestId'), retryAfterSeconds);
     return next();
+  };
+}
+
+/** The limit on the `401` answers of one address. */
+export interface FailedAuthLimit {
+  /** `401` answers one address may get in a window on one hostname. */
+  max: number;
+  windowSeconds: number;
+  /** The answer past the limit, in the shape of the route. */
+  refuse: (c: Context<AppEnv>, retryAfterSeconds: number) => Response;
+}
+
+/**
+ * The middleware that stops an address guessing credentials: it counts only the `401` answers behind
+ * it, per address (`addressKey`) and hostname, and refuses every request of an address that has used
+ * its `max` up, until the window ends. A request that signs in is never counted. Per hostname,
+ * because a cloud directory calls for many workspaces from the same addresses. A request without an
+ * address is not counted, as in `routeLimiter`.
+ */
+export function failedAuthLimiter(limit: FailedAuthLimit): MiddlewareHandler<AppEnv> {
+  const limiter = createMemoryRateLimiter({ max: limit.max, windowSeconds: limit.windowSeconds });
+  return async (c, next) => {
+    const ip = clientIp(c.req.raw);
+    if (ip === null) return next();
+    const key = `${addressKey(ip)}|${hostnameOf(c.req.raw)}`;
+    const { allowed, retryAfterSeconds } = limiter.peek(key);
+    if (!allowed) return limit.refuse(c, retryAfterSeconds);
+    await next();
+    if (c.res.status === 401) limiter.hit(key);
   };
 }

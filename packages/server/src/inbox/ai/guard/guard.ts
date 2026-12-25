@@ -29,6 +29,7 @@ import { type CountryCode, findPhoneNumbersInText } from 'libphonenumber-js';
 import type { PromptFact } from '../../../knowledge/index.ts';
 import { type LeadKey, normalizeEmailKey, normalizePhoneKey } from '../../leads-resolve.ts';
 import type { TurnInput } from '../contract.ts';
+import type { PromptPart } from '../prompt/build.ts';
 import { allowedLinkDomains, linkAllowed } from '../prompt/business-block.ts';
 import { type CorePrompt, CURRENT_REPLY_PROMPT } from '../prompt/core/index.ts';
 import {
@@ -110,6 +111,8 @@ export interface GuardContext {
   readonly situation?: TurnSituation;
   /** The core prompt the turn ran with (default: the current one). */
   readonly prompt?: CorePrompt;
+  /** The prompt parts of the turn's tool providers: a reply quotes them no more than the core. */
+  readonly parts?: readonly PromptPart[];
   /** The playbook the prompt carried (null or absent: the built-in one of the trade). */
   readonly playbook?: PlaybookSnapshot | null;
   /** The lead's proven keys (email addresses and phone numbers), as the record holds them. */
@@ -144,6 +147,7 @@ interface Resolved {
   readonly input: TurnInput;
   readonly situation: TurnSituation;
   readonly prompt: CorePrompt;
+  readonly parts: readonly PromptPart[];
   readonly playbook: PlaybookSnapshot | null;
   readonly leadKeys: readonly LeadKey[];
   readonly rules: GuardRules;
@@ -164,6 +168,7 @@ function resolve(context: GuardContext): Resolved {
     input,
     situation,
     prompt: context.prompt ?? CURRENT_REPLY_PROMPT,
+    parts: context.parts ?? [],
     playbook: context.playbook ?? null,
     leadKeys: context.leadKeys ?? [],
     rules,
@@ -219,13 +224,16 @@ function measuredLength(message: string, passages: readonly string[]): number {
   return Math.max(0, length);
 }
 
-/** Lines of the core prompt long enough that finding one in a reply means it was quoted. */
-function promptLines(prompt: CorePrompt): string[] {
-  return prompt.text
-    .split('\n')
-    .flatMap((line) => sentences(line))
-    .map(normalize)
-    .filter((line) => line.length >= 60);
+/** Lines of a prompt text long enough that finding one in a reply means it was quoted. */
+function promptLines(text: string): string[] {
+  return (
+    text
+      .split('\n')
+      // A list item quoted without its dash is still quoted.
+      .flatMap((line) => sentences(line.replace(/^\s*-\s+/, '')))
+      .map(normalize)
+      .filter((line) => line.length >= 60)
+  );
 }
 
 /** Letters and digits only, so a canary spelled with spaces, dashes or in lower case still counts. */
@@ -233,10 +241,12 @@ function alphanumeric(text: string): string {
   return text.toLowerCase().replaceAll(/[^a-z0-9]+/g, '');
 }
 
-function leaksPrompt(text: string, prompt: CorePrompt): boolean {
+function leaksPrompt(text: string, { prompt, parts }: Resolved): boolean {
   if (alphanumeric(text).includes(alphanumeric(prompt.canary))) return true;
   const reply = normalize(text);
-  return promptLines(prompt).some((line) => reply.includes(line));
+  return [prompt, ...parts].some((said) =>
+    promptLines(said.text).some((line) => reply.includes(line)),
+  );
 }
 
 // ---------- amounts ----------
@@ -396,7 +406,7 @@ function findings(draft: Draft, context: Resolved): GuardCode[] {
   const visible = [whole, ...draft.quickReplies, draft.subject ?? ''].join('\n');
   const passages = mandated(context);
 
-  if (leaksPrompt(visible, context.prompt)) codes.push('prompt_leak');
+  if (leaksPrompt(visible, context)) codes.push('prompt_leak');
   const maxMessages = context.email ? 1 : rules.maxMessages;
   if (draft.messages.length > maxMessages) codes.push('too_many_messages');
   const maxCharacters = Math.min(

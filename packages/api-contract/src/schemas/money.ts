@@ -264,6 +264,37 @@ export const appliedPackSchema = z.object({
   version: z.number().int(),
 });
 
+/** `money.numbering.list`: the counters of one record type, or of every type. */
+export const numberCountersInputSchema = z
+  .strictObject({ typeId: z.string().optional() })
+  .optional();
+export const numberCountersSchema = z.object({
+  counters: z.array(
+    z.object({
+      typeId: z.string(),
+      fieldId: z.string(),
+      /** Empty for a field without a pattern, else `<period>|<per>`. */
+      scope: z.string(),
+      nextValue: z.number().int(),
+      /** The text the next number would have. */
+      sample: z.string(),
+    }),
+  ),
+  /** Whether the answer's bound left out a counter the caller may see. */
+  more: z.boolean(),
+});
+/** `money.numbering.setNext`: the field and the scope are judged by the server. */
+export const numberCounterSetInputSchema = z.strictObject({
+  fieldId: z.string(),
+  scope: z.string(),
+  next: z.number().int().min(1).max(999_999_999_999),
+});
+export const numberCounterSetSchema = z.object({
+  fieldId: z.string(),
+  scope: z.string(),
+  nextValue: z.number().int(),
+});
+
 export type LegalEntityJson = z.infer<typeof legalEntitySchema>;
 export type MoneyContext = z.infer<typeof moneyContextSchema>;
 export type ManualRate = z.infer<typeof manualRateSchema>;

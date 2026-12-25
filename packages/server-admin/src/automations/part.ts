@@ -5,8 +5,9 @@
 import type { AutomationDef } from '@erp/automations';
 import { type AuthDb, authDb } from '@erp/db';
 import { AUTOMATION_DEFINITIONS } from '@erp/server';
+import { STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import type { CursorDbOption } from '../fleet/cursors.ts';
-import { type FleetPart, STOPPED_FOR_BUDGET } from '../fleet/tick.ts';
+import type { FleetPart } from '../fleet/tick.ts';
 import { type QueueResultsDeps, queueResults } from './queue-results.ts';
 import { registerBases } from './register.ts';
 

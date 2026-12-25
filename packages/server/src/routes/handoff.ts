@@ -133,7 +133,12 @@ async function redeemSelf(
   );
   if (state !== 'full') return fail(c, 'FORBIDDEN');
   const { policy } = await handoffPolicy(tenant.id, auth, features);
-  if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
+  // The address is read only where the policy asks for it (company sign-on by verified domain).
+  const person = policy.ssoRequired
+    ? ((await internalAdapter.findUserById(handoff.userId)) as { email?: string | null } | null)
+    : null;
+  const user = { id: handoff.userId, email: person?.email ?? null };
+  if (handoffRefusal(policy, carried, new Date(), user) !== null) return fail(c, 'FORBIDDEN');
   let session: Awaited<ReturnType<typeof createHandoffSession>>;
   try {
     session = await createHandoffSession(

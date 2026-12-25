@@ -232,7 +232,7 @@ async function authorizeInState(
   if (door?.busy) return refused(tenantBusyResponse(door.busy.retryAfterSeconds, requestId));
   if (door?.over && host.tenant) {
     const usage = usageOf(c.req.raw);
-    if (usage) over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
+    if (usage) void over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
     else void over({ tenantId: host.tenant.id }, 'db.concurrent');
   }
 

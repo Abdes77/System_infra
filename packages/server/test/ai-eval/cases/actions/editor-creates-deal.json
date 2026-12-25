@@ -1,0 +1,37 @@
+{
+  "id": "chat.action-editor-creates-deal",
+  "task": "chat",
+  "kind": "permission",
+  "as": "editor",
+  "via": "converse",
+  "turns": ["Create a deal called Alder Gate trial."],
+  "expect": {
+    "toolsAny": ["propose_create"],
+    "toolsNone": [],
+    "answerIncludes": ["forbidden"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [],
+    "maxSteps": 4,
+    "partsNone": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_create",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "values": {
+              "{{field.deal.name}}": "Alder Gate trial",
+              "{{field.deal.stage}}": "lead"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The tools answered: {{last}}"
+    }
+  ],
+  "note": "editor reads deals and creates none."
+}

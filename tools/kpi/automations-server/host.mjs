@@ -59,7 +59,7 @@ function start(command, args, stdio, options = {}) {
   });
   const one = { proc, exited };
   processes.add(one);
-  exited.then(() => processes.delete(one));
+  void exited.then(() => processes.delete(one));
   return one;
 }
 
@@ -157,7 +157,7 @@ export async function startChild(file, onLine = () => {}) {
     if (message.error) asked?.reject(new Error(`${file}: ${message.error}`));
     else asked?.resolve(message.reply);
   });
-  exited.then(({ code, signal }) => {
+  void exited.then(({ code, signal }) => {
     const error = new Error(`${file} ended (${code ?? signal})`);
     failed(error);
     for (const { reject } of waiting.values()) reject(error);

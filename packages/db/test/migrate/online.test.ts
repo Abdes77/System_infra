@@ -58,6 +58,29 @@ describe('db:online', () => {
     expect(seen).toHaveLength(2);
   });
 
+  it('saves any state as the value it is, a text too', async () => {
+    const states: Json[] = [{ n: 1 }, [1, 'b'], 'abc', '12', '{"n":1}', 12, true];
+    current = scratch();
+    const s = current;
+    const step: OnlineStep = {
+      id: '0001_states',
+      async run(ctx: OnlineStepContext) {
+        for (const state of states) {
+          await ctx.saveState(state);
+          expect((await savedState(s, step.id))?.state).toEqual(state);
+        }
+        await ctx.saveState(null as unknown as Json);
+      },
+    };
+    await runOnline(options(s, [step]));
+    // Null is no state at all, not a JSON null.
+    const [row] = await s.sql.unsafe(
+      `select state is null as none from ${s.meta}.online_steps where id = $1`,
+      [step.id],
+    );
+    expect(row?.none).toBe(true);
+  });
+
   it('runs steps in order and stops at the first one that fails', async () => {
     current = scratch();
     const s = current;
@@ -110,6 +133,12 @@ describe('db:online', () => {
     expect(steps.map((x) => x.id)).toEqual([...steps.map((x) => x.id)].sort());
     expect(steps[0]?.id).toBe('0002_search_index');
     expect(steps.map((x) => x.id)).not.toContain('0001_example');
+  });
+
+  it('loads one step alone, and none under a name no file has', async () => {
+    const one = await loadSteps(undefined, '0002_search_index');
+    expect(one.map((x) => x.id)).toEqual(['0002_search_index']);
+    expect(await loadSteps(undefined, '0002_search')).toEqual([]);
   });
 
   it('loads the example from the fixture folder', async () => {

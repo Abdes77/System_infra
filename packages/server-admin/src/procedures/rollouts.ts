@@ -103,8 +103,8 @@ export function decodeCursor(text: string): Record<string, unknown> | null {
   }
 }
 
-/** The cursor of a list by time (`c` the time to the microsecond, `i` the id), or null. */
-export function timeCursor(text: string): { c: string; i: string } | null {
+/** The cursor of a list by time, as `rollouts.list` (`c` created_at to the microsecond, `i` id), or null. */
+export function listCursor(text: string): { c: string; i: string } | null {
   const c = decodeCursor(text);
   if (
     c &&
@@ -128,7 +128,7 @@ function targetCursor(text: string): { t: string } | null {
 // ---- reads ----
 
 export const rolloutsList = impl.rollouts.list.handler(async ({ input, errors }) => {
-  const cursor = input.cursor === undefined ? null : timeCursor(input.cursor);
+  const cursor = input.cursor === undefined ? null : listCursor(input.cursor);
   if (input.cursor !== undefined && cursor === null) {
     refuse(errors, [{ path: 'cursor', code: 'invalid_cursor' }]);
   }

@@ -115,16 +115,22 @@ function spans<I>(
   return out;
 }
 
-/** Inline spans of one line of text. */
-export function parseInline(source: string): Inline[] {
+/**
+ * Inline spans of one line of text. `follow` says which link targets become links; the text of any
+ * other link is kept as plain text.
+ */
+export function parseInline(
+  source: string,
+  follow: (href: string) => boolean = isSafeHref,
+): Inline[] {
   return spans<Inline>(source, source, TOKEN, (m) => {
     if (m[1] !== undefined) return { kind: 'code', text: m[1] };
-    if (m[2] !== undefined) return { kind: 'bold', children: parseInline(m[2]) };
-    if (m[3] !== undefined) return { kind: 'italic', children: parseInline(m[3]) };
+    if (m[2] !== undefined) return { kind: 'bold', children: parseInline(m[2], follow) };
+    if (m[3] !== undefined) return { kind: 'italic', children: parseInline(m[3], follow) };
     const label = m[4] as string;
     const href = m[5] as string;
-    return isSafeHref(href)
-      ? { kind: 'link', href, children: parseInline(label) }
+    return follow(href)
+      ? { kind: 'link', href, children: parseInline(label, follow) }
       : { kind: 'text', text: label };
   });
 }
@@ -140,19 +146,28 @@ function parseAnswerInline(source: string): AnswerInline[] {
   });
 }
 
-const HEADING = /^(#{1,3})\s+(.*)$/;
-const BULLET = /^[-*]\s+(.*)$/;
-const NUMBERED = /^\d+\.\s+(.*)$/;
+// For trimmed lines. `\S` after the spaces keeps them linear: with `.*` alone, a line of many spaces
+// that holds a U+2028 is tried again from each space.
+const HEADING = /^(#{1,3})\s+(\S.*)$/;
+const BULLET = /^[-*]\s+(\S.*)$/;
+const NUMBERED = /^\d+\.\s+(\S.*)$/;
 
 // Every line break there is: a `\r` or U+2028 left inside a line, which `.` does not match, would
 // make the block expressions above backtrack.
 const ANY_BREAK = /\r\n|[\n\r\u2028\u2029]/;
 
-/** The blocks of a Markdown text. */
-export function parseMarkdown(source: string): MarkdownBlock[];
+/** The blocks of a Markdown text; `follow` as in `parseInline`. */
+export function parseMarkdown(source: string, follow?: (href: string) => boolean): MarkdownBlock[];
 export function parseMarkdown(source: string, options: MarkdownOptions): AnswerBlock[];
-export function parseMarkdown(source: string, options?: MarkdownOptions): MarkdownBlock<unknown>[] {
-  const inline: (line: string) => unknown[] = options?.answer ? parseAnswerInline : parseInline;
+export function parseMarkdown(
+  source: string,
+  how?: MarkdownOptions | ((href: string) => boolean),
+): MarkdownBlock<unknown>[] {
+  const follow = typeof how === 'function' ? how : isSafeHref;
+  const options = typeof how === 'function' ? undefined : how;
+  const inline: (line: string) => unknown[] = options?.answer
+    ? parseAnswerInline
+    : (line) => parseInline(line, follow);
   const lines = options?.answer
     ? source.split(ANY_BREAK)
     : source.replaceAll('\r\n', '\n').split('\n');

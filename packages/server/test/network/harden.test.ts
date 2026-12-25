@@ -301,10 +301,15 @@ describe('a later way in cannot be forgotten', () => {
     ],
     [`${SERVER}/routes/openapi.ts openapi`]: ['none', 'the description of the API'],
     [`${SERVER}/routes/schedule-hooks.ts schedule-hooks`]: ['none', 'signed by the scheduler'],
+    // The directory's vendor calls from its own cloud: the list is for the members' own requests.
+    [`${SERVER}/routes/scim.ts scim`]: ['none', "the bearer token of the workspace's directory"],
     [`${SERVER}/routes/signin.ts signin-options`]: [
       'a session',
       'not checked: says only none, pending or full',
     ],
+    // Both answers of an identity provider and the mailed code; the start and the metadata make no
+    // session and are not checked, as a request for a code is not (../sso/entry.test.ts).
+    [`${SERVER}/routes/sso.ts sso`]: ['a session', 'networkRefuses in signingIn'],
     // Portal users have sessions of their own and are no members: the list is not for them.
     [`${SERVER}/portal/routes/index.ts health`]: ['none', 'the state of the process'],
     [`${SERVER}/portal/routes/index.ts bootstrap`]: ['none', 'the portal page before sign-in'],
@@ -349,7 +354,8 @@ describe('a later way in cannot be forgotten', () => {
     expect([...direct].sort()).toEqual(['/api/audit/export', '/api/auth/*', '/api/rpc/*']);
 
     // A module said to take none has nothing of a member's session in its file.
-    const member = /getSession\b|authenticate\(|createHandoffSession|createSupportSession/;
+    const member =
+      /getSession\b|authenticate\(|createHandoffSession|createSupportSession|createSsoSession/;
     for (const [key, [takes]] of Object.entries(MODULES)) {
       const [file = '', name] = key.split(' ');
       if (takes === 'none') expect(files.get(file), name).not.toMatch(member);
@@ -370,6 +376,34 @@ describe('a later way in cannot be forgotten', () => {
     const redeemed = await get(`/api/handoff/redeem?token=${token}`, session);
     expect(redeemed.status).toBe(403);
     expect(redeemed.headers.getSetCookie()).toEqual([]);
+    // Single sign-on: the two answers of an identity provider and the mailed code. From inside each is
+    // read, and refused for what it holds.
+    await grantTenantFeature(w.tenantId, 'signin.sso');
+    const signOn = (from: string) =>
+      Promise.all([
+        get(`/api/sso/oidc/callback/${newId()}?code=c&state=s`, null, from),
+        ...['/api/sso/saml/acs', '/api/sso/confirm'].map((path) =>
+          app.fetch(
+            new Request(`https://${w.host}${path}`, {
+              method: 'POST',
+              headers: { origin: `https://${w.host}`, 'x-forwarded-for': from },
+              body: '{}',
+              redirect: 'manual',
+            }),
+          ),
+        ),
+      ]);
+    for (const res of await signOn(net.outside)) {
+      expect([res.status, res.headers.getSetCookie()]).toEqual([403, []]);
+      expect(await res.json()).toMatchObject({ json: { code: CODE } });
+    }
+    const read = await signOn(net.inside);
+    expect(read.map((res) => res.headers.get('location'))).toEqual([
+      '/login?error=sso_state_invalid',
+      '/login?error=saml_unsolicited',
+      null,
+    ]);
+    expect([read[2]?.status, await read[2]?.json()]).toEqual([400, { code: 'sso_code_invalid' }]);
     // A real state of this tenant: an unknown one is refused before anyone looks at the session.
     // Its box does not open, so from inside the flow ends at the step after the session.
     const state = newState();
@@ -421,6 +455,11 @@ describe('a later way in cannot be forgotten', () => {
         'a hand-off becomes a session',
         /\b(?:createHandoffSession|createSupportSession)\s*\(/,
         ['auth/handoff.ts', 'routes/handoff.ts'],
+      ],
+      [
+        'a single sign-on becomes a session',
+        /\bcreateSsoSession\s*\(/,
+        ['auth/handoff.ts', 'routes/sso.ts'],
       ],
       ['a session is made', /\bcreateSession\s*\(|\.createSession\b/, ['auth/handoff.ts']],
     ];

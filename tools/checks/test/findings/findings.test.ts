@@ -176,6 +176,91 @@ describe('findings --schema', () => {
   });
 });
 
+describe('the proofs a finding names', () => {
+  const PROOF = 'proofs/leads.test.ts';
+  /** The sample whose F-01 is closed by a test file of this text, `test` naming what is given. */
+  const proved = (source: string | null, test: string) =>
+    sample((r) => {
+      if (source !== null) writeFileSync(join(r, PROOF), source);
+      editJson(r, FINDINGS, (items) =>
+        items.map((f) => (f.id === 'F-01' ? { ...f, test, closedBy: PROOF } : f)),
+      );
+    });
+  const both = (root: string) => [checkSchema(root), checkReport(root)];
+  const bad = (root: string, text: string) => {
+    for (const errors of both(root)) expect(errors).toEqual([expect.stringContaining(text)]);
+  };
+  const GOOD =
+    "it('TINB attack 2 (F-01): a hidden lead', () => {});\nit('K1 case 7: a hook', f);\n";
+
+  it('pass when the file and every named case are there', () => {
+    const named = [
+      'As a member, no answer holds the lead.',
+      `${PROOF} (TINB attack 2: no answer holds the lead)`,
+      `${PROOF} (K1 case 7)`,
+      `${PROOF} (case "a hidden lead")`,
+    ];
+    for (const test of named) expect(both(proved(GOOD, test))).toEqual([[], []]);
+    // The id stands in a comment only, but the case is named and there.
+    const byCase = proved("// F-01\nit('TINB attack 2: x', f);\n", `${PROOF} (TINB attack 2)`);
+    expect(both(byCase)).toEqual([[], []]);
+  });
+
+  it('fail when the test file is gone, of closedBy or of the text', () => {
+    bad(proved(null, 'As a member.'), `F-01: the test file ${PROOF} is gone`);
+    bad(
+      proved(GOOD, 'proofs/other.test.ts too'),
+      'F-01: the test file proofs/other.test.ts is gone',
+    );
+  });
+
+  it.each([
+    ['its number is part of another', "it('TINB attack 21 (F-01): x', f);\n", 'TINB attack 2'],
+    ['only a comment is left', "it('F-01: x', f);\n  // TINB attack 2 was here\n", 'TINB attack 2'],
+    ['it is skipped', "it('F-01: x', f);\nit.skip('TINB attack 2: x', f);\n", 'TINB attack 2'],
+    [
+      'its group is skipped',
+      "it('F-01: x', f);\ndescribe.skip('g', () => {\n  it('TINB attack 2: x', () => { f(')'); });\n});\n",
+      'TINB attack 2',
+    ],
+    ['it is x-ed out', "it('F-01: x', f);\nxit('TINB attack 2: x', f);\n", 'TINB attack 2'],
+    [
+      'it is skipped with a table',
+      "it('F-01: x', f);\nit.skip.each([1])('TINB attack 2: x', f);\n",
+      'TINB attack 2',
+    ],
+    [
+      'it is in a comment after code',
+      "it('F-01: x', f); // it('TINB attack 2: x', f);\n",
+      'TINB attack 2',
+    ],
+    [
+      'it is in a block of comment without stars',
+      "it('F-01: x', f);\n/*\nit('TINB attack 2: x', f);\n*/\n",
+      'TINB attack 2',
+    ],
+    ['one of two cases is gone', "it('K1 case 7 (F-01): x', f);\n", 'K1 cases 7 and 8'],
+    ['a quoted title has changed', "it('F-01: another title', f);\n", 'case "a hidden lead"'],
+  ])('fail when a named case is gone: %s', (_what, source, name) => {
+    bad(proved(source, `${PROOF} (${name})`), 'is in none of its test files');
+  });
+
+  it('pass when a string before the case looks like a comment, or a skipped case stands before it', () => {
+    const source =
+      "const glob = 'a/*/b';\nconst url = 'http://x'; it.skip('other', f);\n" +
+      "it('TINB attack 2 (F-01): on https://x/*', f);\nconst more = 'c/*/d';\n";
+    expect(both(proved(source, `${PROOF} (TINB attack 2)`))).toEqual([[], []]);
+  });
+
+  it('fail when the id is left in a comment alone and no case is named', () => {
+    bad(proved("// F-01\nit('x', f);\n", 'As a member.'), `no case of ${PROOF} names it`);
+  });
+
+  it('are all there in this repository', () => {
+    expect(checkSchema()).toEqual([]);
+  });
+});
+
 describe('findings --closed', () => {
   it('passes when every finding of the step names a test that contains its id', () => {
     expect(checkClosed(valid, 'S089')).toEqual([]);

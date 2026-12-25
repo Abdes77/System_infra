@@ -20,7 +20,7 @@ import { parseRoleCondition, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
 /** A condition no record meets: every record has an id. */
 const NEVER: ExprNode = { op: 'empty', arg: { field: 'id' } };
 
-/** The names a run as a role has no value for: `user.id` and the five role variables. */
+/** The names a run as a role has no value for: `user.id` and every role variable. */
 const USER_VARS: ReadonlySet<unknown> = new Set(['user.id', ...ROLE_VARIABLES.map((v) => v.name)]);
 
 /** An operand `{ var }` naming `user.id` or a role variable (design part 12, 2.7). */

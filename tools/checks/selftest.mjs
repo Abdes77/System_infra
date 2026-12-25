@@ -28,7 +28,14 @@ for (const [name, ...registered] of entries) {
     fixtures++;
     const r = spawnSync(
       'node',
-      [join(dir, `${name}.mjs`), join(base, c), '--no-build', '--dist=client-dist', ...registered],
+      [
+        join(dir, `${name}.mjs`),
+        join(base, c),
+        '--no-build',
+        '--no-database',
+        '--dist=client-dist',
+        ...registered,
+      ],
       { encoding: 'utf8' },
     );
     const out = `${r.stdout}${r.stderr}`;

@@ -127,9 +127,9 @@ const refusedB = (refused: number, acts: number, baseActs: number): Move =>
   });
 
 describe('nextMove', () => {
-  it('applies only a clean winner of a running test in the right mode', () => {
+  it('applies only a clean winner of a running test in the right mode', async () => {
     let applies = 0;
-    holds((given) => {
+    await holds((given) => {
       for (const asked of [given, calm(given)]) {
         const move = nextMove(asked);
         if (move.do !== 'apply') continue;
@@ -146,9 +146,9 @@ describe('nextMove', () => {
     expect(applies).toBeGreaterThan(100);
   });
 
-  it('answers only stay, declined or return while it waits', () => {
+  it('answers only stay, declined or return while it waits', async () => {
     const seen = new Set<string>();
-    holds((given) => {
+    await holds((given) => {
       const waits: MoveInput = { ...given, state: 'waits', applied: null };
       for (const asked of [waits, calm(waits)]) {
         const move = nextMove(asked);
@@ -158,8 +158,8 @@ describe('nextMove', () => {
     expect([...seen].sort()).toEqual(['declined', 'return', 'stay']);
   });
 
-  it('answers only stay or return while switched off', () => {
-    holds((given) => {
+  it('answers only stay or return while switched off', async () => {
+    await holds((given) => {
       const code = given.returnCode;
       expect(nextMove({ ...given, off: true })).toEqual(
         code === null ? { do: 'stay' } : { do: 'return', code },
@@ -167,7 +167,7 @@ describe('nextMove', () => {
     });
   });
 
-  it('returns for every return code, also with times and figures that cannot be read', () => {
+  it('returns for every return code, also with times and figures that cannot be read', async () => {
     const text = fc.constantFrom('soon', '', iso(0));
     const figure = fc.constantFrom(Number.NaN, -1, 0.5, Number.POSITIVE_INFINITY, 3);
     const row = fc.record({
@@ -176,7 +176,7 @@ describe('nextMove', () => {
       refused: figure,
       acts: figure,
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         input,
         fc.string(),
@@ -190,17 +190,17 @@ describe('nextMove', () => {
     );
   });
 
-  it('never drops or applies a version that is dropped already', () => {
-    holds((given) => {
+  it('never drops or applies a version that is dropped already', async () => {
+    await holds((given) => {
       const move = nextMove(calm(given));
       if (move.do === 'drop') expect(given.dropped).not.toContain(move.key);
       if (move.do === 'apply') expect(given.dropped).not.toContain(move.winner);
     });
   });
 
-  it('comes to another answer when each drop is added to dropped', () => {
+  it('comes to another answer when each drop is added to dropped', async () => {
     let longest = 0;
-    holds((given) => {
+    await holds((given) => {
       let asked = calm(given);
       let drops = 0;
       for (let move = nextMove(asked); move.do === 'drop'; move = nextMove(asked)) {
@@ -213,8 +213,8 @@ describe('nextMove', () => {
     expect(longest).toBe(3);
   });
 
-  it('does not ask the mode while it waits or is watched', () => {
-    holds((given) => {
+  it('does not ask the mode while it waits or is watched', async () => {
+    await holds((given) => {
       if (given.state === 'running') return;
       const answers = (['staff_first', 'ai_applies'] as const).map((mode) =>
         nextMove({ ...calm(given), mode }),

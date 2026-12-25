@@ -26,13 +26,23 @@ export function minorToMajor(amount: number, currency: string): string {
   return `${sign}${s.slice(0, -digits)}.${s.slice(-digits)}`;
 }
 
+/** "2,500": two and a half with a decimal comma, or 2500 with a comma between the thousands. */
+const MAYBE_THOUSANDS = /^-?[1-9]\d{0,2},\d{3}$/;
+
 /**
- * "12.34" becomes 1234. Returns `null` for an empty text, `NaN` for text that is not a decimal
- * number or has more decimals than the currency's minor unit (the model then refuses it).
+ * "12.34" becomes 1234; a comma is the decimal one too. Returns `null` for an empty text, `NaN` for
+ * text that is not a decimal number or has more decimals than the currency's minor unit (the model
+ * then refuses it). `NaN` also for a text like "2,500" in a currency whose minor unit has three
+ * digits or more: only there would it be read, a thousand times too small for a person who
+ * separates thousands with a comma. The person's language does not settle it (nobody says here
+ * which one a text was typed in), so they are asked to write it another way: "2.5" or "2500". The
+ * point is the decimal one always, as the field itself shows an amount.
  */
 export function majorToMinor(text: string, currency: string): number | null {
-  const s = text.trim().replace(',', '.');
-  if (s === '') return null;
+  const typed = text.trim();
+  if (typed === '') return null;
+  if (MAYBE_THOUSANDS.test(typed)) return Number.NaN;
+  const s = typed.replace(',', '.');
   const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || (m[2] === '' && (m[3] ?? '') === '')) return Number.NaN;
   const digits = minorDigits(currency);
@@ -78,7 +88,14 @@ export function formatMoney(m: Money, lang: string): string {
   const digits = minorDigits(m.currency);
   const major = m.amount / 10 ** digits;
   return intl(
-    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
+    () =>
+      // The digits are the platform's: a browser's own can differ and would drop some or add some.
+      new Intl.NumberFormat(lang, {
+        style: 'currency',
+        currency: m.currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(major),
     () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
   );
 }
@@ -111,6 +128,18 @@ export function filesKey(count: number): string {
 /** The catalog text of a number of files (an `attachment` value) with its `{{count}}` filled in. */
 export function filesText(template: string, count: number, lang: string): string {
   return template.replace('{{count}}', formatNumber(count, lang));
+}
+
+/**
+ * The text of a `legalEntity` value on paper: the company's name by `lookup`; `unknown()` when a
+ * lookup is given and does not know the id; the id itself when the caller gave no lookup.
+ */
+export function entityText(
+  id: string,
+  lookup: ((id: string) => string | undefined) | undefined,
+  unknown: () => string,
+): string {
+  return lookup ? lookup(id) || unknown() : id;
 }
 
 export function sameValue(a: StoredValue | null | undefined, b: StoredValue | null | undefined) {

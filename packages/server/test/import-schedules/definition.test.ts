@@ -35,6 +35,7 @@ const F = {
   tags: id(21),
   twin: id(22),
   secretSize: id(23),
+  company: id(24),
 };
 const OTHERS_FIELD = id(40);
 
@@ -64,6 +65,7 @@ const thing: RecordTypeDef = {
     field(F.twin, 'x_fee', 'money'),
     field(F.tags, 'x_tags', 'multiChoice', { options: [{ id: 'a' }, { id: 'b' }] }),
     field(F.secretSize, 'x_secret_size', 'number', { computed: { formula: 'LEN(x_secret)' } }),
+    field(F.company, 'x_company', 'legalEntity', { indexed: true }),
   ],
 };
 const other: RecordTypeDef = {
@@ -297,6 +299,11 @@ describe('definitionIssues', () => {
       { mapping: [map(F.price)], matchFieldId: F.price },
     ],
     [
+      'a company as the match field, which may be mapped',
+      [['matchFieldId', 'match_unusable']],
+      { mapping: [map(F.company)], matchFieldId: F.company },
+    ],
+    [
       'a match field that is read-only',
       [
         ['mapping.0.fieldId', 'field_readonly'],
@@ -479,6 +486,8 @@ describe('the mapping', () => {
     multiReference: [[[U, V], `${U};${V}`, [U, V]]],
     attachment: [[U, U, null]],
     orgUnit: [[U, U]],
+    // A code is looked up by `resolveEntities`, after this step (test/csv/legal-entity.test.ts).
+    legalEntity: [[U, U]],
   };
   it.each(Object.keys(FIELD_TYPES) as FieldTypeKey[])(
     'F7a-04 a cell of the type %s, and the value the import makes of it',

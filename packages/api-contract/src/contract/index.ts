@@ -21,6 +21,7 @@ import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
@@ -41,11 +42,14 @@ import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { screens } from './screens.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
+import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
@@ -53,17 +57,19 @@ export const contract = {
   me,
   tenants,
   signup,
-  signin,
+  signin: { ...signin, ...signinCompany },
   branding,
   config,
   records,
   members,
   money,
+  finance,
   org,
   access,
   builder,
   ai,
   aiBuilder,
+  screens,
   domains,
   people,
   notifications,
@@ -82,6 +88,7 @@ export const contract = {
   workflows,
   formulas,
   workflowHooks,
+  webhooks,
   approvals,
   device,
   design,

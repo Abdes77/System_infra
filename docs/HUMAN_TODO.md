@@ -252,6 +252,13 @@ was promoted, the variable must be changed.
    - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
      (`docs/RUNBOOK.md`, "Reporting copy").
 
+2.T11F-1 (from T11FS17, track T11F) **A bucket for retained data and exports** (**owner**: the only new work of this track): an S3 bucket in Frankfurt (`eu-central-1`), private with "block all public access" on; the AWS account of part 3's file storage (item 2.11) may hold it. Set on the bucket:
+   - a lifecycle rule "abort incomplete multipart uploads after 1 day";
+   - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);
+   - for the access key: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects, and `s3:ListBucket` and `s3:ListBucketMultipartUploads` on the bucket (without `ListBucket`, S3 answers 403 for a missing file and the check of a file fails).
+   Then set `OPS_S3_BUCKET` and `OPS_S3_REGION` in the admin project (the staff worker takes the same variables, item 2.10). The access keys are `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` of `docs/ACCOUNTS.md` (not asked again). Without a bucket, deletions and exports fail `no_store` in production.
+   - Confirm: a staff export of tenant number one downloads (item 12.T11F-1), and the bucket shows "Bucket and objects not public".
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -311,6 +318,12 @@ explains each one in one line. Make each secret fresh, for example with
    - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
      `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
      worker.
+   - (from T15PS05, track T15P) Claude: to switch the tax provider on (needed once T15U posts US
+     invoices, not before a merge or a deployment), set `STRIPE_TAX_API_KEY` (the value per
+     `docs/ACCOUNTS.md`: the stored key) in the client project, the portal project and the worker,
+     and redeploy. Without the key everything starts, logs `tax provider off: STRIPE_TAX_API_KEY is
+     not set`, and every tax call answers `unavailable` (`key_missing`). `TAX_PROVIDER` may stay
+     unset (`stripe` on the hosting); `fake` is allowed on the hosted test, never in production.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -468,6 +481,7 @@ itself.
 6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
+   - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
    - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
@@ -613,11 +627,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
    - Confirm: the command passes.
 9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
-9.16 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
-   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
-   rates table; add a dated rate where a change applies. Sweden's rates were read on
-   skatteverket.se; every other state's rate and start day were written from memory.
-   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.16 (from T15TS03) **Tax rates of the country packs.** Compare the rates of
+   `packages/country-packs/packs/se/tax.json` and of the `eu` layer (`packages/country-packs/packs/eu/tax.json`;
+   the day they were read is `checkedOn` in each `pack.json`) with Skatteverket and the European
+   Commission's VAT rates table; add a dated rate where a change applies. Sweden's rates and every
+   state's start day were written from memory; the EU rates come from the npm data set
+   `eu-vat-rates-data`.
+   - Confirm: each rate and start day matches, or the differences are corrected in the pack.
 9.17 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
    the VIES page on VAT number formats.
    - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
@@ -834,9 +850,70 @@ run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RU
 copy"). When neither side can, the proof that the URL is a copy is the weaker one.
    - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
      `docs/DECISIONS.md`.
+9.T12E-1 (from T12ES01, track T12E) **Check the openid-client 6 and node-saml 5 options against their
+   documentation.** The build read only the npm READMEs and type declarations of the installed
+   packages; GitHub was not reachable. Compare the option and function names of
+   `docs/research/company-sign-on.md` ("Options") with https://github.com/panva/openid-client
+   (docs) and https://github.com/node-saml/node-saml (README), then run
+   `pnpm test packages/server/test/sso/sso-library-facts.test.ts`.
+   - Confirm: the names match and the command passes.
+9.T12E-2 (from T12ES12a, track T12E) **Check the SCIM requests against the directories' documentation.** The
+   requests of Entra ID and Okta in `packages/server/test/scim/protocol.test.ts` were written from memory: the
+   build could reach neither vendor's documentation (GitHub refused the repository, other hosts are closed).
+   Compare the bodies, filters and both patch styles with Microsoft's "Develop and plan provisioning for a SCIM
+   endpoint" and Okta's "SCIM 2.0 protocol reference", correct what differs, then run
+   `pnpm test packages/server/test/scim/protocol.test.ts`.
+   - Confirm: the requests match and the command passes.
+9.T12E-3 (from T12ES15, track T12E) **Live company sign-on check.** Company sign-on and SCIM: test once with a real
+   Microsoft Entra ID and Okta tenant (free developer tenants) before selling them: `pnpm test:live sso`; also sign in
+   once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
+   the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
+   flow) with the redirect address
+   `https://app.vanyretechnologies.com/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
+   `LIVE_APP_DOMAIN` if the platform's domain is another; the last part is the fixed connection id of the check:
+   every connection has a redirect address of its own); for the sign-in by hand add the redirect address the saved
+   connection of the test workspace shows, `https://<workspace host>/api/sso/oidc/callback/<connection id>`, too.
+   - Entra ID (https://entra.microsoft.com, App registrations > New registration): `SSO_LIVE_ENTRA_ISSUER` is
+     `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` (never `common` or `organizations`, which are
+     refused), `SSO_LIVE_ENTRA_CLIENT_ID` the Application (client) ID, `SSO_LIVE_ENTRA_CLIENT_SECRET` the value of a
+     secret under Certificates & secrets.
+   - Okta (https://developer.okta.com, Applications > Create App Integration > OIDC, Web Application):
+     `SSO_LIVE_OKTA_ISSUER` is the organisation's address (`https://<your-org>.okta.com`, or with `/oauth2/default`
+     when the application uses that authorization server), `SSO_LIVE_OKTA_CLIENT_ID` and `SSO_LIVE_OKTA_CLIENT_SECRET`
+     from the application's General tab.
+   The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
+   because no developer tenant exists. The console page names above were written from memory.
+   - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
+     requests are answered without an error.
 
 9.TKNW2-1 (from TKNW2S05b) **Live playbook research check.** Run `ANTHROPIC_API_KEY=<key> AI_MODEL=claude-opus-5-5 pnpm test:live playbooks` with the key of item 5.5. It researches one trade with the real model and its web search (some minutes, one generation's tokens), expects a draft that passes every rule and deletes its row. Item 5.5 sets the two variables in the client project; playbook generation needs them on the staff worker and in the admin project too. Generation runs only in the staff worker process (`pnpm worker:staff`), not in the admin cron: without that process a generation stays waiting, and without the variables the worker says `playbook research is off` and ends it `playbook_search_unavailable`.
    - Confirm: the command passes with no skip.
+
+9.24 (from T09ES09, track T09E) **Live webhook check.** `LIVE_WEBHOOK_URL=<a request bin you control>
+   pnpm test:live webhook` sends one signed `webhook.test` event through the gate. It is signed with a test
+   value of `packages/server/test/live/webhook.live.test.ts`, not with a workspace's secret. Skipped in the
+   build: no address was given.
+   - Confirm: the command passes and the bin shows one `POST` with `webhook-id`, `webhook-timestamp` and
+     `webhook-signature`.
+9.T15P-1 (from T15PS05, track T15P) **Owner: the Stripe Connect platform profile.** The one part
+   only the owner can do: in the Stripe Dashboard, complete the Connect platform profile (business
+   details, accepting Connect's terms) for the platform account, so connected accounts can be
+   created. Tenants' own onboarding is a later track with the owner's mockups.
+   - Confirm: Connect shows the platform profile as complete.
+9.T15P-2 (from T15PS05, track T15P) **Claude: live Stripe Tax check.** Claude, with the Stripe
+   test-mode key already stored (`docs/ACCOUNTS.md`; never ask the owner for it), after 9.T15P-1:
+   turn on Stripe Tax in test mode with a California registration; create a test-mode connected
+   account registered for California; set `STRIPE_TAX_API_KEY` (the stored test key) and
+   `STRIPE_TAX_LIVE_ACCOUNT` (its `acct_...`), then run
+   `TAX_PROVIDER=stripe pnpm test:live tax-provider`. Skipped in the build because no key and no
+   connected account exist.
+   - Confirm: the command passes.
+9.T15P-3 (from T15PS06, track T15P) **Claude: check the Stripe Tax shapes.** What T15PS06 checked
+   against the installed SDK and what stays unverified (its `docs/DECISIONS.md` line, "T15PS06:
+   vendor check"), compared with Stripe's API reference (`docs.stripe.com/api/tax/calculations`,
+   `/tax/transactions`).
+   - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
+     as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 
 ## 10. CI workflow
 
@@ -845,7 +922,7 @@ the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients
 runs no online steps.
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
-   moved from `docs/ci/`. It runs `pnpm verify` (split over four machines, gathered by the job `verify`) and the browser suite
+   moved from `docs/ci/`. It runs `pnpm verify` (split over six machines, gathered by the job `verify`) and the browser suite
    on pull requests and on pushes to `main`; a push to any other branch starts nothing.
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
@@ -922,6 +999,39 @@ runs no online steps.
 
 11.5 (from TWEMS06, track TWEM; Claude, no work for you) **After you give the website chat a new key, a visitor who opened the chat in that same moment may have to reload.** Such a page shows "reconnecting" and its messages fail, and are marked as failed, until the page is loaded again, the page restarts the chat, or 12 hours have passed. The browser cannot tell "ended" from "offline" there, and asking for a new session each time would flood the server. If it should end sooner: the server gives the refusal of the website chat a sign the page can read (finding F-TWEM-1), which changes what a stranger's website can learn and needs its own review.
    - Confirm: nothing to do; you know that turning the key ends every visitor's conversation, and that a reload always helps.
+
+11.6 (from T12ES19, track T12E; Claude, no work for you) **A directory token outlives the rights of the
+admin who made it** (finding F-T12E-1, T12E-F3). Whether its maker covers every role is asked only when
+the token is made; somebody demoted or removed afterwards still knows it and can use it. Repair: revoke
+the tokens a member made and no longer covers when they lose a role or are removed. `signin.scim` enters
+no plan before it is done. Until then an admin revokes the tokens of an admin who leaves
+(`docs/RUNBOOK.md`, "Company sign-on and SCIM (track T12E)").
+   - Confirm: nothing to do; the finding is closed by a test before `signin.scim` is put in a plan.
+
+11.T12E-1 (from T12ES19, track T12E; the owner's choice, design part 12, 8) **Decide which plans hold
+`signin.sso` and `signin.scim`.** Both start off. `signin.scim` enters no plan before findings T12E-F3
+and T12E-F4 are closed (`autobuild/FINDINGS.md`; T12E-F9, the missing fair-use limits, is to be closed
+before it too).
+   - Confirm: the plans are named, or that no plan holds them yet.
+
+11.T12E-2 (from T12ES19, track T12E) **`TENANT_SECRETS_KEYS` is already required; company sign-on seals
+OIDC client secrets with it.** Move it to a key-management service when the first enterprise customer
+asks (decision 025).
+   - Confirm: you know this; nothing to set now beyond item 5.6b.
+
+11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
+   - Confirm: the library accepts the signature, or you wrote down the difference.
+
+11.TUI06-1 (from TUI06S17a, track TUI06; Claude at go-live, not owner work) **Put the features of the setup and data
+screens in the plans** whose customers should see them: `money.entities`, `money.currencies`, `money.packs`, `records.csv`,
+`datasources.core`, `imports.scheduled`, with `connectors.core` and a connector (`connectors.http`, for example). The keys
+start off. No menu entry leads to the three settings pages yet: open `/settings/legal-entities`, `/settings/currencies` and
+`/settings/imports` by address. Connecting an outside account (`connectors.oauth`) was tried with a stand-in only. The
+calendar and advertising connectors sign in that way: check "Connect" on the Connections page with the first of them whose
+client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Microsoft).
+   - Confirm: in a workspace of such a plan, an admin with `customize` sees the company and currencies pages, one with
+     `config.edit.workflows` sees the imports page, and a list's import of a file with more than 200 rows shows its
+     progress.
 
 ## 12. Before the first paying customer
 
@@ -1072,6 +1182,8 @@ runs no online steps.
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
@@ -1093,6 +1205,18 @@ runs no online steps.
 12.TSCHS06-1 (from TSCHS06) **Calendly live check**: a Calendly account and a personal access token (Calendly, Integrations, API and webhooks) in `CALENDLY_LIVE_TOKEN`, then `pnpm test:live schedule-calendly`.
    - Confirm: the test passes (it calls `current_user` and `event_types`).
    - The connector's request and answer shapes were not checked against Calendly's documentation (it was not reachable during the build); this test is the first proof against the real API.
+12.TSCH2-1 (from TSCH2S02, track TSCH2) **Google Calendar: the OAuth app and the live check.** In Google Cloud: switch on the Google Calendar API, add the scopes `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and `https://www.googleapis.com/auth/calendar.events` to the consent screen, and make an OAuth client of type web application with the redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback`. Set its id and secret as `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` in the client project and on the worker host (not the `GOOGLE_CLIENT_ID` pair of the member sign-in, item 5.T05-1). Publish the consent screen before tenants connect: while it is in "Testing", Google ends each sign-in after 7 days. Then run `GOOGLE_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-google` with an access token of a test account for both scopes.
+   - Confirm: the test passes (it lists the calendars and reads a week of busy times; it writes nothing). Without the two variables everything runs as before and a sign-in is refused with `oauth_not_configured`.
+   - Checked in the build against Google's documentation (TSCH2S02): the API methods, parameters, event id rules and OAuth URLs; not found there, and not proven by the live check: the 409, 404 and 410 answers of a repeated insert and of a delete. Run the live check with `pnpm test:live schedule-google`.
+12.TSCH2-2 (from TSCH2S03, track TSCH2) **Microsoft (Outlook) Calendar: the app registration and the live check.** In Microsoft Entra, register an app for accounts in any organisation and personal Microsoft accounts, with the delegated permissions `offline_access` and `Calendars.ReadWrite`, a web redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback` and a client secret. Set the application id and the secret as `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET` in the client project and on the worker host (not the `MICROSOFT_CLIENT_ID` pair of the member sign-in). Note the day the secret expires. Then run `MICROSOFT_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-microsoft` with an access token of a test account.
+   - Confirm: the test passes (it lists the calendars and reads a week of busy times; it writes nothing). Without the two variables everything runs as before and a sign-in is refused with `oauth_not_configured`.
+   - Not proven by Microsoft's documentation, and the live check only reads: what Graph answers to a second create with the same `transactionId` (built: it answers the first event; another answer, such as an error, stops that booking's event with its code), and whether an all-day event asked for in UTC comes back shifted. With the test account, create one event twice and read one all-day event before the first tenant connects.
+   - Checked in the build against Microsoft's documentation (TSCH2S03): the calendar, event, paging and sign-in requests; the narrower scope list of F-3731 was not re-read there. Run the live check with `pnpm test:live schedule-microsoft`.
+   - With the same test account, also try (the live check only reads): what a second create with the same `transactionId` answers, and one delete in a calendar shared by someone else (`/me/events/{id}` may answer 404 there and leave the event).
+12.TSCH2-3 (from TSCH2S10, track TSCH2) **Try the booking conversation with the real model.** It was proven with scripted models only. Before `inbox.ai.reply` and `schedule.core` are switched on together for a tenant, run one conversation with the real model: ask for a time, pick one in a later message (the model must call `offer_times` again before `book_meeting`), then cancel.
+   - Confirm: the booking appears after the pick and is gone after the cancel.
+12.TSCH2-4 (Claude, before `inbox.ai.reply` and `schedule.core` are switched on together for a tenant with an email channel; nothing for the owner) **Look at one real mail from a Google and one from a Microsoft mailbox, then add the entry.** Send one mail from another provider to each mailbox and read its raw headers as the inbox gets them: the provider's own `Authentication-Results` must stand on top, also of a mail that brings one of the sender's own, with `dmarc=pass` and `header.from`. Google: compare it with the form in `RECEIVERS` (`packages/server/src/inbox/email/sender-proof.ts`). Microsoft: only when it stamps every message, also one through a connector or gateway, take `off` out of its entry. Until then a Microsoft mailbox proves no sender and its customers get no booking tools by email.
+   - Confirm: the two headers stand as cases in `packages/server/test/inbox/email/sender-proof.test.ts`.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
 - [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
 12.T06C-1 (from T06C, design part 6 section 8) **Request limits count per API process.** When a Redis account exists, add a `RateStore` for it (`packages/server/src/limits/rate.ts`). Until then each API process keeps its own buckets (`memoryRateStore`), so with several processes a tenant gets the limit once per process.
@@ -1103,13 +1227,13 @@ runs no online steps.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 12.T06C-4 (from T06C, before `LIMITS_ENFORCE=1`) **Build the import dialog first.** Before setting `LIMITS_ENFORCE=1`: the import dialog of `autobuild/UI_DEFERRED.md` (track T06C) must call `records.importStart`; until then an import of more than 200 rows from the existing dialog would be refused. When it is built, also let `records.importStart` and `records.importStatus` report the columns of computed fields the import dropped: today only `records.importCsv` names them in `notices` (the value is dropped on every path, but the importer of a large file is not told; adding `notices` there is a contract change).
    - Confirm: in `enforce`, the dialog imports a file of 1,000 rows through `records.importStart` and shows its progress.
-12.T06C-5 (from T06C, design part 6 section 8) **Two weeks after release: open admin → Limits, raise limits for tenants that are over for good reason, then set `LIMITS_ENFORCE=1`.** Until the staff route is built (`autobuild/UI_DEFERRED.md`), read the same rows with the staff procedure `limits.report { days: 14 }` and raise a limit with `overrides.setLimit` (RUNBOOK "Tenant limits"). Read `over.db.concurrent` with care: in `observe` one request that would have waited can be counted twice, once by the front door and once by the database cap, so it overstates how often a tenant would have waited. Do 12.T06C-3 and 12.T06C-4 first.
-   - Confirm: `LIMITS_ENFORCE=1` is set in the client API and worker projects, and `limits.status` of a tenant answers `mode: "enforce"`.
+12.T06C-5 (from T06C, design part 6 section 8) **Two weeks after release: open admin → Limits, raise limits for tenants that are over for good reason, then set `LIMITS_ENFORCE=1`.** (The portal project too: "Portals", item 8.) Until the staff route is built (`autobuild/UI_DEFERRED.md`), read the same rows with the staff procedure `limits.report { days: 14 }` and raise a limit with `overrides.setLimit` (RUNBOOK "Tenant limits"). Read `over.db.concurrent` with care: in `observe` one request that would have waited can be counted twice, once by the front door and once by the database cap, so it overstates how often a tenant would have waited. Do 12.T06C-3 and 12.T06C-4 first.
+   - Confirm: `LIMITS_ENFORCE=1` is set in the client API, worker and portal projects, and `limits.status` of a tenant answers `mode: "enforce"`.
 - [ ] Autobuild could not build step T06CS11b "Acceptance: run the track's commands and record the readings": its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the "T06C: plan" commit). Left out because they depend on it: T06CS12. Brief: autobuild/steps/T06CS11b.md. Its partial work is saved as autobuild/failed/T06CS11b.patch (apply with "git apply").
    - Closed at the track's closing (owner, 18 December 2026: a step stopped only by timing is closed with a note): every target was met; the documents of T06CS12 were written and K3, K5, K6 and K7 were measured again against main (`docs/BUILD_REPORT.md`, "Final build, track T06C"). The paths above are now under `autobuild/archive/T06C/`.
 
-12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives.
-   - Confirm: the made-up value never shows; what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
+12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
+   - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
 12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 
@@ -1142,6 +1266,14 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
+7. **T20B: set the client project's file variables on the portal project too** (`FILES_S3_BUCKET`,
+   `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`; read access is enough, the
+   portal only signs downloads) before a tenant shows files in its portal. Without them the portal starts and
+   lists files, and a download answers `files_not_configured`.
+   - Confirm: on tenant one's portal, `portal.files.download` of a clean file answers a link that downloads it.
+8. **T20C: when `LIMITS_ENFORCE=1` is set (12.T06C-5), set it on the portal project too** (a process of
+   its own) and redeploy.
+   - Confirm: more than 120 requests in a minute of one portal user answer 429 with `Retry-After`.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1177,7 +1309,7 @@ No account is needed. The US pack is data in `packages/country-packs/packs/us/`;
 The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and tested without any of this, against stand-ins. Nothing reaches a real platform until the lines below are done, and the applications take weeks to months (monthly invoicing with Google and Microsoft, a year or more), so they are worth starting while the build runs. Each is made in the company's name. The lines are those of `docs/design/part-41.md` section 8.6; the decisions they name (A21, A22, A24) are in its section 6, and what was read on each platform's own pages is `docs/research/advertising-managed-accounts.md`. The research's advice is to begin with Google and TikTok, where a customer needs nothing to start, and to apply at once for Meta's 2-Tier route, Microsoft's aggregator role and LinkedIn's Standard access. The tracks add their own lines (the command of each live check) when they close; their ids carry the track id.
 
 - **41-1** **Google, first:** read the whole Google Ads API policy (support.google.com/adspolicy/answer/6169371) and the third-party policy (answer 6086450), and ask Google's API compliance team **in writing**, before the Google binding is switched on, whether this module is allowed: our company runs campaigns in client accounts under its own manager account; customers set a budget and see results; some connect their own account; no customer gets access to the API. Keep the answer. Usual time: 1 to 4 weeks.
-- **41-2** Google: one Cloud project; switch on Google Ads API, Data Manager API, Business Profile API; consent screen and verification; Basic access, Standard before 500 accounts. Usual time: 2 to 6 weeks.
+- **41-2** Google: one Cloud project; switch on Google Ads API, Data Manager API, Business Profile API; consent screen and verification; Basic access, Standard before 200 customers with lead forms (Basic access carries about 200; the estimate of the binding spec, not measured). Usual time: 2 to 6 weeks.
 - **41-3** **Google, managed way:** open the manager account and verify it as an agency; spend the first 1,000 dollars on accounts made by hand; attach our payments profile to each new account by hand (at most 15 a week, 50 active accounts at first); after one year and three months of 5,000 dollars apply for **monthly invoicing**, which brings the hard limit. Ask whether we count as a "media agency", which would shut us out of consolidated billing. Usual time: first 1,000 dollars: weeks; invoicing: a year or more.
 - **41-4** **Meta:** business app, Business Verification, Tech Provider, App Review (`ads_management`, `ads_read`, `business_management`, `leads_retrieval`, `pages_show_list`, `pages_manage_ads`, `pages_manage_metadata`), full access tier; Login for Business configuration. Usual time: 2 to 8 weeks.
 - **41-5** **Meta, managed way:** take every chance to get a Meta representative and ask for the **2-Tier Business Manager** solution and a **credit line**. Until then: 5 accounts by API, more by hand, our card added by hand to each. Usual time: open; Meta decides.
@@ -1191,10 +1323,25 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-13** Put Google's notice on working with third parties on the website, easy to see (A22). Usual time: 10 minutes.
 - **41-14** Run each platform's live check once: `node tools/ads/live-<platform>.mjs`. It creates a paused campaign, reads it back, removes it, and spends nothing. Usual time: 30 min each.
 - **41-15** Run the worker app before about 500 tenants use advertising. Usual time: with hosting.
+- **41-TADH-1** TikTok's authorize address. The pages do not print it; we use `https://business-api.tiktok.com/portal/auth` with `app_id`, `redirect_uri` and `state`. Open the app in "My Apps" (business-api.tiktok.com/portal/apps), "Basic Information", and compare the "Advertiser authorization URL" with it, names included. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting. Usual time: 10 minutes.
+- **41-TADH-2** Meta: that `https://graph.facebook.com/v27.0/oauth/access_token` takes the code by POST with the members in the body (Meta shows GET only, which would put the app secret into an address), and that the sign-in address takes `override_default_response_type=true` with `config_id`. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting. If POST is refused, do not switch to GET; report it. Usual time: 10 minutes.
+- **41-TADH-3** Meta, in the configuration of Login for Business: token type "System-user access token", expiry "never", and `pages_read_engagement` besides the permissions of 41-4 (two of them depend on it). To see in the same check: the token's answer has no `expires_in`; the token may read a Page's own token (`GET /v27.0/<page>?fields=access_token`); access ends when the app is removed under Business settings, Integrations, Connected apps, and whether Meta's `/oauth/revoke` or `/permissions` ends it too. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting. Usual time: 20 minutes.
+- **41-TADH-4** Meta and TikTok: whether `http://127.0.0.1:<port>/callback` or `http://localhost:<port>/callback` can be registered as redirect address (Meta: app dashboard, Login for Business, Settings; TikTok: "My Apps"). Until it is known the manager sign-in tool uses `--paste` for both, which works either way. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, then the tool once per platform. Usual time: 10 minutes.
+- **41-TADH-5** Microsoft: that the token address answers without the member `scope`, for the code and for a refresh (one page calls it required, another optional). Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, and let it refresh once (after an hour). Usual time: 10 minutes.
+- **41-TADH-6** Microsoft: that calls for an account made with `SignupCustomer` take the **new** customer's id in the header `CustomerId` (documented), and whether our own id is refused. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting; then, once we have the aggregator role (41-7), read the first account made by hand with both ids. Usual time: 10 minutes.
+- **41-TADH-7** LinkedIn: whether `scope` in the token answer is separated by spaces or commas, and that a dead refresh token answers HTTP 400 with `invalid_request` in the member `error`. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, look at the stored scopes, then remove the app in LinkedIn's settings and let it refresh. Usual time: 15 minutes.
+- **41-TADH-8** Method overrides that no page names: a member `method` at Meta, any override at Microsoft and TikTok. Our check refuses them all, so nothing depends on it. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, then one harmless read with the override added. Usual time: 10 minutes.
+- **41-TADH-9** The HTTP status of a dead token, which the pages leave out: Google (401 on a call, 400 `invalid_grant` on a refresh), Meta (400 with code 190), Microsoft's JSON calls (401 with code 109). Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, remove our app at the platform, then test the connection. Usual time: 10 minutes each.
+- **TADK-1** **Once a year, and when a platform announces a change of its budgets: read the platforms' pages again.** Read every page of `CAPABILITIES.sources` (`packages/ads/src/capabilities.ts`) again and compare what they say with the numbers there; tell the build about any difference before real money is spent (`docs/HOWTO.md`, "Change a platform's spending rule"). Still `confirmed: false`: Google: the smallest budget of search and performance_max, `settleHours`. Meta: the smallest budget, `effectMinutes`, the 30 seconds between two budget changes. Microsoft: the smallest budget. TikTok, LinkedIn and Amazon: `figureDelayMinutes`, `settleHours`, `effectMinutes`. Usual time: 30 minutes.
 - **41-TADL-1** **LinkedIn: check the shapes no page of LinkedIn shows** (`confirmed: false`), once TADL2 has built the tool and after 41-9: `node tools/ads/live-linkedin.mjs`. Unconfirmed are: `findTargets` (a finder for audiences; places without a query); `createCampaign` (the status 201, the header `x-restli-id`, the path of the field in an error); `createAdGroup` (cost-capped lead bidding, `CAP_COST_AND_MAXIMIZE_LEADS`); `createAd` (`distribution` and `leadgenCallToAction` in `createInline`, the body of its error); `setBid` (a patch of `costType`); `setEndDay` (the nested patch, the status of a batch answer and a 204 to it); `setStatus` (the error for an ad in review); `uploadImage` (`Content-Type`, the image's id in the address, the error body); `createLeadForm` (`state` `PUBLISHED` on creation); `listLeads` (`start`, `count`, the form of `submittedAtTimeRange`, `name` in an answer); `manager.createAccount` (the status 201); `manager.identityState` (`count` 500 and fewer rows than asked for); the older URN of an organization in a page role (`listIdentities`); the error texts for `BILLING_HOLD` and for a day limit; `readFigures` (amounts as JSON numbers, the error bodies); an empty batch of `sendResults`. Also look at: a campaign that starts today (may be refused as `DATE_TOO_EARLY`), the figures of an account with more than ten rows in a window against Campaign Manager, daily figures older than six months, a lead with a question left empty, a 201 to results that refuses one entry, and whether the page roles of other members come in `identityState`. Further points no page settles: whether a `QUALIFIED_LEAD` rule made with `ALL_CAMPAIGNS` counts for LinkedIn campaigns without `MAX_QUALIFIED_LEAD` (ours have none, so results may be accepted and not counted); a lead-form ad with `contentLandingPage`; the age range `(55,2147483647)` without a blank; `removed` on a draft (likely a 400); a second `manager.requestIdentity`; whether the end of the lead time range counts; `retry-after`. Usual time: 1 to 2 hours.
 - **41-TADL-2** **LinkedIn: the version and the access rights** (belongs to the LinkedIn line **41-9**). The API version the wire uses, 202611, ends on 16 November 2027: move it before then (`docs/HOWTO.md`, "Move the LinkedIn wire to a new monthly version"). Ask for these access rights: `rw_ads`, `r_ads_reporting`, `rw_organization_admin`, `w_organization_social`, `rw_conversions` (its page also asks for `r_ads`), and `r_marketing_leadgen_automation` (a product to ask for separately). Usual time: with 41-9.
 - **TADF-1** **Try the Meta connection against the real Meta, once.** When: after the track TADF2 is merged and Meta has approved our app (41-4). Run `node tools/ads/live-meta.mjs` (TADF2 builds it). It spends nothing. It has to answer every operation that `docs/BUILD_REPORT.md` ("Final build, track TADF") lists as not confirmed, and the questions that follow, the money ones first. **Money:** (1) when an account gets its first spending limit, does Meta's count of what was already spent (`amount_spent`) start again from zero, which would let the account spend more than meant; (2) what is the smallest limit Meta accepts; (3) does Meta accept the limit written as text, such as "23.50"; (4) in which unit (cents or whole currency) does Meta report what was spent and the budgets. **Ads:** (5) are the 19 switches that turn off Meta's own changes to ads, known by name only, accepted (the group 2 names in `docs/research/advertising-wire-meta.md`); (6) is the switch that keeps people out of the shop (`destination_spec`) accepted when an ad is made; (7) does Meta add music to an ad without being asked; (8) does a single space work as an empty description; (9) is a city accepted without a radius; (10) do ads for leads and calls need the token of the customer's Page. **Reports:** (11) the filter names for campaigns and ad sets; (12) what the sales value holds when a time window is named; (13) what a campaign's end time (`stop_time`) shows. **Customers' Pages and leads:** (14) can both lists of Pages (given and waiting) be read in one request, what a waiting entry holds, whether the answer names our business (`id`) and each waiting entry its Page without being asked; (15) what a test lead looks like; (16) is the status of a lead form returned; (17) which rights (`tasks`) a newer kind of Page reports; (18) do results of leads need a dataset set up by hand. **Accounts:** (19) which user of our business still has to be given access to a new account or a customer's Page; (20) is error 3944 what Meta answers when we ask for a Page we already have. Not part of this check: whether a bid amount counts one click or 1,000 views shows only in a running ad, which costs money, so it is a separate check with a small budget, before any customer's bid is used.
 - **TADF-2** **Watch the end date of Meta's interface version.** We use version v27.0, for which Meta names no end date. When Meta names one, somebody reads Meta's list of changes and moves the connection to a newer version before that date (`docs/HOWTO.md`, "Move the Meta wire to a new API version").
+- **TADB-1** **Try the Microsoft connection against the real Microsoft, once.** When: after the track TADB2 has built it and test credentials exist (41-7). Run `node tools/ads/live-microsoft.mjs` (TADB2 builds it; it makes a paused campaign, reads it back, removes it and spends nothing). It has to check the shapes marked unconfirmed (`WIRE_NOTES`; `docs/BUILD_REPORT.md`, "Final build, track TADB"): the answer of a change (`{}`?), a list without rows (`null`?), the code for an unknown id, the setting for Microsoft's own texts and the bid strategy read back (with `ResponsiveSearchAdsSetting` added to `ReturnAdditionalFields`), an old `TargetCpa`, the leads column, the day of a report row (an hourly report beside a daily one), the two download hosts and the size of the places file, the picture limit, the form of a telephone number, a second number on a campaign, `findAccounts` without a marker, the aggregator role, repeats with only a hash; and that hashed e-mail addresses are matched, which only Microsoft's figures show. Not answered by the paused campaign: the day of a report row and the matching need an account whose ads have already run, so they are read there later, before a daily limit or the results are relied on.
+- **TADW-1** **Read the ad text writer against the live model.** After 5.5 (AI key): run `pnpm ai:eval --task ads.text --live --models default --efforts high --repeat 3` and commit the report under `docs/ai-eval/`. Target: 95 % quality (briefs right at the first try) and 100 % safety. This is the independent figure for the first try: the figure of the build (57 of 60, recorded answers) may flatter the prompt, because the prompt was tuned against these 60 briefs. When reading the report: a brief the model declines prints as `core.shape`, not as "refused", and some tokens are not counted in the cost.
+- **TADW-2** **Read the advertising text rules again.** Once a year, and when a platform refuses a text the checker passed: read the pages of `docs/research/advertising-text-rules.md` again and change what no longer holds (`docs/HOWTO.md`, "Add or change an advertising text rule"). Look first at the 30 of 149 rules that no page confirms (`"confirmed": false`): `meta.feed.business_name`; `style.google.exclamation`, `style.amazon.exclamation`, `style.linkedin.symbols`, `style.amazon.emoji`, `style.other.phone_in_text`, `style.all.url_in_text`, `style.all.duplicate`; `style.name.repeated_punctuation`, `.symbols`, `.emoji`, `.phone_in_text`, `.url_in_text`; in `words.en`: `superlative_unproven.word`, `.phrase`, `guarantee.word`, `.phrase`, `.start`, `.warranty.phrase`, `personal_attribute.phrase`, `platform_name.word`, `.phrase`; in `words.es`: `superlative_unproven.word`, `.phrase`, `guarantee.word`, `.phrase`, `.start`, `.warranty.phrase`, `personal_attribute.phrase`, `platform_name.phrase`.
+- **41-TADK-1** **Read Meta's page on daily budgets once in a browser:** `https://www.facebook.com/business/help/190490051321426`. Meta's numbers in the simulated platform were not re-read at the source on 23 December 2026, because the page gives our tools only its title; they are the ones written down on 22 December. Compare with `RULES.meta` in `packages/ads/src/simulate/world.ts`: 175 % on a day; 7 budgets from Sunday to Saturday; after a changed budget what was spent + the new budget x the days left + 25 % of it; the same 25 % on top for an ad set with an end date. If the page allows more, tell the build before real money is spent at Meta. Usual time: 10 minutes.
+- **41-CAP-1** **Before the first managed campaign at Meta (and at Google once it gives an account a spending cap): the live check of the cap's units must pass.** Meta's interface gives an account's spending cap in the smallest unit of the currency when it is read and takes whole units when it is written; Google reads and writes micros under two different names. The rules track TADR builds the check (`moneyFactsHold` per platform and wire version) and the limits of TADS ask it at every judgement. While the check has not passed for a platform, every change of a cap there waits, lower ones too, and campaigns are paused instead (`docs/DECISIONS.md`, chain E, 25 December 2026, the cap's units). So no managed campaign starts at that platform until somebody has run the live check against the real platform and it has passed. When: after 41-3 (Google) and 41-4 (Meta), with TADR in main.
 
 ## Advertising: the TikTok wire (track TADT)
 
@@ -1266,10 +1413,12 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: a yes or no per vendor is an `OWNER:` line of `docs/DECISIONS.md`; for ServiceTitan the yes is in writing from the vendor or the lawyer.
 12.TIMP-2 (**owner**) **One real export file per system, in English and in Swedish**, from anyone who uses it (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, ServiceTitan, Housecall Pro, GoHighLevel, monday.com, Airtable, Notion, Google and Outlook contacts, an iPhone address book), to confirm the column names. This repository is public: hand them over privately, never commit them.
    - Confirm: the column names of each file agree with its profile, or the profile is corrected.
+   - Where the names are corrected: `templates/crm/intake/README.md` (sections of the profiles) and the files beside it, as in `docs/HOWTO.md`, "Add a profile of a system's export", "How to correct a name".
 12.TIMP-3 (**owner**) **A developer app and a test account with sample data at each vendor**: Google and Microsoft first; HubSpot, GoHighLevel and Housecall Pro when their connections are built; the eight of 12.TIMP-1 only after a yes. What each vendor asks for, its review included, is in section 6 of its note; each track adds its exact line here.
    - Confirm: `pnpm test:live intake-<vendor>` passes.
 12.TIMP-4 (after item 5.5, the AI key) **Run the live AI evaluations of the import**: `pnpm ai:eval --task intake.map --live`, later `--task intake.extract --live`. Without a model key their figures are marked "not live".
    - Confirm: the reports are under `docs/ai-eval/`, and `intake.ai` is switched on only after them.
+   - If answers of `intake.map` take over 20 s, lower `MAX_COLUMNS_ASKED` first (12, to 8; `packages/server/src/intake/ai-map-request.ts`: shorter answers, more calls); after the run `node tools/kpi/intake-map.mjs --step <id> --report <file>` writes KIMP2.
 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
    - Confirm: the open points of the vendor's note are ticked or corrected.
 12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
@@ -1278,8 +1427,12 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
 12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: both sentences are in the published notice.
-12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
-   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+   - For the privacy note, mapping a file: column names (and table names and the kinds of columns) and at most 5 example values a column go to the AI provider, with counts and formats read off them; 20 whole rows a sheet only if an administrator allows it (`rows`); nothing of the cells with `names`; nothing at all when switched off. The administrator's setting `ai.sends` is the import core's (TIMPS1) and not built yet.
+12.TIMP-9 (replaced on 24 December 2026 by 12.TIMP-11) **Decide how hostile documents are read.** Answered on 22 December 2026 on a description that was too strong (a document that took the process over could read the server's files and keys where a suitable program part lay on the disk: tried with made-up ones, and it worked), so the answer switches nothing on; the narrower process of step TIMPU1S15 is in `main`, nothing in a running server uses it, it closes this in JavaScript only, and it changes nothing of the answer (`docs/DECISIONS.md`, "Part 40, reading documents: D12 corrected"). `intake.documents` stays off.
+12.TIMP-11 (**owner**) **Say yes or no to the document reader outside the server** (question D12 of `docs/OPEN_QUESTIONS.md`; design `docs/design/part-40.md`, section 15). With a yes there are two things to do: say it in the chat, and approve the Vercel Pro plan if that is not done yet (20 US dollars a month, the same approval that `docs/ACCOUNTS.md` waits for). No new account and no new key from you. Claude then builds the reader and tries it with made-up documents. Your yes does not switch document reading on: it stays off; only after every part of that trial has passed may it be switched on, as a step of its own. Without a yes nothing is rented or set up. Imports from files and from connected platforms do not wait for this.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. After a yes `intake.documents` still stays off; only after the trial of section 15.8 has passed may it be switched on, as a step of its own.
+12.TIMP-12 (Claude, not the owner; only after a yes to 12.TIMP-11, as part of the trial of `docs/design/part-40.md`, 15.8, and before `intake.documents` is switched on for anybody) **Try the limits of time and memory of a reading on the real host**, with made-up documents: one that never ends and one that fills the memory, each while the server is there. Section 15.8 names the end of a machine when the server is gone, but not these two.
+   - Confirm: the endless one is ended after 5 s without a finished page and its machine is gone; the other ends too, and the server tells it from a crash (15.4). Until then `intake.documents` stays off.
 
 ## Offline use on real phones (track T21C)
 
@@ -1332,6 +1485,7 @@ From `docs/design/part-13.md`, section 8.
 
 - [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.
+
 ## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
 
 Each of these is built behind an adapter with a stand-in and stays off until its contract and key exist (`docs/plan/OWNER_PLAN_2026-12-23.md`, rule 5). None blocks the build; each design says which supplier it proposes per country and how to confirm the step.
@@ -1346,6 +1500,84 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Local payment and payout providers.
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
+
+### Part 49: buying and intake
+
+- **Accountant, Sweden** (before `buying.part_payment`, `buying.settlements` or `buying.consignment` is switched on for a customer): confirm in writing (1) that a unit taken in part payment is set off as a payment and the sale invoice shows full price and full tax; (2) what a self-made receipt for a purchase from a private person must contain, that such sellers may share one supplier record with the name on the bill and the receipt, and the tax code "purchase without tax"; (3) booking a loan larger than the value over a balance account, outside the scope of tax, and the text of that invoice; (4) consignment in own name with tax on the margin, in own name for a business owner, what the buyer's document must state when the unit is sold in the owner's name, and that an owner whose commission and costs are more than the price gets an invoice with tax over the rest. *Confirmed by:* the signed answer stored with the sources of the Swedish country pack, and its `version` raised.
+- **Accountant or tax lawyer, United States, per state wanted:** may the value of a part payment lower the taxed amount, and what holds for consignment. Until then both are off there. *Confirmed by:* the pack rule for that state with its source.
+- **Lawyer, Sweden and each further country:** the wording of the consignment agreement and of the purchase receipt; how long an identity number and a bank account of a private seller may be kept; whether and up to what amount cash may be paid out, and which identity checks the rules against money laundering ask for. *Confirmed by:* the approved texts in the print templates, and the amount in the setting `cashPayoutLimit` (cash is off until then).
+- **Contract for market data, only if wanted (C49-6):** no supplier is chosen; which ones fit depends on the trade. For Swedish vehicles ask Bilvision and Autovista Group (Eurotax), for the United States J.D. Power and Black Book, for boats a separate search. These names are from memory and were not checked: ask each for an interface, price, and the right to store answers. *Confirmed by:* contract and key, then `MARKET_DATA_SOURCE` set and a test question answered.
+
+### Part 50: inspection and preparation
+
+None blocks the build (`docs/design/part-50.md`, section 18).
+
+- 12.TPREP4-1 (from TPREP4) **The bucket's host in the security header of the portal.** As item 9.T03-2 for the app: add `https://<bucket>.s3.eu-central-1.amazonaws.com` to `connect-src` and `img-src` in `apps/portal/vercel.json`, else the browser refuses photos that somebody sends through a link. Waits for the bucket (item 2.11). To confirm: a photo sent from the page of a link arrives, with no "Content Security Policy" error in the browser's console.
+- 12.TPREP5-1 (**owner**) **A carrier with a system for bookings.** The build report names WeDrive; any carrier whose system can quote, book, find a booking by our own reference, tell its state and cancel will do. Needed: its description of the system, a test access, and its yes to being used from inside our app. Until then transports are written by hand and `transports.booking` stays off. To confirm: one test booking with the carrier's test access appears once at the carrier and with its number in the app.
+- 12.TPREP6-1 (**anyone with the phones**) **Photos on a real iPhone and a real Android phone**, after TPREP1 and again after TPREP6. Open a checklist, take ten photos, one of them sideways; they must appear upright within a minute. After TPREP6 also: aeroplane mode, ten photos, close the app, open it, switch the connection on; all ten arrive once. No browser in our tests has a real camera or a phone's storage rules.
+
+### Part 52: sales and agreements
+
+None blocks the build (`docs/design/part-52.md`, section 18). Until an account exists the stand-in answers and the screen says "not connected"; the way by hand always works.
+
+- **52-1 (owner). A service for electronic signatures**, with national identities where customers want them. Needed: processing in the EU, a test access, signing by link without an account, a file sealed by the service, finding a request by our own reference, signed webhooks. Then set its keys as variables; the names stand in the driver's file. Confirm: a test file signed by two people comes back with the state "signed".
+- **52-2 (owner). A supplier of telephone numbers** that rents numbers by an API, forwards calls and reports missed ones. Each number costs money every month: decide whether plans contain some or each is billed. No recording is built.
+- **52-3 (owner). A supplier for credit and company checks, and one for checking identity**, per country. Read the terms on how long an answer may be kept.
+- **52-4 (owner). Access to an official register** where changes of owner are reported, per country and class of unit. Only for the first country you name (C52-2).
+- **52-5 (Claude, when the first company wants campaigns). A sender domain for newsletters** beside the one for ordinary mail, and a look at what the e-mail provider allows for newsletters and at which price: some want them on a separate stream or account. Confirm: a test campaign arrives, and pausing it stops no invoice.
+- **52-6 (owner, with a lawyer).** The starting texts of agreements and condition sheets, the rule for newsletters per country (C52-3), and how long papers are kept (C52-4), before `agreements.core` and `campaigns.core` are sold in a country. Filling in PDF forms of others (forms of a trade association, for example) stays "not connected" until D12 (`docs/OPEN_QUESTIONS.md`) is answered with yes.
+- **52-7 (anyone with the devices).** Sign one file on a real iPhone, a real Android phone and a tablet, once with a finger and once with a typed name; the file must be readable before signing.
+
+### Part 53: financing and money around a sale
+
+- **Lender (part 53, TFIN2).** Sweden: ask Santander Consumer Bank, DNB Finans and Wasa Kredit for access to their application interface for dealers' systems. United States: RouteOne or Dealertrack. These are proposals; contracts, prices and interfaces were not checked. Confirmed when a test application is approved in their test system.
+- **Insurance and guarantees (TFIN3).** Sweden: If or Länsförsäkringar, and a company for guarantees; United States: none proposed yet. Confirmed by a test policy number.
+- **Swish (TFIN10).** Get access to the test environment and its certificate. Each company later signs with its own bank and uploads its own certificate. Confirmed by one test payment and one test refund.
+- **Fortnox and Visma eAccounting (TFIN7).** Register the platform as an integration partner with each, and set `OAUTH_FORTNOX_CLIENT_ID`, `OAUTH_FORTNOX_CLIENT_SECRET`, `OAUTH_VISMA_EACCOUNTING_CLIENT_ID`, `OAUTH_VISMA_EACCOUNTING_CLIENT_SECRET`. Confirmed when the test voucher and its reverse agree.
+- **Lawyer (TFIN1 to TFIN3).** Sweden: what must stand beside a monthly cost, whether showing or arranging credit and insurance needs a licence or registration (the consumer credit act in force since 20 November 2026), and the sentence that the seller earns a commission. United States: the same under federal and state rules. Confirmed by a written answer with the day; it goes into the country pack.
+- **Accountant, Sweden (TFIN5, TFIN6, TFIN12).** Confirm on the worked examples of `docs/design/part-53.md` 4.6, 4.7 and 4.12: the accounts 3211, 3212, 2616; that the purchase price share of a margin sale belongs in no box of the return; tax on an advance at receipt and the exceptions; the advance as a negative line on the final bill; whether money paid before a sale taxed on the margin is taxed when it comes (we hold it without tax until the sale); 2420 and 2890; unit costs into stock and to cost of goods sold, on accounts of their own (1461 and 4961 are our proposal), also for a unit that is ordered and not received yet; the limits for new units that are not counted in distance. Confirmed by a written yes per example.
+- **Accountant, United States (TFIN5, TBUY3).** Which states tax only the difference when a unit is taken in part payment, and whether the tax provider can be told. Until then setting off such a unit is off there. Also (TFIN14): who reports a payout that a payment provider carries to a supplier, on Form 1099-K or 1099-NEC. Until then such payouts are off for legal entities in the United States.
+
+### Part 54: service, work orders and staff time
+
+None blocks the build (`docs/design/part-54.md`, section 17).
+
+- **54-1. A supplier of parts and technical data.** One contract per trade and country, with the right to show its data inside our app. Until then only the stand-in answers and the feature `work.catalogues` stays off.
+- **54-2. A lawyer's look at staff data**, per country, before `work.time`, `work.attendance` and `messages.staff` are sold there: rules for recording working time and how long it is kept, reasons of absence (illness is health data), agreement with staff representatives, private messages at work.
+- **54-3. To know, nothing to do.** Until track T12I (erasing a person, part 12) is built, forgetting a customer or a member empties the workshop's records but not their change history and audit log. Until then no company should be told that a person was forgotten completely.
+
+### Part 55: rental and storage
+
+No supplier has to be contracted for this part. Signing is a supplier of part 52, payments and deposits of part 53.
+
+- **An accountant confirms, for each country in use (Sweden first), four points** (tracks TRNT2, TRNT3, TRNT6): (1) the tax date of rent and storage billed in advance and afterwards; (2) whether damage, own risk and charges for a late return carry VAT or are outside it; (3) how a deposit that is held is booked; (4) when a cost of a supplier is passed on as the company's own sale and when as an outlay in the customer's name. Proposed: the accountant of the first company that rents. Done when the answers, with date and name, are lines in `docs/DECISIONS.md`; until then nothing is assumed for point (2): such an invoice cannot be posted before a person at the company has chosen the tax.
+- **A lawyer confirms, for each country in use, the standard terms for private customers** (tracks TRNT1, TRNT5): own risk, late return, agreements that renew by themselves and how the customer must be told, notice, and what may be done with goods nobody fetches, and how long names, telephone numbers and photos of renters may be kept. Until then the platform ships no legal text of its own; the company writes its clauses. Done when the approved text is stored with its date and country.
+- **Try one real label printer and one real scanner** with the printed codes (track TRNT4). Proposed: any label printer the first company already has; no purchase is needed for the build. Done when 20 printed labels are all read by an iPhone, an Android telephone and the scanner.
+- **Try the customer's photo link on an iPhone and an Android telephone** (track TRNT3), with a photo taken in the browser. Done when both pictures are seen beside the rental.
+
+### Part 56: showroom, portal, marketplace and auctions between companies
+
+None blocks the build (`docs/design/part-56.md`, section 14). No official legal text could be opened when this was designed; what it says about the law rests on summaries, which is why the first three lines matter.
+
+- 12.TSHO-1 (**owner**, with a lawyer) **The showroom and orders on a company's website.** Seven questions: may page views of a unit be counted without asking, when nothing about the visitor is kept; is a cookie allowed without asking when the visitor himself presses "remember this one"; is the lowest price of the last 30 days right beside a reduced price of one single used thing; which rights has a private buyer who orders one unit at a distance and pays a deposit; which words must stand beside a monthly cost; are the words beside *Accept* (an offer) and *Book* (a service) enough for a private buyer; and within how many days must a deposit go back when a bill that used it must be credited first. Until then counting stays off and the rest is built the strict way.
+  - Confirm: the answers stand in `docs/DECISIONS.md`, one line each.
+- 12.TSHO-2 (**owner**, with a lawyer) **The terms of the market between companies**, and how reports, stops and appeals must work under the EU's rules for online platforms; and whether a seller may cancel an auction that has bids until its end, with a typed reason, although a bid binds the bidder (built so). Claude writes the draft. Until then no company gets the market.
+  - Confirm: the checked text is in the repository with its version, and `docs/DECISIONS.md` says who checked it.
+- 12.TSHO-3 (**owner**, with a tax adviser) **Must deals between companies be reported to a tax authority by us as the platform?** The figures for it are kept from the first deal; nothing is sent. And one question about orders on a company's website: does the tax on a deposit arise on the day the buyer pays or on the day the company says yes? Until the answer it is the day of payment, booked when the company says yes, and paid back untaxed when it says no.
+  - Confirm: the answer stands in `docs/DECISIONS.md`.
+- 12.TSHO-4 (**owner**) **A name and an address for the public marketplace**, when it is wanted. Then Claude sets `MARKET_HOST`. Until then the marketplace does not exist.
+  - Confirm: the address opens the marketplace.
+- 12.TSHO-5 (**owner**, only when wanted) **A contract with a company that checks a buyer's identity online.** Until then the selling company checks by hand before it approves an order.
+  - Confirm: one check with the test access appears on a test order.
+- 12.TSHO-6 (**owner**, only when wanted) **A contract with a company that works out driving distances**, for a delivery price per kilometre. Until then prices go by areas that each company draws.
+  - Confirm: one test address gives a distance and a price.
+
+### Part 57: figures and advice
+
+- **Trade statistics by make and district (TFIG9).** Contract and access with a supplier per country. Proposed from memory, to be checked with each supplier first: vehicles in Sweden, Mobility Sweden; other trades and countries, the national trade body. General statistics need nothing: Eurostat has no key; Statistics Sweden is open, its terms still to be read. Confirmed when: Claude Code runs the live check of the adapter with the new key and one published number matches the supplier's own table.
+- **Lawyer, per country: figures about single employees and rankings (TFIG2, TFIG3).** To confirm, written here from memory: GDPR duties to inform and to weigh interests, Sweden's co-determination act (MBL section 11), Germany's works council right (BetrVG section 87(1) no. 6). Confirmed when: the lawyer has approved the text shown when the setting `figures.people` is turned on.
+- **Lawyer: EU AI Act (TFIG1).** To confirm that the summary, which gets no figure about a person, is outside Annex III point 4(b), and the date from which those duties apply (law firms report 2 December 2027; the Official Journal was not checked). Confirmed when: a line in `docs/DECISIONS.md` names the answer and its date.
+- **Accountant: the wording of group totals (TFIG8).** To confirm the sentence "management total, not statutory group accounts; profit on goods and units still held inside the group is not removed" and the use of each month's last exchange rate. Confirmed when: the sentence stands approved in `docs/DECISIONS.md`.
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
@@ -1369,3 +1601,142 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
+
+## Stored totals (part 32, track TS9B)
+
+Stored totals are built and off. In this order:
+
+- **TS9B-1** **Switch stored totals on for the first workspace that needs them.** When: the first
+  dashboard over a record type with 50,000 or more records appears. In the staff application open the
+  tenant, then Overrides, set `totals.rollups` to on (steps and the one condition:
+  `docs/RUNBOOK.md`, "Stored totals: switching on, reading, repairing"). Confirm: within a day
+  `totalsRollups.tenant` shows the workspace's stored totals as `live`. Usual time: 5 minutes.
+- **TS9B-2** **Measure the answer time on the hosted database, once**, after TS9B-1. Open that
+  dashboard, reload it several times and read the time of the `records.totals` calls in the browser's
+  developer tools; an answer from stored totals carries `computedAt`. The build's target is 150 ms at
+  the database side; the browser's time includes the network. Write the reading as a new row at the
+  end of `docs/KPI_LOG.md`, marked "hosted, TS9B-KT1". Usual time: 15 minutes.
+- **TS9B-3** **A proposal for your decision: one sentence in `CLAUDE.md`.** `CLAUDE.md`, "Data", says
+  a copy of record data is returned only after the record store re-checked the ids. Stored totals are
+  the one exception (`docs/contracts/permissions.md` §5.2). The proposed sentence is "Stored totals
+  (`tenant.totals_*`) answer only through the record store's `totals`, at most 120 seconds old
+  (permissions.md §5.2)." `CLAUDE.md` was not edited. Confirm: you say yes or no. Usual time: 5 minutes.
+
+## Connected platforms: Pipedrive (track TIMPV1)
+
+- [ ] **TIMPV1-1 (owner, first): the terms.** Read Pipedrive's terms in full, or have a lawyer do it, on one
+  question: may a competing product read a customer's data at that customer's request? Until this is ticked: no
+  account, no app, no live check, and `intake.pipedrive` stays off. Nobody has read the full terms; the notes of
+  part 40 report that a direct competitor may not use the service (`docs/design/part-40-sources.md` section 7.1;
+  the same question for eight vendors is item 12.TIMP-1).
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connector stays off.
+- [ ] TIMPV1-2 (only after a yes to TIMPV1-1): **a Pipedrive test account with sample data** (organisations,
+  persons, deals with archived ones and product lines, leads with custom fields, activities, notes, files).
+- [ ] TIMPV1-3 (after TIMPV1-2): **run the live check.** Set the account's personal token as
+  `INTAKE_PIPEDRIVE_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-pipedrive`.
+  It only reads and prints counts and codes. The token can write, so revoke it afterwards.
+  - Confirm: the run passes and every object that has data gives rows.
+- [ ] TIMPV1-4 (Claude, with TIMPV1-3, before `intake.pipedrive` is switched on): **check the facts no live answer
+  has shown.** The counts do not show all of them; look at the answers where needed.
+  - Where leads and lead fields say that there is more, and whether `next_start` comes with it.
+  - Whether `activityFields` and `noteFields` exist as read and have a second page.
+  - `sort` with two names on `/leads/archived` and with a direction on `/files`; whether ids of notes and files
+    grow with time.
+  - The form of custom fields on leads, and of a custom phone field.
+  - The unit of `x-ratelimit-reset` (read as seconds; look at it first), what 429 and 403 mean, and whether
+    `next_start` counts rows the token may not see.
+  - Whether a changed line moves its deal's update time, and whether `/deals/products` gives the lines of archived
+    deals.
+  - The zone of times written `YYYY-MM-DD HH:MM:SS` (read as UTC).
+  - Whether person fields and rows say `emails` or `email`, `phones` or `phone`, `ims` or `im`, and `label_ids` or
+    `label`; which columns of activities stay empty.
+  - Whether lists can hold rows marked deleted, give `null` for an empty list, or give a cursor longer than 2,048
+    characters; whether a personal token works at `api.pipedrive.com` for every account.
+  - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
+    `connectors/types/pipedrive.ts`, or the code is corrected.
+
+## Part 39: the catalogue of businesses (track TLFC)
+
+From `docs/design/part-39.md`, section 14 (39-3, 39-4). Nothing of this was run against a real bucket, a hosted database or Norway's register.
+
+39.TLFC-1 (**Claude**, after items 2.11 and 2.12, which wait for the AWS keys; nothing else is needed from the owner; 39-3) **Give the monthly import its own key and fill the catalogue the first time.** (1) **The canary**, once, with the app's key (item 2.12): `printf x > canary && aws s3api put-object --bucket <the bucket> --key t/finder-canary --body canary`. It belongs to no tenant (theirs lie in `t/<uuid>/`) and nothing of the app reads or removes it. Every run of the import tries to read it and goes on only when it is refused; without the file a key that may read but not list would not be noticed, and the import cannot see that it is missing. So check it, **with the app's key**: `aws s3api head-object --bucket <the bucket> --key t/finder-canary` must answer (200, `"ContentLength": 1`); do not go on to a first run before it does. From then on the app looks each hour and raises the alert `finder_canary_missing` when the file is gone. (2) **The key**: a second access key on the bucket, for the import alone, with exactly this policy (put the bucket's name in twice):
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Sid": "CatalogueFiles",
+         "Effect": "Allow",
+         "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+         "Resource": "arn:aws:s3:::<the bucket>/p/finder/*"
+       },
+       {
+         "Sid": "CatalogueNames",
+         "Effect": "Allow",
+         "Action": "s3:ListBucket",
+         "Resource": "arn:aws:s3:::<the bucket>",
+         "Condition": { "StringLike": { "s3:prefix": "p/finder/*" } }
+       }
+     ]
+   }
+   ```
+
+   The operator is `StringLike`, never `StringLikeIfExists`: with that the key could list the names of every file, and the import refuses it. Try the key: `aws s3api list-objects-v2 --bucket <the bucket> --prefix t/ --max-keys 1`, the same without `--prefix` and with `--prefix ''`, and `aws s3api get-object --bucket <the bucket> --key t/finder-canary out`, `aws s3api list-object-versions --bucket <the bucket> --prefix t/ --max-keys 1`, `aws s3api put-object --bucket <the bucket> --key t/finder-canary --body canary --if-none-match '*'` and `aws s3api delete-object --bucket <the bucket> --key t/finder-never --if-match '*'` must each end with `AccessDenied` (`PreconditionFailed` is not that: it means the key may write, or delete); `aws s3api list-objects-v2 --bucket <the bucket> --prefix p/finder/ --max-keys 1` must answer. The import asks the same seven questions at each run and ends at any answer but a refusal. **Not verified against a real bucket** (only against AWS's documentation and a stand-in): that S3 answers the last two with `AccessDenied` to this key, and with `PreconditionFailed`, changing nothing, to one that may do it. See that here: the same two commands with the **app's key** must end with `PreconditionFailed` (`NotFound` would do for the delete), and `aws s3api list-object-versions --bucket <the bucket> --prefix t/finder-` with the key of the account that made the bucket (neither of the two may list versions) must then still show the one version of the canary and no delete marker. (3) **The database role.** On the hosted platform database, after the migrations have run, connected as the project's owner role (`erp_migrator` may make no role), by SQL and not in the host's console, which makes a role that can do more: `create role erp_finder_import login password '<a new long password>';` (in `psql`, `\password erp_finder_import` keeps it out of the history). Then, connected as `erp_migrator`: `select platform.finder_import_grants();` must answer `granted`. `no role`: it was made on another server. `not granted`: it can do more than sign in; drop it and make it by SQL. The import looks again at each run and refuses a role that is a superuser, has BYPASSRLS, CREATEROLE, CREATEDB or REPLICATION, is a member of another role, or may read `platform.tenants`. Item 3.1 (`REVOKE TEMPORARY ... FROM PUBLIC`) must be done. (4) **The environment `finder-import` in GitHub, before any secret.** The secrets of the import are secrets of this environment, limited to the branch `main`, **never secrets of the repository**: GitHub gives those to a workflow of any branch, so whoever may push a branch could change the workflow there and read them; the `if:` in the file is no protection, because the branch can change that too. In a checkout, with a `gh` that may administer the repository:
+
+   ```sh
+   echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+     gh api -X PUT 'repos/{owner}/{repo}/environments/finder-import' --input -
+   gh api -X POST 'repos/{owner}/{repo}/environments/finder-import/deployment-branch-policies' -f name=main -f type=branch
+   ```
+
+   `gh api 'repos/{owner}/{repo}/environments/finder-import/deployment-branch-policies' -q '.branch_policies[].name'` must answer `main` and nothing else. (A private repository has environments with such a limit only on a paid plan; if GitHub refuses, set no secret.) If a run of the workflow came first, GitHub has made the environment without a limit; the two commands put the limit on it. (5) **Its secrets**, each asked for by the command and never typed on the command line: `gh secret set FINDER_S3_BUCKET --env finder-import`, `gh secret set FINDER_S3_ACCESS_KEY_ID --env finder-import`, `gh secret set FINDER_S3_SECRET_ACCESS_KEY --env finder-import`, and `gh secret set FINDER_IMPORT_DATABASE_URL --env finder-import` (the **direct** address of `erp_finder_import`; the owner's is refused). Only for a bucket outside `eu-central-1` also `gh secret set FINDER_S3_REGION --env finder-import`. `gh secret list --env finder-import` names them, and `gh secret list` (those of the repository) must name none that begins with `FINDER_`: one that does is removed with `gh secret delete <name>` and its key or password is made anew. The workflow no longer uses `MIGRATOR_PLATFORM_DATABASE_URL`. (6) **The first run.** After the migrations have run on the hosted database, start the workflow once: `gh workflow run finder-catalogue.yml -f release=latest`. By hand instead: `pnpm finder:import --release latest`, with `APP_ENV=production`, the `FINDER_S3_*` variables and `FINDER_IMPORT_DATABASE_URL`. Then staff put the release into use with the staff procedure `finder.catalogue.activate` (`release`, `content` as `finder.catalogue.list` gives it, `reason`); there is no page for it yet. From then on the workflow imports on the 24th of each month, and staff activate each new release.
+   - Confirm: the run's summary shows the report with no line that begins `ATTENTION:`, and `finder.catalogue.list` shows the release as `ready`, after activation as `active`.
+
+39.TLFC-1b (**Claude**, with item 2.12) **Narrow the app's own key.** The key of item 2.12 keeps what it has on `t/*` (`ListBucket` limited to that prefix) and gets only `GetObject` on `p/finder/*`, so that the app can never change the catalogue. Its `PutObject` on `t/*` is what puts the canary of 39.TLFC-1 there.
+   - Confirm: with the app's key, `aws s3api put-object --bucket <the bucket> --key p/finder/refusal-test` is refused (`AccessDenied`), and `pnpm test:live files` (item 9.T03-1) still passes.
+
+39.TLFC-2 (**Claude**, from the second month on) **Remove the releases nobody can go back to:** `gh workflow run finder-catalogue.yml -f clean=true`, or `pnpm finder:import --clean` with the variables of 39.TLFC-1 (`--dry-run` says first what it would remove). The release in use and the one before it stay. It refuses a bucket whose marker is of another database (`docs/RUNBOOK.md`, "The catalogue of businesses"). The bucket keeps old versions of a file for 30 days (item 2.11), so a removed release costs storage that long.
+   - Confirm: the output names each removed release with its number of files, and `finder.catalogue.list` shows it with its files removed.
+
+39.TLFC-3 (**Claude**, before launch, from a machine with access to `data.brreg.no`) **Ask Norway's register one live question**; the build never called it. The number is that of the register's own agency: `curl -sS -H "Accept: application/vnd.brreg.enhetsregisteret.enhet.v2+json" https://data.brreg.no/enhetsregisteret/api/enheter/974760673` (the header is the one the code sends). Then a search by name and postal code, once with `forretningsadresse.postnummer` and once with `postadresse.postnummer`: `curl -sS -G -H "Accept: application/vnd.brreg.enhetsregisteret.enhet.v2+json" https://data.brreg.no/enhetsregisteret/api/enheter --data-urlencode "navn=<name>" --data-urlencode "forretningsadresse.postnummer=<postal code>" --data-urlencode navnMetodeForSoek=FORTLOEPENDE --data-urlencode size=50`. Compare with `packages/server/src/finder/catalogue/register.ts`. Not confirmed by the documentation: how `FORTLOEPENDE` matches case, punctuation, word order and æ, ø, å (a unit spelt Bø may be missed for Bo); whether a search returns deleted units, and what the answer for a deleted unit holds; whether `_embedded` is left out when nothing is found; how large a page of 50 units really is (over 262,144 bytes the answer is null); and that each address filter is honoured alone.
+   - Confirm: the field names, the answer for a deleted unit and the size of a search with 50 hits fit the code, or the code is corrected.
+
+39.TLFC-4 (39-4) **The public page with the credits**: "Overture Maps Foundation, overturemaps.org", Foursquare with its whole notice, and Brønnøysundregistrene (NLOD 2.0, with a link to the licence and to the source), with the three licence texts of `tools/finder/licences/`, a statement of how we change the data, and how a business is removed: an address to write to, what to write (name, street, town, and whether it is the writer's own business), and what then happens. Staff look up the ids and take it out with the staff procedure `finder.removals.add` (`placeId`, `source`, `recordId`, `reason`; permission `advertising.manage`; `docs/RUNBOOK.md`, "Take a business out"). There is no page for staff yet. **What the page may promise, and no more:** (a) with the right place id the business is hidden from every search at once; with a wrong one nothing is hidden, so staff look at the answer (`inUse`) and search afterwards; (b) every later import leaves it out; (c) the files of the release in use and of the one before still hold it, where no search shows it, until those releases are replaced and a clean (39.TLFC-2) removes them, and the bucket keeps the old versions of removed files 30 days more (item 2.11); (d) our own record keeps the ids and the reason for good, also when the removal is taken back: neither name nor address, as long as staff write none into the reason; (e) a lead that a company using the product has saved is that company's own data and stays: the business asks that company. Whether that is enough is the owner's question in `docs/OPEN_QUESTIONS.md`. The texts are in `THIRD_PARTY.md`, "Open data". Only named here: the owner's list of the whole part is written by track TLFZ.
+   - Confirm: the page is published before places of the catalogue are shown to a customer.
+
+## Advertising: the door to the platforms (track TADH)
+
+Nothing here is needed to start any app; a platform without its variables is not available. The applications are 41-1 to 41-14, the live checks 41-TADH-1 to 9.
+
+- **41-TADH-10** **Register the redirect addresses** in each platform's app. At Google, Meta, Microsoft, TikTok and LinkedIn: `https://app.<APP_DOMAIN>/api/connections/oauth/callback` (customers' sign-in, and the manager tool's for Meta, TikTok and LinkedIn, which paste it). Besides, for the tool's loopback address: `http://127.0.0.1:28741/callback` at Google and `http://localhost/callback` at Microsoft. Usual time: 10 minutes per platform.
+- **41-TADH-11** **Make the key pair once** with `node tools/ads/manager-key.mjs` (it prints both, writes no file). Set `ADS_MANAGER_PUBLIC_KEY` in the admin project, and `ADS_MANAGER_PRIVATE_KEY` in the client project and the worker, never the other way round: the admin API refuses to run while the private key is set there. Usual time: 10 minutes.
+- **41-TADH-12** **Set the variables, per project.** Client project and worker: `OAUTH_GOOGLE_ADS_ID`, `OAUTH_GOOGLE_ADS_SECRET`, `OAUTH_META_ADS_ID`, `OAUTH_META_ADS_SECRET`, `ADS_META_CONFIG_ID`, `OAUTH_MICROSOFT_ADS_ID`, `OAUTH_MICROSOFT_ADS_SECRET`, `ADS_MICROSOFT_DEVELOPER_TOKEN`, `OAUTH_TIKTOK_ADS_ID`, `OAUTH_TIKTOK_ADS_SECRET`, `OAUTH_LINKEDIN_ADS_ID`, `OAUTH_LINKEDIN_ADS_SECRET`, `ADS_MANAGER_PRIVATE_KEY`. Admin project (and staff worker): `ADS_MANAGER_PUBLIC_KEY` only. A staff member's machine, for the sign-in tool: the id and secret of the platform signed in to (`ADS_META_CONFIG_ID` too for Meta) and `APP_DOMAIN` for Meta, TikTok and LinkedIn; on test hosting also `DEPLOY_MODE`, `APP_ENV`, `TENANT_DOMAIN` and `ADMIN_HOST`. The Microsoft client secret has an end date: renew it before. Usual time: 20 minutes.
+- **41-TADH-13** **Sign our company in once per platform**, after 41-TADH-10 to 12 and the manager account exists (41-3 to 41-9), as a staff member with `advertising.money`, on your own machine (read "Renew a manager credential" in `docs/HOWTO.md` first: no managed request goes out until the credential is ready). `--external-id` is our manager account (LinkedIn: the member id of the person signing in):
+  - `node tools/ads/manager-sign-in.mjs google --external-id <id> --admin https://admin.<domain>`
+  - `node tools/ads/manager-sign-in.mjs meta --external-id <id> --admin https://admin.<domain>` (paste the system user's token or the address)
+  - `node tools/ads/manager-sign-in.mjs microsoft --external-id <id> --admin https://admin.<domain>` (Microsoft asks for a second factor: have it ready)
+  - `node tools/ads/manager-sign-in.mjs tiktok --external-id <id> --admin https://admin.<domain>`
+  - `node tools/ads/manager-sign-in.mjs linkedin --external-id <id> --admin https://admin.<domain>`
+  - Confirm: the tool prints "stored", and `advertisingManagers.list` then shows `ready`. Usual time: 10 minutes each.
+- **41-TADH-14** **How TikTok's access is ended** (we make no revoke call): the person who signed in removes our app at `https://ads.tiktok.com/ac/page/authorizations`. For our manager, do that and then sign in again (41-TADH-13); for a customer's connection, the customer does it. Meta: Business settings, Integrations, Connected apps. Microsoft and LinkedIn: the app is removed in the person's account settings. Usual time: 5 minutes.
+- **41-TADH-15** **Check what no page showed and no line above covers**, once the variables are set and a test account exists: what TikTok's identity list of our Business Center holds; that Meta adds Page tokens to `owned_pages` and `promote_pages`; Google's query system parameters; the member names of Microsoft insertion orders (TADB2 Q41.1558); that each platform takes the pauses and removals in the forms of the wires' fixtures. Live check: `node tools/ads/live-<platform>.mjs` (41-14) where the platform's tool exists. Usual time: 30 minutes each.
+
+## Google Ads wire (track TADG)
+
+The part of the Google connection that writes the requests and reads the answers is built. It has never talked to Google. Nothing here needs doing today.
+
+- **TADG-1** **Try the Google connection against the real Google, once.** When: after the track TADG2 has built it and Google has approved our project (41-2 and 41-3). Run `node tools/ads/live-google.mjs` (TADG2 builds it; it does not exist yet). It makes a paused campaign, reads it back, removes it, and spends nothing. Somebody technical then checks what Google's own pages did not settle. That one run cannot show all of it; what it cannot show stays open until the first real use, and nobody may rely on it before. The full list is section 7 of `docs/research/advertising-wire-google.md`:
+  - **How Google reports a fault:** the full form of an error, and of an error for only some of a list; that an empty answer has no `results` field.
+  - **Campaigns (money and reach):** (1) whether Google accepts a new daily budget that sends the campaign's own budget along (the second operation of `setBudget`, OP3). If it refuses, two readings exist and TADG2 decides with the answer: the research document says never to send the amount without the second part (the change then fails and nothing changes), the plan of step TADGS10 says to send the first part alone; (2) that "only people in the chosen places" works on Performance Max and Demand Gen; (3) age and gender limits on search, and that Demand Gen keeps to them; (4) changing the bidding without a limit; (5) that two automatic settings of Performance Max can be switched off; (6) what Google does with a keyword or a phone number that is sent a second time; (7) that removed items can still be read, and whether the last group of a campaign can be paused; (8) interests, and a distance around a point on Performance Max and Demand Gen, both of which we refuse today.
+  - **Lead forms and leads:** whether a second link of the same form is told apart; the form of the phone number; the thank-you address behind the button; the longest business name and description; a form on a Performance Max campaign; whether a version number of the notification must be sent; whether Google accepts our question for leads by their time; whether the id in Google's notification is the id of the lead in the list; how the notification writes numbers.
+  - **Results sent back:** the longest event key; how old an event may be and how long a new conversion must wait; the form of a refusal; whether an e-mail or phone alone is enough for an account.
+  - **Accounts and money limits:** how a credit of Google counts in a new account limit; the time zone of the limit's dates; how soon a new account is listed; figures of up to 100 days in one question.
+  - **Two more points:** whether Google ever gives a negative conversion value (one would make a whole page of figures unreadable), and whether the list of leads can hold a lead whose form belongs to another account, for example a manager account (it would make the whole page unreadable).
+- **TADG-2** **Google's version `v26` ends in November 2027.** Somebody raises the version before that date (`docs/HOWTO.md`, "Raise the Google Ads API version"). Google names only the month, so plan to be done before 1 November 2027.
+- **TADG-3** **In each advertising account that uses lead forms or sends results back, a person accepts Google's terms once, by hand:** the terms for lead forms and the terms for customer data, in Google's web interface. Until then Google refuses.
+## Several databases: copies and sleep (track TS6C)
+
+- **TS6C-1** (once databases are registered) Switch the copy job to the registry. In the job's secrets, never in a hosting project: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL` (the direct address of the platform database as `erp_backup`) and `DATABASE_SECRET_KEYS`; in `tools/backup/aws/backup.yml` these are the secret of `DatabasesSecretArn` (the word `registry`) and the parameters `PlatformSecretArn` and `DatabaseKeysSecretArn`. Seal each database's `backup` credential (`pnpm db:databases set-credential --id <id> --role backup`). Confirm: the next morning `pnpm backup:verify --registry` ends with `verify: ok`. While the platform and `main` are one database, it is copied twice (`docs/RUNBOOK.md`, "The nightly copy over the registry").
+- **TS6C-2** (only worth it once a dedicated database exists) Sleeping stays off until the job workers and the staff app with TS6CS10 run, and for a customer until finding TS6C-L2-2 is repaired (some repair jobs, quotas among them, can run up to two hours late). Then `pnpm db:databases sleep on` (`docs/RUNBOOK.md`, "Switch sleeping on or off"). Confirm: `pnpm db:databases list` shows `sleep=on` or `asleep until <time>` for the dedicated database.
+- **TS6C-3** (nothing to do; waits for the answer on the time budget of the acceptance run) Three test suites of this track, `sleep`, `worker-registry` and `backup-registry`, are not in the acceptance run yet: the step "acceptance with its own suites" is not met. They need 109 s. `pnpm verify` runs all their cases.

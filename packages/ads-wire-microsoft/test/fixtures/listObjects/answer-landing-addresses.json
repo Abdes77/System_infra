@@ -1,0 +1,93 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/ad?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "cursor": null,
+    "kind": "ad",
+    "parentId": "9000000401"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Ads": [
+        {
+          "Id": "9000000501",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/a", "https://www.example.com/b"]
+        },
+        {
+          "Id": "9000000502",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": []
+        },
+        {
+          "Id": "9000000503",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": null
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "9000000501",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/a"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000502",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad",
+          "id": "9000000503",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

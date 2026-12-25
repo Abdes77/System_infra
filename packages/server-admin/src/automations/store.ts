@@ -12,6 +12,7 @@ import {
 import type { JsonObject, SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { baseSha256, contentSha256 } from '@erp/server';
+import { lockTenant } from '../tenant-lock.ts';
 
 export type VersionOrigin = 'code' | 'improver' | 'staff';
 
@@ -368,16 +369,12 @@ async function numberOfBase(tx: SqlRunner, key: string, sha256: string): Promise
 const NO_TENANT = '00000000-0000-0000-0000-000000000000';
 
 /**
- * Locks the tenant's row and says whether there is an active one. Always the first statement on
- * that tenant in a transaction of staff (order 477 of the board): the deletion of a tenant takes
- * its row before its switches, too.
+ * Locks the tenant's row (`lockTenant`) and says whether there is an active one. Always the first
+ * statement on that tenant in a transaction of staff (../tenant-lock.ts): the deletion of a tenant
+ * takes its row before its switches, too.
  */
 async function lockActiveTenant(tx: SqlRunner, tenantId: string): Promise<boolean> {
-  const [tenant] = await tx.query<{ status: string }>(
-    'select status from platform.tenants where id = $1::uuid for update',
-    [tenantId],
-  );
-  return tenant?.status === 'active';
+  return (await lockTenant(tx, tenantId))?.status === 'active';
 }
 
 /** The row of a switch after a change, `at` as ISO text. */

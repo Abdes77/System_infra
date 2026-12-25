@@ -190,6 +190,8 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     homePageId: 'whole',
     order: 'whole',
     tagRules: 'whole',
+    // Part 20, 2.9: who may hold the role.
+    audience: 'whole',
   },
   theme: {
     appName: 'whole',

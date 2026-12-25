@@ -242,7 +242,20 @@ describe.each(STORAGES)('number patterns on %s storage', (storage) => {
   const world = async () => {
     const tenant = await createTestTenant();
     tenants.push(tenant);
-    return { tenant, db: getTenantDb(tenant.tenantId) };
+    const db = getTenantDb(tenant.tenantId);
+    // The first write of a tenant adds its row in `hosting.tenants`, and until it commits every
+    // other write of the tenant waits for it: made here, so a create below waits for the counter.
+    await commitChange(db, {
+      actor,
+      action: 'test.numbers',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => {},
+      audit: () => ({}),
+      events: () => [{ topic: 'test.numbers', payload: {} }],
+    });
+    return { tenant, db };
   };
   afterEach(async () => {
     for (const t of tenants.splice(0)) await purgeTenant(t.tenantId);

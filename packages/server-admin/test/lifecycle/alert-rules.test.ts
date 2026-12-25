@@ -1,0 +1,528 @@
+// T11FS11: the alert rules of the data lifecycle (design 2.21, Q11.86). Everything is the file's
+// own: tenant ids that no other file has, database ids `t11f_<suffix>...`, a year no other file's
+// lifecycle rows are in, its own cursor prefix. The parts of the tenant databases are not read:
+// `datedPartsStatus` answers the rows of the test (the report and its thresholds are the real
+// ones). Emails go to `alert.env` through a send seam, never `process.env`.
+import type { DatedPartStatus } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, withConn } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import {
+  type AlertDeps,
+  type AlertRule,
+  defineAlertRule,
+  evaluateRules,
+} from '../../src/fleet/alerts.ts';
+import en from '../../src/fleet/locales/en.json' with { type: 'json' };
+import { alertText } from '../../src/fleet/text.ts';
+import { defaultFleetParts } from '../../src/fleet/tick.ts';
+import {
+  ARCHIVE_REFUSED_RULE,
+  DEFAULT_ROWS_RULE,
+  DELETION_DUE_RULE,
+  DELETION_UNTOLD_RULE,
+  LIFECYCLE_FAILED_RULE,
+  LIFECYCLE_RULES,
+  PARTITIONS_SHORT_RULE,
+} from '../../src/lifecycle/alert-rules.ts';
+import { giveBillingUser, setAutoDelete } from './delete-support.ts';
+
+const parts = vi.hoisted(() => ({
+  configured: [] as string[],
+  rows: new Map<string, unknown[]>(),
+}));
+vi.mock('@erp/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@erp/db')>()),
+  datedPartsDatabaseIds: () => parts.configured,
+  datedPartsStatus: async (id: string) => parts.rows.get(id) ?? [],
+}));
+
+const SUFFIX = newId().replaceAll('-', '').slice(-10);
+const PREFIX = `t11f_alerts${SUFFIX}`;
+const YEAR = 3000 + (Number.parseInt(SUFFIX.slice(0, 6), 16) % 700);
+const NOW = new Date(`${YEAR}-05-07T12:00:00.000Z`);
+const DAY = 86_400_000;
+const at = (ms: number): string => new Date(NOW.getTime() + ms).toISOString();
+const DB_A = `t11f_${SUFFIX}_a`;
+const DB_B = `t11f_${SUFFIX}_b`;
+const DB_NONE = `t11f_${SUFFIX}_none`;
+parts.configured = [DB_A, DB_B];
+
+const tenants: string[] = [];
+const tenant = (): string => {
+  const id = newId();
+  tenants.push(id);
+  return id;
+};
+
+interface Sent {
+  to: string;
+  subject: string;
+}
+const sent: Sent[] = [];
+const ADDRESSES = [`one-${SUFFIX}@example.test`, `two-${SUFFIX}@example.test`];
+const deps: AlertDeps = {
+  env: { ALERT_EMAILS: ADDRESSES.join(',') },
+  send: (async (message: Sent) => {
+    sent.push(message);
+  }) as unknown as NonNullable<AlertDeps['send']>,
+};
+
+const sql = <T>(text: string, params: unknown[] = []): Promise<T[]> =>
+  withConn('migrator', 'platform', async (c) => (await c.query(text, params)) as T[]);
+
+const operation = async (
+  tenantId: string,
+  kind: 'delete' | 'export',
+  state: string,
+  extra: {
+    finishedAt?: string;
+    errorCode?: string;
+    notBefore?: string;
+    requestedBy?: string;
+    noticeSentAt?: string;
+    cursor?: Record<string, unknown>;
+  } = {},
+): Promise<string> => {
+  const id = newId();
+  await sql(
+    `insert into platform.tenant_operations
+       (id, tenant_id, kind, state, error_code, finished_at, not_before, requested_by,
+        notice_sent_at, cursor)
+     values ($1, $2, $3, $4, $5, $6::timestamptz, coalesce($7::timestamptz, now()), $8,
+             $9::timestamptz, coalesce($10::text::jsonb, '{}'))`,
+    [
+      id,
+      tenantId,
+      kind,
+      state,
+      extra.errorCode ?? null,
+      extra.finishedAt ?? null,
+      extra.notBefore ?? null,
+      extra.requestedBy ?? null,
+      extra.noticeSentAt ?? null,
+      extra.cursor ? JSON.stringify(extra.cursor) : null,
+    ],
+  );
+  return id;
+};
+
+const archiveRun = (databaseId: string, month: number, state: string, code: string | null) =>
+  sql(
+    `insert into platform.archive_runs (database_id, part, period_from, period_to, state, error_code)
+     values ($1, $2, $3::timestamptz, $3::timestamptz + interval '1 month', $4, $5)`,
+    [
+      databaseId,
+      `tenant_time.t11f_${SUFFIX}_${month}`,
+      `${YEAR - 2}-0${month}-01T00:00:00Z`,
+      state,
+      code,
+    ],
+  );
+
+/** The open alerts of `rule` whose key or tenant is one of this file's. */
+const open = async (rule: string): Promise<{ key: string; severity: string }[]> =>
+  sql(
+    `select key, severity from platform.alerts
+      where rule = $1 and resolved_at is null
+        and (key like $2 or subject_id = any($3::text[]) or params->>'tenantId' = any($3::text[]))
+      order by key`,
+    [rule, `%t11f_${SUFFIX}%`, tenants],
+  );
+
+const evaluate = (rule: AlertRule, restriction: { databaseIds?: string[] } = {}) =>
+  evaluateRules({ rules: [rule], now: NOW, deps, ...restriction });
+
+/** The text of each condition: every placeholder filled, every param shown, only declared ones. */
+function expectText(rule: AlertRule, params: Record<string, string | number>): void {
+  const { title, body } = alertText(rule.code, params);
+  expect(`${title} ${body}`, rule.code).not.toContain('{{');
+  const source = (en.alerts as Record<string, { title: string; body: string }>)[rule.code];
+  for (const m of `${source?.title} ${source?.body}`.matchAll(/\{\{(\w+)\}\}/g)) {
+    expect(Object.keys(rule.params), rule.code).toContain(m[1]);
+  }
+  for (const value of Object.values(params)) {
+    expect(`${title} ${body}`, `${rule.code}: ${value}`).toContain(String(value));
+  }
+}
+
+afterAll(async () => {
+  await sql(
+    `delete from platform.alerts
+      where rule = any($1::text[])
+        and (key like $2 or subject_id = any($3::text[]) or params->>'tenantId' = any($3::text[]))`,
+    [LIFECYCLE_RULES.map((r) => r.code), `%t11f_${SUFFIX}%`, tenants],
+  );
+  await sql('delete from platform.tenant_operations where tenant_id = any($1::uuid[])', [tenants]);
+  await sql('delete from platform.archive_runs where database_id = any($1::text[])', [
+    [DB_A, DB_B],
+  ]);
+  await sql('delete from platform.job_cursors where name like $1', [`${PREFIX}.%`]);
+});
+
+describe('the rules of the data lifecycle', () => {
+  it('have the codes, severities, subjects and intervals', () => {
+    expect(LIFECYCLE_RULES.map((r) => [r.code, r.severity, r.subjectKind, r.everySeconds])).toEqual(
+      [
+        ['lifecycle_failed', 'warning', 'operation', 300],
+        ['archive_refused', 'critical', 'database', 300],
+        ['partitions_short', 'warning', 'database', 3600],
+        ['default_rows', 'warning', 'database', 3600],
+        ['deletion_due', 'info', 'tenant', 3600],
+        ['deletion_untold', 'warning', 'tenant', 3600],
+      ],
+    );
+  });
+
+  it('lifecycle_failed: a failure of 7 days with no later done one; emails; resolves', async () => {
+    const [a, b, c, d] = [tenant(), tenant(), tenant(), tenant()];
+    const edge = await operation(a, 'export', 'failed', {
+      finishedAt: at(-7 * DAY),
+      errorCode: 'no_store',
+    });
+    await operation(b, 'export', 'failed', { finishedAt: at(-7 * DAY - 1), errorCode: 'no_store' });
+    // A later done export answers the failure; a done deletion or an earlier export does not.
+    await operation(c, 'export', 'failed', { finishedAt: at(-3 * DAY), errorCode: 'no_store' });
+    await operation(c, 'export', 'done', { finishedAt: at(-2 * DAY) });
+    await operation(d, 'export', 'done', { finishedAt: at(-3 * DAY) });
+    await operation(d, 'delete', 'done', { finishedAt: at(-DAY) });
+    const odd = await operation(d, 'export', 'failed', {
+      finishedAt: at(-2 * DAY),
+      errorCode: '57014',
+    });
+
+    const conditions = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [a, b, c, d] });
+    const expected = [
+      {
+        key: `lifecycle_failed:${edge}`,
+        subjectId: edge,
+        params: { kind: 'export', tenantId: a, code: 'no_store' },
+      },
+      {
+        key: `lifecycle_failed:${odd}`,
+        subjectId: odd,
+        params: { kind: 'export', tenantId: d, code: 'other' },
+      },
+    ];
+    expect(conditions).toEqual(expected);
+    for (const x of conditions) expectText(LIFECYCLE_FAILED_RULE, x.params);
+    // The code of a missing storage is explained in words, for an export and for a deletion.
+    for (const kind of ['export', 'delete']) {
+      const { body } = alertText('lifecycle_failed', { kind, tenantId: a, code: 'no_store' });
+      expect(body).toMatch(/no_store: .*storage .*is not set up/);
+    }
+
+    // The engine reconciles an `operation` rule only without a restriction.
+    const own = defineAlertRule({
+      ...LIFECYCLE_FAILED_RULE,
+      evaluate: (ctx) => LIFECYCLE_FAILED_RULE.evaluate({ ...ctx, tenantIds: [a, b, c, d] }),
+    });
+    sent.length = 0;
+    await evaluate(own);
+    expect(sent.map((m) => m.to).sort()).toEqual([...ADDRESSES, ...ADDRESSES].sort());
+    await evaluate(own);
+    expect(sent).toHaveLength(4);
+
+    await operation(a, 'export', 'done', { finishedAt: at(-DAY) });
+    await evaluate(own);
+    expect((await open('lifecycle_failed')).map((r) => r.key)).toEqual([`lifecycle_failed:${odd}`]);
+  });
+
+  it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
+    const [half, old, before, exported] = [tenant(), tenant(), tenant(), tenant()];
+    const failed = { finishedAt: at(-90 * DAY), errorCode: 'store_failed' };
+    const none = { phase: 'objects', removalStartedAt: null, filesRemoved: null };
+    const marked = { ...none, removalStartedAt: at(-90 * DAY) };
+    // Whoever asked for it.
+    const first = await operation(half, 'delete', 'failed', { ...failed, cursor: marked });
+    const second = await operation(old, 'delete', 'failed', {
+      ...failed,
+      requestedBy: newId(),
+      cursor: { ...none, phase: 'purge' },
+    });
+    // Before the first removal, and an export: gone after 7 days, as ever.
+    await operation(before, 'delete', 'failed', { ...failed, cursor: none });
+    await operation(exported, 'export', 'failed', { ...failed, cursor: marked });
+    const found = async () =>
+      (
+        await LIFECYCLE_FAILED_RULE.evaluate({
+          now: NOW,
+          tenantIds: [half, old, before, exported],
+        })
+      ).map((c) => c.subjectId);
+    expect(await found()).toEqual([first, second].sort());
+    // A later deletion that ended without deleting changes nothing; a done one ends it.
+    await operation(half, 'delete', 'cancelled', { finishedAt: at(-80 * DAY) });
+    await operation(half, 'delete', 'failed', {
+      ...failed,
+      finishedAt: at(-79 * DAY),
+      cursor: none,
+    });
+    expect(await found()).toEqual([first, second].sort());
+    await operation(half, 'delete', 'done', { finishedAt: at(-60 * DAY), requestedBy: newId() });
+    expect(await found()).toEqual([second]);
+  });
+
+  it('archive_refused: a run failed for unexpected rows; emails; resolves', async () => {
+    await archiveRun(DB_A, 1, 'failed', 'unexpected_rows');
+    await archiveRun(DB_A, 2, 'failed', 'not_archive_part');
+    await archiveRun(DB_B, 3, 'copied', null);
+    const ctx = { now: NOW, databaseIds: [DB_A, DB_B] };
+    const conditions = await ARCHIVE_REFUSED_RULE.evaluate(ctx);
+    const month = `${YEAR - 2}-01`;
+    expect(conditions).toEqual([
+      {
+        key: `archive_refused:${DB_A}:${month}`,
+        subjectId: DB_A,
+        params: { databaseId: DB_A, month },
+      },
+    ]);
+    expectText(ARCHIVE_REFUSED_RULE, conditions[0]?.params ?? {});
+    sent.length = 0;
+    await evaluate(ARCHIVE_REFUSED_RULE, ctx);
+    expect(sent.map((m) => m.to).sort()).toEqual([...ADDRESSES].sort());
+
+    await sql(`update platform.archive_runs set state = 'queued' where database_id = $1`, [DB_A]);
+    await evaluate(ARCHIVE_REFUSED_RULE, ctx);
+    expect(await open('archive_refused')).toEqual([]);
+  });
+
+  it('partitions_short and default_rows: the report of the parts; emails; resolves', async () => {
+    const row = (parent: string, upperAt: Date | null, estRows = 0): DatedPartStatus => ({
+      parent,
+      part: `${parent}_${upperAt ? 'p' : 'default'}`,
+      lowerId: upperAt ? 'a' : null,
+      upperId: upperAt ? 'b' : null,
+      lowerAt: upperAt ? new Date(0) : null,
+      upperAt,
+      estRows,
+    });
+    const outboxEnd = new Date(NOW.getTime() + 14 * DAY);
+    const auditEnd = new Date(NOW.getTime());
+    auditEnd.setUTCMonth(auditEnd.getUTCMonth() + 3);
+    const healthy = [
+      row('tenant.outbox_v2', outboxEnd),
+      row('tenant.audit_log_v2', auditEnd),
+      row('tenant.outbox_v2', null, 0),
+    ];
+    const short = [
+      row('tenant.outbox_v2', new Date(outboxEnd.getTime() - 1)),
+      row('tenant.audit_log_v2', auditEnd),
+      row('tenant.outbox_v2', null, 1),
+    ];
+    const ctx = { now: NOW, databaseIds: [DB_A, DB_B, DB_NONE] };
+    parts.rows.set(DB_A, short);
+    parts.rows.set(DB_B, healthy);
+    parts.rows.set(DB_NONE, short);
+
+    const shortFound = await PARTITIONS_SHORT_RULE.evaluate(ctx);
+    expect(shortFound).toEqual([
+      {
+        key: `partitions_short:${DB_A}:outbox_v2`,
+        subjectId: DB_A,
+        params: { databaseId: DB_A, table: 'outbox_v2' },
+      },
+    ]);
+    const rowsFound = await DEFAULT_ROWS_RULE.evaluate(ctx);
+    expect(rowsFound).toEqual([
+      {
+        key: `default_rows:${DB_A}:outbox_v2`,
+        subjectId: DB_A,
+        params: { databaseId: DB_A, table: 'outbox_v2', rows: 1 },
+      },
+    ]);
+    expectText(PARTITIONS_SHORT_RULE, shortFound[0]?.params ?? {});
+    expectText(DEFAULT_ROWS_RULE, rowsFound[0]?.params ?? {});
+
+    sent.length = 0;
+    await evaluate(PARTITIONS_SHORT_RULE, ctx);
+    await evaluate(DEFAULT_ROWS_RULE, ctx);
+    expect(sent.map((m) => m.to).sort()).toEqual([...ADDRESSES, ...ADDRESSES].sort());
+
+    parts.rows.set(DB_A, healthy);
+    await evaluate(PARTITIONS_SHORT_RULE, ctx);
+    await evaluate(DEFAULT_ROWS_RULE, ctx);
+    expect(await open('partitions_short')).toEqual([]);
+    expect(await open('default_rows')).toEqual([]);
+  });
+
+  it('deletion_due: a queued automatic deletion within 7 days, through the fleet tick', async () => {
+    const [due, far, asked] = [tenant(), tenant(), tenant()];
+    const notBefore = at(7 * DAY);
+    // Told, as an automatic deletion has to be.
+    const noticeSentAt = at(0);
+    const op = await operation(due, 'delete', 'queued', { notBefore, noticeSentAt });
+    await operation(far, 'delete', 'queued', { notBefore: at(7 * DAY + 1), noticeSentAt });
+    await operation(asked, 'delete', 'queued', { notBefore, requestedBy: newId() });
+    const tenantIds = [due, far, asked];
+    const day = notBefore.slice(0, 10);
+    const conditions = await DELETION_DUE_RULE.evaluate({ now: NOW, tenantIds });
+    expect(conditions).toEqual([
+      { key: `deletion_due:${due}`, subjectId: due, params: { tenantId: due, day } },
+    ]);
+    expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
+
+    // The default `rules` part of the fleet tick runs these six rules after those of T11D (five),
+    // `database_last_open` of track TS6C, the canary of track TLFC and the foreign advertising
+    // account of track TADH.
+    const rules = defaultFleetParts().find((p) => p.name === 'rules');
+    const report = await rules?.run({
+      now: NOW,
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds,
+    });
+    expect(report?.units).toBe(14);
+    expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
+    sent.length = 0;
+    await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
+    expect(sent).toEqual([]);
+
+    await sql(`update platform.tenant_operations set state = 'cancelled' where id = $1`, [op]);
+    await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
+    expect(await open('deletion_due')).toEqual([]);
+  });
+
+  it('deletion_due: leaves out a paused deletion and one whose key is off', async () => {
+    const own = async () => {
+      const { tenantId } = await createTestTenant({ status: 'closed' });
+      tenants.push(tenantId);
+      await setAutoDelete(tenantId);
+      return tenantId;
+    };
+    const [paused, taken] = [await own(), await own()];
+    const told = { notBefore: at(DAY), noticeSentAt: at(-6 * DAY) };
+    const ids = [
+      await operation(paused, 'delete', 'queued', told),
+      await operation(taken, 'delete', 'queued', told),
+    ];
+    const due = async () =>
+      (await DELETION_DUE_RULE.evaluate({ now: NOW, tenantIds: [paused, taken] })).map(
+        (c) => c.subjectId,
+      );
+    await sql(
+      `update platform.tenant_operations set reason = 'automatic' where id = any($1::uuid[])`,
+      [ids],
+    );
+    expect(await due()).toEqual([paused, taken].sort());
+    await sql(
+      `update platform.tenant_operations set progress = '{"paused":"switched_off"}' where id = $1`,
+      [ids[0]],
+    );
+    expect(await due()).toEqual([taken]);
+    // Off, before the hourly part marked it.
+    await setAutoDelete(taken, false);
+    expect(await due()).toEqual([]);
+  });
+
+  it('deletion_untold: a closed account past its day that nobody can be told about; emails; resolves with an address', async () => {
+    const closed = async (days: number, key = true): Promise<string> => {
+      const { tenantId } = await createTestTenant({ status: 'closed' });
+      tenants.push(tenantId);
+      await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+        tenantId,
+        at(-days * DAY),
+      ]);
+      if (key) await setAutoDelete(tenantId);
+      return tenantId;
+    };
+    const untold = await closed(30);
+    const early = await closed(30);
+    await sql(
+      `update platform.tenants set closed_at = closed_at + interval '1 millisecond' where id = $1`,
+      [early],
+    );
+    const noKey = await closed(100, false);
+    const told = await closed(100);
+    await giveBillingUser(told);
+    // Kept 40 days on request: its day has not come.
+    const longer = await closed(35);
+    await sql(
+      `insert into platform.tenant_retention (tenant_id, closed_keep_days, reason, updated_by)
+       values ($1, 40, 'asked', $2)`,
+      [longer, newId()],
+    );
+    const active = await closed(100);
+    await sql(`update platform.tenants set status = 'active' where id = $1`, [active]);
+    // Held by staff, asked for by staff, and one told before the address went away.
+    const [held, asked, noticed, waiting] = [
+      await closed(100),
+      await closed(100),
+      await closed(100),
+      await closed(100),
+    ];
+    await sql(
+      `update platform.tenant_operations set error_code = 'staff', created_at = $2 where id = $1`,
+      [await operation(held, 'delete', 'cancelled'), at(-DAY)],
+    );
+    await operation(asked, 'delete', 'queued', { requestedBy: newId() });
+    await sql(`update platform.tenant_operations set notice_sent_at = now() where id = $1`, [
+      await operation(noticed, 'delete', 'queued'),
+    ]);
+    // A deletion made earlier that waits for a notice nobody can be sent.
+    await operation(waiting, 'delete', 'queued');
+
+    // One under way: an earlier notice went out, the address is gone since.
+    const running = await closed(100);
+    await operation(running, 'delete', 'running');
+
+    const tenantIds = [
+      ...[untold, early, noKey, told, longer, active],
+      ...[held, asked, noticed, waiting, running],
+    ];
+    const conditions = await DELETION_UNTOLD_RULE.evaluate({ now: NOW, tenantIds });
+    expect(conditions.map((c) => c.subjectId)).toEqual([untold, waiting].sort());
+    expect(conditions.find((c) => c.subjectId === untold)).toEqual({
+      key: `deletion_untold:${untold}`,
+      subjectId: untold,
+      params: { tenantId: untold, day: at(0).slice(0, 10) },
+    });
+    expectText(DELETION_UNTOLD_RULE, conditions[0]?.params ?? {});
+
+    sent.length = 0;
+    const only = { rules: [DELETION_UNTOLD_RULE], now: NOW, tenantIds: [untold], deps };
+    await evaluateRules(only);
+    expect(sent.map((m) => m.to).sort()).toEqual([...ADDRESSES].sort());
+    expect(await open('deletion_untold')).toEqual([
+      { key: `deletion_untold:${untold}`, severity: 'warning' },
+    ]);
+    await giveBillingUser(untold);
+    await evaluateRules(only);
+    expect(await open('deletion_untold')).toEqual([]);
+  });
+
+  it('deletion_untold: a notice that does not go out though there is an address; never open beside deletion_due', async () => {
+    const make = async (daysAgo: number, address: boolean, sentAt: string | null) => {
+      const { tenantId } = await createTestTenant({ status: 'closed' });
+      tenants.push(tenantId);
+      await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+        tenantId,
+        at(-100 * DAY),
+      ]);
+      await setAutoDelete(tenantId);
+      if (address) await giveBillingUser(tenantId);
+      // Its check moved `not_before` on by an hour, as it does while the notice was not sent.
+      const id = await operation(tenantId, 'delete', 'queued', {
+        notBefore: at(3_600_000),
+        ...(sentAt ? { noticeSentAt: sentAt } : {}),
+      });
+      await sql(
+        `update platform.tenant_operations set reason = 'automatic', created_at = $2 where id = $1`,
+        [id, at(-daysAgo * DAY)],
+      );
+      return tenantId;
+    };
+    const refused = await make(7, true, null);
+    const early = await make(6, true, null);
+    const told = await make(7, true, at(-7 * DAY));
+    const gone = await make(6, false, null);
+    const toldThenGone = await make(7, false, at(-7 * DAY));
+    const off = await make(7, true, null);
+    await setAutoDelete(off, false);
+    const tenantIds = [refused, early, told, gone, toldThenGone, off];
+    const of = async (rule: AlertRule) =>
+      (await rule.evaluate({ now: NOW, tenantIds })).map((c) => c.subjectId);
+    expect(await of(DELETION_UNTOLD_RULE)).toEqual([refused, gone].sort());
+    expect(await of(DELETION_DUE_RULE)).toEqual([early, told, toldThenGone].sort());
+  });
+});

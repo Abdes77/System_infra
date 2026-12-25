@@ -34,6 +34,7 @@ describe('the part', () => {
     expect(defaultFleetParts().map((p) => p.name)).toEqual([
       'isolation',
       'rules',
+      'experiments',
       'credits',
       'automations',
       'health',

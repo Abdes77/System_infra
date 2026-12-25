@@ -74,6 +74,7 @@ function formulaTypeOf(field: FieldDef): FType | undefined {
       return field.targetTypeId === undefined ? undefined : { record: field.targetTypeId };
     case 'user':
     case 'orgUnit':
+    case 'legalEntity':
       return 'user';
     case 'multiReference':
       return field.targetTypeId === undefined

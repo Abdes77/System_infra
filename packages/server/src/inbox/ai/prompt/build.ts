@@ -11,11 +11,13 @@
 // block of the final user message (the AI SDK's Anthropic provider takes no system message after
 // the conversation started), so `withOperatorNote` and the system channel are not ported, and
 // the last-step note of the SDK loop is the adapter's (TINB3S02); the system text has no cache
-// breakpoints of its own (a string), the history keeps its one.
+// breakpoints of its own (a string), the history keeps its one. A tool provider of the turn may
+// add a prompt part after the core text (TSCH2S05c); the prompt version then names it.
 //
 // The request, in the order the prompt cache needs:
 //
 //   system  core prompt                  the same for every business
+//           prompt parts                 of the turn's tool providers, by name; usually none
 //           playbook                     the same for the businesses of a trade
 //           business section             the same until the business's settings change
 //   messages  history (cache breakpoint) the lead's last messages, grows by one turn at a time
@@ -36,6 +38,14 @@ import { type PlaybookSnapshot, renderPlaybookBlock } from './playbook-block.ts'
 import { describeSituation, type TurnSituation } from './situation.ts';
 import { renderTurnContext } from './turn-context.ts';
 
+/** A text a tool provider adds to the system prompt when the turn has its tools. */
+export interface PromptPart {
+  /** Unique among the providers; it is written into the prompt version. */
+  readonly name: string;
+  /** The same for every business and turn: nothing of a tenant or a customer goes in. */
+  readonly text: string;
+}
+
 export interface RenderOptions {
   /** The situation of the turn; worked out from the input when not given. */
   readonly situation?: TurnSituation;
@@ -43,10 +53,15 @@ export interface RenderOptions {
   readonly core?: CorePrompt;
   /** The business's playbook; the built-in placeholder of its trade when null or not given. */
   readonly playbook?: PlaybookSnapshot | null;
+  /** The parts of the providers that gave the turn tools. */
+  readonly parts?: readonly PromptPart[];
 }
 
 export interface TurnPrompt extends RenderedPrompt {
-  /** The code-level version of the prompt: `PROMPT_VERSION` and the fingerprint's first 12 hex. */
+  /**
+   * The code-level version of the prompt: `turnPromptVersion()`, then `:name.hash` per prompt
+   * part, by name.
+   */
   readonly promptVersion: string;
 }
 
@@ -73,6 +88,19 @@ export function buildSystemBlocks(
   ];
 }
 
+const PART_NAME = /^[a-z][a-z0-9]{0,15}$/;
+
+/** `parts` in the order of their names; a malformed or repeated name throws. */
+function byName(parts: readonly PromptPart[]): PromptPart[] {
+  const sorted = [...parts].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  sorted.forEach(({ name }, i) => {
+    if (!PART_NAME.test(name) || name === sorted[i - 1]?.name) {
+      throw new Error(`inbox ai: bad or repeated prompt part name "${name}"`);
+    }
+  });
+  return sorted;
+}
+
 /** The system text and the messages of a turn, without the version. */
 export function renderTurnPrompt(input: TurnInput, options: RenderOptions = {}): RenderedPrompt {
   const { settings } = input;
@@ -89,12 +117,14 @@ export function renderTurnPrompt(input: TurnInput, options: RenderOptions = {}):
       { type: 'text', text: renderTurnContext(input, situation) },
     ],
   } satisfies ModelMessage);
-  const { core, playbook } = options;
   const coreFacts = input.coreFacts ?? null;
-  return {
-    system: buildSystemBlocks(settings, { core, playbook, coreFacts }).join('\n\n'),
-    messages,
-  };
+  const [core, ...blocks] = buildSystemBlocks(settings, {
+    core: options.core,
+    playbook: options.playbook,
+    coreFacts,
+  });
+  const parts = byName(options.parts ?? []).map((part) => part.text);
+  return { system: [core, ...parts, ...blocks].join('\n\n'), messages };
 }
 
 let version: string | undefined;
@@ -105,7 +135,23 @@ export function turnPromptVersion(): string {
   return version;
 }
 
+const partHashes = new Map<string, string>();
+
+/** The first 8 hex of the fingerprint of a prompt that is `text`, worked out once per text. */
+function partHash(text: string): string {
+  let hash = partHashes.get(text);
+  if (hash === undefined) {
+    hash = renderFingerprint(() => ({ system: text, messages: [] })).slice(0, 8);
+    partHashes.set(text, hash);
+  }
+  return hash;
+}
+
 /** The prompt of one reply turn: `{ system, messages, promptVersion }` for `inboxModelTurn`. */
 export function buildTurnPrompt(input: TurnInput, options: RenderOptions = {}): TurnPrompt {
-  return { ...renderTurnPrompt(input, options), promptVersion: turnPromptVersion() };
+  const suffix = byName(options.parts ?? []).map(({ name, text }) => `:${name}.${partHash(text)}`);
+  return {
+    ...renderTurnPrompt(input, options),
+    promptVersion: `${turnPromptVersion()}${suffix.join('')}`,
+  };
 }

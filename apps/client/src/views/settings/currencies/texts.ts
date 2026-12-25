@@ -1,0 +1,53 @@
+// What the sections of the currencies page share: the text of a refusal by its code and the look
+// of a section's head.
+import { issuesOf } from '../parts/problem';
+
+/** The heading of a section of the page. */
+export const SECTION_TITLE = 'text-base font-bold';
+export const SECTION_HELP = 'text-[13px] text-muted-foreground';
+
+const GENERAL = 'rates.errors.general';
+
+const LIST_CODES = ['too_many', 'unknown_currency', 'duplicate'];
+
+/** The text of a refused change of the currency list. */
+export function listErrorKey(error: unknown): string {
+  const code = issuesOf(error)[0]?.code;
+  return code && LIST_CODES.includes(code) ? `currencies.errors.${code}` : GENERAL;
+}
+
+export type RateField = 'base' | 'quote' | 'day' | 'rate' | 'note';
+
+/** The codes a field of a rate can be refused with. */
+const FIELD_CODES: Record<RateField, readonly string[]> = {
+  base: ['unknown_currency'],
+  quote: ['unknown_currency', 'same_currency'],
+  day: ['invalid_day'],
+  rate: ['invalid_rate'],
+  note: ['too_long', 'invalid_value'],
+};
+
+export const rateErrorKey = (code: string): string => `rates.errors.${code}`;
+
+/** The refusals of a rate: at their fields, and what belongs to no field. */
+export function rateRefusal(error: unknown): {
+  fields: Partial<Record<RateField, string>>;
+  general: string | null;
+} {
+  const fields: Partial<Record<RateField, string>> = {};
+  let general: string | null = null;
+  for (const { path, code } of issuesOf(error)) {
+    if (FIELD_CODES[path as RateField]?.includes(code)) {
+      fields[path as RateField] = rateErrorKey(code);
+    } else {
+      general = code === 'invalid_value' ? rateErrorKey(code) : GENERAL;
+    }
+  }
+  // Anything else that failed (another code, no answer at all) has the general text.
+  if (general === null && Object.keys(fields).length === 0) general = GENERAL;
+  return { fields, general };
+}
+
+/** Whether the server refused the cursor of a next page. */
+export const cursorRefused = (error: unknown): boolean =>
+  issuesOf(error).some((i) => i.code === 'invalid_cursor');

@@ -1,5 +1,6 @@
 // @erp/runtime: what runs the pages (docs/ARCHITECTURE.md section 9): the data layer, the page
 // runtime (`AppRuntime`, `PageView`, `DrawerHost`, `ModalHost`), the navigation and the six actions.
+import { lazy } from 'react';
 
 export { AppRuntime, type AppRuntimeProps } from './AppRuntime.tsx';
 export {
@@ -32,6 +33,8 @@ export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
 export * from './offline-app/index.ts';
 export * from './print/index.ts';
+/** Draws a screen of the assistant, showing only; its code is loaded with the first one drawn. */
+export const AnswerScreen = lazy(() => import('./render/AnswerScreen.tsx'));
 export { BlockTree, isVisible } from './render/BlockTree.tsx';
 export { useOpenPage, useRuntime } from './render/context.tsx';
 export { DrawerHost } from './render/DrawerHost.tsx';

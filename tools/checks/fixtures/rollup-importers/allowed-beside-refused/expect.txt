@@ -1,0 +1,2 @@
+rollup-importers check failed:
+  packages/server/src/jobs/records-counts.ts:1: imports @erp/records/rollup-maintenance, which reads every record without a policy (allowed: tools/checks/rollup-importers.json)

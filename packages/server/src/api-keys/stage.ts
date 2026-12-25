@@ -183,7 +183,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(limits));
     const usage = usageOf(request);
     if (door?.over) {
-      if (usage) over({ usage, tenantId: tenant.id }, 'db.concurrent');
+      if (usage) void over({ usage, tenantId: tenant.id }, 'db.concurrent');
       else void over({ tenantId: tenant.id }, 'db.concurrent');
     }
     const spent = await chargeRate(c, { tenantId: tenant.id, limits });

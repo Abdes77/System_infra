@@ -280,6 +280,8 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       cronDrainSeams,
       fleetTick: false,
+      // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
+      lifecycleTick: false,
       rolloutTick: false,
     });
     const refused = async (request: Request) => {

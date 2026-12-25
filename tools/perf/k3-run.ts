@@ -14,7 +14,7 @@ import { performance } from 'node:perf_hooks';
 import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb } from '../../packages/db/src/index.ts';
 import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
-import type { Expr, ListQuery, RecordStore } from '../../packages/records/src/index.ts';
+import type { Expr, RecordStore } from '../../packages/records/src/index.ts';
 import {
   createRecordStore,
   indexPlanCounts,
@@ -24,18 +24,20 @@ import {
 import { systemPolicy } from '../../packages/records/src/system.ts';
 import { isMain } from '../kpi/lib.mjs';
 import {
+  K3_CURSORS as CURSORS,
   type IndexReadiness,
   indexReadiness,
+  k3ListQuery,
+  k3ReadCondition,
+  K3_PAGE_SIZE as PAGE_SIZE,
   readMarker,
   schemaOf,
   usePerfEnv,
   warmDataSet,
 } from './model.ts';
 
-const PAGE_SIZE = 50;
 const RUNS = 100;
 const WARMUP = 5;
-const CURSORS = 20;
 const TOTAL_RUNS = 5;
 
 export class Refusal extends Error {}
@@ -102,13 +104,8 @@ export async function main(): Promise<void> {
   const f = state.fields;
   const userId = state.userIds[0] as string;
 
-  // A role that reads everything, with one read condition on a single-choice field. No row has
-  // the unused option, so every row passes and the count stays the seeded count; the condition
-  // is still compiled into every query and evaluated for every row.
-  const condition: Expr = {
-    v: 1,
-    root: { op: 'ne', left: { field: f.category }, right: { value: state.unusedCategory } },
-  };
+  // A role that reads everything, with one read condition that every row passes.
+  const condition = k3ReadCondition(state);
   const roleFor = (when: Expr | undefined) => ({
     id: newId(),
     grants: {},
@@ -149,23 +146,7 @@ export async function main(): Promise<void> {
   }
 
   // (a) list: filtered by one status and a number range, newest date first.
-  const filter: Expr = {
-    v: 1,
-    root: {
-      op: 'and',
-      args: [
-        { op: 'eq', left: { field: f.status }, right: { value: state.statusOptions[0] as string } },
-        { op: 'gte', left: { field: f.amount }, right: { value: 2000 } },
-        { op: 'lte', left: { field: f.amount }, right: { value: 6000 } },
-      ],
-    },
-  };
-  const base: ListQuery = {
-    typeId: state.typeId,
-    filter,
-    sort: [{ field: f.day, dir: 'desc' }],
-    limit: PAGE_SIZE,
-  };
+  const base = k3ListQuery(state);
   resetIndexPlanCounts();
   const firstPage = await store.list(base);
   let cursor = firstPage.nextCursor;

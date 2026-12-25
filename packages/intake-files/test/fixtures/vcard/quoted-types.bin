@@ -1,0 +1,7 @@
+BEGIN:VCARD
+VERSION:4.0
+FN:Q
+TEL;TYPE="home,voice":1
+TEL;TYPE="WORK";TYPE="FAX":2
+ADR;LABEL="Main: 1; W1";TYPE=home:;;1 Main Road;London;;W1;UK
+END:VCARD

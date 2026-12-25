@@ -457,6 +457,7 @@ export type SaleBuyer = {
 };
 export type SaleItem = {
   supply: 'goods' | 'services';
+  servicePlace?: 'supplier' | 'customer';
   taxClass: string | null;
   regionHasSalesTax?: boolean;
 };
@@ -539,7 +540,14 @@ function biz(
   return { ...cons(country, facts), vatNumber, vatValid };
 }
 const goods = (taxClass: string | null = null): SaleItem => ({ supply: 'goods', taxClass });
-const services = (taxClass: string | null = null): SaleItem => ({ supply: 'services', taxClass });
+const services = (
+  taxClass: string | null = null,
+  servicePlace?: 'supplier' | 'customer',
+): SaleItem => ({
+  supply: 'services',
+  taxClass,
+  ...(servicePlace === undefined ? {} : { servicePlace }),
+});
 const pack = (
   code: string,
   reason: Extract<SaleExpected, { engine: 'pack' }>['reason'],
@@ -770,9 +778,25 @@ export const SALE_CASES: readonly SaleCase[] = [
     'eu 4: oss, an electronically supplied service to a French consumer',
     euS('SE', rOss('SE')),
     cons('FR'),
-    services(TX_ESS),
+    services(TX_ESS, 'customer'),
     'SE-S25',
     pack('FR-S20', 'oss'),
+  ),
+  sc(
+    'eu 4: oss, the tax class alone does not say where a service is taxed',
+    euS('SE', rOss('SE')),
+    cons('FR'),
+    services(TX_ESS),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+  sc(
+    'eu 4: oss, consulting for a German consumer keeps the Swedish VAT',
+    euS('SE', rOss('SE')),
+    cons('DE'),
+    services(),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
   ),
   sc(
     'eu 4: oss, reduced class to a German consumer',
@@ -794,7 +818,7 @@ export const SALE_CASES: readonly SaleCase[] = [
     'eu 4: oss next to a vat and a us_sales_tax registration',
     euS('SE', rVat('SE'), rOss('SE'), rUs('CA')),
     cons('DE'),
-    services(TX_ESS),
+    services(TX_ESS, 'customer'),
     'SE-S25',
     pack('DE-S19', 'oss'),
   ),
@@ -950,7 +974,7 @@ export const SALE_CASES: readonly SaleCase[] = [
     'eu issue: oss, Poland lacks the reduced class',
     euS('SE', rOss('SE')),
     cons('PL'),
-    services(TX_ESS),
+    services(TX_ESS, 'customer'),
     'SE-S12',
     fail('no_code_for_country'),
   ),

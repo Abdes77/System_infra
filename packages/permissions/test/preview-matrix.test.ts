@@ -131,6 +131,9 @@ function pairCases(storage: (typeof STORAGES)[number]): PairCase[] {
   return out;
 }
 
+/** A case that reads the shared records; every other one writes a row of its own. */
+const reads = ({ own: { action } }: PairCase) => action === 'get' || action === 'filter';
+
 /** What a refusal is in the words of the oracle; any other error is thrown on. */
 function refusal(e: unknown): 'forbidden' | 'not_found' | 'refused' {
   if (e instanceof ForbiddenError) return 'forbidden';
@@ -265,14 +268,18 @@ describe.each(STORAGES)('preview matrix on %s storage', (storage) => {
     return { ...outcome, stored: stateOf(row?.values[field], old, values[field]) as FieldState };
   }
 
-  // Each case writes only a row of its own, so the cases run a few at a time.
-  it.concurrent.for(pairCases(storage))('$name', async (c, { expect }) => {
+  // Each case writes only a row of its own, so the cases run a few at a time. The reading cases
+  // come first, while the tenant holds the shared rows only: until the table is analysed, a
+  // `filter` costs the square of the tenant's rows (up to 0.9 s with the writing cases' rows).
+  const cases = pairCases(storage);
+  const readingFirst = [...cases.filter(reads), ...cases.filter((c) => !reads(c))];
+  it.concurrent.for(readingFirst)('$name', async (c, { expect }) => {
     const policy = intersectPolicies(
       buildAccessPolicy(c.own.roles, { id: USER }),
       buildAccessPolicy(c.viewed.roles, { id: USER }),
     );
     expect(await observe(c.own, policy)).toEqual(c.expected);
-    if (c.own.action === 'get' || c.own.action === 'filter') return;
+    if (reads(c)) return;
     expect(await observe(c.own, readOnlyPolicy(policy), true), 'read-only').toEqual(
       readOnlyOutcome(c.expected),
     );

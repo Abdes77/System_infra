@@ -30,9 +30,12 @@ const skipDirs = new Set([
   '.vercel',
 ]);
 
-// Files under apps/** and packages/** (never following symlinks), as paths relative to root.
-// `skip` is a predicate on the relative path of a directory or file.
-export function sourceFiles(root, { skip = () => false, extensions } = {}) {
+// Files under apps/** and packages/** (or `folders`, never following symlinks), as paths relative
+// to root. `skip` is a predicate on the relative path of a directory or file.
+export function sourceFiles(
+  root,
+  { skip = () => false, extensions, folders = ['apps', 'packages'] } = {},
+) {
   const out = [];
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -46,7 +49,7 @@ export function sourceFiles(root, { skip = () => false, extensions } = {}) {
       }
     }
   };
-  for (const d of ['apps', 'packages']) if (existsSync(join(root, d))) walk(join(root, d));
+  for (const d of folders) if (existsSync(join(root, d))) walk(join(root, d));
   return out;
 }
 

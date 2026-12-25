@@ -2,9 +2,18 @@
 // tenants, the staff member and the capture kit; this file reads and writes a tenant's rows as
 // the migrator (the tenant set), reads the capture of a tenant's database through the admin
 // role's snapshot handle, and compares the two.
-import { closeSnapshot, type SqlRunner, snapshotTenantDb } from '@erp/db';
+import {
+  AUDIT_LOG_SOURCE,
+  closeSnapshot,
+  getTenantDb,
+  type JsonObject,
+  type SqlRunner,
+  snapshotTenantDb,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
 import { fakeSnapshotDatabases } from '@erp/db/snapshot-fake';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
+import { expect } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 
@@ -151,6 +160,50 @@ export async function liveRows(
   });
 }
 
+/**
+ * Settings made after the restore point stay in their empty form (`EMPTY_FORMS`,
+ * docs/DECISIONS.md KR3-21). Takes them out of `live.module_settings` and `live.tax_entity_settings`,
+ * and fails for a row the snapshot does not have that holds anything. Answers the module settings.
+ */
+export async function takeEmptySettings(
+  tenantId: string,
+  live: Record<string, Record<string, string>>,
+  snap: Record<string, Record<string, string>>,
+): Promise<string[]> {
+  const rows = live.module_settings ?? {};
+  const more = Object.keys(rows).filter((key) => snap.module_settings?.[key] === undefined);
+  const empty = await onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select json_build_array(tenant_id, module, key)::text as k from tenant.module_settings
+          where tenant_id = $1::uuid and value is null and cleared_at is not null
+            and updated_by is null`,
+        [tenantId],
+      )
+    ).map((r) => String(r.k)),
+  );
+  expect(empty).toEqual(expect.arrayContaining(more));
+  for (const key of more) delete rows[key];
+  // The tax settings made after the point, of no pack; every other column at its default.
+  const tax = live.tax_entity_settings ?? {};
+  const moreTax = Object.keys(tax).filter((key) => snap.tax_entity_settings?.[key] === undefined);
+  const emptyTax = await onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select json_build_array(tenant_id, legal_entity_id)::text as k
+           from tenant.tax_entity_settings
+          where tenant_id = $1::uuid and pack_id = 'zz' and offered_codes is null
+            and default_sales_code is null and default_purchase_code is null
+            and exemption_options = '{}' and known_codes = '{}' and updated_by is null`,
+        [tenantId],
+      )
+    ).map((r) => String(r.k)),
+  );
+  expect(emptyTax).toEqual(expect.arrayContaining(moreTax));
+  for (const key of moreTax) delete tax[key];
+  return more;
+}
+
 /** The capture (of `captures`) that holds the tenant's database. */
 export async function captureOf(tenantId: string, captures: readonly string[]): Promise<string> {
   const databaseId = await databaseOf(tenantId);
@@ -208,6 +261,73 @@ export async function fillTables(tenantId: string, tables: readonly string[]): P
   });
 }
 
+/** The one hold `seedSchedule` writes. */
+export const SEEDED_HOLD = {
+  startsAt: new Date('2030-01-07T09:00:00Z'),
+  endsAt: new Date('2030-01-07T09:30:00Z'),
+} as const;
+
+/** A bound schedule with one confirmed hold (`SEEDED_HOLD`), written directly; the hold's id. */
+export async function seedSchedule(tenantId: string): Promise<string> {
+  const bookingId = newId();
+  await onTenant(tenantId, async (q) => {
+    await q(
+      `insert into tenant.schedule_settings (tenant_id, bindings)
+       values ($1::uuid, jsonb_build_object('type', $2::text))`,
+      [tenantId, newId()],
+    );
+    await q(
+      `insert into tenant.schedule_holds
+         (tenant_id, booking_id, type_id, starts_at, ends_at, state, source)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, 'confirmed',
+         'manual')`,
+      [
+        tenantId,
+        bookingId,
+        newId(),
+        SEEDED_HOLD.startsAt.toISOString(),
+        SEEDED_HOLD.endsAt.toISOString(),
+      ],
+    );
+  });
+  return bookingId;
+}
+
+/** The backend of the transaction `q` runs in. */
+export async function backendOf(q: Query): Promise<number> {
+  const [row] = await q('select pg_backend_pid() as pid');
+  return Number(row?.pid);
+}
+
+/**
+ * Waits until a backend of the tenant's database waits for a lock the backend `holder` holds
+ * (`pg_locks`, not granted); answers the waiting backend and the tables of schema `tenant` it has
+ * written so far in its transaction.
+ */
+export async function waiterOf(
+  tenantId: string,
+  holder: number,
+): Promise<{ pid: number; written: string[] }> {
+  return withConn('migrator', await targetOf(tenantId), (conn) =>
+    pollUntil(async () => {
+      const [row] = await conn.query<{ pid: number; written: string[] }>(
+        `select l.pid, array(
+             select c.relname::text from pg_catalog.pg_locks w
+               join pg_catalog.pg_class c on c.oid = w.relation
+               join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+              where w.pid = l.pid and w.granted and w.mode = 'RowExclusiveLock'
+                and n.nspname = 'tenant' and c.relkind in ('r', 'p')
+              order by 1) as written
+           from pg_catalog.pg_locks l
+          where not l.granted and $1::int = any(pg_catalog.pg_blocking_pids(l.pid))
+          limit 1`,
+        [holder],
+      );
+      return row;
+    }),
+  );
+}
+
 /** The number of staged pages of the tenant (of one run when given). */
 export async function stagePages(tenantId: string, runId?: string): Promise<number> {
   return onTenant(tenantId, async (q) => {
@@ -225,10 +345,77 @@ export async function appliedEntries(tenantId: string, runId: string): Promise<u
   return onTenant(tenantId, async (q) =>
     (
       await q(
-        `select detail from tenant.audit_log
-          where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.applied'`,
+        `select a.detail from ${AUDIT_LOG_SOURCE} a
+          where a.tenant_id = $1::uuid and a.object_id = $2
+            and a.action = 'tenant.restore.applied'`,
         [tenantId, runId],
       )
     ).map((r) => r.detail),
   );
+}
+
+/**
+ * The restore tables whose rows carry a version a client saves with (docs/DECISIONS.md KR3-1).
+ * Named here, not read from the catalog, so a table that drops out of the step is seen.
+ */
+export const VERSIONED = [
+  'country_pack_entities',
+  'import_schedules',
+  'inbox_settings',
+  'knowledge_items',
+  'knowledge_playbook_overrides',
+  'knowledge_sources',
+  'legal_entities',
+  'module_settings',
+  'org_units',
+  'records',
+  'records_v2',
+  'rt_sample',
+  'schedule_settings',
+  'tax_entity_settings',
+  'tax_registrations',
+  'user_groups',
+];
+
+/** Per table of `VERSIONED`, the greatest version of the tenant's rows and whether all have it. */
+export async function versionsOf(
+  tenantId: string,
+): Promise<Record<string, { top: number; one: boolean }>> {
+  return onTenant(tenantId, async (qq) => {
+    const out: Record<string, { top: number; one: boolean }> = {};
+    for (const table of VERSIONED) {
+      const [row] = await qq(
+        `select coalesce(max(version), 0)::int as top, count(distinct version)::int as n
+           from tenant.${table} where tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      out[table] = { top: Number(row?.top), one: Number(row?.n) <= 1 };
+    }
+    return out;
+  });
+}
+
+/**
+ * KR3-2: after a swap every row of a versioned table has the one version its entry names, exactly
+ * one above the greatest before it (these tenants' rows never had a greater one). The old record
+ * table of a tenant in the split layout and the new one of any other keep the snapshot's versions.
+ */
+export async function expectRaised(
+  tenantId: string,
+  detail: JsonObject,
+  before: Record<string, { top: number }>,
+): Promise<void> {
+  const layout = await getTenantDb(tenantId).read(async (tx) => tx.storage.records);
+  const unread = layout === 'split' ? 'records' : 'records_v2';
+  const raised = VERSIONED.filter((x) => x !== unread);
+  const after = await versionsOf(tenantId);
+  const given = detail.versions as Record<string, number>;
+  expect(Object.keys(given).sort()).toEqual(raised);
+  for (const table of raised) {
+    expect([table, after[table], given[table]]).toEqual([
+      table,
+      { top: Number(before[table]?.top) + 1, one: true },
+      Number(before[table]?.top) + 1,
+    ]);
+  }
 }

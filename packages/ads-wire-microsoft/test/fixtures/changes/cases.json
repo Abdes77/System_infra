@@ -1,0 +1,925 @@
+[
+  {
+    "name": "done: an empty list",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": []
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [null]
+    }
+  },
+  {
+    "name": "done: null",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": null
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [null]
+    }
+  },
+  {
+    "name": "done: a list of only null",
+    "member": "PartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [null, null]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [null, null]
+    }
+  },
+  {
+    "name": "done: an empty nested list",
+    "member": "NestedPartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "NestedPartialErrors": []
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [null, null]
+    }
+  },
+  {
+    "name": "done: null in place of the nested list",
+    "member": "NestedPartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "NestedPartialErrors": null
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [null]
+    }
+  },
+  {
+    "name": "an error by its Index, not by its place",
+    "member": "PartialErrors",
+    "count": 3,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Index": 2,
+            "Code": 1201,
+            "ErrorCode": "CampaignServiceInvalidAdGroupId",
+            "Message": "The ad group ID is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        null,
+        null,
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "two errors with a gap, in the wrong order",
+    "member": "PartialErrors",
+    "count": 3,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Index": 2,
+            "Code": 4912,
+            "ErrorCode": "CampaignServiceBudgetAmountIsBelowLimit",
+            "Message": "The budget amount is below the limit.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          },
+          null,
+          {
+            "Index": 0,
+            "Code": 1201,
+            "ErrorCode": "CampaignServiceInvalidAdGroupId",
+            "Message": "The ad group ID is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        },
+        null,
+        {
+          "class": "invalid",
+          "code": "4912",
+          "message": "The budget amount is below the limit.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an error without an Index stands on every entry",
+    "member": "PartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Code": 1201,
+            "ErrorCode": "CampaignServiceInvalidAdGroupId",
+            "Message": "The ad group ID is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        },
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an error with an Index outside the count stands on every entry",
+    "member": "PartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Index": 2,
+            "Code": 1201,
+            "ErrorCode": "CampaignServiceInvalidAdGroupId",
+            "Message": "The ad group ID is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        },
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an editorial error",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Index": 0,
+            "Code": 1042,
+            "ErrorCode": "CampaignServiceEditorialValidationError",
+            "Message": "The specified entity did not pass editorial validation.",
+            "Details": null,
+            "FieldPath": "FinalUrls[0]",
+            "ForwardCompatibilityMap": null,
+            "Type": "EditorialError",
+            "Appealable": null,
+            "PublisherCountry": "US",
+            "ReasonCode": 1,
+            "DisapprovedText": "BEST!!! REPAIRS",
+            "Location": null
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "policy",
+          "code": "1042",
+          "message": "The specified entity did not pass editorial validation.: BEST!!! REPAIRS",
+          "retryAfterMs": null,
+          "field": "FinalUrls[0]",
+          "outcome": "not_applied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "code 0 is transient",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Index": 0,
+            "Code": 0,
+            "ErrorCode": "InternalError",
+            "Message": "An unidentified error has occurred.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "transient",
+          "code": "0",
+          "message": "An unidentified error has occurred.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a nested entry with its own code",
+    "member": "NestedPartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "NestedPartialErrors": [
+          {
+            "Index": 1,
+            "Code": 1100,
+            "ErrorCode": "CampaignServiceInvalidCampaignId",
+            "Message": "The campaign identifier is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchErrorCollection",
+            "BatchErrors": [
+              {
+                "Index": 0,
+                "Code": 4912,
+                "ErrorCode": "CampaignServiceBudgetAmountIsBelowLimit",
+                "Message": "The budget amount is below the limit.",
+                "Details": null,
+                "FieldPath": null,
+                "ForwardCompatibilityMap": null,
+                "Type": "BatchError"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        null,
+        {
+          "class": "notFound",
+          "code": "1100",
+          "message": "The campaign identifier is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a nested entry with only BatchErrors",
+    "member": "NestedPartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "NestedPartialErrors": [
+          {
+            "Index": 0,
+            "Code": null,
+            "ErrorCode": null,
+            "Message": null,
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchErrorCollection",
+            "BatchErrors": [
+              {
+                "Index": 0,
+                "Code": 1201,
+                "ErrorCode": "CampaignServiceInvalidAdGroupId",
+                "Message": "The ad group ID is not valid.",
+                "Details": null,
+                "FieldPath": null,
+                "ForwardCompatibilityMap": null,
+                "Type": "BatchError"
+              },
+              {
+                "Index": 1,
+                "Code": 4912,
+                "ErrorCode": "CampaignServiceBudgetAmountIsBelowLimit",
+                "Message": "The budget amount is below the limit.",
+                "Details": null,
+                "FieldPath": null,
+                "ForwardCompatibilityMap": null,
+                "Type": "BatchError"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        },
+        null
+      ]
+    }
+  },
+  {
+    "name": "a nested entry with code 0 and BatchErrors",
+    "member": "NestedPartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "NestedPartialErrors": [
+          {
+            "Index": 0,
+            "Code": 0,
+            "ErrorCode": null,
+            "Message": null,
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchErrorCollection",
+            "BatchErrors": [
+              {
+                "Index": 0,
+                "Code": 1201,
+                "ErrorCode": "CampaignServiceInvalidAdGroupId",
+                "Message": "The ad group ID is not valid.",
+                "Details": null,
+                "FieldPath": null,
+                "ForwardCompatibilityMap": null,
+                "Type": "BatchError"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "notFound",
+          "code": "1201",
+          "message": "The ad group ID is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a nested entry that names no error",
+    "member": "NestedPartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "NestedPartialErrors": [
+          {
+            "Index": 0,
+            "Code": null,
+            "ErrorCode": null,
+            "Message": null,
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchErrorCollection",
+            "BatchErrors": []
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": true,
+      "errors": [
+        {
+          "class": "unknown",
+          "code": "unreadable",
+          "retryAfterMs": null,
+          "field": "NestedPartialErrors",
+          "outcome": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "unreadable: {} with trackingid",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {}
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "PartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: {} without trackingid",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {}
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "PartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: {} for the nested list",
+    "member": "NestedPartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {}
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "NestedPartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: the other member",
+    "member": "NestedPartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": []
+      }
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "NestedPartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: the member is no list",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": "none"
+      }
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "PartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: a list with a text in it",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": ["refused"]
+      }
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "PartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: a text in the list beside an error",
+    "member": "PartialErrors",
+    "count": 2,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "PartialErrors": [
+          {
+            "Index": 0,
+            "Code": 1201,
+            "ErrorCode": "CampaignServiceInvalidAdGroupId",
+            "Message": "The ad group ID is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          },
+          "refused"
+        ]
+      }
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": "PartialErrors",
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: an empty body",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "text": ""
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: an empty body with status 204",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 204,
+      "headers": {},
+      "text": ""
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: HTML",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "text": "<html><body>Try later</body></html>"
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: a cut body",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "text": "{\"PartialErrors\":["
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "unreadable: a bare list",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": []
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "unknown",
+        "code": "unreadable",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  },
+  {
+    "name": "a fault",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 109,
+            "Detail": null,
+            "ErrorCode": "AuthenticationTokenExpired",
+            "Message": "Authentication token expired. Please renew it or obtain a new token."
+          }
+        ]
+      }
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "auth",
+        "code": "109",
+        "message": "Authentication token expired. Please renew it or obtain a new token.",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    }
+  },
+  {
+    "name": "a front server",
+    "member": "PartialErrors",
+    "count": 1,
+    "response": {
+      "status": 503,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "text": "<html></html>"
+    },
+    "result": {
+      "ok": false,
+      "error": {
+        "class": "transient",
+        "code": "http_503",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  }
+]

@@ -29,6 +29,19 @@ export const STANDARD_PLAN = {
 };
 
 /**
+ * The plan of the demo workspace `basic` (tools/seed/index.mjs): exactly these three features, so a
+ * browser test finds a workspace without the others and with `org.units`. Not public: no visitor
+ * and no workspace is offered it. Only `pnpm seed` makes it, never `pnpm seed:platform`, which
+ * also runs on a hosted database.
+ */
+export const BASIC_PLAN = {
+  key: 'basic',
+  name: 'Basic',
+  public: false,
+  features: ['builder', 'core', 'org.units'],
+};
+
+/**
  * The display names migration `platform/1200` gives the two seeded roles. A role the seed inserts
  * (after 1200 that is only a `support` that staff removed) gets the same name, never an empty one.
  */
@@ -52,6 +65,26 @@ export async function seedStaffRoles(tx, roles = STAFF_ROLES, names = STAFF_ROLE
 }
 
 /**
+ * Inserts `plan` when its key is new and the features it lacks. An existing plan keeps its name, its
+ * public flag and every feature it has. The features must exist (`seedPlatform`). `tx` is a
+ * postgres.js transaction or client.
+ */
+export async function seedPlan(tx, plan) {
+  await tx.unsafe(
+    `insert into platform.plans (key, name, public) values ($1, $2, $3)
+     on conflict (key) do nothing`,
+    [plan.key, plan.name, plan.public === true],
+  );
+  for (const feature of plan.features) {
+    await tx.unsafe(
+      `insert into platform.plan_features (plan_key, feature_key) values ($1, $2)
+       on conflict do nothing`,
+      [plan.key, feature],
+    );
+  }
+}
+
+/**
  * Seeds features and a plan (by default the standard plan) in one transaction on `sql` (a
  * postgres.js client). An existing plan keeps its name; only missing plan features are added.
  */
@@ -64,18 +97,7 @@ export async function seedPlatform(sql, plan = STANDARD_PLAN) {
         [f.key, f.description],
       );
     }
-    await tx.unsafe(
-      `insert into platform.plans (key, name, public) values ($1, $2, $3)
-       on conflict (key) do nothing`,
-      [plan.key, plan.name, plan.public === true],
-    );
-    for (const feature of plan.features) {
-      await tx.unsafe(
-        `insert into platform.plan_features (plan_key, feature_key) values ($1, $2)
-         on conflict do nothing`,
-        [plan.key, feature],
-      );
-    }
+    await seedPlan(tx, plan);
     await seedStaffRoles(tx);
     return {
       features: FEATURES.length,

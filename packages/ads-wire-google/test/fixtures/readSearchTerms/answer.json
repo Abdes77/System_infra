@@ -1,0 +1,123 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/search_term_view",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The same words in two ad groups are two rows. A term that was seen but not clicked costs 0, which is written. A lead can be a fraction. More pages: the cursor holds Google's token.",
+  "context": {},
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00217"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "costMicros": "4200000",
+          "clicks": "6",
+          "conversions": 1.5
+        },
+        "searchTermView": {
+          "resourceName": "customers/1234567890/searchTermViews/111~222~cm9vZiByZXBhaXIgbmVhciBtZQ",
+          "searchTerm": "roof repair near me"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/223",
+          "id": "223"
+        },
+        "metrics": {
+          "costMicros": "1005000",
+          "clicks": "2",
+          "conversions": "0.0"
+        },
+        "searchTermView": {
+          "resourceName": "customers/1234567890/searchTermViews/111~223~cm9vZiByZXBhaXIgbmVhciBtZQ",
+          "searchTerm": "roof repair near me"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "costMicros": "0",
+          "clicks": "0",
+          "conversions": 0
+        },
+        "searchTermView": {
+          "resourceName": "customers/1234567890/searchTermViews/111~222~byduZWlsIHJvb2ZpbmcgNTAlIG9mZg",
+          "searchTerm": "o'neil roofing 50% off"
+        }
+      }
+    ],
+    "fieldMask": "searchTermView.searchTerm,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,metrics.costMicros,metrics.clicks,metrics.conversions",
+    "nextPageToken": "ExamplePageToken0002"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "term": "roof repair near me",
+          "campaignId": "111~777~S",
+          "adGroupId": "222",
+          "spendMinor": 420,
+          "clicks": 6,
+          "leads": 1.5
+        },
+        {
+          "term": "roof repair near me",
+          "campaignId": "111~777~S",
+          "adGroupId": "223",
+          "spendMinor": 101,
+          "clicks": 2,
+          "leads": 0
+        },
+        {
+          "term": "o'neil roofing 50% off",
+          "campaignId": "111~777~S",
+          "adGroupId": "222",
+          "spendMinor": 0,
+          "clicks": 0,
+          "leads": 0
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "search_term",
+          "token": "ExamplePageToken0002"
+        }
+      }
+    }
+  }
+}

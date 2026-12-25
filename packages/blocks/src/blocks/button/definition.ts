@@ -6,6 +6,7 @@ export const buttonBlock = defineBlock<ButtonSettings>({
   type: 'button',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: buttonSettings,
   migrate: (settings) => buttonSettings.parse(settings),
   events: ['click'],

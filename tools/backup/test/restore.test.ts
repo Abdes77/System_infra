@@ -29,18 +29,18 @@ const cleanups: (() => void)[] = [];
 const NOW = () => new Date('2026-12-07T02:00:00.000Z');
 const KEY = 'main/daily/2026-12-07.dump';
 
-beforeAll(() => {
+beforeAll(async () => {
   assertPgDumpMatchesServer();
-  dbs.dropLeftovers();
-  source = dbs.create('source');
+  await dbs.dropLeftovers();
+  source = await dbs.create('source');
 }, 60_000);
 afterEach(() => {
   for (const c of cleanups.splice(0).reverse()) c();
 });
-afterAll(() => {
+afterAll(async () => {
   psql('drop role if exists erp_gone_owner_restore');
   psql('drop role if exists erp_gone_grantee_restore');
-  dbs.dropLeftovers();
+  await dbs.dropLeftovers();
 }, 60_000);
 
 function folder(label = 'store'): string {
@@ -63,7 +63,7 @@ const rejection = (p: Promise<unknown>) => p.catch((e: unknown) => e) as Promise
 describe('restoreCopy', () => {
   it('restores a copy that equals its sidecar and keeps the owners', async () => {
     const { store } = await copyOf(source);
-    const target = dbs.create('equal', { empty: true });
+    const target = await dbs.create('equal', { empty: true });
     const out = collector();
     const tmp = folder('tmp');
     const seen: number[] = [];
@@ -106,7 +106,7 @@ describe('restoreCopy', () => {
     const bytes = readFileSync(dump);
     bytes[Math.floor(bytes.length / 2)] ^= 0xff;
     writeFileSync(dump, bytes);
-    const target = dbs.create('checksum', { empty: true });
+    const target = await dbs.create('checksum', { empty: true });
     const tmp = folder('tmp');
     const error = await rejection(
       restoreCopy({ store, name: 'main', to: superUrl(target), tmpDir: tmp }),
@@ -123,7 +123,7 @@ describe('restoreCopy', () => {
     const dump = join(dir, ...KEY.split('/'));
     chmodSync(dump, 0o600);
     writeFileSync(dump, readFileSync(dump).subarray(0, 100));
-    const target = dbs.create('size', { empty: true });
+    const target = await dbs.create('size', { empty: true });
     const error = await rejection(restoreCopy({ store, name: 'main', to: superUrl(target) }));
     expect(error.code).toBe('BAD_COPY');
     expect(error.message).toMatch(/is 100 bytes but its sidecar says/);
@@ -137,7 +137,7 @@ describe('restoreCopy', () => {
     const sidecar = JSON.parse(readFileSync(file, 'utf8'));
     sidecar.tables['public.notes'] += 1;
     writeFileSync(file, JSON.stringify(sidecar));
-    const target = dbs.create('count', { empty: true });
+    const target = await dbs.create('count', { empty: true });
     const error = await rejection(restoreCopy({ store, name: 'main', to: superUrl(target) }));
     expect(error.code).toBe('ROW_COUNT');
     expect(error.message).toBe(
@@ -147,14 +147,14 @@ describe('restoreCopy', () => {
     sidecar.tables['public.notes'] = 7;
     sidecar.tables['public.ghost'] = 1;
     writeFileSync(file, JSON.stringify(sidecar));
-    const other = dbs.create('count2', { empty: true });
+    const other = await dbs.create('count2', { empty: true });
     const second = await rejection(restoreCopy({ store, name: 'main', to: superUrl(other) }));
     expect(second.message).toBe('table public.ghost of the copy is missing after the restore');
   }, 60_000);
 
   it('refuses a target that is not empty and leaves it unchanged', async () => {
     const { store } = await copyOf(source);
-    const target = dbs.create('full');
+    const target = await dbs.create('full');
     psql('insert into public.notes values (100, $$mine$$)', { db: target });
     const before = liveCounts(target);
     const error = await rejection(restoreCopy({ store, name: 'main', to: superUrl(target) }));
@@ -165,7 +165,7 @@ describe('restoreCopy', () => {
 
   it('refuses a target equal to an entry of BACKUP_DATABASES before any statement', async () => {
     const { store } = await copyOf(source);
-    const target = dbs.create('listed', { empty: true });
+    const target = await dbs.create('listed', { empty: true });
     // Same host, port and database; another password and another spelling of the host.
     for (const to of [
       superUrl(target),
@@ -203,7 +203,7 @@ describe('restoreCopy', () => {
 
   it('refuses a target role without BYPASSRLS and names it', async () => {
     const { store } = await copyOf(source);
-    const target = dbs.create('role', { empty: true });
+    const target = await dbs.create('role', { empty: true });
     const error = await rejection(restoreCopy({ store, name: 'main', to: migratorUrl(target) }));
     expect(error.code).toBe('TARGET_ROLE');
     expect(error.message).toContain('"erp_migrator"');
@@ -213,7 +213,7 @@ describe('restoreCopy', () => {
   }, 60_000);
 
   it('refuses a copy whose table is owned by a role dropped since, naming it', async () => {
-    const db = dbs.create('gone-owner-src');
+    const db = await dbs.create('gone-owner-src');
     psql(
       `drop role if exists erp_gone_owner_restore;
        create role erp_gone_owner_restore;
@@ -223,7 +223,7 @@ describe('restoreCopy', () => {
     );
     const { store } = await copyOf(db);
     psql('drop table public.orphan; drop role erp_gone_owner_restore', { db });
-    const target = dbs.create('gone-owner', { empty: true });
+    const target = await dbs.create('gone-owner', { empty: true });
     const error = await rejection(restoreCopy({ store, name: 'main', to: superUrl(target) }));
     expect(error.code).toBe('ROLES_MISSING');
     expect(error.message).toContain('erp_gone_owner_restore');
@@ -232,7 +232,7 @@ describe('restoreCopy', () => {
   }, 60_000);
 
   it('refuses a copy with a privilege granted to a role dropped since, naming it', async () => {
-    const db = dbs.create('gone-grantee-src');
+    const db = await dbs.create('gone-grantee-src');
     psql(
       `drop role if exists erp_gone_grantee_restore;
        create role erp_gone_grantee_restore;
@@ -246,7 +246,7 @@ describe('restoreCopy', () => {
         db,
       },
     );
-    const target = dbs.create('gone-grantee', { empty: true });
+    const target = await dbs.create('gone-grantee', { empty: true });
     const error = await rejection(restoreCopy({ store, name: 'main', to: superUrl(target) }));
     expect(error.code).toBe('ROLES_MISSING');
     expect(error.message).toContain('erp_gone_grantee_restore');
@@ -254,10 +254,10 @@ describe('restoreCopy', () => {
   }, 60_000);
 
   it('restores a copy of a database with an extension (an object without an owner)', async () => {
-    const db = dbs.create('ext-src');
+    const db = await dbs.create('ext-src');
     psql('create extension if not exists pgcrypto', { db });
     const { store } = await copyOf(db);
-    const target = dbs.create('ext', { empty: true });
+    const target = await dbs.create('ext', { empty: true });
     const result = await restoreCopy({ store, name: 'main', to: superUrl(target) });
     expect(result.tables).toBe(3);
     expect(liveCounts(target)).toEqual(liveCounts(db));
@@ -268,7 +268,7 @@ describe('restoreCopy', () => {
 
   it('a socket folder as host is this machine as well', async () => {
     const { store } = await copyOf(source);
-    const target = dbs.create('socket', { empty: true });
+    const target = await dbs.create('socket', { empty: true });
     const error = await rejection(
       restoreCopy({
         store,
@@ -283,7 +283,7 @@ describe('restoreCopy', () => {
 
   it('refuses a name or date without a copy', async () => {
     const { store } = await copyOf(source);
-    const target = dbs.create('nocopy', { empty: true });
+    const target = await dbs.create('nocopy', { empty: true });
     const none = await rejection(restoreCopy({ store, name: 'absent', to: superUrl(target) }));
     expect(none.code).toBe('NO_COPY');
     const day = await rejection(

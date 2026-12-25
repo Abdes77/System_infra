@@ -11,7 +11,7 @@ import { newId } from '@erp/db/id';
 import { baseSha256, contentSha256 } from '@erp/server';
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
-import { fleetErrorCode } from '../fleet/tick.ts';
+import { fleetErrorCode } from '../fleet/budget.ts';
 import {
   type AutomationRow,
   getVersion,

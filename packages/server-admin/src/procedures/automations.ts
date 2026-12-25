@@ -27,7 +27,7 @@ import {
 } from '../automations/store.ts';
 import { impl } from './base.ts';
 import { cleanReason } from './overrides.ts';
-import { decodeCursor, encodeCursor, timeCursor } from './rollouts.ts';
+import { decodeCursor, encodeCursor, listCursor } from './rollouts.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Issue = { path: string; code: string };
@@ -142,7 +142,7 @@ export const automationsDifferences = impl.automations.differences.handler(
 );
 
 export const automationsEvents = impl.automations.events.handler(async ({ input, errors }) => {
-  const after = input.cursor === undefined ? null : timeCursor(input.cursor);
+  const after = input.cursor === undefined ? null : listCursor(input.cursor);
   refuse(errors, [
     ...keyIssues(input.key),
     ...(input.number !== undefined && input.key === undefined

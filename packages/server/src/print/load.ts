@@ -3,7 +3,9 @@
 // from. Every read goes through the person's own record store: records by `get`, lists by `list`
 // in pages of 200, totals by `totals`, reference labels by `labels`, formulas by `planFormula`
 // with the person's hidden fields and `evalOnRecords` over the same store; people by `listPeople`
-// (the member list every member may read) and images by `loadImage` (the checks of a download).
+// (the member list every member may read), company names by `entityNames` (only of ids the store
+// returned: values of rows, report keys and formula values) and images by `loadImage` (the checks
+// of a download).
 // A field the person may not see is absent from the rows the store returns and prints empty; a
 // formula that names one does not plan and prints empty.
 //
@@ -56,6 +58,7 @@ import {
   planFormula,
   type RecordResult,
 } from '@erp/records/formula/server';
+import { entityNames } from '../money/entity-names.ts';
 import { listPeople, PEOPLE_IDS_MAX } from '../notifications/people.ts';
 import { hiddenFor } from '../workflows/publish-check.ts';
 import { imageBudget, loadImage } from './images.ts';
@@ -712,9 +715,10 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     });
   }
 
-  // Labels of every reference value loaded, names of every person.
+  // Labels of every reference value loaded, names of every person and company.
   const labelIds = new Map<string, Set<string>>();
   const peopleIds = new Set<string>();
+  const entityIds = new Set<string>();
   const loadedRows: RecordRow[] = [
     ...[...records.values()].filter((r): r is RecordRow => r !== null),
     ...[...lists.values()].flatMap((rows) => rows ?? []),
@@ -730,10 +734,15 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
         for (const id of value) if (typeof id === 'string') addTo(labelIds, field.targetTypeId, id);
       } else if (field.type === 'user' && typeof value === 'string') {
         peopleIds.add(value);
+      } else if (field.type === 'legalEntity' && typeof value === 'string') {
+        entityIds.add(value);
       }
     }
   }
-  for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, peopleIds);
+  // A formula's `user` value may be a person or a company (the type of a `legalEntity` field).
+  const formulaPeople = new Set<string>();
+  for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, formulaPeople);
+  for (const id of formulaPeople) peopleIds.add(id);
   // The people the page's person variables name (a report's `user` parameter).
   for (const name of input.personVars ?? []) {
     const vars = scope.vars ?? {};
@@ -753,11 +762,12 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       const field = fieldTypeOf(schema, need.typeId, g.field);
       const target = field?.targetTypeId;
       const isRef = (field?.type === 'reference' || field?.type === 'multiReference') && target;
-      if (!isRef && field?.type !== 'user') continue;
+      if (!isRef && field?.type !== 'user' && field?.type !== 'legalEntity') continue;
       for (const group of result.groups) {
         const id = group[side];
         if (typeof id !== 'string' || id === '') continue;
         if (isRef) addTo(labelIds, target, id);
+        else if (field?.type === 'legalEntity') entityIds.add(id);
         else peopleIds.add(id);
       }
     }
@@ -780,6 +790,10 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     inTime();
     for (const p of await listPeople(input.tenantId, { ids: part })) people.set(p.id, p.name);
   }
+  // A formula value that is no person is looked up as a company.
+  for (const id of formulaPeople) if (!people.has(id)) entityIds.add(id);
+  if (entityIds.size > 0) inTime();
+  const named = await entityNames(input.db, input.tenantId, entityIds);
 
   // Images, after the strict check of the fields: one budget for the whole document.
   const images = new Map<string, ImageData | null>();
@@ -818,14 +832,19 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     no: t('print:no'),
     filesOne: t('print:filesOne'),
     filesOther: t('print:filesOther'),
+    unknownEntity: t('print:unknownEntity'),
   };
   const label = (typeId: string, id: string): string | undefined => {
     const found = labels.get(typeId);
     return found && Object.hasOwn(found, id) ? found[id] : undefined;
   };
   const person = (userId: string): string | undefined => people.get(userId) || undefined;
-  const format = (field: FormatField, value: unknown): string =>
-    formatValue(field, value, { lang, timeZone, ...texts, label, person });
+  const entity = (id: string): string | undefined => named.get(id.toLowerCase());
+  const options = { lang, timeZone, ...texts, label, person, entity };
+  const format = (field: FormatField, value: unknown): string => formatValue(field, value, options);
+  // As `format`, for formula values: an id that names no person may name a company.
+  const formatFormula = (field: FormatField, value: unknown): string =>
+    formatValue(field, value, { ...options, person: (id) => person(id) ?? entity(id) });
 
   const ctx: PrintCtx = {
     lang,
@@ -842,7 +861,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       const found = formulas.get(formulaKey(typeId, id, formula));
       if (!found) return null;
       return {
-        text: formulaText(found.type, found.stored, format, recordTypes),
+        text: formulaText(found.type, found.stored, formatFormula, recordTypes),
         value: found.stored,
       };
     },

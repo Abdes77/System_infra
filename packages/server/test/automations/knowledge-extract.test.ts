@@ -5,7 +5,7 @@
 // the real key is shared by every test.
 import { readFileSync } from 'node:fs';
 import { type Act, type Content, checkContent } from '@erp/automations';
-import { commitChange, getTenantDb, type Json, type TenantDb } from '@erp/db';
+import { commitChange, getTenantDb, type Json, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -35,6 +35,8 @@ import { archiveItem, updateItem } from '../../src/knowledge/items.ts';
 import { registerKnowledgeJobs } from '../../src/knowledge/jobs.ts';
 import { type ExtractionInput, extractionInput } from '../../src/knowledge/model.ts';
 import { removeSource } from '../../src/knowledge/sources.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import {
   asMigrator,
   inChange,
@@ -487,6 +489,57 @@ describe('the facts of a page', () => {
     expect(await ownRecords(s.t.tenantId)).toEqual([]);
     expect(totals).toBe(0);
   });
+
+  it.each([
+    ['month', 'knowledge_ai_month_limit', { 'ai.tokens_month': 500, 'limits.enforce': 1 }],
+    ['day', 'knowledge_ai_limit', { aiRequests: 0 }],
+  ])(
+    'a page that the AI allowance of the %s refuses is no run of a version, and no failure',
+    async (_period, code, limits) => {
+      const s = await site();
+      const page = await crawled(s);
+      const { tenantId } = s.t;
+      const day = new Date().toISOString().slice(0, 10);
+      await platformApi().usage_add([{ tenantId, day, metric: 'ai_tokens', value: 500 }]);
+      const real = runtimeReader();
+      const allowing = (more: Record<string, number>) => ({
+        async get(id: string) {
+          const state = await real.get(id);
+          return state === null ? null : { ...state, limits: { ...state.limits, ...more } };
+        },
+      });
+      const picked = vi.fn(standIn(ONE).automation_state);
+      automationHooks.platform = { ...standIn(ONE), automation_state: picked };
+      const was = setQuotaUsage(quotaUsageCache());
+      proposes([good(1)]);
+      try {
+        extractHooks.runtime = allowing(limits);
+        await extract(s.t, page);
+        const [row] = await rows<{ error_code: string | null }>(
+          s.t,
+          `select error_code from tenant.knowledge_crawl_pages
+            where tenant_id = $1::uuid and url_hash = $2`,
+          [page.urlHash],
+        );
+        expect(row?.error_code).toBe(code);
+        expect(asked).toEqual([]);
+        // The allowance is asked before a version is picked.
+        expect(picked).not.toHaveBeenCalled();
+        expect(await unitsOf(key, tenantId)).toEqual([]);
+        expect(await ownRecords(tenantId)).toEqual([]);
+        expect(totals).toBe(0);
+
+        // With room again, the next crawl's page is the first run of its unit.
+        extractHooks.runtime = allowing({ 'ai.tokens_month': 100_000, aiRequests: 100 });
+        await extract(s.t, await crawled(s));
+        expect(picked).toHaveBeenCalledTimes(1);
+        expect(await unitsOf(key, tenantId)).toMatchObject([{ number: 1, runs: 1, failures: 0 }]);
+      } finally {
+        setQuotaUsage(was);
+        extractHooks.runtime = null;
+      }
+    },
+  );
 
   it('stores nothing in another tenant than the one of the run, and keeps the touch', async () => {
     const s = await site();

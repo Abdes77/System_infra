@@ -22,6 +22,9 @@ const options = (more: object = {}) => ({
   schema: s.meta,
   log: () => {},
   retryPauseMs: 20,
+  // The files of a scratch folder alone, as in `migrate.test.ts`: the generated phase would act on
+  // every tenant of `test`, and clear the `ddl_pending` a case of `generated/apply.test.ts` set.
+  generated: 'skip' as const,
   ...more,
 });
 const file = (statement: string, name = '0001_index.sql') =>

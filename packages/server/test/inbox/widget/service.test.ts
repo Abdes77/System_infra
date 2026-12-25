@@ -40,6 +40,7 @@ import {
   rows,
   unique,
 } from '../support.ts';
+import { address } from './http-support.ts';
 
 const SITE = 'https://shop.widget.test';
 const OTHER_SITE = 'https://blog.widget.test';
@@ -118,10 +119,6 @@ afterAll(async () => {
   }
 });
 
-/** A fresh client address, so the per-address limit of one case never reaches another's. */
-const address = () =>
-  `198.51.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
-
 async function start(
   ch: WidgetChannel,
   extra: Record<string, unknown> = {},
@@ -192,7 +189,8 @@ describe('sessions', () => {
     const row = await sessionRow(a, claims?.sid as string);
     expect(row?.origin).toBe(SITE);
     expect(row?.ip_hash).toHaveLength(32);
-    expect(row?.ip_hash).not.toContain('203');
+    // The whole address: three digits stand in a hash by chance.
+    expect(row?.ip_hash).not.toContain('203.0.113.7');
     expect(row?.profile).toEqual({ name: 'Ann Lee', email: 'ann@example.com' });
     expect(row?.visitor_id).toMatch(/^v_[A-Za-z0-9_-]{22}$/);
     // Channel B has no greeting of its own: the catalog's.
