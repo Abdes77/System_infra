@@ -30,6 +30,13 @@ import {
   useFakeInbox,
 } from './delete-support.ts';
 
+// What the part hands to the error reports: the real throttle would keep the second of a kind back.
+const reports = vi.hoisted(() => ({ sent: [] as Error[] }));
+vi.mock('@erp/jobs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@erp/jobs')>()),
+  throttledReport: (_report: unknown, _key: string, error: Error) => void reports.sent.push(error),
+}));
+
 useFakeInbox();
 
 const DAY = 86_400_000;
@@ -318,6 +325,23 @@ describe('the key lifecycle.auto_delete', () => {
         expect(await claimed(t, fresh as Op)).toBe(true);
       },
     );
+
+    it('is found by the tenant of the input, whatever other field the input carries', async () => {
+      const t = await announced();
+      await sql('insert into platform.features (key) values ($1) on conflict do nothing', [KEY]);
+      // `rolloutId` takes the target of the audit row.
+      const input = { tenantId: t.id, key: KEY, enabled: false, rolloutId: newId() };
+      expect((await app.call('overrides.setFeature', input)).status).toBe(200);
+      const [row] = await sql<{ target: string }>(
+        `select target from platform.staff_audit
+          where action = 'overrides.setFeature' and detail->'input'->>'tenantId' = $1`,
+        [t.id],
+      );
+      expect(row?.target).toBe(`rollout:${input.rolloutId}`);
+      await setFeature(t.id, true);
+      expect(await claimed(t, t.op)).toBe(false);
+      expect((await run(new Date(), [t.id], 'real')).detail).toMatchObject({ replaced: 1 });
+    });
 
     it("another tenant's switch, another key and switching it on change nothing", async () => {
       const t = await announced();
@@ -682,7 +706,11 @@ describe('without a mail provider', () => {
     const since = Date.now();
     vi.stubEnv('RESEND_API_KEY', '');
     vi.stubEnv('FAKE_INBOX_DIR', '');
+    reports.sent.length = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const report = await run(at(HOUR), [t.id, waiting.id]);
+    const logged = error.mock.calls.flat().map(String).join('\n');
+    error.mockRestore();
     expect(report).toEqual({
       ran: true,
       units: 0,
@@ -694,9 +722,62 @@ describe('without a mail provider', () => {
     expect(await ops(t.id)).toEqual([]);
     expect((await only(waiting.id)).notice_sent_at).toBeNull();
     expect(await mails(t.email, since)).toEqual([]);
+    // Said aloud, to the logs and to the error reports: no alert speaks of it.
+    expect(logged).toContain('lifecycle: auto_deletion.skipped no_mail');
+    expect(reports.sent.map((e) => e.message)).toContain(
+      'lifecycle: automatic deletions wait, no_mail',
+    );
     // With one again both are told.
     expect((await run(at(2 * HOUR), [t.id, waiting.id])).detail).toMatchObject({ noticesSent: 2 });
   });
+});
+
+describe('a skipped hour, said aloud', () => {
+  /** What the part says for `id` without a mail provider or a store. */
+  const said = async (why: 'no_mail' | 'no_store', id: string) => {
+    if (why === 'no_mail') {
+      vi.stubEnv('RESEND_API_KEY', '');
+      vi.stubEnv('FAKE_INBOX_DIR', '');
+    }
+    reports.sent.length = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const report = await createAutoDeletions(why === 'no_store' ? { store: () => null } : {})({
+      now: at(HOUR),
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [id],
+      databaseNow: async () => at(HOUR),
+    });
+    const lines = error.mock.calls.flat().map(String);
+    error.mockRestore();
+    vi.unstubAllEnvs();
+    expect(report.detail).toMatchObject({ skipped: why });
+    return [...lines, ...reports.sent.map((e) => e.message)];
+  };
+
+  it.each(['no_mail', 'no_store'] as const)(
+    '%s: only while an account with the key waits for a deletion or its notice',
+    async (why) => {
+      const aloud = [
+        `lifecycle: auto_deletion.skipped ${why}`,
+        `lifecycle: automatic deletions wait, ${why}`,
+      ];
+      const waits = await closed(at(-40 * DAY));
+      expect(await said(why, waits.id)).toEqual(aloud);
+      // One made, its notice still owed.
+      const unsent = await closed(at(-40 * DAY));
+      await run(T0, [unsent.id]);
+      expect(await said(why, unsent.id)).toEqual([]);
+      await sql(
+        'update platform.tenant_operations set notice_sent_at = null where tenant_id = $1::uuid',
+        [unsent.id],
+      );
+      expect(await said(why, unsent.id)).toEqual(aloud);
+      // Without the key, and with days left.
+      expect(await said(why, (await closed(at(-400 * DAY), { key: null })).id)).toEqual([]);
+      expect(await said(why, (await closed(at(-5 * DAY))).id)).toEqual([]);
+    },
+  );
 });
 
 describe('one account among others', () => {

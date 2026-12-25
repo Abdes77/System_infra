@@ -81,15 +81,16 @@ const operation = async (
     notBefore?: string;
     requestedBy?: string;
     noticeSentAt?: string;
+    cursor?: Record<string, unknown>;
   } = {},
 ): Promise<string> => {
   const id = newId();
   await sql(
     `insert into platform.tenant_operations
        (id, tenant_id, kind, state, error_code, finished_at, not_before, requested_by,
-        notice_sent_at)
+        notice_sent_at, cursor)
      values ($1, $2, $3, $4, $5, $6::timestamptz, coalesce($7::timestamptz, now()), $8,
-             $9::timestamptz)`,
+             $9::timestamptz, coalesce($10::text::jsonb, '{}'))`,
     [
       id,
       tenantId,
@@ -100,6 +101,7 @@ const operation = async (
       extra.notBefore ?? null,
       extra.requestedBy ?? null,
       extra.noticeSentAt ?? null,
+      extra.cursor ? JSON.stringify(extra.cursor) : null,
     ],
   );
   return id;
@@ -224,6 +226,41 @@ describe('the rules of the data lifecycle', () => {
     await operation(a, 'export', 'done', { finishedAt: at(-DAY) });
     await evaluate(own);
     expect((await open('lifecycle_failed')).map((r) => r.key)).toEqual([`lifecycle_failed:${odd}`]);
+  });
+
+  it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
+    const [half, old, before, exported] = [tenant(), tenant(), tenant(), tenant()];
+    const failed = { finishedAt: at(-90 * DAY), errorCode: 'store_failed' };
+    const none = { phase: 'objects', removalStartedAt: null, filesRemoved: null };
+    const marked = { ...none, removalStartedAt: at(-90 * DAY) };
+    // Whoever asked for it.
+    const first = await operation(half, 'delete', 'failed', { ...failed, cursor: marked });
+    const second = await operation(old, 'delete', 'failed', {
+      ...failed,
+      requestedBy: newId(),
+      cursor: { ...none, phase: 'purge' },
+    });
+    // Before the first removal, and an export: gone after 7 days, as ever.
+    await operation(before, 'delete', 'failed', { ...failed, cursor: none });
+    await operation(exported, 'export', 'failed', { ...failed, cursor: marked });
+    const found = async () =>
+      (
+        await LIFECYCLE_FAILED_RULE.evaluate({
+          now: NOW,
+          tenantIds: [half, old, before, exported],
+        })
+      ).map((c) => c.subjectId);
+    expect(await found()).toEqual([first, second].sort());
+    // A later deletion that ended without deleting changes nothing; a done one ends it.
+    await operation(half, 'delete', 'cancelled', { finishedAt: at(-80 * DAY) });
+    await operation(half, 'delete', 'failed', {
+      ...failed,
+      finishedAt: at(-79 * DAY),
+      cursor: none,
+    });
+    expect(await found()).toEqual([first, second].sort());
+    await operation(half, 'delete', 'done', { finishedAt: at(-60 * DAY), requestedBy: newId() });
+    expect(await found()).toEqual([second]);
   });
 
   it('archive_refused: a run failed for unexpected rows; emails; resolves', async () => {

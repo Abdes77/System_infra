@@ -33,16 +33,19 @@ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.
 import {
   auditCounts,
   auditLog,
+  closedAtOf,
   newTenant,
   operationRow,
   type PlantedAudit,
   plantAudit,
   platformCount,
+  quietly,
   registered,
   retainedLines,
   runToEnd,
   setAutoDelete,
   setStatus,
+  storeTenantFile,
   stubStores,
 } from './delete-support.ts';
 
@@ -73,28 +76,8 @@ const planted: PlantedAudit[] = [
   { table: 'audit_log_v2', id: twin, at: '2025-02-01T00:00:00Z' },
 ];
 
-/** One row of `tenant.file_objects` and its bytes in the object store. */
-async function storeFile(tenantId: string, text: string): Promise<string> {
-  const id = newId();
-  await withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    await c.query(
-      `insert into tenant.file_objects
-         (tenant_id, id, kind, name, content_type, size, status)
-       values ($1, $2, 'attachment', 'f.txt', 'text/plain', $3, 'clean')`,
-      [tenantId, id, text.length],
-    );
-    await c.query('commit');
-  });
-  await stores.objects.write({
-    tenantId,
-    fileId: id,
-    contentType: 'text/plain',
-    bytes: new Uint8Array(Buffer.from(text)),
-  });
-  return id;
-}
+const storeFile = (tenantId: string, text: string) =>
+  storeTenantFile(stores.objects, tenantId, text);
 
 const del = (tenantId: string, subdomain: string) =>
   app.call('tenants.delete', { tenantId, confirmSubdomain: subdomain }, owner.cookie);
@@ -357,7 +340,15 @@ describe('the deletion operation', () => {
       const { state } = await runToEnd(op.id, { runner: createDeleteRunner() });
       expect(state).toBe('queued');
       const row = await operationRow(op.id);
-      expect(row?.cursor).toEqual({});
+      // Nothing was done yet; only the closing it was found under is kept.
+      expect(row?.cursor).toMatchObject({
+        phase: 'check',
+        tenant: null,
+        retained: [],
+        filesRemoved: null,
+        removalStartedAt: null,
+        closing: { at: await closedAtOf(s.tenantId), by: null },
+      });
       // One minute after the run's time (61 s after the start of runToEnd's time line).
       expect(row?.not_before.getTime()).toBeGreaterThan(Date.now() + 100_000);
       expect(row?.not_before.getTime()).toBeLessThan(Date.now() + 125_000);
@@ -427,14 +418,6 @@ describe('the deletion operation', () => {
       },
     });
   };
-  const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      return await run();
-    } finally {
-      vi.mocked(console.error).mockRestore();
-    }
-  };
   const fileRowCount = async (tenantId: string) =>
     (await rowCounts('tenant', tenantId, ['file_objects'])).file_objects;
 
@@ -481,6 +464,13 @@ describe('the deletion operation', () => {
   it('stops an automatic deletion whose tenant was reopened and closed again meanwhile', async () => {
     const t = await newTenant('dlv');
     await storeFile(t.tenantId, 'bytes of V');
+    // Its day is over, so that only the new closing can stop it.
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
+        [t.tenantId],
+      ),
+    );
     const op = await createOperation(t.tenantId, 'delete', { reason: 'automatic' });
     await setAutoDelete(t.tenantId);
     // Its notice went out more than 7 days ago (planted).
@@ -665,6 +655,8 @@ describe('the deletion operation', () => {
   });
 
   it('cleans up after a stop: aborts an unfinished retained file, registers a finished one', async () => {
+    // A deletion is only made for a closed tenant.
+    await setStatus(r.tenantId, 'closed');
     const store = opsStore();
     if (!store) throw new Error('no ops store');
     const op = await createOperation(r.tenantId, 'delete', {
