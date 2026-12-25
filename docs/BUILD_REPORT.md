@@ -7742,7 +7742,7 @@ Readings of step TIMPU2S09a, 25 December 2026:
 | KIMP35 injection, canary and permission cases | 100 % of at least 22 | 24 of 24, on a stand-in that obeys the attacker; 2 more wait for a live run | met |
 | K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip | 51 ms; 326.93 kB (main's record: 56.6 ms, 325.57 kB) | met |
 
-The full `pnpm verify` of the step is in `autobuild/reports/TIMPU2S09a.md`; it was run by hand, not by the acceptance run,
+The full `pnpm verify` of the step is in `autobuild/archive/TIMPU2/reports/TIMPU2S09a.md`; it was run by hand, not by the acceptance run,
 whose entry stops after 1,000 s.
 
 On the stand-in 475 of 475 rows and 2,072 of 2,072 values came out right (reading of TIMPU2S08C). That is the ceiling of
