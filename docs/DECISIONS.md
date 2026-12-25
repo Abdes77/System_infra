@@ -11806,6 +11806,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVHS07b: (the part of F1 no test of `main` holds) a second box that names no connection is `oauth_state_invalid` for every connector; no deployed code ever wrote one. This replaces the TIMPVHS07 line that called it good for fixed hosts.
 - TIMPVHS07b: (finding F3) a platform value that ends in `%` or `&` was cleaned together with a text behind it; the rule of TIMPVHS07, no `%` or `&` anywhere in a value, closes that, and V02 now tries both signs at the end too.
 - TIMPVHS07b: the step's check of its report was changed by the ruling on F1 (in the plan, by the orchestrator): it takes `Finding F<n>: accepted` beside `repaired` and `refuted`, only for a finding whose heading in the review has the weight `should`.
+- TIMPVHS08: the acceptance did not use the suite `verify` of `accept:run`: it stops at 1,000 s and a complete run needs more on this container, so one full `pnpm verify` ran directly, last and alone, as in TIMPV1S09a and TIMPCOS06. This departs from the track's spec. Its entry in `docs/acceptance/suites.json` is left as recorded before; the full verify runs again at the track's closing, after `main` is merged.
 
 ## Keeper's repairs 4 (chain C, 24 December 2026)
 
