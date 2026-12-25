@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T22:11:03Z",
-  "runner": "01Mqro964NPh4aXQB4WMHza6",
+  "runner": "01LiNex34wxAy6eFYn7gPsbR",
   "lean": true,
   "current": null,
   "steps": {
@@ -190,8 +190,8 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": "trig_0183dkYsk29kaFk7BBiXffVp",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T22:11:06Z",
-  "taken_over_at": "2026-12-24T12:58:09Z",
+  "taken_over_at": "2026-12-25T06:44:01Z",
   "reason": "the account stops; merge of main next"
 }
