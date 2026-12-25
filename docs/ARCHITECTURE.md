@@ -9081,7 +9081,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `running` and deletes its chunks. The daily job `records.import.sweep` (feature `core`) fails an
   import unfinished after 7 days, deletes every import's chunks after 7 days and the import row 30
   days after it finished. `importStart` and `importStatus` have no `notices`, so they do not tell
-  the importer which computed columns were dropped (only `importCsv` does).
+  the importer which computed columns were dropped (only `importCsv` does). A row error of
+  `importStatus` names only a field the caller may see now; else its `field` is null.
 - **`limits.status`** (tenant, feature `core`, grant `manageMembers`): the mode and, per key, `used`,
   `limit` and `period` (`minute`, `now`, `month`), read with `peek` (nothing charged), the tenant's
   database places in use and each defined quota. In the client app a read refused with
@@ -12548,10 +12549,11 @@ come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`
   one per record type, never observed and never written to the device.
 - It is emptied with the client (another tenant or user, `UNAUTHENTICATED`, a new `permissionsVersion`,
   `clearRuntimeCache`), and its reading stops. It is read through the `ownCache` of its user, so a late answer for one user
-  writes nothing for the next, and after somebody else signed in no file goes out from what the earlier user chose.
+  writes nothing for the next, and once somebody else signed in, or the session ended in this tab, no file goes out from
+  what the earlier user chose.
 - After a reload nothing is known of it, while it runs on: no procedure lists one's own imports.
 - `records.importStatus` is read every 2 seconds, every 10 from two minutes after the start, one request at a time, not in
-  a hidden tab, and after the wait a `RATE_LIMITED` names. `created` and `updated` are counted only at the end.
+  a hidden tab, and after the wait a `RATE_LIMITED` names. At `NOT_FOUND` it is read first who is signed in. `created` and `updated` are counted only at the end.
 
 **Outside data.** The block `datasource.table` is in `docs/BLOCKS.md`, "Outside rows". The builder's section "Data sources"
 (`packages/builder/src/datasource-editor/`) is shown with `datasources.core` to a holder of `config.edit.workflows`; with
