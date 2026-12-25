@@ -36,6 +36,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'units',
     'intake-files',
     'tax',
     'country-packs',
@@ -59,6 +60,7 @@ const expected = {
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',
+    'posts-wire-google',
   ],
 };
 

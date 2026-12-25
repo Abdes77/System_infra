@@ -1628,6 +1628,16 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md` and the provider is in `docs/ACCOUNTS.md`; after TPO17 set the monthly ceiling in the admin app.
 12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step.
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
+   - **Google Business Profile** (track TPO12; the other networks' tools come with their tracks; Google has no comments on a post). `node tools/posts/live-google.mjs --yes`. Without an argument it only lists what it would do and which variables are missing, and sends nothing. It is refused in CI.
+   - Before: 12.TPO-5 is done (Google approved our project); the three APIs are enabled in our own Cloud project: Google My Business API, My Business Account Management API, My Business Business Information API; the place is a real, verified place of our own (a made-up one gets suspended).
+   - It posts publicly, keeps at most two test posts at a time and deletes each again. It makes nothing after 20 minutes; with its looks a run can take about half an hour, and a post can be seen for that long. Take a fresh token. Best run when the day at the place and the day in UTC are the same (offers and events begin on the UTC day).
+   - Variables, for this run only, not for the app: `POSTS_LIVE_GOOGLE_ACCOUNT` (`accounts/...`, the `name` of the account that holds the place, from `GET https://mybusinessaccountmanagement.googleapis.com/v1/accounts` with the same token); `POSTS_LIVE_GOOGLE_PLACE` (`locations/...`, the `name` of the place, from `GET https://mybusinessbusinessinformation.googleapis.com/v1/{account}/locations?readMask=name,title`); `POSTS_LIVE_GOOGLE_PLACE_NAME` (the `title` of that entry, exactly as Google gives it, sign for sign); `POSTS_LIVE_GOOGLE_TOKEN` (a fresh access token with the scope `https://www.googleapis.com/auth/business.manage`, of a Google account that manages the place, issued to our project); `POSTS_LIVE_GOOGLE_PICTURE_URL` and `POSTS_LIVE_GOOGLE_PNG_URL` (a JPEG and a PNG at `https` addresses, each at least 250 px on the short edge and 10,240 bytes, at most 5 MB); `POSTS_LIVE_GOOGLE_LINK_URL` (an `https` page to link to).
+   - `--clean <code>` (with the same seven variables) deletes the posts a killed run left; the code of eight signs is printed at the start of a run and stands in every test post, `Test, please ignore (<code>)`. A run posts nothing while posts of an earlier run stand.
+   - Exit code 0: the run was whole and nothing stayed. 1: it ended early or a post may still stand: **look at the profile by hand** and delete what is there. 2: nothing was posted (arguments, variables, place, posts of an earlier run, CI).
+   - Each question gets one line `question <key>: <answer>`. A `no` with a status (Google refused the post) is told only where the plain post of the same kind was made. `text_max` (1,501 signs), `heading_max` (200), `code_max` (100), `terms_max` (1,501): `yes`, `no (cut)`, `no <status>`. `picture_png`: `yes`, `no` (Google rejected the post beside a plain post that was live), `no <status>`. `look_order` (newest first): `yes`, `no`. `edit_state` (a changed post stays `LIVE`): `yes`, `no`, `no (was_processing)`. `call_state` (the button to call ends `LIVE`): `yes`, `no`; a `no` does not rule out that the profile has no telephone number, so look at the number. `id_form` (ids and page tokens fit our assumptions): `yes`, `yes (no page token seen)`, `no`. `offer_button` (an offer keeps a button): `yes`, `no` (the offer is live without it), `no <status>` (an offer with a button is not taken).
+   - `unclear (<why>)` settles nothing: the question stays open. `not_tried`: the run stopped before it (the line `no further post is made (...)` says why), or a post it needs was not made. `not_live_yet` or `control_not_live`: Google was still examining; run again later. `control_refused`: the plain post of the same kind was refused too, or not made; look at the profile and the account. `not_shown`: a look did not show what was asked about. `rejected` or `other_address`: Google refused the post or changed the address; look at it by hand. `too_few` (`look_order`): the list has fewer than three dated posts; run on a profile that has a post of its own. `not_live` (`edit_state`): the post to change never went live. `no_state`: Google named no known state. Any other word is the error it met.
+   - By hand (`## For the live check` of `docs/research/posting-google.md`): `not_approved` (is an unapproved project answered 429 with the quota 0?), `list_empty` (is a place without a post answered `{}`? the tool says so when it sees it), `places_empty` (an account without a place), `remove_no_right` (403, not 404, for a post we lost the right to?), `unverified` (is a post at a place without Voice of Merchant refused?), `place_gone` (404 to a post at a place that is gone?), `edits_per_minute` (do posts count among the 10 edits a minute?), `picture_number` (two pictures?), `picture_largest` (over 5 MB?), `picture_fetch` (is the picture fetched within an hour?), `ai_field` (a field for "made by AI"?), `whole_day` (does 00:00:00 to 23:59:59 show whole days?), `day_zone` (do days count in the place's time zone?), `no_words` (a picture without text?), `managed_places` (is a place shared with a manager in his own account's list?), `place_by_name` (404 by name for a place that is gone?), `place_no_right` (403, not 404, by name?).
+   - `offer_button_shown` (by hand: is the button shown to a customer? the tool prints the address of the offer and waits two minutes). `offer_button: yes` alone is not enough, for a kept field may still be ignored. On a yes: `choices.0.link` and `choices.1.unless`, with their two `sources`, leave `packages/posts/src/rules/google_business.json` (TPO9's file: chain E), and the refusals of a button and of a link on an offer leave `packages/posts-wire-google/src/post.ts`; the address then stands in the button and in `redeemOnlineUrl`.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
 
@@ -1683,6 +1693,74 @@ Stored totals are built and off. In this order:
     characters; whether a personal token works at `api.pipedrive.com` for every account.
   - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
     `connectors/types/pipedrive.ts`, or the code is corrected.
+
+## Connected platforms: Notion (track TIMPVN)
+
+- [ ] **TIMPVN-1 (owner, first): the terms.** May this product read a customer's data from Notion through Notion's
+  programming interface (API)? The text to read is Notion's Developer Terms,
+  `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, "last updated 2 April 2026", section 3.1.
+  The words below were "read in a browser on 24 December 2026" by the planner of this work. The plain address gives
+  a program an empty page with only scripts, so the builders could not compare the words again; the date and the
+  address are confirmed by Notion's changelog. Read the page yourself before you answer.
+  "You may not:"
+  - **3.1(l)** "solicit or receive End User tokens, credentials, or Bot tokens from End User". In plain words: we may
+    not ask a customer for their Notion token, or take it. A customer who pastes a token into our app is just that,
+    and it is how the connection is built today.
+  - **3.1(c)** "access or use the API in order to replicate or compete with the Services". In plain words: we may not
+    use the interface to copy what Notion does or to compete with it. A product that moves a customer's tables away
+    from Notion may count as that.
+  - **3.1(h)** "use the API to develop an Integration that competes with or substantially replicates Notion’s
+    Services". In plain words: the same ban, for the connection we built itself.
+  - For the same person to look at, **3.1(g)** "use any scraping, data harvesting, web crawlers, or other data
+    extraction methods to extract data from the API". In plain words: an import copies a customer's data out of
+    Notion, which this may be read to forbid.
+
+  On that text the entry with a pasted token **must not be switched on** without a decision of the owner or a lawyer.
+  A sign-in with Notion (a later track, TIMPVO) would answer 3.1(l), but not (c), (h) and (g). Until this line is
+  ticked: no account, no app, no token, no live check, and `intake.notion` stays off for everyone. **Importing
+  Notion's export file does not depend on this.** The same question for eight vendors is item 12.TIMP-1.
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. Then write the word `yes` or `no` behind
+    the answer line below (the line then reads `Answer: yes` or `Answer: no`). Keep that line indented by two spaces,
+    on a line of its own, or the live test stays locked: it wants both the tick and the yes. Tick this item only on
+    a yes. On a no the key stays off for good.
+  Answer:
+- [ ] **TIMPVN-2 (only after a yes to TIMPVN-1): a test workspace and its token.** Make a Notion workspace with
+  made-up data only, as point 8 of section 6 of `docs/design/part-40-vendors/notion.md` lists (every column type, a
+  database with two data sources, a two-way relation, a relation to a table that is not shared, a row with 30 links,
+  a table over 10,000 rows, archived and trashed rows, a guest in a people column, a file kept at Notion and an
+  outside one). Make an internal integration with **read content** and **user information with e-mail** only, no
+  write and no comments, share the test pages with it, and copy its token.
+  - Confirm: the integration shows exactly those two rights and no other.
+- [ ] **TIMPVN-3 (after TIMPVN-2): run the live check.** Set the token as `INTAKE_NOTION_TOKEN` outside the
+  repository, run `pnpm db:setup`, then `pnpm test:live intake-notion`. It only reads and prints counts, codes,
+  statuses and lengths, and takes more than ten minutes (it tries a cursor again after ten). Revoke the token
+  afterwards. It does not try these; try them by hand before a second run: a row archived, a row restored from the
+  trash (does its time of last edit move), a column renamed, a relation whose table is not shared.
+  - Confirm: the run passes and the table counts fit the test workspace.
+- [ ] **TIMPVN-4 (Claude, with TIMPVN-3): check the facts no page of Notion states.** Each is built on a guess:
+  - Which characters a cursor and a property id can hold, how long a cursor can be and how long it lives.
+  - How long an address or how many `filter_properties` a query takes (ours: 100 ids, 6,000 characters), and whether
+    an encoded id goes into the query as it arrived (Notion's Python and Go examples encode it again).
+  - Whether an ordinary answer carries `request_status`, whether search takes 100 results a page, and whether a
+    second page takes a smaller size.
+  - The order of rows with the same time of creation, also between queries that ask for different columns.
+  - What the items of a rollup carry as their id, whether the pieces of one text stay one item there, what stands in
+    place of the 26th mention in a text, and whether more than 100 pieces of a text, options or files are cut.
+  - Whether `time_zone` of a date is ever filled.
+  - What the made-up Notion only assumes: that a table in the trash still answers at its own address with
+    `in_trash`, and that a database still lists a data source that cannot be read, with id and name.
+  - Whether restoring a row from the trash moves its time of last edit, and whether a change of a formula, a rollup or
+    the other side of a relation does (built as if neither did; the live check asks none of these).
+  - Whether a query of 100 rows of a wide table answers within 3 seconds, and whether the request limit of a public
+    connection counts per installed workspace.
+  - Confirm: each point is ticked in the head of the file it concerns (`connectors/types/notion.ts`,
+    `intake/sources/notion*.ts`), or the code is corrected.
+- [ ] **TIMPVN-5 (only after TIMPVN-1, 3 and 4, and after TIMPVH is in main): switch it on.** TIMPVH makes it
+  impossible for a workflow step to call the reading operations; it was not in the code when this was written. Grant
+  `connectors.core` and `intake.notion` to one test workspace, then to customers. Tell a customer to share the parent
+  page **and every related table** with the integration. Nothing in the app starts a read until the import's screens
+  for connected platforms exist (TIMPVW).
+  - Confirm: the test workspace's connection test passes, and no other workspace has the key.
 
 ## Part 39: the catalogue of businesses (track TLFC)
 
@@ -1818,3 +1896,47 @@ Nothing here is needed to start any app; without the two variables a hosted app 
    - Open check: which events Stripe sends for a refund that succeeds at once (`refund.created` and `charge.refunded` are expected; point 3 shows it).
    - Open check: Stripe's currencies without decimals and with three, UGX and ISK in hundredths (from its documentation; one test invoice in HUF shows it).
    - Open check: that the staff process's key may list events, invoices, refunds and disputes, and that `events.list` with a `starting_after` it dropped, and `invoices.list` with an unknown `subscription`, answer `resource_missing`.
+
+## Connected platforms: monday.com (track TIMPVD)
+
+Nothing here was tried against monday.com. Keep the order.
+
+12.TIMPVD-1 (**owner, first**) **Have a lawyer read monday.com's terms.** The clause that matters most is Terms of Service 5.4 (viii) and (ix): the customer may not "use the Services or Sites for competitive purposes, including to develop or enhance a competing service or product", nor "encourage or assist any third party" to do so. The Developer Terms, section 2, bar using the API for a "competitive purpose". The question: may a competing CRM, at a customer's written request, read that customer's own boards through the API to move the data over? All clauses, word for word with addresses: `autobuild/archive/TIMPVD/VENDOR_TERMS.md`. Until you have answered, the monday.com connection stays off, no app is registered and no live check is run. The import from an exported file does not wait for this.
+   - Ask too: may the customer paste a personal token? monday.com's developer page on its MCP server says "Never share your API token", and an app that works that way is not approved for its marketplace; the contracts themselves do not mention tokens.
+   - Ask too: which written consent the customer gives, and who signs it (Developer Terms 4 and 7(e); Terms of Service 2.4 and 2.7).
+   - On the customer's side: it keeps "all right, title, interest and control" in its data (3.1) and must export it itself before leaving (11.4).
+   - Confirm: a yes or no for monday.com is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connection stays off.
+   - The clause's address is https://monday.com/l/legal/tos/, read on 24 December 2026; item 12.TIMP-1 asks the same for eight vendors.
+
+12.TIMPVD-2 (**owner**, only after a yes to 12.TIMPVD-1) **A monday.com test account with sample data**, as section 6 of `docs/design/part-40-vendors/monday-com.md` lists it: the ready CRM boards, two boards that link, a mirror column, classic and multi-level subitems, files, updates, a logged e-mail, call and meeting; one board with over 100 items. A second test account in the EU as well, since one address for every region has to be shown.
+   - Confirm: both accounts exist and hold the data.
+
+12.TIMPVD-3 (after 12.TIMPVD-2) **Run the live check.** Set the account's personal token as `INTAKE_MONDAY_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-monday`; run it again with the token of the EU account. It only reads and prints counts, our own codes and lengths. The token can write, so regenerate it afterwards, which ends the old one.
+   - Confirm: both runs pass, and both tokens have been regenerated.
+
+12.TIMPVD-4 (Claude, with 12.TIMPVD-3, before `intake.monday` is switched on) **Check what no live answer has shown.** Not all of it is in the live check.
+   - The largest page of boards (100 is asked).
+   - The error code of an expired cursor (not in the live check: use a cursor after 61 minutes and read the code).
+   - The default order of items (two pages without a lost row do not prove that it is stable).
+   - Whether a cursor takes another `limit` than the one that made it.
+   - Whether `boards(ids:)` answers for a board of subitems.
+   - Whether nested `subitems` are cut (compare with `subitems_ids`).
+   - What `items_count` counts.
+   - One address for EU accounts.
+   - The form of an item's `updated_at`.
+   - The size of an answer (4,194,304 bytes are accepted).
+   - Whether the `key` of a `BatteryValue` is the label's `id`.
+   - The HTTP status of `FIELD_LIMIT_EXCEEDED` and `DAILY_LIMIT_EXCEEDED` (cannot be provoked safely; the call record has it when it happens).
+   - Whether an item's `updated_at` moves when it is dragged to another group or place; the notice `rows_moved` stands on this.
+   - Whether `items_count` counts archived items, whether it is given for small boards, and whether the vendor leaves out empty values: each would put a notice on boards that lost nothing.
+   - What `support.monday.com` says on the rights of administrators and the types of users: it answered 403 and was not tried another way.
+   - Confirm: each point is noted in the head of `connectors/types/monday.ts` or `intake/sources/monday.ts`, or the code is corrected.
+
+12.TIMPVD-5 (Claude, before `intake.monday` is granted to any customer) **Three things must hold.**
+   - TIMPVH is in `main`, and every `import_*` operation of `monday` says `sources: ['import']`: without it a workflow step can call one. On 25 December 2026 (`main` at 1a94b9df16) TIMPVH is **not** in `main`; its brief (Q40.227) names the operations that are in `main`, and those of `monday` are not there yet.
+   - TIMPVG's change of `connectors/call.ts` is in `main`: without it a token sent back in JSON `\u` escapes reaches a page. On 25 December 2026 (`main` at 1a94b9df16) it is **not** in `main`.
+   - The `API-Version` constant (`MONDAY_VERSION`, `2026-10`) is one the vendor still serves: it leaves "current" on 15 January 2027 and is served after that as "maintenance", with no end dated on any page.
+   - Confirm: both changes are in `main`, the operations have the member, and the vendor's versioning page still lists the pinned version.
+
+12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
+   - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.

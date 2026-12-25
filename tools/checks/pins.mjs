@@ -209,6 +209,8 @@ const allowedMajor = {
   '@jsquash/png': '3',
   '@jsquash/resize': '2',
   '@jsquash/webp': '1',
+  // Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  graphql: '17',
 };
 
 // A package whose every version carries a suffix, with the one exact form it must match. Every

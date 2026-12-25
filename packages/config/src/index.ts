@@ -49,6 +49,7 @@ export {
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
 } from './limits.ts';
+export { lockedModules, type ModuleLock } from './locked-modules.ts';
 export {
   applyPatch,
   diffBody,
