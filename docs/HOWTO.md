@@ -540,9 +540,9 @@ required setting. Then exactly one of:
 `defineConnector` refuses: hosts in two forms, in none or in an unknown one; both or neither of `choices` and
 `label`; a setting that is missing, declared twice, not required or of the other type; no choice; options that
 differ from the keys; two choices with one `api` host; a choice whose sign-in host is another choice's `api` host;
-a host that is no full name (a wildcard, a bare domain); a `suffix` that is not a dot and a full name of two parts
-or more; `seconds` that are empty or no single host parts; a pattern that is missing, no regular expression or too
-wide (it passes a dot, a slash, an `@`, a capital, 64 characters and the like).
+a host that is no full name (a wildcard, a single word, capitals, a port, an address); a `suffix` that is not a dot
+and a full name of two parts or more; `seconds` that are empty or no single host parts; a pattern that is missing,
+no regular expression or too wide (it passes a dot, a slash, an `@`, a capital, 64 characters and the like).
 
 **Sign-in.** Every OAuth URL is written `https://{oauth}/path`; `{api}` only where the form names no `oauth` host
 at all. A written host is refused, also one of the list, and so is a placeholder in the path. The platform's client
@@ -587,7 +587,7 @@ A short example (made-up vendor; its feature key and texts are added as in "Add 
 defineConnector({
   key: 'examplecrm',
   feature: 'connectors.examplecrm', // a new key of packages/config/src/features.ts
-  nameKey: 'examplecrm.name',
+  nameKey: 'connectors:examplecrm.name',
   hosts: {
     account: {
       setting: 'account',
@@ -598,10 +598,10 @@ defineConnector({
       },
     },
   },
-  settings: [{ name: 'account', type: 'text', required: true, labelKey: 'examplecrm.account' }],
+  settings: [{ name: 'account', type: 'text', required: true, labelKey: 'connectors:examplecrm.account' }],
   secrets: [
-    { name: 'clientId', labelKey: 'examplecrm.clientId' },
-    { name: 'clientSecret', labelKey: 'examplecrm.clientSecret' },
+    { name: 'clientId', labelKey: 'connectors:examplecrm.clientId' },
+    { name: 'clientSecret', labelKey: 'connectors:examplecrm.clientSecret' },
   ],
   oauth: {
     client: 'connection',
@@ -614,9 +614,9 @@ defineConnector({
   operations: [
     {
       key: 'import_contacts',
-      labelKey: 'examplecrm.importContacts',
-      input: [{ name: 'cursor', type: 'text', labelKey: 'examplecrm.cursor' }],
-      output: [{ name: 'next', type: 'text', labelKey: 'examplecrm.next' }],
+      labelKey: 'connectors:examplecrm.importContacts',
+      input: [{ name: 'cursor', type: 'text', labelKey: 'connectors:examplecrm.cursor' }],
+      output: [{ name: 'next', type: 'text', labelKey: 'connectors:examplecrm.next' }],
       sources: ['import'],
       build: (conn, input) => ({
         method: 'GET',
@@ -629,9 +629,9 @@ defineConnector({
 });
 ```
 
-**What the gate then guarantees.** An API call goes to the `api` host alone, port 443: not to the sign-in host, and
-no redirect leaves it. A token or revoke call goes to the sign-in host of the connection's settings alone, with no
-redirect. A host of the platform or a blocked one is refused when the connection is saved. A secret is filled in
+**What the gate then guarantees.** An API call goes to the `api` host alone, port 443: not to a sign-in host
+that is another one, and no redirect leaves it. A token or revoke call goes to the sign-in host of the connection's
+settings alone, with no redirect. A host of the platform or a blocked one is refused when the connection is saved. A secret is filled in
 only where a `{{secret:<name>}}` of the gate's map stands, and the map of an API call holds no client value.
 
 **Cases to copy** (ids of `packages/server/test/connectors/account-cases.ts`; made-up vendor in

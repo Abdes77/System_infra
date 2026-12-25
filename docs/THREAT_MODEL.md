@@ -1579,7 +1579,10 @@ in the tests' names.
 **Known limits.**
 
 - Token requests with a customer's own client are not counted per host, so a tenant can try credentials at a
-  vendor's address, one new connection after another.
+  vendor's address: one new connection after another, or one connection whose client is given anew each time,
+  which also ends the 15 minutes after a refusal.
+- The client id of a customer's own client is cleaned from every answer, so a short numeric id also blanks numbers
+  that contain it. The track of the first connector with `client: 'connection'` decides whether the id needs hiding.
 - A connection that moves leaves the old grant alive at the vendor: an update asks for no revoke.
 - A token answer that names another account (`instance_url`, `api_domain`) is not compared with the setting.
 - A connector that joins three or more inputs, or an input and a brace of its own, with nothing between them could
@@ -1592,7 +1595,8 @@ in the tests' names.
 - The time of a call is not equal for every body; the first cleaning pass of a 5 MB answer made to be slow can take
   about a second.
 - A vendor that needs a typed token and a value of ours in one request cannot be built until the gate cleans values
-  the caller names in a pass of their own (`packages/egress`).
+  the caller names in a pass of their own (`packages/egress`). A vendor that lets its customer choose the text of an
+  access token is the same case, and no check of `defineConnector` can see that: whoever writes the connector must.
 - With account hosts, a sign-in begun on the code before the second state box has to be started again.
 - **A sign-in state without its second box is still taken for fixed hosts** (finding F1 of the independent review,
   accepted in TIMPVHS07b; it was for the deploy). It leaves open, inside one tenant: a connection removed and made

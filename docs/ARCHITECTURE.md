@@ -12059,7 +12059,7 @@ both. Another update (name, status, a setting that moves no host) keeps them. A 
 
 | Value | The connector's code | The gate's secrets | Cleaned from what comes back |
 | --- | --- | --- | --- |
-| A secret a person types (`token` and the like) | yes | yes | yes |
+| A secret a person types (`token` and the like) | yes | yes | yes, when the request used it or `cleanSecrets` names it |
 | The access token | `deriveSecrets`, `cleanSecrets` | `oauthAccessToken` | yes |
 | The refresh token | no | no (in the body of the token and revoke requests) | yes, second pass |
 | `clientId`, `clientSecret` of the connection | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass |
@@ -12094,4 +12094,5 @@ not give.
 | An import that meets `secrets_unavailable` | the source code `signed_out` |
 
 A row without a secret box whose settings and host were both changed to another account that fits cannot be told
-from one the tenant made; it reaches that host of the constants with nothing.
+from one the tenant made; it reaches that host of the constants with no secret of a connection. A connector with
+`platformSecrets` still sends its own value there, as it does to every host of its list.

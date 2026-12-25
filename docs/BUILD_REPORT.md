@@ -7609,7 +7609,10 @@ with the customer's own client, carry an app key of the platform, send token req
 vendor leaves out and close an operation to callers (`docs/ARCHITECTURE.md`, "Hosts and clients that belong to a
 customer (track TIMPVH)"; how to use it: `docs/HOWTO.md`). Nothing changes for people using the app: no connector
 of `main` uses the new members, except that Pipedrive's `import_*` operations can no longer be called by a
-workflow step. No migration, no procedure, no screen. No file was copied and no dependency added.
+workflow step. Inside, every OAuth connector is held to the track's rules too: a sign-in state has a second sealed
+box, a scope or an error of a token answer that repeats a secret of the exchange is dropped, and a connection whose
+box does not open is refused before a refresh asks the vendor. No migration, no procedure, no screen. No file was
+copied and no dependency added.
 
 | Step | What | State | Full `pnpm verify` of the step |
 | --- | --- | --- | --- |
