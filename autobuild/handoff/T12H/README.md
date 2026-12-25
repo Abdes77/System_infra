@@ -1,10 +1,10 @@
 # Hand-over of track T12H (chain F)
 
-Written 25 December 2026, 13:45 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
+Written 25 December 2026, 15:35 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
 
 - **Closed** (table in `autobuild/GITHUB_VERIFY.md`): T12HS01, T12HS01b, T12HS01c.
-- **T12HS02a** is built and reviewed (c7f9adadc) and not closed: its first local full verify (57e8826e6) had one red of 115,865,
-  a time miss of main, repaired in main's pull request 251, which is merged (4240a11a5). It closes with the next full run.
+- **T12HS02a** (c7f9adadc) and **T12HS02b** (1b2afba0b) are built and reviewed, not closed: they wait for the next full run. The first
+  local run (57e8826e6, T12HS02a) had one red of 115,865, a time miss of main that main has repaired (pull request 251, merged).
 - **One full run for up to four steps** (`autobuild/GITHUB_VERIFY.md`): the next one on the head after T12HS03 or T12HS04a. It needs
   about 80 minutes with nothing beside it.
 - **The plan** (28 steps) holds the corrections of all seven readings of 25 December; no plan change is waiting.
