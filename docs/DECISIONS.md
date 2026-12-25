@@ -12693,3 +12693,8 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TIP9S07a review (stand-in only, for TIP2 to confirm): a new value releases the earlier ones of its kind, never one that came in the same call; when the main identifier is released, the new value takes its place.
 - TIP9S07a review: "no event" of `orderUnit` is read as no `unit.received`, as D27 speaks of the event; `unit.state.changed` and `unit.holder.changed` are still raised, since both did change.
 - TIP9S07a review: an internal sale is written after the unit went on only into the holding right before the sister entity's, also when the unit was `delivered` by then; never past a customer in between.
+- TIP9S07b: the shared suite takes a harness (`unitsSuite(harness)`) where the spec writes `unitsSuite(api)`: the real functions need a transaction, a caller and registrations that end with the case.
+- TIP9S07b: `needs` of a case has a third value, `checks`, for the holds of TIP7, beside `unit` (TIP2) and `money` (TIP3).
+- TIP9S07b: an owner in the registrations of the suite is registered and on (`true`), registered and off (`false`) or not registered (absent), so that "off" and "nobody" are both tested.
+- TIP9S07b: "the last sold period that stands", whose price the margin takes, is that of the present holding of ours, else of the last one: a unit bought back or passed to a sister entity is not sold, so its margin is of the asked price and the costs of the new holding (10.2: "sold: `sale_price`, else `asked_price`").
+- TIP9S07b: a lower reading is kept and marked but does not become `usage_amount`, as the track's spec says ("a lower reading does not change the stored last reading"); 3.2 has only "the last accepted reading". TIP2 does the same.

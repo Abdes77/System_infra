@@ -192,14 +192,26 @@ describe('the public surface of @erp/units', () => {
     }
   });
 
-  it('names the stand-in in the entry "./testing"', async () => {
+  it('names the stand-in and the shared suite in the entry "./testing"', async () => {
     const testing = readFileSync(join(pkgRoot, 'src/testing/index.ts'), 'utf8');
     expect(exportedNames(testing)).toEqual({
-      values: ['createPretendedUnits'],
-      types: ['PretendedOptions', 'PretendedUnits', 'UnitEvent'],
+      values: ['createPretendedUnits', 'pretendedHarness', 'unitsSuite'],
+      types: [
+        'PretendedOptions',
+        'PretendedUnits',
+        'UnitEvent',
+        'UnitsBench',
+        'UnitsCase',
+        'UnitsHarness',
+        'UnitsRegistrations',
+      ],
     });
     expect(hasOtherExportForm(testing)).toBe(false);
-    expect(Object.keys(await import('../src/testing/index.ts'))).toEqual(['createPretendedUnits']);
+    expect(Object.keys(await import('../src/testing/index.ts')).sort()).toEqual([
+      'createPretendedUnits',
+      'pretendedHarness',
+      'unitsSuite',
+    ]);
   });
 
   it('has the entries "." and "./testing", no dependency and "sideEffects": false', () => {
