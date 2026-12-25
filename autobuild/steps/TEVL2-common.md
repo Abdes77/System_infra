@@ -7,7 +7,7 @@ Read this file whole beside your brief. Where they differ, your brief wins.
 The gate does not run `pnpm verify` (over 1,000 s on these 4-CPU containers with every test
 passing; `autobuild/CHAIN_C.md` difference 8). It runs your step's checks, then
 `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and wants the line
-`Verify: exit 0 in <n> s` in your report. (TEVL2S08 is the exception: its gate runs the full verify.)
+`Verify: exit 0 in <n> s` in your report. (TEVL2S08: the builder's and the reviewer's full runs are the measure too; last TEVL2S08 line of `docs/DECISIONS.md`.)
 
 While you work, run the narrowest test. **You run the full `pnpm verify` once, to its end**, when the
 work and the rest of the report are done. Run nothing beside it. With `ID` your step id:

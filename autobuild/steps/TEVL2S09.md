@@ -39,7 +39,9 @@ The documents describe what was built, as added sections and lines only (`autobu
   (`grep -n 'inbox' docs/HUMAN_TODO.md`) whether TINB3 or TINB4 left a line that asks for the same: then name it in yours.
 - `docs/BUILD_REPORT.md`, new section `## Final build, track TEVL2` at the end: what was built; the
   readings of TEVL2S08 in a table `| Measure | Reading | Target | Verdict |` (verify, test:e2e,
-  check:selftest, KE3, KE4, KEB); "Not verified: a live run against a real model (no key;
+  check:selftest, KE3, KE4, KEB; verify is "missed on time, every test passed": 3,541 s and 3,133 s against 1,000 s); that K1 to K7
+  were not measured again and stand as on `main`, where `kpi:k1` finds 0 leaks but passes its 240 s limit and is
+  recorded as `fail` in `docs/acceptance/suites.json` (check the entry before you write it); "Not verified: a live run against a real model (no key;
   `docs/HUMAN_TODO.md` TEVL2-1)"; what was ported from the owner's repository
   (businesses, profiles, twelve customers, checks, scripts) and what is new; the reviews of the steps (all on Opus at high, none on Fable; the
   steps change no product code, so nothing of isolation, sign-in or permissions); and, apart from them, what
