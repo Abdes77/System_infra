@@ -15,7 +15,7 @@ A second reading of TPO12S02c wrote 21 wrong readers and some 90 odd requests. T
 
 ## Owns
 
-`packages/posts-wire-google/src/request.ts`, `test/recorded/{run,run.test}.ts`, `test/{request,accounts,post}.test.ts`; `docs/DECISIONS.md`. If a new case shows a fault in another file of `src/`, repair it there and say so in the report.
+`packages/posts-wire-google/src/{request,accounts,post}.ts`, `test/recorded/{run,run.test}.ts`, `test/{request,accounts,post,account-of}.test.ts`; `docs/DECISIONS.md`. If a new case shows a fault in another file of `src/`, repair it there and say so in the report.
 
 ## Do not change
 
@@ -48,12 +48,36 @@ If a key legitimately reads one of Google's errors as something else (404 at a c
 - `test/accounts.test.ts`: `{"nextPageToken":"p2"}` and `{"locations":[],"nextPageToken":"p2"}` with two accounts open: `next` asks the **same** account with `places` `p2`; `{"accounts":[],"nextPageToken":"a2"}`: a step with `accounts` `a2`; a `nextPageToken` that is a number, a list or an object, on both levels: `unclear`; an address without `addressLines`, one that is null, and one whose `addressLines` is a text: read without a throw.
 - `test/post.test.ts`: an answer `{"name":…,"state":"LIVE"}` without `searchUrl`, and with one that is no address: published, `url` null, no throw.
 
+**5. Three small faults of TPO12S03**, found by a second reading of it:
+
+- `src/post.ts`: `media: [undefined, picture]`, `[, picture]` and `new Array(1)` go out without a picture. No picture means `media.length === 0`; an entry that is no object is a `TypeError`.
+- `src/post.ts`: the day `0000-01-01` is sent as `year: 0`, and a date without a year is another thing. `eventOf` refuses the year 0000.
+- `src/accounts.ts`: a `title` of blanks alone makes the page `unclear`, like an empty one.
+
+**6. Mistakes that stayed green** (73 were planted in `src/{accounts,post,account-of}.ts`, 40 were seen by nobody). The code is right; each gets a test, seen red once with its mistake planted:
+
+`test/accounts.test.ts`
+- two pages of accounts, each account with **one** page of places: the token of accounts survives the walk (`accounts: step.places === null ? null : step.accounts` loses every account from the 21st on, and the list looks whole);
+- exactly 20 accounts with a token on a page: read, all 20 walked, then the next page (`>=` for `>`, in both places; the 20th left out);
+- `metadata.canOperateLocalPost` true without `hasVoiceOfMerchant` is `not_verified`; a place without address lines keeps postal code and town in `detail`; `readFacts` with the name in another case is `unclear`.
+
+`test/post.test.ts`
+- `readPublish` for `locations/71`: names of `locations/7`, `/711`, `/171` and `Locations/71` are `unclear`;
+- the whole body of an offer with a picture, an event with a picture, an event with the button `call`, an event without a button (no `callToAction`);
+- with `linkCode` set, `https://Shop.Example.com`, `https://shop.example.com/a/../b` and one without a path stand in the link, in `redeem_at` and in the picture's address sign for sign, and nothing is added;
+- the text `Cafe\u0301` (not composed), a text and a `code` with blanks at both ends, `pt-BR`: as handed in; `heading: ' '` and `terms: ' '` are refused;
+- the thrown texts are searched for a planted word in the text, `heading`, `code`, `terms`, both days and `alt` too;
+- an offer that began last week and ends next week goes out; a 403 with the quota of 0 stays `not_approved`.
+
+`test/account-of.test.ts`, one row each: the host, `Accounts`, `locations` and `localPosts` in other cases; `accounts/-`, `accounts/..`, `accounts/x%2Fy` before a good place; `locations/-`; lower-case hex and `+` in a value of the query. Where the brief of TPO12S03 does not settle a row, the narrower reading counts: null.
+
 ## Done when
 
 - `test/request.test.ts`: every method at every path of the map, the 6 allowed pairs written and all others refused; each point of item 2; no thrown text holds a planted word.
 - `test/recorded/run.test.ts` plants, each named in square brackets with the case that falls: `[throws at a missing member]`, `[throws at another kind]`, `[reason as code]`, `[gone at any 404]` (a reader that takes Google's 404 for done). Lists of falling cases are written out in full.
-- Each test of item 4 was seen red with its fault planted in `src/accounts.ts` or `src/post.ts` (token dropped at an empty page; the token read without `pageToken`; `lines.join` without a look; `searchUrl` read without a look), then the file restored: a list in the report.
-- `docs/DECISIONS.md` has `- TPO12S03b: …`: the method belongs to the path.
+- Item 5 has a test for each point. Each test of items 4 and 6 was seen red with its fault planted in `src/accounts.ts` or `src/post.ts` or `src/account-of.ts` (for item 4: token dropped at an empty page; the token read without `pageToken`; `lines.join` without a look; `searchUrl` read without a look), then the file restored: a list in the report.
+- `docs/DECISIONS.md` has `- TPO12S03b: …`: the method belongs to the path; the year 0000 is refused.
+- The report has `For TPO1:`: `accountOf` answers null alike for the two addresses of `accounts` and for everything it does not know, so the gate sends a request without a place only when it built it with `accounts()` itself; and tokens that go round in a ring (a, b, a) are walked for ever, for only the token just used is refused: the caller of `accounts`, and TPO2 for the look, stop after a fixed number of steps and then say "not read to the end". `For TPO9:`: `checkPost` takes the day `0000-01-01`.
 - The gate's commands exit 0; the package's tests stay under 30 s; `Rule 14: nothing generic in this step`.
 
 ## Out of scope

@@ -474,7 +474,7 @@
       "kind": "harden",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Few repairs, each named with its place, its rule and its test; the opus review writes wrong readers of its own, because the readers of TPO12S05 are judged by this run.",
+      "why": "Repairs and tests, each named with its place and its rule; the opus review writes wrong readers of its own, because the readers of TPO12S05 are judged by this run.",
       "depends_on": [
         "TPO12S03"
       ],

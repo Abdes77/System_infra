@@ -46,7 +46,7 @@ const TESTS = {
   TPO12S02b: { 'errors.test.ts': 40 },
   TPO12S02c: { 'errors.test.ts': 108, 'request.test.ts': 70, 'read.test.ts': 145, 'recorded/run.test.ts': 125 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
-  TPO12S03b: { 'request.test.ts': 105, 'accounts.test.ts': 68, 'post.test.ts': 135, 'recorded/run.test.ts': 160 },
+  TPO12S03b: { 'request.test.ts': 105, 'accounts.test.ts': 73, 'account-of.test.ts': 58, 'post.test.ts': 148, 'recorded/run.test.ts': 160 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 196 },
   TPO12S06a2: { 'caller.test.ts': 20 },
