@@ -118,7 +118,11 @@ beforeAll(async () => {
   );
   inboxModelHooks.writeUsage = async () => {};
   inboxModelHooks.runtime = {
-    get: async () => ({ limits: { aiRequests: 10_000 } }) as unknown as TenantState,
+    // With a month's quota in force, so the reading of it before each reply is in the time.
+    get: async () =>
+      ({
+        limits: { aiRequests: 10_000, 'ai.tokens_month': 1_000_000_000, 'limits.enforce': 1 },
+      }) as unknown as TenantState,
   };
   modelHooks.languageModel = new MockLanguageModelV4({
     doGenerate: async () => ({

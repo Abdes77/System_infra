@@ -1756,6 +1756,8 @@ Correction (review of TINB3S12): past the limit the conversation is not held. Th
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
 
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
+
 ## Inbox AI: a stuck lease or an unanswered conversation
 
 Use this when a customer wrote and the AI did not answer, though the channel is in mode `auto`.
@@ -1956,6 +1958,7 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 | `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
 | `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
 | `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_ai_month_limit` | page | The workspace's AI tokens of the month (`ai.tokens_month`) are used up; the page is read again by the first crawl after the month's end (UTC) or after the limit is raised. No crawl starts by itself: press "Read the site now". |
 | `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
 | `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
 
@@ -2230,6 +2233,9 @@ without its own `limits.enforce`:
   (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
 - a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
   `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- a job that would ask a model past `ai.tokens_month` does not: a workflow's AI step fails with
+  `ai_monthly_limit`, an inbox reply is not sent (turn `limit`, one `inbox.handoff` notice a UTC
+  day), a web page of the knowledge base waits with `knowledge_ai_month_limit`;
 - `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
   (`records.importStart` must be used);
 - the client app retries a refused read twice and shows one toast for a refused write.

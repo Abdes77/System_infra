@@ -1593,7 +1593,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Call `knowledge.sources.add` with the site's address (`example.com` is read as `https://example.com`). The outgoing-call gate checks it: a refused address answers `VALIDATION` `knowledge_url_refused` (the gate's code, such as `address_not_public` or `host_not_allowed`, in `message`). A workspace has one source.
 3. What happens: the job `knowledge.crawl` reads up to 60 pages, up to 3 links deep, honouring robots.txt (agent `VanyreBot`), in slices of about 14 s. Each page with new text is given to the job `knowledge.extract`, which asks the model for short facts with their quotes, keeps only those code has checked, and stores them as website facts. Watch the source's `status` in `knowledge.sources.list` (`queued`, `crawling`, `ready`, `failed`), `lastCrawlAt`, `pagesFound` and `lastErrorCode`; the facts are in `knowledge.items.list`.
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
-5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
+5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
 
 ## Use the knowledge base from a module
@@ -1831,7 +1831,11 @@ A ceiling on a stored amount, checked before a procedure grows it.
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
    `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
-6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
+   `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
+   a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
+   lists every caller of the model adapter and turns red for one that is not listed.
+7. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
    then `pnpm check`.
 
 ## Do bulk work in slices
