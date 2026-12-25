@@ -1,0 +1,241 @@
+// Helpers of the deletion tests (T11FS05, docs/design/part-11.md 2.10, 2.11, 4.6): local stores in
+// fresh folders, closed tenants, audit rows planted in both audit tables, the audit log as the
+// database holds it and as the retained files hold it, and a deletion run to its end through the
+// lifecycle tick's inline run, with a stop after every phase and budget stops in between.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { AUDIT_LOG_SOURCE } from '@erp/db';
+import { withConn } from '@erp/db/testing';
+import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
+import { seedTenant } from '@erp/server/testing';
+import { vi } from 'vitest';
+import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
+import { opsStore } from '../../src/lifecycle/ops-store.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
+
+export const unique = (prefix: string): string =>
+  `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+
+/** Fresh folders for the object store (FILES_DIR) and the ops store (OPS_DIR), stubbed. */
+export function stubStores(): { objectsDir: string; opsDir: string; objects: LocalObjectStore } {
+  const objectsDir = mkdtempSync(join(tmpdir(), 'erp-delete-objects-'));
+  const opsDir = mkdtempSync(join(tmpdir(), 'erp-delete-ops-'));
+  vi.stubEnv('FILES_S3_BUCKET', '');
+  vi.stubEnv('OPS_S3_BUCKET', '');
+  vi.stubEnv('NODE_ENV', 'test');
+  vi.stubEnv('APP_ENV', 'test');
+  vi.stubEnv('FILES_DIR', objectsDir);
+  vi.stubEnv('OPS_DIR', opsDir);
+  return { objectsDir, opsDir, objects: createLocalObjectStore(objectsDir) };
+}
+
+/** A seeded tenant, closed unless `active`. */
+export async function newTenant(
+  label: string,
+  state: 'closed' | 'active' = 'closed',
+): Promise<{ tenantId: string; subdomain: string }> {
+  const subdomain = unique(label);
+  const seeded = await seedTenant({
+    subdomain,
+    plan: 'standard',
+    users: [`${unique(label)}@example.test`],
+  });
+  if (state === 'closed') await setStatus(seeded.tenantId, 'closed');
+  return { tenantId: seeded.tenantId, subdomain };
+}
+
+export async function setStatus(tenantId: string, status: 'closed' | 'active'): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update platform.tenants
+          set status = $2, closed_at = case when $2 = 'closed' then now() end
+        where id = $1::uuid`,
+      [tenantId, status],
+    ),
+  );
+}
+
+/** Runs `fn` on the tenant database as the migrator with the tenant set, in one transaction. */
+export async function inTenant<T>(
+  tenantId: string,
+  fn: (q: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>) => Promise<T>,
+): Promise<T> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await c.query(`select set_config('TimeZone', 'UTC', true)`);
+      const out = await fn((sql, params) => c.query(sql, params ?? []));
+      await c.query('commit');
+      return out;
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+}
+
+export interface PlantedAudit {
+  table: 'audit_log' | 'audit_log_v2';
+  id: string;
+  at: string;
+}
+
+/** Audit rows of the tenant in the named tables, each with a detail that names its id. */
+export async function plantAudit(tenantId: string, rows: readonly PlantedAudit[]): Promise<void> {
+  await inTenant(tenantId, async (q) => {
+    for (const r of rows) {
+      await q(
+        `insert into tenant.${r.table}
+           (tenant_id, id, at, action, object_kind, object_id, detail, request_id)
+         values ($1::uuid, $2::uuid, $3::timestamptz, 'test.planted', 'test', $2::text,
+                 jsonb_build_object('planted', $2::text, 'big', 12345678901234567890::numeric),
+                 'req-delete-test')`,
+        [tenantId, r.id, r.at],
+      );
+    }
+  });
+}
+
+/** The tenant's audit log as the database holds it: id → the row as JSON (times in UTC). */
+export async function auditLog(tenantId: string): Promise<Map<string, unknown>> {
+  const rows = await inTenant(tenantId, (q) =>
+    q(
+      `select a.id::text as id, to_jsonb(a)::text as line from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid`,
+      [tenantId],
+    ),
+  );
+  return new Map(rows.map((r) => [String(r.id), JSON.parse(String(r.line))]));
+}
+
+/** Rows of each audit table of the tenant. */
+export async function auditCounts(
+  tenantId: string,
+): Promise<{ audit_log: number; audit_log_v2: number }> {
+  return inTenant(tenantId, async (q) => {
+    const [old] = await q('select count(*)::int as n from tenant.audit_log where tenant_id = $1', [
+      tenantId,
+    ]);
+    const [v2] = await q(
+      'select count(*)::int as n from tenant.audit_log_v2 where tenant_id = $1',
+      [tenantId],
+    );
+    return { audit_log: Number(old?.n), audit_log_v2: Number(v2?.n) };
+  });
+}
+
+/** The rows of a retained file of the ops store, parsed. */
+export async function retainedLines(key: string): Promise<Record<string, unknown>[]> {
+  const store = opsStore();
+  if (!store) throw new Error('no ops store');
+  const bytes = await store.read(key);
+  if (!bytes) throw new Error(`no retained file ${key}`);
+  return gunzipSync(Buffer.from(bytes))
+    .toString('utf8')
+    .split('\n')
+    .filter((l) => l !== '')
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+}
+
+/** The registered retained files of the tenant, oldest period first. */
+export async function registered(tenantId: string) {
+  return withConn('migrator', 'platform', (c) =>
+    c.query<{
+      object_key: string;
+      kind: string;
+      source: string;
+      period_from: string;
+      period_to: string;
+      expires_at: string;
+      rows: string;
+      bytes: string;
+      sha256: string;
+    }>(
+      `select object_key, kind, source,
+              to_char(period_from at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as period_from,
+              to_char(period_to at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as period_to,
+              to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at,
+              rows, bytes, sha256
+         from platform.retained_archives where tenant_id = $1::uuid
+        order by period_from, object_key`,
+      [tenantId],
+    ),
+  );
+}
+
+/** `count(*)` of `from <sql>` on the platform database, `$1` being the tenant id. */
+export const platformCount = async (sql: string, tenantId: string): Promise<number> =>
+  Number(
+    (
+      await withConn('migrator', 'platform', (c) =>
+        c.query<{ n: number }>(`select count(*)::int as n from ${sql}`, [tenantId]),
+      )
+    )[0]?.n ?? -1,
+  );
+
+/** The operation row as the migrator reads it. */
+export async function operationRow(id: string) {
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query<{
+      state: OperationState;
+      error_code: string | null;
+      requested_by: string | null;
+      not_before: Date;
+      result: Record<string, unknown> | null;
+      progress: Record<string, unknown>;
+      cursor: Record<string, unknown>;
+    }>(
+      `select state, error_code, requested_by::text as requested_by, not_before, result, progress,
+              cursor
+         from platform.tenant_operations where id = $1::uuid`,
+      [id],
+    ),
+  );
+  return row;
+}
+
+export interface RunToEndOptions {
+  runner: LifecycleRunner;
+  /** Milliseconds of each inline run's budget on the fake clock. */
+  budgetMs?: number;
+  /** Milliseconds the fake clock moves at each reading (budget stops inside the phases). */
+  step?: number;
+  /** Called between two inline runs. */
+  between?: (state: OperationState | null) => Promise<void> | void;
+  maxRuns?: number;
+}
+
+/**
+ * Runs operation `id` inline until it ends: each run starts 61 s later on the tick's time line
+ * (past the lease a throw kept) with a fake clock moved `step` ms at each reading. Answers the
+ * last state and how many runs it took.
+ */
+export async function runToEnd(
+  id: string,
+  options: RunToEndOptions,
+): Promise<{ state: OperationState | null; runs: number }> {
+  const base = Date.now();
+  let state: OperationState | null = null;
+  let runs = 0;
+  const max = options.maxRuns ?? 200;
+  while (runs < max) {
+    runs += 1;
+    let t = 0;
+    const step = options.step ?? 0;
+    state = await runOperationInline(id, options.budgetMs ?? 60_000, {
+      now: new Date(base + runs * 61_000),
+      clock: () => {
+        t += step;
+        return t;
+      },
+      seams: { runners: { delete: options.runner } },
+    });
+    if (state === 'done' || state === 'failed' || state === 'cancelled') break;
+    if (state === 'queued') break;
+    await options.between?.(state);
+  }
+  return { state, runs };
+}

@@ -1,6 +1,6 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.core` for the facts and the search) and, for every procedure but
+// source, `knowledge.playbooks` for the playbook, `knowledge.core` for the facts and the search) and, for every procedure but
 // `knowledge.search`, the grant `customize` before a handler runs. The handlers are thin: the
 // source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`) and the
 // retrieval (`../knowledge/retrieve.ts`) do the work in the caller's tenant only, so an id of
@@ -14,11 +14,17 @@
 // refuse the call anyway (an id of another tenant, a crawl under way, an address the gate
 // refuses, a second source) and before the write.
 //
+// The playbook (TKNW2S07, Q37.24): the segment is the trade of the tenant's AI settings
+// (`readAiSettings`), read here on every call and named by no input; the override store
+// (`../knowledge/playbooks.ts`) checks the section and its content.
+//
 // Answers carry no person id (`edited` is a boolean), no job payload and no page text.
 import { authDb, ValidationError } from '@erp/db';
 import { siteHosts } from '@erp/knowledge';
+import { applyOverrides, placeholderPlaybook, tradeSegment } from '@erp/knowledge/playbooks';
 import { egress } from '../adapters/egress.ts';
 import { countRequest } from '../auth/rate-limit.ts';
+import { readAiSettings } from '../inbox/ai/settings.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../knowledge/errors.ts';
 import {
   archiveItem,
@@ -28,6 +34,12 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
+import {
+  publishedPlaybook,
+  readOverrides,
+  resetOverride,
+  setOverride,
+} from '../knowledge/playbooks.ts';
 import { retrieveKnowledge } from '../knowledge/retrieve.ts';
 import { siteOf, sitePolicy } from '../knowledge/site.ts';
 import {
@@ -221,6 +233,52 @@ export const knowledge = {
     pin: impl.knowledge.items.pin.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
       return guarded(errors, async () => itemOut(await pinItem(t.db, t.actor, input)));
+    }),
+  },
+
+  playbook: {
+    get: impl.knowledge.playbook.get.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      const { trade } = (await readAiSettings(t.db)).settings.playbook;
+      const segment = tradeSegment(trade);
+      const published = await publishedPlaybook(segment);
+      const overrides = await readOverrides(t.db);
+      const base = published?.document ?? placeholderPlaybook(trade).document;
+      const applied = applyOverrides(base, overrides);
+      const valid = new Set<string>(applied.overridden);
+      return {
+        segment,
+        version: published?.version ?? null,
+        placeholder: published === null,
+        // The inbox uses the placeholder as it is, so the answer shows it without the overrides.
+        document: published === null ? base : applied.document,
+        overriddenSections: published === null ? [] : [...applied.overridden],
+        overrides: overrides.map((o) => ({
+          section: o.section,
+          version: o.version,
+          baseVersion: o.baseVersion,
+          valid: valid.has(o.section),
+          updatedAt: o.updatedAt.toISOString(),
+        })),
+      };
+    }),
+
+    override: impl.knowledge.playbook.override.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { trade } = (await readAiSettings(t.db)).settings.playbook;
+        const published = await publishedPlaybook(tradeSegment(trade));
+        return setOverride(t.db, t.actor, {
+          section: input.section,
+          content: input.content,
+          baseVersion: published?.version ?? null,
+        });
+      });
+    }),
+
+    reset: impl.knowledge.playbook.reset.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () => resetOverride(t.db, t.actor, { section: input.section }));
     }),
   },
 

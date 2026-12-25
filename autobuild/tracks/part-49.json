@@ -1,0 +1,64 @@
+{
+ "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-49.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TBUY1",
+   "part": 49,
+   "name": "The purchase case: offers from sellers matched to wishes, the highest bid calculated from expected price, costs and margin, approval below the margin, and decisions with reasons and a report (B: 05.01, 05.05, 05.06)",
+   "needs": [
+    "TIP3"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tbuy1",
+   "priority": 6
+  },
+  {
+   "id": "TBUY2",
+   "part": 49,
+   "name": "Market value of a unit with confidence and freshness, comparable units, demand and price outlook, from the company's own sales and from licensed market data behind an adapter with a stand-in (B: 05.02, 05.03, 05.04)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tbuy2",
+   "priority": 6
+  },
+  {
+   "id": "TBUY3",
+   "part": 49,
+   "name": "A unit taken in as part of a payment, its outstanding loan included, and paying a private seller over several lines with the difference billed (B: 05.07, 05.10)",
+   "needs": [
+    "TBUY1",
+    "T15I",
+    "T17I"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tbuy3",
+   "priority": 6
+  },
+  {
+   "id": "TBUY4",
+   "part": 49,
+   "name": "Consignment: selling for an owner with term, notice, renewal, commission and a final settlement (B: 05.08)",
+   "needs": [
+    "TBUY3",
+    "TSAL4"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tbuy4",
+   "priority": 6
+  },
+  {
+   "id": "TBUY5",
+   "part": 49,
+   "name": "One supplier bill split over several units, the parts always adding up to the bill (B: 05.09)",
+   "needs": [
+    "TIP3",
+    "T17I"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tbuy5",
+   "priority": 6
+  }
+ ]
+}

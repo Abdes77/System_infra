@@ -26,6 +26,7 @@ import { type OutboxEvent, type TenantReadTx, type TenantWriteTx, ValidationErro
 import { jobEvent } from '@erp/jobs';
 import { ConflictError } from '@erp/records';
 import { defaultAiSettings, parseAiSettings } from '../ai/settings.ts';
+import { SCOPE_IDENTITIES_SQL } from '../lead-scope.ts';
 import type { InboxRecords } from '../records.ts';
 
 /** The reply job (`../ai/reply/job.ts`); queued by name by a release and by the reply's commit. */
@@ -202,22 +203,58 @@ export async function releaseLead(
 }
 
 /**
+ * The live holds that count for a conversation, as `leadPaused` describes them. Parameters: `$1`
+ * the tenant id, `$2` the conversation id, `$3` whether a hold of reason `ai` is left out.
+ */
+const LEAD_HOLDS_SQL = `select l.until from (${LEAD_THREADS_SQL}) l
+        where l.live and (not $3::boolean or l.reason is distinct from 'ai')
+          and (l.conversation_id = $2::uuid
+               or (l.reason is distinct from 'ai' and l.until <> 'infinity')
+               or exists (select 1 from tenant.inbox_threads own
+                           where own.tenant_id = $1::uuid
+                             and own.conversation_id = l.conversation_id
+                             and own.identity_id in (${SCOPE_IDENTITIES_SQL})))`;
+
+/**
  * Whether the lead of `conversationId` is held: a thread of the lead (or the conversation's own)
  * has a live `ai_paused_until`. `exceptAi`: a hold of reason `ai` (the AI's own handover) does not
  * count (the send-time withhold). A thread the lead opens after a member's hold is held too.
+ *
+ * A thread outside the conversation's scope (`../lead-scope.ts`: the lead was joined by what a
+ * website visitor typed) holds it only by a person's hold with an end. The AI's own handover
+ * there is not counted: a visitor who types V's address and asks for a person would silence V. Nor
+ * is a hold without an end, which may be such a handover a member then answered (`pauseLead` keeps
+ * the later end): the member's answer held V's open threads themselves, for the member's own time.
  */
 export async function leadPaused(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
   options: { exceptAi?: boolean } = {},
 ): Promise<boolean> {
-  const [row] = await tx.query<{ paused: boolean }>(
-    `select exists (
-       select 1 from (${LEAD_THREADS_SQL}) l
-        where l.live and (not $3::boolean or l.reason is distinct from 'ai')) as paused`,
-    [tx.tenantId, conversationId, options.exceptAi === true],
-  );
+  const [row] = await tx.query<{ paused: boolean }>(`select exists (${LEAD_HOLDS_SQL}) as paused`, [
+    tx.tenantId,
+    conversationId,
+    options.exceptAi === true,
+  ]);
   return row?.paused === true;
+}
+
+/**
+ * When the lead of `conversationId` is free again: the latest end (ISO, UTC) among the live holds
+ * `leadPaused` counts; null when one of them holds until released, or when there is none.
+ */
+export async function leadPausedUntil(
+  tx: TenantReadTx | TenantWriteTx,
+  conversationId: string,
+): Promise<string | null> {
+  const [row] = await tx.query<{ until: string | null }>(
+    `select case when max(h.until::timestamptz) = 'infinity' then null
+            else to_char(max(h.until::timestamptz) at time zone 'utc',
+                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as until
+       from (${LEAD_HOLDS_SQL}) h`,
+    [tx.tenantId, conversationId, false],
+  );
+  return row?.until ?? null;
 }
 
 /** Sets the conversation's bound `ai_state` to `value` when it holds another (best effort). */

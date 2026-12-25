@@ -1,6 +1,6 @@
 // T02AS19: the worker of the upgrade rehearsal (tools/rehearse/upgrade.mjs, KPI K4). It runs as
 // `apps/worker/src/main.ts` does: `registerServerJobs()`, then `startWorker` as the client role
-// on the queues `interactive`, `automation`, `bulk` and `pdf`, dispatching, with the build of
+// on the queues `interactive`, `automation`, `bulk`, `pdf` and `webhooks`, dispatching, with the build of
 // `BUILD_ID` (trimmed; null when empty) in its heartbeat; it stops on SIGTERM and exits 0. Always
 // started as `node --import tsx tools/rehearse/worker.ts` (never through the `tsx` command, whose
 // wrapper process would take a signal meant for the worker).
@@ -98,7 +98,7 @@ async function main(): Promise<void> {
   const worker = await startWorker({
     role: 'client',
     kind: 'worker',
-    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
     dispatch: true,
     build,
   });

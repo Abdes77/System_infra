@@ -162,6 +162,7 @@ describe('one month at a time', () => {
         const bands = [
           { belowPct: 99.95, creditPct: 5 },
           { belowPct: 98.5, creditPct: 30 },
+          { belowPct: 9.5, creditPct: 50 }, // as text it would stand first
         ];
         expect(await writeSchedule(bands)).toEqual(bands);
         expect(await readSchedule()).toEqual(bands);

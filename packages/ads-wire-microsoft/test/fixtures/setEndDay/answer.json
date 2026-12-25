@@ -1,0 +1,28 @@
+{
+  "operation": "setEndDay",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows the answer of a change that went well (Open: answer of a change).",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupIds": ["9000000401", "9000000402", "9000000403"],
+    "endDay": "2027-02-28"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "id": "9000000301"
+    }
+  }
+}

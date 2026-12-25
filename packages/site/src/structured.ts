@@ -1,7 +1,6 @@
 // What a search engine reads from a page, in the words of schema.org: the business, its opening
 // hours, where the page stands in the site, and its questions and answers. It says only what the
 // pages show and never a rating. Addresses come from `base.page` alone, never from the data.
-import { type Inline, parseMarkdown } from '@erp/blocks/blocks/text/markdown';
 import type {
   BreadcrumbList,
   FAQPage,
@@ -14,6 +13,7 @@ import type {
 } from 'schema-dts';
 import type { SiteDoc, SitePage } from './doc.ts';
 import { isBlank, KEY_PATTERN } from './limits.ts';
+import { readMarkdown, spans } from './markdown.ts';
 import type { SiteBase } from './part.ts';
 import type { ContactContent } from './parts/contact/index.tsx';
 import type { FaqContent } from './parts/faq/index.tsx';
@@ -181,16 +181,9 @@ function breadcrumbs(
   };
 }
 
-const spans = (nodes: readonly Inline[]): string =>
-  nodes
-    .map((node) =>
-      node.kind === 'text' || node.kind === 'code' ? node.text : spans(node.children),
-    )
-    .join('');
-
 /** A Markdown text as the page reads it, without its marks. */
 const plainText = (input: KitInput, markdown: string): string =>
-  parseMarkdown(markdown, (to) => followed(input, to) !== null)
+  readMarkdown(markdown, (to) => followed(input, to) !== null)
     .map((block) =>
       block.kind === 'list' ? block.items.map(spans).join('\n') : spans(block.children),
     )

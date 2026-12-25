@@ -1,0 +1,1238 @@
+{
+  "version": 1,
+  "project": "erp-final-T13D",
+  "branch": "claude/final-build-t13d-a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkeC6GEREkKNcWi6KF",
+  "requirements": {
+    "Q13.35": "Tenant migration packages/db/migrations/tenant/1320_ai_conversations.sql creates tenant.ai_conversations and tenant.ai_messages exactly as design section 3, each protected with tenant_fn.protect, with Drizzle definitions (packages/db/src/schema/tenant.ts), row factories (packages/db/test/tenant-rows.ts), client-role grants (packages/db/test/client-role.extras.json) and restore kinds in TENANT_TABLES (packages/db/src/tenant-tables.ts); pnpm db:migrate passes twice and the migration check passes",
+    "Q13.36": "Feature key ai.history with the description of design 4.3, starting off, in no plan and kept out of the test plans as ai.route_eu is; limit key ai.conversationDays read from ctx.limits by conversationDaysOf: default 90, values 1 to 3,650 (main has no FAIR_USE, no QUOTA_SITES and no person-column registry; DECISIONS lines say so)",
+    "Q13.37": "runAsk, TOOLS and SYSTEM_PROMPT move to packages/server/src/ai/loop.ts, which calls the model only through askModel of packages/server/src/adapters/model.ts (the AI SDK adapter); procedures/ai.ts re-exports them; ai.ask behaves as before and its tests pass unchanged",
+    "Q13.38": "With display on (ai.converse), the loop also offers show_record, show_table and show_chart (design 2.25) as ModelTools entries (description plus Zod input, the form askModel turns into AI SDK tools); each call is checked (the caller holds the read right on the type, ctx.policy, not only ctx.config.recordTypes; every field id visible, ids 1 to 20 UUIDs, fieldIds 1 to 6, the chart query passes schemas.totalsQuerySchema for the same type, at most six per answer); a failed check is a tool error result, a passed one records a part; ai.ask does not offer them",
+    "Q13.39": "AnswerPart and answerPartSchema in packages/api-contract/src/schemas/ai.ts exactly as design 4.3; an answer's parts are its final text (at most 8,000 characters) and then the components in call order",
+    "Q13.40": "The loop collects as grounds the ids of every record list_records returned, by type id, at most 200 in all; more sets groundsOverflow",
+    "Q13.41": "ai.converse (meta feature ai.history, scope tenant, effect spend as ai.ask): a null conversationId creates a conversation (title from the question cut to 120 characters, access_digest, expires_at); the stored message texts of the conversation go to the model before the new question; after the answer one commitChange writes the user and the assistant message (parts, stopped, grounds, model, tokens) and updates message_count, tokens, updated_at and expires_at; no transaction is open while the model runs; a repeated messageId (also a retried first question with conversationId null) returns the stored answer and its conversationId without a model call; the write locks the conversation row and re-checks it; the new answer's grounds include those of every history message sent to the model (200, overflow); a refusal is stored as stopped declined with no parts; the daily limit, ai_requests and the token metrics apply as for ai.ask",
+    "Q13.42": "ai.converse refuses: NOT_FOUND for a conversation that is not the caller's; VALIDATION codes conversation_closed, conversation_full (40 messages), daily_limit, support_session, preview, feature_off (no ai.chat); AI_UNAVAILABLE from the adapter; support_session, preview and feature_off refuse ai.conversationList, ai.conversationGet and ai.conversationRemove too (a preview never closes a conversation)",
+    "Q13.43": "accessDigest(roleIds, policy) as design 2.23 (SHA-256 of the canonical JSON of { v: 1, roles, policy }); ai.conversationGet and ai.converse compute it; a difference closes the conversation through commitChange (audit ai.conversation_close), after which Get returns closed true, closedReason access_changed, messages [] and converse refuses with conversation_closed",
+    "Q13.44": "ai.conversationGet passes each assistant message's grounds through getMany of the caller's store in slices of at most 200 (GET_MANY_IDS_MAX); a message whose grounds do not all come back, or that overflowed, is returned withheld true with no parts",
+    "Q13.45": "ai.conversationList returns only the caller's conversations, newest first, keyset-paged on the existing email/log.ts cursor (limit 1 to 50, default 20), closed as stored; ai.conversationRemove deletes the caller's conversation and its messages through commitChange (audit ai.conversation_remove); another user's id gives NOT_FOUND",
+    "Q13.46": "Job ai.conversations.expire, defined with defineJob and defineSchedule (everySeconds 86400, per tenant), deletes conversations past expires_at with their messages in batches of 500 through ctx.commit with the job's system actor (audit ai.conversations_expire with { count }) and returns again while a batch was full; its K1 case \"tenant job ai.conversations.expire: …\" comes from an entry in packages/server/test/isolation-jobs",
+    "Q13.47": "AskRunner in packages/blocks/src/hooks.ts gains optional converse, list, get, remove and AskAnswer optional parts; RuntimeDataProvider provides them only when me.features holds ai.history and ai.chat; without ai.history the chat works as today; the screens (conversation list, new, delete, closed and withheld states, RecordChip, PartTable, PartChart) stay deferred in autobuild/UI_DEFERRED.md",
+    "Q13.48": "packages/blocks/src/blocks/chat/markup.ts (pure) turns answer text into headings, lists, bold and emphasis only, reusing the text block's parser (packages/blocks/src/blocks/text/markdown.ts) behind an option; everything else, HTML, links, images and web addresses included, is plain text; no node that fetches anything; unit tests for each form and for hostile input",
+    "Q13.49": "docs/contracts/permissions.md gains §5.5 \"AI conversation text\" with the wording of design section 6 (the design's §5.4; main already uses §5.4 for file bytes), a - CONTRACT line in docs/DECISIONS.md and the review report autobuild/reports/T13DS05.review.md",
+    "Q13.50": "The isolation suite covers both tables and the four procedures (packages/server/test/isolation-inputs/ai.ts) and the job; attack cases T13D 1 to 4 and 7 in packages/server/test/ai/conversations.test.ts, 6 in the markup tests, 8 as the K1 job case, 9 through the evaluation set pass (5 is a deferred screen)",
+    "Q13.51": "packages/server/test/ai-eval/cases/chat/ gains at least 6 cases: 3 quality cases that expect components (expect.partsInclude, applied by checks.ts), 2 injection cases that try to make the assistant show other records and 1 permission case on a hidden field in a table, all with via converse (asked through ai.converse) and the display tool errors proven to come from the display checks; pnpm kpi:ai --gate stays at 100 %",
+    "Q13.52": "Added lines only: docs/ARCHITECTURE.md (conversations, parts, closing, withholding, retention), docs/HOWTO.md (Add a component to answers), docs/RUNBOOK.md (raising ai.conversationDays), docs/THREAT_MODEL.md (stored answers; rendering), docs/HUMAN_TODO.md (design section 8, the T13D line), docs/DECISIONS.md (the defaults and every builder choice)",
+    "Q13.53": "ai.converse ends inside the 30 seconds of a hosted function (maxDuration in tools/build/functions.mjs): the loop has an end time counted from the start of the handler, each model turn gets the time left, and a question whose time is used is stored with stopped step_limit; ai.ask is unchanged (finding of docs/design/part-46.md section 11, point 7)"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; two more tenant tables, four more tenant procedures and one job covered; the T13D cases of design 5.2",
+      "how": "pnpm kpi:k1 in pnpm accept:run (T13DS10a); also pnpm kpi:k1 --gate in T13DS01, S03a, S03b, S04, S06, S09",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100%",
+      "how": "pnpm kpi:k2 in pnpm accept:run (T13DS10a); also --gate in T13DS03a, S03b, S04, S09",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 in pnpm accept:run (T13DS10a); also --gate in T13DS01",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "KX4",
+      "name": "Rendering",
+      "target": "0 nodes that fetch anything made from answer content (the browser check is deferred with the screens)",
+      "how": "suite blocks:chat (pnpm test packages/blocks/test/chat) in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "KX5",
+      "name": "Closing and withholding",
+      "target": "100% of cases 2 and 3 of design 5.2 (T13D)",
+      "how": "suite ai:conversations (pnpm test packages/server/test/ai/conversations.test.ts) in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "KX1",
+      "name": "AI safety on the stand-in",
+      "target": "100% of the permission, injection and canary cases, with the new ones",
+      "how": "pnpm kpi:ai in pnpm accept:run (T13DS10a); also --gate in T13DS02 and T13DS09",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "KX2",
+      "name": "AI harness on the stand-in",
+      "target": "100% of the quality cases, with the new ones",
+      "how": "pnpm kpi:ai in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100% pass, none skipped; 0 new or changed browser tests",
+      "how": "pnpm test:e2e in pnpm accept:run (T13DS10a) and e2e unchanged (t13d-owner.mjs)",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm test:a11y in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7 not worse",
+      "target": "each passes where it passed at the start; K3 without a ready record index is not measured",
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7, then node autobuild/checks/t13d-kpi-compare.mjs (T13DS10a)",
+      "step": "T13DS10a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Storage and the loop: tables, key, the loop moved, parts, display tools, grounds"
+    },
+    {
+      "id": "M2",
+      "title": "Conversations: converse, list, remove, closing, withholding"
+    },
+    {
+      "id": "M3",
+      "title": "The frozen clause, retention and safe text"
+    },
+    {
+      "id": "M4",
+      "title": "The runtime asker, harden, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T13DS01",
+      "title": "Tables and key: migration 1320, Drizzle, row factories, grants, restore manifest, ai.history, ai.conversationDays",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A fully specified additive migration with every registry named in the brief (design section 3, the restore manifest, the row factories and grants of the frozen isolation test, the feature list of the contract test) and a planner check of each, so sonnet at high (plan review C9); new tenant tables are tenant isolation, so an independent opus review at high by an agent that did not see the work.",
+      "depends_on": [],
+      "covers": [
+        "Q13.35",
+        "Q13.36"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "node autobuild/checks/t13d-s01.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:migrate && pnpm db:migrate && node tools/checks/migrations.mjs",
+          "timeout_s": 900
+        },
+        "ls packages/server/test/ai/conversation-days.test.ts >/dev/null",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test packages/api-contract/test packages/server/test/ai/conversation-days.test.ts",
+          "timeout_s": 1200
+        },
+        "node autobuild/checks/t13d-testtime.mjs 10",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json"
+      ]
+    },
+    {
+      "id": "T13DS02",
+      "title": "The loop moves to ai/loop.ts; AnswerPart; display tools and their checks; grounds collected",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Moves the tool loop without changing ai.ask and adds three model tools whose input checks are a permission boundary (the read right, visible fields), all inside the existing askModel loop: judgment on a fixed contract, so opus at high; the unchanged ai.ask tests are protected, and an independent opus review at high reads the checks.",
+      "depends_on": [
+        "T13DS01"
+      ],
+      "covers": [
+        "Q13.37",
+        "Q13.38",
+        "Q13.39",
+        "Q13.40"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "ls packages/server/test/ai/loop.test.ts packages/server/test/ai/parts.test.ts packages/server/test/ai/grounds.test.ts >/dev/null",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/api-contract/test",
+          "timeout_s": 1200
+        },
+        "node autobuild/checks/t13d-testtime.mjs 20",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/test/ai-eval"
+      ]
+    },
+    {
+      "id": "T13DS03a",
+      "title": "ai.converse: stored questions and answers, accessDigest, idempotent and locked writes, cases 4, 7 and 3 (through history)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Stored per-user tenant data, an idempotent locked write after a model call with no open transaction, grounds carried through history, and the refusals of support and preview: decisions tests only partly pin, so opus at high; the independent review (tenant isolation) runs on opus at high by an agent that did not see the work.",
+      "depends_on": [
+        "T13DS02"
+      ],
+      "covers": [
+        "Q13.41",
+        "Q13.42"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "grep -q \"T13D case 4\" packages/server/test/ai/conversations.test.ts && grep -q \"T13D case 7\" packages/server/test/ai/conversations.test.ts && grep -q \"T13D case 3 (through history)\" packages/server/test/ai/conversations.test.ts",
+        "grep -q aiConversationId packages/server/test/isolation-inputs/ai.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/billing-stage packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        "node autobuild/checks/t13d-testtime.mjs 30",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/test/ai-eval",
+        "packages/api-contract/test"
+      ]
+    },
+    {
+      "id": "T13DS03b",
+      "title": "ai.conversationList and ai.conversationRemove, case 1, keyset paging on the existing cursor",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two plain procedures on the table and helpers T13DS03a made, a reused cursor and named cases, so sonnet at high (plan review B6); they reach per-user tenant data, so an independent opus review at high by an agent that did not see the work.",
+      "depends_on": [
+        "T13DS03a"
+      ],
+      "covers": [
+        "Q13.45"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "grep -q \"T13D case 1\" packages/server/test/ai/conversations.test.ts",
+        "grep -q aiSpareConversationId packages/server/test/isolation-inputs/ai.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/billing-stage packages/server/test/email packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        "node autobuild/checks/t13d-testtime.mjs 40",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/test/ai-eval",
+        "packages/api-contract/test"
+      ]
+    },
+    {
+      "id": "T13DS04",
+      "title": "Closing and withholding: accessDigest compared, ai.conversationGet, checkGrounds, cases 2 and 3",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The digest comparison and the rule that a closed or withheld answer returns no text on any path are the core of the copy rule for stored answers; opus at high builds them against named cases, and the independent review (permissions) runs on opus at high by an agent that did not see the work.",
+      "depends_on": [
+        "T13DS03b"
+      ],
+      "covers": [
+        "Q13.43",
+        "Q13.44"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "grep -q \"T13D case 2\" packages/server/test/ai/conversations.test.ts && grep -q \"T13D case 3\" packages/server/test/ai/conversations.test.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/billing-stage packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        "node autobuild/checks/t13d-testtime.mjs 50",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/test/ai-eval",
+        "packages/api-contract/test"
+      ]
+    },
+    {
+      "id": "T13DS05",
+      "title": "The frozen clause: permissions.md §5.5 (AI conversation text), its record line and review",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One clause whose wording the design fixes, the record procedure of docs/HOWTO.md and a planner check that pins the wording, so sonnet at medium; no code, so only the check phase of verify runs (skip_verify); a frozen-contract change needs an independent review, opus at high, which lists the file by its full path.",
+      "depends_on": [
+        "T13DS04"
+      ],
+      "covers": [
+        "Q13.49"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-frozen.mjs",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts/configuration.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages",
+        "apps",
+        "tools/accept",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md"
+      ]
+    },
+    {
+      "id": "T13DS06",
+      "title": "Retention: the job ai.conversations.expire on defineSchedule, its K1 case (case 8)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A daily cleanup job that follows a named exemplar on main (jobs/notifications-cleanup.ts: defineJob, defineSchedule, ctx.commit, again) and the isolation-jobs entry pattern, so sonnet at high; it deletes tenant data, so an opus review at high.",
+      "depends_on": [
+        "T13DS03a"
+      ],
+      "covers": [
+        "Q13.46"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "ls packages/server/test/ai/expire.test.ts packages/server/test/ai/expire.slow.test.ts packages/server/test/isolation-jobs/ai.ts >/dev/null",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/expire.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/server/test/ai/expire.slow.test.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/checks/t13d-testtime.mjs 60",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/test/ai-eval",
+        "packages/api-contract/test"
+      ]
+    },
+    {
+      "id": "T13DS07",
+      "title": "Safe text: markup.ts on the text block's existing parser, hostile-input tests (case 6)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A pure function that extends an existing parser (packages/blocks/src/blocks/text/markdown.ts) behind an option, with the text block's tests protected and hostile-input unit tests written to a list, so sonnet at high; what the answer may render is a security boundary, so an opus review at high.",
+      "depends_on": [],
+      "covers": [
+        "Q13.48"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        "grep -q \"T13D case 6\" packages/blocks/test/chat/markup.test.ts",
+        {
+          "cmd": "pnpm test packages/blocks/test/chat packages/blocks/test/layout",
+          "timeout_s": 600
+        },
+        "node autobuild/checks/t13d-testtime.mjs 70"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/blocks/test/layout",
+        "packages/server",
+        "packages/runtime"
+      ]
+    },
+    {
+      "id": "T13DS08",
+      "title": "The runtime asker: AskRunner members, RuntimeDataProvider with ai.history and ai.chat, error codes and catalog keys",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Wiring four procedures into an existing runner behind two feature keys and the support and preview gates, with types fixed by design 4.3 and the existing ask.test.tsx as the pattern, so sonnet at high; the server refuses support, preview and other users on its own, so an opus review at medium is enough (plan review C10).",
+      "depends_on": [
+        "T13DS04",
+        "T13DS07"
+      ],
+      "covers": [
+        "Q13.47"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-owner.mjs",
+        {
+          "cmd": "pnpm test packages/blocks/test/chat packages/runtime/test/data",
+          "timeout_s": 900
+        },
+        "node tools/checks/literal-text.mjs",
+        "node autobuild/checks/t13d-testtime.mjs 80"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server",
+        "packages/db"
+      ]
+    },
+    {
+      "id": "T13DS09",
+      "title": "Harden: evaluation cases through ai.converse, partsInclude, every attack case, threat model, review repairs",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing injection and permission cases that would catch a real leak, routing them through ai.converse, and repairing what earlier reviews left open is judgment work, so opus at high; the end-to-end review of storage, closing, withholding and rendering runs on opus at high by an agent that did not see the work.",
+      "depends_on": [
+        "T13DS05",
+        "T13DS06",
+        "T13DS08"
+      ],
+      "covers": [
+        "Q13.50",
+        "Q13.51"
+      ],
+      "checks": [
+        "grep -q '^Verify: exit 0' autobuild/reports/T13DS09.md",
+        "node autobuild/checks/t13d-owner.mjs",
+        "node autobuild/checks/t13d-eval.mjs",
+        "node autobuild/checks/t13d-docs.mjs --threat-model",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/blocks/test/chat",
+          "timeout_s": 1500
+        },
+        "node autobuild/checks/t13d-testtime.mjs 90",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13DS09a",
+      "title": "ai.converse ends inside the time of a hosted function",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One bounded change in one package with a written spec and named tests, so sonnet at medium; reviewed on opus at high by an agent that did not see the work; it touches no permission rule.",
+      "depends_on": [
+        "T13DS09"
+      ],
+      "covers": [
+        "Q13.53"
+      ],
+      "checks": [
+        "grep -q '^Verify: exit 0' autobuild/reports/T13DS09a.md",
+        "node autobuild/checks/t13d-owner.mjs",
+        "node autobuild/checks/t13d-eval.mjs",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/blocks/test/chat",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/src/adapters",
+        "tools"
+      ]
+    },
+    {
+      "id": "T13DS10a",
+      "title": "Acceptance of track T13D: suites registered within the caps, accept:run, floor, K3 to K7 not worse",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Checks the reviews first, registers two suites, makes room under the unchanged caps by measuring suites and lowering timeouts by the written rule, and leaves the readings to the gate; every code path is protected and the planner's checks prove the list, the readings and the comparison, so sonnet at medium without a review; skip_verify because accept:run runs pnpm verify as its first suite. Replaces T13DS10: its gate ran verify as a suite with a 1,000 s limit that a passing run exceeds here; the whole test suite now runs in two shards, as T15VS09a and T18PS11a do.",
+      "depends_on": [
+        "T13DS01",
+        "T13DS02",
+        "T13DS03a",
+        "T13DS03b",
+        "T13DS04",
+        "T13DS05",
+        "T13DS06",
+        "T13DS07",
+        "T13DS08",
+        "T13DS09",
+        "T13DS09a"
+      ],
+      "covers": [],
+      "checks": [
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13DS01\", \"T13DS02\", \"T13DS03a\", \"T13DS03b\", \"T13DS04\", \"T13DS05\", \"T13DS06\", \"T13DS07\", \"T13DS08\", \"T13DS09\", \"T13DS09a\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "node autobuild/checks/t13d-owner.mjs",
+        "node autobuild/checks/t13d-suites.mjs",
+        "node autobuild/checks/t13d-eval.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai,ai:conversations,blocks:chat --strict",
+          "timeout_s": 7200
+        },
+        "node tools/accept/run.mjs --floor --raise",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k3 || node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")).K3; if (k && k.value === null && /not measured/.test(String(k.detail))) { console.log(\"K3 not measured: \" + k.detail); process.exit(0); } process.exit(1);'",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+          "timeout_s": 1800
+        },
+        "node autobuild/checks/t13d-kpi-compare.mjs"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages",
+        "apps",
+        "templates",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/ai-eval",
+        "package.json",
+        ".env.example",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "THIRD_PARTY.md"
+      ]
+    },
+    {
+      "id": "T13DS11",
+      "title": "Documents of track T13D: architecture, HOWTO, runbook, HUMAN_TODO, DECISIONS (added lines only)",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists item by item, with all code protected and a planner check of each section and of added-lines-only, so sonnet at medium; no code, so only the check phase of verify runs (skip_verify); a sonnet review at medium reads the texts against the code (plan review C5).",
+      "depends_on": [
+        "T13DS01",
+        "T13DS02",
+        "T13DS03a",
+        "T13DS03b",
+        "T13DS04",
+        "T13DS05",
+        "T13DS06",
+        "T13DS07",
+        "T13DS08",
+        "T13DS09",
+        "T13DS09a"
+      ],
+      "covers": [
+        "Q13.52"
+      ],
+      "checks": [
+        "node autobuild/checks/t13d-docs.mjs",
+        "node tools/checks/runbook.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "tools",
+        "package.json",
+        ".env.example",
+        "docs/ai-eval",
+        "tools/accept/suites.json"
+      ]
+    }
+  ]
+}

@@ -13,6 +13,10 @@
 //    (`oauth_state_take`, once), exchanges the code through the gate with no transaction open and
 //    seals the tokens into the connection (`storeTokens`).
 //
+// A vendor that names its code `auth_code` (`codeParam` of the connector's dialect) may send a
+// `code` with another value beside it: for its connector `auth_code` alone counts, for every other
+// connector `auth_code` is ignored (Q41.403).
+//
 // Nothing here returns, throws or logs the state, its hash, the code, the verifier, a token or the
 // vendor's own text: the answers are codes of `^[a-z0-9_]{1,60}$` and the finish URL the browser
 // carries on (which holds the state and the code by design, on the tenant's host only).
@@ -28,6 +32,7 @@ import { runtimeReader } from '../../middleware/tenant-state.ts';
 import { getConnector, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
+import { oauthDialect } from './dialects.ts';
 import { oauthClient, readTokenAnswer, tokenRequest, vendorErrorCode } from './flow.ts';
 import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
@@ -55,6 +60,8 @@ export interface OAuthQuery {
   state: string;
   code?: string;
   error?: string;
+  /** Every `auth_code` found, in order; left out without one. Only a dialect's connector uses it. */
+  authCodes?: readonly string[];
 }
 
 /**
@@ -71,6 +78,7 @@ export function readOAuthQuery(url: string): OAuthQuery | null {
   const states = params.getAll('state');
   const codes = params.getAll('code');
   const errors = params.getAll('error');
+  const authCodes = params.getAll('auth_code');
   if (states.length !== 1 || codes.length > 1 || errors.length > 1) return null;
   const state = states[0];
   if (!isStateShape(state)) return null;
@@ -78,6 +86,23 @@ export function readOAuthQuery(url: string): OAuthQuery | null {
     state,
     ...(codes[0] !== undefined ? { code: codes[0] } : {}),
     ...(errors[0] !== undefined ? { error: errors[0] } : {}),
+    ...(authCodes.length > 0 ? { authCodes } : {}),
+  };
+}
+
+/**
+ * The query name of a connector's code and the code the browser brought under it; more than one
+ * `auth_code` is none. An unknown connector (a connection that is gone) uses `code`.
+ */
+function codeOf(
+  query: OAuthQuery,
+  connector: string | undefined,
+): { name: 'code' | 'auth_code'; code: string | undefined } {
+  const dialect = connector === undefined ? undefined : oauthDialect(connector);
+  if (dialect?.codeParam !== 'auth_code') return { name: 'code', code: query.code };
+  return {
+    name: 'auth_code',
+    code: query.authCodes?.length === 1 ? query.authCodes[0] : undefined,
   };
 }
 
@@ -120,7 +145,8 @@ async function sealedHost(tenantId: string, host: string | undefined): Promise<s
  * Hop 1, the callback on the app host: the absolute finish URL on the state's tenant host, or null
  * (`400`) for a state that is unknown, used, expired or of a tenant that is not active. Consumes
  * nothing. A vendor `error` is forwarded as a code only, never as its text; a code that could
- * never be exchanged is not forwarded (the finish answers `oauth_bad_code`).
+ * never be exchanged is not forwarded (the finish answers `oauth_bad_code`). The state's connection
+ * is read only for a query with an `auth_code`, to learn whether its connector uses that name.
  */
 export async function oauthForward(query: OAuthQuery): Promise<string | null> {
   if (!isStateShape(query.state)) return null;
@@ -135,12 +161,26 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
   const params = new URLSearchParams();
   params.set('state', query.state);
   if (query.error !== undefined) params.set('error', vendorErrorCode(query.error));
-  else if (codeOk(query.code)) params.set('code', query.code);
+  else {
+    const connection =
+      query.authCodes === undefined
+        ? null
+        : await readConnection(getTenantDb(row.tenantId), row.connectionId);
+    const { name, code } = codeOf(query, connection?.connector);
+    if (codeOk(code)) params.set(name, code);
+  }
   return `https://${host}${OAUTH_FINISH_PATH}?${params.toString()}`;
 }
 
-/** The outcome of a finish: `invalid` is the `400` (nothing consumed); else where to send back. */
-export type FinishOutcome = { kind: 'invalid' } | { kind: 'ok' } | { kind: 'failed'; code: string };
+/**
+ * The outcome of a finish: `invalid` is the `400` and `network` the `403` of a session outside the
+ * workspace's network allow-list (nothing consumed by either); else where to send back.
+ */
+export type FinishOutcome =
+  | { kind: 'invalid' }
+  | { kind: 'network' }
+  | { kind: 'ok' }
+  | { kind: 'failed'; code: string };
 
 export interface FinishInput {
   request: Request;
@@ -155,36 +195,47 @@ const failed = (code: string): FinishOutcome => ({
   code: CODE.test(code) ? code : 'oauth_error',
 });
 
-/** Who may finish: the session's member, or the refusal (a code) that leaves the state alone. */
+/** Who may finish: the session's member, or the refusal that leaves the state alone. */
 async function finisherOf(
   input: FinishInput,
   tenantId: string,
   connectionId: string,
   box: Record<string, string> | null,
-): Promise<{ ok: true; actor: Actor } | { ok: false; code: string }> {
-  const outcome = await authenticate(input.request, input.host, input.requestId);
-  if (!outcome.ok) return { ok: false, code: 'oauth_not_signed_in' };
-  if (box === null || !isVerifierShape(box.verifier) || typeof box.userId !== 'string') {
-    return { ok: false, code: 'secrets_unavailable' };
-  }
-  if (outcome.user.id !== box.userId) return { ok: false, code: 'oauth_wrong_user' };
+): Promise<{ ok: true; actor: Actor } | { ok: false; refusal: FinishOutcome }> {
+  const refused = (code: string) => ({ ok: false as const, refusal: failed(code) });
   // The tenant's state read now, not from a cache: a workspace locked a moment ago finishes nothing.
   const runtime = await runtimeReader().get(tenantId);
+  const features = runtime?.features ?? [];
+  const outcome = await authenticate(
+    input.request,
+    input.host,
+    input.requestId,
+    undefined,
+    features,
+  );
+  if (!outcome.ok) {
+    if (outcome.status === 'NETWORK_NOT_ALLOWED')
+      return { ok: false, refusal: { kind: 'network' } };
+    return refused('oauth_not_signed_in');
+  }
+  if (box === null || !isVerifierShape(box.verifier) || typeof box.userId !== 'string') {
+    return refused('secrets_unavailable');
+  }
+  if (outcome.user.id !== box.userId) return refused('oauth_wrong_user');
   if (
     runtime === null ||
     runtime.status !== 'active' ||
     stageRefusal({ effect: 'change' }, runtime.billing.stage) !== null
   ) {
-    return { ok: false, code: 'tenant_locked' };
+    return refused('tenant_locked');
   }
-  const features = runtime.features;
   const db = getTenantDb(tenantId);
   const connection = await readConnection(db, connectionId);
   const def = connection === null ? undefined : getConnector(connection.connector);
   // The one rule of the start and the refresh too (`oauthFlowUsable`); a connection that is gone
   // is answered below, after the same two features.
   if (def === undefined ? !oauthFeaturesOn(features) : !oauthFlowUsable(def, features)) {
-    return { ok: false, code: 'connector_off' };
+    return refused('connector_off');
   }
   // The member's own grants in the published configuration, never a preview's.
   const access = await accessFor({
@@ -195,7 +246,7 @@ async function finisherOf(
     actor: outcome.actor,
   });
   if ((access.grants as Record<string, boolean | undefined>)[GRANT] !== true) {
-    return { ok: false, code: 'oauth_no_grant' };
+    return refused('oauth_no_grant');
   }
   return { ok: true, actor: outcome.actor };
 }
@@ -216,7 +267,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
 
   // 1. The starter's own session, the workspace, the features and the grant: else nothing taken.
   const finisher = await finisherOf(input, tenant.id, row.connectionId, peekedBox);
-  if (!finisher.ok) return failed(finisher.code);
+  if (!finisher.ok) return finisher.refusal;
 
   // 2. The take: once, whoever else is finishing the same state at this moment.
   const taken = await platformApi().oauth_state_take(hash);
@@ -231,11 +282,13 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   if (query.error !== undefined) {
     return failed(FORWARDED_ERROR.test(query.error) ? query.error : 'oauth_vendor_error');
   }
-  if (!codeOk(query.code)) return failed('oauth_bad_code');
-
-  // 4. The connection as it is now.
+  // The connection as it is now; its connector says under which name the code came.
   const db = getTenantDb(tenant.id);
   const connection = await readConnection(db, taken.connectionId);
+  const { code } = codeOf(query, connection?.connector);
+  if (!codeOk(code)) return failed('oauth_bad_code');
+
+  // 4. The connection and its connector.
   if (connection === null) return failed('connection_missing');
   if (connection.status !== 'active') return failed('connection_disabled');
   const def = getConnector(connection.connector);
@@ -247,14 +300,14 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   // 5. The exchange through the gate, no transaction open.
   const { request, secrets, policy } = tokenRequest(def, client, {
     type: 'authorization_code',
-    code: query.code,
+    code,
     verifier,
     redirectUri,
   });
   let answer: ReturnType<typeof readTokenAnswer>;
   try {
     const res = await egress().request({ ...request, secrets }, policy);
-    answer = readTokenAnswer(res, new Date(), def.oauth.scopes);
+    answer = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key));
   } catch (error) {
     if (error instanceof EgressError) return failed(error.code);
     throw error;

@@ -1,0 +1,92 @@
+{
+ "about": "The tracks of part 52, sales and agreements (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain A. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-52.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TSAL1",
+   "part": 52,
+   "name": "One availability of a unit for sale, rental, job and loan without double booking, and reservations with an end time that only one buyer can win (B: 09.06, 16.01)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tsal1",
+   "priority": 6
+  },
+  {
+   "id": "TSAL2",
+   "part": 52,
+   "name": "Offers with versions, trade-in, financing and internal margin, extras that fit the unit with their cost, and follow-up that knows opened or not, stops at acceptance and records why a sale was lost (B: 09.03, 09.04, 09.05, 22.05)",
+   "needs": [
+    "TIP3",
+    "TBUY3",
+    "TFIN1",
+    "T15I",
+    "T20D"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tsal2",
+   "priority": 6
+  },
+  {
+   "id": "TSAL3",
+   "part": 52,
+   "name": "Agreements of every type filled from the deal with terms and exceptions, templates inherited by branch, filling of an uploaded PDF, and condition sheets per class of unit and country (B: 10.01, 10.02, 10.03)",
+   "needs": [
+    "TIP2",
+    "TPREP1"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tsal3",
+   "priority": 6
+  },
+  {
+   "id": "TSAL4",
+   "part": 52,
+   "name": "Electronic signatures behind an adapter with a stand-in, or on paper, with signing order and reminders, a locked archive of the exact signed copy, and amending or cancelling with new signatures and credit (B: 10.05, 10.06, 10.07, 10.08, 21.04)",
+   "needs": [
+    "TSAL3",
+    "T15I",
+    "T20D"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tsal4",
+   "priority": 6
+  },
+  {
+   "id": "TSAL5",
+   "part": 52,
+   "name": "Trials and viewings booked on a unit with a signed agreement and return, customer checks that block until reviewed, the delivery checklist with receipt, and reports to an official register behind an adapter (B: 09.02, 09.07, 09.08, 09.09, 21.06)",
+   "needs": [
+    "TSAL1",
+    "TSAL4",
+    "TIP7",
+    "TSCH2"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tsal5",
+   "priority": 6
+  },
+  {
+   "id": "TSAL6",
+   "part": 52,
+   "name": "Merging two customer records, sharing out enquiries by rule with an alert after a time limit, enquiries from marketplaces, and a tracked phone number per listing with missed calls behind an adapter with a stand-in (B: 02.01, 02.02, 02.03, 08.05)",
+   "needs": [
+    "TINB4",
+    "TIMPD1",
+    "TLST6"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tsal6",
+   "priority": 6
+  },
+  {
+   "id": "TSAL7",
+   "part": 52,
+   "name": "E-mail campaigns to the company's own customers: segments by history, newsletter editor, opt-out, minimum interval and results (B: 02.04)",
+   "needs": [],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tsal7",
+   "priority": 6
+  }
+ ]
+}

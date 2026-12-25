@@ -121,6 +121,8 @@ describe('record-tables check', () => {
       'server-src',
       'sql',
       'tools-src',
+      'v2-column-default',
+      'v2-column-type',
     ]);
     for (const c of cases) {
       const r = run(join(fixtures, c.name));
@@ -128,5 +130,74 @@ describe('record-tables check', () => {
       const expected = readFileSync(join(fixtures, c.name, 'expect.txt'), 'utf8').trim();
       expect(errorLines(r.stderr), c.name).toEqual([expected]);
     }
+  });
+
+  // Parity copies a system column onto every generated table (tenancy.md 8.4): one the renderer
+  // does not hold would fail it for every tenant while the release goes on (TS10AS17, review S11).
+  describe('a column added to a json records table', () => {
+    const migration = (sql: string) => put('packages/db/migrations/tenant/9001_x.sql', sql);
+    const WHERE = 'packages/db/migrations/tenant/9001_x.sql';
+    const END =
+      'which the renderer of generated tables does not hold (packages/db/src/generated/render.ts)';
+
+    it('passes with a type and a default the renderer holds, in every way they are written', () => {
+      migration(
+        [
+          'alter table tenant.records_v2 add column a uuid;',
+          'alter table tenant.records add column b int8 not null default 0;',
+          "ALTER TABLE ONLY tenant.records_v2 ADD c TEXT NOT NULL DEFAULT '', add column if not exists d bool default false not null;",
+          'alter table if exists "tenant"."records_v2" add column "e" timestamp with time zone default now(),',
+          "  add column f jsonb not null default '{}'::jsonb, add column g boolean default true, add h date null,",
+          '  add constraint x check (length(c) < 9), alter column a set not null;',
+          'alter table tenant.records_v2 add constraint y check (a is not null) not valid;',
+          'alter table tenant.records_v2_other add column k smallint;',
+          'alter table tenant.other add column l smallint;',
+          '-- alter table tenant.records_v2 add column m smallint;',
+          "/* it's not: alter table tenant.records_v2 add column n smallint; */",
+          "alter table tenant.records_v2 add column o text default ''::text;",
+          '',
+        ].join('\n'),
+      );
+      const r = run();
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+    });
+
+    it.each([
+      ['smallint', 'the type "smallint"'],
+      ['varchar(10)', 'the type "varchar(10)"'],
+      ['numeric(12,2)', 'the type "numeric(12,2)"'],
+      ['text[]', 'the type "text[]"'],
+      ["text not null default 'x'", 'the default "\'x\'"'],
+      ['integer default -1', 'the default "-1"'],
+      // The catalog writes a literal past int4 as '…'::bigint.
+      ['bigint default 5000000000', 'the default "5000000000"'],
+      ['timestamptz default current_timestamp', 'the default "current_timestamp"'],
+      ["text default lower('A')", 'the default "lower(\'A\')"'],
+      ['text not null', 'the default "none" beside not null'],
+      ['uuid references platform.x (id)', 'the clause "references platform.x (id)"'],
+      ['bigint generated always as identity', 'the clause "generated always as identity"'],
+      ['text collate "C"', 'the clause "collate "C""'],
+    ])('refuses %s', (definition, what) => {
+      migration(
+        `create table tenant.z (id uuid);\nalter table tenant.records_v2 add column a uuid,\n  add column zz ${definition};\n`,
+      );
+      const r = run();
+      expect(r.status).toBe(1);
+      expect(errorLines(r.stderr)).toEqual([
+        `${WHERE}:3: adds zz to tenant.records_v2 with ${what}, ${END}`,
+      ]);
+    });
+
+    it('reads a statement inside a do block or a string too', () => {
+      migration(
+        "do $x$ begin\n  execute 'alter table tenant.records add column zz smallint';\nend $x$;\n",
+      );
+      const r = run();
+      expect(r.status).toBe(1);
+      expect(errorLines(r.stderr)).toEqual([
+        `${WHERE}:2: adds zz to tenant.records with the type "smallint", ${END}`,
+      ]);
+    });
   });
 });

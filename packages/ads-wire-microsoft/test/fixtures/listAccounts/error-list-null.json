@@ -1,0 +1,30 @@
+{
+  "operation": "listAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/searchaccounts?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page says what null in place of a list, or in it, means. Our reading: only [] is \"none\" (listObjects, \"An empty list or none\").",
+  "input": {
+    "cursor": "9000000901:0"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Accounts": null
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "retryAfterMs": null,
+      "field": "Accounts",
+      "outcome": "unknown"
+    }
+  }
+}

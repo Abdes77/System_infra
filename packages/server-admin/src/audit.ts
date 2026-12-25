@@ -17,6 +17,11 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.playbooks.list',
+  'staff.intakeProfiles.offers',
+  'staff.intakeProfiles.offer',
+  'staff.intakeProfiles.list',
+  'staff.intakeProfiles.get',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -35,6 +40,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'usage.daily',
   'limits.report',
   'recordStorage.tenant',
+  'totalsRollups.tenant',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -54,12 +60,24 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'lifecycle.retention',
+  'lifecycle.operations',
+  'lifecycle.certificate',
+  'lifecycle.archives',
+  'lifecycle.archiveRuns',
   'rollouts.list',
   'rollouts.get',
   'rollouts.targets',
   'changeSets.list',
   'changeSets.get',
   'changeSets.preview',
+  'experiments.list',
+  'experiments.get',
+  'experiments.events',
+  'finder.catalogue.list',
+  'finder.changes.list',
+  'finder.removals.list',
+  'advertisingManagers.list',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -159,12 +177,21 @@ export const REDACTED = '[redacted]';
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
- * to the builder help anything a person writes.
+ * to the builder help or to a playbook's research anything a person writes, a playbook document
+ * stays in its own table, and a manager credential of an advertising platform is a secret.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // Headers of a workspace's file: a withdrawn one must not stand here for ever (design part 40, L7).
+  'staff.intakeProfiles.publish': ['confirmHeaders'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  // The content of a version is kept with the test alone, and so are the words of a tenant's test:
+  // this log is on the platform's side. The row names the test by its id.
+  'experiments.create': ['versions', 'goals', 'name', 'subject', 'key'],
+  'staff.playbooks.generate': ['description'],
+  'staff.playbooks.edit': ['document'],
+  'advertisingManagers.setCredential': ['refreshToken'],
 };
 
 /**
@@ -207,6 +234,11 @@ export function targetOf(input: unknown): string | null {
 
 /** The audit of one request, as handlers see it in `context.audit`. */
 export interface StaffAuditScope {
+  /**
+   * The dotted procedure path of the request (`tenants.export`), audited or not: the detail of the
+   * tenant's `staff_access.*` row (`../tenant-access.ts`).
+   */
+  readonly procedure: string;
   /** True when this procedure is audited. */
   readonly audited: boolean;
   /** True once `record` wrote the row (in a transaction that may still roll back). */
@@ -232,6 +264,7 @@ export function staffAuditScope(
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
+    procedure: base.procedure,
     audited,
     get recorded() {
       return recorded;

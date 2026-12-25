@@ -296,6 +296,8 @@ export const http = defineConnector({
         };
       },
       read: (res, declared) => readDeclared(res, declared),
+      // A search or a GraphQL query is a POST.
+      rows: (input) => input.method === 'GET' || input.method === 'POST',
     },
   ],
   test: { operation: 'request', input: { method: 'GET' }, ok: (status) => status < 500 },

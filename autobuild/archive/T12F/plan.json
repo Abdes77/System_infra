@@ -1,0 +1,768 @@
+{
+  "version": 1,
+  "project": "erp-final-T12F",
+  "branch": "claude/final-build-t12f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex4CBYqzKxFbhehpED6",
+  "requirements": {
+    "Q12.67": "tenant/1215_network_policy.sql as design 3.2; protected; row factory; restore kind; migrate twice; migration check",
+    "Q12.68": "network.ts: parseCidr, inRanges, clientAddress from the one trusted header; IPv4-mapped IPv6 read as IPv4; none when absent or unreadable; table test",
+    "Q12.69": "With signin.network and a policy row, every request with a session of the tenant and every session creation on its hosts from outside answers 403 NETWORK_NOT_ALLOWED before the procedure runs; support sessions and portal callers exempt; policy cached 30 s; no extra statement without the feature",
+    "Q12.70": "signin.networkGet and signin.networkSet: manageMembers, fresh sign-in to save, at most 50 ranges, would_lock_out, stale version CONFLICT, empty list removes the row; the feature override keeps the list but does not check it",
+    "Q12.71": "K1 cases of design 5.2 for T12F; tenancy 6.2 with its record line; the page deferred to UI_DEFERRED.md; an API-level test saves a list with the caller's address and is refused would_lock_out without it",
+    "Q12.72": "Added lines in ARCHITECTURE section 11, RUNBOOK, THREAT_MODEL, HUMAN_TODO, .env.example"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; one more tenant table and two more procedures covered",
+      "how": "pnpm kpi:k1 --gate in T12FS01, T12FS05, T12FS06 and T12FS07 (never through accept:run: its 240 s limit)",
+      "step": "T12FS07"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "accept:run --only kpi:k2 (CHAIN.md: every track that touches sign-in or permissions)",
+      "step": "T12FS07"
+    },
+    {
+      "id": "K3",
+      "name": "List page",
+      "target": "list p95 <= 300 ms, grouped total <= 1000 ms with the record index ready; not worse than main shown by paired runs",
+      "how": "k3-ready.mjs around pnpm kpi:k3; t12f-kpi-pairs.mjs (main and branch in turn, medians of three, reported)",
+      "step": "T12FS07"
+    },
+    {
+      "id": "K5",
+      "name": "Signup",
+      "target": "signup <= 60 s, provisioning <= 5 s; not worse than main by the paired runs",
+      "how": "accept:run --only kpi:k5; t12f-kpi-pairs.mjs",
+      "step": "T12FS07"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell",
+      "target": "navigation p95 <= 150 ms, shell <= 350 kB; not worse than main by the paired runs",
+      "how": "accept:run --only kpi:k6; t12f-kpi-pairs.mjs",
+      "step": "T12FS07"
+    },
+    {
+      "id": "K7",
+      "name": "Saved configuration",
+      "target": "100 % of fixtures",
+      "how": "accept:run --only kpi:k7",
+      "step": "T12FS07"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate in T12FS01 (the migration), again through accept:run in T12FS07",
+      "step": "T12FS07"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, unchanged",
+      "how": "accept:run --only test:e2e; run.mjs --floor",
+      "step": "T12FS07"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious findings",
+      "how": "accept:run --only test:a11y",
+      "step": "T12FS07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The table, and which address is inside which range"
+    },
+    {
+      "id": "M2",
+      "title": "The check on requests and new sessions, and the procedures"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T12FS01",
+      "title": "Table tenant.network_policy (migration 1215), restore manifest, row factory",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The design fixes every column and migration 0500 is the exemplar, so sonnet at medium builds it; the catalog tests, K1 and K4 prove it, and an opus review at high reads the grants and the restore kind because it is a tenant table.",
+      "depends_on": [],
+      "covers": [
+        "Q12.67"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm db:migrate --target test && pnpm db:migrate --target test",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/tenant/base-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/sql-isolation.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q \"^  network_policy: { restore: 'keep' }\" packages/db/src/tenant-tables.ts && grep -q \"tenant_fn.protect('tenant.network_policy')\" packages/db/migrations/tenant/1215_network_policy.sql",
+        "grep -q '^- T12FS01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T12FS01:'; exit 1; }",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "node autobuild/steps/t12f-checks.mjs covered",
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS01.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "test ! -f autobuild/reports/T12FS01.review.md || grep -qE '^Verify: (exit 0 in [0-9.]+ s|not run again, no file changed)' autobuild/reports/T12FS01.review.md || { echo 'the review report has no Verify line (contract, section 0)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/config"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS02",
+      "title": "Ranges and addresses: trustedClientIp, clientAddress, parseCidr, inRanges",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Pure functions whose rules and test table the contract fixes, so sonnet at high builds them; a wrong reading of the header would let anyone in, which the table catches only where it looks, hence the independent opus review at high (owed to Fable).",
+      "depends_on": [],
+      "covers": [
+        "Q12.68"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/network/ranges.test.ts packages/server/test/request-path/client-ip.test.ts packages/server/test/request-path/route-limiter.test.ts packages/egress",
+          "timeout_s": 900
+        },
+        "for g in ranges matching addresses header; do grep -q \"describe('$g'\" packages/server/test/network/ranges.test.ts || { echo \"ranges.test.ts lacks the group $g\"; exit 1; }; done",
+        "node tools/checks/env-example.mjs",
+        "for f in parseAddress clientAddress parseCidr inRanges; do grep -qE \"export (async )?function $f\\b\" packages/server/src/network.ts || { echo \"network.ts lacks $f\"; exit 1; }; done; grep -q 'export function trustedClientIp' packages/server/src/middleware/client-ip.ts && grep -q 'ipv6Groups' packages/egress/src/index.ts && ! grep -rq TRUSTED_ADDRESS_HEADER packages apps .env.example",
+        "grep -q '^- T12FS02: reuse existing' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "test ! -f autobuild/reports/T12FS02.review.md || grep -qE '^Verify: (exit 0 in [0-9.]+ s|not run again, no file changed)' autobuild/reports/T12FS02.review.md || { echo 'the review report has no Verify line (contract, section 0)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/server/test/request-path/client-ip.test.ts",
+        "packages/server/test/request-path/route-limiter.test.ts",
+        "packages/db",
+        "packages/server/src/auth",
+        "packages/server/src/procedures"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS03",
+      "title": "The check on every request that carries a session: key, error code, cached policy, order of checks",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The session path of every tenant: the order of refusals, the cache race and three kinds of entry point need judgment although the contract fixes the rules, so opus at high; sign-in and isolation change, so an independent opus review at high (owed to Fable).",
+      "depends_on": [
+        "T12FS01",
+        "T12FS02"
+      ],
+      "covers": [
+        "Q12.69"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/network/check.test.ts",
+          "timeout_s": 900
+        },
+        "n=$(grep -oE 'T12F check [0-9]+:' packages/server/test/network/check.test.ts | sort -u | wc -l); test \"$n\" -ge 11 || { echo \"packages/server/test/network/check.test.ts: $n titled cases, 11 wanted\"; exit 1; }",
+        {
+          "cmd": "pnpm test packages/server/test/request-path packages/server/test/auth packages/server/test/limits packages/server/test/connectors packages/server/test/workspace packages/server/test/billing-stage packages/server/test/portal packages/api-contract",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 900
+        },
+        "f=packages/api-contract/openapi/v1.json; a=$(sha256sum $f); pnpm api:openapi || exit 1; test \"$a\" = \"$(sha256sum $f)\" || { echo \"$f was not regenerated\"; exit 1; }",
+        "grep -q NETWORK_NOT_ALLOWED packages/api-contract/openapi/v1.json && grep -q NETWORK_NOT_ALLOWED docs/API.md",
+        "node tools/checks/feature-keys.mjs && grep -q \"key: 'signin.network'\" packages/config/src/features.ts && ! grep -q 'signin.network' tools/seed/platform.mjs",
+        "grep -q 'networkRefuses' packages/server/src/middleware/session.ts && grep -q 'networkGate' packages/server/src/app.ts && grep -q 'beforeLibrary' packages/server/src/auth/router.ts",
+        {
+          "cmd": "pnpm kpi:k1:selftest",
+          "timeout_s": 2400
+        },
+        "grep -q '^- T12FS03:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T12FS03:'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "test ! -f autobuild/reports/T12FS03.review.md || grep -qE '^Verify: (exit 0 in [0-9.]+ s|not run again, no file changed)' autobuild/reports/T12FS03.review.md || { echo 'the review report has no Verify line (contract, section 0)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/server/src/auth/signin-hooks.ts",
+        "packages/server/src/auth/signin-policy.ts",
+        "packages/server/src/auth/handoff.ts",
+        "packages/server/src/auth/instance.ts",
+        "packages/server/src/auth/allow-list.ts",
+        "packages/server/src/procedures",
+        "packages/runtime"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS04",
+      "title": "No new session from outside: sign-in, hand-off redeem, tenancy 6.2",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The hook every new session passes and a frozen clause: split from T12FS03 because its files and its proof are others and a failure stays local; opus at high, with an independent opus review at high that also vouches for the clause (owed to Fable).",
+      "depends_on": [
+        "T12FS03"
+      ],
+      "covers": [
+        "Q12.69",
+        "Q12.71"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/network/sessions.test.ts",
+          "timeout_s": 900
+        },
+        "n=$(grep -oE 'T12F session [0-9]+:' packages/server/test/network/sessions.test.ts | sort -u | wc -l); test \"$n\" -ge 10 || { echo \"packages/server/test/network/sessions.test.ts: $n titled cases, 10 wanted\"; exit 1; }",
+        "for f in auth/signin-hooks.ts routes/handoff.ts; do grep -q networkRefuses packages/server/src/$f || { echo \"$f does not call networkRefuses\"; exit 1; }; done",
+        {
+          "cmd": "pnpm test packages/server/test/network",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/auth packages/server/test/support packages/server/test/signup",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T12FS04.review.md' || { echo 'no CONTRACT line for docs/contracts/tenancy.md naming autobuild/reports/T12FS04.review.md'; exit 1; }",
+        "grep -E '^- \\*\\*6\\.2\\*\\*' docs/contracts/tenancy.md | grep -q NETWORK_NOT_ALLOWED && test -z \"$(git diff -U0 $(git merge-base origin/main HEAD) -- docs/contracts/tenancy.md | grep -E '^[-+]' | grep -vE '^(---|\\+\\+\\+) ' | grep -vE '^[-+]- \\*\\*6\\.2\\*\\*')\" || { echo 'tenancy.md: 6.2 lacks the clause, or another clause changed'; exit 1; }",
+        "grep -q '^- T12FS04:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T12FS04:'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "test ! -f autobuild/reports/T12FS04.review.md || grep -qE '^Verify: (exit 0 in [0-9.]+ s|not run again, no file changed)' autobuild/reports/T12FS04.review.md || { echo 'the review report has no Verify line (contract, section 0)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "packages/db/migrations",
+        "packages/server/src/procedures"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS05",
+      "title": "signin.networkGet and signin.networkSet, and the isolation cases",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two procedures after the exemplar signin.policySet with order, codes and lock-out rule fixed in the contract, so sonnet at high; permissions and isolation change, so an independent opus review at high (owed to Fable), and K1 covers both procedures.",
+      "depends_on": [
+        "T12FS03",
+        "T12FS04"
+      ],
+      "covers": [
+        "Q12.70",
+        "Q12.71"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/network/procedures.test.ts",
+          "timeout_s": 900
+        },
+        "n=$(grep -oE 'T12F save [0-9]+:' packages/server/test/network/procedures.test.ts | sort -u | wc -l); test \"$n\" -ge 6 || { echo \"packages/server/test/network/procedures.test.ts: $n titled cases, 6 wanted\"; exit 1; }",
+        {
+          "cmd": "pnpm test packages/server/test/network",
+          "timeout_s": 900
+        },
+        "n=$(grep -oE 'network: [0-9]+\\.' packages/server/test/isolation/cross-cutting.test.ts | sort -u | wc -l); test \"$n\" -ge 6 || { echo \"packages/server/test/isolation/cross-cutting.test.ts: $n titled cases, 6 wanted\"; exit 1; }",
+        {
+          "cmd": "pnpm test packages/api-contract packages/server/test/billing-stage packages/server/test/procedures/signin.test.ts",
+          "timeout_s": 1500
+        },
+        "grep -q forgetNetworkPolicy packages/server/src/procedures/signin-network.ts && grep -q would_lock_out packages/server/src/procedures/signin-network.ts",
+        "f=packages/api-contract/openapi/v1.json; a=$(sha256sum $f); pnpm api:openapi || exit 1; test \"$a\" = \"$(sha256sum $f)\" || { echo \"$f was not regenerated\"; exit 1; }",
+        "grep -q '^- T12FS05:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T12FS05:'; exit 1; }",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "node autobuild/steps/t12f-checks.mjs covered",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "test ! -f autobuild/reports/T12FS05.review.md || grep -qE '^Verify: (exit 0 in [0-9.]+ s|not run again, no file changed)' autobuild/reports/T12FS05.review.md || { echo 'the review report has no Verify line (contract, section 0)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/server/src/auth/signin-hooks.ts",
+        "packages/server/src/middleware"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS06",
+      "title": "Integrate and harden: the allow-list attacked through every way in",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Kind integrate so that its list of plan changes reaches the orchestrator. Looking for the way in the build steps missed is judgment no command replaces; the spec's medium is raised to high because a miss is a silent bypass; an independent opus review at high (owed to Fable) because it repairs sign-in code.",
+      "depends_on": [
+        "T12FS03",
+        "T12FS04",
+        "T12FS05"
+      ],
+      "covers": [
+        "Q12.68",
+        "Q12.69",
+        "Q12.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/network",
+          "timeout_s": 900
+        },
+        "n=$(grep -oE 'T12F harden [0-9]+:' packages/server/test/network/harden.test.ts | sort -u | wc -l); test \"$n\" -ge 9 || { echo \"packages/server/test/network/harden.test.ts: $n titled cases, 9 wanted\"; exit 1; }",
+        {
+          "cmd": "pnpm test packages/server/test/request-path packages/server/test/auth packages/server/test/limits packages/server/test/connectors packages/server/test/workspace packages/server/test/billing-stage packages/server/test/portal packages/api-contract packages/server/test/support packages/server/test/signup",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 900
+        },
+        "for l in 'Review items:' 'Residual:' 'Plan changes needed:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T12FS06.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
+        "node tools/checks/frozen.mjs",
+        "grep -q '^- T12FS06:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T12FS06:'; exit 1; }",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS06.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "test ! -f autobuild/reports/T12FS06.review.md || grep -qE '^Verify: (exit 0 in [0-9.]+ s|not run again, no file changed)' autobuild/reports/T12FS06.review.md || { echo 'the review report has no Verify line (contract, section 0)'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/runtime"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS07",
+      "title": "Acceptance: the suites, the KPI readings, the browser floor",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and copies readings, with every code path protected; the gate reads the suite results (only runs after the last code commit count), the pairs and the review reports and runs K1 itself, so no review.",
+      "depends_on": [
+        "T12FS01",
+        "T12FS02",
+        "T12FS03",
+        "T12FS04",
+        "T12FS05",
+        "T12FS06"
+      ],
+      "covers": [
+        "Q12.67",
+        "Q12.68",
+        "Q12.69",
+        "Q12.70",
+        "Q12.71"
+      ],
+      "checks": [
+        "node autobuild/steps/t12f-checks.mjs suites test:e2e test:a11y frozen:reviewed e2e-gate:reviewed kpi:k2 kpi:k4 kpi:k5 kpi:k6 kpi:k7",
+        "node autobuild/steps/t12f-checks.mjs k3",
+        "node autobuild/steps/t12f-checks.mjs pairs",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "node autobuild/steps/t12f-checks.mjs covered",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
+        "node tools/accept/run.mjs --floor && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
+        "for i in 1 2 3 4 5 6; do test -s autobuild/reports/T12FS0$i.review.md || { echo \"no review report of T12FS0$i\"; exit 1; }; done; for i in 2 3 4 5 6; do grep -q \"| T12F | T12FS0$i |\" autobuild/FABLE_OWED.md || { echo \"no FABLE_OWED row of T12FS0$i\"; exit 1; }; done",
+        "for k in K1 K2 K3 K4 K5 K6 K7 KA KB; do grep -q \"| T12FS07 | $k |\" docs/KPI_LOG.md || { echo \"KPI_LOG lacks T12FS07 $k\"; exit 1; }; done",
+        "for n in 67 68 69 70 71 72; do grep -q \"Q12\\.$n\" autobuild/reports/T12FS07.md || { echo \"report lacks Q12.$n\"; exit 1; }; done; for l in 'Browser: no test added' 'Pairs:'; do grep -q \"^$l\" autobuild/reports/T12FS07.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12FS07.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages",
+        "tools/accept/run.mjs"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T12FS08",
+      "title": "Documents: architecture, runbook, threat model, how-to, owner lines, build report",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines whose facts and places the brief names, so sonnet at medium; a sonnet review at medium (the spec's choice) compares the text with the code and the readings; no code changes, so pnpm check stands in for verify.",
+      "depends_on": [
+        "T12FS06"
+      ],
+      "covers": [
+        "Q12.72"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "node tools/checks/owner-docs.mjs && node tools/checks/runbook.mjs && node tools/checks/env-example.mjs",
+        "git diff --numstat $(git merge-base origin/main HEAD) -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/THREAT_MODEL.md docs/HUMAN_TODO.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 { bad = 1; print } END { exit bad }'",
+        "grep -q 'Network allow-list (track T12F)' docs/ARCHITECTURE.md && for f in RUNBOOK THREAT_MODEL; do grep -q '^## Network allow-lists (track T12F)' docs/$f.md || { echo \"$f lacks its section\"; exit 1; }; done; grep -q '^## Add a way in that takes or makes a session' docs/HOWTO.md && grep -q '^## Final build, track T12F' docs/BUILD_REPORT.md && grep -q '12.T12F-1' docs/HUMAN_TODO.md && grep -q '12.T12F-2' docs/HUMAN_TODO.md",
+        "sec=$(awk '/^## Network allow-lists \\(track T12F\\)$/{f=1;next} /^## /{f=0} f' docs/RUNBOOK.md); for w in overrides.setFeature signin.networkSet TRUSTED_PROXY_HOPS CLIENT_IP_HEADER; do printf '%s' \"$sec\" | grep -q \"$w\" || { echo \"runbook section misses $w\"; exit 1; }; done",
+        "for l in 'UI_DEFERRED:' 'FABLE_OWED:'; do grep -q \"$l\" autobuild/reports/T12FS08.md || { echo \"report misses $l\"; exit 1; }; done",
+        "grep -q '^- T12FS08:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T12FS08:'; exit 1; }"
+      ],
+      "protect": [
+        "packages",
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "e2e",
+        "apps",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        "docs/design",
+        "docs/plan",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/blocks/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json"
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

@@ -270,6 +270,7 @@ describe('e2e-gate: the scripts of package.json', () => {
     ['--grep-invert', '--grep-invert'],
     ['-g', '-g'],
     ['--last-failed', '--last-failed'],
+    ['--shard=1/3', '--shard=1/3'],
   ];
   for (const [flag, shown] of flags) {
     it(`refuses ${flag} in a script that runs the suite`, async () => {

@@ -13,7 +13,7 @@ import {
   listTemplates,
   printAccess,
 } from '../../src/print/index.ts';
-import { COMPANY, DEAL } from '../procedures/support.ts';
+import { AMOUNT, COMPANY, DEAL, objectOf } from '../procedures/support.ts';
 import {
   accessOf,
   type PrintWorkspace,
@@ -25,11 +25,39 @@ import {
 let ws: PrintWorkspace;
 let adminConfig: ResolvedConfig;
 let viewerConfig: ResolvedConfig;
+let limitedConfig: ResolvedConfig;
+
+/** Print templates of contacts; the role `limited` never sees the deal's `amount`. */
+const CONTACT = objectOf('record_type', 'contact').id;
+const SLIPS = { byKey: newId(), byId: newId(), root: newId(), plain: newId() } as const;
+const slip = (id: string, key: string, title: string) =>
+  templatePage({
+    id,
+    key,
+    title: { en: title },
+    type: 'print.document',
+    settings: { typeId: CONTACT },
+  });
+const slips = () => {
+  // §5.9 drops this one for its root, not for its title.
+  const root = slip(SLIPS.root, 'x_slip_root', 'Slip of a large deal');
+  (root.body as { root: BlockNode }).root.visibleWhen = {
+    v: 1,
+    root: { op: 'gt', left: { field: AMOUNT }, right: { value: 0 } },
+  };
+  return [
+    slip(SLIPS.byKey, 'x_slip_key', 'Slip {= amount }'),
+    slip(SLIPS.byId, 'x_slip_id', `Slip ${AMOUNT}`),
+    root,
+    slip(SLIPS.plain, 'x_slip_plain', 'Slip'),
+  ];
+};
 
 beforeAll(async () => {
-  ws = await printWorkspace();
+  ws = await printWorkspace(slips());
   adminConfig = (await accessOf(ws, ws.members.admin.userId)).access.config;
   viewerConfig = (await accessOf(ws, ws.members.viewer.userId)).access.config;
+  limitedConfig = (await accessOf(ws, ws.members.limited.userId)).access.config;
 }, 120_000);
 
 describe('printAccess', () => {
@@ -123,6 +151,30 @@ describe('listTemplates', () => {
     ]);
     // No e-mail template, no broken template, nothing for a type without templates.
     expect(listTemplates(adminConfig, newId(), 'en')).toEqual([]);
+  });
+
+  // TS10AS18: configuration.md §5.9 drops such a page from `config.resolved`; print still reads
+  // the template as stored, but names it to nobody `config.resolved` does not name it to.
+  it('gives no title that config.resolved would not give the caller', () => {
+    const titles = (config: ResolvedConfig) =>
+      Object.fromEntries(listTemplates(config, CONTACT, 'en').map((t) => [t.pageId, t.title]));
+    expect(titles(limitedConfig)).toEqual({
+      [SLIPS.byKey]: '',
+      [SLIPS.byId]: '',
+      [SLIPS.root]: '',
+      [SLIPS.plain]: 'Slip',
+    });
+    expect(limitedConfig.pages.map((p) => p.id)).toContain(SLIPS.plain);
+    for (const id of [SLIPS.byKey, SLIPS.byId, SLIPS.root]) {
+      expect(limitedConfig.pages.map((p) => p.id)).not.toContain(id);
+      expect(findTemplate(limitedConfig, id, 'print.document')).not.toBeNull();
+    }
+    expect(titles(adminConfig)).toEqual({
+      [SLIPS.byKey]: 'Slip {= amount }',
+      [SLIPS.byId]: `Slip ${AMOUNT}`,
+      [SLIPS.root]: 'Slip of a large deal',
+      [SLIPS.plain]: 'Slip',
+    });
   });
 
   it('answers for a language tag Intl refuses', () => {

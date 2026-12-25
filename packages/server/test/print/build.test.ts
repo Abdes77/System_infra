@@ -22,6 +22,9 @@ import {
 const PARENT = newId();
 const SHEET = newId();
 const MAIL = newId();
+/** A template and a report page whose titles name AMOUNT, hidden from `limited` (TS10AS18). */
+const SLIP = newId();
+const SLIP_REPORT = newId();
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 
 const sheet = printBlock(
@@ -88,6 +91,18 @@ beforeAll(async () => {
     dealField(PARENT, 'x_parent', { type: 'reference', targetTypeId: DEAL, onDelete: 'clear' }),
     pageWithRoot(SHEET, 'x_build_sheet', sheet, 'Build sheet'),
     pageWithRoot(MAIL, 'x_build_mail', mail, 'Build mail'),
+    pageWithRoot(SLIP, 'x_build_slip', sheet, 'Slip {= amount }'),
+    pageWithRoot(
+      SLIP_REPORT,
+      'x_build_slip_report',
+      printBlock('report.table', {
+        typeId: DEAL,
+        title: { en: 'By stage' },
+        groupBy: { field: STAGE },
+        measures: [{ key: 'n', fn: 'count' }],
+      }),
+      `Report ${AMOUNT}`,
+    ),
   ]);
   admin = await accessOf(ws, ws.members.admin.userId);
   limited = await accessOf(ws, ws.members.limited.userId);
@@ -184,6 +199,31 @@ describe('buildPrint: a print document', () => {
     await expect(
       build(admin, { pageId: SHEET, recordId: deal.id, root: 'report' }),
     ).rejects.toThrow(/not built/);
+  });
+});
+
+describe('buildPrint: a title that names a hidden field', () => {
+  it('is empty in the result and in the document of a template, and stays for who may read it', async () => {
+    const ours = await build(limited, { pageId: SLIP, recordId: deal.id });
+    expect(ours.title).toBe('');
+    expect(ours.document?.html).toContain('Parent deal');
+    expect(ours.document?.html).not.toContain('Slip');
+    // The body stays the stored one: the hidden field is blanked, not cut out.
+    expect(ours.document?.html).toContain('Triple [] done');
+    expect(ours.hiddenFieldIds).toEqual([AMOUNT]);
+    const theirs = await build(admin, { pageId: SLIP, recordId: deal.id });
+    expect(theirs.title).toBe('Slip {= amount }');
+    expect(theirs.document?.html).toContain('Slip {= amount }');
+  });
+
+  it.each(['pdf', 'xlsx'] as const)('is empty in a report as %s', async (format) => {
+    const input = { pageId: SLIP_REPORT, root: 'report', format } as const;
+    const ours = await build(limited, input);
+    expect(ours.title).toBe('');
+    expect(ours.document?.html ?? '').not.toContain(AMOUNT);
+    const theirs = await build(admin, input);
+    expect(theirs.title).toBe(`Report ${AMOUNT}`);
+    if (format === 'pdf') expect(theirs.document?.html).toContain(`Report ${AMOUNT}`);
   });
 });
 

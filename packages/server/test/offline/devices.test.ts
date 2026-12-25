@@ -11,11 +11,12 @@
 import { BILLING_STAGES, type BillingStageName, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { COMPANY, crmWorkspace, DEAL, ROLE_IDS, type Workspace } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   asMigrator,
   grantOffline,
@@ -25,6 +26,8 @@ import {
   seedDevice,
   tenantRows,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 const app = testApp();
 /** The tenant most cases run in; offline use allowed for every member. */

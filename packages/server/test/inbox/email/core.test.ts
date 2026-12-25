@@ -34,6 +34,7 @@ import {
   replySubject,
   threadKeyOf,
 } from '../../../src/inbox/email/thread.ts';
+import { inboxText } from '../../../src/inbox/text.ts';
 import {
   bounce,
   CUSTOMER,
@@ -570,7 +571,21 @@ describe('toInboundMessage', () => {
 });
 
 describe('toInboundMessage with attachments', () => {
-  const input = async (raw: string, count: number) => {
+  /** The references `keepAttachments` gives the kept attachments once stored (TINB2S08b). */
+  const referencesOf = (email: Awaited<ReturnType<typeof parseEmail>>, count: number) =>
+    selectAttachments(email)
+      .slice(0, count)
+      .map((item, index) => ({
+        kind: 'image' as const,
+        mimeType: item.mimeType,
+        fileName: item.fileName,
+        sizeBytes: item.bytes.byteLength,
+        source: {
+          type: 'storage' as const,
+          fileId: `0190f200-0000-7000-8000-00000000000${index}`,
+        },
+      }));
+  const input = async (raw: string, count: number, notStored = 0) => {
     const email = await parseEmail(raw);
     return {
       email,
@@ -579,7 +594,8 @@ describe('toInboundMessage with attachments', () => {
       threadKey: null,
       sender: email.from!,
       body: cleanBody(email),
-      attachments: selectAttachments(email).slice(0, count),
+      attachments: referencesOf(email, count),
+      notStored,
       receivedAt: new Date('2026-11-12T20:04:00Z'),
       metadata: {},
     };
@@ -593,24 +609,35 @@ describe('toInboundMessage with attachments', () => {
     expect(normalize).toBe(toInboundMessage);
   });
 
-  it('leaves attachments out, says how many, and is media when there is no text', async () => {
+  // TINB2S08b: the kept attachments are staged as references to their stored files; the text no
+  // longer counts them, and an attachment the writer refused is a catalog note.
+  it('carries the stored attachments as references, says nothing of them, and is media when there is no text', async () => {
     const attachments = [
       { fileName: 'a.jpg', mimeType: 'image/jpeg', bytes: fakeImage(30_000) },
       { fileName: 'b.jpg', mimeType: 'image/jpeg', bytes: fakeImage(30_000) },
     ];
     const withText = toInboundMessage(await input(rawEmail({ attachments }), 2));
     expect(withText.kind).toBe('text');
-    expect(withText.attachments).toEqual([]);
+    expect(withText.attachments.map((a) => a.source)).toEqual([
+      { type: 'storage', fileId: '0190f200-0000-7000-8000-000000000000' },
+      { type: 'storage', fileId: '0190f200-0000-7000-8000-000000000001' },
+    ]);
+    expect(withText.attachments.map((a) => a.fileName)).toEqual(['a.jpg', 'b.jpg']);
     expect(withText.text).toMatch(/Can someone take a look this week\?/);
-    expect(withText.text?.endsWith('\n\n2 attachments were left out.')).toBe(true);
+    expect(withText.text).not.toMatch(/left out|could not be stored/);
+    expect(NormalizedInbound.safeParse(withText).success).toBe(true);
 
     const only = toInboundMessage(await input(rawEmail({ text: '', attachments }), 2));
     expect(only.kind).toBe('media');
-    expect(only.text).toBe('2 attachments were left out.');
-
-    const one = toInboundMessage(await input(rawEmail({ text: '', attachments }), 1));
-    expect(one.text).toBe('1 attachment was left out.');
+    expect(only.text).toBeNull();
+    expect(only.attachments).toHaveLength(2);
     expect(NormalizedInbound.safeParse(only).success).toBe(true);
+
+    // One kept, one refused by the writer: the refused one is a note.
+    const refused = toInboundMessage(await input(rawEmail({ text: '', attachments }), 1, 1));
+    expect(refused.kind).toBe('media');
+    expect(refused.attachments).toHaveLength(1);
+    expect(refused.text).toBe(inboxText('message.attachmentNotStored'));
   });
 });
 

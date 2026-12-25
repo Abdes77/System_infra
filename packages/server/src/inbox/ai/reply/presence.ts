@@ -9,7 +9,7 @@
 //
 // Best effort: a failure is swallowed and the turn goes on. Nothing of the customer's text is
 // sent; the read receipt names the provider's id of the newest customer message.
-import type { TenantDb } from '@erp/db';
+import type { Actor, TenantDb } from '@erp/db';
 import type { SendParts } from '../../channels/contract.ts';
 import { adapterOf, channelContextOf } from '../../send/job.ts';
 import { readChannel } from '../../send/prepare.ts';
@@ -63,17 +63,18 @@ export async function presenceTarget(
 
 /**
  * Marks the customer's newest message read (`on` only) and shows or hides the typing indicator,
- * where the channel can and the settings want it. Never throws.
+ * where the channel can and the settings want it. Never throws. `ctx`: the run's (its actor makes
+ * the connector calls of a channel with a connection, TINB2S04).
  */
 export async function showPresence(
-  db: TenantDb,
+  ctx: { db: TenantDb; actor: Actor },
   target: PresenceTarget,
   settings: InboxAiSettings,
   state: 'on' | 'off',
 ): Promise<void> {
   try {
     if (target.recipientExternalId === null) return;
-    const channel = await readChannel(db, target.channelId);
+    const channel = await readChannel(ctx.db, target.channelId);
     if (channel?.status !== 'active') return;
     const adapter = adapterOf(channel.kind);
     if (!adapter) return;
@@ -88,7 +89,7 @@ export async function showPresence(
       adapter.capabilities.typingIndicator &&
       adapter.sendTyping !== undefined;
     if (!read && !typing) return;
-    const context = channelContextOf(db.tenantId, channel);
+    const context = await channelContextOf(ctx.db, ctx.actor, channel);
     if (!context) return;
     const parts: SendParts = {
       message: { kind: 'text', text: '' },

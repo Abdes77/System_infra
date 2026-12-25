@@ -11,12 +11,16 @@
 // owns the codes QB? and the weekdays 75 to 100 days back (UTC). Case 2 runs the cron job
 // `money-rates-fetch` with the fixture adapter: it writes only the fixture's own rates on the
 // fixture's days (five weekdays before today), which the cron route of other tests also stores,
-// and deletes nothing.
+// and deletes nothing. Case 10: the `legalEntity` field of A's shared type and one entity per
+// tenant. Case 11 imports a CSV row into that type, once per company cell.
 import { newId } from '@erp/db/id';
 import type { ProcedureInputs } from './types.ts';
 
 /** A code no entity of the tenant has yet (`[A-Z0-9]{1,8}`): each valid create makes a new one. */
 const freshCode = (): string => `K${newId().replaceAll('-', '').slice(-7).toUpperCase()}`;
+
+/** Above every number the world's own records take; it rises at each call, as the counter must. */
+let nextNumber = 1_000_000;
 
 export const procedures: ProcedureInputs = {
   'money.context': { input: () => undefined, swap: {} },
@@ -61,6 +65,35 @@ export const procedures: ProcedureInputs = {
         rate: '10.5',
       });
       if (res.status !== 200) throw new Error(`money.rates.set answered ${res.status}`);
+    },
+  },
+  'money.numbering.list': { input: () => undefined, swap: {} },
+  // No swap: the field id is the same in both tenants, as with two tenants on one template, so
+  // B's id in its place is the same call. Part 14 case 12 sends a field and scopes of B alone.
+  'money.numbering.setNext': {
+    input: (t) => {
+      nextNumber += 1;
+      return { fieldId: t.numberFieldId, scope: '', next: nextNumber };
+    },
+    swap: {},
+  },
+  'money.packs.list': { input: () => undefined, swap: {} },
+  'money.packs.status': {
+    input: (t) => ({ legalEntityId: t.entityId }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.packs.defaults': { input: () => ({ country: 'SE' }), swap: {} },
+  'money.packs.apply': {
+    input: (t) => ({ legalEntityId: t.entityId }),
+    swap: { entityId: 'entityId' },
+    // The entity of the world has no country: a shipped pack serves it once it is in Sweden.
+    prepare: async (call, t) => {
+      const res = await call('money.entities.update', {
+        id: t.entityId,
+        expectedVersion: t.entityVersion,
+        patch: { country: 'SE' },
+      });
+      if (res.status !== 200) throw new Error(`money.entities.update answered ${res.status}`);
     },
   },
 };
@@ -170,3 +203,30 @@ export const fxTableStatements: string[] = [
 
 /** Case 2: the budget the cron route gives the job (above the job's 12 s threshold). */
 export const FX_FETCH_BUDGET_MS = 20_000;
+
+/** Case 10: the key of the `legalEntity` field A's shared type gets, published in A only. */
+export const ENTITY_FIELD_KEY = 'x_k1_company';
+
+/** Case 10: the draft operation that adds that field, `fieldId`, to the type `typeId`. */
+export const addEntityField = (typeId: string, fieldId: string) => ({
+  op: 'add' as const,
+  object: {
+    id: fieldId,
+    kind: 'field' as const,
+    key: ENTITY_FIELD_KEY,
+    body: { typeId, type: 'legalEntity', name: { en: ENTITY_FIELD_KEY }, order: 93 },
+  },
+});
+
+/** Case 10: an entity made for it in A and one in B; A has no entity with the code of B's. */
+export const CASE_ENTITIES = {
+  a: { code: 'K1OWN', name: 'k1 company of A', baseCurrency: 'EUR' },
+  b: { code: 'K1BONLY', name: 'k1 company of B', baseCurrency: 'EUR' },
+} as const;
+
+/** Case 11: a code no tenant of the case has, the random value beside B's code. */
+export const UNKNOWN_CODE = 'K1NONE';
+
+/** Case 11: a CSV file of one row, the name field (`nameKey`) and the company cell `cell`. */
+export const companyImport = (nameKey: string, cell: string): string =>
+  `${nameKey},${ENTITY_FIELD_KEY}\r\nk1 company row,${cell}\r\n`;

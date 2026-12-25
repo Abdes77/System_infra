@@ -1,0 +1,443 @@
+// The website chat's contract against the real routes and database (track TWEM, step TWEMS05). The
+// browser package `@erp/inbox-widget-client` was built against a fake of these routes. This file
+// runs its 19 contract cases, which the fake passes too, on the real ones, compares its constants
+// and its rules for texts and the start form with the server's own, and lets the client itself talk
+// to them through a browser's CORS rules. Red here means that the contract moved: the case, the
+// fake and the client change together, so that both servers still pass the same cases.
+import {
+  browserFetch,
+  CONTRACT_CASES,
+  type ContractTarget,
+  INPUT_SAMPLES,
+} from '@erp/inbox-widget-client/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type ClockPort,
+  createWidgetClient,
+  type StoragePort,
+  type WidgetMessage,
+  type WidgetStatus,
+} from '../../../../inbox-widget-client/src/index.ts';
+import { checkProfile, checkText } from '../../../../inbox-widget-client/src/input.ts';
+import type { FetchPort } from '../../../../inbox-widget-client/src/ports.ts';
+import * as wire from '../../../../inbox-widget-client/src/wire.ts';
+import { ingestStaged } from '../../../src/inbox/ingest.ts';
+import { queueOutbound } from '../../../src/inbox/outbound.ts';
+import { inboxRecords } from '../../../src/inbox/records.ts';
+import { WIDGET_KEY_PATTERN } from '../../../src/inbox/widget/connection.ts';
+import {
+  WIDGET_LIST_LIMIT,
+  WIDGET_TEXT_MAX,
+  WIDGET_VISIBLE_AUTHORS,
+  WidgetMessageBody,
+  WidgetSessionBody,
+} from '../../../src/inbox/widget/contract.ts';
+import {
+  countWidgetMessage,
+  WIDGET_MESSAGE_LIMIT,
+  WIDGET_SESSION_LIMIT,
+} from '../../../src/inbox/widget/limits.ts';
+import {
+  peekWidgetToken,
+  WIDGET_TOKEN_MAX_LENGTH,
+  WIDGET_TOKEN_TTL_SECONDS,
+} from '../../../src/inbox/widget/token.ts';
+import { OPEN_ROUTE_LIMITS } from '../../../src/middleware/route-limiter.ts';
+import {
+  INBOX_WIDGET_MESSAGES_PATH,
+  INBOX_WIDGET_SESSION_PATH,
+} from '../../../src/routes/inbox-widget.ts';
+import {
+  grantFeatures,
+  type InboxTenant,
+  inboxTenant,
+  inChange,
+  jobContext,
+  rows,
+} from '../support.ts';
+import {
+  address,
+  EVIL_SITE,
+  hostOf,
+  OTHER_SITE,
+  releaseWidgetRoutes,
+  SITE,
+  type WidgetChannel,
+  widgetApp,
+  widgetChannel,
+} from './http-support.ts';
+
+const SECOND = 1000;
+const actor = { userId: null, staffId: null, requestId: 'inbox-widget-contract-test' };
+
+let t: InboxTenant;
+let host: string;
+let ch: WidgetChannel;
+/** The cases' server. */
+let target: ContractTarget;
+
+beforeAll(async () => {
+  t = await inboxTenant('inwcc');
+  await grantFeatures(t.tenantId, ['inbox.widget']);
+  host = await hostOf(t.tenantId);
+  ch = await widgetChannel(t);
+  target = realTarget();
+}, 120_000);
+
+afterAll(releaseWidgetRoutes);
+
+async function conversationOf(messageId: string): Promise<string> {
+  const [row] = await rows<{ id: string }>(
+    t,
+    `select conversation_id::text as id from tenant.inbox_messages
+      where tenant_id = $1::uuid and message_id = $2::uuid`,
+    [messageId],
+  );
+  if (!row) throw new Error(`no conversation holds the message ${messageId}`);
+  return row.id;
+}
+
+/** The real app over the tenant's database, with a clock of its own for tokens and sessions. */
+function realTarget(): ContractTarget {
+  let moved = 0;
+  const app = widgetApp({ now: () => new Date(Date.now() + moved) });
+  return {
+    handle: app.fetch,
+    base: `https://${host}`,
+    key: ch.key,
+    site: SITE,
+    otherSite: OTHER_SITE,
+    strangerSite: EVIL_SITE,
+    advance(ms) {
+      moved += ms;
+    },
+    async store(messageId) {
+      await ingestStaged(jobContext(t, messageId));
+    },
+    async reply(messageId, text, author, state) {
+      const conversationId = await conversationOf(messageId);
+      const { store } = await inboxRecords(t.tenantId);
+      // The inbox's own store writes as the assistant; a member's reply differs in its author.
+      const queued = await queueOutbound(
+        t.db,
+        actor,
+        { conversationId, author: 'ai', text },
+        store,
+      );
+      if (author === 'member') {
+        const { typeId, fields } = t.bindings.inbox_message;
+        await store.update(typeId, queued.messageId, {
+          expectedVersion: 1,
+          values: { [fields.author]: 'member' },
+        });
+      }
+      // What the send job writes once the message is out.
+      const settle = () =>
+        inChange(t.db, async (tx) => {
+          await tx.query(
+            `update tenant.inbox_messages set state = 'sent', sent_at = now()
+              where tenant_id = $1::uuid and message_id = $2::uuid`,
+            [tx.tenantId, queued.messageId],
+          );
+        });
+      if (state === 'sent') await settle();
+      return { id: queued.messageId, settle };
+    },
+    async fillMessages(token, count) {
+      const named = peekWidgetToken(token);
+      if (!named) throw new Error('not a token of the widget');
+      for (let i = 0; i < count; i++) await countWidgetMessage(t.tenantId, named.sid);
+    },
+    async closeConversation(messageId) {
+      const conversationId = await conversationOf(messageId);
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_threads set state = 'closed'
+            where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+          [tx.tenantId, conversationId],
+        ),
+      );
+    },
+  };
+}
+
+describe('the contract against the real routes', () => {
+  // A hundred replies, each queued and sent on its own.
+  const LONGER: Record<string, number> = { W13: 30_000 };
+
+  for (const c of CONTRACT_CASES) {
+    it(`real ${c.id}: ${c.title}`, { timeout: LONGER[c.id] ?? 5_000 }, async () => {
+      await c.run(target);
+    });
+  }
+});
+
+describe('the constants of src/wire.ts', () => {
+  it("constants: each is the server's own", () => {
+    expect({
+      sessionPath: wire.SESSION_PATH,
+      messagesPath: wire.MESSAGES_PATH,
+      textMax: wire.TEXT_MAX,
+      listLimit: wire.LIST_LIMIT,
+      tokenTtlMs: wire.TOKEN_TTL_MS,
+      tokenMaxLength: wire.TOKEN_MAX_LENGTH,
+      keyPattern: wire.KEY_PATTERN,
+      newSessions: { window: 3600, max: wire.NEW_SESSIONS_PER_HOUR },
+      messages: { window: 60, max: wire.MESSAGES_PER_MINUTE },
+      visibleAuthors: wire.VISIBLE_AUTHORS,
+    }).toEqual({
+      sessionPath: INBOX_WIDGET_SESSION_PATH,
+      messagesPath: INBOX_WIDGET_MESSAGES_PATH,
+      textMax: WIDGET_TEXT_MAX,
+      listLimit: WIDGET_LIST_LIMIT,
+      tokenTtlMs: WIDGET_TOKEN_TTL_SECONDS * SECOND,
+      tokenMaxLength: WIDGET_TOKEN_MAX_LENGTH,
+      keyPattern: WIDGET_KEY_PATTERN,
+      newSessions: WIDGET_SESSION_LIMIT,
+      messages: WIDGET_MESSAGE_LIMIT,
+      visibleAuthors: WIDGET_VISIBLE_AUTHORS,
+    });
+  });
+
+  it('constants: the limit in memory stands on the session path alone', () => {
+    const limited = OPEN_ROUTE_LIMITS.filter((l) =>
+      [wire.SESSION_PATH, wire.MESSAGES_PATH].includes(l.route),
+    );
+    expect(limited).toEqual([
+      { route: wire.SESSION_PATH, windowSeconds: 60, max: wire.SESSION_PATH_CALLS_PER_MINUTE },
+    ]);
+  });
+});
+
+describe('what may be sent', () => {
+  type Field = keyof typeof INPUT_SAMPLES;
+  const FIELDS: Field[] = ['text', 'name', 'email', 'phone'];
+
+  /** What the client would send, or null when it refuses. */
+  const byClient = (field: Field, value: string): string | null => {
+    try {
+      return field === 'text'
+        ? checkText(value)
+        : (checkProfile({ [field]: value })[field] as string);
+    } catch {
+      return null;
+    }
+  };
+  /** What the server would keep, or null when it refuses. */
+  const byServer = (field: Field, value: string): string | null => {
+    const parsed =
+      field === 'text'
+        ? WidgetMessageBody.safeParse({ text: value })
+        : WidgetSessionBody.safeParse({ key: ch.key, [field]: value });
+    return parsed.success ? ((parsed.data as Record<string, string>)[field] as string) : null;
+  };
+  const shown = (field: Field, value: string) => `${field} ${JSON.stringify(value).slice(0, 60)}`;
+
+  it.each(FIELDS)('shapes: every sample (%s) is judged and trimmed alike', (field) => {
+    for (const { value, ok } of INPUT_SAMPLES[field]) {
+      const kept = byServer(field, value);
+      expect(kept !== null, shown(field, value)).toBe(ok);
+      expect(byClient(field, value), shown(field, value)).toBe(kept);
+    }
+  });
+
+  it('shapes: every single character is judged alike, inside and at the end', () => {
+    // One UTF-16 unit for a text and a name; an address and a number take ASCII only.
+    const last: Record<Field, number> = { text: 0xffff, name: 0xffff, email: 0x17f, phone: 0x17f };
+    const around: Record<Field, [string, string][]> = {
+      text: [
+        ['a', 'b'],
+        ['a', ''],
+      ],
+      name: [
+        ['a', 'b'],
+        ['a', ''],
+      ],
+      email: [
+        ['a', 'b@example.org'],
+        ['', 'a@example.org'],
+        ['a', '@example.org'],
+        ['a@ex', 'ample.org'],
+        ['a@example', 'org'],
+        ['a@example.org', ''],
+      ],
+      phone: [
+        ['12', '345'],
+        ['', '12345'],
+        ['12345', ''],
+      ],
+    };
+    const apart: string[] = [];
+    for (const field of FIELDS) {
+      for (let unit = 0; unit <= last[field]; unit++) {
+        for (const [before, after] of around[field]) {
+          const value = `${before}${String.fromCharCode(unit)}${after}`;
+          if (byClient(field, value) !== byServer(field, value)) apart.push(shown(field, value));
+        }
+      }
+    }
+    expect(apart).toEqual([]);
+  }, 30_000);
+});
+
+describe('the client on a website', () => {
+  /**
+   * One load of the page: the client behind `browserFetch`, with a clock whose timers run when the
+   * test lets time pass. The visitor's clock knows nothing of what `advance` does to the server's.
+   */
+  function openPage(server: ContractTarget, entries: Map<string, string>, ip: string) {
+    let now = Date.now();
+    let nextId = 1;
+    let underWay = 0;
+    const timers = new Map<number, { at: number; run: () => void }>();
+    const clock: ClockPort = {
+      now: () => now,
+      setTimeout: (run, ms) => {
+        timers.set(nextId, { at: now + ms, run });
+        return nextId++;
+      },
+      clearTimeout: (handle) => void timers.delete(handle as number),
+    };
+    const counted = async <T>(work: () => Promise<T>): Promise<T> => {
+      underWay++;
+      try {
+        return await work();
+      } finally {
+        underWay--;
+      }
+    };
+    const net = browserFetch(server.handle, { origin: server.site, address: ip });
+    /** Every call, as `POST session`, and what the page learnt of its answer. */
+    const calls: string[] = [];
+    const fetch: FetchPort = (url, init) =>
+      counted(async () => {
+        const call = `${init.method} ${new URL(url).pathname.split('/').at(-1)}`;
+        try {
+          const answer = await net(url, init);
+          calls.push(`${call} ${answer.status}`);
+          return { ...answer, json: () => counted(() => answer.json()) };
+        } catch (error) {
+          calls.push(`${call} ${(error as Error).name}`);
+          throw error;
+        }
+      });
+    const storage: StoragePort = {
+      getItem: (k) => entries.get(k) ?? null,
+      setItem: (k, v) => void entries.set(k, v),
+      removeItem: (k) => void entries.delete(k),
+    };
+    const client = createWidgetClient({
+      baseUrl: server.base,
+      key: server.key,
+      storage,
+      fetch,
+      clock,
+    });
+    let messages: readonly WidgetMessage[] = [];
+    let status: WidgetStatus = 'idle';
+    client.onMessages((m, s) => {
+      messages = m;
+      status = s;
+    });
+
+    /** Until no call is under way and none follows. */
+    async function settle(): Promise<void> {
+      for (let quiet = 0; quiet < 4; quiet = underWay === 0 ? quiet + 1 : 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    }
+    return {
+      client,
+      calls,
+      status: () => status,
+      shown: () => messages.map(({ id, author, body, state }) => ({ id, author, body, state })),
+      settle,
+      /** Time passes; each timer runs at its moment and what it starts is answered. */
+      async pass(ms: number): Promise<void> {
+        const until = now + ms;
+        await settle();
+        for (;;) {
+          const due = [...timers].filter(([, timer]) => timer.at <= until);
+          if (due.length === 0) break;
+          const [id, timer] = due.reduce((a, b) => (b[1].at < a[1].at ? b : a));
+          timers.delete(id);
+          now = Math.max(now, timer.at);
+          timer.run();
+          await settle();
+        }
+        now = until;
+      },
+    };
+  }
+
+  const sessionsOfChannel = async (): Promise<number> => {
+    const [row] = await rows<{ n: number }>(
+      t,
+      `select count(*)::int as n from tenant.inbox_widget_sessions
+        where tenant_id = $1::uuid and channel_id = $2::uuid`,
+      [ch.id],
+    );
+    return row?.n as number;
+  };
+
+  it('client-real: start, send, a reply, a reload with the token, and one new session after the end', async () => {
+    const server = realTarget();
+    const entries = new Map<string, string>();
+    const ip = address();
+    const before = await sessionsOfChannel();
+
+    const first = openPage(server, entries, ip);
+    const profile = { name: 'Grace Hopper', email: 'grace@contract.test' };
+    expect(await first.client.start(profile)).toEqual({
+      greeting: expect.any(String),
+      resumed: false,
+      profileTaken: true,
+    });
+    const { messageId } = await first.client.send('  hello,\n 😀 <b>you</b> ');
+    await server.store(messageId);
+    await first.pass(4 * SECOND);
+    const mine = {
+      id: messageId,
+      author: 'customer',
+      body: 'hello,\n 😀 <b>you</b>',
+      state: 'sent',
+    };
+    expect(first.shown()).toEqual([mine]);
+    const person = await server.reply(messageId, 'good morning', 'member', 'sent');
+    await first.pass(4 * SECOND);
+    const answer = { id: person.id, author: 'member', body: 'good morning', state: 'sent' };
+    expect(first.shown()).toEqual([mine, answer]);
+    expect(first.status()).toBe('live');
+    first.client.stop();
+
+    const second = openPage(server, entries, ip);
+    expect(await second.client.start()).toMatchObject({ resumed: true });
+    await second.settle();
+    expect(second.shown()).toEqual([mine, answer]);
+    expect(await sessionsOfChannel()).toBe(before + 1);
+
+    // The end: the page sees no status, only calls that fail, and asks for the session once.
+    server.advance(wire.TOKEN_TTL_MS + 60 * SECOND);
+    const held = [...entries.values()];
+    second.calls.length = 0;
+    await second.pass(60 * SECOND);
+    expect(second.calls.filter((call) => call.startsWith('POST session'))).toEqual([
+      'POST session 200',
+    ]);
+    const failed = second.calls.slice(0, second.calls.indexOf('POST session 200'));
+    expect(failed).toEqual(['GET messages TypeError', 'GET messages TypeError']);
+    expect(await sessionsOfChannel()).toBe(before + 2);
+    expect([...entries.values()]).not.toEqual(held);
+    expect(second.status()).toBe('live');
+    expect(second.shown()).toEqual([]);
+
+    const again = await second.client.send('still there?');
+    await server.store(again.messageId);
+    await second.pass(4 * SECOND);
+    expect(second.shown()).toEqual([
+      { id: again.messageId, author: 'customer', body: 'still there?', state: 'sent' },
+    ]);
+    expect(await sessionsOfChannel()).toBe(before + 2);
+    second.client.stop();
+  });
+});

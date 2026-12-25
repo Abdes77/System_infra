@@ -27,10 +27,11 @@ import {
   sessionProof,
   trialWasRefused,
 } from '../auth/index.ts';
+import { afterSpent } from '../auth/unavailable.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
-import { provision, provisionDone, resumeProvision } from '../provision.ts';
+import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -87,15 +88,16 @@ function origin(context: RequestContext, hostname: string): string {
 }
 
 /**
- * Whether a signup's workspace is ready for its owner: provisioned (the tenant exists) and the
- * owner a member of the organization.
+ * Whether a signup's workspace is ready for its owner: provisioned to the end and the owner a member
+ * of the organization.
  */
 async function ready(
   found: { status: string; tenantId: string | null; userId: string | null },
   context: RequestContext,
 ): Promise<boolean> {
   if (found.status !== 'provisioned' || !found.tenantId || !found.userId) return false;
-  return isMember(found.tenantId, found.userId, context.auth);
+  if (!(await isMember(found.tenantId, found.userId, context.auth))) return false;
+  return (await provisionState(found.tenantId)) === 'done';
 }
 
 /**
@@ -127,7 +129,8 @@ export const TOO_MANY_CODES: Issue = { path: 'email', code: 'too_many_codes' };
 
 /**
  * The answer while the workspace is not ready: `started` and `trial` as they are; a paid signup,
- * and a provisioned one whose owner is not a member yet, are `paid`.
+ * and a provisioned one whose workspace is not finished, are `paid`. So is one whose founder is no
+ * member of it any more: they learn nothing about the workspace.
  */
 const waiting = (status: SignupStatus) => ({
   status: status === 'started' || status === 'trial' ? status : ('paid' as const),
@@ -225,20 +228,24 @@ export const signup = {
     if (!found) throw errors.NOT_FOUND();
     if ((await checkSignupCode(found.id, input.code.trim())) !== 'ok') return { ok: false };
 
-    // The address is proven: the trial starts unless the abuse rules of 0643 refuse it.
-    if (await platform.signup_mark_trial(found.id, clientAddressHash(context.headers))) {
-      await platform.funnel_track(found.id, null, 'trial_started');
-      try {
-        await provision(found.id, { auth: context.auth });
-      } catch (error) {
-        // `signup.status` finishes it (`resumeProvision`); the trial itself stands.
-        console.error(`signup: provisioning trial ${found.id} failed`, scrubError(error));
+    // The code is used up from here on: a database connection lost now is a 500, not the 503 that
+    // asks for the same call again (design part 31, 2.10); no code is accepted a second time.
+    return afterSpent('signup.verify', async () => {
+      // The address is proven: the trial starts unless the abuse rules of 0643 refuse it.
+      if (await platform.signup_mark_trial(found.id, clientAddressHash(context.headers))) {
+        await platform.funnel_track(found.id, null, 'trial_started');
+        try {
+          await provision(found.id, { auth: context.auth });
+        } catch (error) {
+          // `signup.status` finishes it (`resumeProvision`); the trial itself stands.
+          console.error(`signup: provisioning trial ${found.id} failed`, scrubError(error));
+        }
+      } else {
+        await platform.funnel_track(found.id, null, 'trial_refused');
+        await noteTrialRefused(found.id);
       }
-    } else {
-      await platform.funnel_track(found.id, null, 'trial_refused');
-      await noteTrialRefused(found.id);
-    }
-    return { ok: true };
+      return { ok: true };
+    });
   }),
 
   status: impl.signup.status.handler(async ({ input, context, errors }) => {

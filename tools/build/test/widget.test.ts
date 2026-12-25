@@ -1,0 +1,403 @@
+// @vitest-environment node
+// The website chat's script (tools/build/widget.mjs): its size, what it adds to a page and that it
+// runs. It is loaded into an empty JavaScript context that holds only what a test puts there.
+//
+// The size and self-contained cases are ported from the owner's repository Abdes77/customer-support,
+// branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
+// packages/widget-embed/bundler/bundle.test.ts.
+import { createContext, runInContext } from 'node:vm';
+import { gzipSync } from 'node:zlib';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type {
+  WidgetClient,
+  WidgetMessage,
+} from '../../../packages/inbox-widget-client/src/index.ts';
+import {
+  browserFetch,
+  createFakeWidgetServer,
+  type FakeWidgetServer,
+} from '../../../packages/inbox-widget-client/src/testing/index.ts';
+import { bundleWidget } from '../widget.mjs';
+
+interface Script {
+  createClient(options: { baseUrl: string; key: string }): WidgetClient;
+}
+
+let code: string;
+beforeAll(async () => {
+  ({ code } = await bundleWidget());
+});
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 50; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+};
+
+/**
+ * A page with what the script needs of a browser. Its `fetch` and timers refuse a `this` that is
+ * not the page's global object, as a browser's do, and time passes only when a test runs a timer.
+ */
+function createPage(server: FakeWidgetServer, storage: 'works' | 'absent' | 'throws' = 'works') {
+  const calls: string[] = [];
+  const entries = new Map<string, string>();
+  const timers = new Map<number, { ms: number; run: () => void }>();
+  let nextId = 1;
+  let global: unknown;
+  const own = (self: unknown) => {
+    if (self !== global) throw new TypeError('Illegal invocation');
+  };
+  const net = browserFetch(server.handle, { origin: server.site });
+  const sandbox: Record<string, unknown> = {
+    AbortController,
+    URL,
+    URLSearchParams,
+    fetch: function (this: unknown, url: string, init: Parameters<typeof net>[1]) {
+      own(this);
+      calls.push(`${init.method} ${new URL(url).pathname}`);
+      return net(url, init);
+    },
+    setTimeout: function (this: unknown, run: () => void, ms: number) {
+      own(this);
+      calls.push('setTimeout');
+      timers.set(nextId, { ms, run });
+      return nextId++;
+    },
+    clearTimeout: function (this: unknown, id: number) {
+      own(this);
+      timers.delete(id);
+    },
+  };
+  if (storage === 'works') {
+    sandbox.localStorage = {
+      getItem: (k: string) => {
+        calls.push('getItem');
+        return entries.get(k) ?? null;
+      },
+      setItem: (k: string, v: string) => {
+        calls.push('setItem');
+        entries.set(k, v);
+      },
+      removeItem: (k: string) => void entries.delete(k),
+    };
+  }
+  const context = createContext(sandbox);
+  const pageGlobal: object = runInContext('globalThis', context);
+  global = pageGlobal;
+  if (storage === 'throws') {
+    // On the context's own global object: `node:vm` swallows what a getter of the sandbox throws,
+    // and the script would read `undefined`.
+    Object.defineProperty(pageGlobal, 'localStorage', {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        calls.push('localStorage refused');
+        throw new Error('SecurityError');
+      },
+    });
+  }
+  const names = (): string[] => runInContext('Object.getOwnPropertyNames(globalThis)', context);
+  return {
+    calls,
+    entries,
+    names,
+    /** Runs a line of the page's own code. */
+    run: (source: string): unknown => runInContext(source, context),
+    load(): Script {
+      runInContext(code, context);
+      return runInContext('VanyreWidget', context);
+    },
+    /** Runs the timers of this length, as when their time has passed. */
+    async pass(ms: number) {
+      for (const [id, timer] of [...timers]) {
+        if (timer.ms !== ms) continue;
+        timers.delete(id);
+        timer.run();
+      }
+      await settle();
+    },
+  };
+}
+
+/** A started client of the page and the list it last told. */
+async function open(server: FakeWidgetServer, script: Script) {
+  const client = script.createClient({ baseUrl: server.base, key: server.key });
+  let messages: readonly WidgetMessage[] = [];
+  client.onMessages((latest) => {
+    messages = latest;
+  });
+  const answer = await client.start();
+  await settle();
+  return { client, answer, texts: () => messages.map((m) => `${m.body} (${m.state})`) };
+}
+
+describe('the script of pnpm build:widget', () => {
+  it('bundle-size: at most 15 KiB gzipped, and the sizes told are those of the code', async () => {
+    const bundle = await bundleWidget();
+    expect(bundle.rawBytes).toBe(Buffer.byteLength(bundle.code));
+    expect(bundle.gzipBytes).toBe(gzipSync(bundle.code, { level: 9 }).length);
+    expect(bundle.gzipBytes).toBeGreaterThan(0);
+    expect(bundle.gzipBytes).toBeLessThanOrEqual(15 * 1024);
+  });
+
+  it('bundle-one-global: loading adds VanyreWidget and no other global', () => {
+    const page = createPage(createFakeWidgetServer());
+    const before = page.names();
+    page.load();
+    const after = page.names();
+    expect(after.filter((name) => !before.includes(name))).toEqual(['VanyreWidget']);
+    expect(before.filter((name) => !after.includes(name))).toEqual([]);
+  });
+
+  it('bundle-only-create-client: the global has createClient and nothing else', () => {
+    const script = createPage(createFakeWidgetServer()).load();
+    expect(Object.keys(script)).toEqual(['createClient']);
+    expect(typeof script.createClient).toBe('function');
+  });
+
+  it('bundle-runs: starts, sends and lists with the page fetch, storage and timers', async () => {
+    const server = createFakeWidgetServer();
+    const page = createPage(server);
+    const { client, answer, texts } = await open(server, page.load());
+    expect(answer.resumed).toBe(false);
+    expect(page.entries.size).toBe(1);
+
+    const { messageId } = await client.send('hello');
+    await server.store(messageId);
+    const listed = page.calls.filter((c) => c === 'GET /api/inbox/widget/messages').length;
+    expect(texts()).toEqual(['hello (sent)']);
+    await page.pass(3000);
+    expect(page.calls.filter((c) => c === 'GET /api/inbox/widget/messages').length).toBeGreaterThan(
+      listed,
+    );
+    expect(texts()).toEqual(['hello (sent)']);
+    expect(server.messages().map((m) => m.body)).toEqual(['hello']);
+    client.stop();
+  });
+
+  it('bundle-quiet: loading and createClient make no call of the page', async () => {
+    const server = createFakeWidgetServer();
+    for (const storage of ['works', 'absent'] as const) {
+      const page = createPage(server, storage);
+      const script = page.load();
+      await settle();
+      expect(page.calls).toEqual([]);
+      script.createClient({ baseUrl: server.base, key: server.key });
+      await settle();
+      expect(page.calls).toEqual([]);
+    }
+    expect(server.calls).toEqual([]);
+  });
+
+  it.each(['throws', 'absent'] as const)(
+    'bundle-no-storage: with a localStorage that is %s the session lives in memory',
+    async (storage) => {
+      const server = createFakeWidgetServer();
+      const page = createPage(server, storage);
+      if (storage === 'throws') expect(() => page.run('localStorage')).toThrow('SecurityError');
+      else expect(page.run('typeof localStorage')).toBe('undefined');
+      page.calls.length = 0;
+      const { client, answer } = await open(server, page.load());
+      expect(answer.resumed).toBe(false);
+      const { messageId } = await client.send('hello');
+      expect(messageId).not.toBe('');
+      client.stop();
+      expect((await client.start()).resumed).toBe(true);
+      client.stop();
+      if (storage === 'throws') expect(page.calls).toContain('localStorage refused');
+    },
+  );
+
+  it('bundle-self-contained: one IIFE that imports nothing and touches no HTML', () => {
+    expect(code).toMatch(/^"use strict";var VanyreWidget=\(\(\)=>\{/);
+    expect(code).not.toMatch(/\bimport\b|\brequire\s*\(|\beval\b|innerHTML|\bdocument\b/);
+    expect(code).toContain('credentials:"omit"');
+  });
+
+  it('bundle-same-twice: the same sources give the same bytes', async () => {
+    const [first, second] = [await bundleWidget(), await bundleWidget()];
+    expect(second.code).toBe(first.code);
+    expect(second.sha256).toBe(first.sha256);
+    expect(first.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('the script and the built-ins of the page', () => {
+  /**
+   * Remembers every property of every built-in of the page; the function it returns names what was
+   * added, removed or changed since. What `createPage` lends from Node is left out.
+   */
+  const WATCH = `(() => {
+    const lent = ['AbortController', 'URL', 'URLSearchParams', 'fetch', 'setTimeout', 'clearTimeout', 'localStorage'];
+    const { ownKeys, getOwnPropertyDescriptor } = Reflect;
+    const seen = new Map();
+    const walk = (object, path) => {
+      if (seen.has(object)) return;
+      const members = new Map();
+      seen.set(object, { path, members });
+      for (const key of ownKeys(object)) {
+        if (object === globalThis && lent.includes(key)) continue;
+        const property = getOwnPropertyDescriptor(object, key);
+        members.set(key, property);
+        for (const value of [property.value, property.get, property.set]) {
+          if (typeof value === 'function' || (typeof value === 'object' && value !== null)) {
+            walk(value, path + '.' + String(key));
+          }
+        }
+      }
+    };
+    walk(globalThis, 'page');
+    return () => {
+      const changes = [];
+      for (const [object, { path, members }] of seen) {
+        const now = ownKeys(object).filter((k) => object !== globalThis || !lent.includes(k));
+        for (const key of now) if (!members.has(key)) changes.push('added ' + path + '.' + String(key));
+        for (const [key, was] of members) {
+          const is = getOwnPropertyDescriptor(object, key);
+          const same = is && ['value', 'get', 'set', 'writable', 'enumerable', 'configurable']
+            .every((name) => Object.is(is[name], was[name]));
+          if (!same) changes.push('changed ' + path + '.' + String(key));
+        }
+      }
+      return { changes, objects: seen.size };
+    };
+  })()`;
+
+  /** Lets the page parse its answers itself, so that they are made of its own arrays and objects. */
+  function ownAnswers(page: ReturnType<typeof createPage>) {
+    const install = page.run(`(textOf) => {
+      const inner = fetch;
+      const { parse } = JSON;
+      fetch = async function (url, init) {
+        const answer = await inner.call(globalThis, url, init);
+        const { status, headers } = answer;
+        return { status, headers, json: async () => parse(await textOf(answer)) };
+      };
+    }`) as (textOf: (answer: { json(): Promise<unknown> }) => Promise<string>) => void;
+    install(async (answer) => JSON.stringify(await answer.json()));
+  }
+
+  /** Start, send, a reply, a lost call and the end, as a visitor lives through them. */
+  async function conversation(
+    server: FakeWidgetServer,
+    page: ReturnType<typeof createPage>,
+    script: Script,
+  ) {
+    const { client, texts } = await open(server, script);
+    const { messageId } = await client.send('hello');
+    await server.store(messageId);
+    await server.reply(messageId, 'good day', 'member', 'sent');
+    await page.pass(3000);
+    server.setOffline(true);
+    const failed = await client.send('lost').catch((error: { code: string }) => error.code);
+    await settle();
+    server.setOffline(false);
+    const shown = texts();
+    client.stop();
+    return { failed, shown };
+  }
+  const LIVED = {
+    failed: 'unreachable',
+    shown: ['hello (sent)', 'good day (sent)', 'lost (failed)'],
+  };
+
+  it('attack-globals: loading and a whole conversation add one name and change no built-in', async () => {
+    const server = createFakeWidgetServer();
+    const page = createPage(server);
+    ownAnswers(page);
+    const changes = page.run(WATCH) as () => { changes: string[]; objects: number };
+    const script = page.load();
+    expect(changes().changes).toEqual(['added page.VanyreWidget']);
+    expect(changes().objects).toBeGreaterThan(500);
+    expect(await conversation(server, page, script)).toEqual(LIVED);
+    expect([...changes().changes]).toEqual(['added page.VanyreWidget']);
+    // The watch sees what it is there for.
+    page.run('Array.prototype.last = 1; JSON.parse = () => 1; delete Math.max;');
+    expect([...changes().changes].sort()).toEqual([
+      'added page.Array.prototype.last',
+      'added page.VanyreWidget',
+      'changed page.JSON.parse',
+      'changed page.Math.max',
+    ]);
+  });
+
+  const WORKS: Record<string, string> = {
+    'more members on the prototypes, all enumerable': `
+      for (const proto of [Array.prototype, String.prototype, Function.prototype, Map.prototype]) {
+        proto.each = function (f) { for (const x of this) f(x); return this; };
+        proto.last = function () { return this[this.length - 1]; };
+        proto.clone = proto.contains = proto.extend = function () { return this; };
+      }`,
+    'methods of Array.prototype of its own': `
+      const define = (name, f) => { Array.prototype[name] = f; };
+      define('map', function (f, self) { const out = []; for (let i = 0; i < this.length; i++) out[i] = f.call(self, this[i], i, this); return out; });
+      define('filter', function (f, self) { const out = []; for (let i = 0; i < this.length; i++) { const x = this[i]; if (f.call(self, x, i, this)) out[out.length] = x; } return out; });
+      define('find', function (f, self) { for (let i = 0; i < this.length; i++) if (f.call(self, this[i], i, this)) return this[i]; });
+      define('some', function (f, self) { for (let i = 0; i < this.length; i++) if (f.call(self, this[i], i, this)) return true; return false; });
+      define('every', function (f, self) { for (let i = 0; i < this.length; i++) if (!f.call(self, this[i], i, this)) return false; return true; });
+      define('forEach', function (f, self) { for (let i = 0; i < this.length; i++) f.call(self, this[i], i, this); });
+      define('includes', function (x) { for (let i = 0; i < this.length; i++) if (this[i] === x) return true; return false; });
+      define('push', function (x) { this[this.length] = x; return this.length; });
+      define('shift', function () { return this.splice(0, 1)[0]; });
+      Array.from = (list) => { const out = []; for (let i = 0; i < list.length; i++) out[i] = list[i]; return out; };`,
+    'a toJSON on the prototypes of lists and texts': `
+      Array.prototype.toJSON = String.prototype.toJSON = function () { return '"' + this + '"'; };`,
+    'a JSON.parse that turns texts into dates': `
+      const inner = JSON.parse;
+      JSON.parse = (text) => inner(text, (_k, v) => typeof v === 'string' && /^\\d{4}-/.test(v) ? new Date(v) : v);`,
+    'a JSON.parse that wraps what it read': `
+      const inner = JSON.parse;
+      JSON.parse = (text) => ({ ok: true, data: inner(text) });`,
+    'a JSON.parse that answers nothing': `JSON.parse = () => undefined;`,
+    'an Array.prototype.sort that answers nothing': `
+      const inner = Array.prototype.sort;
+      Array.prototype.sort = function (f) { inner.call(this, f); };`,
+    'a JSON.parse that throws': `JSON.parse = () => { throw new Error('not here'); };`,
+  };
+
+  it.each(Object.entries(WORKS))(
+    'attack-globals: works on a page with %s',
+    async (_what, patch) => {
+      const server = createFakeWidgetServer();
+      const page = createPage(server);
+      ownAnswers(page);
+      page.run(`{${patch}}`);
+      const script = page.load();
+      expect(await conversation(server, page, script)).toEqual(LIVED);
+      page.run(`{${patch}}`);
+      const next = createFakeWidgetServer();
+      const again = createPage(next);
+      ownAnswers(again);
+      const early = again.load();
+      again.run(`{${patch}}`);
+      expect(await conversation(next, again, early)).toEqual(LIVED);
+    },
+  );
+
+  const BREAKS: Record<string, string> = {
+    'a JSON.stringify that throws': `JSON.stringify = () => { throw new Error('not here'); };`,
+    'an Array.prototype.map that throws': `
+      Array.prototype.map = () => { throw new Error('not here'); };`,
+  };
+
+  it.each(Object.entries(BREAKS))(
+    'attack-globals: fails with a code, and then is quiet, on a page with %s',
+    async (_what, patch) => {
+      const server = createFakeWidgetServer();
+      const page = createPage(server);
+      ownAnswers(page);
+      const script = page.load();
+      page.run(`{${patch}}`);
+      const client = script.createClient({ baseUrl: server.base, key: server.key });
+      const codeOf = (error: { code?: string }) => error.code ?? `no code: ${error}`;
+      // Twice: the first failure leaves nothing behind that makes the second look like a success.
+      for (let i = 0; i < 2; i++) {
+        expect(await client.start().then(() => 'started', codeOf)).toBe('unreachable');
+      }
+      expect(await client.send('hello').then(() => 'sent', codeOf)).toBe('not_started');
+      await settle();
+      const calls = page.calls.length;
+      await page.pass(3000);
+      await page.pass(15_000);
+      expect(page.calls).toHaveLength(calls);
+    },
+  );
+});

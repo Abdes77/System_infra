@@ -511,9 +511,28 @@ describe('door_clean', () => {
 });
 
 describe('the time limit of door_count and door_use', () => {
+  let holder: postgres.Sql;
+  // The cases measure what a call does with a connection, so all of them are open before a case
+  // starts: the holder's, the watcher's and the four of the pool, kept busy at once by a lock. Beside
+  // other tests the server can have no slot left ("remaining connection slots are reserved"), and
+  // the driver then asks again and again; that wait took the case's 5 s once (25 December 2026).
+  beforeEach(async () => {
+    holder ??= db.connect('client');
+    const key = newKey();
+    let opening: Promise<unknown> = Promise.resolve();
+    await holder.begin(async (tx) => {
+      await tx`select platform_api.door_count(${key}, 60)`;
+      opening = Promise.all(Array.from({ length: 4 }, () => api.door_count(key, 60)));
+      await Promise.race([
+        opening, // only an error ends it here: the lock is held
+        pollUntil(async () => (await running()) === 4, SCRATCH_TIMEOUT_MS),
+      ]);
+    });
+    await opening;
+  }, SCRATCH_TIMEOUT_MS);
+
   it('cancels the query and gives its connection back, for more calls than the pool has', async () => {
     const [key, ticket] = [newKey(), randomUUID()];
-    const holder = db.connect('client');
     await holder.begin(async (tx) => {
       await tx`select platform_api.door_count(${key}, 60)`;
       await tx`select platform_api.door_use(${ticket}, now() + interval '1 hour')`;

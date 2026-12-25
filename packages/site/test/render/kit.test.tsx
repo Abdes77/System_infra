@@ -194,7 +194,7 @@ describe('Picture', () => {
       class: 'picture',
       src: '/_s/image/i/480',
       srcset: '/_s/image/i/480 480w',
-      sizes: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 100vw',
+      sizes: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, (min-width: 30rem) 100vw, 66vw',
       width: '480',
       height: '320',
       alt: 'A "door"',
@@ -202,4 +202,50 @@ describe('Picture', () => {
       loading: 'lazy',
     });
   });
+
+  // The pixels a phone downloads decide when it shows the largest content (KPI KWS1).
+  it.each(['full', 'half', 'third'] as const)(
+    '%s: a phone takes no more pixels than are seen',
+    (sizes) => {
+      const wide = { ...picture, width: 1_920, height: 1_440 };
+      const page = html(<Picture input={input()} picture={wide} sizes={sizes} />);
+      const attribs = all('img', read(page))[0]?.attribs ?? {};
+      const files = [...(attribs.srcset ?? '').matchAll(/ (\d+)w/g)].map((found) =>
+        Number(found[1]),
+      );
+      /** The width `sizes` says for a window: the first entry whose condition holds. */
+      const said = (window: number) => {
+        for (const entry of (attribs.sizes ?? '').split(', ')) {
+          const [, from = '0', size, unit] =
+            /^(?:\(min-width: (\d+)rem\) )?(\d+)(rem|vw)$/.exec(entry) ?? [];
+          if (window >= Number(from) * 16) {
+            return Number(size) * (unit === 'rem' ? 16 : window / 100);
+          }
+        }
+        return Number.NaN;
+      };
+      /** The file a browser takes in a window so wide, and its pixels for each one of the page. */
+      const taken = (window: number, density: number) => {
+        const asked = said(window) * density;
+        const file = files.find((width) => width >= asked) ?? Number.NaN;
+        return { file, sharp: file / (window - 2 * 16) };
+      };
+      // The simulated phone of Lighthouse took 960 px while the whole width was said.
+      expect(taken(412, 1.75).file).toBe(480);
+      expect(taken(412, 1.75).sharp).toBeGreaterThan(1.25);
+      for (const [window, density] of [
+        [360, 3],
+        [390, 3],
+        [412, 2.625],
+        [430, 3],
+      ] as const) {
+        expect(taken(window, density).file).toBe(960);
+        expect(taken(window, density).sharp).toBeGreaterThan(2.4);
+      }
+      // Where the picture fills the line, no file is narrower than its place on a plain screen.
+      for (let window = 320; window < 48 * 16; window++) {
+        expect([window, taken(window, 1).sharp >= 1]).toEqual([window, true]);
+      }
+    },
+  );
 });

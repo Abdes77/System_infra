@@ -4,9 +4,15 @@
 // each field's type (and the type a reference targets), and stores the ids in
 // `tenant.inbox_settings.bindings`. From then on only the stored ids are used: a renamed label or
 // key changes nothing, and an id that is gone from the published schema makes the binding stale
-// (`readBinding`), which stops every inbox write until an administrator binds again. A field
-// rule marked `optional` (TINB3's `ai_state`) is bound when the type has a field of its key and
-// type, and is otherwise left out without an issue; it never makes a binding stale.
+// (`readBinding`), which stops every inbox write until an administrator binds again.
+//
+// A field rule marked `optional` is bound when the type has a field of its key and type, and is
+// otherwise left out without an issue; it never makes a binding stale, and a bound one that no
+// longer fits is left out the same way. A binding stored before the key existed keeps working, and
+// the feature that needs the key answers for itself: TINB3's `ai_state` is not shown; the message's
+// template fields (TINB2S07) refuse with `inbox_template_unbound`; without the message's
+// `attachments` (TINB2S08b) the message gets the catalog note instead (`media.ts`)
+// (docs/DECISIONS.md, TINB2S07).
 //
 // The generic part (resolving by keys, the reference-target check, the stored binding, stale keys
 // and the bind itself) lives in `../binding/by-keys.ts`, shared with the schedule; this file keeps
@@ -62,6 +68,12 @@ export const INBOX_FIELD_KEYS = {
     sent_at: { type: 'dateTime' },
     kind: { type: 'choice' },
     email_subject: { type: 'text' },
+    // A WhatsApp template's name, language and parameters (a JSON array), TINB2S07.
+    template_name: { type: 'text', optional: true },
+    template_language: { type: 'text', optional: true },
+    template_params: { type: 'longText', optional: true },
+    // The customer's pictures and files, stored by `inbox.media.fetch` (TINB2S08b).
+    attachments: { type: 'attachment', optional: true },
   },
   lead: {
     name: { type: 'text' },

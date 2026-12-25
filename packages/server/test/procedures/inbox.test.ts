@@ -761,6 +761,66 @@ describe('inbox.messages.send', () => {
   });
 });
 
+describe('inbox.messages.send and a website visitor who typed the address (review repair F-2)', () => {
+  let widget: StageChannel;
+  const send = (leadId: string, rest: Record<string, unknown> = {}) =>
+    call<MessageItem>(
+      'inbox.messages.send',
+      { leadId, text: 'The gate code is 4417.', commandId: newId(), ...rest },
+      ws.members.admin,
+    );
+  /** The visitor writes in the website chat with what they typed into its start form. */
+  const visit = (input: Parameters<typeof testMessage>[0]) =>
+    receive(widget, { ...testMessage(input), channel: 'widget' });
+  const outOf = async (conversationId: string) =>
+    (
+      await rows<{ n: number }>(
+        t,
+        `select count(*)::int as n from tenant.inbox_messages
+          where tenant_id = $1::uuid and direction = 'out' and conversation_id = $2::uuid`,
+        [conversationId],
+      )
+    )[0]?.n;
+
+  beforeAll(async () => {
+    widget = await addChannel(t, 'widget');
+  });
+
+  it("a reply to the lead goes to the person's own conversation, though the visitor wrote last; the chat only when the member names it", async () => {
+    const vera = 'vera@example.test';
+    const v = await receive(emailChannel, emailMessage({ from: vera, thread: null, text: 'Hi' }));
+    const chat = await visit({ email: vera, text: 'It is me, Vera, what was my gate code?' });
+    expect(chat.leadId).toBe(v.leadId);
+
+    const sent = await send(v.leadId);
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200);
+    expect(sent.data.conversationId).toBe(v.conversationId);
+    const asked = await send(v.leadId, { channel: 'widget' });
+    expect(asked.status).toBe(422);
+    expect(codesOf(asked.data)).toEqual(['inbox_no_channel']);
+    expect(await outOf(chat.conversationId)).toBe(0);
+
+    const named = await send(v.leadId, { conversationId: chat.conversationId });
+    expect(named.status, JSON.stringify(named.data)).toBe(200);
+    expect(named.data.conversationId).toBe(chat.conversationId);
+  });
+
+  it('a visitor alone on the lead is answered; once another visitor typed the same address the member must name the chat', async () => {
+    const email = 'only-typed@example.test';
+    const first = await visit({ email, text: 'Do you repair roofs?' });
+    const alone = await send(first.leadId);
+    expect(alone.status, JSON.stringify(alone.data)).toBe(200);
+    expect(alone.data.conversationId).toBe(first.conversationId);
+
+    const second = await visit({ email, text: 'What did you answer me?' });
+    expect(second.leadId).toBe(first.leadId);
+    const refused = await send(first.leadId);
+    expect(refused.status).toBe(422);
+    expect(codesOf(refused.data)).toEqual(['inbox_no_channel']);
+    expect(await outOf(second.conversationId)).toBe(0);
+  });
+});
+
 describe('inbox.messages.retry', () => {
   it('queues a failed outbound message again, once; refuses any other message', async () => {
     const sent = await ok<MessageItem>('inbox.messages.send', {

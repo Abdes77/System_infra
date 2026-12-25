@@ -20,13 +20,18 @@
 // stdout and stderr, every table of every other schema of the database, and the sealed boxes
 // themselves (ciphertext shows no form of a value). Each sink is shown to be live by a value
 // that must be found in it.
+//
+// TINB2S03: the two Meta connectors (`whatsapp_cloud`, `meta_messaging`) plant their tokens the
+// same way; every operation is called as the inbox would, a Graph error answer echoes the token
+// into the detail `callConnector` returns, and the byte answers of the media downloads are sinks.
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { type AddressInfo, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
+import type { JsonObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { unsafeDbEnv, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -43,6 +48,7 @@ import {
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { captureOutput, otherSchemas, type Sink, tenantRows } from './leak-support.ts';
 import { formsOf, foundIn, type Needle, rootsOf } from './needles.ts';
 
 const API = 'api.example.com';
@@ -50,6 +56,9 @@ const PRIVATE = 'private.example.com';
 /** Its socket goes to a server that closes every connection at once. */
 const DOWN = 'down.example.com';
 const SLACK = 'hooks.slack.com';
+const GRAPH = 'graph.facebook.com';
+const LOOKASIDE = 'lookaside.fbsbx.com';
+const CDN = 'scontent.xx.fbcdn.net';
 const FAKE_DSN = 'https://kw2public@sentry.example.test/4242';
 const run = newId().replaceAll('-', '').slice(-12);
 /** A second unique part, so no planted Slack segment is part of another planted value. */
@@ -73,6 +82,9 @@ const PLANTED = {
   slackPath: slackPath('KWC'),
   slackUpdatePath: slackPath('KWU'),
   slackRefused: slackPath('KWR'),
+  // The Meta connectors' tokens: sent only in an `authorization` header.
+  waToken: `kw2-watok-${run}/+=&?`,
+  pageToken: `kw2-pgtok-${run}/+=&?`,
 };
 /** The planted Slack paths, whose parts are secrets as well. */
 const SLACK_PATHS = ['slackPath', 'slackUpdatePath', 'slackRefused'] as const;
@@ -108,10 +120,6 @@ const NEEDLES: Needle[] = (() => {
 /** The labels of the needles found in a text. */
 const found = (text: string): string[] => foundIn(text, NEEDLES);
 
-interface Sink {
-  where: string;
-  text: string;
-}
 /** Everything captured so far: answers, thrown messages, reports. */
 const sinks: Sink[] = [];
 /** Console lines written while the file ran. */
@@ -202,36 +210,6 @@ async function grant(tenantId: string, features: Record<string, boolean>): Promi
   });
 }
 
-/** Every row of every tenant table of the workspace as text; connection rows without the box. */
-async function tenantRows(): Promise<(Sink & { table: string; rows: number })[]> {
-  return withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
-    const tables = await c.query(
-      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
-    );
-    const out: (Sink & { table: string; rows: number })[] = [];
-    for (const { name } of tables) {
-      const table = String(name);
-      const expr =
-        table === 'integration_connections' ? `(to_jsonb(x) - 'secret_box')::text` : 'x::text';
-      const rows = await c.query(
-        `select ${expr} as t from tenant."${table}" x where x.tenant_id = $1::uuid`,
-        [ws.tenantId],
-      );
-      out.push({
-        table,
-        rows: rows.length,
-        where: `tenant.${table}`,
-        text: rows.map((r) => String(r.t)).join('\n'),
-      });
-    }
-    await c.query('commit');
-    return out;
-  });
-}
-
 /** One column of the workspace's rows of a tenant table, as text. */
 async function column(table: string, expr: string): Promise<string[]> {
   return withConn('migrator', 'tenant', async (c) => {
@@ -244,87 +222,6 @@ async function column(table: string, expr: string): Promise<string[]> {
     await c.query('commit');
     return rows.map((r) => String(r.t));
   });
-}
-
-interface ScannedTable {
-  table: string;
-  rows: number;
-  /** The rows (lower case) that hold one of the roots: the only ones a needle can be in. */
-  suspects: string[];
-  control: number;
-}
-
-/** SQLSTATEs of a relation, or its schema, dropped by another file after it was listed. */
-const GONE = new Set(['42P01', '3F000']);
-
-/**
- * Every table of every schema but `tenant` (the platform's, sign-in's, the staff's), all rows:
- * how many rows each holds, the text of the rows that hold one of `roots`, and how many hold
- * one of `control` (both in lower case).
- *
- * Read as the local superuser (TFX1S05): other files of the run plant tables that the migrator
- * may not read (the isolation probe's `tenant_selftest.owned`, owned by a scratch role), and the
- * superuser reads every row of every table, whoever owns it and whatever its policy. A table
- * another file drops between the listing and its read is no longer there to hold anything; it
- * is passed over only once the catalog no longer has its oid.
- */
-async function otherSchemas(roots: string[], control: string[]): Promise<ScannedTable[]> {
-  const scanned = new Set<string>();
-  // `withConn('client', ...)` connects with the CLIENT_* URLs, here the superuser's.
-  for (const [name, value] of Object.entries(unsafeDbEnv('superuser'))) vi.stubEnv(name, value);
-  const scan = (target: 'platform' | 'tenant') =>
-    withConn('client', target, async (c) => {
-      const [db] = await c.query('select current_database()::text as name');
-      // One database holds both, unless the test environment is the split one.
-      if (scanned.has(String(db?.name))) return [];
-      scanned.add(String(db?.name));
-      const [who] = await c.query('select current_setting($1)::text as superuser', [
-        'is_superuser',
-      ]);
-      expect(who?.superuser, 'the scan reads as the superuser').toBe('on');
-      const tables = await c.query(
-        `select n.nspname::text as schema, c.relname::text as name, c.oid::int8::text as oid
-           from pg_class c join pg_namespace n on n.oid = c.relnamespace
-          where c.relkind in ('r', 'p') and n.nspname <> 'tenant'
-            and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
-          order by 1, 2`,
-      );
-      const out: ScannedTable[] = [];
-      for (const t of tables) {
-        const read = c.query(
-          `select count(*)::int as rows,
-                  coalesce(array_agg(y.s) filter (where exists (
-                    select 1 from unnest($1::text[]) as n where strpos(y.s, n) > 0)), '{}') as suspects,
-                  count(*) filter (where exists (
-                    select 1 from unnest($2::text[]) as n where strpos(y.s, n) > 0))::int as control
-             from "${String(t.schema)}"."${String(t.name)}" x
-            cross join lateral (select lower(x::text) as s offset 0) y`,
-          [roots, control],
-        );
-        const [row] = await read.catch(async (error: { code?: string }) => {
-          if (!GONE.has(error?.code ?? '')) throw error;
-          const [still] = await c.query(
-            'select exists (select 1 from pg_class where oid = $1::oid) as there',
-            [t.oid],
-          );
-          if (still?.there !== false) throw error;
-          return [];
-        });
-        if (!row) continue;
-        out.push({
-          table: `${String(db?.name)}: ${String(t.schema)}.${String(t.name)}`,
-          rows: Number(row?.rows),
-          suspects: (row?.suspects ?? []) as string[],
-          control: Number(row?.control),
-        });
-      }
-      return out;
-    });
-  try {
-    return [...(await scan('platform')), ...(await scan('tenant'))];
-  } finally {
-    vi.unstubAllEnvs();
-  }
 }
 
 const httpInput = (settings: Record<string, unknown>, secrets: Record<string, string>) => ({
@@ -348,7 +245,6 @@ async function versionOf(id: string): Promise<number> {
   return row?.version ?? 0;
 }
 
-const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 /** A line that is written to each log sink at the end: found there, the capture is live. */
 const CANARY = `kw2-canary-${run}`;
 const FEATURES = ['connectors.core', 'connectors.http', 'connectors.slack'];
@@ -356,20 +252,7 @@ const FEATURES = ['connectors.core', 'connectors.http', 'connectors.slack'];
 let slackPrivateGate: Egress;
 
 beforeAll(async () => {
-  for (const method of CONSOLE_METHODS) {
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      consoleLines.push(`${method}: ${format(...args)}`);
-    });
-  }
-  for (const stream of [process.stdout, process.stderr]) {
-    const write = stream.write.bind(stream) as (...args: unknown[]) => boolean;
-    vi.spyOn(stream, 'write').mockImplementation(((chunk: unknown, ...rest: unknown[]) => {
-      const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString();
-      streamWrites.push(text);
-      // The canary is kept out of the run's own output.
-      return text.includes(CANARY) ? true : write(chunk, ...rest);
-    }) as never);
-  }
+  captureOutput({ canary: CANARY, consoleLines, streamWrites });
   // The echo server: every request header comes back in the body and in response headers. The
   // last segment of the path chooses an answer that makes the gate or the call fail or stop.
   server = await startTestServer((req) => {
@@ -384,6 +267,21 @@ beforeAll(async () => {
     switch (req.path.split('/').at(-1)) {
       case 'fail500':
         return { status: 500, headers, body };
+      case 'graph400':
+        // A Graph error that repeats the header in each field the detail reads.
+        return {
+          status: 400,
+          headers: { ...headers, 'x-business-use-case-usage': authorization },
+          body: JSON.stringify({
+            error: {
+              code: 190,
+              error_subcode: 460,
+              type: `OAuthException ${authorization}`,
+              message: authorization,
+              fbtrace_id: authorization,
+            },
+          }),
+        };
       case 'unauthorized':
         return {
           status: 401,
@@ -421,6 +319,9 @@ beforeAll(async () => {
       [PRIVATE]: ['10.0.0.7'],
       [DOWN]: ['127.0.0.1'],
       [SLACK]: ['127.0.0.1'],
+      [GRAPH]: ['127.0.0.1'],
+      [LOOKASIDE]: ['127.0.0.1'],
+      [CDN]: ['127.0.0.1'],
     },
     allowAddresses: ['127.0.0.1'],
     connect: {
@@ -428,6 +329,9 @@ beforeAll(async () => {
       [PRIVATE]: toServer,
       [DOWN]: { address: '127.0.0.1', port: resetPort },
       [SLACK]: toServer,
+      [GRAPH]: toServer,
+      [LOOKASIDE]: toServer,
+      [CDN]: toServer,
     },
   });
   slackPrivateGate = createTestEgress({
@@ -457,6 +361,8 @@ describe('KW2 secret leakage', () => {
   /** Connections whose outside system fails, redirects, answers too much or refuses the socket. */
   const flight = { fail500: '', unauthorized: '', redirect: '', big: '', down: '' };
   const slack = { id: '' };
+  /** The Meta connections (TINB2S03). */
+  const meta = { whatsapp: '', page: '' };
 
   it('plants the secrets through create and update, and the gate sends them', async () => {
     ids.bearer = await created(
@@ -1056,11 +962,137 @@ describe('KW2 secret leakage', () => {
     expect((await rpc('connections.test', { id: ids.header })).status).toBe(404);
   });
 
+  it('the Meta connectors send their tokens in a header only, and no answer, detail or byte answer gives one back', async () => {
+    await grant(ws.tenantId, { 'inbox.whatsapp': true, 'inbox.meta': true });
+    app = newApp();
+    const metaInput = (
+      connector: string,
+      settings: Record<string, string>,
+      secrets: Record<string, string>,
+    ) => ({
+      id: newId(),
+      key: `kw2_${newId().replaceAll('-', '').slice(-12)}`,
+      name: 'Leak probe, Meta',
+      connector,
+      settings,
+      secrets,
+    });
+    const waSettings = { phoneNumberId: '106540352242922', businessAccountId: '102290129340398' };
+    // Refused: a token with a space, which Meta never issues; the value is not repeated.
+    const bad = await rpc(
+      'connections.create',
+      metaInput('whatsapp_cloud', waSettings, { accessToken: `${PLANTED.malformed} x` }),
+    );
+    expect(issuesOf(bad)).toEqual([{ path: 'secrets.accessToken', code: 'secret_invalid' }]);
+    meta.whatsapp = await created(
+      metaInput('whatsapp_cloud', waSettings, { accessToken: PLANTED.waToken }),
+    );
+    meta.page = await created(
+      metaInput(
+        'meta_messaging',
+        { pageId: '104512345678901' },
+        { pageAccessToken: PLANTED.pageToken },
+      ),
+    );
+    server.requests.length = 0;
+    for (const id of [meta.whatsapp, meta.page]) {
+      const tested = await rpc('connections.test', { id });
+      expect(tested.data, JSON.stringify(tested.data)).toMatchObject({ ok: true, status: 200 });
+    }
+
+    const metaCall = async (connectionId: string, operation: string, input: JsonObject) => {
+      const result = await callConnector(ws.db, actor(), {
+        connectionId,
+        operation,
+        input,
+        source: 'inbox',
+        features: [...FEATURES, 'inbox.whatsapp', 'inbox.meta'],
+      });
+      sinks.push({ where: `result of a Meta call (${operation})`, text: JSON.stringify(result) });
+      if (result.ok && result.body !== undefined) {
+        const bytes = Buffer.from(result.body);
+        sinks.push({ where: `bytes of a Meta call (${operation})`, text: bytes.toString('utf8') });
+        sinks.push({
+          where: `bytes of a Meta call (${operation})`,
+          text: bytes.toString('latin1'),
+        });
+      }
+      return result;
+    };
+    const wa = (operation: string, input: JsonObject = {}) =>
+      metaCall(meta.whatsapp, operation, input);
+    const page = (operation: string, input: JsonObject = {}) =>
+      metaCall(meta.page, operation, input);
+    const message = {
+      messaging_product: 'whatsapp',
+      to: '+15550001111',
+      type: 'text',
+      text: { body: 'KW2' },
+    };
+    expect(await wa('send_message', { message })).toMatchObject({ ok: true, status: 200 });
+    expect(await wa('mark_read', { messageId: 'wamid.KW2' })).toMatchObject({ ok: true });
+    expect(await wa('media_info', { mediaId: 'graph400' })).toMatchObject({
+      ok: false,
+      code: 'http_400',
+      detail: {
+        code: 190,
+        error_subcode: 460,
+        type: 'OAuthException Bearer [secret]',
+        usage: 'Bearer [secret]',
+      },
+    });
+    expect(await wa('templates_list')).toMatchObject({ ok: true });
+    expect(await wa('account_check')).toMatchObject({ ok: true });
+    const waBytes = await wa('media_download', {
+      url: `https://${LOOKASIDE}/whatsapp_business/attachments/?mid=kw2`,
+    });
+    expect(waBytes).toMatchObject({ ok: true, contentType: 'application/json' });
+    // Positive control: the echo of the header came back in the bytes, cleaned.
+    expect(Buffer.from((waBytes.ok && waBytes.body) || []).toString()).toContain('Bearer [secret]');
+    expect(
+      await page('send_message', {
+        recipientId: '6543210987654321',
+        message: { text: 'KW2' },
+        humanAgent: true,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await page('user_profile', { userId: '6543210987654321', platform: 'instagram' }),
+    ).toMatchObject({ ok: true });
+    expect(await page('account_check')).toMatchObject({ ok: true });
+    expect(
+      await page('media_download', { url: `https://${CDN}/v/t1/kw2.jpg?oh=00_kw2&oe=1` }),
+    ).toMatchObject({ ok: true });
+
+    // Positive control: each token was sent, in the header only, and never to the CDN link.
+    const waAuth = `Bearer ${PLANTED.waToken}`;
+    const pageAuth = `Bearer ${PLANTED.pageToken}`;
+    expect(server.requests.map((r) => [r.headers.host, r.headers.authorization])).toEqual([
+      [GRAPH, waAuth],
+      [GRAPH, pageAuth],
+      ...Array(5).fill([GRAPH, waAuth]),
+      [LOOKASIDE, waAuth],
+      ...Array(3).fill([GRAPH, pageAuth]),
+      [CDN, undefined],
+    ]);
+    for (const got of server.requests) {
+      expect(foundIn(got.url, NEEDLES), got.url).toEqual([]);
+    }
+    for (const id of [meta.whatsapp, meta.page]) {
+      const calls = await rpc('connections.calls', { id });
+      const items = (calls.data as { items: { path: string }[] }).items;
+      expect(items.length).toBeGreaterThan(0);
+      for (const item of items) expect(item.path).not.toContain('?');
+    }
+  });
+
   it('0 occurrences in every sink, each encoded form included', async () => {
     // Procedure answers (body and headers), VALIDATION data, thrown messages.
     expect(sinks.some((s) => s.where.startsWith('answer of connections.'))).toBe(true);
     expect(sinks.filter((s) => s.where.startsWith('thrown by')).length).toBe(9);
     expect(sinks.filter((s) => s.where.startsWith('result of callConnector')).length).toBe(8);
+    expect(sinks.filter((s) => s.where.startsWith('result of a Meta call')).length).toBe(10);
+    expect(sinks.filter((s) => s.where.startsWith('bytes of a Meta call')).length).toBe(4);
     expect(leaksIn(sinks), 'answers, thrown messages and results of calls').toEqual([]);
 
     // Console output, and what was written straight to stdout and stderr. The canary first:
@@ -1087,7 +1119,7 @@ describe('KW2 secret leakage', () => {
     expect(leaksIn(payloads), 'error reporter payload').toEqual([]);
 
     // The tenant's rows: audit details, outbox payloads, call records, connections (no box).
-    const rows = await tenantRows();
+    const rows = await tenantRows(ws.tenantId, { integration_connections: 'secret_box' });
     const count = (table: string) => rows.find((r) => r.table === table)?.rows ?? 0;
     expect(count('audit_log')).toBeGreaterThan(0);
     expect(count('outbox')).toBeGreaterThan(0);
@@ -1102,6 +1134,7 @@ describe('KW2 secret leakage', () => {
     expect(textOf('outbox')).toContain(ids.bearer);
     expect(textOf('connector_calls')).toContain(ids.bearer);
     expect(textOf('connector_calls')).toContain('/services/{{secret:webhookTail}}');
+    expect(textOf('connector_calls')).toContain('/whatsapp_business/attachments/');
     const named = [
       ...(await column('audit_log', 'x.detail')).map((text) => ({ where: 'audit_log', text })),
       ...(await column('outbox', 'x.payload')).map((text) => ({ where: 'outbox', text })),
@@ -1114,7 +1147,7 @@ describe('KW2 secret leakage', () => {
     const boxes = (await column('integration_connections', 'x.secret_box')).filter((box) =>
       box.includes('"kid"'),
     );
-    expect(boxes.length).toBe(9);
+    expect(boxes.length).toBe(11);
     expect(leaksIn(boxes.map((text) => ({ where: 'secret_box', text }))), 'sealed boxes').toEqual(
       [],
     );

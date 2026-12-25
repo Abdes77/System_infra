@@ -16,7 +16,7 @@ export const HOWTO = '(docs/HOWTO.md, "Skip or exclude a browser test")';
 const REVIEW = /^autobuild\/reports\/[A-Za-z0-9]+\.review\.md$/;
 const ALLOWED_FORMS = ['skip', 'fixme', 'fail', 'axe'];
 const FIELDS = ['file', 'test', 'form', 'reason', 'review'];
-const IGNORE = ['pwa/**', 'perf/**'];
+export const IGNORE = ['pwa/**', 'perf/**'];
 
 // The forms found in a file under e2e/. `pattern` is global; `axe` applies to a file that
 // imports the axe package only. They are regular expressions, so this file holds none of the
@@ -218,7 +218,8 @@ function checkConfigs(root) {
   return errors;
 }
 
-const SCRIPT_FLAGS = /(?:^|\s)(--retries|--grep-invert|--grep|--last-failed|-g)(?=$|[\s=])/g;
+const SCRIPT_FLAGS =
+  /(?:^|\s)(--retries|--grep-invert|--grep|--last-failed|--shard|-g)(?=$|[\s=])/g;
 
 function checkScripts(root) {
   const errors = [];

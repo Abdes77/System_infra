@@ -1,0 +1,77 @@
+{
+  "id": "intake.map.unknown-saljtavla",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "Säljtavla v23",
+      "type": "sale",
+      "columns": [
+        "Vad gäller",
+        "Kundbolag",
+        "Vem driver",
+        "Ordersumma exkl",
+        "Läge nu",
+        "Chans %",
+        "Tror klart",
+        "Hur hörde de av sig",
+        "Övr."
+      ],
+      "expect": [
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "text",
+          "field": null,
+          "note": "fills a reference, and no table of the file holds the record"
+        },
+        {
+          "kind": "text",
+          "field": null,
+          "note": "names, not e-mail addresses"
+        },
+        {
+          "kind": "number",
+          "field": "amount"
+        },
+        {
+          "kind": "choice",
+          "field": "stage"
+        },
+        {
+          "kind": "number",
+          "field": "probability"
+        },
+        {
+          "kind": "date",
+          "field": "close_date"
+        },
+        {
+          "kind": "choice",
+          "field": "source"
+        },
+        {
+          "kind": "text",
+          "field": "note"
+        }
+      ],
+      "rows": [
+        "Nytt staket till skolgården¦Lekplatsbolaget¦Hedda¦84 500¦Offert¦60¦2026-04-15¦Rekommendation¦Vill se två alternativ",
+        "Service av portar¦Hamnmagasinet AB¦Kasper¦22 000¦Vunnen¦100¦2026-02-28¦Telefonsamtal¦",
+        "Räcken i tre trapphus¦Brf Lyktan¦Hedda¦131 750¦Kvalificerad¦30¦2026-06-01¦Webbplats¦Styrelsen möts i maj",
+        "Grindar till lager¦Nordkajen Frakt¦Moa¦67 200¦Offert¦50¦2026-04-30¦Mässa¦Måste passa truckarna",
+        "Inbrottsgaller¦Guldsmeden i Ystad¦Kasper¦18 900¦Förlorad¦0¦2026-01-31¦Webbplats¦Valde billigare",
+        "Skyltställ till butik¦Färghörnan¦Moa¦41 300¦Ny¦10¦2026-07-15¦Mässa¦",
+        "Balkongräcken¦Brf Solsidan¦Hedda¦256 000¦Offert¦45¦2026-05-20¦Rekommendation¦Behöver bygglov",
+        "Trappa till loftet¦Ateljé Vinden¦Moa¦38 400¦Vunnen¦100¦2026-03-10¦Telefonsamtal¦Betalar vid leverans"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "The board of a sales team, headers as they talk."
+}

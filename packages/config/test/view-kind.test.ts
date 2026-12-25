@@ -3,7 +3,7 @@
 // one is `invalid_shape` at the entry), a filter `parseExpr` refuses is `invalid_condition`, a view
 // names a record type, fields and roles, a live view is judged by the rules of the record store
 // (`invalid_view` with a message), `resolveConfig` gives nothing of a view yet, and
-// `effectiveConfig` lists views last. Issues are asserted by code, never by a whole list.
+// `effectiveConfig` lists views after every kind but `data_source` (T09FS01). Issues are asserted by code, never by a whole list.
 import { describe, expect, it } from 'vitest';
 import {
   type ConfigDoc,
@@ -145,9 +145,8 @@ const entryDoc = (body: unknown) => ({
 });
 
 describe('the kind view (§1.2, §2.11)', () => {
-  it('is the last kind of OBJECT_KINDS, after workflow', () => {
-    expect(OBJECT_KINDS.at(-1)).toBe('view');
-    expect(OBJECT_KINDS.indexOf('workflow')).toBe(OBJECT_KINDS.length - 2);
+  it('is the last kind of OBJECT_KINDS but data_source, after workflow', () => {
+    expect(OBJECT_KINDS.slice(-3)).toEqual(['workflow', 'view', 'data_source']);
   });
 
   it('accepts a valid body in a document of format 2, unchanged', () => {
@@ -519,14 +518,16 @@ describe('views in the effective configuration and in resolveConfig (§3.5, §5)
   const ADMIN = '0190f100-0000-7000-8000-000000003501';
   const AGENT = '0190f100-0000-7000-8000-000000003502';
 
-  it('lists views last, by id', () => {
+  it('lists views after every other kind but data_source (T09F), by id', () => {
     const objects = effectiveConfig({ layers: [layer], doc: tenant }).objects;
     const kinds = objects.map((o) => o.kind);
     const first = kinds.indexOf('view');
     expect(first).toBeGreaterThan(0);
-    expect(kinds.slice(first).every((k) => k === 'view')).toBe(true);
-    expect(kinds.slice(first)).toHaveLength(5);
-    const ids = objects.slice(first).map((o) => o.id);
+    const end = kinds.lastIndexOf('view') + 1;
+    expect(kinds.slice(first, end).every((k) => k === 'view')).toBe(true);
+    expect(kinds.slice(first, end)).toHaveLength(5);
+    expect(kinds.slice(end)).toEqual(['data_source']);
+    const ids = objects.slice(first, end).map((o) => o.id);
     expect(ids).toEqual([...ids].sort());
   });
 

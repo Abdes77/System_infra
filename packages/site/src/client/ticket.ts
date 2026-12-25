@@ -119,7 +119,7 @@ export function doorClient(options: {
 
   return {
     touch() {
-      if (!kept()) fresh();
+      if (!kept()) void fresh();
     },
     async send(values) {
       if (!globalThis.crypto?.subtle) return { state: 'plain' };

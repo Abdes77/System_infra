@@ -16,7 +16,8 @@
 // its pages let it reach nothing else. Exactly these places of packages/site are left out:
 // src/client/**, src/parts/<key>/client.ts, src/parts/chat/browser.ts and src/parts/chat/browser/**
 // (the check `site-script` holds what they may import). Because nothing here reads them, server code
-// may not import from them either: a `fetch` there would run on the server.
+// may not import from them either: a `fetch` there would run on the server. Only `import type` may,
+// because `import { type A }` still loads the file (`verbatimModuleSyntax`).
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import {
@@ -233,12 +234,14 @@ function lex(text) {
 
 // ---- what a file imports ----
 
-/** Every module a file loads: { spec, index, how, typeOnly }. */
+/** Every module a file loads: { spec, index, how, typeOnly, erased }; erased: not loaded at all. */
 function importsOf(code) {
   const out = [];
   const stat = /(?<![\w$.])(import|export)\s+([^;=()'"`]*?)\bfrom\s*(['"])([^'"\n]+)\3/g;
   for (const m of code.matchAll(stat)) {
-    out.push({ spec: m[4], index: m.index, how: 'import', typeOnly: typeOnlyClause(m[2]) });
+    const typeOnly = typeOnlyClause(m[2]);
+    const erased = typeOnly && !m[2].trim().startsWith('{');
+    out.push({ spec: m[4], index: m.index, how: 'import', typeOnly, erased });
   }
   for (const m of code.matchAll(/(?<![\w$.])import\s*(['"])([^'"\n]+)\1/g)) {
     out.push({ spec: m[2], index: m.index, how: 'import', typeOnly: false });
@@ -349,7 +352,7 @@ function networkCalls(rel, text, code, bare) {
   for (const imp of importsOf(code)) {
     if (reachesIntoEgress(rel, imp.spec)) {
       at(imp.index, `relative import into ${EGRESS_SRC} ('${imp.spec}'); import @erp/egress`);
-    } else if (!imp.typeOnly && reachesIntoSiteBrowser(rel, imp.spec)) {
+    } else if (!imp.erased && reachesIntoSiteBrowser(rel, imp.spec)) {
       at(imp.index, `${imp.how} of ${imp.spec}, browser code of a site, in server code`);
     } else if (!imp.typeOnly && bannedModule(imp.spec)) {
       at(imp.index, `${imp.how} of ${imp.spec} (calls go through @erp/egress)`);

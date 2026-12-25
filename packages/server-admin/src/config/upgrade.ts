@@ -30,7 +30,7 @@ import {
   rollback,
   type VersionInfo,
 } from '@erp/config/server';
-import { type Actor, getTenantDb, platformApi, ValidationError } from '@erp/db';
+import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
 import { workflowsActiveOf } from '@erp/server';
 import { workflowUpgradeIssues } from './upgrade-check.ts';
 
@@ -38,6 +38,16 @@ import { workflowUpgradeIssues } from './upgrade-check.ts';
 export type UpgradeOutcome =
   | { tenantId: string; ok: true; version: number; plan: UpgradePlan }
   | { tenantId: string; ok: false; code: string; message: string; issues?: ConfigIssue[] };
+
+/** Opens one tenant's database for `planTenantUpgrade`, `applyUpgrade` and `rollbackUpgrade`. */
+export type TenantOpener = (tenantId: string) => TenantDb | Promise<TenantDb>;
+
+/**
+ * The default opener, the tenant's database on the process role: for `tools/seed` and the rollout
+ * tick, where no staff request runs. Every staff procedure passes `staffTenantDb` instead, so the
+ * tenant's own log names the staff member before anything of the tenant is read.
+ */
+const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);
 
 /** At most this many tenants per call (§10.7). */
 export const UPGRADE_TENANTS_MAX = 100;
@@ -89,7 +99,7 @@ function failed(tenantId: string, error: unknown): UpgradeOutcome {
  * configuration or its draft is not based on the published version.
  */
 export async function upgradeCurrentOf(
-  db: ReturnType<typeof getTenantDb>,
+  db: TenantDb,
   layerOfPin: (pin: Pin) => Promise<ConfigLayer | null> = layerOf,
 ): Promise<{ current: UpgradeCurrent; version: number; hasDraft: boolean }> {
   const published = await getPublished(db);
@@ -144,6 +154,8 @@ export interface PlanTenantUpgradeOptions {
   choices?: UpgradeChoices;
   /** How a pin becomes its template layer; default the process cache of published versions. */
   layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
+  /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+  open?: TenantOpener;
 }
 
 /**
@@ -158,7 +170,7 @@ export async function planTenantUpgrade(
   target: ConfigLayer,
   options: PlanTenantUpgradeOptions = {},
 ): Promise<TenantUpgradePlan> {
-  const db = getTenantDb(tenantId);
+  const db = await (options.open ?? openTenant)(tenantId);
   const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
   const plan = planUpgrade(current, target, options.choices);
   if (plan.issues.length > 0) return { current, version, hasDraft, plan, workflowIssues: [] };
@@ -181,15 +193,21 @@ async function upgradeOne(
   target: ConfigLayer,
   actor: Actor,
   choices: UpgradeChoices | undefined,
+  open: TenantOpener,
 ): Promise<UpgradeOutcome> {
-  const { version, plan, workflowIssues } = await planTenantUpgrade(tenantId, target, { choices });
+  // One database for the reads and the write: the staff API's opener wrote its row before this.
+  const db = await open(tenantId);
+  const { version, plan, workflowIssues } = await planTenantUpgrade(tenantId, target, {
+    choices,
+    open: () => db,
+  });
   if (plan.issues.length > 0) {
     throw new ValidationError(plan.issues, 'the upgraded configuration has issues');
   }
   if (workflowIssues.length > 0) {
     throw new ValidationError(workflowIssues, 'the upgraded workflows have issues');
   }
-  const info = await commitVersion(getTenantDb(tenantId), actor, {
+  const info = await commitVersion(db, actor, {
     source: 'upgrade',
     expectedVersion: version,
     pins: plan.pins,
@@ -208,12 +226,16 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  * that is no published template version. Each tenant is planned with its own entry of `choices`
  * only; a choice `planUpgrade` refuses (an object that is no merged item of that tenant's plan, a
  * unit choice its status does not allow) fails that tenant alone, with nothing written for it.
+ * `open` opens each tenant's database: the staff API passes `staffTenantDb` (the tenant's own log
+ * row first; a tenant whose row cannot be written fails alone, unread); the default (`openTenant`)
+ * is for `tools/seed` and the rollout tick.
  */
 export async function applyUpgrade(
   tenantIds: readonly string[],
   target: Pin,
   actor: Actor,
   choices?: Record<string, UpgradeChoices>,
+  open: TenantOpener = openTenant,
 ): Promise<UpgradeOutcome[]> {
   if (
     !Array.isArray(tenantIds) ||
@@ -234,7 +256,7 @@ export async function applyUpgrade(
   for (const tenantId of new Set(tenantIds)) {
     const mine = choices && Object.hasOwn(choices, tenantId) ? choices[tenantId] : undefined;
     try {
-      outcomes.push(await upgradeOne(tenantId, layer, actor, mine));
+      outcomes.push(await upgradeOne(tenantId, layer, actor, mine, open));
     } catch (error) {
       outcomes.push(failed(tenantId, error));
     }
@@ -268,6 +290,8 @@ function upgradeRollbackCheck(activeLimit: number): PublishCheck {
 export interface RollbackUpgradeOptions {
   /** The version the upgrade wrote; a newest version that is another one is `not_upgraded`. */
   expectVersion?: number;
+  /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+  open?: TenantOpener;
 }
 
 /**
@@ -282,16 +306,33 @@ export async function rollbackUpgrade(
   actor: Actor,
   opts: RollbackUpgradeOptions = {},
 ): Promise<VersionInfo> {
-  const db = getTenantDb(tenantId);
+  const db = await (opts.open ?? openTenant)(tenantId);
   const versions = await listVersions(db);
   const newest = versions[0];
   if (!newest) throw new ConfigConflictError('not_provisioned');
+  const notUpgraded = () =>
+    new ConfigConflictError('not_upgraded' as unknown as ConfigConflictReason);
   if (
     newest.source !== 'upgrade' ||
     (opts.expectVersion !== undefined && newest.version !== opts.expectVersion)
   ) {
-    throw new ConfigConflictError('not_upgraded' as unknown as ConfigConflictReason);
+    throw notUpgraded();
   }
   const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
-  return rollback(db, actor, { toVersion: newest.version - 1, note: UPGRADE_ROLLBACK_NOTE }, check);
+  try {
+    return await rollback(
+      db,
+      actor,
+      {
+        toVersion: newest.version - 1,
+        // Read before the lock: under it the store refuses when anything was written since.
+        expectedVersion: newest.version,
+        note: UPGRADE_ROLLBACK_NOTE,
+      },
+      check,
+    );
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'stale_base') throw notUpgraded();
+    throw error;
+  }
 }

@@ -2,9 +2,10 @@
 // QINB.11): what one outbound message becomes before it leaves. Ported from the owner's repository
 // (`packages/pipeline/src/send/prepare.ts`: `prepareSend`, `textToHtml`, `optionsAsText`; and
 // `packages/channels/email/src/server/pipeline-parts.ts`: `createEmailComposer`, see
-// THIRD_PARTY.md). The source's takeover, opt-out (`mayReachOptedOut`: TINB3) and messaging window
-// (TINB2) checks are not part of this step, nor its media and template messages (the message
-// record has text only).
+// THIRD_PARTY.md). The source's takeover and opt-out (`mayReachOptedOut`: TINB3) checks are not
+// part of this step, nor its media messages. A WhatsApp template (TINB2S07) is read from the
+// record's template fields and planned as one `template` part; the messaging window is checked by
+// the job before each part (`window.ts`), not here.
 //
 // The message row is read again, and its record through the inbox's system store (the store
 // answers only the bound types): the text and the author come from the record, never from the
@@ -28,6 +29,7 @@ import type {
 } from '../channels/contract.ts';
 import { normalizeAddress } from '../email/addresses.ts';
 import { normalizeMessageId, replyReferences, replySubject } from '../email/thread.ts';
+import { storedTemplateMessage } from '../whatsapp/templates.ts';
 import type { SendErrorCode } from './failures.ts';
 import { splitText } from './split.ts';
 
@@ -40,6 +42,8 @@ export interface SendChannel {
   kind: ChannelKind;
   status: string;
   externalId: string;
+  /** The connection the channel sends through (WhatsApp, Messenger, Instagram); else null. */
+  connectionId: string | null;
   settings: unknown;
   secretBox: unknown;
 }
@@ -178,6 +182,8 @@ export async function prepareSend(
   const author: SendAuthor =
     authorValue === 'member' || authorValue === 'ai' ? authorValue : 'system';
   if (text.length === 0) return { kind: 'fail', code: 'empty' };
+  const template = storedTemplateMessage(bindings, record.values);
+  if (template === 'invalid') return { kind: 'fail', code: 'template_invalid' };
   const authorUserValue = record.values[f.author_user];
   const authorUser =
     typeof authorUserValue === 'string' && authorUserValue.length > 0 ? authorUserValue : null;
@@ -213,6 +219,9 @@ export async function prepareSend(
         threading,
       }),
     ];
+  } else if (template !== null) {
+    // The rendered body is the record's text (the preview); the template is what is sent.
+    parts = [template];
   } else {
     parts = splitText(text, adapter.capabilities.maxTextLength).map((chunk) => ({
       kind: 'text' as const,
@@ -239,7 +248,7 @@ export async function prepareSend(
       externalThreadId: thread.externalThreadId,
       // Chat replies do not quote the customer's message; email threads by its id.
       replyToExternalMessageId: email?.inReplyTo ?? null,
-      // The messaging window is TINB2's (the WhatsApp 24-hour rule); these channels have none.
+      // The job sets the window of each part (`partWindow`) just before it is sent.
       window: { open: true, closesAt: null },
       email,
       sentByHuman: author === 'member',
@@ -254,10 +263,12 @@ export async function readChannel(db: TenantDb, channelId: string): Promise<Send
       kind: ChannelKind;
       status: string;
       external_id: string;
+      connection_id: string | null;
       settings: unknown;
       secret_box: unknown;
     }>(
-      `select kind, status, external_id, settings, secret_box from tenant.inbox_channels
+      `select kind, status, external_id, connection_id, settings, secret_box
+         from tenant.inbox_channels
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, channelId],
     ),
@@ -268,6 +279,7 @@ export async function readChannel(db: TenantDb, channelId: string): Promise<Send
         kind: row.kind,
         status: row.status,
         externalId: row.external_id,
+        connectionId: row.connection_id,
         settings: row.settings,
         secretBox: row.secret_box,
       }

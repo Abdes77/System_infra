@@ -7,7 +7,7 @@
 // One capture (pg_dump of the test database), one run copy; both are dropped in `afterAll`.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { psql } from '../../../tools/db/lib.mjs';
-import { captureFakeSnapshot } from '../../../tools/tenant-restore/capture.ts';
+import { captureFakeSnapshot, PER_TEST_SCHEMAS } from '../../../tools/tenant-restore/capture.ts';
 import type { TestTenant } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import {
@@ -41,6 +41,23 @@ let b: TestTenant;
 let tenantOverride: SnapshotOverride;
 let platformOverride: SnapshotOverride;
 let copies: string[] = [];
+/** A schema of the kind test files make and drop beside a dump (`scratchQueue`), with a table. */
+const SCRATCH_SCHEMA = `pgboss_t_${Math.floor(Date.now() / 1000)}_${newId().slice(-8)}`;
+/** The schemas of the tenants' database at the capture: those there before it and after it. */
+let schemasAtCapture: string[] = [];
+
+const SCHEMAS = `select nspname::text as name from pg_namespace
+  where nspname not like 'pg\\_%' and nspname <> 'information_schema' order by 1`;
+
+const liveSchemas = async (): Promise<string[]> =>
+  (await withConn('migrator', a.target, (c) => c.query<{ name: string }>(SCHEMAS))).map(
+    (r) => r.name,
+  );
+const isPerTest = (name: string): boolean =>
+  PER_TEST_SCHEMAS.some((p) => new RegExp(`^(${p})$`).test(name));
+
+const dropScratchSchema = () =>
+  withConn('migrator', a.target, (c) => c.query(`drop schema if exists ${SCRATCH_SCHEMA} cascade`));
 
 async function dropLeftovers(): Promise<void> {
   const names = await listFakeLeftovers({ tag: TAG, olderThan: new Date(Date.now() + 86_400_000) });
@@ -85,7 +102,15 @@ beforeAll(async () => {
   b = await createTestTenant();
   await insertRows(a);
   await insertRows(b);
+  await withConn('migrator', a.target, async (c) => {
+    await c.query(`create schema ${SCRATCH_SCHEMA}`);
+    await c.query(`create table ${SCRATCH_SCHEMA}.job (id int)`);
+  });
+  const before = await liveSchemas();
   const captures = await captureFakeSnapshot({ tag: TAG, takenAt: new Date(Date.now() - 1_000) });
+  const after = new Set(await liveSchemas());
+  schemasAtCapture = before.filter((name) => after.has(name));
+  await dropScratchSchema();
   const opened = await openFakeSnapshot({ tag: TAG, runId: newId(), captures });
   copies = opened.map((c) => c.database);
   const databases = fakeSnapshotDatabases();
@@ -105,6 +130,7 @@ afterAll(async () => {
   await closeSnapshot(tenantOverride ?? {});
   await closeSnapshot(platformOverride ?? {});
   await dropLeftovers();
+  if (a) await dropScratchSchema();
   if (a) await purgeTenant(a.tenantId);
   if (b) await purgeTenant(b.tenantId);
 }, HOOK_MS);
@@ -138,6 +164,21 @@ describe('snapshotTenantDb on a copy', () => {
       ]),
     );
     expect(live?.n).toBe(2);
+  });
+
+  it('holds every schema of the database but those tests make for themselves', async () => {
+    const copied = (
+      await snapshotTenantDb(a.tenantId, tenantOverride).read((tx) =>
+        tx.query<{ name: string }>(SCHEMAS),
+      )
+    ).map((r) => r.name);
+    // The scratch schema was there all through the capture, and the dump did not touch it.
+    expect(schemasAtCapture).toContain(SCRATCH_SCHEMA);
+    expect(copied.filter(isPerTest)).toEqual([]);
+    // Any other schema is copied, whatever its name: only the known names of tests are left out.
+    const real = schemasAtCapture.filter((name) => !isPerTest(name));
+    expect(real).toEqual(expect.arrayContaining(['tenant', 'tenant_fn', 'jobs', 'pgboss']));
+    expect(real.filter((name) => !copied.includes(name))).toEqual([]);
   });
 
   it('refuses every write', async () => {

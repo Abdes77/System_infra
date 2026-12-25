@@ -1,0 +1,194 @@
+{
+  "id": "intake.map.unknown-warehouse",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "BINLOC",
+      "type": null,
+      "columns": [
+        "wh",
+        "aisle_bay",
+        "lvl",
+        "sku",
+        "qoh",
+        "uom",
+        "lot",
+        "exp_dt",
+        "hold_yn",
+        "cyc_cls"
+      ],
+      "expect": [
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "date",
+          "field": null
+        },
+        {
+          "kind": "boolean",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        }
+      ],
+      "rows": [
+        "W1¦A-04¦1¦SK-88120¦240¦EA¦L77120A¦2027-01-31¦N¦A",
+        "W1¦A-04¦2¦SK-88121¦96¦EA¦L77121C¦2026-11-30¦N¦A",
+        "W1¦B-11¦1¦SK-70455¦18¦CS¦L76980B¦2026-08-15¦Y¦B",
+        "W2¦C-02¦3¦SK-70460¦410¦EA¦L77015F¦2027-04-30¦N¦A",
+        "W2¦C-07¦1¦SK-61003¦7¦PL¦L76444A¦2026-06-30¦N¦C",
+        "W2¦D-01¦2¦SK-61009¦52¦CS¦L76451D¦2026-09-30¦Y¦B",
+        "W1¦D-15¦4¦SK-90001¦1300¦EA¦L77300A¦2028-02-29¦N¦A"
+      ]
+    },
+    {
+      "name": "MVMT",
+      "type": null,
+      "columns": ["mv_no", "mv_ts", "mv_typ", "sku", "frm_bin", "to_bin", "qty", "usr", "doc_ref"],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "dateTime",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        }
+      ],
+      "rows": [
+        "5500871¦2026-02-10 06:14¦PUT¦SK-88120¦DOCK1¦A-04-1¦120¦jt¦GR-10021",
+        "5500872¦2026-02-10 06:31¦PUT¦SK-88121¦DOCK1¦A-04-2¦48¦jt¦GR-10022",
+        "5500873¦2026-02-10 07:02¦PCK¦SK-70455¦B-11-1¦SHIP2¦6¦rk¦SO-55310",
+        "5500874¦2026-02-10 07:15¦XFR¦SK-70460¦C-02-3¦C-02-1¦40¦rk¦TR-00418",
+        "5500875¦2026-02-10 08:40¦ADJ¦SK-61003¦C-07-1¦C-07-1¦-1¦mw¦CC-00093",
+        "5500876¦2026-02-10 09:05¦PCK¦SK-90001¦D-15-4¦SHIP1¦200¦jt¦SO-55317"
+      ]
+    },
+    {
+      "name": "SPLR",
+      "type": "organisation",
+      "columns": [
+        "s_code",
+        "s_nm",
+        "s_twn",
+        "s_pcd",
+        "s_ctry",
+        "s_tel",
+        "s_url",
+        "lead_d",
+        "pay_trm"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "text",
+          "field": "city"
+        },
+        {
+          "kind": "text",
+          "field": "postal_code"
+        },
+        {
+          "kind": "choice",
+          "field": "country"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "url",
+          "field": "website"
+        },
+        {
+          "kind": "number",
+          "field": null,
+          "note": "days of delivery"
+        },
+        {
+          "kind": "choice",
+          "field": null,
+          "note": "terms of payment"
+        }
+      ],
+      "rows": [
+        "S014¦Amberley Cartons Ltd¦Lincoln¦LN1 3AA¦GB¦0113 496 0510¦https://www.amberleycartons.example¦7¦N30",
+        "S021¦Tidewrack Chemicals Ltd¦Hull¦HU3 2BN¦GB¦0113 496 0523¦https://www.tidewrack.example¦14¦N30",
+        "S033¦Gorsefield Labels Ltd¦Derby¦DE1 2QY¦GB¦0113 496 0537¦https://www.gorsefield.example¦5¦N14",
+        "S040¦Lochside Pallets Ltd¦Perth¦PH1 5TJ¦GB¦0113 496 0549¦https://www.lochsidepallets.example¦10¦N30",
+        "S052¦Ballyduff Films DAC¦Sligo¦F91 X2P0¦IE¦0113 496 0556¦https://www.ballydufffilms.example¦21¦N60",
+        "S057¦Merewood Tape Ltd¦Stoke¦ST1 4LX¦GB¦0113 496 0571¦https://www.merewoodtape.example¦7¦N14"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "Three tables of a warehouse program: places, movements and suppliers."
+}

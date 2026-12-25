@@ -30,7 +30,7 @@ import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { AUDIT_LOG_SOURCE, LOG_FLAG_CACHE_MS, type LogFlag, resetLogFlagCache } from './logs.ts';
 import { connect } from './migrate.ts';
 import { platformApi } from './platform-api.ts';
-import { tenantDbFor, tenantPool } from './tenant-db.ts';
+import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
 
 /** Old rows per copy, catch-up and delete batch. */
@@ -333,7 +333,8 @@ interface FlagRow {
 
 /** The flag `logs` of one tenant database, as the migrator; a missing row counts as `legacy`. */
 async function readFlag(databaseId: string, env: Env | undefined): Promise<FlagRow> {
-  const [row] = await tenantPool(databaseId, 'migrator', env).unsafe(READ_FLAG);
+  const sql = await openTenantPool(databaseId, 'migrator', env);
+  const [row] = await tenantStatement(sql, databaseId, 'migrator', env, READ_FLAG);
   if (!row) return { value: null, ageMs: Number.POSITIVE_INFINITY, updatedAt: null };
   return {
     value: String(row.value),
@@ -442,7 +443,8 @@ export async function switchLogs(options: LogsSwitchOptions): Promise<LogsSwitch
         ...state,
         flippedAt: { ...state.flippedAt, [databaseId]: new Date(clock()).toISOString() },
       });
-      await tenantPool(databaseId, 'migrator', env).unsafe(SET_V2);
+      const sql = await openTenantPool(databaseId, 'migrator', env);
+      await tenantStatement(sql, databaseId, 'migrator', env, SET_V2);
       result.flipped.push(databaseId);
       log(
         `logs.switch.flag ${JSON.stringify({ databaseId, from: flag.value ?? 'none', to: 'v2' })}`,
@@ -645,7 +647,10 @@ async function switchTenant(c: TenantContext): Promise<TenantLogsSwitch | null> 
   };
 }
 
-/** The databases a target reaches (the migrator's tenant URLs). */
+/**
+ * The databases a target reaches: the migrator's tenant URLs of the environment, the databases
+ * `pnpm db:migrate` migrates; every registry database comes with track TS6B, as for records-split.ts.
+ */
 function databasesOf(env: Env | undefined): string[] {
   return Object.keys(loadDbEnv('migrator', commandEnv(undefined, env)).tenantUrls);
 }

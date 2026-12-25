@@ -69,6 +69,11 @@ export const timelineKey = (
   limit: number,
 ) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
 
+// The keys of the inbox and of the meetings are read only by their own chunks, so they stand there;
+// a file of the shell must not use them.
+export * from './inbox/keys.ts';
+export * from './meetings/keys.ts';
+
 // Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
 // tenant's templates, previews or files.
 export const printKey = (tenantId: string) => ['print', tenantId] as const;
@@ -109,3 +114,25 @@ export const moneyContextKey = (tenantId: string) => [...moneyKey(tenantId), 'co
 
 export const moneyRatesKey = (tenantId: string) =>
   [...moneyKey(tenantId), 'rates', 'table'] as const;
+
+// A data source's rows (`dataSources.rows`): `['dataSources', tenantId, dataSourceId, params]`,
+// so a tenant switch never reads the previous tenant's rows. Not under `records`: the device copy
+// never stores them, and the change feed leaves them out (each new read may cost an outside call).
+export const DATA_SOURCES_KEY = 'dataSources';
+
+/** The params are part of the key with their names sorted, and null for an undefined one. */
+export const dataSourceKey = (
+  tenantId: string,
+  dataSourceId: string,
+  params: Readonly<Record<string, string | number | boolean | null | undefined>>,
+) =>
+  [
+    DATA_SOURCES_KEY,
+    tenantId,
+    dataSourceId,
+    Object.fromEntries(
+      Object.keys(params)
+        .sort()
+        .map((name) => [name, params[name] ?? null]),
+    ),
+  ] as const;

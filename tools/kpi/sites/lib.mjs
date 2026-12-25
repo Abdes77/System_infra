@@ -42,8 +42,8 @@ export async function running(work) {
   for (const signal of SIGNALS) process.on(signal, onSignal);
   try {
     return await work((one) => {
-      // Started while the signal was already being handled.
-      if (ending) close(one);
+      // Started while the signal was already being handled; `close` logs its own error.
+      if (ending) void close(one);
       else open.push(one);
     });
   } finally {
@@ -65,6 +65,27 @@ export async function loadSite(root) {
   // Two graphs of modules: a schema of one is unknown to the other, a document is plain data.
   const [site, examples] = await Promise.all([load('index.ts'), load('examples/index.ts')]);
   return { ...site, ...examples };
+}
+
+/**
+ * `@erp/site` with its samples, the generator of hostile documents and the reader of pages, in one
+ * graph of modules: the generator walks the schemas of the parts.
+ */
+export async function loadHostile(root) {
+  const { register } = await import('tsx/esm/api');
+  const folder = join(root, 'packages', 'site');
+  const graph = register({ namespace: 'hostile', tsconfig: join(folder, 'tsconfig.json') });
+  const modules = [];
+  for (const file of [
+    'src/index.ts',
+    'src/examples/index.ts',
+    'src/examples/samples.ts',
+    'test/support/hostile.ts',
+    'test/support/read-page.ts',
+  ]) {
+    modules.push(await graph.import(pathToFileURL(join(folder, file)).href, import.meta.url));
+  }
+  return Object.assign({}, ...modules);
 }
 
 // ---------- Chromium ----------
@@ -235,6 +256,8 @@ function fileOf(type, content) {
  * `{ key, doc, data?, languages? }`, under `/<key>/` and gives its pages in the languages asked for
  * (all of the document without them), each with its address and its weights:
  * `{ origin, add(site) -> [{ site, page, path, language, url, html, weight }] }`.
+ * `baseOf(key, pathOf)` is the `base` of a site under `/<key>/`, for a page that is rendered
+ * elsewhere, and `show({ base, design, images, path, html })` puts such a page up as it is.
  * `browser` draws the pictures the documents show. `script`: the browser script (`builtScript`);
  * without it an empty file stands in.
  */
@@ -243,6 +266,10 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
   const files = new Map();
   const drawn = new Map(); // ratio -> width -> bytes
   const pictures = new Map(); // `/<key>/_s/image/<id>` -> width -> file
+  const fonts = SITE_FONTS.map(({ file, source }) => ({
+    file,
+    font: fileOf('font/woff2', readFileSync(join(root, source))),
+  }));
 
   const answer = (path) => {
     const at = path.lastIndexOf('/');
@@ -280,43 +307,57 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
 
-  async function add({ key, doc, data = {}, languages = doc.languages }) {
-    const under = `/${key}`;
-    const paths = new Map(doc.pages.map((page) => [page.key, page.path]));
-    const pathOf = (page, language) =>
-      `${under}${language === doc.languages[0] ? '' : `/${language.toLowerCase()}`}${paths.get(page) ?? '/'}`;
-    const base = {
-      style: `${under}/_s/site.css`,
-      script: `${under}/_s/site.js`,
+  /** `pathOf(page, language)` starts with a `/`. */
+  function baseOf(key, pathOf) {
+    const own = (path) => `/${key}/_s/${path}`;
+    return {
+      style: own('site.css'),
+      script: own('site.js'),
       chatScript: null,
       version: 'reading',
-      image: (id, width) => `${under}/_s/image/${id}/${width}`,
-      page: (page, language) => `${origin}${pathOf(page, language)}`,
-      own: (path) => `${under}/_s/${path}`,
+      image: (id, width) => own(`image/${id}/${width}`),
+      page: (page, language) => `${origin}/${key}${pathOf(page, language)}`,
+      own,
       preview: false,
       footerSlot: null,
     };
+  }
 
-    const style = fileOf(CSS, siteCss(doc.design));
+  /** What a page needs beside itself: `images` are `[id, ratio]`. Gives its style and script. */
+  async function putBeside(base, design, images) {
+    const style = fileOf(CSS, siteCss(design));
     const ours = fileOf(SCRIPT, script);
     files.set(base.style, style);
     files.set(base.script, ours);
-    for (const { file, source } of SITE_FONTS) {
-      files.set(`${under}/_s/${file}`, fileOf('font/woff2', readFileSync(join(root, source))));
-    }
-    for (const [id, ratio] of picturesOf(doc)) {
+    for (const { file, font } of fonts) files.set(base.own(file), font);
+    for (const [id, ratio] of images) {
       if (!drawn.has(ratio)) {
         const picture = await drawPicture(browser, ratio);
         drawn.set(ratio, new Map([...picture].map(([w, body]) => [w, fileOf('image/webp', body)])));
       }
-      pictures.set(`${under}/_s/image/${id}`, drawn.get(ratio));
+      pictures.set(base.own(`image/${id}`), drawn.get(ratio));
     }
+    return { style, ours };
+  }
+
+  async function show({ base, design, images, path, html }) {
+    await putBeside(base, design, images);
+    files.set(path, fileOf(HTML, html));
+    return `${origin}${path}`;
+  }
+
+  async function add({ key, doc, data = {}, languages = doc.languages }) {
+    const paths = new Map(doc.pages.map((page) => [page.key, page.path]));
+    const pathOf = (page, language) =>
+      `${language === doc.languages[0] ? '' : `/${language.toLowerCase()}`}${paths.get(page) ?? '/'}`;
+    const base = baseOf(key, pathOf);
+    const { style, ours } = await putBeside(base, doc.design, picturesOf(doc));
 
     return languages.flatMap((language) =>
       doc.pages.map((page) => {
         const text = renderPage({ doc, pageKey: page.key, language, data, base });
         const html = fileOf(HTML, text);
-        const path = pathOf(page.key, language);
+        const path = `/${key}${pathOf(page.key, language)}`;
         files.set(path, html);
         const weight = { html: html.gzip, style: style.gzip, script: ours.gzip };
         return { site: key, page, path, language, url: `${origin}${path}`, html: text, weight };
@@ -324,7 +365,7 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
     );
   }
 
-  return { origin, add };
+  return { origin, add, baseOf, show };
 }
 
 // ---------- Lighthouse ----------

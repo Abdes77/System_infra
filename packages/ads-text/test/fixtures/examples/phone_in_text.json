@@ -1,0 +1,481 @@
+[
+  {
+    "id": "phone_in_text.plumbing.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Call 555-0100 for a plumber",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Leaking roof? Call (212) 555-0142 and ask for the crew leader.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.hvac.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Heat went out? Dial +1 212 555 0198 and we come over.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.dental.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Dentist: 212.555.0111",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.moving.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Text us a photo of your living room at 212 555 0123 and we plan the truck.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.pet_care.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Dog walks, 555 0166",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.gym.bad.07",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Want a tour of the gym? Ring 2125550177.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.law.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Speak with a lawyer about your lease: 1-212-555-0188.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.cleaning.bad.09",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Office cleaning at night, call us on 212-555-0134 to plan a visit",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.florist.bad.10",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Order flowers by phone 5 5 5 - 0 1 0 5 or in the shop.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text",
+    "note": "Spaces between the digits do not change what it is"
+  },
+  {
+    "id": "phone_in_text.electrician.bad.11",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Lights out? Call five five five, zero one two three.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text",
+    "note": "A phone number in words"
+  },
+  {
+    "id": "phone_in_text.auto_repair.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Brakes squeal? Call 212-555-0150 and bring the car in.",
+    "facts": {
+      "proven": ["212-555-0150"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text",
+    "note": "A proven number is still a phone number"
+  },
+  {
+    "id": "phone_in_text.storage.bad.13",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Lock & Key 555-0170",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text",
+    "note": "The business name is no way out for a phone number"
+  },
+  {
+    "id": "phone_in_text.accounting.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Tax Help 212-555-0119",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.restaurant.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Reserva tu mesa al 212 555 0147 y pide el mole de la casa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.salon.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Citas: 555-0113",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.cleaning.bad.17",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Llama al (212) 555-0181 y limpiamos tu casa esta semana.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.landscaping.bad.18",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Mándanos fotos de tu jardín al +1 (212) 555-0162.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "phone_in_text"
+  },
+  {
+    "id": "phone_in_text.plumbing.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Call us and a plumber comes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It asks for a call and gives no number"
+  },
+  {
+    "id": "phone_in_text.roofing.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Licensed roofer, license 1047739. Ask to see the papers.",
+    "facts": {
+      "proven": ["Licensed roofer, license 1047739"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A licence number that is proven is no phone number"
+  },
+  {
+    "id": "phone_in_text.moving.near.21",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Text us a photo of your living room and we plan the truck.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It asks for a text message and gives no number"
+  },
+  {
+    "id": "phone_in_text.law.near.22",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Open 9 a.m. to 5 p.m. on weekdays, and by phone on Saturdays.",
+    "facts": {
+      "proven": ["9 a.m. to 5 p.m."],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Proven opening hours beside the word phone"
+  },
+  {
+    "id": "phone_in_text.electrician.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "In business since 1998, with a master electrician on each crew.",
+    "facts": {
+      "proven": ["since 1998"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A proven year has four digits"
+  },
+  {
+    "id": "phone_in_text.storage.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Lockers from 25 to 300 square feet, with a ramp for your truck.",
+    "facts": {
+      "proven": ["from 25 to 300 square feet"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Proven sizes are no phone number"
+  },
+  {
+    "id": "phone_in_text.phone_repair.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Phone screen repair",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The trade is phones"
+  },
+  {
+    "id": "phone_in_text.restaurant.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Llámanos para reservar tu mesa y pide el mole de la casa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It asks for a call and gives no number"
+  },
+  {
+    "id": "phone_in_text.insurance.near.27",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Agencia con licencia 0755501. Hablamos español.",
+    "facts": {
+      "proven": ["Agencia con licencia 0755501"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A proven licence number with digits like a phone number"
+  },
+  {
+    "id": "phone_in_text.phone_repair.near.28",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Reparamos teléfonos y tabletas mientras tomas un café.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The trade is phones"
+  },
+  {
+    "id": "phone_in_text.hvac.good.29",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Heat went out? Call us and we come over.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "phone_in_text.florist.good.30",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Order flowers by phone or in the shop.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "phone_in_text.salon.good.31",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Citas por teléfono",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

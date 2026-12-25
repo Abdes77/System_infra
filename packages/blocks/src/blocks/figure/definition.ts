@@ -7,6 +7,7 @@ export const figureBlock = defineBlock<FigureSettings>({
   type: 'figure',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: figureSettings,
   migrate: (settings) => figureSettings.parse(settings),
   data: figureNeeds,

@@ -91,7 +91,17 @@ describe('audit.list', () => {
     expect(all.nextCursor).toBeNull();
     expect(all.items.length).toBeGreaterThanOrEqual(8);
     expect(pages).toBeGreaterThan(2);
-    expect(seen.map((i) => i.id)).toEqual(all.items.map((i) => i.id));
+    // Each call logs itself in the tenant's log first (T12GS02, `staff_access.audit_read`): a
+    // page's own row is newer than the cursor, so only the first page shows one. Every call left
+    // exactly one, by the staff member and no user; the other rows are paged exactly.
+    const READ = 'staff_access.audit_read';
+    const reads = all.items.filter((i) => i.action === READ);
+    expect(reads).toHaveLength(pages + 1);
+    for (const r of reads)
+      expect(r).toMatchObject({ actorStaffId: owner.staffId, actorUserId: null });
+    expect(seen.filter((i) => i.action === READ)).toHaveLength(1);
+    const others = (items: Item[]) => items.filter((i) => i.action !== READ).map((i) => i.id);
+    expect(others(seen)).toEqual(others(all.items));
     expect(new Set(seen.map((i) => i.id)).size).toBe(seen.length);
     const times = seen.map((i) => Date.parse(i.at));
     expect(times).toEqual([...times].sort((a, b) => b - a));
@@ -109,7 +119,10 @@ describe('audit.list', () => {
     const future = new Date(Date.now() + 3_600_000).toISOString();
     expect(((await list({ filter: { from: future } })).data as Page).items).toHaveLength(0);
     const everything = ((await list({ limit: 200 })).data as Page).items.length;
-    expect(((await list({ filter: { to: future } })).data as Page).items).toHaveLength(everything);
+    // One row more: the `staff_access.audit_read` row of this second call (T12GS02).
+    expect(((await list({ filter: { to: future } })).data as Page).items).toHaveLength(
+      everything + 1,
+    );
     const past = new Date(Date.now() - 3_600_000).toISOString();
     expect(((await list({ filter: { to: past } })).data as Page).items).toHaveLength(0);
   });
@@ -144,6 +157,19 @@ describe('audit.list', () => {
     expect((await staff.call('audit.list', { tenantId: 'x' }, owner.cookie)).status).toBe(422);
     expect((await list({ cursor: 'nope' })).status).toBe(422);
     expect((await list({ filter: { from: 'yesterday-ish' } })).status).toBe(422);
+    // A character PostgreSQL refuses in a text is an answer, not a failed statement.
+    const nul = await list({ filter: { action: '\0', objectKind: 'a\0', actor: '\0a' } });
+    expect([nul.status, nul.data]).toMatchObject([
+      422,
+      {
+        data: {
+          issues: ['action', 'objectKind', 'actor'].map((key) => ({
+            path: `filter.${key}`,
+            code: 'invalid_value',
+          })),
+        },
+      },
+    ]);
     expect((await staff.call('audit.list', { tenantId: newId() }, owner.cookie)).status).toBe(404);
   });
 

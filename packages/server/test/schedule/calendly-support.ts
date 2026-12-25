@@ -8,7 +8,7 @@ import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createTestEgress, type RecordedRequest, type TestReply } from '@erp/egress/testing';
-import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { boxOwner, CALENDLY_HOST, sealSecrets } from '../../src/connectors/index.ts';
 import {
   type CalendlyRow,
@@ -106,10 +106,13 @@ export async function startCalendlyFake(): Promise<CalendlyFake> {
       fake.onRequest = null;
     },
     async close() {
-      setEgressForTests(null);
+      // The gate there was before, not none: the isolation suite's world has a fake Graph API behind
+      // its own, and the cases after a schedule's still use it.
+      setEgressForTests(before);
       await fake.harness.server.close();
     },
   };
+  const before = egress();
   fake.harness = await startHarness([CALENDLY_HOST], async (req) => {
     const op = opOf(req);
     fake.requests.push({ op, req });

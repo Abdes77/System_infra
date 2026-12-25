@@ -1,0 +1,63 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/reporting/paging",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A page token of the first stage: the next page is of the same stage.",
+  "context": {},
+  "input": {
+    "level": "ad_group",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00203"
+  },
+  "body": {
+    "results": [
+      {
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "costMicros": "3000000",
+          "impressions": "200",
+          "clicks": "10",
+          "conversions": 1,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      }
+    ],
+    "fieldMask": "adGroup.id,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue",
+    "nextPageToken": "ExamplePageToken0002"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "ad_group",
+          "id": "222",
+          "spendMinor": 300,
+          "impressions": 200,
+          "clicks": 10,
+          "leads": 1,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "ad_group",
+          "token": "ExamplePageToken0002"
+        }
+      }
+    }
+  }
+}

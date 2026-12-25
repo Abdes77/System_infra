@@ -267,15 +267,16 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
   const random = randomOf(12);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)] as T;
   const ownerId = { field: 'ownerId' };
-  const primary = { var: 'user.primaryOrgUnit' };
+  const VALUE_VARS = ['user.primaryOrgUnit', 'user.portalRecord'];
+  const one = () => ({ var: pick(VALUE_VARS) });
   const leaf = (): unknown =>
     pick<() => unknown>([
       () => ({ op: 'in', left: ownerId, right: [{ var: pick(LIST_VARS) }] }),
       () => ({ op: 'in', left: ownerId, right: [{ value: pick(POOL) }, { var: pick(LIST_VARS) }] }),
-      () => ({ op: 'eq', left: ownerId, right: primary }),
-      () => ({ op: 'ne', left: primary, right: ownerId }),
-      () => ({ op: 'in', left: ownerId, right: [primary, { var: 'user.id' }] }),
-      () => ({ op: 'empty', arg: primary }),
+      () => ({ op: 'eq', left: ownerId, right: one() }),
+      () => ({ op: 'ne', left: one(), right: ownerId }),
+      () => ({ op: 'in', left: ownerId, right: [one(), { var: 'user.id' }] }),
+      () => ({ op: 'empty', arg: one() }),
       () => ({ op: 'eq', left: ownerId, right: { var: 'user.id' } }),
       () => ({ op: 'eq', left: { field: choice }, right: { value: pick(['todo', 'done']) } }),
     ])();
@@ -301,6 +302,7 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
     groups: subset(),
     colleagues: subset(),
     primaryOrgUnit: random() < 0.3 ? null : pick(POOL),
+    portalRecord: random() < 0.3 ? null : pick(POOL),
   });
   const rows = [...POOL, null].flatMap((owner) =>
     ['todo', 'done'].map((value) => ({ id: UNKNOWN, ownerId: owner, values: { [choice]: value } })),
@@ -451,6 +453,34 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
       NEVER,
     ],
     [
+      'eq user.portalRecord',
+      { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+      NEVER,
+    ],
+    [
+      'user.portalRecord on the left, under not',
+      { op: 'not', arg: { op: 'eq', left: { var: 'user.portalRecord' }, right: { field: 'id' } } },
+      { op: 'not', arg: { op: 'not', arg: NEVER } },
+    ],
+    [
+      'ne user.portalRecord',
+      { op: 'ne', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+      NEVER,
+    ],
+    [
+      'user.portalRecord in a list, under not',
+      {
+        op: 'not',
+        arg: {
+          op: 'in',
+          left: { field: 'id' },
+          right: [{ value: OTHER }, { var: 'user.portalRecord' }],
+        },
+      },
+      { op: 'not', arg: { op: 'not', arg: NEVER } },
+    ],
+    ['empty user.portalRecord', { op: 'empty', arg: { var: 'user.portalRecord' } }, NEVER],
+    [
       'an or with a list variable and a plain condition',
       {
         op: 'or',
@@ -467,6 +497,42 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
     ],
   ])('%s', (_, root, rewritten) => {
     expect(readOf({ v: 1, root })).toEqual({ allow: true, when: { v: 1, root: rewritten } });
+  });
+
+  it('a run as a role gets no record through user.portalRecord, in any action, under not neither', () => {
+    const portal = { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } };
+    const spellings: unknown[] = [
+      portal,
+      { op: 'eq', left: portal.right, right: portal.left },
+      { op: 'not', arg: portal },
+      { op: 'not', arg: { op: 'not', arg: portal } },
+      { op: 'ne', left: portal.left, right: portal.right },
+      { op: 'in', left: portal.left, right: [portal.right, { value: OTHER }] },
+      { op: 'not', arg: { op: 'in', left: portal.right, right: [portal.left] } },
+      { op: 'empty', arg: portal.right },
+      { op: 'not', arg: { op: 'empty', arg: portal.right } },
+    ];
+    for (const root of spellings) {
+      const rule = { allow: true, when: { v: 1, root } } as never;
+      const mine = buildServicePolicy([
+        roleOf(1, {
+          [type.id]: {
+            read: rule,
+            create: rule,
+            update: rule,
+            delete: rule,
+            actions: { export: rule, approve: rule },
+          },
+        }),
+      ]).types[type.id];
+      const rules = [mine?.read, mine?.create, mine?.update, mine?.delete];
+      for (const given of [...rules, mine?.actions?.export, mine?.actions?.approve]) {
+        expect(given?.allow).toBe(true);
+        for (const row of rows) {
+          expect(allows(given, row, null), `${JSON.stringify(root)} on ${row.id}`).toBe(false);
+        }
+      }
+    }
   });
 
   it('a condition with a role variable that is refused stays refused, never expanded empty', () => {
@@ -562,5 +628,45 @@ describe('buildServicePolicy with link rules (§2.11; design part 12, 2.10)', ()
       roleOf(1, { [T]: { read: { allow: true, when: 'x', via: [{ field: F1 }] } as never } }),
     ]);
     expect(broken.types[T]?.read).toEqual({ allow: false });
+  });
+});
+
+describe('buildServicePolicy rewrites named actions like the four (§2.11; design part 12, 2.14)', () => {
+  it('rewrites each key, keeps `export` absent as `read`, refuses a refused condition', () => {
+    const policy = buildServicePolicy([
+      roleOf(1, {
+        [T]: {
+          read: OWN_RULE,
+          actions: {
+            approve: { allow: true, when: expr({ op: 'and', args: [todo, own] }) },
+            post: { allow: true, when: 'x' } as never,
+          },
+        },
+      }),
+    ]);
+    expect(policy.types[T]?.actions).toEqual({
+      approve: { allow: true, when: expr({ op: 'and', args: [todo, NEVER] }) },
+      export: { allow: true, when: expr(NEVER) },
+      post: { allow: false },
+    });
+    const exporting = buildServicePolicy([
+      roleOf(1, {
+        [T]: {
+          read: { allow: true },
+          actions: {
+            export: {
+              allow: true,
+              when: expr({ op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.groups' }] }),
+            },
+          },
+        },
+      }),
+    ]);
+    expect(exporting.types[T]?.actions?.export).toEqual({ allow: true, when: expr(NEVER) });
+    // A malformed map is kept as it is and gives nothing.
+    const malformed = buildServicePolicy([
+      roleOf(1, { [T]: { read: { allow: true }, actions: [] as never } }),
+    ]);
+    expect(malformed.types[T]?.actions).toEqual({ export: { allow: false } });
   });
 });

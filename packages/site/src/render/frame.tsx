@@ -192,7 +192,7 @@ function Footer({ input, shown }: FrameProps): ReactElement {
           <PageLinks input={input} links={links} className="links" />
         </nav>
       )}
-      {companyName !== '' && <p>{companyName}</p>}
+      {companyName !== '' && <p className="site-company">{companyName}</p>}
       {input.base.footerSlot}
     </footer>
   );

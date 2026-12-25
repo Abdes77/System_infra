@@ -3,7 +3,9 @@
 // `reports.export.<format>` (jobs/reports-export.ts) as the person who asked, through their own
 // record store; this procedure only checks the request and writes the output row.
 //
-// - The page comes only from the caller's resolved configuration (`context.config.pages`), so a
+// - The page comes only from the caller's resolved configuration (`pagesAsStored` of
+//   `context.config`, as the job that makes the file reads it: a block that names a field hidden
+//   from the caller still counts as a report block, and its values are blank in the file), so a
 //   page of another tenant, a page the caller's roles do not reach and a page whose feature the
 //   tenant lacks are absent; a page without a `report.*` block is no report. All are `NOT_FOUND`,
 //   as is every page while the tenant lacks `reports.pages` (its report blocks would all be left
@@ -19,6 +21,7 @@
 //   event and the job.
 import { Buffer } from 'node:buffer';
 import { ID_PATTERN, type PageVariable, type ResolvedPage } from '@erp/config';
+import { pagesAsStored } from '@erp/config/server';
 import {
   claimCommand,
   commitChange,
@@ -162,7 +165,7 @@ export const reports = {
       const timeZone = zoneOf(input.timeZone);
       // A made file is a stored copy: it comes only from the published configuration.
       if (isPreviewRequest(ctx)) throw refuse('pageId', 'print_preview');
-      const page = ctx.config.pages.find((p) => p.id === input.pageId);
+      const page = pagesAsStored(ctx.config).find((p) => p.id === input.pageId);
       if (!page || !hasReportBlocks(page)) throw new NotFoundError('unknown report');
       const vars = checkVars(page, input.vars);
       const format = input.format;

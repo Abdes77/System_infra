@@ -40,8 +40,11 @@ export function scratch(): {
   };
 }
 
-/** Locks a table exclusively in another session until `release()` is called. */
-export async function holdTableLock(table: string): Promise<{ release(): Promise<void> }> {
+/** Locks a table in another session, exclusively or as a writer does, until `release()` is called. */
+export async function holdTableLock(
+  table: string,
+  mode: 'access exclusive' | 'row exclusive' = 'access exclusive',
+): Promise<{ release(): Promise<void> }> {
   const other = postgres(url, { max: 1, onnotice: () => {} });
   let free: () => void = () => {};
   const held = new Promise<void>((r) => {
@@ -52,7 +55,7 @@ export async function holdTableLock(table: string): Promise<{ release(): Promise
     locked = r;
   });
   const done = other.begin(async (tx) => {
-    await tx.unsafe(`lock table ${table} in access exclusive mode`).simple();
+    await tx.unsafe(`lock table ${table} in ${mode} mode`).simple();
     locked();
     await held;
   });

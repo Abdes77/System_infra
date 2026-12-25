@@ -22,8 +22,10 @@ import {
   applyUpgrade,
   planTenantUpgrade,
   rollbackUpgrade,
+  type TenantOpener,
   UPGRADE_TENANTS_MAX,
 } from '../config/index.ts';
+import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -31,6 +33,12 @@ const actorOf = (context: AdminContext): Actor => ({
   staffId: context.staff.staffId,
   requestId: context.requestId,
 });
+
+/** Each tenant is opened through its own log row (`staffTenantDb`), on the process role. */
+const upgradeOpener =
+  (context: AdminContext): TenantOpener =>
+  (tenantId) =>
+    staffTenantDb(context, tenantId, 'upgrade', staffProcessRole());
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Failure = {
@@ -106,8 +114,11 @@ async function checkCall(
  * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored). Planned by
  * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
  */
-async function planOne(tenantId: string, target: ConfigLayer) {
-  const { plan, hasDraft } = await planTenantUpgrade(tenantId, target, { layerOfPin: layerOf });
+async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener) {
+  const { plan, hasDraft } = await planTenantUpgrade(tenantId, target, {
+    layerOfPin: layerOf,
+    open,
+  });
   return {
     tenantId,
     ok: true as const,
@@ -120,13 +131,13 @@ async function planOne(tenantId: string, target: ConfigLayer) {
   };
 }
 
-export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, errors }) => {
+export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, context, errors }) => {
   const target = await checkCall(errors, input.tenantIds, input.target);
   const results = [];
   for (const tenantId of new Set(input.tenantIds)) {
     try {
       if (!UUID.test(tenantId)) throw new Error(`tenant id ${tenantId} is no UUID`);
-      results.push(await planOne(tenantId, target));
+      results.push(await planOne(tenantId, target, upgradeOpener(context)));
     } catch (error) {
       results.push(failure(tenantId, error));
     }
@@ -142,6 +153,7 @@ export const upgradesApply = impl.upgrades.apply.handler(async ({ input, context
       input.target,
       actorOf(context),
       input.choices,
+      upgradeOpener(context),
     );
     return {
       results: outcomes.map((o) =>
@@ -166,7 +178,9 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.tenantId)) invalid(errors, 'tenantId', 'invalid_id');
     try {
-      const info = await rollbackUpgrade(input.tenantId, actorOf(context));
+      const info = await rollbackUpgrade(input.tenantId, actorOf(context), {
+        open: upgradeOpener(context),
+      });
       return { tenantId: input.tenantId, version: info.version, pins: info.pins };
     } catch (error) {
       return raised(errors, error);

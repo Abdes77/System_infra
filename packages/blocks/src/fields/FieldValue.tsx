@@ -126,7 +126,9 @@ export function FieldValue({ field, value }: FieldValueProps) {
         </span>
       );
     case 'orgUnit':
-      // The unit's name on screen comes later (part 12): its id, like a user without people.
+    case 'legalEntity':
+      // The name of the unit (part 12) or company (part 14) on screen comes later: its id, like a
+      // user without people.
       return (
         <span {...attrs} dir="ltr">
           {String(value)}

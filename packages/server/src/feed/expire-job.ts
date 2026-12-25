@@ -1,6 +1,6 @@
 // The expiry of the change feed (docs/design/part-06.md 2.4 and 4.1 `expire-job.ts`): one entry of
 // the cron list, `feed-expire`, calls `feed.expire()` (`expireFeed`) on every tenant database
-// configured in the environment at most every 10 minutes, for the whole installation, never per
+// of the environment and the registry at most every 10 minutes, for the whole installation, never per
 // tenant. The cron route calls `run(tenantId, budget)` once per tenant per minute, so a run with
 // nothing to do costs nothing: `run` ignores `tenantId` (it reaches no query, log line or stored
 // value) and returns at once, without a database call, while the process memory says the cursor
@@ -11,9 +11,25 @@
 // database id and error code, no SQL) and the others still run. Correctness never depends on this
 // job: the reader filters by transaction number (design 2.4).
 //
+// A dedicated database that is asleep is left out (TS6CS09b, `databaseAsleep`): a query every ten
+// minutes would keep its host awake half of the time. Nothing is remembered or logged for it: the
+// next run that finds it awake expires it, and one pass in a waking is enough. What that does to
+// the lifetime of a row: the rows of a day go at the first run of the 14th day after it. A sleep
+// lasts an hour at most and the runs are 10 to 11 minutes apart, so on a sleeping database they go
+// up to about 1 h 15 min later, and about 2 h 30 min later when a run just misses the ten minutes
+// it is awake. The part is needed again only two days after it was due, and no reader depends on the
+// expiry. The rows hold ids, no field value.
+//
 // The process memory is module-level (`feedExpireMemory()` makes a fresh one); a test passes its
 // own in the options and never sees what an earlier run of the process remembered.
-import { expireFeed, type PlatformApi, platformApi, tenantDatabaseIds } from '@erp/db';
+import {
+  configuredDatabaseIds,
+  expireFeed,
+  type PlatformApi,
+  platformApi,
+  tenantDatabaseIds,
+} from '@erp/db';
+import { databaseAsleep } from '@erp/jobs';
 import { scrubSecrets } from '../adapters/scrub.ts';
 import type { Budget, CronJob } from '../cron.ts';
 
@@ -48,8 +64,17 @@ export interface FeedExpireOptions {
   memory?: FeedExpireMemory;
   /** Expires one tenant database; default `expireFeed` of `@erp/db`. */
   expireFeed?: (databaseId: string) => Promise<void>;
-  /** The tenant databases; default `tenantDatabaseIds()`, read at each run. */
-  databaseIds?: () => readonly string[];
+  /**
+   * The tenant databases; default those the client role reaches (`tenantDatabaseIds`: the
+   * environment's and the registry's), read at each run. When it fails, one log line and the
+   * environment's databases.
+   */
+  databaseIds?: () => readonly string[] | Promise<readonly string[]>;
+  /**
+   * Whether a database is asleep and so left out, asked for each one at its turn; default
+   * `databaseAsleep` for the client worker's note. One that rejects means awake.
+   */
+  asleep?: (databaseId: string) => Promise<boolean>;
   /** Takes the one line of a failure; default `console.error`. */
   log?: (line: string) => void;
 }
@@ -75,11 +100,33 @@ function cursorIsRecent(cursor: string | null, now: number, memory: FeedExpireMe
 
 const consoleLog = (line: string): void => console.error(line);
 
-/** Expires every tenant database once now; a failure on one is logged and the others still run. */
+/** The databases of a run; when the registry cannot be read, one log line and the environment's. */
+async function databasesOf(
+  opts: FeedExpireOptions,
+  log: (line: string) => void,
+): Promise<readonly string[]> {
+  try {
+    return await (opts.databaseIds ?? (() => tenantDatabaseIds({ role: 'client' })))();
+  } catch (error) {
+    log(`feed.expire_failed registry: ${describe(error)}`);
+    return configuredDatabaseIds();
+  }
+}
+
+/**
+ * Expires every tenant database once now but those asleep; a failure on one is logged and the
+ * others still run.
+ */
 async function expireAll(opts: FeedExpireOptions, log: (line: string) => void): Promise<void> {
   const expire = opts.expireFeed ?? expireFeed;
-  const ids = opts.databaseIds ? opts.databaseIds() : tenantDatabaseIds();
+  const now = opts.now;
+  const asleep =
+    opts.asleep ??
+    ((id: string) =>
+      databaseAsleep('worker', id, { role: 'client', ...(now && { now: now().getTime() }) }));
+  const ids = await databasesOf(opts, log);
   for (const id of ids) {
+    if (await asleep(id).catch(() => false)) continue;
     try {
       await expire(id);
     } catch (error) {

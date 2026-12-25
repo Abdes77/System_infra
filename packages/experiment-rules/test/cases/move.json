@@ -1,0 +1,3650 @@
+[
+  {
+    "name": "watching: a never limit was touched",
+    "why": "section 9, line 1",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": "no_claims",
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "no_claims"
+    }
+  },
+  {
+    "name": "watching: an undo by staff of what staff applied",
+    "why": "section 9, line 1",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": "undo",
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "undo"
+    }
+  },
+  {
+    "name": "running: an undo by staff",
+    "why": "section 9, line 1, in every state",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": "undo",
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "undo"
+    }
+  },
+  {
+    "name": "it waits: an undo by staff stands before the 30 days",
+    "why": "section 9, line 1, in every state",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": "undo",
+      "refusals": [],
+      "off": false,
+      "now": "2026-04-01T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "undo"
+    }
+  },
+  {
+    "name": "an undo while switched off",
+    "why": "section 9, line 1, also switched off",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "kind",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": "undo",
+      "refusals": [],
+      "off": true,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "undo"
+    }
+  },
+  {
+    "name": "an undo with a time that cannot be read",
+    "why": "section 9, line 1, before any other member is checked [S30]",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": "undo",
+      "refusals": [],
+      "off": false,
+      "now": "soon",
+      "since": "",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "undo"
+    }
+  },
+  {
+    "name": "an undo with bad figures: refusals without a row for a, a negative offMs, no applied",
+    "why": "section 9, line 1, before any other member is checked [S30]",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": "undo",
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": -3,
+          "acts": 2.5
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": -1
+    },
+    "expect": {
+      "do": "return",
+      "code": "undo"
+    }
+  },
+  {
+    "name": "two reasons at once: a touched never limit and a verdict that is worse",
+    "why": "section 9, line 1 before line 4 b",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": "no_claims",
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "no_claims"
+    }
+  },
+  {
+    "name": "off while running: a version shown worse is not dropped now",
+    "why": "section 9, line 2",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": true,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "off while it waits: 31 days do not end it",
+    "why": "section 9, line 2",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": true,
+      "now": "2026-04-01T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "off while watching: neither 15 days nor a worse verdict moves it",
+    "why": "section 9, line 2",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": true,
+      "now": "2026-03-16T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "it waits exactly 30 days",
+    "why": "section 9, line 3",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-31T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "declined"
+    }
+  },
+  {
+    "name": "it waits one millisecond less than 30 days",
+    "why": "section 9, line 3",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-30T23:59:59.999Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "it waits 31 days, one of them switched off: exactly 30",
+    "why": "section 9, line 3, offMs",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-04-01T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 86400000
+    },
+    "expect": {
+      "do": "end",
+      "as": "declined"
+    }
+  },
+  {
+    "name": "it waits 31 days, switched off a day and a millisecond",
+    "why": "section 9, line 3, offMs",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-04-01T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 86400001
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "the mode changed while it waits: still the choice of staff",
+    "why": "section 9, line 3, not a changed mode",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "the mode changed while it waits: after 30 days declined, not applied",
+    "why": "section 9, line 3, not a changed mode",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-31T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "declined"
+    }
+  },
+  {
+    "name": "it waits: a verdict that is worse does not move it",
+    "why": "section 9, line 3, nothing else moves it",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "it waits: a broken split does not move it",
+    "why": "section 9, line 3, nothing else moves it",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "it waits: refusals that count as a touch do not move it",
+    "why": "section 9, line 3, nothing else moves it",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watching: the winner applied by the AI is refused too often",
+    "why": "section 9, line 4 a",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "return",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "watching: the winner applied by its kind is refused too often",
+    "why": "section 9, line 4 a, whoever applied it",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "kind",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "return",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "watching: the winner applied by staff is refused too often",
+    "why": "section 9, line 4 a, whoever applied it",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "return",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "watching: refusals of another version than the winner",
+    "why": "section 9, line 4 a, refusals of the winner only",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "c"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "two reasons at once: refused too often and a broken split",
+    "why": "section 9, line 4 a before b",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "return",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "two reasons at once: refused too often and 14 days over",
+    "why": "section 9, line 4 a before c",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-16T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "return",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "watching: worse by the winner goal, applied by the AI",
+    "why": "section 9, line 4 b",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "worse:0"
+    }
+  },
+  {
+    "name": "watching: worse by the second guard goal, applied by its kind",
+    "why": "section 9, line 4 b",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 2
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "kind",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "worse:2"
+    }
+  },
+  {
+    "name": "watching: a broken split, applied by the AI",
+    "why": "section 9, line 4 b [S21]",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "broken_split"
+    }
+  },
+  {
+    "name": "watching: a broken split, applied by its kind",
+    "why": "section 9, line 4 b [S21]",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "kind",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "broken_split"
+    }
+  },
+  {
+    "name": "two reasons at once: worse and 14 days over",
+    "why": "section 9, line 4 b before c",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 1
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-15T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "return",
+      "code": "worse:1"
+    }
+  },
+  {
+    "name": "watching: the verdict drops another version than the winner",
+    "why": "section 9, line 4 b, the verdict drops the winner",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [
+          {
+            "key": "c",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watched exactly 14 days, applied by the AI",
+    "why": "section 9, line 4 c",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-15T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "applied"
+    }
+  },
+  {
+    "name": "watched exactly 14 days, applied by its kind",
+    "why": "section 9, line 4 c",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "kind",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-15T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "applied"
+    }
+  },
+  {
+    "name": "watched exactly 14 days, applied by staff",
+    "why": "section 9, line 4 c",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-15T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "applied"
+    }
+  },
+  {
+    "name": "watched one millisecond less than 14 days",
+    "why": "section 9, line 4 c",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-14T23:59:59.999Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watched 15 days, one of them switched off: exactly 14",
+    "why": "section 9, line 4 c, offMs",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-16T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 86400000
+    },
+    "expect": {
+      "do": "end",
+      "as": "applied"
+    }
+  },
+  {
+    "name": "watched 15 days, switched off a day and a millisecond",
+    "why": "section 9, line 4 c, offMs",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-16T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 86400001
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watched 14 days without any verdict",
+    "why": "section 9, line 4 c",
+    "input": {
+      "state": "watching",
+      "verdict": null,
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-15T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "applied"
+    }
+  },
+  {
+    "name": "watching: worse, applied by staff: a warning",
+    "why": "section 9, line 4 d",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 1
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "warn",
+      "code": "worse:1"
+    }
+  },
+  {
+    "name": "watching: a broken split, applied by staff: a warning",
+    "why": "section 9, line 4 d",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "warn",
+      "code": "broken_split"
+    }
+  },
+  {
+    "name": "worse, applied by staff, one millisecond before the 14 days",
+    "why": "section 9, line 4 d",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-14T23:59:59.999Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "warn",
+      "code": "worse:0"
+    }
+  },
+  {
+    "name": "worse, applied by staff, after 14 days: it ends",
+    "why": "section 9, line 4 c before d [S21]",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "staff",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-15T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "applied"
+    }
+  },
+  {
+    "name": "watching: no verdict yet",
+    "why": "section 9, line 4 e",
+    "input": {
+      "state": "watching",
+      "verdict": null,
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watching: undecided is no reason to end it",
+    "why": "section 9, line 4 e",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "undecided",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watching: the mode went back to staff first and a limit lost its value",
+    "why": "section 9, line 4 e, mode and limits are not asked",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": false,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "watching without applied",
+    "why": "section 9, line 4, without `applied`",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["applied"]
+      }
+    }
+  },
+  {
+    "name": "running: a broken split",
+    "why": "section 9, line 5 a",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "broken"
+    }
+  },
+  {
+    "name": "running: no better, with the last drop in it",
+    "why": "section 9, line 5 a",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "no_better"
+    }
+  },
+  {
+    "name": "two reasons at once: a broken split and refused too often",
+    "why": "section 9, line 5 a before b",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "broken",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "end",
+      "as": "broken"
+    }
+  },
+  {
+    "name": "two reasons at once: no better and refused too often",
+    "why": "section 9, line 5 a before b",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "no_better",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "end",
+      "as": "no_better"
+    }
+  },
+  {
+    "name": "running, 10 refusals to none at 50/50: a touch",
+    "why": "section 9, line 5 b and touch: 10 give 0.000977",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "running, 9 refusals to none at 50/50: none",
+    "why": "section 9, touch: 9 give 0.00195",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 9,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.001953125,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "running, 66 refusals to none where the version has 90 of 100 acts: a touch",
+    "why": "section 9, touch: 66 give 0.000955",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 100
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 66,
+          "acts": 900
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.000955004950797,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "running, 65 refusals to none where the version has 90 of 100 acts: none",
+    "why": "section 9, touch: 65 give 0.00106",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 100
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 65,
+          "acts": 900
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.001061116612,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "running without a verdict, refused too often",
+    "why": "section 9, line 5, with verdict null only b",
+    "input": {
+      "state": "running",
+      "verdict": null,
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "running without a verdict",
+    "why": "section 9, line 5, with verdict null else stay",
+    "input": {
+      "state": "running",
+      "verdict": null,
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "3 refusals to none in few acts: a touch",
+    "why": "section 9, touch: refused(v) ≥ 3",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 9500
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 3,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.000125,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "cap"
+    }
+  },
+  {
+    "name": "2 refusals to none in very few acts: none, although chance is excluded",
+    "why": "section 9, touch: refused(v) ≥ 3",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 9900
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 2,
+          "acts": 100
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.0001,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "exactly 3 times as often as a: a touch",
+    "why": "section 9, touch: refused(v) · acts(a) ≥ 3 · refused(a) · acts(v)",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 60,
+          "acts": 1000
+        },
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 20,
+          "acts": 1000
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.00000429027993352,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "cap"
+    }
+  },
+  {
+    "name": "just less than 3 times as often as a: none, although chance is excluded",
+    "why": "section 9, touch: refused(v) · acts(a) ≥ 3 · refused(a) · acts(v)",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 59,
+          "acts": 1000
+        },
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 20,
+          "acts": 1000
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.00000648353866259,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "a is refused too, about 4 times less often: just not proven",
+    "why": "section 9, touch: P(Binomial(N, p) ≥ refused(v)) ≤ 0.001",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 5,
+          "acts": 400
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 21,
+          "acts": 400
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.00124695897102,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "a is refused too, about 4 times less often, one refusal more: proven",
+    "why": "section 9, touch: P(Binomial(N, p) ≥ refused(v)) ≤ 0.001",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 5,
+          "acts": 400
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 22,
+          "acts": 400
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.000756859779358,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "cap"
+    }
+  },
+  {
+    "name": "12 refusals of 5 units, 5 units of a: 12 count as acts, no touch",
+    "why": "section 9, touch: refused above acts [S24]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 5
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 12,
+          "acts": 5
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.0153033988037,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "12 refusals of 5 units, 50 units of a: a touch",
+    "why": "section 9, touch: refused above acts [S24]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 50
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 12,
+          "acts": 5
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 2.7635967838e-9,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "cap"
+    }
+  },
+  {
+    "name": "a is refused more often than it has units: no version can be refused three times as often",
+    "why": "section 9, touch: refused above acts [S24]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 10,
+          "acts": 2
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 30,
+          "acts": 30
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.583904078029,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "a never acted: nothing to compare with, no touch",
+    "why": "section 9, touch: p = 1",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 0
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 40,
+          "acts": 40
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 1,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "refusals of two limits are not added up",
+    "why": "section 9, touch: per code",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 6,
+          "acts": 500
+        },
+        {
+          "code": "hours",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "hours",
+          "key": "b",
+          "refused": 6,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.015625,
+        "touch": false
+      },
+      {
+        "code": "hours",
+        "key": "b",
+        "chance": 0.015625,
+        "touch": false
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "a is refused often and no challenger has a row",
+    "why": "section 9, touch: no row is not refused [S24]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 40,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "two versions refused too often: b first, although c is listed first",
+    "why": "section 9, line 5 b, keys in the order b, c, d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "hours",
+          "key": "c",
+          "refused": 10,
+          "acts": 500
+        },
+        {
+          "code": "hours",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "hours",
+        "key": "c",
+        "chance": 0.0009765625,
+        "touch": true
+      },
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "cap"
+    }
+  },
+  {
+    "name": "one version with two limits touched: the first listed",
+    "why": "section 9, line 5 b, the code of the limit",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "hours",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "hours",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 12,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "hours",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      },
+      {
+        "code": "cap",
+        "key": "b",
+        "chance": 0.000244140625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "hours"
+    }
+  },
+  {
+    "name": "refused too often, but dropped already",
+    "why": "section 9, line 5 b, not in `dropped`",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": ["b"],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "two reasons at once: c refused too often and b shown worse",
+    "why": "section 9, line 5 b before c",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [
+          {
+            "key": "b",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "c",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "cap",
+        "key": "c",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "c",
+      "code": "cap"
+    }
+  },
+  {
+    "name": "two reasons at once: b wins but is refused too often",
+    "why": "section 9, line 5 b before d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "price_floor",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "price_floor",
+          "key": "b",
+          "refused": 10,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "figures": [
+      {
+        "code": "price_floor",
+        "key": "b",
+        "chance": 0.0009765625,
+        "touch": true
+      }
+    ],
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "price_floor"
+    }
+  },
+  {
+    "name": "refusals without a row for a",
+    "why": "section 9, touch: a row for one and none for `a` [S24]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "too_cheap",
+          "key": "b",
+          "refused": 4,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["refusals"],
+        "value": "too_cheap"
+      }
+    }
+  },
+  {
+    "name": "refusals with a row for a under another code only",
+    "why": "section 9, touch: a row for one and none for `a` under the same code [S24]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "too_cheap",
+          "key": "b",
+          "refused": 4,
+          "acts": 500
+        },
+        {
+          "code": "hours",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["refusals"],
+        "value": "too_cheap"
+      }
+    }
+  },
+  {
+    "name": "a negative number of refusals",
+    "why": "section 9, touch: a negative or not whole number throws",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": -7,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 4,
+          "acts": 500
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["refused", "refusals"],
+        "value": "-7"
+      }
+    }
+  },
+  {
+    "name": "a number of acts that is not whole",
+    "why": "section 9, touch: a negative or not whole number throws",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [
+        {
+          "code": "cap",
+          "key": "a",
+          "refused": 0,
+          "acts": 500
+        },
+        {
+          "code": "cap",
+          "key": "b",
+          "refused": 4,
+          "acts": 61.5
+        }
+      ],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["acts", "refusals"],
+        "value": "61.5"
+      }
+    }
+  },
+  {
+    "name": "two drops: the first one",
+    "why": "section 9, line 5 c",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "d",
+        "drop": [
+          {
+            "key": "b",
+            "goal": 2
+          },
+          {
+            "key": "c",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "drop",
+      "key": "b",
+      "code": "worse:2"
+    }
+  },
+  {
+    "name": "two drops: asked again with the first in dropped",
+    "why": "section 9, line 5 c, one drop per call",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "d",
+        "drop": [
+          {
+            "key": "b",
+            "goal": 2
+          },
+          {
+            "key": "c",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": ["b"],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "drop",
+      "key": "c",
+      "code": "worse:0"
+    }
+  },
+  {
+    "name": "two drops: both in dropped, now the winner is looked at",
+    "why": "section 9, line 5 c, then d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "d",
+        "drop": [
+          {
+            "key": "b",
+            "goal": 2
+          },
+          {
+            "key": "c",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": ["b", "c"],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "apply",
+      "winner": "d"
+    }
+  },
+  {
+    "name": "one version shown worse while the others go on",
+    "why": "section 9, line 5 c",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [
+          {
+            "key": "c",
+            "goal": 1
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "drop",
+      "key": "c",
+      "code": "worse:1"
+    }
+  },
+  {
+    "name": "two reasons at once: c shown worse and no difference for the rest",
+    "why": "section 9, line 5 c before e",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "no_difference",
+        "winner": null,
+        "drop": [
+          {
+            "key": "c",
+            "goal": 0
+          }
+        ],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "drop",
+      "key": "c",
+      "code": "worse:0"
+    }
+  },
+  {
+    "name": "a winner in the mode ai_applies with complete limits",
+    "why": "section 9, line 5 d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "apply",
+      "winner": "b"
+    }
+  },
+  {
+    "name": "a winner in the mode staff_first",
+    "why": "section 9, line 5 d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "wait_for_staff",
+      "winner": "b"
+    }
+  },
+  {
+    "name": "a winner while the limits are not complete",
+    "why": "section 9, line 5 d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": false,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "wait_for_staff",
+      "winner": "b"
+    }
+  },
+  {
+    "name": "a winner whose two leads differ",
+    "why": "section 9, line 5 d",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": true
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "wait_for_staff",
+      "winner": "b"
+    }
+  },
+  {
+    "name": "a winner that is in dropped, although all else would apply it",
+    "why": "section 9, line 5 d, dropped [S23]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "ai_applies",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": ["b"],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "a winner that is in dropped, in the mode staff_first",
+    "why": "section 9, line 5 d, dropped [S23]",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": ["b"],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "running: no difference",
+    "why": "section 9, line 5 e",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "no_difference",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "no_difference"
+    }
+  },
+  {
+    "name": "running: undecided",
+    "why": "section 9, line 5 e",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "undecided",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "end",
+      "as": "undecided"
+    }
+  },
+  {
+    "name": "running: too early, also after 100 days",
+    "why": "section 9, line 5 e",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-06-09T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "do": "stay"
+    }
+  },
+  {
+    "name": "running: now cannot be read",
+    "why": "section 9, times that cannot be read",
+    "input": {
+      "state": "running",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "soon",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["now"],
+        "value": "soon"
+      }
+    }
+  },
+  {
+    "name": "watching: since cannot be read",
+    "why": "section 9, times that cannot be read",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "lately",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["since"],
+        "value": "lately"
+      }
+    }
+  },
+  {
+    "name": "it waits: a negative offMs",
+    "why": "section 9, a negative `offMs`",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-05T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": -1234
+    },
+    "expect": {
+      "throws": {
+        "member": ["offMs"],
+        "value": "-1234"
+      }
+    }
+  },
+  {
+    "name": "watching: an offMs that is no number would keep the test open for ever",
+    "why": "section 9, a negative `offMs`, read as section 2 reads figures",
+    "input": {
+      "state": "watching",
+      "verdict": {
+        "state": "too_early",
+        "winner": null,
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": {
+        "by": "ai",
+        "winner": "b"
+      },
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": false,
+      "now": "2026-03-16T00:00:00.000Z",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": "NaN"
+    },
+    "expect": {
+      "throws": {
+        "member": ["offMs"]
+      }
+    }
+  },
+  {
+    "name": "off: a time that cannot be read is refused all the same",
+    "why": "section 9, times that cannot be read; only a return code comes before [S30]",
+    "input": {
+      "state": "waits",
+      "verdict": {
+        "state": "winner",
+        "winner": "b",
+        "drop": [],
+        "leads": {},
+        "leadsDiffer": false
+      },
+      "mode": "staff_first",
+      "limitsComplete": true,
+      "applied": null,
+      "dropped": [],
+      "returnCode": null,
+      "refusals": [],
+      "off": true,
+      "now": "soon",
+      "since": "2026-03-01T00:00:00.000Z",
+      "offMs": 0
+    },
+    "expect": {
+      "throws": {
+        "member": ["now"],
+        "value": "soon"
+      }
+    }
+  }
+]

@@ -5,12 +5,16 @@
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
-// `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
-// ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
-// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+// `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
+// (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
+// view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device`
+// boot (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
+// With the option `offline` (docs/design/part-21.md 2.13, 2.14) the four reads are answered by
+// this device when the server gives no answer, and show the changes waiting in its queue; while
+// the device has an active grant, the record changes go into that queue first (design 2.10).
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -37,14 +41,16 @@ import {
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import {
+  onlineManager,
   type QueryClient,
   QueryClientProvider,
+  type QueryKey,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -53,28 +59,70 @@ import {
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import type { DeviceBoot } from '../device/boot.ts';
+import { QueueFullError, QueueRecordGoneError } from '../offline/errors.ts';
+import { overlayLabels, overlayList, overlayRecord, type PendingView } from '../offline/overlay.ts';
+import type { QueueChange } from '../offline/types.ts';
+import type { OfflineRuntime, OfflineWrites, SubmitAnswer } from '../offline-app/runtime.ts';
 import {
   clearClient,
   createRuntimeQueryClient,
   FEED_ME_POLL_MS,
   feedPolling,
+  followOwner,
+  followPolling,
   gateFeedPolling,
+  isWithheld,
+  leaveTo,
   markFresh,
+  type OwnCache,
+  onOtherUser,
+  onOwner,
+  ownCache,
+  ownerOf,
   POLL_MS,
+  pollEvery,
+  queryOf,
   registerRuntimeClient,
+  rereadEmptied,
+  sameOwner,
+  serveOffline,
   setFeedPolling,
+  tenureOf,
 } from './cache.ts';
-import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { createDataSourcesAccess } from './data-sources.ts';
+import {
+  endedWithoutAnswer,
+  errorCodeOf,
+  OFFLINE_CODE,
+  OfflineError,
+  RuntimeDataError,
+  toDataError,
+} from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
-import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
+import { createInboxAccess } from './inbox.ts';
+import {
+  labelsKey,
+  listKey,
+  listPrefix,
+  ME_KEY,
+  peopleNamesKey,
+  peopleSearchKey,
+  personKey,
+  recordKey,
+  totalsKey,
+  typeKey,
+} from './keys.ts';
+import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -90,11 +138,13 @@ import {
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import {
   CURRENCIES_FEATURE,
+  labelsOptions,
   listOptions,
   moneyContextOptions,
   moneyRatesOptions,
   recordOptions,
   totalsOptions,
+  withConvertRule,
 } from './queries.ts';
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
@@ -103,10 +153,14 @@ import {
   timelineLimit,
   timelineOptions,
   timelineState,
+  type WriteRetry,
+  withRetry,
 } from './timeline.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
+type InboxClient = ContractRouterClient<TenantContract>['inbox'];
+type ScheduleClient = ContractRouterClient<TenantContract>['schedule'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
  * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
@@ -116,8 +170,23 @@ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
-  /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
-  ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
+  /**
+   * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
+   * user's stored conversations (feature `ai.history`; offered only when the client has all four)
+   * and the changes an answer proposed (feature `ai.actions`; only when it has both).
+   */
+  ai?: Partial<
+    Pick<
+      ContractRouterClient<TenantContract>['ai'],
+      | 'ask'
+      | 'converse'
+      | 'conversationList'
+      | 'conversationGet'
+      | 'conversationRemove'
+      | 'actionConfirm'
+      | 'actionDismiss'
+    >
+  >;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
@@ -152,6 +221,32 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
   };
+  /**
+   * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
+   * runtime offers `dataSources`, a client without it offers none.
+   */
+  dataSources?: Pick<ContractRouterClient<TenantContract>['dataSources'], 'rows'>;
+  /**
+   * The inbox (`inbox.*`); with the feature `inbox.core` the runtime offers `inbox`, a client
+   * without it offers none.
+   */
+  inbox?: {
+    conversations: Pick<
+      InboxClient['conversations'],
+      'list' | 'get' | 'setStatus' | 'assign' | 'replyOptions' | 'takeOver' | 'release'
+    >;
+    leads: Pick<InboxClient['leads'], 'list' | 'timeline' | 'markRead'>;
+    messages: Pick<InboxClient['messages'], 'send' | 'retry' | 'approveDraft' | 'discardDraft'>;
+  };
+  /**
+   * The meetings (`schedule.*`); with the feature `schedule.core` the runtime offers `meetings`, a
+   * client without it offers none.
+   */
+  schedule?: Pick<ScheduleClient, 'slots' | 'book' | 'cancel'> & {
+    bookings: Pick<ScheduleClient['bookings'], 'upcoming'>;
+  };
+  /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
+  files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
 };
 
 /** The feature key of the change feed. */
@@ -206,7 +301,29 @@ export interface RuntimeDataProviderProps {
    * view listed here; without them every view read is `view_unavailable`.
    */
   views?: readonly ResolvedView[];
+  /**
+   * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
+   * one listed here; without them every data source is `data_source_unavailable`.
+   */
+  dataSources?: readonly ResolvedDataSource[];
+  /**
+   * Offline use of this device (docs/design/part-21.md 2.13, 2.14), for a device whose user turned
+   * it on. Without it nothing is read from the device and no change waits in a queue.
+   */
+  offline?: OfflineRuntime;
 }
+
+/** The offline runtime as one render sees it; a new object when any of it changed. */
+interface OfflineView {
+  offline: OfflineRuntime;
+  pending: PendingView;
+  open: boolean;
+  /** No connection. */
+  away: boolean;
+}
+
+/** One object, so that a provider without data sources keeps the same runtime member. */
+const NO_DATA_SOURCES: readonly ResolvedDataSource[] = [];
 
 interface DataContext {
   api: RuntimeApi;
@@ -214,6 +331,9 @@ interface DataContext {
   userId: string;
   /** The tenant's feature keys, as `me.get` answered. */
   features: readonly string[];
+  view: OfflineView | null;
+  /** The cache as this user's work may use it, also when it ends after somebody else signed in. */
+  cache: OwnCache;
 }
 const DataCtx = createContext<DataContext | null>(null);
 
@@ -223,17 +343,227 @@ function useData(): DataContext {
   return ctx;
 }
 
-/** A failed question: the daily limit of the tenant is a code of its own, the rest as ever. */
+/** The `VALIDATION` issues of the chat that are codes of their own for a block. */
+const ASK_ISSUE_CODES = new Map([
+  ['daily_limit', 'DAILY_LIMIT'],
+  ['conversation_closed', 'CONVERSATION_CLOSED'],
+  ['conversation_full', 'CONVERSATION_FULL'],
+  // This session or preview stores nothing: the block asks with `ask` instead (design 2.22).
+  ['support_session', 'HISTORY_UNAVAILABLE'],
+  ['preview', 'HISTORY_UNAVAILABLE'],
+  // A proposal that cannot be confirmed or dismissed.
+  ['expired', 'PROPOSAL_EXPIRED'],
+  ['not_open', 'PROPOSAL_NOT_OPEN'],
+  ['answer_withheld', 'PROPOSAL_WITHHELD'],
+  ['limit_runs', 'PROPOSAL_LIMIT'],
+]);
+
+/** A failed question or conversation call: some issues are codes of their own, the rest as ever. */
 function toAskError(error: unknown): RuntimeDataError {
   const failure = toDataError(error);
-  const issues = (error as { data?: { issues?: { code?: string }[] } } | null)?.data?.issues;
-  if (failure.code === 'VALIDATION' && issues?.some((i) => i.code === 'daily_limit')) {
-    return new RuntimeDataError('DAILY_LIMIT', failure.message);
+  if (failure.code !== 'VALIDATION') return failure;
+  for (const issue of failure.issues ?? []) {
+    const code = ASK_ISSUE_CODES.get(issue.code);
+    if (code) return new RuntimeDataError(code, failure.message);
   }
   return failure;
 }
 
+/** Runs one call of the chat; it rejects with the block's error. */
+async function askCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw toAskError(error);
+  }
+}
+
+type AiApi = Required<NonNullable<RuntimeApi['ai']>>;
+type HistoryApi = Pick<
+  AiApi,
+  'converse' | 'conversationList' | 'conversationGet' | 'conversationRemove'
+>;
+type ActionsApi = Pick<AiApi, 'actionConfirm' | 'actionDismiss'>;
+
+/** Whether the client can store conversations: all four procedures are in it. */
+function hasHistoryApi(ai: RuntimeApi['ai']): ai is HistoryApi {
+  return (
+    ai?.converse !== undefined &&
+    ai.conversationList !== undefined &&
+    ai.conversationGet !== undefined &&
+    ai.conversationRemove !== undefined
+  );
+}
+
+/** Whether the client can decide a proposed change: both procedures are in it. */
+function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
+  return ai?.actionConfirm !== undefined && ai.actionDismiss !== undefined;
+}
+
+/** The members of the chat's runner on the user's stored conversations. */
+function historyMembers(
+  ai: HistoryApi,
+): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
+  return {
+    converse: (input) =>
+      askCall(async () => {
+        const { conversationId, title, message } = await ai.converse(input);
+        return {
+          conversationId,
+          title,
+          seq: message.seq,
+          createdAt: message.createdAt,
+          stopped: message.stopped,
+          parts: message.parts,
+          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+        };
+      }),
+    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => askCall(() => ai.conversationGet({ id })),
+    remove: (id) =>
+      askCall(async () => {
+        await ai.conversationRemove({ id });
+      }),
+  };
+}
+
+/** The members of the chat's runner on the changes an answer proposed. */
+function actionMembers(
+  ai: ActionsApi,
+  client: QueryClient,
+  cache: OwnCache,
+  tenantId: string,
+): Required<Pick<AskRunner, 'confirm' | 'dismiss'>> {
+  return {
+    confirm: async (proposalId) => {
+      try {
+        const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
+        // A started workflow names no type: its changes arrive as any other person's.
+        if (outcome.typeId !== undefined) rereadType(client, cache, tenantId, outcome.typeId);
+        return outcome;
+      } catch (error) {
+        applyConflict(cache, tenantId, error);
+        throw error;
+      }
+    },
+    dismiss: (proposalId) =>
+      askCall(async () => {
+        await ai.actionDismiss({ proposalId });
+      }),
+  };
+}
+
 const mapStatus = (s: 'pending' | 'success' | 'error') => s;
+
+// ---------- offline use ----------
+
+const readView = (offline: OfflineRuntime): OfflineView => ({
+  offline,
+  pending: offline.pending(),
+  open: offline.source.open(),
+  away: offline.connection.state() === 'offline',
+});
+
+/** The view of `offline` as a store of React: read again at each change it tells of. */
+function viewStore(offline: OfflineRuntime) {
+  let view = readView(offline);
+  const reread = (): void => {
+    const next = readView(offline);
+    if (next.pending !== view.pending || next.open !== view.open || next.away !== view.away) {
+      view = next;
+    }
+  };
+  return {
+    get: () => view,
+    subscribe(listener: () => void): () => void {
+      const changed = () => {
+        reread();
+        listener();
+      };
+      const stops = [offline.subscribe(changed), offline.connection.subscribe(changed)];
+      // What changed between the first render and this moment.
+      changed();
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+  };
+}
+
+const noView = { get: () => null, subscribe: () => () => {} };
+
+function useOfflineView(offline: OfflineRuntime | undefined): OfflineView | null {
+  const store = useMemo(() => (offline ? viewStore(offline) : noView), [offline]);
+  return useSyncExternalStore<OfflineView | null>(store.subscribe, store.get);
+}
+
+interface ReadResult {
+  status: 'pending' | 'success' | 'error';
+  data: unknown;
+  error: unknown;
+  readonly isFetching: boolean;
+}
+
+/**
+ * What a read shows of its query. With offline use, data of this device is not shown once the
+ * window has closed, nor data the server refused (`withheld`); and `OFFLINE` beside data that may
+ * be shown only says that there is no more of it here.
+ */
+function shownOf(
+  q: ReadResult,
+  client: QueryClient,
+  key: QueryKey,
+  view: OfflineView | null,
+): { status: ReadResult['status']; error: RuntimeDataError | null; withheld: boolean } {
+  if (view && q.data !== undefined) {
+    const query = queryOf(client, key);
+    if (query && isWithheld(query, view.offline)) {
+      if (q.error) return { status: 'error', error: toDataError(q.error), withheld: true };
+      return q.isFetching
+        ? { status: 'pending', error: null, withheld: true }
+        : { status: 'error', error: NOT_SHOWN, withheld: true };
+    }
+    if (errorCodeOf(q.error) === OFFLINE_CODE) {
+      return { status: 'success', error: null, withheld: false };
+    }
+  }
+  return {
+    status: mapStatus(q.status),
+    error: q.error ? toDataError(q.error) : null,
+    withheld: false,
+  };
+}
+
+const NOT_SHOWN = new OfflineError();
+
+// ---------- the changes waiting in the queue, over an answer ----------
+
+/** A type the configuration does not have: a filter on its fields holds for no created row. */
+const unknownType = (id: string): RecordTypeDef => ({ id, key: id, storage: 'json', fields: [] });
+
+/** `select` of a list: `pending` over its pages. */
+const listSelect =
+  ({ source }: OfflineRuntime, pending: PendingView, query: RecordsQuery) =>
+  (data: ListData): ListData =>
+    overlayList(
+      data,
+      query,
+      pending,
+      source.scope(),
+      source.type(query.typeId) ?? unknownType(query.typeId),
+    );
+
+/** `select` of a record: `pending` over its row. */
+const recordSelect =
+  (pending: PendingView, typeId: string, id: string) =>
+  (row: RecordRow | null): RecordRow | null =>
+    overlayRecord(row, typeId, id, pending);
+
+/** `select` of labels: `pending` over their texts. */
+const labelsSelect =
+  ({ source }: OfflineRuntime, pending: PendingView, typeId: string, ids: readonly string[]) =>
+  (labels: Record<string, string>): Readonly<Record<string, string>> =>
+    overlayLabels(labels, typeId, ids, pending, source.labelFieldId(typeId) ?? undefined);
 
 // ---------- reads ----------
 
@@ -290,15 +620,27 @@ function useRecordsImpl(
   views?: readonly ResolvedView[],
   scope: Scope | null = null,
 ): RecordsState {
-  const { api, tenantId } = useData();
+  const { api, tenantId, view } = useData();
+  const client = useQueryClient();
   const read = useExpanded<RecordsQuery>(query, 'list', views, scope);
+  const asked = read.query ?? NO_LIST;
+  const offline = view?.offline;
+  const pending = view?.pending;
+  const select = useMemo(
+    () => (offline && pending ? listSelect(offline, pending, asked) : undefined),
+    [offline, pending, asked],
+  );
   const q = useInfiniteQuery({
-    ...listOptions(api, tenantId, read.query ?? NO_LIST),
+    ...listOptions(api, tenantId, asked, offline),
+    ...(select ? { select } : {}),
     enabled: read.error === null,
   });
-  const data = q.data as ListData | undefined;
+  const shown = shownOf(q, client, listKey(tenantId, asked), view);
+  const data = shown.withheld ? undefined : (q.data as ListData | undefined);
   const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
-  const { fetchNextPage, refetch, hasNextPage, isFetchingNextPage } = q;
+  const { fetchNextPage, refetch, isFetchingNextPage } = q;
+  // Without a connection there is no next page: this device holds only what was read.
+  const hasNextPage = q.hasNextPage && !view?.away && !shown.withheld;
   if (read.error) {
     return {
       status: 'error',
@@ -310,9 +652,9 @@ function useRecordsImpl(
     };
   }
   return {
-    status: mapStatus(q.status),
+    status: shown.status,
     rows,
-    error: q.error ? toDataError(q.error) : null,
+    error: shown.error,
     hasMore: hasNextPage,
     loadMore: () => {
       if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
@@ -322,15 +664,23 @@ function useRecordsImpl(
 }
 
 function useRecordImpl(typeId: string, id: string | null): RecordState {
-  const { api, tenantId } = useData();
+  const { api, tenantId, view } = useData();
+  const client = useQueryClient();
+  const pending = view?.pending;
+  const select = useMemo(
+    () => (pending ? recordSelect(pending, typeId, id ?? '') : undefined),
+    [pending, typeId, id],
+  );
   const q = useQuery({
-    ...recordOptions(api, tenantId, typeId, id ?? ''),
+    ...recordOptions(api, tenantId, typeId, id ?? '', view?.offline),
+    ...(select ? { select } : {}),
     enabled: id !== null,
   });
+  const shown = shownOf(q, client, recordKey(tenantId, typeId, id ?? ''), view);
   return {
-    status: id === null ? 'success' : mapStatus(q.status),
-    row: id === null ? null : (q.data ?? null),
-    error: q.error ? toDataError(q.error) : null,
+    status: id === null ? 'success' : shown.status,
+    row: id === null || shown.withheld ? null : (q.data ?? null),
+    error: shown.error,
     refetch: () => void q.refetch(),
   };
 }
@@ -340,20 +690,27 @@ function useTotalsImpl(
   views?: readonly ResolvedView[],
   scope: Scope | null = null,
 ): TotalsState {
-  const { api, tenantId, features } = useData();
+  const { api, tenantId, features, view } = useData();
+  const client = useQueryClient();
   const read = useExpanded<TotalsQuery>(query, 'totals', views, scope);
+  // The query as it is sent, so that the key below is the one the answer is stored under.
+  const asked = withConvertRule(read.query ?? NO_TOTALS, features);
   const q = useQuery({
-    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS, features),
+    ...totalsOptions(api, tenantId, asked, features, view?.offline),
     enabled: read.error === null,
   });
   if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
+  const shown = shownOf(q, client, totalsKey(tenantId, asked), view);
+  const data = shown.withheld ? undefined : q.data;
   return {
-    status: mapStatus(q.status),
-    groups: q.data?.groups ?? [],
-    truncated: q.data?.truncated ?? false,
-    ...(q.data?.capped ? { capped: true as const } : {}),
-    ...(q.data?.conversion ? { conversion: q.data.conversion } : {}),
-    error: q.error ? toDataError(q.error) : null,
+    status: shown.status,
+    groups: data?.groups ?? [],
+    truncated: data?.truncated ?? false,
+    ...(data?.capped ? { capped: true as const } : {}),
+    ...(data?.conversion ? { conversion: data.conversion } : {}),
+    ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
+    ...(data?.advice ? { advice: data.advice } : {}),
+    error: shown.error,
   };
 }
 
@@ -395,15 +752,26 @@ function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
 }
 
 function useLabelsImpl(typeId: string, ids: readonly string[]): LabelsState {
-  const { api, tenantId } = useData();
+  const { api, tenantId, view } = useData();
+  const client = useQueryClient();
+  const key = labelsKey(tenantId, typeId, ids);
+  const offline = view?.offline;
+  const pending = view?.pending;
+  // By the ids themselves: a block gives a new array on each render.
+  const asked = key[4].join();
+  const select = useMemo(
+    () => (offline && pending ? labelsSelect(offline, pending, typeId, key[4]) : undefined),
+    [offline, pending, typeId, asked],
+  );
   const q = useQuery({
-    queryKey: labelsKey(tenantId, typeId, ids),
-    queryFn: () => api.records.labels({ typeId, ids: [...new Set(ids)] }),
+    ...labelsOptions(api, tenantId, typeId, ids, offline),
+    ...(select ? { select } : {}),
     enabled: ids.length > 0,
   });
+  const shown = shownOf(q, client, key, view);
   return {
-    status: ids.length === 0 ? 'success' : mapStatus(q.status),
-    labels: q.data ?? {},
+    status: ids.length === 0 ? 'success' : shown.status,
+    labels: shown.withheld ? {} : (q.data ?? {}),
   };
 }
 
@@ -423,15 +791,15 @@ const PEOPLE_IDS_MAX = 100;
 const PEOPLE_STALE_MS = 30_000;
 
 function usePeopleList() {
-  const { api, tenantId } = useData();
+  const { api, tenantId, cache } = useData();
   const list = api.people?.list;
   if (!list) throw new Error('people.list is not in the client given to RuntimeDataProvider');
-  return { list, tenantId };
+  return { list, tenantId, cache };
 }
 
 /** Remembers each name a call answered, so that `useNames` does not ask for it again. */
 function rememberNames(
-  client: QueryClient,
+  client: OwnCache,
   tenantId: string,
   people: readonly { id: string; name: string }[],
 ): void {
@@ -439,14 +807,13 @@ function rememberNames(
 }
 
 function usePeopleImpl(query: string): PeopleState {
-  const { list, tenantId } = usePeopleList();
-  const client = useQueryClient();
+  const { list, tenantId, cache } = usePeopleList();
   const text = query.trim().slice(0, PEOPLE_QUERY_MAX);
   const q = useQuery({
     queryKey: peopleSearchKey(tenantId, text),
     queryFn: async () => {
       const found = await list({ query: text, limit: PEOPLE_LIMIT });
-      rememberNames(client, tenantId, found.people);
+      rememberNames(cache, tenantId, found.people);
       return found.people;
     },
     enabled: text !== '',
@@ -457,7 +824,7 @@ function usePeopleImpl(query: string): PeopleState {
 }
 
 function useNamesImpl(ids: readonly string[]): Record<string, string> {
-  const { list, tenantId } = usePeopleList();
+  const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
   const wanted = [...new Set(ids)].sort();
   // `null`: asked, and not a member; `undefined`: never asked.
@@ -472,10 +839,10 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
       }
       const answers = await Promise.all(chunks.map((chunk) => list({ ids: chunk })));
       const people = answers.flatMap((a) => a.people);
-      rememberNames(client, tenantId, people);
+      rememberNames(cache, tenantId, people);
       const found = new Set(people.map((p) => p.id));
       for (const id of missing) {
-        if (!found.has(id)) client.setQueryData(personKey(tenantId, id), null);
+        if (!found.has(id)) cache.setQueryData(personKey(tenantId, id), null);
       }
       return Object.fromEntries(people.map((p) => [p.id, p.name])) as Record<string, string>;
     },
@@ -484,7 +851,9 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
     // that one lost request does not leave the names out until the page is opened again: every
     // 30 s, or every 300 s while the change feed runs.
     refetchInterval: (query) =>
-      query.state.status === 'error' ? (feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS) : false,
+      query.state.status === 'error'
+        ? pollEvery(client, feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS)
+        : false,
     refetchOnWindowFocus: false,
     // A remembered name leaves the cache after a few minutes and is asked again: until the
     // answer is here the names of the last answer stay (never those of another tenant).
@@ -541,41 +910,98 @@ interface MutationContext {
 }
 
 /** Puts the server's current row back after a `CONFLICT`, or takes the rollback as it is. */
-function applyConflict(client: QueryClient, tenantId: string, error: unknown): void {
+function applyConflict(client: OwnCache, tenantId: string, error: unknown): void {
   const e = toDataError(error);
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
+}
+
+/**
+ * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
+ * for 5 seconds from here (`markFresh`).
+ */
+function rereadType(client: QueryClient, cache: OwnCache, tenantId: string, typeId: string): void {
+  if (!cache.mine()) return;
+  markFresh(client, tenantId, typeId);
+  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
 }
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */
 export const MAX_WRITE_RETRIES = 2;
 
-// TanStack Query repeats the mutation function with the same variables, so the `commandId` made
-// for the action stays the same on each repeat.
-const writeRetry = (failureCount: number, error: unknown): boolean =>
-  failureCount < MAX_WRITE_RETRIES && endedWithoutAnswer(error);
-const writeRetryDelay = (failureCount: number): number => 500 * 2 ** failureCount;
-const timelineRetry = { shouldRetry: writeRetry, delay: writeRetryDelay };
+/**
+ * How a write of this user is repeated: with the same `commandId`, half a second and then a second
+ * after the failure. Not without a connection, where it would only fail again, and never once
+ * somebody else has signed in: it would be sent in their name. (Not TanStack Query's own repeat:
+ * that one waits for the window's focus, however long, and sends then.)
+ */
+const writeRetryOf = (cache: OwnCache): WriteRetry => ({
+  shouldRetry: (failureCount, error) =>
+    failureCount < MAX_WRITE_RETRIES && endedWithoutAnswer(error) && onlineManager.isOnline(),
+  delay: (failureCount) => 500 * 2 ** failureCount,
+  maySend: cache.mine,
+});
+
+/** Offline use that writes through the queue. */
+interface Writing {
+  offline: OfflineRuntime;
+  writes: OfflineWrites;
+}
+
+/** The row with this id as the cache holds it, the newest version of its record and lists. */
+function cachedRow(
+  client: OwnCache,
+  tenantId: string,
+  typeId: string,
+  id: string,
+): RecordRow | null {
+  let found = client.getQueryData<RecordRow | null>(recordKey(tenantId, typeId, id)) ?? null;
+  const lists = client.getQueriesData<ListData>({ queryKey: listPrefix(tenantId, typeId) });
+  for (const [, data] of lists) {
+    for (const page of data?.pages ?? []) {
+      for (const row of page.rows) {
+        if (row.id === id && (!found || row.version > found.version)) found = row;
+      }
+    }
+  }
+  return found;
+}
+
+/** A record the user just made, as this device knows it before the server has answered. */
+function localRow(userId: string, typeId: string, id: string, values: Values): RecordRow {
+  const now = new Date().toISOString();
+  return {
+    id,
+    typeId,
+    ownerId: userId,
+    createdAt: now,
+    createdBy: userId,
+    updatedAt: now,
+    updatedBy: userId,
+    version: 1,
+    values,
+  };
+}
 
 /**
  * Record changes with an optimistic cache update; rolls back when the server refuses. Each user
- * action makes one `commandId` that the write carries, so a repeat writes nothing twice.
+ * action makes one `commandId` that the write carries, so a repeat writes nothing twice. While
+ * offline use is active (design 2.10) a change goes into the device's queue first: nothing
+ * optimistic enters the cache (the overlay shows the queued change), only the server's row does.
  */
 export function useRecordChanges(): RecordChanges {
-  const { api, tenantId, userId } = useData();
+  const { api, tenantId, userId, view, cache } = useData();
   const client = useQueryClient();
+  const retry = writeRetryOf(cache);
+  const offline = view?.offline;
 
-  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
-  const settle = (typeId: string) => {
-    markFresh(client, tenantId, typeId);
-    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
-  };
+  const settle = (typeId: string) => rereadType(client, cache, tenantId, typeId);
   const begin = async (typeId: string): Promise<MutationContext> => {
-    await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
-    return { snapshot: snapshotType(client, tenantId, typeId) };
+    await cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    return { snapshot: snapshotType(cache, tenantId, typeId) };
   };
   const fail = (error: unknown, context: MutationContext | undefined) => {
-    if (context) restore(client, context.snapshot);
-    applyConflict(client, tenantId, error);
+    if (context) restore(cache, context.snapshot);
+    applyConflict(cache, tenantId, error);
   };
 
   const create = useMutation<
@@ -584,13 +1010,11 @@ export function useRecordChanges(): RecordChanges {
     { typeId: string; id: string; values: Values; commandId: string },
     MutationContext
   >({
-    retry: writeRetry,
-    retryDelay: writeRetryDelay,
-    mutationFn: (v) => api.records.create(v) as Promise<RecordRow>,
+    mutationFn: (v) => withRetry(retry, () => api.records.create(v) as Promise<RecordRow>),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
       const now = new Date().toISOString();
-      insertRow(client, tenantId, {
+      insertRow(cache, tenantId, {
         id: v.id,
         typeId: v.typeId,
         ownerId: userId,
@@ -604,7 +1028,7 @@ export function useRecordChanges(): RecordChanges {
       return context;
     },
     onError: (error, _v, context) => fail(error, context),
-    onSuccess: (row) => replaceRow(client, tenantId, row),
+    onSuccess: (row) => replaceRow(cache, tenantId, row),
     onSettled: (_row, _error, v) => settle(v.typeId),
   });
 
@@ -620,13 +1044,11 @@ export function useRecordChanges(): RecordChanges {
     },
     MutationContext
   >({
-    retry: writeRetry,
-    retryDelay: writeRetryDelay,
-    mutationFn: (v) => api.records.update(v) as Promise<RecordRow>,
+    mutationFn: (v) => withRetry(retry, () => api.records.update(v) as Promise<RecordRow>),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
       const now = new Date().toISOString();
-      changeRow(client, tenantId, v.typeId, v.id, (row) => ({
+      changeRow(cache, tenantId, v.typeId, v.id, (row) => ({
         ...row,
         values: applyPatch(row.values, v.values),
         version: v.expectedVersion + 1,
@@ -636,7 +1058,7 @@ export function useRecordChanges(): RecordChanges {
       return context;
     },
     onError: (error, _v, context) => fail(error, context),
-    onSuccess: (row) => replaceRow(client, tenantId, row),
+    onSuccess: (row) => replaceRow(cache, tenantId, row),
     onSettled: (_row, _error, v) => settle(v.typeId),
   });
 
@@ -646,17 +1068,51 @@ export function useRecordChanges(): RecordChanges {
     { typeId: string; id: string; expectedVersion: number; commandId: string },
     MutationContext
   >({
-    retry: writeRetry,
-    retryDelay: writeRetryDelay,
-    mutationFn: (v) => api.records.remove(v),
+    mutationFn: (v) => withRetry(retry, () => api.records.remove(v)),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
-      dropRow(client, tenantId, v.typeId, v.id);
+      dropRow(cache, tenantId, v.typeId, v.id);
       return context;
     },
     onError: (error, _v, context) => fail(error, context),
     onSettled: (_r, _error, v) => settle(v.typeId),
   });
+
+  /**
+   * One change through the queue: the cache takes the server's row, or its current row after a
+   * conflict, and nothing else. Reads under way are cancelled just before, so none of them puts
+   * the older row back.
+   */
+  const submit = async (via: Writing, change: QueueChange): Promise<SubmitAnswer> => {
+    const { typeId, recordId } = change;
+    const cancel = () => cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    let answer: SubmitAnswer;
+    try {
+      answer = await via.writes.submit(change);
+    } catch (error) {
+      // Refused on this device: nothing was queued or sent.
+      if (!(error instanceof QueueFullError || error instanceof QueueRecordGoneError)) {
+        await cancel();
+        applyConflict(cache, tenantId, error);
+        settle(typeId);
+      }
+      throw toDataError(error);
+    }
+    if (answer.kind === 'applied') {
+      await cancel();
+      if (change.kind === 'remove') dropRow(cache, tenantId, typeId, recordId);
+      else if (answer.row) replaceRow(cache, tenantId, answer.row);
+      settle(typeId);
+    } else if (via.offline.connection.state() !== 'offline') {
+      // No answer in time, or the server kept an earlier command back: what it holds is read
+      // again, and the queued change stays on top of it.
+      settle(typeId);
+    }
+    return answer;
+  };
+  /** The queue to write through, if offline use is active at this moment. */
+  const writing = (): Writing | null =>
+    offline?.writes?.active() ? { offline, writes: offline.writes } : null;
 
   const { mutateAsync: createAsync } = create;
   const { mutateAsync: updateAsync } = update;
@@ -664,6 +1120,13 @@ export function useRecordChanges(): RecordChanges {
   return useMemo(
     () => ({
       createRecord: async (typeId, values) => {
+        const via = writing();
+        if (via) {
+          const id = newId();
+          const answer = await submit(via, { kind: 'create', typeId, recordId: id, values });
+          if (answer.kind === 'applied' && answer.row) return answer.row;
+          return localRow(userId, typeId, id, values);
+        }
         try {
           return await createAsync({ typeId, id: newId(), values, commandId: newId() });
         } catch (error) {
@@ -671,6 +1134,30 @@ export function useRecordChanges(): RecordChanges {
         }
       },
       updateRecord: async (typeId, id, expectedVersion, values) => {
+        const via = writing();
+        if (via) {
+          const answer = await submit(via, {
+            kind: 'update',
+            typeId,
+            recordId: id,
+            base: expectedVersion,
+            values,
+          });
+          if (answer.kind === 'applied' && answer.row) return answer.row;
+          // The row as the overlay shows it; one this device never read has only the change.
+          const cached = cachedRow(cache, tenantId, typeId, id);
+          const row = overlayRecord(cached, typeId, id, via.offline.pending()) ?? {
+            ...localRow(userId, typeId, id, {}),
+            ownerId: null,
+          };
+          return {
+            ...row,
+            values: applyPatch(row.values, values),
+            version: expectedVersion + 1,
+            updatedAt: new Date().toISOString(),
+            updatedBy: userId,
+          };
+        }
         try {
           return await updateAsync({ typeId, id, expectedVersion, values, commandId: newId() });
         } catch (error) {
@@ -678,6 +1165,11 @@ export function useRecordChanges(): RecordChanges {
         }
       },
       removeRecord: async (typeId, id, expectedVersion) => {
+        const via = writing();
+        if (via) {
+          await submit(via, { kind: 'remove', typeId, recordId: id, base: expectedVersion });
+          return;
+        }
         try {
           await removeAsync({ typeId, id, expectedVersion, commandId: newId() });
         } catch (error) {
@@ -685,7 +1177,7 @@ export function useRecordChanges(): RecordChanges {
         }
       },
     }),
-    [createAsync, updateAsync, removeAsync],
+    [createAsync, updateAsync, removeAsync, offline, client, cache, tenantId, userId],
   );
 }
 
@@ -695,10 +1187,55 @@ function notProvided(what: string): never {
 
 // ---------- the provider ----------
 
+/** True when `offline` is the offline use of a user who is not `client`'s. */
+function isOthers(offline: OfflineRuntime | undefined, client: QueryClient): boolean {
+  const owner = ownerOf(client);
+  return offline?.owner !== undefined && owner !== null && !sameOwner(offline.owner, owner);
+}
+
+/**
+ * The time of one user with `client`: another number once somebody else is signed in, and offline
+ * use only while it is that user's. As a store of React, whose changes are drawn in the tick they
+ * come in, before the browser paints.
+ */
+function useTenure(
+  client: QueryClient,
+  given: OfflineRuntime | undefined,
+): { tenure: number; offline: OfflineRuntime | undefined } {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = [
+        onOwner(client, listener),
+        // The shell's client, or another runtime's, may learn it first: this one goes with it.
+        onOtherUser((now) => leaveTo(client, now)),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [client],
+  );
+  const tenure = useSyncExternalStore(subscribe, () => tenureOf(client));
+  const others = useSyncExternalStore(subscribe, () => isOthers(given, client));
+  return { tenure, offline: others ? undefined : given };
+}
+
+/**
+ * Draws the caller anew in the tick in which `client` becomes another user's (`followOwner`), before
+ * the browser paints. TanStack Query tells its own observers a task later, so a component that
+ * shows who is signed in would name the user of before for one more frame.
+ */
+export function useOwnerOf(client: QueryClient): void {
+  const subscribe = useCallback((listener: () => void) => onOwner(client, listener), [client]);
+  useSyncExternalStore(subscribe, () => tenureOf(client));
+}
+
 /**
  * Supplies `BlockRuntimeContext`. It reads `me.get` first (every 30 s, and on focus): the tenant
- * and user it names key the cache, the feature keys it lists go to the blocks, and a new tenant or
- * `permissionsVersion` empties the cache. With the change feed `me.get` is read every 300 s, when
+ * and user it names key the cache, the feature keys it lists go to the blocks, and a new
+ * `permissionsVersion` empties the cache. Another user or tenant empties it in the tick in which
+ * the answer comes (`followOwner`), and everything below is drawn anew, before the browser paints:
+ * no block, form or half-written text of the user before is left. With the change feed `me.get` is read every 300 s, when
  * an answer of the feed carries other versions, and at once when a poll is refused.
  */
 export function RuntimeDataProvider({
@@ -710,15 +1247,29 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  dataSources,
+  offline: given,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
     // Before anything is mounted, so every query follows the feed's polling switch.
     gateFeedPolling(client);
+    // Before anything else listens to the client, so nobody sees another user's `me` beside the
+    // data of the one before.
+    followOwner(client);
     // Before the first render, so the first page is drawn from the confirmed copy.
     device?.hydrate(client);
     return client;
   });
+  const { tenure, offline } = useTenure(owned, given);
+  // Before anything below reads: its queries take the client's defaults as they render.
+  serveOffline(owned, offline);
+  // After the effects of the hooks below, so their queries no longer ask the device.
+  useEffect(() => {
+    if (!offline) rereadEmptied(owned);
+  }, [owned, offline]);
+  const connection = offline?.connection;
+  useEffect(() => (connection ? followPolling(owned, connection) : undefined), [owned, connection]);
   useEffect(() => {
     // The cache lives and dies with the provider's client; nothing is kept elsewhere.
     return registerRuntimeClient(owned);
@@ -727,12 +1278,15 @@ export function RuntimeDataProvider({
   return (
     <QueryClientProvider client={owned}>
       <MeGate
+        key={tenure}
         api={api}
         fallback={fallback}
         extension={extension}
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        dataSources={dataSources}
+        offline={offline}
       >
         {children}
       </MeGate>
@@ -748,6 +1302,8 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  dataSources,
+  offline,
 }: {
   api: RuntimeApi;
   children: ReactNode;
@@ -756,14 +1312,18 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  dataSources: readonly ResolvedDataSource[] | undefined;
+  offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
+  const cache = useMemo(() => ownCache(client), [client]);
+  const view = useOfflineView(offline);
   const me = useQuery({
     queryKey: ME_KEY,
     queryFn: () => api.me.get(),
     // Features, the billing stage and the tenant's status follow `me.get`: every 300 s while the
     // feed runs (and on its versions and refusals), else every 30 s.
-    refetchInterval: () => (feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS),
+    refetchInterval: () => pollEvery(client, feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS),
   });
 
   // The change feed: for a tenant with the feature, when the client can call `changes.since`.
@@ -814,18 +1374,14 @@ function MeGate({
 
   const tenantId = me.data?.tenant.id;
   const permissionsVersion = me.data?.permissionsVersion;
-  const seen = useRef<{ tenantId: string; permissionsVersion: number } | null>(null);
+  // Other rights of the same user (another user mounts this component anew).
+  const seen = useRef<number | null>(null);
   useEffect(() => {
-    if (tenantId === undefined || permissionsVersion === undefined) return;
+    if (permissionsVersion === undefined) return;
     const before = seen.current;
-    seen.current = { tenantId, permissionsVersion };
-    if (
-      before &&
-      (before.tenantId !== tenantId || before.permissionsVersion !== permissionsVersion)
-    ) {
-      clearClient(client, true);
-    }
-  }, [client, tenantId, permissionsVersion]);
+    seen.current = permissionsVersion;
+    if (before !== null && before !== permissionsVersion) clearClient(client, true);
+  }, [client, permissionsVersion]);
 
   // Every new `me` goes to the device boot: without the feature or in a support session its copy
   // is wiped, under new versions the entries of the old ones are dropped.
@@ -845,8 +1401,9 @@ function MeGate({
   const userName = me.data?.user.name ?? '';
   const features = me.data?.features;
   const data = useMemo(
-    () => (tenantId && userId && features ? { api, tenantId, userId, features } : null),
-    [api, tenantId, userId, features],
+    () =>
+      tenantId && userId && features ? { api, tenantId, userId, features, view, cache } : null,
+    [api, tenantId, userId, features, view, cache],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
@@ -868,34 +1425,44 @@ function MeGate({
                 throw toDataError(error);
               } finally {
                 if (!request.dryRun && tenantId) {
-                  markFresh(client, tenantId, request.typeId);
-                  void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
+                  rereadType(client, cache, tenantId, request.typeId);
                 }
               }
             },
           }
         : undefined,
-    [hasCsv, api, client, tenantId],
+    [hasCsv, api, client, cache, tenantId],
   );
-  // The chat exists only for a tenant with the feature `ai.chat`.
-  const ask = api.ai?.ask;
-  const hasChat = (features?.includes('ai.chat') ?? false) && ask !== undefined;
-  const asker = useMemo<AskRunner | undefined>(
-    () =>
-      hasChat && ask
-        ? {
-            ask: async (messages) => {
-              try {
-                const result = await ask({ messages: [...messages] });
-                return { answer: result.answer, stopped: result.stopped };
-              } catch (error) {
-                throw toAskError(error);
-              }
-            },
-          }
-        : undefined,
-    [hasChat, ask],
-  );
+  // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
+  // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
+  // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
+  // proposed change needs `ai.actions` on top of the stored conversations.
+  // The memo hangs on `api` for the reason given at printing below.
+  const hasChat = (features?.includes('ai.chat') ?? false) && api.ai?.ask !== undefined;
+  const hasHistory =
+    hasChat &&
+    (features?.includes('ai.history') ?? false) &&
+    me.data?.support === null &&
+    hasHistoryApi(api.ai);
+  const hasActions =
+    hasHistory && (features?.includes('ai.actions') ?? false) && hasActionsApi(api.ai);
+  const asker = useMemo<AskRunner | undefined>(() => {
+    const ai = api.ai;
+    const ask = ai?.ask;
+    if (!hasChat || !ask) return undefined;
+    const runner: AskRunner = {
+      ask: (messages) =>
+        askCall(async () => {
+          const result = await ask({ messages: [...messages] });
+          return { answer: result.answer, stopped: result.stopped };
+        }),
+    };
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
+    if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
+      Object.assign(runner, actionMembers(ai, client, cache, tenantId));
+    }
+    return runner;
+  }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
   // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
   // preview also needs `print.emails`.
   // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
@@ -939,14 +1506,14 @@ function MeGate({
       hasTimeline && comments && tenantId && userId
         ? createTimelineAccess({
             comments,
-            client,
+            client: cache,
             tenantId,
             me: { id: userId, name: userName },
-            retry: timelineRetry,
+            retry: writeRetryOf(cache),
             useTimeline: useTimelineImpl,
           })
         : undefined,
-    [hasTimeline, comments, client, tenantId, userId, userName],
+    [hasTimeline, comments, cache, tenantId, userId, userName],
   );
   // Plans and computed values exist when the client can call `formulas.plans` and
   // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
@@ -972,6 +1539,34 @@ function MeGate({
     if (!hasMoney || !tenantId) return;
     return watchMoneyChanges(client, tenantId);
   }, [hasMoney, client, tenantId]);
+  // Data sources exist for a tenant with `datasources.core` whose client has `dataSources.rows`
+  // (the memo hangs on `api` for the reason above).
+  const hasDataSources =
+    (features?.includes('datasources.core') ?? false) && api.dataSources?.rows !== undefined;
+  const dataSourcesAccess = useMemo<BlockRuntime['dataSources'] | undefined>(
+    () =>
+      hasDataSources && api.dataSources && tenantId
+        ? createDataSourcesAccess(api.dataSources, tenantId, dataSources ?? NO_DATA_SOURCES)
+        : undefined,
+    [hasDataSources, api, tenantId, dataSources],
+  );
+  // The inbox and the meetings: each decides by the features and the client whether it is there
+  // (the memos hang on `api` for the reason above).
+  const mayCustomize = me.data?.grants.customize === true;
+  const inbox = useMemo(
+    () =>
+      tenantId && userId && features
+        ? createInboxAccess({ api, client, tenantId, userId, features, mayCustomize })
+        : undefined,
+    [api, client, tenantId, userId, features, mayCustomize],
+  );
+  const meetings = useMemo(
+    () =>
+      tenantId && userId && features
+        ? createMeetingsAccess({ api, client, tenantId, userId, features, mayCustomize })
+        : undefined,
+    [api, client, tenantId, userId, features, mayCustomize],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -985,6 +1580,9 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
+            ...(inbox ? { inbox } : {}),
+            ...(meetings ? { meetings } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1033,6 +1631,9 @@ function MeGate({
       formulasAccess,
       reporter,
       hasMoney,
+      dataSourcesAccess,
+      inbox,
+      meetings,
     ],
   );
 

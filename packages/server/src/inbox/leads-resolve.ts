@@ -5,8 +5,15 @@
 // lower case, a phone number in E.164 by `libphonenumber-js` (MIT). One lead found: that lead;
 // none: a new lead id and the command id of its record, written on the identity before the record
 // exists (design D3: ids first, so a retry creates the record once); several: the most recently
-// active one (`inbox_lead_state.last_message_at`), and the count says so (the merge suggestion is
-// TINB4's). Keys never come from the text of a message.
+// active one, and the count says so (the merge suggestion is TINB4's). Keys never come from the
+// text of a message.
+//
+// A key a website visitor typed is no proof (`UNPROVEN_KEY_CHANNELS`; review repair F-1). It may put
+// the visitor on the lead of the person who proved it, for the members to see, and never the other
+// way round: an identity of a proving channel finds its lead through the keys of proving identities
+// only, and which of several leads is the most recently active is judged by them too. So nobody is
+// put on a lead a visitor made, nor on one a visitor's keys bridge to; the person who writes after
+// the visitor has a lead of their own, and joining the two is a suggestion of TINB4 (design 13 L5).
 //
 // The identity-to-person model follows the source's `upsertContact` / `contact_identities` of
 // `packages/pipeline/src/ingest/ingest.ts` (owner's repository, see THIRD_PARTY.md); its contact
@@ -43,6 +50,25 @@ export const PROVEN_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind
   messenger: [],
   instagram: [],
 };
+
+/**
+ * The channels whose keys only join a lead, unproven: the website chat's email and phone are what
+ * the visitor typed. What acts without a member in between (the AI's context, its guard, its
+ * handover) never crosses such a join: `lead-scope.ts`.
+ */
+export const UNPROVEN_KEY_CHANNELS: readonly ChannelKind[] = ['widget'];
+
+/**
+ * An SQL condition: the row `identity` of `tenant.inbox_identities` is of a channel that proves its
+ * keys. By the kind stored on it (3616), so it holds after the channel was removed; a row from
+ * before has its channel's, and one with neither is of a channel removed before the website chat
+ * existed.
+ */
+export const provenIdentitySql = (identity: string): string =>
+  `coalesce(${identity}.channel_kind,
+     (select ck.kind from tenant.inbox_channels ck
+       where ck.tenant_id = ${identity}.tenant_id and ck.id = ${identity}.channel_id), '')
+   not in (${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
 
 /**
  * The keys a channel proves for the sender of `message`: from the sender fields the adapter
@@ -145,7 +171,8 @@ export class LeadTypeUnboundError extends Error {
 
 /**
  * Resolves the lead of `identity` in the caller's transaction (design 13 L2): an identity that
- * has a lead keeps it; else the lead its keys name (several: the most recently active); else a
+ * has a lead keeps it; else the lead its keys name (several: the most recently active; for an
+ * identity of a proving channel only leads named by proven keys); else a
  * new lead id with the command id of its record. Writes the lead on the identity (`lead_id`,
  * `lead_type_id`, and `lead_command_id` for a new lead) and stores the identity's normalized keys
  * with the lead. `keys` are those the channel proves (`provenKeys`); keys of a kind `channel`
@@ -164,7 +191,7 @@ export async function resolveLead(
   let leadCommandId: string | null = null;
   let candidates = 0;
   if (leadId === null) {
-    const found = await leadsOfKeys(db, normalized);
+    const found = await leadsOfKeys(db, normalized, UNPROVEN_KEY_CHANNELS.includes(channel.kind));
     candidates = found.length;
     if (found[0]) {
       leadId = found[0];
@@ -203,18 +230,37 @@ async function boundLeadType(db: TenantWriteTx): Promise<string> {
   return row.type_id;
 }
 
-/** The leads the keys name, the most recently active first (then by id, so the order is fixed). */
-async function leadsOfKeys(db: TenantWriteTx, keys: readonly LeadKey[]): Promise<string[]> {
+/**
+ * The leads the keys name, those named by a proven key first, then the most recently active (by the
+ * conversations of proving identities, then by any), then by id, so the order is fixed. `typed`:
+ * also the leads named by typed keys only (for a website visitor, who may come back).
+ */
+async function leadsOfKeys(
+  db: TenantWriteTx,
+  keys: readonly LeadKey[],
+  typed: boolean,
+): Promise<string[]> {
   if (keys.length === 0) return [];
   const rows = await db.query<{ lead_id: string }>(
     `select k.lead_id
-       from (select distinct lead_id from tenant.inbox_identity_keys
-              where tenant_id = $1::uuid and lead_id is not null
-                and (kind, value) in (select * from unnest($2::text[], $3::text[]))) k
+       from (select ik.lead_id, bool_or(${provenIdentitySql('i')}) as proven
+               from tenant.inbox_identity_keys ik
+               join tenant.inbox_identities i
+                 on i.tenant_id = ik.tenant_id and i.id = ik.identity_id
+              where ik.tenant_id = $1::uuid and ik.lead_id is not null
+                and (ik.kind, ik.value) in (select * from unnest($2::text[], $3::text[]))
+              group by ik.lead_id) k
        left join tenant.inbox_lead_state s
          on s.tenant_id = $1::uuid and s.lead_id = k.lead_id
-      order by s.last_message_at desc nulls last, k.lead_id`,
-    [db.tenantId, keys.map((k) => k.kind), keys.map((k) => k.value)],
+      where k.proven or $4::boolean
+      order by k.proven desc,
+               (select max(t.last_message_at)
+                  from tenant.inbox_identities p
+                  join tenant.inbox_threads t on t.tenant_id = $1::uuid and t.identity_id = p.id
+                 where p.tenant_id = $1::uuid and p.lead_id = k.lead_id
+                   and ${provenIdentitySql('p')}) desc nulls last,
+               s.last_message_at desc nulls last, k.lead_id`,
+    [db.tenantId, keys.map((k) => k.kind), keys.map((k) => k.value), typed],
   );
   return rows.map((r) => r.lead_id);
 }

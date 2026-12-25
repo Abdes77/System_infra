@@ -5,7 +5,8 @@ import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
-import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
+import type { AccessPolicy, RecordStore, RecordStoreDeps, SchemaView } from '@erp/records';
+import type { ApiPrincipal } from '../api-keys/credentials.ts';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
 import type { FrontDoorOutcome } from '../limits/front-door.ts';
 import type { RateStore } from '../limits/rate.ts';
@@ -28,6 +29,9 @@ export interface UserInfo {
   email: string;
   name: string;
 }
+
+/** The dependencies of the request's record store but its database handle. */
+export type StoreDeps = Omit<RecordStoreDeps, 'db'>;
 
 /** What the host stage found: a tenant, or `app.<domain>` (no tenant). */
 export interface HostInfo {
@@ -59,6 +63,12 @@ export interface RequestContext {
   host: string;
   tenant: TenantInfo | null;
   user: UserInfo | null;
+  /**
+   * The verified credential of a public API request, whose role the access parts are of
+   * (`api-keys/access.ts`, `withKeyAccess`); null for everyone else. A context has a `user` or an
+   * `apiKey`, never both.
+   */
+  apiKey: ApiPrincipal | null;
   actor: Actor;
   /** The request's headers (cookie, host): the sign-in library's server API acts as this session. */
   headers: Headers;
@@ -80,6 +90,12 @@ export interface RequestContext {
   policy: AccessPolicy | null;
   /** The record store bound to the schema, the policy and the actor. */
   store: RecordStore | null;
+  /**
+   * Exactly the dependencies `store` was built with but its `db` (`accessFor`); absent outside a
+   * tenant procedure. A read on another handle of the tenant (the CSV export on the reporting
+   * copy) builds its store from them, never from a policy of its own.
+   */
+  storeDeps?: StoreDeps | undefined;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
   /**
@@ -134,9 +150,57 @@ export type TenantContext = RequestContext & {
   store: RecordStore;
 };
 
+/**
+ * What a public procedure needs, whoever calls: a tenant and an access. `user`, `session` and
+ * `config` may be null: a call with an API key has none.
+ */
+export type AccessContext = RequestContext &
+  Pick<TenantContext, 'tenant' | 'db' | 'runtime' | 'schema' | 'policy' | 'store'>;
+
 /** Grants with every key `false`: the context before `withAccess`, and nobody's. */
 export function noGrants(): Grants {
   return Object.fromEntries(GRANT_KEYS.map((key) => [key, false])) as Grants;
+}
+
+/** `baseContext`'s answer: the caller states the `apiKey` itself (null until one is verified). */
+export type BaseContext = Omit<RequestContext, 'apiKey'>;
+
+/**
+ * The context of a request before anybody is known: no user, session or tenant state, no access
+ * (`config`, `schema`, `policy` and `store` null) and no grant. The request path adds each part
+ * once it has checked it.
+ */
+export function baseContext(
+  request: Pick<
+    RequestContext,
+    'requestId' | 'scope' | 'host' | 'tenant' | 'headers' | 'auth' | 'usage' | 'rateStore'
+  >,
+): BaseContext {
+  const { requestId, scope, host, tenant, headers, auth, usage, rateStore } = request;
+  return {
+    requestId,
+    scope,
+    host,
+    tenant,
+    user: null,
+    actor: { userId: null, staffId: null, requestId },
+    headers,
+    auth,
+    features: [],
+    limits: {},
+    db: null,
+    session: null,
+    runtime: null,
+    config: null,
+    schema: null,
+    policy: null,
+    store: null,
+    configVersion: 0,
+    attributesHash: '',
+    grants: noGrants(),
+    usage,
+    rateStore,
+  };
 }
 
 /** Narrows the context of a `tenant` procedure; the request path guarantees the parts. */
@@ -157,12 +221,23 @@ export function tenantContext(ctx: RequestContext): TenantContext {
   return ctx as TenantContext;
 }
 
+/**
+ * Narrows the context of a public procedure (`publicApi: true`), which a member and an API key
+ * may both call. Every other handler uses `tenantContext`, which throws for a key.
+ */
+export function accessContext(ctx: RequestContext): AccessContext {
+  if (!ctx.tenant || !ctx.db || !ctx.runtime || !ctx.schema || !ctx.policy || !ctx.store) {
+    throw new Error('a public procedure was called without a tenant or access');
+  }
+  return ctx as AccessContext;
+}
+
 /** The variables of the Hono context. */
 export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
-    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` and `/api/v1/*` of a tenant. */
     frontDoor?: FrontDoorOutcome;
   };
 }

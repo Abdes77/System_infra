@@ -9,7 +9,7 @@
 // only `erp_admin` (beside the owner) executes `dated_parts_status`. The cases that plant rows,
 // locks and failures run on a scratch database (`../dated-parts.slow.test.ts`).
 import postgres from 'postgres';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, inject, it } from 'vitest';
 import {
   DatedPartsError,
   datedPartsStatus,
@@ -19,7 +19,7 @@ import {
 import { commandEnv, loadDbEnv } from '../../src/env.ts';
 import { tenantDatabases, withConn } from '../../src/testing.ts';
 import { countOrCode, DENIED, inTenant } from '../contract/support.ts';
-import { expectAllForced, expectedParts } from './parts-support.ts';
+import { expectAllForced, expectedParts, madeTooLate } from './parts-support.ts';
 
 const DBS = tenantDatabases();
 const ROLES = ['erp_client', 'erp_admin', 'erp_dispatch'] as const;
@@ -52,10 +52,11 @@ describe.each(DBS)('the dated parts of tenant database $id', ({ id, target }) =>
     withConn('migrator', target, (c) => c.query(text, params) as Promise<T[]>);
 
   it('has, after db:migrate, the months from the current one to 24 ahead and the days from today to 45 ahead; a second run creates nothing', async () => {
-    const [{ now } = { now: '' }] = await catalog<{ now: string }>(`select now()::text as now`);
+    // Of the day the migrations ran: a run that has passed midnight UTC since is due one more.
+    const migratedAt = new Date(inject('migrationsStartedAt'));
     const status = await datedPartsStatus(id);
     const names = status.map((s) => s.part);
-    for (const want of expectedParts(new Date(now))) {
+    for (const want of expectedParts(migratedAt)) {
       const got = status.find((s) => s.part === want.part);
       expect(got, want.part).toBeDefined();
       expect(got?.parent).toBe(want.parent);
@@ -66,7 +67,9 @@ describe.each(DBS)('the dated parts of tenant database $id', ({ id, target }) =>
     expect(names).toContain('tenant_time.audit_log_v2_default');
     expect(names).toContain('tenant_time.outbox_v2_default');
     const again = await maintainSettled(id);
-    expect(again.filter((r) => r.action === 'created' || r.action === 'moved')).toEqual([]);
+    expect(again.filter((r) => r.action === 'moved')).toEqual([]);
+    const made = again.filter((r) => r.action === 'created').map((r) => r.part);
+    expect(madeTooLate(made, migratedAt, new Date())).toEqual([]);
     await expectAllForced((text) => catalog(text));
   });
 

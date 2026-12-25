@@ -4,8 +4,8 @@
 // records.md §6.7; and they check the planner settings of the store's read transactions.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestTenant, poolProbe, purgeTenant } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createRecordStore,
   type RecordStore,
@@ -14,6 +14,12 @@ import {
 } from '../src/index.ts';
 import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const STORAGES = ['json', 'table'] as const;
 const actor = { userId: newId(), staffId: null, requestId: 'test.totals-one-pass' };
@@ -157,5 +163,137 @@ describe.each(STORAGES)('totals in one pass on %s storage', (storage) => {
     const after = await db.read((tx) => tx.query<Settings>(SETTINGS));
     expect(after[0]).toEqual(server);
     expect(after[0]?.enable_sort).toBe('on');
+  });
+});
+
+// ---------- the settings end with the transaction of the total (TK3.3, step T12DS03d) ----------
+
+/** The backend process of a connection and the planner settings a total changes. */
+const SESSION =
+  `select pg_backend_pid() as pid, current_setting('jit') as jit, ` +
+  `current_setting('enable_sort') as enable_sort, ` +
+  `current_setting('max_parallel_workers_per_gather') as workers, ` +
+  `current_setting('parallel_tuple_cost') as tuple_cost`;
+interface Session {
+  pid: number;
+  jit: string;
+  enable_sort: string;
+  workers: string;
+  tuple_cost: string;
+}
+
+/** A db whose read transactions note the backend process they run on, before their callback. */
+function notingBackend(db: TenantDb, pids: number[]): TenantDb {
+  return {
+    ...db,
+    tenantId: db.tenantId,
+    read: (fn) =>
+      db.read(async (tx) => {
+        const [row] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+        pids.push(Number(row?.pid));
+        return fn(tx);
+      }),
+  };
+}
+
+/**
+ * The session of backend `pid` once its transaction has ended: probes one at a time on the pool of
+ * the tenant database (no transaction, no tenant) until one runs on that very connection. The
+ * pool hands a freed connection to the next statement, so this is the first or an early probe;
+ * it fails when none runs there, which would make the check say nothing about that connection.
+ */
+async function sessionOn(databaseId: string, pid: number): Promise<Session> {
+  for (let i = 0; i < 50; i++) {
+    const [session] = await poolProbe<Session>(databaseId, SESSION);
+    if (session?.pid === pid) return session;
+  }
+  throw new Error(`no probe of the pool ran on backend ${pid}`);
+}
+
+describe.each(STORAGES)(
+  'the settings of a total end with its transaction, %s storage',
+  (storage) => {
+    let tenant: TestTenant;
+    let db: TenantDb;
+    let server: Session;
+    const type = sampleType(storage);
+    const choice = idOf(type, 'choice');
+
+    beforeAll(async () => {
+      tenant = await createTestTenant();
+      db = getTenantDb(tenant.tenantId);
+      for (const value of ['todo', 'todo', 'done']) {
+        await insertRawRecord(db, type.id, byId(type, { choice: value }));
+      }
+      [server] = await poolProbe<Session>(tenant.databaseId, SESSION);
+    });
+    afterAll(async () => {
+      await purgeTenant(tenant.tenantId);
+    });
+
+    it("are the server's again on the same connection after a commit", async () => {
+      expect(server.enable_sort).toBe('on');
+      expect(server.tuple_cost).not.toBe('0.01');
+      const pids: number[] = [];
+      const inside: Settings[] = [];
+      const store = createRecordStore({
+        db: recording(notingBackend(db, pids), inside),
+        schema: sampleSchema(),
+        policy: systemPolicy(),
+        actor,
+      });
+      const result = await store.totals({
+        typeId: type.id,
+        groupBy: { field: choice },
+        measures: [{ fn: 'count' }],
+      });
+      expect(result.groups).toHaveLength(2);
+      // The total ran with its own settings, so that "back" means something.
+      expect(inside).toEqual([expect.objectContaining({ enable_sort: 'off', tuple_cost: '0.01' })]);
+      const after = await sessionOn(tenant.databaseId, pids[0] as number);
+      expect(after).toEqual({ ...server, pid: pids[0] });
+    });
+  },
+);
+
+describe('the settings of a total end with its transaction when the total fails', () => {
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let server: Session;
+  const type = sampleType('json');
+
+  beforeAll(async () => {
+    // An indexed field cannot hold a stored date that is no date (as in `totals-k3-repair`).
+    vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: '2024-01-05' }));
+    await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: 'soon' }));
+    [server] = await poolProbe<Session>(tenant.databaseId, SESSION);
+  });
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+    vi.unstubAllEnvs();
+  });
+
+  it("are the server's again on the same connection after the error 22007", async () => {
+    expect(server.enable_sort).toBe('on');
+    const pids: number[] = [];
+    const store = createRecordStore({
+      db: notingBackend(db, pids),
+      schema: sampleSchema(),
+      policy: systemPolicy(),
+      actor,
+    });
+    await expect(
+      store.totals({
+        typeId: type.id,
+        groupBy: { field: idOf(type, 'date'), period: 'month' },
+        measures: [{ fn: 'count' }],
+      }),
+    ).rejects.toMatchObject({ code: '22007' });
+    expect(pids).toHaveLength(1);
+    const after = await sessionOn(tenant.databaseId, pids[0] as number);
+    expect(after).toEqual({ ...server, pid: pids[0] });
   });
 });

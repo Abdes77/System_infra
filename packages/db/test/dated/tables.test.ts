@@ -5,7 +5,7 @@
 // every app role, read from the catalog. Runs once per tenant database (`pnpm test:split` has two).
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/id.ts';
-import { tenantDatabases, withConn } from '../../src/testing.ts';
+import { purgeTenant, tenantDatabases, withConn } from '../../src/testing.ts';
 import { countOrCode, DENIED, inTenant } from '../contract/support.ts';
 
 const DBS = tenantDatabases();
@@ -208,6 +208,7 @@ describe.each(DBS)('the dated tables in tenant database $id', ({ target }) => {
       [
         'schema lifecycle USAGE',
         'SELECT on lifecycle.settings',
+        'SELECT on tenant.audit_log_v2',
         'INSERT on tenant.audit_log_v2',
         'SELECT on tenant.outbox_v2',
         'INSERT on tenant.outbox_v2',
@@ -341,6 +342,36 @@ describe.each(DBS)('the dated tables in tenant database $id', ({ target }) => {
     }
   });
 
+  it('lets erp_client read audit_log_v2 but only the rows of the tenant set (tenancy §1.4, §5.3)', async () => {
+    const [a, b] = [newId(), newId()];
+    try {
+      for (const db of DBS) {
+        await inTenant(
+          'migrator',
+          db.target,
+          b,
+          (c) =>
+            c.query(
+              `insert into tenant.audit_log_v2 (tenant_id, id, action, object_kind, object_id)
+               values ($1::uuid, $2::uuid, 'dated.plant', 'dated', 'b')`,
+              [b, newId()],
+            ),
+          true,
+        );
+        const got = await inTenant('client', db.target, a, async (c) => [
+          await countOrCode(c, 'select count(*)::int as n from tenant.audit_log_v2'),
+          await countOrCode(
+            c,
+            `select count(*)::int as n from tenant.audit_log_v2 where tenant_id = '${b}'`,
+          ),
+        ]);
+        expect(got, db.id).toEqual([0, 0]);
+      }
+    } finally {
+      await purgeTenant(b);
+    }
+  });
+
   it.each(['client', 'admin'] as const)(
     'refuses %s what design 3.1 does not grant: writing the flag, the default parts, and (client) the registry and the uuid7 functions',
     async (role) => {
@@ -368,7 +399,6 @@ describe.each(DBS)('the dated tables in tenant database $id', ({ target }) => {
       if (role === 'client') {
         tries.push(
           [`select count(*)::int as n from lifecycle.dated_tables`, DENIED],
-          [`select count(*)::int as n from tenant.audit_log_v2`, DENIED],
           [
             `with x as (delete from tenant.audit_log_v2 returning 1) select count(*)::int as n from x`,
             DENIED,

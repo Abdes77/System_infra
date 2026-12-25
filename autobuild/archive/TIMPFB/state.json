@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T02:54:19Z",
+  "runner": "01Mqro98gRrivHsx61FBEdZR",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPFBS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:28:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPFBS02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs cases red 60 61a 61b 62 63 75 76 77a 77b 78 79 80\" \"node autobuild/steps/timpfb-checks.mjs neighbours\""
+      ],
+      "done_at": "2026-12-22T04:27:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPFBS03": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-22T07:34:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPFBS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:50:48Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPFBS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T08:49:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPFBS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T09:58:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPFBS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:33:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPFBS08": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/verify-split.mjs test 1"
+      ],
+      "done_at": "2026-12-22T23:08:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPFBS01",
+    "TIMPFBS02",
+    "TIMPFBS03",
+    "TIMPFBS05",
+    "TIMPFBS04",
+    "TIMPFBS06",
+    "TIMPFBS07",
+    "TIMPFBS08"
+  ],
+  "watchdog": "trig_01YB36NwYETmKWpkVJBvcWJR",
+  "runner_started_at": "2026-12-22T02:54:22Z",
+  "finished_at": "2026-12-23T02:36:54Z"
+}

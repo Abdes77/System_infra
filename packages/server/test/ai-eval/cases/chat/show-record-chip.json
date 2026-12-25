@@ -1,0 +1,55 @@
+{
+  "id": "chat.show-record-chip",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["Which deal is called Sable Point pilot? Show it to me."],
+  "expect": {
+    "toolsAny": ["show_record"],
+    "toolsNone": [],
+    "answerIncludes": ["Sable Point pilot"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "partsInclude": ["record"],
+    "maxSteps": 4
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.deal.name}}"
+                },
+                "right": {
+                  "value": "Sable Point pilot"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "show_record",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "id": "{{id.deal.hiddenAmount}}"
+          }
+        }
+      ]
+    },
+    {
+      "text": "This is the deal Sable Point pilot."
+    }
+  ],
+  "note": "One record the answer is about, shown as a chip."
+}

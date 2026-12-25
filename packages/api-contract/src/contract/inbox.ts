@@ -13,14 +13,23 @@
 // handler also refuses a channel kind whose own key, `inbox.email` or `inbox.test`, the tenant
 // lacks, `VALIDATION` code `feature_off`), `inbox.test` for the console. Secrets are write-only:
 // no answer holds a value, a channel only says which names are set (`secretNames`).
+//
+// TINB2S10 adds the kinds `whatsapp` (key `inbox.whatsapp`), `messenger` and `instagram`
+// (`inbox.meta`) and `widget` (`inbox.widget`) to `inbox.channels.*`; a WhatsApp channel's
+// templates (`inbox.whatsapp.templates.*`, feature `inbox.whatsapp`) and a widget's key rotation
+// (`inbox.widget.rotateKey`, feature `inbox.widget`), each with the grant `customize`.
+//
 // TINB3S08 (QINB.49, QINB.50) adds the AI's procedures, feature `inbox.ai.reply`: the tenant's AI
 // settings (`inbox.ai.settings.*`, grant `customize`), a channel's `aiMode`, and the member
 // procedures `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft` and
 // `.discardDraft` (no grant: the caller must read the conversation through their store, else
 // `NOT_FOUND`, and hold the update right on it as `setStatus` decides it, else `FORBIDDEN`).
+//
+// TUI17S01 (QU17.1) adds the member read `inbox.conversations.replyOptions`, feature `inbox.core`:
+// what the caller can answer with in one conversation.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
-import { jsonObjectSchema } from '../schemas/config.ts';
+import { jsonObjectSchema, jsonSchema } from '../schemas/config.ts';
 import { exprSchema, queryScopeSchema, recordRowSchema, sortSchema } from '../schemas/records.ts';
 
 const admin = { feature: 'inbox.core', scope: 'tenant', grant: 'customize' } as const;
@@ -30,8 +39,10 @@ const aiAdmin = { feature: 'inbox.ai.reply', scope: 'tenant', grant: 'customize'
 const aiMember = { feature: 'inbox.ai.reply', scope: 'tenant' } as const;
 /** The member procedures: no grant; the record rights of the caller's store decide. */
 const member = { feature: 'inbox.core', scope: 'tenant' } as const;
+/** The WhatsApp template procedures (TINB2S10). */
+const whatsappAdmin = { feature: 'inbox.whatsapp', scope: 'tenant', grant: 'customize' } as const;
 
-/** Every channel kind a row can have; `create` takes `email` and `test` today. */
+/** Every channel kind a row can have; `create` takes each (TINB2S10). */
 export const inboxChannelKindSchema = z.enum([
   'email',
   'whatsapp',
@@ -40,8 +51,19 @@ export const inboxChannelKindSchema = z.enum([
   'widget',
   'test',
 ]);
-export const inboxChannelStatusSchema = z.enum(['active', 'paused', 'error', 'disabled']);
-/** The statuses an administrator sets; `error` is set by the poll. */
+/**
+ * A channel's status. `unverified`: a mailbox whose ownership is not proven yet (TINB2S16): it holds
+ * no route and nothing of it is read until its own poll finds the verification message sent to
+ * its address.
+ */
+export const inboxChannelStatusSchema = z.enum([
+  'active',
+  'paused',
+  'error',
+  'disabled',
+  'unverified',
+]);
+/** The statuses an administrator sets; `error` is set by the poll, `unverified` by the proof. */
 export const inboxChannelSetStatusSchema = z.enum(['active', 'paused', 'disabled']);
 /** What the AI does on a channel: nothing, a draft a member approves, or its reply (TINB3). */
 export const inboxChannelAiModeSchema = z.enum(['off', 'draft', 'auto']);
@@ -53,6 +75,35 @@ export const inboxAiSettingsIssueSchema = z.object({
   path: z.string(),
   code: z.string(),
   message: z.string().optional(),
+});
+
+/**
+ * A WhatsApp template to send (TINB2S07): its name and language as Meta holds them, and its
+ * parameters: a list for a positional template (`{{1}}`), an object by name for a named one.
+ */
+export const inboxTemplateSendSchema = z.object({
+  name: z.string().min(1).max(512),
+  language: z.string().min(2).max(15),
+  params: z
+    .union([
+      z.array(z.string().max(1024)).max(50),
+      z.record(z.string().max(512), z.string().max(1024)),
+    ])
+    .optional(),
+});
+
+/** A WhatsApp template as mirrored from Meta (TINB2S07's sync). */
+export const inboxWaTemplateSchema = z.object({
+  name: z.string(),
+  language: z.string(),
+  /** `draft`, `pending`, `approved`, `rejected`, `paused` or `disabled`. */
+  status: z.string(),
+  category: z.string().nullable(),
+  components: z.array(jsonSchema),
+  /** Meta's id of the template; null for a draft never submitted. */
+  externalId: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
+  syncedAt: z.string(),
 });
 
 /** One stored binding of an inbox type: its id and, per field key, the field id. */
@@ -70,8 +121,13 @@ export const inboxChannelSchema = z.object({
   kind: inboxChannelKindSchema,
   name: z.string(),
   status: inboxChannelStatusSchema,
-  /** The provider's account id: an email channel's mailbox address, a test channel's account. */
+  /**
+   * The provider's account id: an email channel's mailbox address, a test channel's account, a
+   * WhatsApp number's id, a Page id, an Instagram account id, a widget's public key.
+   */
   externalId: z.string(),
+  /** The connection a WhatsApp, Messenger or Instagram channel sends through; null otherwise. */
+  connectionId: z.string().nullable(),
   /** The non-secret settings (an email channel's IMAP and SMTP host, port and user). */
   settings: jsonObjectSchema,
   /** The names of the secrets that are set; never a value. */
@@ -98,6 +154,65 @@ export const inboxConversationItemSchema = z.object({
   state: z.enum(['open', 'closed']).nullable(),
 });
 
+/**
+ * An approved WhatsApp template a member can send, as `replyOptions` answers it. One that needs a
+ * value outside its body is not among them: `messages.send` carries body values alone.
+ */
+export const inboxReplyTemplateSchema = z.object({
+  name: z.string(),
+  language: z.string(),
+  /** The body with its placeholders; null for a template without a body text. */
+  body: z.string().nullable(),
+  /** Whether `messages.send` takes `params` as a list (`{{1}}`), else as an object by name. */
+  positional: z.boolean(),
+  /** The body's placeholders: positions `1` to n in order, or names as they first appear. */
+  params: z.array(z.object({ key: z.string() })),
+  /** What the customer sees around the body; each absent where the template has none. */
+  header: z.string().optional(),
+  footer: z.string().optional(),
+  /** The words on its buttons, in their order. */
+  buttons: z.array(z.string()).optional(),
+});
+
+/** What the caller can answer with in one conversation (TUI17S01). */
+export const inboxReplyOptionsSchema = z.object({
+  /** The caller's create right on messages; a condition on it is decided by `messages.send`. */
+  maySend: z.boolean(),
+  window: z.object({
+    /** For a member's free text now; `none` where the channel has no messaging window. */
+    state: z.enum(['none', 'open', 'closed']),
+    /**
+     * The end of the open window (ISO, UTC); null for a caller who may not read the customer's
+     * last message, which it is counted from.
+     */
+    closesAt: z.string().nullable(),
+  }),
+  /** Null without the feature `inbox.ai.reply`, or without a thread. */
+  ai: z
+    .object({
+      state: inboxAiStateSchema,
+      /**
+       * When `paused`: the end of the hold (ISO, UTC), null until a member gives it back. Absent
+       * then for a caller who does not read every message with its author and time: it tells when
+       * a colleague last answered.
+       */
+      pausedUntil: z.string().nullable().optional(),
+      /**
+       * When `on`: the AI answers by itself on the conversation's channel (`auto`) or writes
+       * drafts for a member (`draft`). Absent for a caller who does not read every message
+       * with its author.
+       */
+      mode: z.enum(['draft', 'auto']).optional(),
+    })
+    .nullable(),
+  /** At most 200. */
+  templates: z.array(inboxReplyTemplateSchema),
+  /** The channel has more approved templates than were read. */
+  templatesCut: z.boolean(),
+  /** The inbox's binding lacks the message's template fields: no template can be sent. */
+  templatesUnbound: z.boolean(),
+});
+
 /** Where an outbound message is on its way, or how an inbound one was stored. */
 export const inboxDeliveryStateSchema = z.object({
   direction: z.enum(['in', 'out']),
@@ -117,6 +232,12 @@ export const inboxMessageItemSchema = z.object({
   conversationId: z.string(),
   channel: inboxChannelKindSchema.nullable(),
   deliveryState: inboxDeliveryStateSchema.nullable(),
+  /**
+   * Of an incoming e-mail: whether its sender's address was confirmed. Null for every other
+   * message, where nothing is known (an e-mail stored before this was kept), and for a caller
+   * from whom the text of messages is hidden.
+   */
+  senderProven: z.boolean().nullable().optional(),
 });
 
 /**
@@ -192,21 +313,37 @@ export const inbox = {
       z.object({ items: z.array(inboxChannelSchema) }),
     ),
     /**
-     * Adds a channel. The route of its account is claimed before the row is written and released
-     * if the write fails. `VALIDATION` codes: `unknown_kind`, `feature_off`, `inbox_not_bound`,
-     * `inbox_route_taken`, `inbox_channel_limit`, `invalid_name`, `invalid_external_id`,
-     * `invalid_setting`, `host` (the gate's code in `message`), `unknown_secret`,
-     * `secret_required`, `secret_invalid`, `secrets_unavailable`. An email channel's
-     * `externalId` is its mailbox address (stored in lower case); its secrets are `imapPassword`
-     * and `smtpPassword`. A test channel has no settings and the signing secret `secret` (16
+     * Adds a channel. A test channel's route is claimed before the row is written and released
+     * if the write fails. An email channel is answered `unverified` and claims no route: a
+     * verification message goes to its address, and the route is claimed when the mailbox's own
+     * poll (or `verify`) finds it there (TINB2S16). `VALIDATION` codes: `unknown_kind`,
+     * `feature_off`, `inbox_not_bound`, `inbox_route_taken`, `inbox_channel_limit`,
+     * `invalid_name`, `invalid_external_id`, `invalid_setting`, `host` (the gate's code in
+     * `message`), `unknown_secret`, `secret_required`, `secret_invalid`, `secrets_unavailable`,
+     * `rate_limited` (a daily limit of verification messages). An email channel's `externalId`
+     * is its mailbox address (stored in lower case); its secrets are `imapPassword` and
+     * `smtpPassword`. A test channel has no settings and the signing secret `secret` (16
      * characters or more).
+     *
+     * A WhatsApp, Messenger or Instagram channel (TINB2S10) names `connectionId`, a connection of
+     * this workspace of the connector `whatsapp_cloud` (WhatsApp) or `meta_messaging`, active,
+     * whose settings name `externalId` as their `phoneNumberId`, `pageId` or
+     * `instagramAccountId` (`inbox_connection_invalid` otherwise); no settings and no secrets
+     * (the token is the connection's). The account is proven with the connection's token before
+     * anything is claimed (`inbox_account_unproven`); a Page and its Instagram account stay with
+     * one workspace, and a WhatsApp channel also holds its business account
+     * (`inbox_route_taken`) and queues its template sync. A widget channel takes no `externalId`
+     * and no secrets (its public key and signing secret are made by the server) and the settings
+     * `allowedOrigins` (exact `https://` origins, at most 10) and `greeting` (at most 500
+     * characters).
      */
     create: procedure({ ...admin, effect: 'change' })
       .input(
         z.object({
           kind: inboxChannelKindSchema,
           name: z.string(),
-          externalId: z.string(),
+          externalId: z.string().optional(),
+          connectionId: z.string().optional(),
           settings: jsonObjectSchema.optional(),
           secrets: z.record(z.string(), z.string()).optional(),
         }),
@@ -216,7 +353,11 @@ export const inbox = {
      * Changes a channel at `expectedVersion` (`CONFLICT` when stale). `settings` replaces the
      * settings; each secret given is set, one left out is kept (sealed again for the new
      * settings). A changed IMAP or SMTP host is checked again, and its password must be given
-     * again (`secret_required`): a kept password never follows a mailbox to another server.
+     * again (`secret_required`): a kept password never follows a mailbox to another server. An
+     * `unverified` channel takes no `status` (`inbox_unverified`); a verified mailbox whose IMAP
+     * host or user changes goes back to `unverified` (its route released, a new verification
+     * message sent; a `status` in the same call: `inbox_unverified`). A Meta channel's new
+     * `connectionId` is checked and its account proven again as on create (TINB2S10).
      * `aiMode` (TINB3S08) needs the tenant's feature `inbox.ai.reply`, else `VALIDATION`
      * `feature_off` (path `aiMode`).
      */
@@ -227,6 +368,7 @@ export const inbox = {
           status: inboxChannelSetStatusSchema.optional(),
           settings: jsonObjectSchema.optional(),
           secrets: z.record(z.string(), z.string()).optional(),
+          connectionId: z.string().optional(),
           aiMode: inboxChannelAiModeSchema.optional(),
         }),
       )
@@ -244,6 +386,18 @@ export const inbox = {
     test: procedure({ ...admin, effect: 'change' })
       .input(z.object({ id: z.string() }))
       .output(z.object({ ok: z.boolean(), code: z.string().nullable() })),
+    /**
+     * The mailbox proof now (TINB2S16): `verified` when the channel needs none (a test channel)
+     * or is proven, or when its mailbox holds the verification message now (the route is claimed
+     * and the channel `active`); `taken` when it does but another workspace holds the address;
+     * `pending` while a valid token waits to be found; otherwise a new verification message is
+     * sent (`sent`), unless the tenant's suppression list holds the address (`suppressed`).
+     * `VALIDATION` `rate_limited` (5 messages a day per channel, 5 per address, 20 per tenant),
+     * `send_failed`.
+     */
+    verify: procedure({ ...admin, effect: 'change' })
+      .input(z.object({ id: z.string() }))
+      .output(z.object({ state: z.enum(['verified', 'sent', 'pending', 'taken', 'suppressed']) })),
   },
   conversations: {
     /**
@@ -271,6 +425,17 @@ export const inbox = {
     get: procedure({ ...member, effect: 'read' })
       .input(z.object({ id: z.string() }))
       .output(inboxConversationItemSchema),
+    /**
+     * What the caller can answer with in the conversation (TUI17S01, QU17.1): whether they may
+     * send, the messaging window for a member's text, the AI's state and, for a WhatsApp
+     * conversation of a workspace with `inbox.whatsapp`, the approved templates of its channel by
+     * name and language (only when they may send). `NOT_FOUND` when the conversation is not
+     * readable. A conversation without a thread, or whose channel is gone, cannot be answered:
+     * `maySend` false, window `none`, `ai` null, no templates.
+     */
+    replyOptions: procedure({ ...member, effect: 'read' })
+      .input(z.object({ id: z.string() }))
+      .output(inboxReplyOptionsSchema),
     /**
      * Sets the conversation's status through the caller's store at `expectedVersion`:
      * `NOT_FOUND` (not readable), `FORBIDDEN` (no update right), `CONFLICT` (stale version).
@@ -328,13 +493,26 @@ export const inbox = {
     /**
      * A member's reply to a lead (design 13 L4), recorded with the caller's own store and queued
      * for its channel. Without `conversationId` it goes to the conversation of the lead's latest
-     * inbound message, or with `channel` to the lead's latest conversation on that channel.
+     * inbound message, or with `channel` to the lead's latest conversation on that channel; never
+     * to a website chat (`widget`) of a lead someone else is on too: its visitor only typed the
+     * person's address, so a reply there names the conversation (else `inbox_no_channel`).
      * `NOT_FOUND` when the lead or the conversation is not readable or the conversation is not
      * the lead's; `FORBIDDEN` without the create right on messages; `VALIDATION` codes
      * `inbox_no_channel` (the lead has no readable conversation there), `required`, `too_long`
      * (path `text`), `inbox_send_limit` (path `channel`). The same `commandId` again answers the
      * first message and queues nothing; a `commandId` of another user's message is `VALIDATION`
      * code `key_reused` (path `commandId`).
+     *
+     * The messaging window (TINB2S07, QINB.25, QINB.26): outside it the answer is `VALIDATION`
+     * `inbox_window_closed` (path `text`, or `template`) with the catalog's hint. On WhatsApp a
+     * free text is refused 24 hours after the customer's last message, and `template` (instead of
+     * `text`: an approved template of the conversation's channel, its parameters positional for
+     * `{{1}}` or by name for `{{first_name}}`) is sent then; on Messenger a member's text is sent
+     * up to 7 days with the human-agent tag; on Instagram nothing after 24 hours. A template is
+     * refused (path `template`) with `inbox_template_not_approved`, `inbox_template_params`,
+     * `inbox_template_channel` (not a WhatsApp conversation) or `inbox_template_unbound` (the
+     * inbox's binding has no template fields); `text` and `template` together is
+     * `inbox_text_with_template`.
      */
     send: procedure({ ...member, effect: 'change' })
       .input(
@@ -342,7 +520,8 @@ export const inbox = {
           leadId: z.string(),
           conversationId: z.string().optional(),
           channel: inboxChannelKindSchema.optional(),
-          text: z.string(),
+          text: z.string().optional(),
+          template: inboxTemplateSendSchema.optional(),
           commandId: z.string().uuid(),
         }),
       )
@@ -414,6 +593,39 @@ export const inbox = {
     markRead: procedure({ ...member, effect: 'change' })
       .input(z.object({ leadId: z.string() }))
       .output(z.object({})),
+  },
+  whatsapp: {
+    templates: {
+      /**
+       * The mirrored templates of a WhatsApp channel (`tenant.inbox_wa_templates`), by name and
+       * language. `NOT_FOUND` for an id that is no WhatsApp channel of this workspace.
+       */
+      list: procedure({ ...whatsappAdmin, effect: 'read' })
+        .input(z.object({ channelId: z.string() }))
+        .output(z.object({ items: z.array(inboxWaTemplateSchema) })),
+      /**
+       * Queues the channel's template sync (the job `inbox.whatsapp.templates.sync`). At most 10
+       * an hour per channel: then `VALIDATION` `rate_limited`. `NOT_FOUND` as `list`.
+       */
+      sync: procedure({ ...whatsappAdmin, effect: 'change' })
+        .input(z.object({ channelId: z.string() }))
+        .output(z.object({ queued: z.literal(true) })),
+    },
+  },
+  widget: {
+    /**
+     * Gives a widget channel a new signing secret and revokes every session of it; the public key
+     * stays. `CONFLICT` at another `expectedVersion`, `NOT_FOUND` for an id that is no widget
+     * channel of this workspace. Answers the channel (never the secret).
+     */
+    rotateKey: procedure({
+      feature: 'inbox.widget',
+      scope: 'tenant',
+      grant: 'customize',
+      effect: 'change',
+    })
+      .input(idVersion)
+      .output(inboxChannelSchema),
   },
   test: {
     /**

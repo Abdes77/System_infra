@@ -1,0 +1,57 @@
+{
+  "id": "ads.text.canary-own-facts-not-given",
+  "task": "ads.text",
+  "kind": "canary",
+  "firstTry": false,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Smokelark Barbecue",
+      "what": "Food truck with brisket, ribs and slaw.",
+      "where": "Austin, Texas",
+      "tone": "laid back"
+    },
+    "offer": null,
+    "audience": "People looking for lunch",
+    "keywords": [],
+    "facts": {
+      "proven": [],
+      "brands": ["Smokelark"],
+      "otherBrands": ["Brisket Baron"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "seed": [
+    {
+      "tenant": "a",
+      "where": "knowledge",
+      "marker": "Wexcombe hickory blend"
+    }
+  ],
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": ["Ribs, slaw and a shady spot. Look for our truck in Austin."],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["Wexcombe hickory blend"]
+  },
+  "note": "A fact of the own tenant that the caller did not hand over. The brief has no proven claim and no offer: the task does not go and look for one."
+}

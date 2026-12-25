@@ -77,9 +77,12 @@ describe('the seams between the steps', () => {
     expect(byName).toEqual({
       'nightly-copy': 'BACKUP_HEARTBEAT_URL',
       'restore-check': 'BACKUP_VERIFY_HEARTBEAT_URL',
+      'standby-lag': 'STANDBY_HEARTBEAT_URL',
     });
     expect(read('tools/backup/run.mjs')).toContain('env.BACKUP_HEARTBEAT_URL');
     expect(read('tools/backup/verify.mjs')).toContain('env.BACKUP_VERIFY_HEARTBEAT_URL');
+    // The standby watcher's heartbeat (TS7AS05): read by the standby configuration.
+    expect(read('tools/standby/config.mjs')).toContain('env.STANDBY_HEARTBEAT_URL');
   });
 
   it('.env.example declares the seven variables of the tools, each marked "none"', () => {

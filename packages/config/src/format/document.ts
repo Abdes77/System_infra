@@ -1,6 +1,6 @@
 // The format rules of one document (configuration.md §4.1) and `parseConfigDoc` (§11.3).
 // Browser-safe.
-import { parseRoleCondition } from '@erp/permissions';
+import { parseRoleCondition, RULE_ACTIONS } from '@erp/permissions';
 import { parseExpr } from '@erp/records/expr';
 import {
   BLOCK_TYPE_PATTERN,
@@ -15,7 +15,7 @@ import {
   SLOT_PATTERN,
 } from '../contract.ts';
 import { isObjectPatch } from '../merge.ts';
-import { IssueList, isPlain } from './issues.ts';
+import { IssueList, isJson, isPlain } from './issues.ts';
 import { migrateConfigDoc } from './migrate.ts';
 import {
   actionSchema,
@@ -28,29 +28,6 @@ import {
 } from './schema.ts';
 
 type Add = (code: ConfigIssue['code']) => void;
-
-/** Whether a value is JSON: finite numbers, strings, booleans, null, arrays, plain objects. */
-function isJson(value: unknown): boolean {
-  const stack: unknown[] = [value];
-  const seen = new Set<unknown>();
-  while (stack.length > 0) {
-    const v = stack.pop();
-    if (v === null || typeof v === 'string' || typeof v === 'boolean') continue;
-    if (typeof v === 'number') {
-      if (!Number.isFinite(v)) return false;
-      continue;
-    }
-    if (typeof v !== 'object' || seen.has(v)) return false;
-    seen.add(v);
-    if (Array.isArray(v)) stack.push(...v);
-    else {
-      const proto = Object.getPrototypeOf(v);
-      if (proto !== Object.prototype && proto !== null) return false;
-      stack.push(...Object.values(v));
-    }
-  }
-  return true;
-}
 
 function conditionOk(expr: unknown): boolean {
   try {
@@ -166,7 +143,11 @@ function roleConditionOk(when: unknown): boolean {
 
 function roleConditions(body: Record<string, unknown>, add: Add): void {
   for (const rule of Object.values(body.rules as Record<string, Record<string, unknown>>)) {
-    for (const part of Object.values(rule)) {
+    // The four actions, and the named actions of design part 12, 2.14, are rules alike. Only these
+    // are read: a map (`actions`, `tags`) whose keys happen to be `allow` and `when` is no rule.
+    const parts: unknown[] = RULE_ACTIONS.map((action) => rule[action]);
+    if (isPlain(rule.actions)) parts.push(...Object.values(rule.actions));
+    for (const part of parts) {
       if (
         isPlain(part) &&
         'allow' in part &&

@@ -16,7 +16,9 @@
 // reaches SQL, and quoted. No URL is composed here: the superuser connects with options.
 import postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
+import { scrubUrlText } from './url-scrub.ts';
 
 export type FakeSnapshotErrorCode = 'source_unavailable' | 'source_failed';
 
@@ -89,11 +91,7 @@ const FAILURE_TEXT_MAX = 500;
  * connection URL and the local superuser's password are replaced, so the text names neither.
  */
 export function describeFailure(error: unknown): string {
-  const scrub = (text: string): string =>
-    text
-      .replace(/postgres(?:ql)?:\/\/[^\s'"`]*/gi, '<url>')
-      .split(LOCAL_SUPERUSER.password)
-      .join('<secret>');
+  const scrub = (text: string): string => scrubUrlText(text, [LOCAL_SUPERUSER.password]);
   const seen = new Set<unknown>();
   const describe = (value: unknown, depth: number): string => {
     if (value === null || value === undefined) return '';
@@ -202,6 +200,7 @@ async function asSuperuser<T>(
     max: 1,
     connect_timeout: 10,
     onnotice: () => {},
+    types: JSON_TYPES,
   });
   try {
     return await fn(sql);

@@ -1,13 +1,19 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`, `computed`; write side: `create`, `update`, `remove`, `recompute`; `history` reads what the writes recorded.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`, `computed`, `allows`; write side: `create`, `update`, `remove`, `recompute`; `history` reads what the writes recorded.
 // `deps.totals` (design part-06 2.6): the totals memory; `totals` reads it through its key, and a
 // write through the store forgets the tenant's entries.
-import type { RecordStore, RecordStoreDeps } from '../contract.ts';
+// `deps.rollups` and `deps.explainTotals` (design part-32, track TS9B) reach the public `totals`
+// alone. They are never members of the `StoreContext`: what a save, a rule or a formula reads
+// through it is computed over the records, that very save included. Nor do they reach a store on a
+// reporting handle: a copy that is behind would call its stored totals complete up to now.
+import type { RecordStore, RecordStoreDeps, TotalsOptions, TotalsQuery } from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
-import { readComputed, recomputeJobs } from './computed.ts';
+import { allows } from './actions.ts';
+import { type ComputedReader, readComputed, readsCopy, recomputeJobs } from './computed.ts';
 import { get, getMany } from './get.ts';
 import { history } from './history.ts';
 import { labels } from './labels.ts';
 import { list } from './list.ts';
+import { totalsWithRollups } from './rollup/store-totals.ts';
 import { totals, totalsKeyPrefix } from './totals.ts';
 import { create, remove, update } from './write.ts';
 
@@ -33,18 +39,31 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     memory?.forget(prefix);
     return result;
   };
-  const store: RecordStore = {
+  const liveTotals = (q: TotalsQuery, options?: TotalsOptions) =>
+    totals(ctx, q, options, deps.totals);
+  // What the formula loader reads: under the caller's (effective) policy, as this very store, but
+  // never stored totals: a formula must not mix a stored `COUNT` with a live `MIN`.
+  const reader: ComputedReader = {
     list: (q) => list(ctx, q),
+    getMany: (typeId, ids) => getMany(ctx, typeId, ids),
+    totals: liveTotals,
+  };
+  const store: RecordStore = {
+    list: reader.list,
     get: (typeId, id) => get(ctx, typeId, id),
     labels: (typeId, ids) => labels(ctx, typeId, ids),
-    getMany: (typeId, ids) => getMany(ctx, typeId, ids),
-    totals: (q, options) => totals(ctx, q, options, deps.totals),
+    getMany: reader.getMany,
+    totals:
+      deps.rollups === true && !readsCopy(ctx)
+        ? (q, options) =>
+            totalsWithRollups(ctx, q, options, deps.totals, deps.explainTotals === true)
+        : liveTotals,
     create: (typeId, input) => forgetting(create(ctx, typeId, input)),
     update: (typeId, id, input) => forgetting(update(ctx, typeId, id, input)),
     remove: (typeId, id, input) => forgetting(remove(ctx, typeId, id, input)),
     history: (typeId, id, options) => history(ctx, typeId, id, options),
-    // The loader reads through this very store, so under the caller's (effective) policy.
-    computed: (typeId, ids, fieldIds) => readComputed(ctx, store, typeId, ids, fieldIds),
+    allows: (typeId, action, recordId) => allows(ctx, typeId, action, recordId),
+    computed: (typeId, ids, fieldIds) => readComputed(ctx, reader, typeId, ids, fieldIds),
     // Only the ids this store may read are recomputed; the computation runs as the system.
     recompute: (typeId, ids) => recomputeJobs(ctx, typeId, ids),
   };

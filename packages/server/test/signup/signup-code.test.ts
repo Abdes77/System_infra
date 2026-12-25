@@ -68,10 +68,17 @@ describe('the signup code store', () => {
   });
 
   it('refuses an expired code, the right one included, and counts nothing', async () => {
-    const { signupId, code } = await sent(() => Date.now() - (CODE_SECONDS + 60) * 1000);
-    expect(await checkSignupCode(signupId, code)).toBe('ended');
-    expect(await checkSignupCode(signupId, wrongOf(code))).toBe('ended');
-    expect((await rowsOf(signupId))[0]?.value).toMatch(/:0$/);
+    // A sign-in of another test file may sweep expired codes at any moment, this row too: then the
+    // proof is taken on another expired code, never skipped.
+    let rows: Awaited<ReturnType<typeof rowsOf>> = [];
+    for (let n = 0; n < 5 && rows.length === 0; n += 1) {
+      const { signupId, code } = await sent(() => Date.now() - (CODE_SECONDS + 60) * 1000);
+      expect(await checkSignupCode(signupId, code)).toBe('ended');
+      expect(await checkSignupCode(signupId, wrongOf(code))).toBe('ended');
+      rows = await rowsOf(signupId);
+    }
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.value).toMatch(/:0$/);
   });
 
   it('counts parallel wrong guesses one by one: never more than the allowed attempts', async () => {

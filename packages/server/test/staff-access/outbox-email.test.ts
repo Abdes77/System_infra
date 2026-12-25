@@ -20,6 +20,9 @@ import { tenantAdmins } from '../../src/tenant-admins.ts';
 import { testApp } from '../../src/testing.ts';
 import { cookieOf } from '../contract/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+
+afterAll(removeSupportStaff);
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -49,12 +52,13 @@ describe('staff access email', () => {
   async function signInAsUser(userId: string, staffName: string): Promise<string> {
     const token = randomBytes(32).toString('hex');
     const handoffId = newId();
+    const staffId = await supportStaffMember();
     await withConn('admin', 'platform', (c) =>
       c.query(
         `insert into platform.handoffs
            (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
          values ($1, $2, 'support', $3, $4, $5, $6, now() + interval '60 seconds')`,
-        [handoffId, sha256(token), userId, ws.tenantId, newId(), staffName],
+        [handoffId, sha256(token), userId, ws.tenantId, staffId, staffName],
       ),
     );
     const res = await app.as(null, ws.host).get(`/api/handoff/redeem?token=${token}`);

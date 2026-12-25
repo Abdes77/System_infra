@@ -238,8 +238,8 @@ function rowOut(row: Row, select?: string[]): Data {
 
 /**
  * The row's columns in snake case, without the undefined ones, for an insert or a patch. Sent as
- * the object itself: the driver serializes a `jsonb` parameter (a string would arrive as a JSON
- * string, not an object).
+ * the object itself, which the connection encodes once (`JSON_TYPES` of packages/db: a text would
+ * be taken as the JSON text it is).
  */
 function jsonOf(data: Data): Data {
   const out: Data = {};
@@ -759,6 +759,12 @@ function memberUser(where: Clause[]): string | null {
       UUID.test(w.value),
   );
   return c ? (c.value as string).toLowerCase() : null;
+}
+
+/** Deletes one `verification` row by its id. */
+export async function deleteVerification(db: SqlRunner, id: string): Promise<void> {
+  recordAuthCall('verification', 'clearCode', 'id');
+  await callRows(db, 'auth_verification_delete', ['uuid[]'], [[id]]);
 }
 
 /** How often one process deletes the expired `verification` rows (the library's own interval). */

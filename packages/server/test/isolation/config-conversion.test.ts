@@ -6,6 +6,9 @@
 // tenant's own override had), and nothing of the other tenant: every row the tenant sees names
 // it, and no text of the other tenant appears.
 import './faults.ts';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConfigDoc, LiveObject, PatchEntry } from '../../../config/src/contract.ts';
 import { patchedObject } from '../../../config/src/format/stack.ts';
@@ -24,6 +27,22 @@ import {
 import { loadSteps } from '../../../db/src/online.ts';
 import { platformApi } from '../../../db/src/platform-api.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
+
+/**
+ * The steps `ids` as `pnpm db:online` loads them (`loadSteps`), from a directory that holds only
+ * links to their files: the step directory itself would load every other step with its packages.
+ */
+async function stepsOf(...ids: string[]) {
+  const dir = mkdtempSync(join(tmpdir(), 'online-step-'));
+  try {
+    for (const id of ids) {
+      symlinkSync(resolve(__dirname, `../../../db/online/${id}.ts`), join(dir, `${id}.ts`));
+    }
+    return await loadSteps(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /** The fixture with every text of a label map marked as the tenant's: `Deals of B`. */
 function markedAs(fx: ConvertFixture, mark: string): ConvertFixture {
@@ -98,9 +117,7 @@ describe('config conversion (steps 0400 and 0401) between two tenants', () => {
       b: entriesOf([...before.b.versions.values(), before.b.draft?.doc]),
     };
     const seen = { a: await seenOf(a), b: await seenOf(b) };
-    const steps = (await loadSteps()).filter((s) =>
-      ['0400_config_object_rows', '0401_config_overrides'].includes(s.id),
-    );
+    const steps = await stepsOf('0400_config_object_rows', '0401_config_overrides');
     expect(steps.map((s) => s.id)).toEqual(['0400_config_object_rows', '0401_config_overrides']);
     const log = console.log;
     console.log = () => {};

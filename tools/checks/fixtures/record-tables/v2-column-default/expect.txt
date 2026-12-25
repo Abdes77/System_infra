@@ -1,0 +1,1 @@
+packages/db/migrations/tenant/9001_label.sql:1: adds label to tenant.records_v2 with the default "'x'", which the renderer of generated tables does not hold (packages/db/src/generated/render.ts)

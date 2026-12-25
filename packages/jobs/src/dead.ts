@@ -28,6 +28,8 @@ export interface ConsumeDeadOptions {
   role?: DbRole;
   /** The most dead jobs one call takes (default 200). */
   max?: number;
+  /** Take only the dead jobs whose data names one of these tenants (tests share one queue). */
+  tenantIds?: readonly string[];
 }
 
 /** The ids of the data, read leniently: refused data still gives a row. */
@@ -86,7 +88,10 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
   const max = options.max ?? DEFAULT_MAX;
   let taken = 0;
   while (taken < max) {
-    const jobs = await queue.fetch(DEAD_QUEUE, { batchSize: Math.min(BATCH, max - taken) });
+    const jobs = await queue.fetch(DEAD_QUEUE, {
+      batchSize: Math.min(BATCH, max - taken),
+      ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+    });
     if (jobs.length === 0) break;
     for (const dead of jobs) {
       const { row, expired, ok } = failureRow(dead);

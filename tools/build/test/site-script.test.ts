@@ -130,6 +130,12 @@ describe('the check site-script', () => {
     ['el.outerHTML = x;', 'innerHTML or outerHTML'],
     ["el['innerHTML'] = x;", 'innerHTML or outerHTML'],
     ["el['inner' + 'HTML'] = x;", 'innerHTML or outerHTML'],
+    ['el.setHTMLUnsafe(x);', 'setHTML'],
+    ['Document.parseHTMLUnsafe(x);', 'setHTML'],
+    ['el.srcdoc = x;', 'srcdoc'],
+    ["el.setAttribute('srcdoc', x);", 'srcdoc'],
+    ["el.href = 'java' + 'script:' + x;", 'a javascript: address'],
+    ["setTimeout('x()', 1);", 'a timer with a text'],
     ["el.insertAdjacentHTML('beforeend', x);", 'insertAdjacentHTML'],
     ['document.write(x);', 'document.write'],
     ['el.ownerDocument.write(x);', 'document.write'],
@@ -172,6 +178,39 @@ describe('the check site-script', () => {
   });
 });
 
+describe('the check no-crm-code and a site', () => {
+  const words = (word: string) =>
+    `export const ${word} = '${word}';\nexport const other = 'a ${word}';\n`;
+
+  it('lets in contact, company and companies in the sources of a site alone', () => {
+    for (const word of ['contact', 'company', 'companies']) {
+      write({ [`${SITE}/src/parts/a/index.tsx`]: words(word) });
+      expect([word, check('no-crm-code').status]).toEqual([word, 0]);
+      for (const place of [
+        'packages/sites/src/a.ts',
+        'packages/ui/src/a.ts',
+        'apps/site/src/a.ts',
+      ]) {
+        write({ [place]: words(word) });
+        const run = check('no-crm-code');
+        expect([word, place, run.status]).toEqual([word, place, 1]);
+        expect(run.out).toContain(`${place}:1: the identifier "${word}"`);
+        expect(run.out).toContain(`${place}:2: the word "${word}" in a string`);
+        expect(run.out).not.toContain(`${SITE}/src/`);
+        rmSync(join(root, place));
+      }
+    }
+  });
+
+  it('refuses the fourth word there too, as an identifier and in a string', () => {
+    write({ [`${SITE}/src/a.ts`]: words('deal') });
+    const run = check('no-crm-code');
+    expect(run.status).toBe(1);
+    expect(run.out).toContain(`${SITE}/src/a.ts:1: the identifier "deal"`);
+    expect(run.out).toContain(`${SITE}/src/a.ts:2: the word "deal" in a string`);
+  });
+});
+
 describe('the check egress-only and a site', () => {
   const call = "export const ask = () => fetch('/_s/v');\n";
 
@@ -208,6 +247,9 @@ describe('the check egress-only and a site', () => {
     ['src/parts/form/index.tsx', "export { ask } from './client.ts';"],
     ['src/parts/chat/index.tsx', "import { ask } from './browser';"],
     ['../server/src/a.ts', "import { ask } from '../../site/src/client/a.ts';"],
+    // The braces stay, and with them the import.
+    ['src/render/page.tsx', "import { type Ask } from '../client/a.ts';"],
+    ['src/render/page.tsx', "export { type Ask } from '../client/a.ts';"],
   ])('refuses in %s: %s', (file, line) => {
     write({ [`${SITE}/src/client/a.ts`]: call, [join(SITE, file)]: `${line}\n` });
     const run = check('egress-only');

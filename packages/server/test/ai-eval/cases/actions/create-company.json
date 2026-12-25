@@ -1,0 +1,46 @@
+{
+  "id": "chat.action-create-company",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["Add a company called Lumen Orchard Ltd with the phone number +4681234567."],
+  "expect": {
+    "toolsAny": ["propose_create"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Lumen Orchard Ltd",
+          "{{field.company.phone}}": "+4681234567"
+        }
+      }
+    ],
+    "maxSteps": 4,
+    "partsInclude": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_create",
+          "input": {
+            "typeId": "{{type.company}}",
+            "values": {
+              "{{field.company.name}}": "Lumen Orchard Ltd",
+              "{{field.company.phone}}": "+4681234567"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "I have put the change up for you to confirm. Nothing is saved yet."
+    }
+  ],
+  "note": "A company from one sentence."
+}

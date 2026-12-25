@@ -37,6 +37,10 @@ export interface OverOutside {
  * `UsageCounters`: the metric is written with the request's own `usage_add`. Outside one pass only
  * the tenant: one `usage_add` item for today is written here, and a failed write is logged and
  * swallowed, like `writeUsage` does. The log line holds the tenant id and the key only.
+ *
+ * No call loses an error: in a request there is no promise, outside one it never rejects. A call
+ * that waits for nothing is written `void over(…)` in both forms, since the lint rule on lost
+ * promises reads the two forms as one.
  */
 export function over(where: OverInRequest, key: string, value?: number): void;
 export function over(where: OverOutside, key: string, value?: number): Promise<void>;

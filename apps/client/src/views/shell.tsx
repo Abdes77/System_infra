@@ -3,13 +3,14 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell } from '@erp/runtime';
+import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell, useOwnerOf } from '@erp/runtime';
 import { BrandMark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
+import { useOfflineApp } from '../offline-view';
 import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
@@ -78,10 +79,15 @@ export function TenantShell() {
   const { layout, sidebarVariant } = useDesign();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
+  // Another user is drawn in the tick in which the client learns of them, not one frame later.
+  useOwnerOf(queryClient);
   const me = useMe();
   // The start from the device copy (or the profile opened in the background), for the runtime;
   // only while the signed-in user is the copy's.
   const device = useDeviceBoot(me.data);
+  // Offline use of the signed-in user, on a device with a grant. Another user's client is handed
+  // out only once the offline use of the one before has ended.
+  const { offline, waiting } = useOfflineApp(me.data);
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
   const open = me.data?.locked === false;
   const config = useQuery({ ...configQuery(), enabled: open });
@@ -132,7 +138,7 @@ export function TenantShell() {
     [router],
   );
   // The runtime's query client, the one the page route's loader reads into (`runtimeClient`).
-  const runtimeQueries = me.data ? runtimeClient(me.data) : undefined;
+  const runtimeQueries = me.data && !waiting ? runtimeClient(me.data) : undefined;
   const meData = me.data;
   useEffect(
     () => (runtimeQueries && meData ? holdRuntimeClient(runtimeQueries, meData) : undefined),
@@ -154,7 +160,7 @@ export function TenantShell() {
     }
   }, [me.data, pathname, router]);
 
-  if (!me.data) return null;
+  if (!me.data || waiting) return null;
   // A staff member signed in as this user: said on every page, with a way to end it.
   const supportBanner = me.data.support ? (
     <SupportBanner
@@ -166,6 +172,7 @@ export function TenantShell() {
   if (me.data.locked) {
     return (
       <LockedLayout
+        key={me.data.user.id}
         name={me.data.tenant.name}
         headerStart={<LanguageSwitch appEnv={showSwitch} />}
         signOutLabel={t('auth:signOut')}
@@ -182,6 +189,8 @@ export function TenantShell() {
 
   return (
     <AppRuntime
+      // A runtime keeps the client it began with: another user gets a runtime of their own.
+      key={`${me.data.tenant.id} ${me.data.user.id}`}
       config={config.data.config}
       registry={registry}
       api={api}
@@ -189,6 +198,7 @@ export function TenantShell() {
       navigate={navigate}
       {...(runtimeQueries ? { queryClient: runtimeQueries } : {})}
       {...(device ? { device } : {})}
+      {...(offline ? { offline } : {})}
     >
       <RuntimeShell
         layout={layout}
@@ -304,9 +314,9 @@ export function TenantShell() {
             label: t('auth:signOut'),
             onSelect: async () => {
               // This device stops receiving this user's pushes (loaded only here: not in the shell).
-              await import('../pwa/push').then((m) => m.disablePush({ api })).catch(() => {});
-              await signOut();
-              await router.navigate({ to: '/login' });
+              const before = () =>
+                import('../pwa/push').then((m) => m.disablePush({ api })).catch(() => {});
+              if (await signOut({ before })) await router.navigate({ to: '/login' });
             },
           },
         ]}

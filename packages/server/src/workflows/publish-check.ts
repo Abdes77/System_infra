@@ -22,7 +22,11 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
+  isMemberRole,
   type LiveObject,
+  liveRoleDef,
+  type RoleSchemas,
+  roleDefChanged,
   rolesOf,
   toSchemaView,
   workflowFormulaIssues,
@@ -253,19 +257,43 @@ export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssu
   return issues;
 }
 
-/** The definition (`RoleDef`) of a live role: its id, grants and rules. */
-export const roleDefOf = (role: LiveRole): RoleDef => ({
-  id: role.id,
-  grants: role.body.grants,
-  rules: role.body.rules,
-});
+/**
+ * The definition (`RoleDef`) of a live role: its id, grants and rules, its tag rules expanded with
+ * `schema`, the schema (`toSchemaView`) of the stack the role is live in (design part 12, 2.12).
+ */
+export const roleDefOf = (role: LiveRole, schema: SchemaView): RoleDef =>
+  liveRoleDef(role, () => schema);
 
-/** Whether a role's definition (its grants and rules) differs between two versions. */
-export const roleDiffers = (before: LiveRole | undefined, after: LiveRole | undefined): boolean =>
-  before === undefined ||
-  after === undefined ||
-  !isDeepStrictEqual(before.body.grants, after.body.grants) ||
-  !isDeepStrictEqual(before.body.rules, after.body.rules);
+/**
+ * Why `holder` may not have something act as `role`, on `schema`: what the role allows beyond
+ * the holder's own rights (`coverIssues`, on the policy as built) and what its conditions name
+ * that is hidden from them (`conditionIssues`, on the policy as the record store applies it).
+ * Empty: the holder may. Publishing asks it of a workflow's service role (2.25, 2.26).
+ */
+export function serviceRoleIssues(
+  holder: PublishHolder,
+  schema: SchemaView,
+  role: RoleDef,
+): CoverIssue[] {
+  const seen = { ...holder, policy: effectivePolicy(holder.policy, schema) };
+  return [...coverIssues(holder, role), ...conditionIssues(seen, role)];
+}
+
+/**
+ * Whether the role `roleId` gives something else in `next` than in `prev`: it is not live in one
+ * of them, or its definitions, each with its tag rules expanded with the schema of its own side,
+ * differ (`roleDefChanged` of `@erp/config`), so a tag rule or a field's tags that widen or narrow
+ * the role count as a change. `schemas` gives the schemas of the two sides when the caller has them.
+ */
+export function roleDiffers(
+  prev: EffectiveConfig,
+  next: EffectiveConfig,
+  roleId: string,
+  schemas: RoleSchemas = {},
+): boolean {
+  const live = (e: EffectiveConfig) => e.objects.some((o) => o.kind === 'role' && o.id === roleId);
+  return !live(prev) || !live(next) || roleDefChanged(prev, next, roleId, schemas);
+}
 
 /** What a `runAs: trigger` workflow would write beyond its holder: a step's action or field. */
 export type TriggerWriteIssue =
@@ -620,7 +648,9 @@ function newFormulaIssues(
  * well when it writes or reads beyond the holder (`triggerWriteIssues`, then `triggerReadIssues`,
  * the message their JSON); any checked
  * workflow is `missing_ref` when it names a record type or field hidden from the holder
- * (`hiddenNameIssues`, the message the JSON of the body paths). Per workflow the order is
+ * (`hiddenNameIssues`, the message the JSON of the body paths). A checked workflow whose service
+ * role is a portal role is `missing_ref` at its path `runAs.roleId`, as for a role that does not
+ * exist (design part 20, 2.10): each of its runs would end `role_gone`. Per workflow the order is
  * `run_as_exceeds`, `missing_ref`, `invalid_formula`. Such a workflow that is unchanged is still `invalid_formula` when the schema
  * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
  * not: the write changes what the formula means; run as the triggering user, it is
@@ -659,7 +689,6 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
   if (!staff) {
     const own = entryIds(after.doc);
     const prevWorkflows = byId(prev, 'workflow');
-    const prevRoles = byId(prev, 'role');
     const nextRoles = byId(next, 'role');
     const schema = toSchemaView(next);
     const prevSchema = toSchemaView(prev);
@@ -731,7 +760,8 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
       const changed =
         was === undefined ||
         !isDeepStrictEqual(was.body, w.body) ||
-        (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
+        (roleId !== undefined &&
+          roleDiffers(prev, next, roleId, { before: () => prevSchema, after: () => schema }));
       const path = `objects.${w.id}`;
       if (!changed) {
         if (schemaChanged) {
@@ -743,9 +773,9 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         }
         continue;
       }
-      if (role !== undefined) {
-        const def = roleDefOf(role);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
+      const roleUnusable = role !== undefined && !isMemberRole(role.body);
+      if (role !== undefined && !roleUnusable) {
+        const exceeds = serviceRoleIssues(holder, schema, roleDefOf(role, schema));
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }
@@ -755,7 +785,10 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
           ...triggerReadIssues(seenIn(schema), schema, w.body),
         ]);
       }
-      missingIssue(path, hiddenNameIssues(seenIn(schema), w.body));
+      missingIssue(path, [
+        ...hiddenNameIssues(seenIn(schema), w.body),
+        ...(roleUnusable ? ['runAs.roleId'] : []),
+      ]);
       formulaIssue(path, workflowFormulaIssues(schema, w.body, { hidden }));
     }
   }

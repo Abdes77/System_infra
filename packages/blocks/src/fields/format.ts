@@ -78,7 +78,14 @@ export function formatMoney(m: Money, lang: string): string {
   const digits = minorDigits(m.currency);
   const major = m.amount / 10 ** digits;
   return intl(
-    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
+    () =>
+      // The digits are the platform's: a browser's own can differ and would drop some or add some.
+      new Intl.NumberFormat(lang, {
+        style: 'currency',
+        currency: m.currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(major),
     () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
   );
 }
@@ -111,6 +118,18 @@ export function filesKey(count: number): string {
 /** The catalog text of a number of files (an `attachment` value) with its `{{count}}` filled in. */
 export function filesText(template: string, count: number, lang: string): string {
   return template.replace('{{count}}', formatNumber(count, lang));
+}
+
+/**
+ * The text of a `legalEntity` value on paper: the company's name by `lookup`; `unknown()` when a
+ * lookup is given and does not know the id; the id itself when the caller gave no lookup.
+ */
+export function entityText(
+  id: string,
+  lookup: ((id: string) => string | undefined) | undefined,
+  unknown: () => string,
+): string {
+  return lookup ? lookup(id) || unknown() : id;
 }
 
 export function sameValue(a: StoredValue | null | undefined, b: StoredValue | null | undefined) {

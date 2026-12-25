@@ -26,6 +26,7 @@ import { newId } from '../../packages/db/src/id.ts';
 import { authDb } from '../../packages/db/src/index.ts';
 import { staffAudit, summarizeInput } from '../../packages/server-admin/src/audit.ts';
 import { findStaffByEmail } from '../../packages/server-admin/src/auth/command-staff.ts';
+import { registerLifecycleRestoreGuard } from '../../packages/server-admin/src/lifecycle/operations.ts';
 import {
   advanceRun,
   cancelRun,
@@ -51,6 +52,10 @@ import {
 } from '../../packages/server-admin/src/staff-roles.ts';
 import { rebuildEnv } from '../jobs/rebuild.ts';
 import { captureFakeSnapshot } from './capture.ts';
+
+// As `@erp/server-admin` does when it loads: no restore of a tenant with a queued or running
+// deletion or export (T11FS05).
+registerLifecycleRestoreGuard();
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERMISSION = 'tenants.restore';
@@ -90,6 +95,11 @@ export interface CommandDeps {
   source?: RestoreSource;
   /** The tag of `capture`; `default` when absent. */
   captureTag?: string;
+  /**
+   * The environment whose databases `capture` copies; the process environment when absent (a
+   * test passes the one of scratch databases no other test file changes, TS10AS13).
+   */
+  captureEnv?: Record<string, string | undefined>;
   io?: Output;
 }
 
@@ -385,9 +395,14 @@ async function sweep(source: RestoreSource, io: Output): Promise<number> {
   return 0;
 }
 
-async function capture(source: RestoreSource, tag: string, io: Output): Promise<number> {
+async function capture(
+  source: RestoreSource,
+  tag: string,
+  env: CommandDeps['captureEnv'],
+  io: Output,
+): Promise<number> {
   if (source.kind !== 'fake') throw new CliError('source_not_fake');
-  const made = await captureFakeSnapshot({ tag });
+  const made = await captureFakeSnapshot({ tag, env });
   io.out(`tenant:restore: captured ${made.length} database(s)`);
   return 0;
 }
@@ -426,7 +441,7 @@ export async function main(argv: readonly string[], deps: CommandDeps = {}): Pro
       case 'sweep':
         return await sweep(source, io);
       default:
-        return await capture(source, deps.captureTag ?? 'default', io);
+        return await capture(source, deps.captureTag ?? 'default', deps.captureEnv, io);
     }
   } catch (error) {
     const code = error instanceof CliError ? error.code : failureCode(error);

@@ -62,5 +62,13 @@
   {
     "file": "packages/regions/src/send.ts",
     "reason": "Signed messages between the control plane and the regions (TS7D, design part 31 2.21): one POST of a signed envelope to a URL the caller reads from the operator's environment (REGION_ENDPOINTS, CONTROL_PLANE_URL; TS7E), never a host a tenant setting chooses; https only, http only for a loopback host (the local stand-in); redirects are not followed; the gate would refuse the loopback stand-in and a region host under the platform's own domain"
+  },
+  {
+    "file": "packages/inbox-widget-client/src/browser.ts",
+    "reason": "the entry of the website chat's script (TWEMS04): it runs in the visitor's browser, never on the server, and calls only the given API through the page's own fetch"
+  },
+  {
+    "file": "packages/intake-docs/src/process/host.ts",
+    "reason": "the reading process of documents (design part 40 D14; allowed by the owner on 22 December 2026): starts one Node child process from a fixed list of arguments, with an empty environment; host.ts itself makes no call. In the child, Node's permission model refuses JavaScript writing to files, reading others, processes and workers, but not native code; the canvas's own functions that open files by path, loading other native code, and connecting (net, tls, http, fetch, WebSocket) are closed in JavaScript only, so code that gets around it or takes over the canvas's native code has the rights of the server's user, its files and keys included; UDP (dgram), DNS questions (dns), listening and raw handles stay open; memory is looked at from outside and can pass maxMemory while the server is busy (492 MB measured with the server free, 645 MB with it held for 50 ms at a time, of 512); the time limit is counted in the child too, but does not reach native code that does not return"
   }
 ]

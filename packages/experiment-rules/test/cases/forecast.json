@@ -1,0 +1,454 @@
+[
+  {
+    "name": "5 to 7.5 percent at 50/50: 3,070 units",
+    "why": "section 6, figures within 25 % of the medians of design 5.2, 3,070 units at 10 a day",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0
+    },
+    "expect": { "daysFor20": 2266, "daysFor50": 307 },
+    "within": { "daysFor50": 0.25 }
+  },
+  {
+    "name": "5 to 7.5 percent at 80/20: 6,170 units",
+    "why": "section 6, figures within 25 % of the medians of design 5.2, 6,170 units at 10 a day",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.2,
+      "unitsPerDay": 10,
+      "afterHours": 0
+    },
+    "expect": { "daysFor20": null, "daysFor50": 617 },
+    "within": { "daysFor50": 0.25 }
+  },
+  {
+    "name": "10 to 15 percent paying, sigma 1, at 50/50: 2,620 units",
+    "why": "section 6, figures within 25 % of the medians of design 5.2, 2,620 units at 10 a day",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 136.735,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 534.437,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 12,
+      "hitShare": 0.1
+    },
+    "expect": { "daysFor20": 1788, "daysFor50": 262 },
+    "within": { "daysFor50": 0.25 }
+  },
+  {
+    "name": "10 to 15 percent paying, sigma 1, at 80/20: 4,980 units",
+    "why": "section 6, figures within 25 % of the medians of design 5.2, 4,980 units at 10 a day",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 136.735,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 534.437,
+      "share": 0.2,
+      "unitsPerDay": 10,
+      "afterHours": 12,
+      "hitShare": 0.1
+    },
+    "expect": { "daysFor20": 2908, "daysFor50": 498 },
+    "within": { "daysFor50": 0.25 }
+  },
+  {
+    "name": "10 to 15 percent paying, sigma 2, at 50/50: 4,550 units",
+    "why": "section 6, figures within 25 % of the medians of design 5.2, 4,550 units at 10 a day",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 304.32,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 1602.73,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "hitShare": 0.1
+    },
+    "expect": { "daysFor20": 3418, "daysFor50": 455 },
+    "within": { "daysFor50": 0.25 }
+  },
+  {
+    "name": "10 to 15 percent paying, sigma 2, at 80/20: 9,420 units",
+    "why": "section 6, figures within 25 % of the medians of design 5.2, 9,420 units at 10 a day",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 304.32,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 1602.73,
+      "share": 0.2,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "hitShare": 0.1
+    },
+    "expect": { "daysFor20": null, "daysFor50": 942 },
+    "within": { "daysFor50": 0.25 }
+  },
+  {
+    "name": "two challengers need more units",
+    "why": "section 6, e = 0.025 / challengers [S29], 3,597 units for 0.5 · m",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 40,
+      "afterHours": 36,
+      "challengers": 2
+    },
+    "expect": { "daysFor20": 649, "daysFor50": 92 }
+  },
+  {
+    "name": "three challengers at 80/20 need still more",
+    "why": "section 6, e = 0.025 / challengers [S29], 6,312 units for 0.5 · m",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.2,
+      "unitsPerDay": 70,
+      "afterHours": 0,
+      "challengers": 3
+    },
+    "expect": { "daysFor20": 639, "daysFor50": 91 }
+  },
+  {
+    "name": "one challenger is the default",
+    "why": "section 6, afterHours / 24 is added before rounding up; challengers is 1 when absent",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 40,
+      "afterHours": 36
+    },
+    "expect": { "daysFor20": 568, "daysFor50": 79 }
+  },
+  {
+    "name": "without hitShare the least share decides, on the long side",
+    "why": "section 6, h = m² / (m² + sd²) without hitShare [S2], here 8,138 units for 0.5 · m",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 136.735,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 534.437,
+      "share": 0.2,
+      "unitsPerDay": 50,
+      "afterHours": 12
+    },
+    "expect": { "daysFor20": 582, "daysFor50": 164 }
+  },
+  {
+    "name": "the minimum of 50 units per version decides",
+    "why": "section 6, never below t ≥ 50 / u",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.02,
+      "share": 0.1,
+      "unitsPerDay": 35,
+      "afterHours": 0
+    },
+    "expect": { "daysFor20": 15, "daysFor50": 15 }
+  },
+  {
+    "name": "the minimum of 15 expected hits decides, also for 'less'",
+    "why": "section 6, never below t ≥ 15 / (u · min(m, 1 − m))",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.96,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.05,
+      "share": 0.3,
+      "unitsPerDay": 33,
+      "afterHours": 0
+    },
+    "expect": { "daysFor20": 38, "daysFor50": 38 }
+  },
+  {
+    "name": "the minimum of 100 values that are not zero decides",
+    "why": "section 6, never below t ≥ 100 / (u · h) with h = hitShare",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 300,
+      "share": 0.25,
+      "unitsPerDay": 31,
+      "afterHours": 0,
+      "hitShare": 0.02
+    },
+    "expect": { "daysFor20": 646, "daysFor50": 646 }
+  },
+  {
+    "name": "a share of the challenger above one half: the few units of a decide",
+    "why": "section 6, u = min(q, 1 − q), q is the share of the challenger [S14]",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.3,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.1,
+      "share": 0.85,
+      "unitsPerDay": 23,
+      "afterHours": 240
+    },
+    "expect": { "daysFor20": 25, "daysFor50": 25 }
+  },
+  {
+    "name": "exactly 3,650 days are still told",
+    "why": "section 6, null above 3,650 days, not at it",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 300,
+      "share": 0.25,
+      "unitsPerDay": 31,
+      "afterHours": 72096,
+      "hitShare": 0.02
+    },
+    "expect": { "daysFor20": 3650, "daysFor50": 3650 }
+  },
+  {
+    "name": "3,651 days are not told",
+    "why": "section 6, null above 3,650 days; the hours after the last unit count too",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 300,
+      "share": 0.25,
+      "unitsPerDay": 31,
+      "afterHours": 72120,
+      "hitShare": 0.02
+    },
+    "expect": { "daysFor20": null, "daysFor50": null }
+  },
+  {
+    "name": "a small lead takes too long, a large one does not",
+    "why": "section 6, null above 3,650 days, each lead for itself",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 4,
+      "afterHours": 0
+    },
+    "expect": { "daysFor20": null, "daysFor50": 772 }
+  },
+  {
+    "name": "no units per day",
+    "why": "section 6, null for unitsPerDay 0",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 0,
+      "afterHours": 24
+    },
+    "expect": { "daysFor20": null, "daysFor50": null }
+  },
+  {
+    "name": "a baseline of 0",
+    "why": "section 6, null for a baseline of 0",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 0,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 100,
+      "share": 0.5,
+      "unitsPerDay": 100,
+      "afterHours": 0,
+      "hitShare": 0.1
+    },
+    "expect": { "daysFor20": null, "daysFor50": null }
+  },
+  {
+    "name": "refused: measure rate",
+    "why": "section 6, measure rate throws",
+    "input": {
+      "goal": {
+        "measure": "rate",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.2,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0
+    },
+    "expect": { "throws": { "member": ["measure"] } }
+  },
+  {
+    "name": "refused: a hitShare above 1",
+    "why": "section 1, [S2]: hitShare is above 0 and at most 1; a contradictory input is a TypeError",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 136.735,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 534.437,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "hitShare": 1.75
+    },
+    "expect": { "throws": { "member": ["hitShare"], "value": "1.75" } }
+  },
+  {
+    "name": "refused: a hitShare of 0",
+    "why": "section 1, [S2]: hitShare is above 0 and at most 1; a contradictory input is a TypeError",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 136.735,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 534.437,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "hitShare": 0
+    },
+    "expect": { "throws": { "member": ["hitShare"] } }
+  },
+  {
+    "name": "refused: a number of challengers that is not whole",
+    "why": "section 1, [S2]: challengers is a whole number from 1; a contradictory input is a TypeError",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "challengers": 2.75
+    },
+    "expect": { "throws": { "member": ["challengers"], "value": "2.75" } }
+  },
+  {
+    "name": "refused: a number of challengers of 0",
+    "why": "section 1, [S2]: challengers is a whole number from 1; a contradictory input is a TypeError",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "challengers": 0
+    },
+    "expect": { "throws": { "member": ["challengers"] } }
+  }
+]

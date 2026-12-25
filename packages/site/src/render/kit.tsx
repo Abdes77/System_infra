@@ -1,13 +1,14 @@
 // What parts are made of. Each piece takes the `input` of the part, and with it the language, the
 // pages and the addresses. A value of the document reaches the page only as text or, through
 // `followed`, as an address that `readAddress` accepts.
-import { type Inline, type MarkdownBlock, parseMarkdown } from '@erp/blocks/blocks/text/markdown';
+import type { Inline, MarkdownBlock } from '@erp/blocks/blocks/text/markdown';
 import { dirOf } from '@erp/i18n/text';
 import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { readAddress } from '../address.ts';
 import type { Text } from '../doc.ts';
 import type { SiteAction, SiteImage } from '../fields.ts';
 import { isBlank } from '../limits.ts';
+import { readMarkdown } from '../markdown.ts';
 import type { PartRenderInput, PartSite } from '../part.ts';
 import { pictureWidths } from '../pictures.ts';
 import { PLACEHOLDER, type SiteTextKey, siteText } from '../text.ts';
@@ -147,10 +148,18 @@ export function Action(props: {
   );
 }
 
+/**
+ * How wide a picture stands, by the window. On a phone it fills the line, and yet two thirds of the
+ * window are said: a phone has two to three pixels where a page counts one, more than anybody sees
+ * in a photograph. So it takes the file of 960 px instead of 1,440, a simple one that of 480 px
+ * instead of 960, and on the simulated phone of KWS1 the largest content is there after 1.7 s
+ * instead of 2.7. From 30rem on the true width is said: a window that wide can be one of a screen
+ * with a single pixel to a point, where the file would be narrower than its place.
+ */
 const SIZES = {
-  full: '(min-width: 72rem) 70rem, 100vw',
-  half: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 100vw',
-  third: '(min-width: 72rem) 24rem, (min-width: 48rem) 34vw, 100vw',
+  full: '(min-width: 72rem) 70rem, (min-width: 30rem) 100vw, 66vw',
+  half: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, (min-width: 30rem) 100vw, 66vw',
+  third: '(min-width: 72rem) 24rem, (min-width: 48rem) 34vw, (min-width: 30rem) 100vw, 66vw',
   /** A small one beside its text; the CSS of the part keeps it that small. */
   thumb: '(min-width: 48rem) 11rem, 6rem',
 } as const;
@@ -200,7 +209,7 @@ export function Markdown(props: { input: KitInput; text: Words; under?: Level })
   const { input, under = input.heading } = props;
   const shown = shownText(input, props.text);
   if (shown === null) return null;
-  const blocks = parseMarkdown(shown.text, (to) => followed(input, to) !== null);
+  const blocks = readMarkdown(shown.text, (to) => followed(input, to) !== null);
 
   // The levels of the headings that are open above the present place.
   const open: number[] = [];

@@ -26,6 +26,7 @@ interface Options {
   platformDomain: string;
   workspace: { tenantId: string; host: string; name: string } | null;
   session: 'none' | 'pending' | 'full';
+  sso: { id: string; name: string; protocol: string }[];
 }
 
 /** A has both keys and no row; B has neither (legacy); `closed` is closed. */
@@ -99,6 +100,7 @@ describe('on a tenant host', () => {
       ...common(),
       workspace: { tenantId: a.tenantId, host: a.host, name: nameOfA },
       session: 'none',
+      sso: [],
     });
     expect(await options(a.host, asked(b.host))).toEqual(own);
     // B has neither key: the legacy policy offers no "Stay signed in".
@@ -147,6 +149,7 @@ describe('on the platform address', () => {
       ...common(),
       workspace: null,
       session: 'none',
+      sso: [],
     });
     expect(await options(platform, asked(a.host))).toMatchObject({
       methods: ['email-code'],
@@ -213,7 +216,7 @@ describe('the session of the browser', () => {
     expect((await options(a.host, '', onA.cookie)).session).toBe('pending');
   });
 
-  it('answers exactly the keys of design 4.5', async () => {
+  it('answers exactly the keys of design 4.5, and `sso` of design part 12, 4.3', async () => {
     expect(Object.keys(await options(a.host)).sort()).toEqual(
       [
         'authenticator',
@@ -223,6 +226,7 @@ describe('the session of the browser', () => {
         'remember',
         'secondFactor',
         'session',
+        'sso',
         'workspace',
         'workspaceMethods',
       ].sort(),

@@ -1,7 +1,23 @@
 // @erp/permissions: the access policy computed from roles and rules
 // (docs/contracts/permissions.md §1, §2). Pure and safe for the browser.
 export * from './contract.ts';
+export {
+  type ChangedConditions,
+  conditionNames,
+  covers,
+  coversChangedConditions,
+  type DelegationReason,
+  type DelegationResult,
+} from './delegation.ts';
 export * from './org.ts';
-export { buildAccessPolicy, grantsOf, intersectPolicies, readOnlyPolicy } from './policy.ts';
+export {
+  actionPolicy,
+  buildAccessPolicy,
+  grantsOf,
+  intersectPolicies,
+  namedRule,
+  readOnlyPolicy,
+} from './policy.ts';
 export { buildServicePolicy, type CoverIssue, coverIssues } from './service.ts';
+export { expandTagRules, hasUnexpandedTags } from './tags.ts';
 export * from './vars.ts';

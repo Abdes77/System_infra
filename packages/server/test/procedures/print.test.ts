@@ -1551,3 +1551,64 @@ describe('print.outputAttach', () => {
     expect((await filesOf(admin, rec.id)).data.files.map((f) => f.id)).toEqual([out.fileId]);
   });
 });
+
+// TS10AS18: `config.resolved` drops a page whose title names a hidden field (configuration.md
+// §5.9), so no print answer gives that title to the same caller. Last: it publishes a version.
+describe('a template whose title names a field hidden from the caller', () => {
+  const SLIP = newId();
+  // The key of `SECRET_IMAGE`, hidden from `HIDING_ROLE`.
+  const TITLE = 'Slip {= x_print_secret }';
+
+  it('is named to the admin and to nobody it is hidden from, in every print answer', async () => {
+    await republish(ws, [...extras(), pageWithRoot(SLIP, 'x_print_slip', sheet, TITLE)]);
+    resetLoaderCaches();
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [HIDING_ROLE]);
+    const name = deal.values[NAME] as string;
+    const fileNameOf = (url: string) =>
+      decodeURIComponent(
+        readLocalToken(url.slice(LOCAL_DOWNLOAD_PATH.length), 'download')?.disposition ?? '',
+      );
+    const answersOf = async (m: Member) => {
+      const config = await call<{ config: { pages: { id: string }[] } }>(m, 'config.resolved');
+      const list = await call<{ templates: { pageId: string; title: string }[] }>(
+        m,
+        'print.templates',
+        { typeId: DEAL },
+      );
+      const preview = await call<Preview>(m, 'print.preview', { pageId: SLIP, recordId: deal.id });
+      expect(preview.status, JSON.stringify(preview.data)).toBe(200);
+      const id = await render(m, deal.id, SLIP);
+      await run();
+      const got = await call<Output & { title: string }>(m, 'print.outputGet', { outputId: id });
+      expect(got.data.state).toBe('done');
+      const all = await call<{ items: (Output & { title: string })[] }>(m, 'print.outputList', {});
+      const link = await download(m, id);
+      expect(link.status, JSON.stringify(link.data)).toBe(200);
+      return {
+        resolved: config.data.config.pages.some((p) => p.id === SLIP),
+        titles: [
+          list.data.templates.find((t) => t.pageId === SLIP)?.title,
+          preview.data.title,
+          got.data.title,
+          all.data.items.find((o) => o.id === id)?.title,
+        ],
+        html: preview.data.html,
+        fileName: fileNameOf(link.data.url),
+      };
+    };
+
+    const theirs = await answersOf(ws.members.admin);
+    expect(theirs.resolved).toBe(true);
+    expect(theirs.titles).toEqual([TITLE, TITLE, TITLE, TITLE]);
+    expect(theirs.html).toContain(TITLE);
+    expect(theirs.fileName).toContain('Slip');
+
+    const ours = await answersOf(ws.mover);
+    expect(ours.resolved).toBe(false);
+    expect(ours.titles).toEqual(['', '', '', '']);
+    expect(ours.html).toContain(name);
+    expect(ours.html).not.toContain('Slip');
+    expect(ours.fileName).not.toContain('Slip');
+    expect(ours.fileName).toContain(`${name}.pdf`);
+  });
+});

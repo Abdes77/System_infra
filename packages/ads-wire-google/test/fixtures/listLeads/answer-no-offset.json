@@ -1,0 +1,102 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Google's page shows an offset. Without one the time is read in the account's zone: four hours behind UTC in October, five in December. No page shows this form.",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-10-25T12:00:00.000Z",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00234"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0005",
+          "id": "ExampleLeadId0005",
+          "asset": "customers/1234567890/assets/666",
+          "submissionDateTime": "2026-10-30 12:00:00",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "EMAIL",
+              "fieldValue": "jane@example.com"
+            }
+          ]
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0006",
+          "id": "ExampleLeadId0006",
+          "asset": "customers/1234567890/assets/666",
+          "submissionDateTime": "2026-12-01 12:00:00",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "EMAIL",
+              "fieldValue": "jane@example.com"
+            }
+          ]
+        }
+      }
+    ],
+    "fieldMask": "leadFormSubmissionData.id,leadFormSubmissionData.asset,leadFormSubmissionData.adGroup,leadFormSubmissionData.adGroupAd,leadFormSubmissionData.gclid,leadFormSubmissionData.submissionDateTime,leadFormSubmissionData.leadFormSubmissionFields,leadFormSubmissionData.customLeadFormSubmissionFields,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "ExampleLeadId0005",
+          "formId": "666",
+          "at": "2026-10-30T16:00:00.000Z",
+          "campaignId": "111~777~S",
+          "adGroupId": null,
+          "adId": null,
+          "fields": [
+            {
+              "name": "email",
+              "value": "jane@example.com"
+            }
+          ],
+          "clickId": null,
+          "test": false
+        },
+        {
+          "id": "ExampleLeadId0006",
+          "formId": "666",
+          "at": "2026-12-01T17:00:00.000Z",
+          "campaignId": "111~777~S",
+          "adGroupId": null,
+          "adId": null,
+          "fields": [
+            {
+              "name": "email",
+              "value": "jane@example.com"
+            }
+          ],
+          "clickId": null,
+          "test": false
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

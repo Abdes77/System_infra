@@ -71,7 +71,7 @@ const INSERT_POINTER = `insert into jobs.due (tenant_id, outbox_id, topic, run_a
 async function writeAudit<T>(
   tx: TenantWriteTx,
   tables: LogTables,
-  change: Change<T>,
+  change: Pick<Change<T>, 'actor' | 'action' | 'object' | 'audit'>,
   result: T,
 ): Promise<void> {
   const { actor, object } = change;
@@ -86,6 +86,19 @@ async function writeAudit<T>(
     jsonText(change.audit(result), 'the audit detail'),
     actor.requestId,
   ]);
+}
+
+/** One audit row beside the one of the change whose transaction it is written in. */
+export type AuditEntry = Pick<Change<unknown>, 'actor' | 'action' | 'object'> & { detail: Json };
+
+/**
+ * Writes one more audit row inside the caller's write transaction (`apply` of a `commitChange`),
+ * for a change of its own that must be recorded with it or not at all; its event is written with
+ * `writeEvent`. The change itself has its row and events as ever.
+ */
+export async function writeAuditEntry(tx: TenantWriteTx, entry: AuditEntry): Promise<void> {
+  const { detail, ...change } = entry;
+  await writeAudit(tx, await logTables(tx), { ...change, audit: () => detail }, undefined);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -18,7 +18,8 @@
     "drizzle-orm": "catalog:",
     "pg-boss": "catalog:",
     "postgres": "catalog:",
-    "tsx": "catalog:"
+    "tsx": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

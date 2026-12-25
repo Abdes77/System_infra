@@ -67,6 +67,8 @@ const textOf = (t: RecordTypeDef): string =>
 interface FileSpec {
   /** The uploader; default the saving user. */
   by?: string;
+  /** Written by the system-file writer: `uploaded_by` null (overrides `by`). */
+  system?: boolean;
   status?: 'uploading' | 'scanning' | 'clean' | 'infected' | 'failed';
   kind?: 'attachment' | 'logo';
   /** Bytes deleted (`deleted_at` set). */
@@ -99,7 +101,7 @@ async function fileIn(t: TestTenant, user: string, spec: FileSpec = {}): Promise
       spec.kind ?? 'attachment',
       `file ${id}.txt`,
       spec.status ?? 'clean',
-      spec.by ?? user,
+      spec.system ? null : (spec.by ?? user),
       spec.held ? TARGET_ID : null,
       spec.held ? newId() : null,
       spec.held ? newId() : null,
@@ -333,6 +335,84 @@ describe.each(STORAGES)('attachments on %s storage', (storage) => {
     );
     expect(isUnknownFile(e, [FILES])).toBe(true);
     expect(await state(id)).toMatchObject(unattached);
+  });
+
+  /** `claimFiles` of `id` into a new record's `FILES` in one change of `actor`. */
+  const claimAs = (actor: { userId: string | null; staffId: string | null }, id: string) =>
+    errorOf(() =>
+      commitChange(db, {
+        actor: { ...actor, requestId: 'test.attachments.claim' },
+        action: 'test.claim',
+        object: { kind: 'record', id: newId() },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) => claimFiles(tx, type, newId(), actor, { [FILES]: [null, [id]] }),
+        audit: () => ({}),
+        events: () => [],
+      }),
+    );
+  const noUser = { userId: null, staffId: null };
+
+  it('a system write claims a system file (uploaded_by null), through the store too', async () => {
+    const id = await file({ system: true, status: 'scanning' });
+    const row = await storeOf({ userId: null }).create(type.id, {
+      values: { [FILES]: [id] } as never,
+    });
+    expect(await state(id)).toMatchObject({
+      type_id: type.id,
+      record_id: row.id,
+      field_id: FILES,
+      attached: true,
+      detached: false,
+    });
+    expect((await store().get(type.id, row.id))?.values[FILES]).toEqual([id]);
+  });
+
+  it('a system file has every other condition of a claim: held, deleted, failed, infected, uploading or a logo is unknown_file', async () => {
+    const specs: FileSpec[] = [
+      { held: true },
+      { deleted: true },
+      { status: 'infected' },
+      { status: 'failed' },
+      { status: 'uploading' },
+      { kind: 'logo' },
+    ];
+    for (const spec of specs) {
+      const id = await file({ ...spec, system: true });
+      const before = await state(id);
+      expect(isUnknownFile(await claimAs(noUser, id), [FILES]), JSON.stringify(spec)).toBe(true);
+      expect(await state(id)).toEqual(before);
+    }
+    // Another tenant's system file is no file here.
+    const elsewhere = await fileIn(other, user, { system: true });
+    expect(isUnknownFile(await claimAs(noUser, elsewhere), [FILES])).toBe(true);
+  });
+
+  it("a user's write cannot claim a system file, and a system write cannot claim a user's", async () => {
+    const system = await file({ system: true });
+    const e = await errorOf(() => create({ [FILES]: [system] }));
+    expect(isUnknownFile(e, [FILES])).toBe(true);
+    expect(await state(system)).toMatchObject(unattached);
+    const mine = await file();
+    expect(isUnknownFile(await claimAs(noUser, mine), [FILES])).toBe(true);
+    expect(await state(mine)).toMatchObject(unattached);
+    // A staff write without a user adds no file at all, not even a system file.
+    const staff = { userId: null, staffId: newId() };
+    expect(isUnknownFile(await claimAs(staff, system), [FILES])).toBe(true);
+    expect(await state(system)).toMatchObject(unattached);
+  });
+
+  it('a system file claimed once is refused to a second claim', async () => {
+    const id = await file({ system: true });
+    const first = await storeOf({ userId: null }).create(type.id, {
+      values: { [FILES]: [id] } as never,
+    });
+    const e = await errorOf(() =>
+      storeOf({ userId: null }).create(type.id, { values: { [FILES]: [id] } as never }),
+    );
+    expect(isUnknownFile(e, [FILES])).toBe(true);
+    expect(isUnknownFile(await claimAs(noUser, id), [FILES])).toBe(true);
+    expect(await state(id)).toMatchObject({ record_id: first.id, field_id: FILES });
   });
 
   it('a deleted record detaches every file it holds, matched by type and record', async () => {

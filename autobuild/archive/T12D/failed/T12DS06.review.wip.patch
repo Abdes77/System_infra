@@ -1,0 +1,54 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 06060988..4d301a99 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -3396,3 +3396,4 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
+ - T12DS06: `workflows/permissions.test.ts` cases that publish a service role wider than the mover now also list `exceeds_own_rights` at that role after `run_as_exceeds` (both are reported together); `workflows/publish-attributes.test.ts` publishes its service role (a condition with a literal unit, never covered as written by the publisher's `user.primaryOrgUnit` condition) through the setup, so the API publish adds only the workflow and still tests the attribute-aware `run_as` check.
+ - CONTRACT 2026-12-19 | file: `docs/contracts/configuration.md` | sha256: caf7cd87c82a18ab04964ef09b26592f8aafd84ff32bae60b5de1378e4c43023 | clause: configuration.md §7.3 (the members of the publish check's input: `inTransaction`), §7.14 and §7.15 (the builder's check of publish and rollback refuses `exceeds_own_rights` and `last_admin` at `objects.<id>`) | reason: T12DS06: a publisher cannot publish a role wider than their own rights and a publish cannot lock the workspace out (design part 12, 2.13; Q12.40); the design's section 6 names §2.8, but §7.14 and §7.15 are where publish and rollback and their checks are described | review: autobuild/reports/T12DS06.review.md
+ - T12DS06: `pnpm verify` exits 0 but takes 1,086 s on this machine (attempt 2: 1087.1 s, and 1086.5 s after the two changes named at the end of this line), over its 1,000 s budget, as in attempt 1 (1068.9 s, 1066.8 s); the summed file time (2,182 s) is what T12DS04 needed for 948 s, and the slowest files are other tracks' (`records/test/index-plan.test.ts` 59.8 s, `tools/db/prune-test-tenants.test.ts` 58.2 s). This step's own files take 0.8 s (`packages/config/test/publish-delegation.test.ts`, its permutation test now applies each (draft, operation) pair once, after it hit the 5 s test timeout under load) and 8.1 s (`packages/server/test/procedures/publish-delegation.test.ts`), and an ordinary publish no longer reads the member list.
++- T12DS06: review: known gap left for a later step (outside T12DS06's paths): `members.setRoles` and `members.remove` take `keepHeld` (the manager roles) from the published configuration read before `setUserRoles` takes the role-assignment lock, so a role write that waits on that lock behind a publish that took `manageMembers` from a role still counts that role as a manager; publish itself decides `last_admin` under the lock with fresh assignments. Closing it needs `setUserRoles` (permissions.md §7.3) to read the manager roles under the lock.
+diff --git a/packages/config/test/publish-delegation.test.ts b/packages/config/test/publish-delegation.test.ts
+index b4d274fd..fef3ffcd 100644
+--- a/packages/config/test/publish-delegation.test.ts
++++ b/packages/config/test/publish-delegation.test.ts
+@@ -407,6 +407,40 @@ describe('roleDelegationIssues', () => {
+       );
+       expect(issuesOf(stackOf(narrower, [layer]), before)).toEqual([]);
+     });
++
++    // Review (T12DS06): storage 2 keeps an override of a template object as a patch entry; the
++    // check reads the body the patch makes live, so widening a template role by a patch, or
++    // unsetting its tag rule, is refused as an override with a whole body is.
++    it('a patch entry over a template role is judged by the body it makes live', () => {
++      const taggedLayer: ConfigLayer = {
++        ...layer,
++        doc: docOf([
++          ...(layer.doc as ConfigDoc).objects,
++          role(id(26), 'tagged', { rules: { [T1]: READ }, tagRules: { secret: 'hidden' } }),
++        ]),
++      };
++      const patched = (entryId: string, patch: Record<string, unknown>) =>
++        stackOf(
++          docOf([
++            ...(tenantDoc.objects as unknown[]),
++            { id: entryId, kind: 'role', key: 'x', rev: 1, base: { layer: id(90), rev: 1 }, patch },
++          ]),
++          [taggedLayer],
++        );
++      const from = stackOf(tenantDoc, [taggedLayer]);
++      const narrow = id(24);
++      const patchedNarrow = patched(narrow, { set: { [`/rules/${T2}`]: READ } });
++      const live = effectiveConfig(patchedNarrow).objects.find((o) => o.id === narrow);
++      expect((live?.body as { rules?: Record<string, unknown> } | undefined)?.rules?.[T2]).toEqual(
++        READ,
++      );
++      expect(issuesOf(patchedNarrow, from)).toEqual(refused(narrow));
++      // The template's tagged role reads NOTE once its tag rule is unset by a patch.
++      const untagged = patched(id(26), { unset: ['/tagRules'] });
++      expect(issuesOf(untagged, from)).toEqual(refused(id(26)));
++      // A patch that only renames the role changes nothing the check judges.
++      expect(issuesOf(patched(id(26), { set: { '/name/en': 'renamed' } }), from)).toEqual([]);
++    });
+   });
+ });
+ 

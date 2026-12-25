@@ -391,10 +391,13 @@ afterEach(async () => {
 });
 
 describe('admin pages load their data before they show', () => {
-  it("keeps the previous page visible until the next page's data has loaded", async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    for (const page of PAGES) {
+  // One case per page: the list grows with the staff app, and one case over all of it met the time
+  // limit on a busy machine.
+  it.each(PAGES.map((page) => ({ name: page.name, page })))(
+    "keeps the previous page visible until the next page's data has loaded: $name",
+    async ({ page }) => {
+      const app = await mountApp('/tenants');
+      await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
       const release = hold();
       await app.go(page.path);
       // The data is held: the tenants list and the shell are still on screen.
@@ -412,8 +415,8 @@ describe('admin pages load their data before they show', () => {
       }
       expect(page.hasData(app.host), page.name).toBe(true);
       await app.home();
-    }
-  });
+    },
+  );
 
   it('draws each page with its data on first paint, never empty', async () => {
     const app = await mountApp('/tenants');

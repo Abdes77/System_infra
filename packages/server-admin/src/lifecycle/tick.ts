@@ -1,0 +1,520 @@
+// The lifecycle tick (track T11F, docs/design/part-11.md 2.9 and 4.6): the work on one tenant
+// that may take longer than a request (a deletion, an export) runs in bounded slices from rows of
+// `platform.tenant_operations`, resumable after any stop. It follows the fleet tick's frame
+// (`fleet/tick.ts`): a budget, a stop margin, parts, never a throw.
+//
+// One tick, in this order, never starting a unit with less than LIFECYCLE_STOP_MARGIN_MS left:
+//   0 runs the cleanup of one ended operation that still owes it (below);
+//   1 claims one due operation (queued and `not_before` passed, or running with an ended lease),
+//     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
+//     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
+//     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
+//     not hold back the notices, the expiries and the archive copies until it ends;
+//   2 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
+//     `<prefix>.hourly.<name>`, one per part): before the archive copy, which takes nearly all it
+//     finds and goes on at the next tick, while an hourly part cut short waits an hour;
+//   3 runs each part of LIFECYCLE_PER_TICK.
+//
+// The lease fences the holder: every write of a holder (checkpoint, end of slice, end of the
+// operation) is one statement `where id = $1 and lease_until = <its lease> and state = 'running'`.
+// A holder whose lease ended and was taken by another, or whose operation staff cancelled, writes
+// nothing and stops at its next checkpoint. A slice that answers `more` releases the lease so the
+// next tick goes on at once (and resets the attempts: the slice made progress). A slice that
+// throws keeps its lease, so the operation is tried again only after the lease ended, from its
+// last checkpoint; it counts as an attempt (the claim adds one), and after LIFECYCLE_MAX_ATTEMPTS
+// the operation ends `failed` with the error's code. An operation that ends failed or cancelled
+// in the tick gets its kind's `cleanup` (idempotent; its failure is reported, never thrown).
+// An ended (`failed` or `cancelled`) operation whose `lease_until` is set still owes its cleanup:
+// the tick that ends it keeps its lease until the cleanup ran, and `cancelOperation` keeps (or
+// sets) one on a running operation. When nobody saw the end (a cancel between two slices, a
+// holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it.
+import { authDb, type SqlRunner } from '@erp/db';
+import { reportableError, throttledReport } from '@erp/jobs';
+import { reportError } from '@erp/server';
+import { claimSlot } from '../fleet/cursors.ts';
+import { fleetErrorCode } from '../fleet/tick.ts';
+import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './index.ts';
+import {
+  type ClaimedOperation,
+  claimedOf,
+  getOperation,
+  LifecycleError,
+  type LifecyclePart,
+  type LifecyclePartContext,
+  type LifecyclePartReport,
+  type LifecyclePartRun,
+  type LifecycleRunner,
+  OPERATION_COLUMNS,
+  type Operation,
+  type OperationKind,
+  type OperationRow,
+  type OperationState,
+  readOperationRow,
+  type SliceAnswer,
+  type SliceContext,
+} from './operations.ts';
+import { hourOf } from './parts-tick.ts';
+
+export const LIFECYCLE_STOP_MARGIN_MS = 2_000;
+/** What the operation's slice leaves of a tick to the parts, at most (a quarter of the tick). */
+export const LIFECYCLE_PARTS_RESERVE_MS = 5_000;
+/** How long a claim or a checkpoint holds an operation. */
+export const LIFECYCLE_LEASE_MS = 60_000;
+/** Claims of an operation without a finished slice before it ends `failed`. */
+export const LIFECYCLE_MAX_ATTEMPTS = 5;
+export const LIFECYCLE_WORKER_EVERY_MS = 30_000;
+export const LIFECYCLE_WORKER_BUDGET_MS = 20_000;
+/** The code of an operation that used its attempts without a slice that ended or threw. */
+export const TOO_MANY_ATTEMPTS = 'too_many_attempts';
+
+/** Seams, so parallel test files never meet; every one defaults to the real thing. */
+export interface LifecycleSeams {
+  /** Job cursor prefix of the hourly parts; default `lifecycle`. */
+  cursorPrefix?: string;
+  /** Only operations of these tenants are claimed; only these go to the parts. */
+  tenantIds?: readonly string[];
+  /** Only these tenant databases go to the parts. */
+  databaseIds?: readonly string[];
+  runners?: Readonly<Partial<Record<OperationKind, LifecycleRunner>>>;
+  perTick?: readonly LifecyclePart[];
+  hourly?: Readonly<Record<string, LifecyclePartRun>>;
+  /** The connection of the platform rows; default `authDb('admin')`. */
+  db?: SqlRunner;
+}
+
+export interface LifecycleTickOptions {
+  budgetMs: number;
+  /** The tick's time at its start; default `new Date()`. Leases and "due" are read on it. */
+  now?: Date;
+  /** Milliseconds for the budget; default `performance.now`. The tick's time moves with it. */
+  clock?: () => number;
+  seams?: LifecycleSeams;
+}
+
+/** How a slice of an operation ended for this holder. */
+export type SliceOutcome =
+  | 'more'
+  | 'waiting'
+  | 'done'
+  | 'failed'
+  | 'cancelled'
+  | 'lease_lost'
+  | 'retry'
+  | 'stopped';
+
+export interface LifecycleTickSummary {
+  /** The ended operation whose owed cleanup this tick ran; null when none. */
+  cleanup: { kind: OperationKind } | null;
+  /** The operation slice of this tick: its kind and outcome; null when none was claimed. */
+  operation: { kind: OperationKind; outcome: SliceOutcome } | null;
+  perTick: Record<string, LifecyclePartReport>;
+  hourly: Record<string, LifecyclePartReport>;
+  /** Work was left because less than LIFECYCLE_STOP_MARGIN_MS was free. */
+  stoppedEarly: boolean;
+  elapsedMs: number;
+  /** Errors counted by code (never a message or a tenant value). */
+  errors: Record<string, number>;
+}
+
+const STOPPED = { ran: false, units: 0, detail: { stopped: 'budget' } } as const;
+
+const reportLifecycleError = (error: unknown, info: { requestId: string }) =>
+  Promise.resolve(reportError(error, info)).then(() => undefined);
+
+/** The running state shared by the functions of one tick or one inline run. */
+interface Run {
+  db: SqlRunner;
+  /** The tick's time now (its start plus what the clock moved). */
+  at(): Date;
+  left(): number;
+  runners: Readonly<Partial<Record<OperationKind, LifecycleRunner>>>;
+  tenantIds: readonly string[] | null;
+  errors: Record<string, number>;
+  /** The checkpoints kept by the slices of this run. */
+  kept: { checkpoints: number };
+}
+
+function startRun(
+  budgetMs: number,
+  options: Omit<LifecycleTickOptions, 'budgetMs'>,
+): Run & { elapsed(): number } {
+  const clock = options.clock ?? (() => performance.now());
+  const started = clock();
+  const base = (options.now ?? new Date()).getTime();
+  const budget = Number.isFinite(budgetMs) ? Math.max(0, budgetMs) : 0;
+  const seams = options.seams ?? {};
+  return {
+    db: seams.db ?? authDb('admin'),
+    at: () => new Date(base + Math.max(0, clock() - started)),
+    left: () => budget - (clock() - started),
+    elapsed: () => Math.max(0, clock() - started),
+    runners: seams.runners ?? LIFECYCLE_RUNNERS,
+    tenantIds: seams.tenantIds ? [...seams.tenantIds] : null,
+    errors: {},
+    kept: { checkpoints: 0 },
+  };
+}
+
+function countError(run: Run, where: string, error: unknown): string {
+  const code = `${where}:${fleetErrorCode(error)}`;
+  run.errors[code] = (run.errors[code] ?? 0) + 1;
+  console.error(`lifecycle tick: ${code}`);
+  throttledReport(
+    reportLifecycleError,
+    `lifecycle:${where}`,
+    reportableError(error, `lifecycle tick: ${where} failed`),
+    { requestId: 'lifecycle' },
+  );
+  return code;
+}
+
+const leaseFrom = (t: Date): string => new Date(t.getTime() + LIFECYCLE_LEASE_MS).toISOString();
+
+/**
+ * Claims one due operation in one statement (design 2.9): of the kinds with a runner, of the
+ * seam's tenants, `queued` with `not_before` passed or `running` with no lease or an ended one,
+ * the oldest checkpoint (else creation) first; `onlyId` claims that one only. The row lock of
+ * `for update skip locked` and the repeated condition decide between two claimers.
+ */
+async function claimOperation(run: Run, onlyId: string | null): Promise<ClaimedOperation | null> {
+  const kinds = Object.keys(run.runners).filter(
+    (k) => run.runners[k as OperationKind] !== undefined,
+  );
+  if (kinds.length === 0) return null;
+  const now = run.at();
+  const due = `((state = 'queued' and not_before <= $1::timestamptz)
+      or (state = 'running' and (lease_until is null or lease_until < $1::timestamptz)))`;
+  const rows = await run.db.query<OperationRow>(
+    `update platform.tenant_operations
+        set state = 'running', lease_until = $2::timestamptz, attempts = attempts + 1,
+            started_at = coalesce(started_at, $1::timestamptz)
+      where id = (
+              select id from platform.tenant_operations
+               where kind = any($3::text[])
+                 and ($4::uuid[] is null or tenant_id = any($4::uuid[]))
+                 and ($5::uuid is null or id = $5::uuid)
+                 and ${due}
+               order by coalesce(checkpoint_at, created_at), id
+               limit 1
+               for update skip locked)
+        and ${due}
+      returning ${OPERATION_COLUMNS}`,
+    [now.toISOString(), leaseFrom(now), kinds, run.tenantIds, onlyId],
+  );
+  const row = rows[0];
+  return row ? claimedOf(row) : null;
+}
+
+/** Ends or moves the held operation in one fenced statement; false when the holder lost it. */
+async function fenced(
+  run: Run,
+  held: { id: string; lease: string },
+  set: string,
+  params: unknown[],
+): Promise<boolean> {
+  const rows = await run.db.query<{ id: string }>(
+    `update platform.tenant_operations set ${set}
+      where id = $1::uuid and lease_until = $2::timestamptz and state = 'running'
+      returning id::text as id`,
+    [held.id, held.lease, ...params],
+  );
+  return rows.length === 1;
+}
+
+/** Why a fenced write matched no row: staff cancelled it, or the lease went to another. */
+async function stopReason(run: Run, id: string): Promise<'cancelled' | 'lease_lost'> {
+  const row = await readOperationRow(id, { db: run.db });
+  return row?.state === 'cancelled' ? 'cancelled' : 'lease_lost';
+}
+
+/**
+ * The kind's cleanup of an operation that ended without its runner finishing it, then its owed
+ * lease cleared (a failed cleanup is reported, not tried again); never throws.
+ */
+async function cleanUp(run: Run, runner: LifecycleRunner, claimed: ClaimedOperation) {
+  try {
+    const now: Operation = (await getOperation(claimed.id, { db: run.db })) ?? claimed;
+    await runner.cleanup(now);
+  } catch (error) {
+    countError(run, `cleanup.${claimed.kind}`, error);
+  }
+  try {
+    await run.db.query(
+      `update platform.tenant_operations set lease_until = null
+        where id = $1::uuid and state in ('failed', 'cancelled')`,
+      [claimed.id],
+    );
+  } catch (error) {
+    countError(run, `cleanup.${claimed.kind}`, error);
+  }
+}
+
+/**
+ * Claims one ended (`failed` or `cancelled`) operation that still owes its cleanup (its lease is
+ * set and ended), of the kinds with a runner and the seam's tenants, with a new lease, so two
+ * ticks never clean up the same one at once.
+ */
+async function claimCleanup(run: Run): Promise<ClaimedOperation | null> {
+  const kinds = Object.keys(run.runners).filter(
+    (k) => run.runners[k as OperationKind] !== undefined,
+  );
+  if (kinds.length === 0) return null;
+  const now = run.at();
+  const owed = `(state in ('failed', 'cancelled') and lease_until < $1::timestamptz)`;
+  const rows = await run.db.query<OperationRow>(
+    `update platform.tenant_operations set lease_until = $2::timestamptz
+      where id = (
+              select id from platform.tenant_operations
+               where kind = any($3::text[])
+                 and ($4::uuid[] is null or tenant_id = any($4::uuid[]))
+                 and ${owed}
+               order by lease_until, id
+               limit 1
+               for update skip locked)
+        and ${owed}
+      returning ${OPERATION_COLUMNS}`,
+    [now.toISOString(), leaseFrom(now), kinds, run.tenantIds],
+  );
+  const row = rows[0];
+  return row ? claimedOf(row) : null;
+}
+
+/**
+ * Ends the held operation `state` with `code`, keeping its lease (the cleanup is owed until it
+ * ran), then runs its cleanup when it was still held.
+ */
+async function endWith(
+  run: Run,
+  runner: LifecycleRunner,
+  claimed: ClaimedOperation,
+  held: { id: string; lease: string },
+  state: 'failed' | 'cancelled',
+  code: string,
+): Promise<SliceOutcome> {
+  const ended = await fenced(
+    run,
+    held,
+    `state = $3, error_code = $4, finished_at = $5::timestamptz`,
+    [state, code, run.at().toISOString()],
+  );
+  const outcome = ended ? state : await stopReason(run, held.id);
+  if (outcome !== 'lease_lost') await cleanUp(run, runner, claimed);
+  return outcome;
+}
+
+/** Runs one slice of a claimed operation and writes how it ended; never throws. */
+async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutcome> {
+  const runner = run.runners[claimed.kind];
+  const held = { id: claimed.id, lease: claimed.leaseUntil };
+  try {
+    if (!runner) return 'stopped';
+    if (claimed.attempts > LIFECYCLE_MAX_ATTEMPTS) {
+      // The earlier holders stopped without a word (a process ended): the operation ends here.
+      const code = claimed.errorCode ?? TOO_MANY_ATTEMPTS;
+      return await endWith(run, runner, claimed, held, 'failed', code);
+    }
+    const ctx: SliceContext = {
+      now: run.at(),
+      deadline: new Date(run.at().getTime() + Math.max(0, run.left())),
+      left: () => run.left(),
+      async checkpoint(cursor, progress) {
+        const now = run.at();
+        const lease = leaseFrom(now);
+        const ok = await fenced(
+          run,
+          held,
+          `cursor = $3::text::jsonb, progress = $4::text::jsonb, checkpoint_at = $5::timestamptz,
+           lease_until = $6::timestamptz`,
+          [JSON.stringify(cursor), JSON.stringify(progress), now.toISOString(), lease],
+        );
+        if (!ok) throw new LifecycleError(await stopReason(run, held.id));
+        held.lease = lease;
+        run.kept.checkpoints += 1;
+      },
+    };
+    let answer: SliceAnswer;
+    try {
+      answer = await runner.run(claimed, ctx);
+    } catch (error) {
+      if (error instanceof LifecycleError && error.code === 'cancelled') {
+        await cleanUp(run, runner, claimed);
+        return 'cancelled';
+      }
+      if (error instanceof LifecycleError && error.code === 'lease_lost') {
+        run.errors.lease_lost = (run.errors.lease_lost ?? 0) + 1;
+        return 'lease_lost';
+      }
+      countError(run, `operation.${claimed.kind}`, error);
+      const code = fleetErrorCode(error);
+      if (claimed.attempts >= LIFECYCLE_MAX_ATTEMPTS) {
+        return await endWith(run, runner, claimed, held, 'failed', code);
+      }
+      // Kept leased: tried again after the lease ended, from the last checkpoint.
+      const noted = await fenced(run, held, 'error_code = $3', [code]);
+      if (noted) return 'retry';
+      const reason = await stopReason(run, held.id);
+      if (reason === 'cancelled') await cleanUp(run, runner, claimed);
+      return reason;
+    }
+    if ('more' in answer) {
+      if (await fenced(run, held, 'lease_until = null, attempts = 0, error_code = null', [])) {
+        return 'more';
+      }
+    } else if ('wait' in answer) {
+      const waited = await fenced(
+        run,
+        held,
+        `state = 'queued', not_before = $3::timestamptz, lease_until = null, attempts = 0,
+         error_code = null`,
+        [answer.wait.toISOString()],
+      );
+      if (waited) return 'waiting';
+    } else if ('done' in answer) {
+      const ok = await fenced(
+        run,
+        held,
+        `state = 'done', result = $3::text::jsonb, error_code = null, finished_at = $4::timestamptz,
+         lease_until = null`,
+        [JSON.stringify(answer.done), run.at().toISOString()],
+      );
+      if (ok) return 'done';
+      // The runner ended it itself, in the transaction of its last change (SliceAnswer).
+      if ((await readOperationRow(held.id, { db: run.db }))?.state === 'done') return 'done';
+    } else if ('cancelled' in answer) {
+      return await endWith(run, runner, claimed, held, 'cancelled', answer.cancelled);
+    } else {
+      return await endWith(run, runner, claimed, held, 'failed', answer.failed);
+    }
+    const reason = await stopReason(run, held.id);
+    if (reason === 'cancelled') await cleanUp(run, runner, claimed);
+    return reason;
+  } catch (error) {
+    countError(run, `operation.${claimed.kind}`, error);
+    return 'stopped';
+  }
+}
+
+/** One tick; see the top of this file. It never throws. */
+export async function runLifecycleTick(
+  options: LifecycleTickOptions,
+): Promise<LifecycleTickSummary> {
+  const run = startRun(options.budgetMs, options);
+  const seams = options.seams ?? {};
+  const summary: LifecycleTickSummary = {
+    cleanup: null,
+    operation: null,
+    perTick: {},
+    hourly: {},
+    stoppedEarly: false,
+    elapsedMs: 0,
+    errors: run.errors,
+  };
+  const ctx: LifecyclePartContext = {
+    now: run.at(),
+    left: () => run.left(),
+    cursorPrefix: seams.cursorPrefix ?? 'lifecycle',
+    ...(seams.tenantIds ? { tenantIds: seams.tenantIds } : {}),
+    ...(seams.databaseIds ? { databaseIds: seams.databaseIds } : {}),
+  };
+
+  // 0. the owed cleanup of one ended operation
+  if (run.left() >= LIFECYCLE_STOP_MARGIN_MS) {
+    try {
+      const ended = await claimCleanup(run);
+      const runner = ended ? run.runners[ended.kind] : undefined;
+      if (ended && runner) {
+        await cleanUp(run, runner, ended);
+        summary.cleanup = { kind: ended.kind };
+      }
+    } catch (error) {
+      countError(run, 'claim', error);
+    }
+  }
+
+  // 1. one slice of one due operation
+  if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
+    summary.stoppedEarly = true;
+  } else {
+    try {
+      const claimed = await claimOperation(run, null);
+      if (claimed) {
+        const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
+        const slice: Run = { ...run, left: () => run.left() - reserve };
+        summary.operation = { kind: claimed.kind, outcome: await runSlice(slice, claimed) };
+      }
+    } catch (error) {
+      countError(run, 'claim', error);
+    }
+  }
+
+  // 2. the hourly parts, each on its own hour slot
+  const hour = hourOf(ctx.now);
+  for (const [name, partRun] of Object.entries(seams.hourly ?? LIFECYCLE_HOURLY)) {
+    if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
+      summary.hourly[name] = { ...STOPPED, detail: { ...STOPPED.detail } };
+      summary.stoppedEarly = true;
+      continue;
+    }
+    summary.hourly[name] = await runPart(run, `hourly.${name}`, async () => {
+      const slot = `${ctx.cursorPrefix}.hourly.${name}`;
+      if (!(await claimSlot(slot, hour, { db: run.db }))) return { ran: false, units: 0 };
+      return partRun(ctx);
+    });
+    if (summary.hourly[name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
+  }
+
+  // 3. the parts of every tick
+  for (const part of seams.perTick ?? LIFECYCLE_PER_TICK) {
+    if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
+      summary.perTick[part.name] = { ...STOPPED, detail: { ...STOPPED.detail } };
+      summary.stoppedEarly = true;
+      continue;
+    }
+    summary.perTick[part.name] = await runPart(run, `part.${part.name}`, () => part.run(ctx));
+    if (summary.perTick[part.name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
+  }
+
+  summary.elapsedMs = run.elapsed();
+  return summary;
+}
+
+async function runPart(
+  run: Run,
+  where: string,
+  part: () => Promise<LifecyclePartReport>,
+): Promise<LifecyclePartReport> {
+  try {
+    return await part();
+  } catch (error) {
+    const code = countError(run, where, error);
+    return { ran: false, units: 0, detail: { error: code } };
+  }
+}
+
+/**
+ * Claims operation `operationId` with the same lease as the tick and runs its slices until it
+ * ends or the budget is spent (a slice that answers `more` releases its lease, so it is claimed
+ * again for the next slice; one that kept no checkpoint found no room for a unit, so the rest is
+ * the tick's). Answers its state then; null for an unknown id. It never throws for
+ * a slice's error (counted like the tick's); a failed read of the row does throw.
+ */
+export async function runOperationInline(
+  operationId: string,
+  budgetMs: number,
+  options: Omit<LifecycleTickOptions, 'budgetMs'> = {},
+): Promise<OperationState | null> {
+  const run = startRun(budgetMs, options);
+  while (run.left() >= LIFECYCLE_STOP_MARGIN_MS) {
+    let claimed: ClaimedOperation | null;
+    try {
+      claimed = await claimOperation(run, operationId);
+    } catch (error) {
+      countError(run, 'claim', error);
+      break;
+    }
+    if (!claimed) break;
+    const before = run.kept.checkpoints;
+    if ((await runSlice(run, claimed)) !== 'more' || run.kept.checkpoints === before) break;
+  }
+  return (await getOperation(operationId, { db: run.db }))?.state ?? null;
+}

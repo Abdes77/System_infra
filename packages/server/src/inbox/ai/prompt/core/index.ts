@@ -27,7 +27,7 @@ export const CURRENT_REPLY_PROMPT: CorePrompt = REPLY_PROMPTS['reply-v1'];
  * business sections, the history, the turn context, the tools. Raise it whenever that rendering
  * changes (the fingerprint test in `render.test.ts` says when).
  */
-export const RENDER_VERSION = 2;
+export const RENDER_VERSION = 3;
 
-/** The code-level version of the prompt, the same for every tenant: "reply-v1.r2". */
+/** The code-level version of the prompt, the same for every tenant: "reply-v1.r3". */
 export const PROMPT_VERSION = `${CURRENT_REPLY_PROMPT.version}.r${RENDER_VERSION}`;

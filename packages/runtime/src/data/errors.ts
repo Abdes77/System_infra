@@ -28,6 +28,22 @@ export class RuntimeDataError extends Error implements BlockDataError {
   }
 }
 
+/** The code of a read that neither the server nor this device could answer (part 21). */
+export const OFFLINE_CODE = 'OFFLINE';
+
+/**
+ * Not available offline (docs/design/part-21.md 2.13): the server gave no answer and nothing on
+ * this device may answer instead. As with the queue's own errors, the message is the stable code
+ * and the text a view shows is the catalog key `textKey`.
+ */
+export class OfflineError extends RuntimeDataError {
+  readonly textKey = 'offline:errors.unavailable';
+  constructor() {
+    super(OFFLINE_CODE, OFFLINE_CODE);
+    this.name = 'OfflineError';
+  }
+}
+
 /** The error code of an API answer, when it is one of ours. */
 export function errorCodeOf(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;

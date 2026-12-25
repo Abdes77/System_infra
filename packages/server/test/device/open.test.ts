@@ -6,7 +6,7 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { DEVICE_INDEX_AAD, deriveDevice } from '../../src/device/key.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -24,7 +24,10 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { supportSession } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 // Every record store the request path builds (`withAccess`) is the real one, with its `getMany`
 // counted: the type and the number of ids of each call.

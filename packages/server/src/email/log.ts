@@ -62,7 +62,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** `created_at` as text with its microseconds, in UTC: a JavaScript date would round them. */
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
-interface Position {
+export interface Position {
   at: string;
   id: string;
 }
@@ -71,9 +71,15 @@ interface Position {
 export const encodeCursor = (position: Position): string =>
   Buffer.from(JSON.stringify([position.at, position.id]), 'utf8').toString('base64url');
 
-/** The position a cursor names; `EmailLogRefused` for anything `encodeCursor` did not write. */
-export function decodeCursor(cursor: string): Position {
-  const refused = new EmailLogRefused('cursor', 'invalid_cursor');
+/**
+ * The position a cursor names; for anything `encodeCursor` did not write it throws what `refusal`
+ * makes (`EmailLogRefused` by default; `ai.conversationList` passes its own, T13DS03b).
+ */
+export function decodeCursor(
+  cursor: string,
+  refusal: () => Error = () => new EmailLogRefused('cursor', 'invalid_cursor'),
+): Position {
+  const refused = refusal();
   if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw refused;
   let parsed: unknown;
   try {

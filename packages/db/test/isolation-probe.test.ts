@@ -9,10 +9,11 @@
 // the roles this run owns (the app roles of `pnpm db:setup` and the scratch roles of PREFIX), not
 // every `erp_*` role, since other files make and drop roles of their own (tools/backup/test).
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
+import { endTenantPools } from '../src/tenant-db.ts';
 import { poolProbe, tenantDatabases, unsafeDbEnv, withConn } from '../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './dated/scratch.ts';
 
@@ -189,6 +190,13 @@ afterAll(async () => {
   }
 });
 
+// `probe` fills the product pool of a role in every tenant database (10 connections each). A
+// shared worker would keep up to 60 of them idle for 20 s, which under `pnpm test:split` brought
+// the server to its 100 connections (TS6A merge of main): each case ends the pools it checked.
+afterEach(async () => {
+  await endTenantPools();
+});
+
 describe('probeIsolation on the clean test databases (runs before anything is planted)', () => {
   it.each(ROLES)('finds no defect as %s with the defaults', async (role) => {
     const report = await probe({ role });
@@ -353,7 +361,28 @@ describe('probeIsolation reports each planted defect', () => {
 
 describe('probeIsolation reports the grants tenancy §1.5 forbids on the objects of part 11 (T11A)', () => {
   it(
-    'reports more than INSERT on tenant.audit_log_v2, any grant in schema tenant_time and anything but SELECT on lifecycle.settings to erp_client; a clean copy gives no defect',
+    'reports no defect for SELECT held on tenant.audit_log and tenant.audit_log_v2 (migration 1220, T12GS03a)',
+    async () => {
+      const db = await scratchDbs.createMigrated();
+      const held = db.psql(
+        `select string_agg(c.relname || ':' || a.privilege_type, ',' order by 1)
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace,
+                aclexplode(c.relacl) a join pg_roles r on r.oid = a.grantee
+          where n.nspname = 'tenant' and c.relname in ('audit_log', 'audit_log_v2')
+            and r.rolname = 'erp_client'`,
+      );
+      expect(held).toBe(
+        'audit_log:INSERT,audit_log:SELECT,audit_log_v2:INSERT,audit_log_v2:SELECT',
+      );
+      const report = await probeIsolation({ role: 'migrator', env: db.env, databaseIds: ['main'] });
+      expect(report.databases.map((d) => d.defects)).toEqual([[]]);
+      expect(report.ok).toBe(true);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'reports more than SELECT and INSERT on tenant.audit_log_v2, any grant in schema tenant_time and anything but SELECT on lifecycle.settings to erp_client; a clean copy gives no defect',
     async () => {
       const db = await scratchDbs.createMigrated();
       const opts: IsolationProbeOptions = { role: 'migrator', env: db.env, databaseIds: ['main'] };
@@ -368,10 +397,10 @@ describe('probeIsolation reports the grants tenancy §1.5 forbids on the objects
           order by 1 limit 1`,
       );
       expect(dayPart).toMatch(/^tenant_time\.outbox_v2_d\d{8}$/);
-      // What the contract allows (INSERT on audit_log_v2, SELECT on lifecycle.settings) is held
+      // What the contract allows (SELECT and INSERT on audit_log_v2, SELECT on lifecycle.settings) is held
       // already and stays unreported; each grant below breaks one clause of §1.5.
       for (const statement of [
-        'grant select, update on tenant.audit_log_v2 to erp_client',
+        'grant update on tenant.audit_log_v2 to erp_client',
         'grant usage on schema tenant_time to erp_client',
         'grant select on tenant_time.audit_log_v2_default to erp_client',
         `grant delete on ${dayPart} to erp_client`,
@@ -399,14 +428,9 @@ describe('probeIsolation reports the grants tenancy §1.5 forbids on the objects
       expect(found.sort((x, y) => sortKey(x).localeCompare(sortKey(y)))).toEqual(
         [
           want(
-            'SELECT tenant.audit_log_v2',
-            'tenant.audit_log_v2',
-            'nothing but INSERT on tenant.audit_log_v2',
-          ),
-          want(
             'UPDATE tenant.audit_log_v2',
             'tenant.audit_log_v2',
-            'nothing but INSERT on tenant.audit_log_v2',
+            'nothing but SELECT and INSERT on tenant.audit_log_v2',
           ),
           want('USAGE schema tenant_time', 'tenant_time', 'nothing in schema tenant_time'),
           want(

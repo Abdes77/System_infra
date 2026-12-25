@@ -126,6 +126,8 @@ describe('fields', () => {
     expect(options).not.toContain('attachment');
     // T12CS03: `orgUnit` is a field type, but the editor offers it only with the unit picker.
     expect(options).not.toContain('orgUnit');
+    // T14FS01: `legalEntity` likewise, only with the company picker (deferred).
+    expect(options).not.toContain('legalEntity');
   });
 
   it('asks for options on a choice and for a target on a reference', async () => {

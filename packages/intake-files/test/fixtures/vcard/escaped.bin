@@ -1,0 +1,8 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Smith\; Jones;Al;;;
+FN:Al Smith\; Jones
+ORG:Smith\; Sons;R\, D
+ADR:;;Unit 5\; rear;Leeds;;LS1;UK
+NOTE:line one\nline two\, with \; and C:\\new
+END:VCARD

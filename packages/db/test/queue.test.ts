@@ -117,7 +117,7 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     expect(rows.map((r) => r.usename)).toEqual(['erp_dispatch']);
   });
 
-  it('ensureQueues runs twice and leaves the six queues with the overrides, exclusive, dead letter dead', async () => {
+  it('ensureQueues runs twice and leaves the seven queues with the overrides, exclusive, dead letter dead', async () => {
     const first = await queue.ensureQueues(OVERRIDES);
     const second = await queue.ensureQueues(OVERRIDES);
     expect(second).toEqual(first);
@@ -226,8 +226,28 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     await queue.complete('bulk', id);
   }, 20_000);
 
+  // T09ES01b: a customer's receiver that hangs holds its workspace's webhooks only.
+  it('while a tenant has an active job on webhooks, its job on automation is handed out and a second webhook job waits', async () => {
+    const tenantId = randomUUID();
+    const first = await queue.send('webhooks', data({ tenantId }));
+    const [active] = await queue.fetch('webhooks');
+    expect(active?.id).toBe(first);
+    const second = await queue.send('webhooks', data({ tenantId }));
+    const workflow = await queue.send('automation', data({ tenantId }));
+    const [handedOut] = await queue.fetch('automation');
+    expect(handedOut?.id).toBe(workflow);
+    expect(await queue.fetch('webhooks')).toEqual([]);
+    await queue.complete('automation', workflow as string);
+    await queue.complete('webhooks', first as string);
+    // Its place is free again.
+    const [next] = await queue.fetch('webhooks');
+    expect(next?.id).toBe(second);
+    await queue.complete('webhooks', second as string);
+  });
+
+  // `webhooks` too (T09E): a workspace that floods it holds one place, the next goes to another.
   it('a tenant with many waiting jobs takes no more than its per-tenant share of one fetch batch', async () => {
-    for (const name of ['automation', 'interactive'] as const) {
+    for (const name of ['automation', 'interactive', 'webhooks'] as const) {
       const busy = randomUUID();
       const other = randomUUID();
       for (let i = 0; i < 6; i++) await queue.send(name, data({ tenantId: busy }));
@@ -520,6 +540,7 @@ describe('the real schema pgboss as erp_dispatch', () => {
         automation: [4, 30, 3600],
         bulk: [4, 60, 3600],
         pdf: [2, 30, 600],
+        webhooks: [4, 30, 3600],
         staff: [4, 60, 3600],
       } as const;
       for (const name of WORK_QUEUES) {
@@ -562,6 +583,7 @@ describe('the real schema pgboss as erp_dispatch', () => {
       automation: [4, 1, 0.5],
       bulk: [2, 1, 2],
       pdf: [2, 1, 2],
+      webhooks: [8, 1, 0.5],
       staff: [2, 1, 2],
     } as const;
     for (const name of WORK_QUEUES) {

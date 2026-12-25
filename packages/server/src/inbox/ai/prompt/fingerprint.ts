@@ -5,7 +5,8 @@
 // `sampleTurnInput` of `./sample.ts` (source code cannot import test fixtures); the renderer is an
 // argument (`build.ts` passes its own, so this file does not import it back), and the tools are
 // the three kept tools of `../tools/definitions.ts` with their descriptions, JSON schemas and
-// result texts.
+// result texts, and `look_up_facts` of the knowledge module with the inbox's description and a sample result
+// (TKNW2S01).
 //
 // A fixed, representative request rendered with the current code. Its hash changes when anything
 // that reaches the model changes: the core prompt, a tool, the wording of a rule rendered from a
@@ -15,10 +16,12 @@
 import { createHash } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import { z } from 'zod';
+import { LOOK_UP_FACTS, LookUpFactsInput, lookUpFactsResult } from '../../../knowledge/index.ts';
 import type { TurnAction, TurnInput } from '../contract.ts';
 import { TURN_TOOLS } from '../tools/definitions.ts';
+import { LOOK_UP_FACTS_OPTIONS } from '../tools/knowledge.ts';
 import { CURRENT_REPLY_PROMPT } from './core/index.ts';
-import { sampleTurnInput } from './sample.ts';
+import { SAMPLE_LOOKED_UP_FACTS, sampleTurnInput } from './sample.ts';
 
 /** What a renderer of the prompt gives: the system text and the messages. */
 export interface RenderedPrompt {
@@ -34,16 +37,22 @@ const SAMPLE_ACTIONS: Readonly<Record<TurnAction['type'], TurnAction>> = {
   mark_not_a_fit: { type: 'mark_not_a_fit', reason: 'sample', category: 'spam' },
 };
 
-/** The kept tools as the model sees them, sorted by name. */
+/** The tools as the model sees them (the kept tools and `look_up_facts`), sorted by name. */
 function toolsSeen() {
-  return [...TURN_TOOLS]
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .map((spec) => ({
-      name: spec.name,
+  return [
+    ...TURN_TOOLS.map((spec) => ({
+      name: spec.name as string,
       description: spec.description,
       inputSchema: z.toJSONSchema(spec.inputSchema as z.ZodType),
       result: spec.resultText(SAMPLE_ACTIONS[spec.name]),
-    }));
+    })),
+    {
+      name: LOOK_UP_FACTS,
+      description: LOOK_UP_FACTS_OPTIONS.description,
+      inputSchema: z.toJSONSchema(LookUpFactsInput),
+      result: lookUpFactsResult(SAMPLE_LOOKED_UP_FACTS, LOOK_UP_FACTS_OPTIONS),
+    },
+  ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /** The sample request rendered by `render`: tools, system text and messages. */

@@ -6,7 +6,8 @@
     "no": "No",
     "logo": "Logo",
     "filesOne": "{{count}} file",
-    "filesOther": "{{count}} files"
+    "filesOther": "{{count}} files",
+    "unknownEntity": "Unknown company"
   },
   "reports": {
     "other": "Other",

@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:30:31Z",
+  "runner": "016VpDmk7bb4Py3uzx8aG1y7",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAS9S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:37:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS9S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:41:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS9S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:39:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS9S04": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-23T09:44:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS9S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:27:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS9S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:12:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS9S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:05:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS9S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:03:24Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAS9S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:20:30Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAS9S01",
+    "TAS9S02",
+    "TAS9S03",
+    "TAS9S04",
+    "TAS9S05",
+    "TAS9S06",
+    "TAS9S07",
+    "TAS9S08",
+    "TAS9S09"
+  ],
+  "watchdog": "trig_01GBpAk5WjocCe1PctYW3Zc9",
+  "runner_started_at": "2026-12-23T02:30:34Z",
+  "finished_at": "2026-12-23T15:20:37Z"
+}

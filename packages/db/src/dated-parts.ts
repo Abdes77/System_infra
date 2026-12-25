@@ -11,7 +11,8 @@
 // each missing part is made beside its table in a savepoint (`create table … (like …)`, a check
 // with its bounds, the overflow of the default part moved into it with the default part's forced
 // security off inside this transaction only, `tenant_fn.protect`, `revoke all … from public`,
-// attach, the check dropped). Then parts whose upper bound is over `keep_days` old are dropped,
+// attach, the check dropped; while the table is published to a standby (docs/design/part-31.md) the
+// moved rows are written once more through the attached part, see `sendMoved`). Then parts whose upper bound is over `keep_days` old are dropped,
 // the oldest first, at most two per run: retention `outbox` only when no row is still to deliver
 // (else `kept`), `drop` always, `archive` never. Every lock is asked for with `lock_timeout`
 // 500 ms; a part whose lock is refused is left as it was (its savepoint rolls back) and reported
@@ -21,10 +22,15 @@
 //
 // `maintainDatedParts` (the migrator pool of one tenant database) is not exported from the
 // package entry: app processes hold no migrator URL; owner code imports this file by path.
+//
+// `dropArchivedPartOn(sql, { part, expected })` (T11FS02, design 2.16 as the "T11F plan" line of
+// docs/DECISIONS.md changes it) is the other owner run: it drops one month of a table registered
+// with retention `archive` once an archive holds exactly its rows per tenant. Not exported either.
 import type postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { quoteIdent } from './migrate.ts';
-import { tenantPool } from './tenant-db.ts';
+import { tenantDatabaseIds } from './registry.ts';
+import { openTenantPool, tenantStatement } from './tenant-db.ts';
 
 /** What one run did to one part (or, with `part` null, to the run itself). */
 export interface DatedPartAction {
@@ -58,7 +64,14 @@ export type DatedPartsRefusal =
   | 'invalid_from'
   | 'part_name_taken'
   | 'dated_table_invalid'
-  | 'owner_required';
+  | 'owner_required'
+  // `dropArchivedPartOn` (T11FS02): the part is not an attached month of an `archive` table, it
+  // ended 13 months ago or less, `expected` is malformed, the counts differ, a lock was refused.
+  | 'not_archive_part'
+  | 'too_recent'
+  | 'invalid_expected'
+  | 'unexpected_rows'
+  | 'lock_timeout';
 
 /** A refused run: `code` (also the message) and the name concerned in `detail`. */
 export class DatedPartsError extends Error {
@@ -202,6 +215,27 @@ async function readRegistry(tx: postgres.TransactionSql): Promise<Registered[] |
   });
 }
 
+/**
+ * Writes the rows moved into `part` once more when the table `oid` is in a publication. They were put
+ * in while the part stood alone, and a publication of the table sends only what happens to its
+ * attached parts: a standby would get the deletes from the default part and never the rows. The owner
+ * sees the rows only with the part's forced security off; it is forced again before the savepoint of
+ * the part ends. Without a publication nothing is done.
+ */
+async function sendMoved(sp: postgres.TransactionSql, oid: number, part: string): Promise<void> {
+  const [row] = await sp.unsafe(
+    `select exists (select 1 from pg_catalog.pg_publication_rel r
+                     where r.prrelid = $1::pg_catalog.oid) as published`,
+    [oid],
+  );
+  if (!row?.published) return;
+  await sp.unsafe(`alter table ${part} no force row level security`);
+  await sp.unsafe(
+    `with moved as (delete from ${part} returning *) insert into ${part} select * from moved`,
+  );
+  await sp.unsafe(`alter table ${part} force row level security`);
+}
+
 /** Creates the missing parts of one table from `first` to `last`, with their overflow. */
 async function createParts(
   tx: postgres.TransactionSql,
@@ -264,6 +298,7 @@ async function createParts(
           `alter table ${t.qualified} attach partition ${part} for values from (${lo}) to (${hi})`,
         );
         await sp.unsafe(`alter table ${part} drop constraint dated_part_bounds`);
+        if (count > 0) await sendMoved(sp, t.oid, part);
         return count;
       });
       out.push({
@@ -444,16 +479,26 @@ export async function maintainDatedParts(
 ): Promise<DatedPartAction[]> {
   assertDatabaseId('maintainDatedParts', databaseId);
   const { from, env } = opts;
-  return maintainDatedPartsOn(tenantPool(databaseId, 'migrator', env), { from });
+  return maintainDatedPartsOn(await openTenantPool(databaseId, 'migrator', env), { from });
 }
 
 /**
- * The tenant database ids `datedPartsStatus` can read: those with an `erp_admin` URL in `env`
- * (default: the process environment), lower case. Reads no database (T11AS08: the admin cron route
- * skips an id of `platform.databases` without one).
+ * The tenant database ids `datedPartsStatus` can read, sorted: those with an `erp_admin` URL in
+ * `env` (default: the process environment) and those the registry has a sealed `admin` credential
+ * of (`tenantDatabaseIds`, design part-30 2.3). Opens no tenant database (T11AS08: the admin cron
+ * route skips an id of `platform.databases` without a connection). The registry's part fails as a
+ * whole when the registry cannot be read (the platform, a key ring that does not parse, a
+ * credential that does not open); with `registry: false` the answer is the environment's ids
+ * alone, read without any database: what the hourly look falls back to, so it never stops for the
+ * databases the environment names.
  */
-export function datedPartsDatabaseIds(opts: Pick<DatedPartsOptions, 'env'> = {}): string[] {
-  return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
+export async function datedPartsDatabaseIds(
+  opts: Pick<DatedPartsOptions, 'env'> & { registry?: boolean } = {},
+): Promise<string[]> {
+  if (opts.registry === false) {
+    return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
+  }
+  return tenantDatabaseIds({ role: 'admin', env: opts.env });
 }
 
 /** Every part of every registered table of tenant database `databaseId`, read as `erp_admin`. */
@@ -462,7 +507,12 @@ export async function datedPartsStatus(
   opts: Pick<DatedPartsOptions, 'env'> = {},
 ): Promise<DatedPartStatus[]> {
   assertDatabaseId('datedPartsStatus', databaseId);
-  const rows = await tenantPool(databaseId, 'admin', opts.env).unsafe(
+  const sql = await openTenantPool(databaseId, 'admin', opts.env);
+  const rows = await tenantStatement(
+    sql,
+    databaseId,
+    'admin',
+    opts.env,
     `select s.parent, s.part, s.lower_id::pg_catalog.text as lower_id,
             s.upper_id::pg_catalog.text as upper_id, s.lower_at, s.upper_at, s.est_rows
        from tenant_fn.dated_parts_status() s`,
@@ -477,4 +527,246 @@ export async function datedPartsStatus(
     upperAt: at(r.upper_at),
     estRows: r.est_rows === null ? null : Number(r.est_rows),
   }));
+}
+
+// ---------- the drop of an archived month (T11FS02; docs/design/part-11.md 2.16) ----------
+
+/** What `dropArchivedPartOn` dropped: the part (`tenant_time.<name>`) and its rows, all tenants. */
+export interface ArchivedPartDrop {
+  part: string;
+  rows: number;
+}
+
+export interface DropArchivedPartOptions {
+  /** The part, `tenant_time.<name>`, a month of a table registered with retention `archive`. */
+  part: string;
+  /** The rows the archive holds per tenant: lower-case tenant UUIDs to whole numbers ≥ 0. */
+  expected: Record<string, number>;
+  /** The time the 13 months are counted back from; default the database's `now()`. */
+  now?: Date;
+}
+
+/** How long a part ended before it may be dropped (design 2.16). */
+const ARCHIVE_AGE = '13 months';
+/** A refused lock is asked for again, a second later, until this many were refused in one call. */
+const DROP_TRIES = 3;
+const DROP_PAUSE_MS = 1_000;
+const PART_NAME = /^tenant_time\.([a-z0-9_]{1,63})$/;
+
+/**
+ * The part `name` of schema `tenant_time`, when it is attached to a parent of the registry:
+ * its parent, the parent's retention, whether it is the default part, its upper bound's time and
+ * whether that lies more than 13 months before `$2` (null: the database's `now()`).
+ */
+const ARCHIVE_PART = `
+  select d.parent, d.retention, c.oid::pg_catalog.int8 as oid, c.relkind::pg_catalog.text as kind,
+         pn.nspname::pg_catalog.text as parent_schema, p.relname::pg_catalog.text as parent_tbl,
+         c.relispartition and pg_catalog.pg_get_expr(c.relpartbound, c.oid) = 'DEFAULT'
+           as is_default,
+         b.hi is not null
+           and tenant_fn.uuid7_time(b.hi) < coalesce($2::pg_catalog.timestamptz, pg_catalog.now())
+                                            - '${ARCHIVE_AGE}'::pg_catalog.interval as old
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_inherits i on i.inhrelid = c.oid
+    join pg_catalog.pg_class p on p.oid = i.inhparent
+    join pg_catalog.pg_namespace pn on pn.oid = p.relnamespace
+    join lifecycle.dated_tables d on pg_catalog.to_regclass(d.parent) = i.inhparent
+    cross join lateral (
+      select pg_catalog.substring(pg_catalog.pg_get_expr(c.relpartbound, c.oid),
+               'TO [(]''([0-9a-f-]+)''[)]')::pg_catalog.uuid as hi) b
+   where n.nspname = 'tenant_time' and c.relname = $1`;
+
+/** Refuses (`invalid_expected`) anything but an object of lower-case UUIDs to whole numbers ≥ 0. */
+function expectedCounts(expected: unknown): Map<string, number> {
+  const proto =
+    expected === null || typeof expected !== 'object' ? undefined : Object.getPrototypeOf(expected);
+  if (proto !== Object.prototype && proto !== null) {
+    throw new DatedPartsError('invalid_expected', 'not an object');
+  }
+  const out = new Map<string, number>();
+  for (const [tenant, n] of Object.entries(expected as Record<string, unknown>)) {
+    if (!UUID.test(tenant))
+      throw new DatedPartsError('invalid_expected', 'a key is not a lower-case uuid');
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
+      throw new DatedPartsError('invalid_expected', `${tenant}: not a whole number >= 0`);
+    }
+    out.set(tenant, n);
+  }
+  return out;
+}
+
+/**
+ * Whether a session holds the parent ($2) and waits for the part ($1): a deletion, which locks the
+ * parent and then every part. The parent is never granted while the drop keeps such a session
+ * waiting.
+ */
+const WRITER_WAITS = `
+  select exists (
+    select 1 from pg_catalog.pg_locks w
+      join pg_catalog.pg_locks h on h.pid = w.pid and h.granted and h.database = w.database
+       and h.relation = pg_catalog.to_regclass($2)
+     where not w.granted and w.relation = $1::pg_catalog.int8::pg_catalog.oid
+       and w.database = (select d.oid from pg_catalog.pg_database d
+                          where d.datname = pg_catalog.current_database())) as waits`;
+
+/** `WRITER_WAITS` was true: counts as a refused lock, and rolls the whole transaction back. */
+class WriterWaits extends Error {}
+
+/** After a refused lock: waits before the next try, or refuses `lock_timeout` after the last. */
+async function pauseAfterRefusal(e: unknown, tries: { left: number }, shown: string) {
+  if (sqlCode(e) !== LOCK_NOT_AVAILABLE && !(e instanceof WriterWaits)) throw e;
+  tries.left--;
+  if (tries.left <= 0) throw new DatedPartsError('lock_timeout', shown);
+  await new Promise((r) => setTimeout(r, DROP_PAUSE_MS));
+}
+
+/**
+ * The drop, in one transaction. A lock refused on the part before or while it is counted is thrown
+ * as it is; one refused after the count is asked for again here, so the count is made once, unless
+ * a deletion waits for the part (`WriterWaits`): it goes first, and the next try counts again.
+ */
+async function dropArchivedPartOnce(
+  sql: postgres.Sql,
+  name: string,
+  shown: string,
+  want: Map<string, number>,
+  now: Date | undefined,
+  tries: { left: number },
+): Promise<ArchivedPartDrop> {
+  return sql.begin(async (tx) => {
+    await tx.unsafe(`set local lock_timeout = '500ms'`);
+    await tx.unsafe('set local search_path = pg_catalog, pg_temp');
+    // The owner check comes first, before any lock or DDL: the connected role must own the
+    // registry and every registered parent (`owner_required`).
+    const tables = await readRegistry(tx);
+    if (tables === null) throw new DatedPartsError('not_archive_part', shown);
+    const look = async (q: postgres.TransactionSql) => {
+      const [row] = await q.unsafe(ARCHIVE_PART, [name, now ? now.toISOString() : null]);
+      return row;
+    };
+    const found = await look(tx);
+    if (found?.retention !== 'archive' || found.kind !== 'r' || found.is_default) {
+      throw new DatedPartsError('not_archive_part', shown);
+    }
+    if (found.old !== true) throw new DatedPartsError('too_recent', shown);
+    const part = `${quoteIdent('tenant_time')}.${quoteIdent(name)}`;
+    const parent = `${quoteIdent(String(found.parent_schema))}.${quoteIdent(String(found.parent_tbl))}`;
+
+    // 1. From here to the end of the transaction no row of the part can be added, changed or
+    // removed, and nobody else can detach or alter it; reads go on.
+    await tx.unsafe(`lock table ${part} in share mode`);
+    // 2. The count, in a savepoint, because the owner sees every row only with the forced security
+    // off, and that switch needs the part exclusively (a read of the month waits meanwhile, and
+    // holds the parent while it waits). Any refusal rolls the whole transaction back.
+    const got = await tx.savepoint(async (sp) => {
+      await sp.unsafe(`lock table ${part} in access exclusive mode`);
+      // Still the same part, attached to the same parent, now that nothing else can change it.
+      const locked = await look(sp);
+      if (!locked || String(locked.oid) !== String(found.oid) || locked.parent !== found.parent) {
+        throw new DatedPartsError('not_archive_part', shown);
+      }
+      await sp.unsafe(`alter table ${part} no force row level security`);
+      const rows = await sp.unsafe(
+        `select tenant_id::pg_catalog.text as tenant, count(*)::pg_catalog.int8 as n
+           from ${part} group by tenant_id`,
+      );
+      const counted = new Map<string, number>(rows.map((r) => [String(r.tenant), Number(r.n)]));
+      const differences: string[] = [];
+      for (const tenant of [...new Set([...want.keys(), ...counted.keys()])].sort()) {
+        const expectedRows = want.get(tenant) ?? 0;
+        const foundRows = counted.get(tenant) ?? 0;
+        if (expectedRows !== foundRows) {
+          differences.push(`${tenant} expected ${expectedRows}, found ${foundRows}`);
+        }
+      }
+      if (differences.length > 0)
+        throw new DatedPartsError('unexpected_rows', differences.join('; '));
+      // 3. Back to the savepoint: the part is forced again and its exclusive lock given back, so
+      // the reads that waited finish. The share lock is older than the savepoint and stays, which
+      // keeps the count true.
+      await sp.rollback();
+      return counted;
+    });
+    // 4. Only now the parent, then the part: the order of every reader and writer. The parent is
+    // asked for at most 150 ms, so a save waits less than KL5's 500 ms. Whoever came through the
+    // parent is gone once it is granted, so the locks after it are free, or refused almost at
+    // once: nobody waits behind the parent for them. One message, so that no round trip of a
+    // distant database passes with the parent locked. `only`: the other parts stay free.
+    for (;;) {
+      // Whoever holds the parent and waits for our share lock would wait until we give up, and
+      // asking for the parent meanwhile closes a circle: PostgreSQL's deadlock check would end
+      // that session (a deletion), not this one. So everything is given back first.
+      const [writer] = await tx.unsafe(WRITER_WAITS, [String(found.oid), parent]);
+      if (writer?.waits === true) throw new WriterWaits();
+      try {
+        await tx.savepoint((sp) =>
+          sp
+            .unsafe(
+              `set local lock_timeout = '150ms';
+               lock table only ${parent} in access exclusive mode;
+               set local lock_timeout = '10ms';
+               lock table ${part} in access exclusive mode;
+               alter table ${parent} detach partition ${part};
+               drop table ${part}`,
+            )
+            .simple(),
+        );
+        break;
+      } catch (e) {
+        await pauseAfterRefusal(e, tries, shown);
+      }
+    }
+    let rows = 0;
+    for (const n of got.values()) rows += n;
+    return { part: shown, rows };
+  });
+}
+
+/**
+ * Drops one archived month: the owner run that replaces design 2.16's `tenant_fn.dated_part_drop`
+ * (docs/DECISIONS.md "T11F plan"). `sql` is a connection of the role that owns the registry and
+ * the parents (`erp_migrator`); anything else is refused `owner_required` before any lock or DDL.
+ * `part` must be `tenant_time.<name>`, attached to a parent registered with retention `archive`,
+ * not its default part (`not_archive_part`), and have ended more than 13 months before `now`
+ * (`too_recent`). All in one transaction: the part is locked in `share` mode (500 ms), so its rows
+ * cannot change until the end; inside a savepoint it is locked `access exclusive` (500 ms), its
+ * forced security is switched off, its rows are counted per tenant and compared with `expected`
+ * exactly (a tenant absent on either side counts as 0; any difference is `unexpected_rows` and the
+ * part stays attached, forced and whole); the savepoint is rolled back, which forces the security
+ * again and gives the exclusive lock back; only then are the parent (at most 150 ms) and the part
+ * locked, in the order of every reader and writer, and the part is detached and dropped. A refused
+ * lock is asked for again a second later, one refused after the count without counting again; the
+ * third refusal of a call rolls everything back and is `lock_timeout`. A deletion that holds the
+ * parent and waits for the part goes first: that try is rolled back whole, counts as a refused one,
+ * and the next one counts again.
+ * Owner code only: not exported from the package entry.
+ */
+export async function dropArchivedPartOn(
+  sql: postgres.Sql,
+  opts: DropArchivedPartOptions,
+): Promise<ArchivedPartDrop> {
+  const { part, expected, now } = opts;
+  if (typeof part !== 'string') throw new TypeError('dropArchivedPartOn: part must be a string');
+  if (now !== undefined && (!(now instanceof Date) || Number.isNaN(now.getTime()))) {
+    throw new TypeError('dropArchivedPartOn: now must be a valid Date');
+  }
+  const want = expectedCounts(expected);
+  const name = PART_NAME.exec(part)?.[1];
+  const tries = { left: DROP_TRIES };
+  for (;;) {
+    try {
+      if (name === undefined) {
+        // Still checks the owner first, so a non-owner learns nothing about names.
+        await sql.begin(async (tx) => {
+          await tx.unsafe('set local search_path = pg_catalog, pg_temp');
+          await readRegistry(tx);
+        });
+        throw new DatedPartsError('not_archive_part', part);
+      }
+      return await dropArchivedPartOnce(sql, name, part, want, now, tries);
+    } catch (e) {
+      await pauseAfterRefusal(e, tries, part);
+    }
+  }
 }

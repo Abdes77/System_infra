@@ -35,14 +35,15 @@ const STRING_TYPES = new Set([
   'reference',
   'user',
   'orgUnit',
+  'legalEntity',
   'email',
   'phone',
   'url',
 ]);
 
-/** Days of a calendar month, or null when the parts are no real day. */
+/** Whether the parts are a day of the calendar, which has no year 0000 (nor has PostgreSQL). */
 function realDay(y: number, m: number, d: number): boolean {
-  if (m < 1 || m > 12 || d < 1) return false;
+  if (y < 1 || m < 1 || m > 12 || d < 1) return false;
   const probe = new Date(0);
   probe.setUTCFullYear(y, m - 1, d);
   return probe.getUTCFullYear() === y && probe.getUTCMonth() === m - 1 && probe.getUTCDate() === d;
@@ -81,8 +82,8 @@ function normalizeDateTime(text: string): NormalizeResult {
   const instant = new Date(at.getTime() - offset * 60000);
   if (Number.isNaN(instant.getTime())) return refuse('invalid_format');
   const iso = instant.toISOString();
-  // Years outside 0000..9999 have no `YYYY-` form.
-  return /^\d{4}-/.test(iso) ? ok(iso) : refuse('invalid_format');
+  // Years outside 0000..9999 have no `YYYY-` form; an offset can also lead into the year 0000.
+  return /^(?!0000)\d{4}-/.test(iso) ? ok(iso) : refuse('invalid_format');
 }
 
 function normalizeString(field: FieldDef, input: string): NormalizeResult {
@@ -104,7 +105,8 @@ function normalizeString(field: FieldDef, input: string): NormalizeResult {
       return (field.options ?? []).some((o) => o.id === text) ? ok(text) : refuse('unknown_option');
     case 'reference':
     case 'user':
-    case 'orgUnit': {
+    case 'orgUnit':
+    case 'legalEntity': {
       const id = text.toLowerCase();
       return UUID_RE.test(id) ? ok(id) : refuse('invalid_format');
     }

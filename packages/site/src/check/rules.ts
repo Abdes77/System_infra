@@ -5,6 +5,7 @@ import { weakPairs } from '../colors.ts';
 import type { SiteDoc, SitePage, SiteSection, Text } from '../doc.ts';
 import { fieldsOf } from '../fields.ts';
 import { isBlank } from '../limits.ts';
+import { hasCleanLines } from '../markdown.ts';
 import type { PartDef } from '../part.ts';
 import type { Found, NoteCode, Path, ProblemCode } from './problems.ts';
 import { contentProblems } from './shape.ts';
@@ -137,6 +138,9 @@ export function judge(
       judgeText(place, text, max, alts.has(slot) ? 'image_alt_missing' : 'language_missing');
       if (!markdown) continue;
       for (const [language, value] of Object.entries(text)) {
+        if (/\p{M}/u.test(value) && !hasCleanLines(parseMarkdown(value, () => true))) {
+          problem([...place, language], 'bad_text');
+        }
         for (const href of linksOf(value)) judgeAddress([...place, language], href, page);
       }
     }

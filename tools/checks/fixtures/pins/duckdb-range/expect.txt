@@ -1,0 +1,1 @@
+catalog @duckdb/node-api: "^2.0.1-r.1" is not an exact version
