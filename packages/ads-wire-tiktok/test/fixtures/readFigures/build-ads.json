@@ -1,0 +1,59 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1854103649826817",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "ad_id_v2 is the ad, ad_id would be a creative of it. ad_status is STATUS_ALL (doc 1751443975608321). One day."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "level": "ad",
+    "from": "2026-12-01",
+    "to": "2026-12-01",
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/",
+    "query": {
+      "advertiser_id": "7000000000000000001",
+      "service_type": "AUCTION",
+      "report_type": "BASIC",
+      "data_level": "AUCTION_AD",
+      "dimensions": ["ad_id_v2", "stat_time_day"],
+      "metrics": [
+        "spend",
+        "impressions",
+        "clicks",
+        "onsite_form",
+        "form",
+        "total_complete_payment_rate"
+      ],
+      "filtering": [
+        {
+          "field_name": "ad_status",
+          "filter_type": "IN",
+          "filter_value": "[\"STATUS_ALL\"]"
+        }
+      ],
+      "start_date": "2026-12-01",
+      "end_date": "2026-12-01",
+      "page": 1,
+      "page_size": 1000
+    },
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 4194304
+  },
+  "account": "7000000000000000001"
+}

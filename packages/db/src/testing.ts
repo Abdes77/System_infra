@@ -12,36 +12,43 @@ import type {
   Row,
   SqlRunner,
   TenantDatabase,
+  TenantDbOptions,
   TestTenant,
   TestTenantOptions,
 } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
-import { commandEnv, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
+import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
-import { tenantPool } from './tenant-db.ts';
+import { endReportingPools, openTenantPool, reportingPool, tenantStatement } from './tenant-db.ts';
 
+/** Sets the limit of a shared wait on the lock of staff changes in ms (`null`: 3000). */
+export { setStaffChangeWaitForTests } from './platform-api.ts';
+export { setReportingProbeForTests } from './reporting.ts';
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
+export { endReportingPools };
 
-/** The connection URL of one role to one target, from the environment of the run. */
-function urlOf(role: DbRole, target: DbTarget): string {
+/**
+ * The connection URL of one role to one target, from `env` (default: the environment of the run;
+ * `localDbEnv('moved')` reaches the databases of the `moved` target).
+ */
+function urlOf(role: DbRole, target: DbTarget, env?: Env): string {
   // erp_dispatch has no platform URL and nothing to reach there (tenancy.md §1.8).
   if (role === 'dispatch' && target === 'platform') {
     throw new TypeError('withConn: the role "dispatch" has no platform connection');
   }
-  const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined));
+  const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
   if (target === 'platform') return platformUrl;
   const id = target === 'tenant' ? 'main' : target.slice('tenant:'.length).toLowerCase();
   const url = tenantUrls[id];
   if (!url) throw new Error(`no tenant database "${id}" is configured`);
   return url;
 }
-
-const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
 
 /** A fresh tenant id with no platform row behind it: enough for SQL-level tests. */
 export function newTenantId(): string {
@@ -51,22 +58,19 @@ export function newTenantId(): string {
 /**
  * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
  * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open.
+ * whatever was left open. `env` names the databases (default: the environment of the run).
  */
 export async function withConn<T>(
   role: DbRole,
   target: DbTarget,
   fn: (conn: SqlRunner) => Promise<T>,
+  env?: Env,
 ): Promise<T> {
-  const sql = postgres(urlOf(role, target), {
+  const sql = postgres(urlOf(role, target, env), {
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
-    // Parameters are sent as they are: a string for a json parameter is the JSON text.
-    types: {
-      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-    },
+    types: JSON_TYPES,
   });
   const conn: SqlRunner = {
     async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
@@ -101,6 +105,36 @@ export async function grantTenantFeature(tenantId: string, feature: string): Pro
       [tenantId, JSON.stringify({ [feature]: true }), feature],
     );
   });
+}
+
+/**
+ * Test seam: the environment that points the connection URL `role` (default: the process role)
+ * uses for `target` elsewhere: at `to.url`, or at the database `to.database` of the same server
+ * with the same credentials. It names the role-prefixed variable, which wins over the plain one;
+ * a test hands each entry to `vi.stubEnv`, so no test outside this package names the variables
+ * (`pnpm check:db-access`). Each URL gets its own pool, so the pools of the run stay as they are.
+ */
+export function dbUrlEnv(
+  target: DbTarget,
+  to: { url: string } | { database: string },
+  role: DbRole = currentDbRole(),
+): Record<string, string> {
+  if (role === 'dispatch') throw new TypeError('dbUrlEnv: the role "dispatch" has no own names');
+  const prefix = role.toUpperCase();
+  let url: string;
+  if ('url' in to) url = to.url;
+  else {
+    const u = new URL(urlOf(role, target));
+    u.pathname = `/${to.database}`;
+    url = u.toString();
+  }
+  const name =
+    target === 'platform'
+      ? `${prefix}_PLATFORM_DATABASE_URL`
+      : target === 'tenant'
+        ? `${prefix}_TENANT_DATABASE_URL`
+        : `${prefix}_TENANT_DATABASE_URL_${target.slice('tenant:'.length).toUpperCase()}`;
+  return { [name]: url };
 }
 
 /** The tenant databases of this run: `main` alone, or `main` and `b` under `pnpm test:split`. */
@@ -288,16 +322,56 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
 
 /**
  * Test seam: runs one statement on a connection taken from the pool `getTenantDb` uses for
- * that tenant database and role, outside any transaction and without setting a tenant.
+ * that tenant database and role, outside any transaction and without setting a tenant. With
+ * `{ copy: 'reporting' }` the connection comes from the pool of that database's reporting copy.
  */
 export async function poolProbe<R extends Row = Row>(
   databaseId: string,
   text: string,
   role?: DbRole,
+  opts?: TenantDbOptions,
 ): Promise<R[]> {
   // The same default as `getTenantDb`: the process role.
-  const rows = await tenantPool(databaseId, role ?? currentDbRole()).unsafe(text);
+  const as = role ?? currentDbRole();
+  const rows =
+    opts?.copy === 'reporting'
+      ? await reportingPool(databaseId).unsafe(text)
+      : await tenantStatement(
+          await openTenantPool(databaseId, as),
+          databaseId,
+          as,
+          undefined,
+          text,
+        );
   return rows.map((row) => ({ ...row })) as unknown as R[];
+}
+
+/**
+ * The variable of a local stand-in for the reporting copy of `databaseId` (design part-32 2.15):
+ * `REPORTING_TENANT_DATABASE_URL` (`main`) or `REPORTING_TENANT_DATABASE_URL_<ID>`, set to the
+ * run's `fromRole` URL of database `fromDatabaseId` with `application_name`, so a read shows which
+ * pool ran it. Built at run time from the environment; nothing is connected.
+ */
+export function reportingStandInEnv(
+  databaseId = 'main',
+  applicationName = 'erp_reporting',
+  fromDatabaseId = databaseId,
+  fromRole: 'client' | 'admin' = 'client',
+): Record<string, string> {
+  const id = databaseId.toLowerCase();
+  if (!/^[a-z0-9_]+$/.test(id)) {
+    throw new TypeError('reportingStandInEnv: a database id is letters, digits and _');
+  }
+  const { tenantUrls } = loadDbEnv(fromRole, commandEnv(undefined));
+  const from = tenantUrls[fromDatabaseId.toLowerCase()];
+  if (!from) throw new Error(`no tenant database "${fromDatabaseId}" is configured`);
+  const url = new URL(from);
+  url.searchParams.set('application_name', applicationName);
+  const name =
+    id === 'main'
+      ? 'REPORTING_TENANT_DATABASE_URL'
+      : `REPORTING_TENANT_DATABASE_URL_${id.toUpperCase()}`;
+  return { [name]: url.toString() };
 }
 
 export { LOCAL_SUPERUSER };
@@ -403,6 +477,17 @@ export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string>
   return out;
 }
 
+/**
+ * Environment of a worker entry whose queue is a closed port: it starts and keeps trying, and takes
+ * no job of the shared test database. Merge it over the environment of the entry.
+ */
+export function closedQueueEnv(): Record<string, string> {
+  const names = Object.keys(process.env).filter((name) =>
+    /^DISPATCH_TENANT_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name),
+  );
+  return Object.fromEntries(names.map((name) => [name, 'postgres://nobody:none@127.0.0.1:1/none']));
+}
+
 /** A `withTempObjects` session: `query` sends a statement as it is; `attempt` isolates one. */
 export interface TempConn extends SqlRunner {
   /** One statement inside a savepoint: its rows, or the error, without ending the transaction. */
@@ -415,6 +500,10 @@ export interface TempConn extends SqlRunner {
 /** Statements a `withTempObjects` session refuses: they would end or leave its transaction. */
 const TEMP_SESSION_REFUSED =
   /^\s*(begin|start\s+transaction|commit|end|rollback|abort|savepoint|release|prepare\s+transaction|reset|discard|set\s+(local\s+|session\s+)?session\s+authorization)\b/i;
+
+/** A role of `withTempObjects`; `finder_import`: tenancy.md §1.10. */
+export type TempRole = 'client' | 'admin' | 'dispatch' | 'finder_import';
+export const TEMP_ROLES: readonly TempRole[] = ['client', 'admin', 'dispatch', 'finder_import'];
 
 /**
  * Runs `fn` as the given app role (`erp_<role>`) in one transaction that may create temporary
@@ -445,11 +534,11 @@ const TEMP_SESSION_REFUSED =
  * signed in as a superuser. Tests never send any of these.
  */
 export async function withTempObjects<T>(
-  role: 'client' | 'admin' | 'dispatch',
+  role: TempRole,
   target: DbTarget,
   fn: (conn: TempConn) => Promise<T>,
 ): Promise<T> {
-  if (role !== 'client' && role !== 'admin' && role !== 'dispatch') {
+  if (!TEMP_ROLES.includes(role)) {
     throw new TypeError(`withTempObjects: "${String(role)}" is not an app role`);
   }
   if (role === 'dispatch' && target === 'platform') {
@@ -462,10 +551,7 @@ export async function withTempObjects<T>(
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
-    types: {
-      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-    },
+    types: JSON_TYPES,
   });
   const run = async <R extends Row>(text: string, params: readonly unknown[] = []) => {
     const rows = await sql.unsafe(text, params as never[]);
@@ -566,7 +652,11 @@ export async function scratchQueue(options: ScratchQueueOptions = {}): Promise<S
   const schema = `${SCRATCH_QUEUE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
   const target: DbTarget = databaseId === 'main' ? 'tenant' : `tenant:${databaseId}`;
   const asMigrator = async (text: string): Promise<void> => {
-    const sql = postgres(urlOf('migrator', target), { max: 1, onnotice: () => {} });
+    const sql = postgres(urlOf('migrator', target), {
+      max: 1,
+      onnotice: () => {},
+      types: JSON_TYPES,
+    });
     try {
       // Several statements in one simple query (the plan carries its own BEGIN and COMMIT).
       await sql.unsafe(text).simple();

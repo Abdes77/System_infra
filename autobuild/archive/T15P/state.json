@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-20T22:25:45Z",
+  "runner": "01Mqro951rogCHmjbbaViqK8",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T15PS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T15PS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T02:47:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T03:49:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2"
+      ],
+      "done_at": "2026-12-21T05:02:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS05": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; TAX_PROVIDER=stripe pnpm test:live tax-provider",
+          "missing": [
+            "STRIPE_TAX_API_KEY",
+            "STRIPE_TAX_LIVE_ACCOUNT"
+          ]
+        }
+      ],
+      "done_at": "2026-12-21T05:56:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T06:58:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS07": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T15PS08": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T10:18:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS01a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T01:45:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15PS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T09:01:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T15PS01a",
+    "T15PS02",
+    "T15PS03",
+    "T15PS04",
+    "T15PS05",
+    "T15PS06",
+    "T15PS07",
+    "T15PS08"
+  ],
+  "watchdog": "trig_014UfhrnPgSy8MbvvdZ3Azby",
+  "runner_started_at": "2026-12-20T22:25:52Z",
+  "finished_at": "2026-12-21T10:18:32Z"
+}

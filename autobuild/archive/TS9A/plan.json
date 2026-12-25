@@ -1,0 +1,852 @@
+{
+  "version": 1,
+  "project": "erp-final-TS9A",
+  "branch": "claude/final-build-ts9a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmk2rLkBb6BY7pTjP86",
+  "requirements": {
+    "Q32.1": "getTenantDb(tenantId, role?, { copy: 'reporting' }) and tenantDbFor(tenantId, role, env?, opts?); TenantDbOptions and the optional TenantReadTx.source and .asOf in contract.ts; nothing changes without the option; source and asOf set in every read of an option handle",
+    "Q32.2": "Role client reads on the copy when REPORTING_TENANT_DATABASE_URL[_<ID>] names one for the tenant's database and reportingState says usable, else on the database itself; any other role never uses it; the same prologue with REPORTING_STATEMENT_TIMEOUT_MS (default 30,000); proven with a stand-in whose application_name is erp_reporting",
+    "Q32.3": "reportingState (10 s cache) per design 2.13; lag above REPORTING_MAX_LAG_SECONDS (300), an error or a refused connection reads the database itself with one reporting.fallback line per 10 s per database; a recovery conflict reruns once on the database itself; setReportingProbeForTests",
+    "Q32.4": "commitChange with a reporting handle rejects with TypeError('the reporting copy is read-only') before any statement: nothing written anywhere",
+    "Q32.5": "The K1 cases of design 5.1 exist and pass: only A's rows, no tenant left on a pooled connection, admin and migrator never use the copy, an unused database id is never opened, the fallback gives the same rows, the CSV export through the copy equals the export on the database under the caller's policy",
+    "Q32.6": "records.exportCsv builds its store on the reporting handle with the request's schema, policy and actor; its output gains an optional asOf; the file, the other members and records.importCsv are unchanged",
+    "Q32.7": "pnpm db:reporting status (tools/db/reporting.mjs) prints configured, usable, lag and asOf per database id with a reporting variable and exits 0 also with none; .env.example lists the four variables",
+    "Q32.8": "pnpm db:replica start|stop|status makes and runs a local hot standby (pg_basebackup -R -X stream, port 5434); pnpm test:replica runs packages/db/test/reporting.replica.test.ts on it and stops it; the file is outside the default vitest run; suite test:replica; a sandbox refusal is recorded, never passed",
+    "Q32.9": "pnpm perf:csv records KR2 in docs/KPI_LOG.md; docs/HUMAN_TODO.md gains the TS9A lines of design 8; docs/ARCHITECTURE.md and docs/RUNBOOK.md gain a section Reporting copy (and docs/HOWTO.md how a heavy read uses it)"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; the TS9A cases 1 to 6 included; every tenant table, procedure and job covered",
+      "how": "kpi:k1 in pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K1 (also pnpm kpi:k1 --gate in TS9AS05)",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "kpi:k2 in pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K2",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "KR1",
+      "name": "Reads on a real standby",
+      "target": "the suite passes (recorded as not run, never as passed, when the sandbox refuses the standby)",
+      "how": "suite test:replica (pnpm test:replica) in pnpm accept:run --strict; KPI_LOG row",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "KR2",
+      "name": "CSV export of 50,000 rows through the reporting handle",
+      "target": "recorded; at most 20 % slower than without, on the stand-in",
+      "how": "pnpm perf:csv writes a KR2 row in docs/KPI_LOG.md and exits 1 above 20 %",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "K3",
+      "name": "List and totals at 2,000,000 records",
+      "target": "at target and not worse than at the start commit 336fbc57 (25 % + 5 ms list, 25 % + 50 ms totals)",
+      "how": "pnpm kpi:k3 in a worktree at the start commit and pnpm kpi:k3 --gate at the end, compared by the check of TS9AS08",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade without failed requests",
+      "target": "0 failed (at target)",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to workspace",
+      "target": "at target and not worse than at the start commit (25 % + 0.5 s)",
+      "how": "pnpm kpi:k5 at the start commit and --gate at the end",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "at target and not worse than at the start commit (25 % + 5 ms, shell + 0.5 kB)",
+      "how": "pnpm kpi:k6 at the start commit and --gate at the end",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "100 %, not lower than at the start commit",
+      "how": "pnpm kpi:k7 at the start commit and --gate at the end",
+      "step": "TS9AS08a"
+    },
+    {
+      "id": "E2E",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json; no new browser test",
+      "how": "test:e2e in pnpm accept:run --strict and node tools/accept/run.mjs --floor",
+      "step": "TS9AS08a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The reporting copy: the getTenantDb option, fallback and status, the CSV export, a real standby, isolation, cost, integration"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TS9AS01",
+      "title": "The reporting option of getTenantDb in @erp/db: options, pool choice, reportingState, read-only refusal, tenancy.md §4.1",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The way into tenant data changes (a second pool, the role rule, the identity check of the copy's URL, the read-only refusal, the frozen clauses) and needs judgment although design 4.1 fixes the contract, so opus at high; its review is the independent section-12 review by an agent that did not see the work, on opus at high instead of the spec's Fable (owed, autobuild/FABLE_OWED.md).",
+      "depends_on": [],
+      "covers": [
+        "Q32.1",
+        "Q32.2",
+        "Q32.4"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/reporting.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        "bash -c 'n=$(grep -c \"\\.begin(\" packages/db/src/tenant-db.ts); [ \"$n\" -eq 1 ] || { echo \"tenant-db.ts must keep exactly one .begin( (inTenantTransaction); found $n\"; exit 1; }; for f in $(grep -l \"set_config(.app\\.tenant_id\" packages/db/src/*.ts); do case \"$f\" in packages/db/src/isolation-probe.ts|packages/db/src/snapshot.ts|packages/db/src/tenant-db.ts|packages/db/src/testing.ts) ;; *) echo \"$f sets app.tenant_id: a reporting read must use the one prologue of tenant-db.ts\"; exit 1;; esac; done; echo \"one prologue\"'",
+        "bash -c 'changed=$(git diff --name-only HEAD -- packages apps tools | grep -E \"(^|/)test/|\\.test\\.tsx?$\" | grep -vE \"^packages/db/test/(write-path/exports\\.test\\.ts|contract/tenant-context\\.test\\.ts)$\" || true); [ -z \"$changed\" ] || { echo \"existing test files changed: $changed\"; exit 1; }; echo \"existing tests unchanged\"'",
+        "bash -c 'grep -q \"opts\\.copy = .reporting.\" docs/contracts/tenancy.md || { echo \"tenancy.md §4.1 misses the TS9A sentence\"; exit 1; }; grep -qE \"^- CONTRACT .*docs/contracts/tenancy\\.md.*TS9AS01\\.review\\.md\" docs/DECISIONS.md || { echo \"no record line for tenancy.md naming autobuild/reports/TS9AS01.review.md\"; exit 1; }; sed -n \"/^## 9\\./,/^## 10\\./p\" docs/contracts/tenancy.md | grep -q reportingStandInEnv || { echo \"tenancy.md section 9 misses the rows of the new test helpers\"; exit 1; }; grep -q \"unsafeReason\" packages/db/src/reporting.ts packages/db/src/tenant-db.ts || { echo \"the copy identity check must reuse unsafeReason of role-safety.ts\"; exit 1; }'",
+        "bash -c 'grep -qF \"TS9AS01: reuse existing inTenantTransaction and poolOfUrl instead of port\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS01: reuse existing inTenantTransaction and poolOfUrl instead of port\"; exit 1; }; grep -qF \"TS9AS01: reuse existing urlsNamed of env.ts and poolProbe of testing.ts instead of port\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS01: reuse existing urlsNamed of env.ts and poolProbe of testing.ts instead of port\"; exit 1; }; grep -qF \"TS9AS01: reuse existing role-safety check instead of port\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS01: reuse existing role-safety check instead of port\"; exit 1; }; grep -qF \"TS9AS01: checked main for reporting, replica and standby code\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS01: checked main for reporting, replica and standby code\"; exit 1; }'",
+        "bash -c 'for v in REPORTING_TENANT_DATABASE_URL= REPORTING_MAX_LAG_SECONDS= REPORTING_STATEMENT_TIMEOUT_MS= REPORTING_TENANT_DATABASE_URL_; do grep -q \"$v\" .env.example || { echo \".env.example misses $v\"; exit 1; }; done'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "packages/db/test/contract/client-role.allow.json",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/config",
+        "apps",
+        "templates",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/dev",
+        "tools/perf",
+        "tools/db",
+        "package.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS02",
+      "title": "Fallback log line, recovery-conflict retry and pnpm db:reporting status",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two reruns of reads into tenant data (recovery conflict and connection failure, at most one in total), a rate-limited log line and a command shaped like db:storage; the error classification needs care, so opus at high; it changes the read path into tenant data, so the independent section-12 review on opus at high (Fable second look owed).",
+      "depends_on": [
+        "TS9AS01"
+      ],
+      "covers": [
+        "Q32.3",
+        "Q32.7"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/reporting",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/db/reporting.test.ts",
+          "timeout_s": 600
+        },
+        "bash -c 'out=$(env -u REPORTING_TENANT_DATABASE_URL pnpm -s db:reporting status 2>&1); s=$?; echo \"$out\"; [ $s -eq 0 ] || { echo \"exit $s with no copy configured\"; exit 1; }; echo \"$out\" | grep -qx \"no reporting copy is configured\" || { echo \"missing the line: no reporting copy is configured\"; exit 1; }'",
+        {
+          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; u=$(grep \"^CLIENT_TENANT_DATABASE_URL=\" .env.test | cut -d= -f2-); out=$(REPORTING_TENANT_DATABASE_URL=\"$u?application_name=erp_reporting\" pnpm -s db:reporting status --target test 2>&1); s=$?; echo \"$out\" | sed -E \"s#postgres(ql)?://[^ ]*#<url>#g\"; [ $s -eq 0 ] || exit 1; echo \"$out\" | grep -qE \"^main configured=yes usable=yes lag=0s asOf=[0-9]{4}-\" || { echo \"no usable line for main\"; exit 1; }; if echo \"$out\" | grep -q \"postgres://\"; then echo \"the status printed a URL\"; exit 1; fi'",
+          "timeout_s": 300
+        },
+        "bash -c 'grep -qF \"TS9AS02: reuse existing tools/db/storage.mjs command shape, commandEnv and reportingState for pnpm db:reporting instead of port\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS02: reuse existing tools/db/storage.mjs command shape, commandEnv and reportingState for pnpm db:reporting instead of port\"; exit 1; }'",
+        "bash -c 'n=$(grep -c \"\\.begin(\" packages/db/src/tenant-db.ts); [ \"$n\" -eq 1 ] || { echo \"tenant-db.ts must keep exactly one .begin( (inTenantTransaction); found $n\"; exit 1; }; for f in $(grep -l \"set_config(.app\\.tenant_id\" packages/db/src/*.ts); do case \"$f\" in packages/db/src/isolation-probe.ts|packages/db/src/snapshot.ts|packages/db/src/tenant-db.ts|packages/db/src/testing.ts) ;; *) echo \"$f sets app.tenant_id: a reporting read must use the one prologue of tenant-db.ts\"; exit 1;; esac; done; echo \"one prologue\"'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "apps",
+        "templates",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/dev",
+        "tools/perf",
+        ".env.example"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS03a",
+      "title": "The CSV export reads the reporting copy through the record store, with asOf",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A small change whose risk is the caller's policy on the copy; the brief fixes the route (a second store with the request's deps, the earliest-asOf wrapper), so opus at medium; the independent section-12 review on opus at high checks that no read skips the store and no dep differs from the request's store (Fable second look owed). Rescue replacement of TS9AS03 (18 December 2026): TS9AS03's work was complete, but one check had a shell-quoting defect (the apostrophe of \"export's\" inside a single-quoted bash -c) and could never pass; this step re-applies the parked work and proves it with the corrected check.",
+      "depends_on": [
+        "TS9AS01"
+      ],
+      "covers": [
+        "Q32.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/csv",
+          "timeout_s": 900
+        },
+        "bash -c 'f=packages/server/src/procedures/csv.ts; grep -qE \"copy: .reporting.\" $f && grep -q \"createRecordStore\" $f || { echo \"the export must build its store with createRecordStore on getTenantDb(..., { copy: reporting })\"; exit 1; }; if awk \"/importCsv:/,0\" $f | grep -qE \"copy: .reporting.\"; then echo \"the import must not use the reporting copy\"; exit 1; fi; grep -qE \"asOf: z\\.string\\(\\)(\\.[a-z]+\\([^)]*\\))*\\.optional\\(\\)\" packages/api-contract/src/contract/records.ts || { echo \"the exportCsv output misses the optional asOf\"; exit 1; }'",
+        "git diff --quiet HEAD -- packages/server/test/csv/csv.test.ts packages/server/test/csv/csv-attachments.test.ts packages/server/test/csv/csv-dry-numbered.test.ts packages/server/test/csv/csv-multi-reference.test.ts packages/server/test/csv/csv-org-unit.test.ts packages/server/test/csv/csv-record-index.test.ts",
+        "bash -c 'grep -q \"UI_DEFERRED\" autobuild/reports/TS9AS03a.md || { echo \"the report misses the UI_DEFERRED line\"; exit 1; }'",
+        "bash -c 'grep -qF \"TS9AS03: reuse existing record store\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS03: reuse existing record store\"; exit 1; }; grep -qF \"TS9AS03: the export'\\''s asOf is the earliest tx.asOf\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS03: the export'\\''s asOf is the earliest tx.asOf\"; exit 1; }'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/db/src",
+        "packages/db/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server-admin",
+        "apps",
+        "templates",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/dev",
+        "tools/perf",
+        "tools/db",
+        ".env.example",
+        "package.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS04",
+      "title": "A local hot standby (pnpm db:replica) and the test:replica suite (KR1)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Process handling of a real standby on this machine's Debian layout, cleanup on every exit path, the vitest exclusion and the acceptance time budget need judgment and trial, so opus at high; its own checks prove the suite, the exclusion, the cleanup and the budget; the review is opus at high (owner rule) on cleanup after failure, error and SIGINT, the refusal escape hatch, the exclusion and lowered timeouts.",
+      "depends_on": [
+        "TS9AS01"
+      ],
+      "covers": [
+        "Q32.8"
+      ],
+      "checks": [
+        {
+          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:replica; s=$?; [ $s -eq 0 ] && exit 0; if [ $s -eq 3 ] && grep -qF \"TS9AS04: the local standby could not run in this sandbox\" docs/DECISIONS.md && grep -q \"pnpm test:replica\" docs/HUMAN_TODO.md; then echo \"the sandbox refused the standby: recorded, KR1 not run\"; exit 0; fi; exit 1'",
+          "timeout_s": 1800
+        },
+        "bash -c 'out=$(pnpm -s db:replica status 2>&1); echo \"$out\"; [ \"$out\" = \"replica: not running\" ] || { echo \"the standby must be stopped after the suite\"; exit 1; }; if pg_isready -q -h 127.0.0.1 -p 5434; then echo \"something still answers on 5434\"; exit 1; fi'",
+        {
+          "cmd": "bash -c 'out=$(pnpm test packages/db/test/reporting.replica.test.ts 2>&1); echo \"$out\" | tail -4; echo \"$out\" | grep -q \"No test files found\" || { echo \"reporting.replica.test.ts is collected by the default run\"; exit 1; }'",
+          "timeout_s": 300
+        },
+        "node -e \"const cp=require('node:child_process');const now=require('./tools/accept/suites.json').suites;const was=JSON.parse(cp.execSync('git show HEAD:tools/accept/suites.json',{encoding:'utf8'})).suites;const r=now.find((x)=>x.id==='test:replica');if(!r||r.command!=='pnpm test:replica'||r.step!=='TS9AS04'||!(r.timeout>0)){console.error('suite test:replica missing or wrong');process.exit(1)}const core=now.filter((x)=>!x.extras).reduce((a,x)=>a+x.timeout,0);if(core>12600){console.error('core timeouts '+core+' s are over 12600');process.exit(1)}for(const w of was){const n=now.find((x)=>x.id===w.id);if(!n){console.error('suite dropped: '+w.id);process.exit(1)}if(n.minPassed!==w.minPassed){console.error('minPassed changed: '+w.id);process.exit(1)}if(n.timeout>w.timeout){console.error('timeout raised: '+w.id);process.exit(1)}}console.log('suites ok, core '+core+' s')\"",
+        "bash -c 'grep -qF \"TS9AS04: reuse existing opt-in exclusion of vitest.config.ts\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS04: reuse existing opt-in exclusion of vitest.config.ts\"; exit 1; }; grep -qF \"TS9AS04: reuse existing tools/db/lib.mjs\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS04: reuse existing tools/db/lib.mjs\"; exit 1; }; grep -qF \"TS9AS04: the standby folder is .tmp/replica\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS04: the standby folder is .tmp/replica\"; exit 1; }'",
+        {
+          "cmd": "bash -c 'a=$(pnpm -s exec vitest list --filesOnly 2>/dev/null | sort -u); b=$(ERP_REPLICA_TESTS=1 pnpm -s exec vitest list --filesOnly 2>/dev/null | sort -u); [ -n \"$a\" ] || { echo \"vitest list printed nothing\"; exit 1; }; d=$(diff <(echo \"$a\") <(echo \"$b\") | grep \"^[<>]\"); echo \"$d\"; [ $(echo \"$d\" | grep -c .) -eq 1 ] && echo \"$d\" | grep -qE \"^> .*packages/db/test/reporting\\.replica\\.test\\.ts\" || { echo \"the opt-in must add exactly packages/db/test/reporting.replica.test.ts\"; exit 1; }'",
+          "timeout_s": 600
+        },
+        "bash -c 'f=autobuild/reports/TS9AS04.md; grep -q \"measured with erp_perf seeded\" $f && grep -q \"du -sh\" $f && grep -q \"df -h\" $f || { echo \"the report misses the measurement with erp_perf seeded, du -sh or df -h\"; exit 1; }'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/db/src",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "apps",
+        "templates",
+        "tools/dev",
+        "tools/perf",
+        ".env.example"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS05",
+      "title": "Isolation cases of the reporting copy (K1, design 5.1) and the threat-model row",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding a path by which the copy could cross a tenant needs judgment, and a leak found is fixed and recorded as a finding in the same step, so opus at high; tenant isolation needs the independent opus-high review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; Fable second look owed).",
+      "depends_on": [
+        "TS9AS02",
+        "TS9AS03a"
+      ],
+      "covers": [
+        "Q32.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/reporting-copy.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash -c 'ERP_TEST_ENV=split pnpm test:contract packages/server/test/isolation/reporting-copy.test.ts'",
+          "timeout_s": 900
+        },
+        "bash -c 'for n in 1 2 3 4 5 6 7; do grep -q \"TS9A case $n:\" packages/server/test/isolation/reporting-copy.test.ts || { echo \"missing TS9A case $n\"; exit 1; }; done'",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "bash -c 'grep -q \"Reporting copy (track TS9A)\" docs/THREAT_MODEL.md || { echo \"THREAT_MODEL misses the TS9A row\"; exit 1; }; node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --closed TS9AS05'",
+        "bash -c 'grep -qF \"TS9AS05: the K1 cases of the reporting copy\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS05: the K1 cases of the reporting copy\"; exit 1; }; grep -qF \"TS9AS05: the reporting copy is a physical copy\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS05: the reporting copy is a physical copy\"; exit 1; }; grep -qF \"TS9AS05: peak connections during pnpm test:split:\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS05: peak connections during pnpm test:split:\"; exit 1; }'",
+        "bash -c 'n=$(grep -c \"\\.begin(\" packages/db/src/tenant-db.ts); [ \"$n\" -eq 1 ] || { echo \"tenant-db.ts must keep exactly one .begin( (inTenantTransaction); found $n\"; exit 1; }; for f in $(grep -l \"set_config(.app\\.tenant_id\" packages/db/src/*.ts); do case \"$f\" in packages/db/src/isolation-probe.ts|packages/db/src/snapshot.ts|packages/db/src/tenant-db.ts|packages/db/src/testing.ts) ;; *) echo \"$f sets app.tenant_id: a reporting read must use the one prologue of tenant-db.ts\"; exit 1;; esac; done; echo \"one prologue\"'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation/registry.ts",
+        "packages/server/test/isolation/api.ts",
+        "packages/server/test/isolation/faults.ts",
+        "packages/server/test/isolation-inputs",
+        "packages/api-contract",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server-admin",
+        "apps",
+        "templates",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/dev",
+        "tools/perf",
+        "tools/db",
+        "package.json",
+        ".env.example"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS06",
+      "title": "The cost of a 50,000-row CSV export on the copy (pnpm perf:csv, KR2)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A timing harness that follows tools/perf/writes.ts with the row format and the rules written in the brief, proven by running it and its unit test, so sonnet at medium; the opus-high review (owner rule) enforces reuse of the existing harness (a duplicate is a MUST finding), equal warm-up and alternation, and proof that each copy export ran on the copy.",
+      "depends_on": [
+        "TS9AS03a"
+      ],
+      "covers": [
+        "Q32.9"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/perf/test/csv.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm perf:csv'",
+          "timeout_s": 1800
+        },
+        "node tools/checks/kpi-log.mjs KR2",
+        "bash -c 'git diff --quiet HEAD -- packages apps || { echo \"the perf step changed product code\"; exit 1; }'",
+        "bash -c 'grep -qF \"TS9AS06: reuse existing tools/perf/writes.ts harness\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS06: reuse existing tools/perf/writes.ts harness\"; exit 1; }'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages",
+        "apps",
+        "templates",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/dev",
+        "tools/db",
+        ".env.example"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS07",
+      "title": "Integrate: the copy in the local stack if it costs the browser suite nothing, every part run together",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Running every part together, one environment line in stack.mjs, a measured decision and seam repairs with tests, so opus at medium; its review is the independent whole-track section-12 review on opus at high with an explicit isolation remit (Fable second look owed).",
+      "depends_on": [
+        "TS9AS02",
+        "TS9AS03a",
+        "TS9AS04",
+        "TS9AS05",
+        "TS9AS06"
+      ],
+      "covers": [
+        "Q32.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/reporting packages/server/test/csv",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e'",
+          "timeout_s": 2400
+        },
+        "bash -c 'for p in 3000 3001 3101; do if (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; then echo \"port $p still answers: stop the servers you started\"; exit 1; fi; done; if pg_isready -q -h 127.0.0.1 -p 5434; then echo \"the standby still answers on 5434\"; exit 1; fi; echo \"no server left running\"'",
+        "git diff --quiet HEAD -- e2e playwright.config.ts tools/accept/suites.json tools/dev/lib.mjs tools/db/local-env.test.ts",
+        "bash -c 'n=$(grep -c \"\\.begin(\" packages/db/src/tenant-db.ts); [ \"$n\" -eq 1 ] || { echo \"tenant-db.ts must keep exactly one .begin( (inTenantTransaction); found $n\"; exit 1; }; for f in $(grep -l \"set_config(.app\\.tenant_id\" packages/db/src/*.ts); do case \"$f\" in packages/db/src/isolation-probe.ts|packages/db/src/snapshot.ts|packages/db/src/tenant-db.ts|packages/db/src/testing.ts) ;; *) echo \"$f sets app.tenant_id: a reporting read must use the one prologue of tenant-db.ts\"; exit 1;; esac; done; echo \"one prologue\"'",
+        "bash -c 'grep -qF \"TS9AS07: peak connections during pnpm test:split:\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS07: peak connections during pnpm test:split:\"; exit 1; }'",
+        "bash -c 'grep -q \"^TS9AS07: the local stack\\|TS9AS07: the local stack\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the TS9AS07 line\"; exit 1; }; grep -q \"Plan changes needed:\" autobuild/reports/TS9AS07.md || { echo \"the report misses Plan changes needed:\"; exit 1; }'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "tools/accept",
+        "vitest.config.ts",
+        "tools/dev/lib.mjs",
+        "tools/db/local-env.test.ts",
+        "packages/api-contract",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server-admin",
+        "apps",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS9AS08a",
+      "title": "Acceptance run of track TS9A (K1, K2, KR1, KR2, K3 to K7 against the start commit, browser suite)",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and records readings, repairs nothing (a failure is BLOCKED for the rescue), and the checks rerun every command, so sonnet at medium with no review; skip_verify because the strict acceptance run includes verify. Changed after the merge of main (23 December 2026): compared with main 4a3dfb7e; the full verify and K1 run to their end outside the suite limits, which are not raised. Rescue replacement of TS9AS08 (23 December 2026): its work was complete, but the check that reads the full run's result file stood after three commands that empty its folder and could never pass; same requirements, corrected order.",
+      "depends_on": [
+        "TS9AS01",
+        "TS9AS02",
+        "TS9AS03a",
+        "TS9AS04",
+        "TS9AS05",
+        "TS9AS06",
+        "TS9AS07"
+      ],
+      "covers": [
+        "Q32.1",
+        "Q32.2",
+        "Q32.3",
+        "Q32.4",
+        "Q32.5",
+        "Q32.6",
+        "Q32.7",
+        "Q32.8",
+        "Q32.9"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node -e \"const cp=require('node:child_process');const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const head=Number(cp.execSync('git log -1 --format=%ct -- packages apps tools templates e2e package.json vitest.config.ts',{encoding:'utf8'}))*1000;if(!j.success||j.numFailedTests>0){console.error('the last full test run failed: '+j.numFailedTests);process.exit(1)}if(j.numPassedTests<59000){console.error('not a full run: '+j.numPassedTests+' tests');process.exit(1)}if(j.startTime<head){console.error('the last full run is older than the code');process.exit(1)}console.log('full run after the last code change: '+j.numPassedTests+' passed, 0 failed')\"",
+        "bash -c 'for s in TS9AS01 TS9AS02 TS9AS03a TS9AS04 TS9AS05 TS9AS06 TS9AS07 TS9AMERGE; do test -s autobuild/reports/$s.review.md || { echo \"missing review report $s\"; exit 1; }; done'",
+        {
+          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null; pnpm perf:seed >/dev/null; pnpm exec tsx tools/db/prune-test-tenants.mjs --all || echo \"prune left some tenants\"; only=test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2; if grep -qF \"TS9AS04: the local standby could not run in this sandbox\" docs/DECISIONS.md; then pnpm accept:run --only test:replica || echo \"test:replica recorded as not run\"; else only=\"$only,test:replica\"; fi; echo \"suites: $only\"; pnpm accept:run --only \"$only\" --strict'",
+          "timeout_s": 9000
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        "node tools/db/ensure.mjs",
+        "pnpm typecheck",
+        "pnpm lint",
+        "pnpm check",
+        "node tools/accept/run.mjs --floor",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2",
+        "bash -c 'for s in TS9AS01 TS9AS02 TS9AS03 TS9AS04 TS9AS05 TS9AS06 TS9AS07 TS9AS08 TS9AS03a TS9AS08a; do node tools/checks/findings.mjs --closed $s || exit 1; done'",
+        "node -e \"const f=JSON.parse(require('node:fs').readFileSync('docs/security/findings.json','utf8'));const bad=f.filter((x)=>String(x.step).startsWith('TS9A')&&['high','critical'].includes(x.severity)&&!x.closedBy);if(bad.length){console.error('open high findings of TS9A: '+bad.map((x)=>x.id).join(', '));process.exit(1)}console.log('no open high finding of TS9A')\"",
+        {
+          "cmd": "bash -c 'pnpm kpi:k3 --gate && pnpm kpi:k4 --gate && pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate'",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "pnpm perf:csv",
+          "timeout_s": 1800
+        },
+        "node -e \"const fs=require('node:fs');const was=JSON.parse(fs.readFileSync('autobuild/reports/TS9AS08.kpi-start.json','utf8'));if(was.commit!=='4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'){console.error('kpi-start.json is not from the start commit 4a3dfb7e');process.exit(1)}const now=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'));const bad=[];for(const k of ['K3','K4','K5','K6','K7']){if(!now[k]||!now[k].pass)bad.push(k+' misses its target or has no reading')}for(const k of ['K3','K5','K6','K7']){if(!was[k])bad.push(k+' has no start reading')}const total=(e)=>{const m=/grouped total ([0-9.]+) ms/.exec((e&&e.detail)||'');return m?Number(m[1]):null};if(was.K3&&now.K3){if(now.K3.value>was.K3.value*1.25+5)bad.push('K3 list p95 '+now.K3.value+' ms, at start '+was.K3.value);const a=total(was.K3),b=total(now.K3);if(a===null||b===null)bad.push('K3 grouped total not found');else if(b>a*1.25+50)bad.push('K3 grouped total '+b+' ms, at start '+a)}if(was.K5&&now.K5&&now.K5.value>was.K5.value*1.25+0.5)bad.push('K5 '+now.K5.value+' s, at start '+was.K5.value);if(was.K6&&now.K6){if(now.K6.value.navP95Ms>was.K6.value.navP95Ms*1.25+5)bad.push('K6 navigation p95 '+now.K6.value.navP95Ms+' ms, at start '+was.K6.value.navP95Ms);if(now.K6.value.shellKb>was.K6.value.shellKb+0.5)bad.push('K6 shell '+now.K6.value.shellKb+' kB, at start '+was.K6.value.shellKb)}if(was.K7&&now.K7&&now.K7.value<was.K7.value)bad.push('K7 '+now.K7.value+', at start '+was.K7.value);if(bad.length){console.error('K3 to K7: '+bad.join('; '));process.exit(1)}console.log('K3 to K7 at target and not worse than at the track start')\"",
+        "node -e \"const cp=require('node:child_process');const was=JSON.parse(cp.execSync('git show '+'4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'+':autobuild/kpi.json',{encoding:'utf8'}));const got=JSON.parse(require('node:fs').readFileSync('autobuild/reports/TS9AS08.kpi-start.json','utf8'));const same=['K3','K5','K6'].filter((k)=>was[k]&&got[k]&&JSON.stringify(was[k].value)===JSON.stringify(got[k].value)&&was[k].detail===got[k].detail);if(same.length){console.error('start readings copied from the commit, not measured: '+same.join(', '));process.exit(1)}console.log('start readings are fresh')\"",
+        "bash -c 'if git worktree list | grep -q ts9a-start; then echo \"the start-commit worktree is still registered: remove it\"; exit 1; fi'",
+        "bash -c 'for p in 3000 3001 3101; do if (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; then echo \"port $p still answers: stop the servers you started\"; exit 1; fi; done; if pg_isready -q -h 127.0.0.1 -p 5434; then echo \"the standby still answers on 5434\"; exit 1; fi; echo \"no server left running\"'",
+        "bash -c 'for k in K1 K2 K3 K4 K5 K6 K7 KR1 KR2 \"Browser suite\"; do grep -qE \"^\\| *[0-9-]+ *\\| *TS9AS08 *\\| *$k *\\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no TS9AS08 row for $k\"; exit 1; }; done'",
+        "bash -c 'for l in \"Suites:\" \"K1:\" \"K2:\" \"KR1:\" \"KR2:\" \"K3:\" \"K4:\" \"K5:\" \"K6:\" \"K7:\" \"Browser suite:\" \"Frozen:\" \"Reviews:\" \"Verify: exit 0\" \"Time limits:\" \"For the chain session:\"; do grep -q \"$l\" autobuild/reports/TS9AS08a.md || { echo \"report misses $l\"; exit 1; }; done'",
+        "bash -c 'git diff --quiet HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml pnpm-workspace.yaml .dependency-cruiser.cjs vitest.config.ts playwright.config.ts || { echo \"code, a test or a tool changed\"; git diff --stat HEAD -- packages apps tools templates e2e; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps tools templates e2e); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        ".env.example"
+      ],
+      "review": null
+    },
+    {
+      "id": "TS9AS09",
+      "title": "Documents of track TS9A: ARCHITECTURE, RUNBOOK, HOWTO, HUMAN_TODO, BUILD_REPORT (added lines only)",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose headings and names the brief lists and whose facts come from the code and the reports, plus the commits of the owed Fable rows; the checks prove added lines only, the headings, the names and the report checks; the opus-high review (owner rule) checks the sections against the code. Gate per autobuild/CHAIN_C.md difference 8 (22 December 2026): the full verify runs to its end in the step, main alone being over 1,000 s.",
+      "depends_on": [
+        "TS9AS08a"
+      ],
+      "covers": [
+        "Q32.9"
+      ],
+      "checks": [
+        "node -e \"const cp=require('node:child_process');const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const head=Number(cp.execSync('git log -1 --format=%ct -- packages apps tools templates e2e package.json vitest.config.ts',{encoding:'utf8'}))*1000;if(!j.success||j.numFailedTests>0){console.error('the last full test run failed: '+j.numFailedTests);process.exit(1)}if(j.numPassedTests<59000){console.error('not a full run: '+j.numPassedTests+' tests');process.exit(1)}if(j.startTime<head){console.error('the last full run is older than the code');process.exit(1)}console.log('full run after the last code change: '+j.numPassedTests+' passed, 0 failed')\"",
+        "bash -c 'git diff --numstat HEAD -- docs | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed in docs/: only added lines are allowed\"; exit 1; }'",
+        "bash -c 'grep -q \"^## Reporting copy (track TS9A)\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses the section\"; exit 1; }; sec=$(sed -n \"/^## Reporting copy (track TS9A)/,/^## /p\" docs/ARCHITECTURE.md); for w in getTenantDb reportingState setReportingProbeForTests reportingStandInEnv REPORTING_TENANT_DATABASE_URL REPORTING_MAX_LAG_SECONDS REPORTING_STATEMENT_TIMEOUT_MS reporting.fallback exportCsv asOf test:replica perf:csv; do echo \"$sec\" | grep -q \"$w\" || { echo \"the ARCHITECTURE section misses $w\"; exit 1; }; done'",
+        "bash -c 'grep -q \"^## Reporting copy\" docs/RUNBOOK.md && sed -n \"/^## Reporting copy/,/^## /p\" docs/RUNBOOK.md | grep -q \"pnpm db:reporting status\" || { echo \"RUNBOOK misses the section or the status command\"; exit 1; }; grep -q \"^## Make a heavy read use the reporting copy\" docs/HOWTO.md || { echo \"HOWTO misses the section\"; exit 1; }'",
+        "bash -c 'for w in \"A read replica for reports\" \"REPORTING_MAX_LAG_SECONDS\" \"REPORTING_STATEMENT_TIMEOUT_MS\" \"monitoring that the reads ran on the replica\"; do grep -q \"$w\" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO misses: $w\"; exit 1; }; done'",
+        "bash -c 'grep -q \"^## Final build, track TS9A\" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT misses the TS9A section\"; exit 1; }; sec=$(sed -n \"/^## Final build, track TS9A/,/^## /p\" docs/BUILD_REPORT.md); for q in Q32.1 Q32.2 Q32.3 Q32.4 Q32.5 Q32.6 Q32.7 Q32.8 Q32.9 KR1 KR2 TS9AS01; do echo \"$sec\" | grep -q \"$q\" || { echo \"the TS9A section of BUILD_REPORT misses $q\"; exit 1; }; done'",
+        "node tools/checks/findings.mjs --report",
+        "bash -c 'if grep -E \"^\\| TS9A \\|\" autobuild/FABLE_OWED.md | grep -q \"filled at review\"; then echo \"a TS9A row of autobuild/FABLE_OWED.md still says filled at review\"; exit 1; fi'",
+        "bash -c 'out=$(node tools/checks/report.mjs 2>&1); if echo \"$out\" | grep -E \"test:replica|KR1|KR2|TS9A\"; then echo \"report.mjs names this track\"; exit 1; fi; exit 0'",
+        "bash -c 'git diff --quiet HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml pnpm-workspace.yaml .dependency-cruiser.cjs vitest.config.ts playwright.config.ts || { echo \"code, a test or a tool changed\"; git diff --stat HEAD -- packages apps tools templates e2e; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps tools templates e2e); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'",
+        "node tools/db/ensure.mjs",
+        "pnpm lint",
+        "pnpm check",
+        "bash -c 'grep -q \"Verify: exit 0\" autobuild/reports/TS9AS09.md || { echo \"the report misses the line Verify: exit 0 of a full pnpm verify run to its end\"; exit 1; }'",
+        "bash -c 'sec=$(sed -n \"/^## Reporting copy (track TS9A)/,/^## /p\" docs/ARCHITECTURE.md); for w in TenantDb.copy \"still being prepared\" pg_postmaster_start_time promoted; do echo \"$sec\" | grep -qF \"$w\" || { echo \"the ARCHITECTURE section misses $w\"; exit 1; }; done; grep -qF \"preview-rights.test.ts\" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT misses the second frozen file\"; exit 1; }'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations",
+        "packages/db/online",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/kpi",
+        "e2e",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "autobuild/kpi.json",
+        ".env.example",
+        "docs/THREAT_MODEL.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}

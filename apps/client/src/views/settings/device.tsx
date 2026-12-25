@@ -4,6 +4,7 @@
 // or high-security machines). Saving "keep nothing" also empties this browser at once. Everyone
 // else gets the not-found page. Data comes only from `api.device.*`.
 import { useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, Button } from '@erp/ui';
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
@@ -56,8 +57,10 @@ export function DevicePage() {
 
   const save = useMutation({
     mutationFn: (mode: Mode) => api.device.settingsSet({ mode }),
-    onSuccess: async (result) => {
-      queryClient.setQueryData(KEY, result);
+    // An answer that comes after somebody else signed in is not theirs.
+    onMutate: () => ownCache(queryClient),
+    onSuccess: async (result, _mode, cache) => {
+      cache.setQueryData(KEY, result);
       if (result.mode === 'memory') {
         // This browser stops writing and is emptied now; other devices follow at their next check.
         await stopDeviceCopy();

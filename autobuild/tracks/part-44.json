@@ -1,0 +1,90 @@
+{
+ "about": "The tracks of part 44, automations that improve themselves (docs/REQUIREMENTS.md section 18; docs/design/part-44.md). Home: chain E. Cut by the design of 22 December 2026: TSI0 (the guards) and TSI6 (advertising, split from TSI5) are new against the first cut; where docs/plan/OWNER_PLAN_2026-12-22.md says TSI5 for advertising, TSI6 is meant. Specs: autobuild/specs/<id>/SPEC.md. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TSI0",
+   "part": 44,
+   "name": "The guards as arithmetic: what a version may hold, the limits before an act, which version runs, when the previous one comes back, when a share grows",
+   "needs": [],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tsi0",
+   "priority": 4
+  },
+  {
+   "id": "TSI1",
+   "part": 44,
+   "name": "Every automation as numbered versions with one version in use, the previous one kept ready; the first automation connected (facts from a tenant's website)",
+   "needs": [
+    "TSI0"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tsi1",
+   "priority": 4
+  },
+  {
+   "id": "TSI2",
+   "part": 44,
+   "name": "Safe first: a new version is checked against the hard limits, runs on invented cases and on a tenant's own past cases inside that tenant, before any real customer; one monthly amount for the AI of this part",
+   "needs": [
+    "TSI1",
+    "TAB3"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tsi2",
+   "priority": 4
+  },
+  {
+   "id": "TSI3",
+   "part": 44,
+   "name": "A growing share of real customers, watching by the AI, replacing the old version, and automatic return to the previous version when a problem is detected",
+   "needs": [
+    "TSI2",
+    "TAB2"
+   ],
+   "steps_estimate": 17,
+   "branch": "claude/final-build-tsi3",
+   "priority": 4
+  },
+  {
+   "id": "TSI4",
+   "part": 44,
+   "name": "The improver: writes a new version or a fork of an automation and enters it",
+   "needs": [
+    "TSI2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tsi4",
+   "priority": 4
+  },
+  {
+   "id": "TSI5",
+   "part": 44,
+   "name": "Connected to the inbox: replies and qualification",
+   "needs": [
+    "TSI3",
+    "TINB4",
+    "TKNW2",
+    "TSCH2",
+    "TEVL2"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tsi5",
+   "priority": 4
+  },
+  {
+   "id": "TSI6",
+   "part": 44,
+   "name": "Connected to advertising: rules, planner and texts, with the money rules outside; no real trial across customers until it is released",
+   "needs": [
+    "TSI3",
+    "TADP",
+    "TADA",
+    "TADI",
+    "TADC"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tsi6",
+   "priority": 4
+  }
+ ]
+}

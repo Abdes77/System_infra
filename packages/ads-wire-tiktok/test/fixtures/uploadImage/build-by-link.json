@@ -1,0 +1,40 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739067433456642",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "JSON is asked for with UPLOAD_BY_URL (header Content-Type). The page's own example uploads a file; the fields of this body are those of its table."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "mk1234567890-cover-9x16.jpg",
+    "mime": "image/jpeg",
+    "bytes": null,
+    "url": "https://media.example.com/a1/cover-9x16.jpg",
+    "uploadUrl": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "file_name": "mk1234567890-cover-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+      "image_url": "https://media.example.com/a1/cover-9x16.jpg"
+    }
+  },
+  "account": "7000000000000000001"
+}
