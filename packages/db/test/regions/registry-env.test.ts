@@ -247,8 +247,10 @@ describe('the deployment of eu answers as before', () => {
     expect(await databaseOf('main')).toEqual({ name: nameOf(platform), login: 'erp_client' });
     expect(await tenantDatabaseIds({ role: 'client', region: 'eu' })).toEqual(['main']);
     expect(await tenantDatabaseIds({ role: 'client' })).toEqual(['main', 'na1']);
-    expect(await tenantDatabaseIds({ role: 'dispatch' })).toEqual(['main']);
     expect(warned).toEqual([]);
+    // The registry may hold a sealed `dispatch` credential (platform 3023), so it is asked for one.
+    expect(await tenantDatabaseIds({ role: 'dispatch' })).toEqual(['main']);
+    expect(warned).toEqual(['db.registry_skipped {"ids":["na1"],"role":"dispatch"}']);
   });
 
   it('without TENANT_DATABASE_URL each function names the missing variable, as before', async () => {

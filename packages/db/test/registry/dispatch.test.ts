@@ -280,13 +280,14 @@ describe('which databases a queue runs on', () => {
     await setState(retired, 'active');
     now += 60_000;
     expect(await idsOf(e)).toEqual(['main', retired]);
-    // `main` needs no row, but a row may forbid it.
-    await owner.unsafe(`update platform.databases set id = 'x' where id = 'main'`);
+    // `main` needs no listed row (an id never changes, platform 3114; the list leaves a retired one
+    // out), but a listed row may forbid it.
+    await setState('main', 'retired');
     try {
       now += 60_000;
       expect(await idsOf(e)).toEqual(['main', retired]);
     } finally {
-      await owner.unsafe(`update platform.databases set id = 'main' where id = 'x'`);
+      await setState('main', 'active');
     }
     await setState('main', 'disabled');
     try {

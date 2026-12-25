@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDbRole } from '../../src/db-role.ts';
-import type { Env } from '../../src/env.ts';
+import { DbEnvError, type Env } from '../../src/env.ts';
 import {
   dispatchConfigured,
   namedQueueDatabases,
@@ -182,9 +182,12 @@ describe('one database', () => {
     expect(queueUrlInEnvironment('na1', env)).toBe(false);
   });
 
-  it('openQueue names the variable of a missing `main` as it is called', async () => {
-    await expect(openQueue({ env: envOf('na', ['_NA1']) })).rejects.toThrow(
-      /^DISPATCH_TENANT_DATABASE_URL is not set$/,
+  it('openQueue without an id means main, and names the variable that is missing', async () => {
+    const missing = new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    await expect(openQueue({ env: envOf('na', []) })).rejects.toThrow(missing);
+    await expect(openQueue({ env: envOf('na', ['_NA1']) })).rejects.toThrow(missing);
+    await expect(openQueue({ env: envOf('na', ['_NA1']), databaseId: 'na2' })).rejects.toThrow(
+      new DbEnvError('DISPATCH_TENANT_DATABASE_URL_NA2 is not set'),
     );
   });
 });

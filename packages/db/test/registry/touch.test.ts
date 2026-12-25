@@ -200,7 +200,8 @@ describe('which writes touch', () => {
   it('touch-read: a read of a dedicated database calls nothing', async () => {
     await dbOf(D1).read((tx) => tx.query('select 1'));
     await touchesEnded();
-    expect([seam.lists, seam.touches]).toEqual([0, []]);
+    // The one list is the region guard's, asked before the database is opened.
+    expect([seam.lists, seam.touches]).toEqual([1, []]);
   });
 
   it('touch-rollback: a write that rolled back calls nothing', async () => {
@@ -209,7 +210,8 @@ describe('which writes touch', () => {
     });
     await expect(commitChange(dbOf(D1), refused)).rejects.toThrow('nobody there');
     await touchesEnded();
-    expect([seam.lists, seam.touches]).toEqual([0, []]);
+    // The one list is the region guard's, asked before the database is opened.
+    expect([seam.lists, seam.touches]).toEqual([1, []]);
   });
 
   it.each(['client', 'admin', 'migrator'] as const)(
@@ -318,29 +320,28 @@ describe('a touch never costs the write', () => {
   });
 
   it('touch-failed: a list that cannot be read counts as a failed touch', async () => {
-    // D1 is written while the platform's list is refused; the role has not been told its kind.
-    await write(D1);
+    // D1 is written while the platform's list is refused; the role has not been told its kind. As
+    // `erp_admin`: a client's write without a list is refused before it (the region guard).
+    await write(D1, 'admin');
     await touchesEnded();
     resetRegistryCaches();
     resetTouches();
     seam.touches = [];
     await migrator.unsafe(
-      'revoke execute on function platform_api.databases_list() from erp_client',
+      'revoke execute on function platform_api.databases_list() from erp_admin',
     );
     try {
-      expect(await write(D1)).toBe('written');
+      expect(await write(D1, 'admin')).toBe('written');
       await touchesEnded();
     } finally {
-      await migrator.unsafe(
-        'grant execute on function platform_api.databases_list() to erp_client',
-      );
+      await migrator.unsafe('grant execute on function platform_api.databases_list() to erp_admin');
     }
     expect(seam.touches).toEqual([]);
     expect(failures()).toEqual([
       `db.touch_failed ${JSON.stringify({ databaseId: D1, code: '42501' })}`,
     ]);
     now += 5_000;
-    await write(D1);
+    await write(D1, 'admin');
     await touchesEnded();
     expect(seam.touches).toEqual([D1]);
   });
@@ -508,7 +509,7 @@ describe('a touch is really sent', () => {
       },
     );
     expect(child.stderr).toBe('');
-    expect(child.stdout).toContain('jobs:rebuild ok (client): 1 tenant(s)');
+    expect(child.stdout).toContain(`jobs:rebuild ok tenant=${tenants[D2]} (client): 1 tenant(s)`);
     expect(child.status).toBe(0);
     expect((await rowOf(D2)).touched_at).not.toBeNull();
   });
