@@ -18,7 +18,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
-import { createExportRunner } from '../../src/lifecycle/export.ts';
+import {
+  createExportRunner,
+  PLATFORM_COLUMNS_LEFT_OUT,
+  PLATFORM_TABLES,
+} from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -40,6 +44,8 @@ const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const app = staffApp();
 const TARGET: DbTarget = 'tenant';
+/** The staff member who wrote the note of the overrides; no archive names either. */
+const STAFF_NOTE_BY = newId();
 
 interface Tenant {
   tenantId: string;
@@ -196,7 +202,11 @@ async function makeTenant(
        values ($1, '2026-01-02', 'api_calls', 4200000000)`,
       [tenantId],
     );
-    await c.query('insert into platform.tenant_overrides (tenant_id) values ($1)', [tenantId]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, override_reason, override_by, override_at)
+       values ($1, 'a note of staff', $2::uuid, now())`,
+      [tenantId, STAFF_NOTE_BY],
+    );
     // Tenant mail's platform rows (T09CS01): a sending domain, a noted send and a pause.
     await c.query(
       `insert into platform.email_domains (domain, tenant_id, status, provider)
@@ -537,6 +547,17 @@ describe('tenant export and deletion', () => {
       value: '4200000000',
     });
 
+    // Every platform row has the columns named for it and no other; what staff wrote is nowhere.
+    for (const { table, columns } of PLATFORM_TABLES) {
+      for (const row of lines(entries.get(`platform/${table}.jsonl`))) {
+        expect(Object.keys(row).sort(), table).toEqual([...columns].sort());
+      }
+    }
+    for (const [name, data] of entries) {
+      expect(data.includes('a note of staff'), name).toBe(false);
+      expect(data.includes(STAFF_NOTE_BY), name).toBe(false);
+    }
+
     // A's subscription and customer are in, B's are not, and no id of B appears anywhere.
     expect(lines(entries.get('auth/subscriptions.jsonl'))).toHaveLength(1);
     expect(lines(entries.get('auth/subscriptions.jsonl'))[0]).toMatchObject({
@@ -552,6 +573,21 @@ describe('tenant export and deletion', () => {
     expect(text).toContain(shared);
     const theirs = [b.stripeSubscriptionId, b.stripeCustomerId, b.subdomain, onlyB, ...b.ids];
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
+  });
+
+  it('names every platform column it archives: a new column is left out until somebody decides', async () => {
+    for (const { table, columns } of PLATFORM_TABLES) {
+      const inDatabase = await withConn('admin', 'platform', (c) =>
+        c.query<{ name: string }>(
+          `select attname::text as name from pg_attribute
+            where attrelid = $1::regclass and attnum > 0 and not attisdropped`,
+          [`platform.${table}`],
+        ),
+      );
+      const left = PLATFORM_COLUMNS_LEFT_OUT.filter((c) => c.table === table).map((c) => c.column);
+      // Red after a migration added a column: name it in one of the two lists of export.ts.
+      expect(inDatabase.map((r) => r.name).sort(), table).toEqual([...columns, ...left].sort());
+    }
   });
 
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
