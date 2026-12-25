@@ -621,6 +621,14 @@
    "chain": "f",
    "deploy": "nothing",
    "at": "2026-12-25T16:56:12.462Z"
+  },
+  {
+   "pr": 262,
+   "what": "Blocks first: the owner's rule of order 935 in the rule documents, and the design, specs and catalog of part 60 (TBLK1 to TBLK12); documents and catalog only, no code",
+   "branch": "claude/peaceful-ride-llsg4j",
+   "chain": "owner",
+   "deploy": "nothing",
+   "at": "2026-12-25T16:56:17.061Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",

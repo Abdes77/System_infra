@@ -975,6 +975,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 257, TIP9, chain f. Deploy: nothing
 8. Pull request 261, TPO12, chain f. Deploy: nothing
 9. Pull request 263, TIP14, chain f. Deploy: nothing
+10. Pull request 262, Blocks first: the owner's rule of order 935 in the rule documents, and the design, specs and catalog of part 60 (TBLK1 to TBLK12); documents and catalog only, no code, chain owner. Deploy: nothing
 
 ## Who builds what
 
