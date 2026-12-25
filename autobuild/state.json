@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "ce469b457ac5efa32d1f3c68b82d9345c6aee000",
-    "issued": false,
-    "issued_at": "2026-12-25T14:02:27Z",
+    "issued": true,
+    "issued_at": "2026-12-25T14:58:20Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "3281f685827c4fb95308a612fbbd7a3c010e8f65"
   },
   "steps": {
     "TPO11S01a": {
