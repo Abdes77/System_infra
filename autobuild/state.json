@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "01LiNex2ayxPVVA9yfkirmJY",
   "lean": true,
-  "current": {
-    "id": "TSI1S12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ae27f23dce9f14abae1f8a090077b682dfb7d5f9",
-    "issued": false,
-    "issued_at": "2026-12-25T09:18:53Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -96,8 +87,12 @@
       "review": "applied"
     },
     "TSI1S12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T10:20:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSI1S10a": {
       "status": "todo",
@@ -140,5 +135,6 @@
   ],
   "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "taken_over_at": "2026-12-24T21:17:36Z"
+  "taken_over_at": "2026-12-24T21:17:36Z",
+  "reason": "one more step: KSI5-pick on its limit"
 }
