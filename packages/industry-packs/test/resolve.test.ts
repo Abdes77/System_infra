@@ -83,6 +83,11 @@ describe('resolveWords', () => {
     );
   });
 
+  it('resolve: a place inside a replaced one is not replaced again', () => {
+    const odd = { ...words, '$t(words:unit': { ...words.unit, one: 'x' } } as unknown as Words;
+    expect(resolveWords('<$t(words:$t(words:unit.one)> $t(words:unit.one)', odd)).toBe('<x> unit');
+  });
+
   it('resolve: the signs of a replacement text come out as they are', () => {
     for (const form of ['$&', '$1', '$$', "$'", '$`']) {
       expect(resolveWords('a $t(words:unit.one) b', called(form))).toBe(`a ${form} b`);

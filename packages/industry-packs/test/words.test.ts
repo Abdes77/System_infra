@@ -224,6 +224,17 @@ describe('wordsFor', () => {
     expect(wordsFor(null, 'sv-').unit?.one).toBe('enhet');
   });
 
+  it('total: a member that cannot be read counts as missing', () => {
+    const refuse = (): never => {
+      throw new Error('not readable');
+    };
+    const closed = new Proxy({}, { getOwnPropertyDescriptor: refuse, get: refuse });
+    const getter = Object.defineProperty({}, 'unit', { enumerable: true, get: refuse });
+    for (const pack of [closed, packOf(closed), packOf(getter), packOf({ unit: closed })]) {
+      expect(wordsFor(pack as IndustryPack, 'sv')).toEqual(wordsFor(null, 'sv'));
+    }
+  });
+
   it('total: the answer is frozen, inherited members count as missing, other words are left out', () => {
     const inherited = packOf(
       Object.create({ unit: { en: { one: 'no' } } }, { extra: { value: {}, enumerable: true } }),

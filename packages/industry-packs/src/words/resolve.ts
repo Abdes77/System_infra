@@ -23,10 +23,15 @@ const KNOWN_FORMS: ReadonlySet<string> = new Set(WORD_FORMS);
 const LONGEST_WORD = 40;
 const LONGEST_FORM = Math.max(...WORD_FORMS.map((name) => name.length));
 
-/** The own member of an object; undefined for anything else. */
+/** The own member of an object; undefined for anything else, also for one that cannot be read. */
 function own(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null || !Object.hasOwn(value, key)) return undefined;
-  return (value as Record<string, unknown>)[key];
+  if (typeof value !== 'object' || value === null) return undefined;
+  try {
+    return Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  } catch {
+    // A getter or a proxy that throws.
+    return undefined;
+  }
 }
 
 // ---------- the words of a language ----------
@@ -148,6 +153,8 @@ export function resolveWords(text: string, words: Words): string {
   const pieces: string[] = [];
   let done = 0;
   for (const place of placesIn(text)) {
+    // Inside what was already replaced: a table can have a key that holds the opening.
+    if (place.at < done) continue;
     const use = named(text, place);
     if (use === null) continue;
     const form = own(own(words, use.word), use.form);
