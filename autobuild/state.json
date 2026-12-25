@@ -212,7 +212,7 @@
     "T15IS19",
     "T15IS20"
   ],
-  "watchdog": null,
+  "watchdog": "trig_0173cACmc5466Az86NYE9xcH",
   "runner_started_at": "2026-12-23T02:54:16Z",
   "reason": "T15I: merge 4 (T15D e62ebe79c, with main) before T15IS06",
   "taken_over_at": "2026-12-25T14:47:02Z"
