@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./markdown": "./src/blocks/text/markdown-view.tsx",
@@ -20,6 +21,7 @@
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",
     "@tanstack/react-table": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "recharts": "catalog:",

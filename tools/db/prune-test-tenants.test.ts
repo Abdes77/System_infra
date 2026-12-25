@@ -729,6 +729,19 @@ describe('deleteClosedTestTenants: the delete lock and parallel work', () => {
     expect(await present(old)).toBe(false);
   });
 
+  it('with nothing past the cutoffs answers at once, also while another process holds the lock', async () => {
+    const young = await seedTenant();
+    await age(young, 60, 60);
+    const lock = await holdDeleteLock();
+    try {
+      // `wait` is the default: asking for the lock would hang until the release below.
+      expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 0, failed: 0, left: 0 });
+      expect(await present(young)).toBe(true);
+    } finally {
+      await lock.release();
+    }
+  });
+
   it('with wait (the default) waits for the lock, then deletes', async () => {
     const old = await seedTenant();
     await age(old, 10 * YEARS, 10 * YEARS - 60);

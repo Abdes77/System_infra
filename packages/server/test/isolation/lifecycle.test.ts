@@ -1056,6 +1056,28 @@ describe('K1, the lifecycle tick (T11F)', () => {
 });
 
 describe('K1, the lifecycle procedures (T11F)', () => {
+  let stopped: Awaited<ReturnType<typeof createOperation>>;
+  beforeAll(async () => {
+    // An export that stopped inside a table whose key is an address of the tenant.
+    stopped = await createOperation(asked.id, 'export');
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runOperationInline(stopped.id, 60_000, {
+      seams: {
+        runners: {
+          export: createExportRunner({
+            pageRows: 1,
+            entryRows: 1,
+            afterAppend: async (_phase, _unit, id) => {
+              const { after } = ((await operationRow(id))?.cursor ?? {}) as { after?: unknown };
+              if (JSON.stringify(after ?? null).includes(asked.marker)) throw new Error('stopped');
+            },
+          }),
+        },
+      },
+    });
+    quiet.mockRestore();
+  });
+
   it('lifecycle: no lifecycle procedure answers a record value, also while an export stands on one; only the files behind the two links hold them', async () => {
     const t = asked;
     const names = procedurePaths(adminContract).filter((p) => p.startsWith('lifecycle.'));
@@ -1075,24 +1097,6 @@ describe('K1, the lifecycle procedures (T11F)', () => {
       return gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
     };
 
-    // An export that stopped inside a table whose key is an address of the tenant.
-    const stopped = await createOperation(t.id, 'export');
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await runOperationInline(stopped.id, 60_000, {
-      seams: {
-        runners: {
-          export: createExportRunner({
-            pageRows: 1,
-            entryRows: 1,
-            afterAppend: async (_phase, _unit, id) => {
-              const { after } = ((await operationRow(id))?.cursor ?? {}) as { after?: unknown };
-              if (JSON.stringify(after ?? null).includes(t.marker)) throw new Error('stopped');
-            },
-          }),
-        },
-      },
-    });
-    quiet.mockRestore();
     const standing = await operationRow(stopped.id);
     expect(standing?.state).toBe('running');
     expect(JSON.stringify(standing?.cursor.after)).toContain(t.marker);
