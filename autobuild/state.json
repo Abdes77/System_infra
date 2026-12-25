@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": {
-    "id": "TAB6S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "53ea572d2312a2dab93c7c5105a3cd9b0cf4b894",
-    "issued": false,
-    "issued_at": "2026-12-25T04:47:50Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB6S01a": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TAB6S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:52:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB6S05a": {
       "status": "todo",
@@ -116,5 +111,6 @@
     "TAB6S08b"
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
-  "runner_started_at": "2026-12-25T00:31:33Z"
+  "runner_started_at": "2026-12-25T00:31:33Z",
+  "reason": "after TAB6S02's review: start its Fable reading (usage under 70 % after the reset) or its FABLE_OWED line, then resume"
 }
