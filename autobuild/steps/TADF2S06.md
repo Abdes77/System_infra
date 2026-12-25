@@ -20,7 +20,7 @@ The core can tell the binding both names for ads in Europe, a tenant or staff se
 
 ## Settled
 
-- `advertiser.legalName`: TADM's `advertiserDetails(db)`. **Only in a connected account** `defaultEntity` stands in when nothing was saved; a managed account without details has null, and the binding then says `dsa_name_missing`. Null when neither. `payerName`: `ourLegalName` of the staff settings. Never a display name, a workspace name, a domain or Stripe. Only the tenant's own `db`.
+- `advertiser.legalName`: TADM's `advertiserDetails(db)`. **Only in a connected account** `defaultEntity` stands in when nothing was saved; a managed account without details has null, and the binding then says `dsa_name_missing`. Null when neither. `payerName`: `ourLegalName` of the staff settings. Never a display name, a workspace name, a domain or Stripe. The text of `our_name` says "missing or longer than 512 characters" (`our_name_too_long`, TADF2S04d). Only the tenant's own `db`.
 - Read only for the kinds of change that need it. The names appear in no log, journal, need or notification.
 - Needs `legal_name`, `verify_advertiser`, `page_access` and **`lead_subscription`** for the tenant, `our_name` for staff; texts in the catalog.
 - **Each of the four a customer must act on carries a name and a link a screen can show** (`AdsNeed.{name,link}`, the link from the core's table by code): `legal_name` to our own form of the company's details; `verify_advertiser` and `page_access` to Meta's own page for it (read the page first; a link that needs an id gets it from our rows, never from an answer); `lead_subscription` to the Page's list of installed apps

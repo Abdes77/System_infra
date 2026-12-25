@@ -1,4 +1,4 @@
-# TADF2S04d · [free] Pure pieces: the account's limit
+# TADF2S04d · [free] Pure pieces: the account's limit, and our own name that is too long
 
 ## Outcome
 
@@ -7,21 +7,25 @@ One small pure file says which limit leaves for an account at Meta, whether what
 **Smaller than first planned (25 December 2026).** How much may be spent is reckoned by the core alone: TADS plans one rule for all platforms (section 12 of its contract), in which a limit is **Meta's count at the last complete reading plus `moreMinor`, never a live count plus the rest**. That is safer than what stood here: with 950.00 spent at the reading, a share of 200.00 and 150.00 spent since, the live count gave 1,300.00 as long as the figures had not seen the 150.00; now it is
 1,150.00. So the share, `atMost`, the 60 seconds of a reading and the unit taken off in PKR leave this file. Nothing of TADS is imported or assumed: the functions take plain numbers.
 
+And one correction from TADF2S04c's review: when **our own** payer name has more than 512 characters, staff are asked to shorten it, not the customer, who cannot.
+
 ## Read
 
 - `autobuild/steps/TADF2-common.md`; `node autobuild/steps/tadf2-checks.mjs req Q41.1548` (where this brief differs, it wins)
 - `packages/ads-wire-meta/src/change.ts` from `capText` on, `src/account-counter.ts`, the notes `setAccountCap` and `readAccountCounter`
+- `P/names.ts` (`judgeNames`), `P/person.ts` (`OURS`); in `PT` the places that name the code: `grep -rn "too_long" packages/server/test/advertising/platforms/meta --include=*.ts`
 - `packages/server/test/advertising/platforms/meta/cases/`: `judgments.ts`, `judgments.test.ts` from "the limit" on, `cap.json`
 
 ## Owns
 
 - `P/cap.ts`
 - `PT/cap.test.ts`
-- `PT/cases/cap.json`, `PT/cases/judgments.ts`, `PT/cases/judgments.test.ts` (only the parts of the limit, as "The cases" below says)
+- `PT/cases/cap.json`, `PT/cases/judgments.ts`, `PT/cases/judgments.test.ts` (only the parts of the limit, as "The cases" below says, and the new code)
+- for the new code alone: `P/names.ts`, `P/person.ts`, `PT/names.test.ts`, `PT/person.test.ts`, `PT/speaker-manager.test.ts`, `PT/cases/names.json`, `PT/cases/errors.json`, `PT/cases/errors.test.ts`
 
 ## Do not change
 
-- All else in `PT/cases/`, `order.json` too: its cases of `set_account_cap` are corrected in TADF2S09c, when TADS's rule is in `main`. From the next step on the three files above are frozen again.
+- All else in `PT/cases/`, `order.json` too: its cases of `set_account_cap` are corrected in TADF2S09c, when TADS's rule is in `main`. From the next step on the files in `PT/cases/` are frozen again.
 
 ## Interfaces
 
@@ -34,7 +38,7 @@ type No = { refuse: 'counter_unknown' | 'counter_fell' | 'share_used_up' };
 
 /** The limit of a change: the count of the reading it was worked out from, plus what the change names. `live`: Meta's count just now. */
 export function limitFor(ctx: WireContext, at: { counterMinor: number | null; moreMinor: number; liveMinor: number }): Limit | No;
-/** After Meta began to count anew: `lastMinor` is the highest count seen before that, `setMinor` the limit that stands. */
+/** After Meta began to count anew. `counterMinor`: the count the limit of this change rests on, never a newer reading's; `lastMinor`: the highest count seen before the fall; `setMinor`: the limit this change set. */
 export function limitAgain(ctx: WireContext, at: { counterMinor: number; lastMinor: number; moreMinor: number; shareLeftMinor: number | null; setMinor: number }): Limit | No;
 /** What a look at the account says, `sinceSetMs` after the limit was set. `highestMinor`: the highest count seen so far in this change. */
 export function judgeCap(at: { limitMinor: number; highestMinor: number; wholeUnitMinor: number; after: Seen; second: boolean; first: boolean; sinceSetMs: number }):
@@ -48,8 +52,9 @@ export function mayStartUnder(seen: Seen, shareLeftMinor: number | null, wholeUn
 - `limitFor`: `counterMinor + moreMinor`, whatever `liveMinor` says; `liveMinor` never raises it. `limitMinor` is what the wire writes for it, read back (rounded down in TWD, CRC, BHD, JOD), so the core compares what really leaves. A count nobody read: `counter_unknown`, never 0. **`liveMinor` below `counterMinor`: `counter_fell`**, no limit: Meta began to count anew since the reading, and with 120.00 at the reading, 100.00 more and 0 now, 220.00 would let 120.00 too much out.
 - **Less than one whole unit of the currency** in `moreMinor`, 0 included, or a limit that is not at least one whole unit above `liveMinor`: `share_used_up`, nothing is sent. The first by the decision of the chain session (whether Meta takes `"0.40"` stands on no page, and `"0"` is "no limit"); the second spares a request Meta refuses, of which it takes ten a day. The core pauses the campaigns.
 - `judgeCap`: right is a limit not above `limitMinor` and at most one whole unit below. Not visible or not right: again every 60 seconds for 15 minutes, then `not_confirmed` (after a second request `cap_unclear`). A count below `highestMinor`: `again` once, then `cap_unclear`. The first limit of an account whose count was not 0 is looked at once more at 15 minutes, because the count may start anew late.
-- `limitAgain`: when the count starts anew it starts at 0, so the limit is **the smaller of `moreMinor` and the share of now, less what was spent between the reading and the last count before** (`lastMinor - counterMinor`), and never the new count plus the rest: with 50.00 at the reading, 100.00 more, 53.00 seen last and 2.00 now it is 97.00, not 102.00. Always lower than `setMinor`, else `counter_unknown`; below one whole unit `share_used_up`; an unknown share `counter_unknown`.
+- `limitAgain`: when the count starts anew it starts at 0, so the limit is **the smaller of `moreMinor` and the share of now, less what was spent between the reading and the last count before** (`lastMinor - counterMinor`), and never the new count plus the rest: with 50.00 at the reading, 100.00 more, 53.00 seen last and 2.00 now it is 97.00, not 102.00. **Always lower than `setMinor`, else `counter_unknown`**: only a limit that is lower than the one that stands may leave a second time (the core's rule); when the share fell and money was spent too, both are taken off, which is at most too careful until the next reading; below one whole unit `share_used_up`; an unknown share `counter_unknown`.
 - The text Meta takes is the wire's alone: `limitMinor` is found by calling the wire's own `setAccountCap.build` and reading `spend_cap` from the body with whole numbers (`BigInt`). No table of currencies here; what `build` throws goes through.
+- **`our_name_too_long`**: `judgeNames` gives it when the payer name of a managed account has more than 512 characters, looked at before the customer's; `dsa_name_too_long` stays for the customer's name. A name that is missing still comes first (`managed_missing_before_too_long` stays). `personFor`: `staff`, `our_name`, `wait`, as for `our_name_missing`: the change goes on when the name is shorter. `names.json`: `managed_payer_513` gets it, and a new `managed_both_513` too; `errors.json`: one new row, managed; no case of `order.json` has a payer name that is too long. It departs from the table of Q41.1553, 4 on purpose.
 - `mayStartUnder`: 5 % in whole numbers (`left * 100 < share * 105`), `left <= share` allowed, no start without a limit, with an unknown share or with less than one whole unit of it. A number that is no safe whole number of 0 or more throws.
 - **Later wiring.** TADF2S10 calls these from `nextStep`, the `waitWhen` of the looks and `checksBeforeStart`. The file does not change then.
 
@@ -77,8 +82,9 @@ export function mayStartUnder(seen: Seen, shareLeftMinor: number | null, wholeUn
 - `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR; the truth in Meta's own unit, spending between the reading, the live count and the request): **what Meta then lets out, counted from the reading, is never more than `moreMinor`, in no currency and without an exception**; with less than one whole unit nothing is asked
 - the same accounts with a count that starts anew at the first limit, at once or up to 14 minutes later, or once more at the second: after `done` no more is left than was meant, but for what was spent between two looks, and the test says how much that can be
 - **the planted fault "live count plus `moreMinor`"** is found by `grown_since` and by the generated accounts
-- a count or limit that is null never becomes 0: a test for each function
-- `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts` and `T` pass; `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04d` pass
+- a count or limit that is null never becomes 0: a test for each function; 2,000 generated calls of `limitAgain`: the answer is always lower than `setMinor`
+- 512 and 513 characters for our name and for the customer's, alone and together: the code, who is asked and what then; no name stands in a refusal
+- `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts packages/server/test/advertising/platforms/meta/names.test.ts packages/server/test/advertising/platforms/meta/person.test.ts` and `T` pass; `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04d` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
 
 ## Out of scope

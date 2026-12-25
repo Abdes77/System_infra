@@ -14,7 +14,7 @@
   "notes": [
     "No BUILD attempt ever runs on Fable. A build that the retry ladder sends to fable runs on opus at high effort; the chain session passes that model instead. The tool does not enforce this.",
     "Fable is for the two reviews TADF2S18 and TADF2S19 and for the review of their repairs, TADF2S20. The last runs on opus at high effort when TADF2S20 changed none of the files the two reviews read. While the account's weekly Fable usage is 70 % or more, such a review runs on opus at high effort with a line in autobuild/FABLE_OWED.md, and is repeated on Fable after the reset. A third try of any other review, which the tool gives to the strongest model, runs on opus at high effort too.",
-    "After TADF2S04d the chain session merges origin/main, which holds TADH and TADK since fccd63fb6, into the branch; TADF2S04g starts from there (node autobuild/steps/tadf2-checks.mjs needs TADH TADK). Then the run pauses until origin/main holds TADS, TADM and TADR too, built on claude/final-build-tads-e, claude/final-build-tadm-e and claude/final-build-tadr; main is merged again, and node autobuild/steps/tadf2-checks.mjs needs must pass before TADF2S05a starts.",
+    "TADF2S04i and TADF2S04g run on the main merged since ad9b315f9 (TADH, TADK); TADF2S04g takes up autobuild/failed/TADF2S04g.patch. TADF2S04d comes after it and is NOT started before the chain session writes that TADS's models confirm its verdicts on the limit (autobuild/PLAN_NOTES.md, points 25 to 29). Then the run pauses until origin/main holds TADS, TADM and TADR too, built on claude/final-build-tads-e, claude/final-build-tadm-e and claude/final-build-tadr; main is merged again, and node autobuild/steps/tadf2-checks.mjs needs must pass before TADF2S05a starts.",
     "TADF2S05a ends its report with \"Plan changes needed:\". The frozen cases it names and the briefs from TADF2S05b on are corrected from it and the plan is replanned before TADF2S05b starts.",
     "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder runs it to its end; the gate asks for the line \"Verify: exit 0\" and reads the end of the builder's log. The acceptance step's gate reads the record of that run (fullrun).",
     "Steps run side by side only in separate checkouts: two builders in one working tree break each other's scope check, log and full verify.",
@@ -124,14 +124,14 @@
     },
     {
       "id": "KAD2",
-      "name": "TADS's histories of limits after our edits of its files",
+      "name": "TADS's histories of limits with our binding and our lines in its files",
       "target": "still pass, in full",
       "how": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
       "step": "TADF2S07"
     },
     {
       "id": "KAD3",
-      "name": "TADS's killed runs after our edits of its files",
+      "name": "TADS's killed runs with our binding and our lines in its files",
       "target": "still pass, in full",
       "how": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
       "step": "TADF2S07"
@@ -874,6 +874,68 @@
       "skip_verify": true
     },
     {
+      "id": "TADF2S04i",
+      "title": "[after TADH, in main] The door reads a long lead id, and knows two requests we never send",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change to the check that keeps one tenant from another: a few lines, but every way to write a body that the door and Meta read differently has to be thought of: opus at high, an opus review that attacks it, and Fable reads it again in TADF2S18.",
+      "depends_on": [
+        "TADF2S04h"
+      ],
+      "covers": [
+        "Q41.1552"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs needs TADH TADK",
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S04i",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04i 'For the screens:' 'Rule 14:' 'Red before:' 'Readers of the body:' 'Tests changed:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S04i",
+        "node autobuild/steps/tadf2-checks.mjs types",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/transport/meta-lead-id.test.ts packages/server/test/advertising/transport/reach.test.ts packages/server/test/advertising/transport/reduces.test.ts packages/server/test/advertising/transport/accounts.test.ts",
+        {
+          "cmd": "pnpm test packages/server/test/advertising",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/ads-wire-meta",
+        "packages/server/src/advertising/transport/reach.ts",
+        "packages/server/src/advertising/transport/request.ts",
+        "packages/server/src/advertising/transport/reduces.ts",
+        "packages/server/src/advertising/transport/index.ts",
+        "packages/server/src/advertising/transport/connected.ts",
+        "packages/server/src/advertising/transport/managed.ts",
+        "packages/server/test/advertising/transport/accounts.test.ts",
+        "packages/server/test/advertising/transport/send-wire.test.ts",
+        "packages/server/test/advertising/transport/request.test.ts",
+        "packages/server/test/advertising/transport/managed.test.ts",
+        "packages/server/test/advertising/transport/requests.ts",
+        "packages/server/test/advertising/platforms/meta/cases"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADF2S04g",
       "title": "[after TADH, in main] The door over every request, and the text limits",
       "milestone": "M1",
@@ -884,7 +946,8 @@
       "depends_on": [
         "TADF2S04b",
         "TADF2S04c",
-        "TADF2S04h"
+        "TADF2S04h",
+        "TADF2S04i"
       ],
       "covers": [
         "Q41.1550",
@@ -928,13 +991,14 @@
         "packages/server/src/advertising/platforms/meta/countries.ts",
         "packages/server/src/advertising/platforms/meta/names.ts",
         "packages/server/src/advertising/platforms/meta/fresh.ts",
-        "packages/server/src/advertising/platforms/meta/person.ts"
+        "packages/server/src/advertising/platforms/meta/person.ts",
+        "packages/server/test/advertising/transport"
       ],
       "skip_verify": true
     },
     {
       "id": "TADF2S04d",
-      "title": "[free] Pure pieces: the account's limit",
+      "title": "[free] Pure pieces: the account's limit, and our own name that is too long",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
@@ -945,7 +1009,8 @@
         "TADF2S04h"
       ],
       "covers": [
-        "Q41.1548"
+        "Q41.1548",
+        "Q41.1553"
       ],
       "checks": [
         "node autobuild/steps/tadf2-checks.mjs free",
@@ -954,7 +1019,7 @@
         "node autobuild/steps/tadf2-checks.mjs report TADF2S04d 'For the screens:' 'Rule 14:' 'Provides:' 'Cases corrected:' 'Free half:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04d",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts packages/server/test/advertising/platforms/meta/names.test.ts packages/server/test/advertising/platforms/meta/person.test.ts",
         "pnpm test packages/server/test/advertising/platforms/meta",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -979,8 +1044,6 @@
         "packages/server/test/advertising/platforms/meta/cases/order.json",
         "packages/server/test/advertising/platforms/meta/cases/order.ts",
         "packages/server/test/advertising/platforms/meta/cases/countries.json",
-        "packages/server/test/advertising/platforms/meta/cases/names.json",
-        "packages/server/test/advertising/platforms/meta/cases/errors.json",
         "packages/server/test/advertising/platforms/meta/cases/errors.ts",
         "packages/server/test/advertising/platforms/meta/cases/attacks.json",
         "packages/server/test/advertising/platforms/meta/cases/attacks.ts",
@@ -1004,7 +1067,8 @@
         "TADF2S04c",
         "TADF2S04d",
         "TADF2S04g",
-        "TADF2S04h"
+        "TADF2S04h",
+        "TADF2S04i"
       ],
       "covers": [
         "Q41.1519",
@@ -1124,63 +1188,6 @@
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/facts-advertiser.test.ts packages/server/test/advertising/sync/figures.test.ts packages/server/test/advertising/needs-meta.test.ts",
         "pnpm test packages/server/test/advertising",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "autobuild/steps/tadf2-checks.mjs",
-        "autobuild/specs",
-        "packages/server/test/advertising/platforms/meta/cases",
-        "packages/server/test/advertising/platforms/meta/fields.json",
-        "packages/ads-wire-meta"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TADF2S07",
-      "title": "[after TADR] No start at Meta before the account's first limit works",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A small change in the claim, with two workers and locks, on the money path: opus at high; TADS's own proofs KAD2 and KAD3 run in full.",
-      "depends_on": [
-        "TADF2S06"
-      ],
-      "covers": [
-        "Q41.1548"
-      ],
-      "checks": [
-        "node autobuild/steps/tadf2-checks.mjs needs",
-        "node autobuild/steps/tadf2-checks.mjs untouched",
-        "node autobuild/steps/tadf2-checks.mjs scope TADF2S07",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S07 'For the screens:' 'Rule 14:' 'Provides:' 'Lines in files of other tracks:'",
-        "node autobuild/steps/tadf2-checks.mjs verified TADF2S07",
-        "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/changes/order-cap.test.ts packages/server/test/advertising/changes/claim-cap.test.ts",
-        "pnpm test packages/server/test/advertising",
-        {
-          "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
-          "timeout_s": 3600
-        },
-        {
-          "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
-          "timeout_s": 3600
-        },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1466,7 +1473,6 @@
       "depends_on": [
         "TADF2S09b",
         "TADF2S09c",
-        "TADF2S07",
         "TADF2S04d"
       ],
       "covers": [
@@ -1513,6 +1519,65 @@
         "packages/server/src/advertising/platforms/meta/person.ts",
         "packages/server/src/advertising/platforms/meta/texts.ts",
         "packages/server/src/advertising/platforms/meta/pages.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADF2S07",
+      "title": "[after TADR] Proof: no start at Meta before the account's first limit works",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "TADS builds the rule; this proves it with our binding, with two workers, lost answers and readings in between, on the money path: opus at high.",
+      "depends_on": [
+        "TADF2S06",
+        "TADF2S10"
+      ],
+      "covers": [
+        "Q41.1548"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs needs",
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S07",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S07 'For the screens:' 'Rule 14:' 'Provides:' 'For other tracks:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S07",
+        "node autobuild/steps/tadf2-checks.mjs types",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap-start.test.ts",
+        "pnpm test packages/server/test/advertising",
+        {
+          "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/meta/cases",
+        "packages/server/test/advertising/platforms/meta/fields.json",
+        "packages/ads-wire-meta",
+        "packages/server/src/advertising/platforms/meta/cap.ts"
       ],
       "skip_verify": true
     },
@@ -2074,7 +2139,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S21",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S21 'For the screens:' 'KPIs:' 'K6:' 'Not confirmed:' 'Waits for:' 'Deploy:' 'Deleted files:' 'For the chain session:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S21 'For the screens:' 'KPIs:' 'Not in the acceptance run yet:' 'K6:' 'Not confirmed:' 'Waits for:' 'Deploy:' 'Deleted files:' 'For the chain session:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S21",
         "node autobuild/steps/tadf2-checks.mjs types",
         "pnpm test packages/ads-wire-meta",

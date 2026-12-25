@@ -19,7 +19,7 @@ The speaker uses TADR's types and check where these do as much, and is handed ov
 
 ## Settled
 
-- `PT/speaker/types.ts` becomes an import of TADR's types. What TADR's check cannot do (`HEARD_AS`, names for one fixture, `look`, `refusalOf`) stays local and is named. No rule of the local check is lost. `lookOf` answers the same owner for every id, so this check proves no account (review of TADF2S03b); `findByMarker` that compares no marker is not seen by it either: both belong to TADF2S12 and TADF2S13.
+- `PT/speaker/types.ts` becomes an import of TADR's types. What TADR's check cannot do (`HEARD_AS`, names for one fixture, `look`, `refusalOf`) stays local and is named, `subscribedAs` of our `look` (TADF2S04h: whose id the entries of `subscribed_apps` carry) among it. No rule of the local check is lost. `lookOf` answers the same owner for every id, so this check proves no account (review of TADF2S03b); `findByMarker` that compares no marker is not seen by it either: both belong to TADF2S12 and TADF2S13.
 - **`splitByCountry` leaves the wire** once `platform-fees/by-country.ts` of TADS stands in `main` (S05a, point 10): one definition, in the core, which trusts no sum of a binding. With it go `MetaDaySpend`, the export and the tests of the sum; `readSpendByCountry`, `COUNTRY_IS_SERVED` and the list of countries stay. When TADS's is not there, ours stays and the report says so.
 - What fast-check 5 and the merged types ask of our tests, as `TADF2S05a` names it.
 - `PT/merged.test.ts` (TADF2S04g) passes as it is over the newly merged door.

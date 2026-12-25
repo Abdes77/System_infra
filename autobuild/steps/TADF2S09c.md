@@ -1,6 +1,6 @@
 # TADF2S09c · [after TADR] Cases: the account's limit, as the core reckons it
 
-Brief to be corrected from TADF2S05a (points 2, 3 and 9): first of all whether TADS took the four asks 25 to 28 of `autobuild/PLAN_NOTES.md`.
+Brief to be corrected from TADF2S05a (points 2, 3 and 9): does the merged core hold TADS's answers to asks 25 to 30 (`autobuild/PLAN_NOTES.md`)?
 
 ## Outcome
 
@@ -38,7 +38,9 @@ The frozen cases of `set_account_cap` in `order.json` say what must happen under
 
 - `check_cap` before a start reads `readAccountCounter` too; the eight `start_*` cases of the limit keep their amounts and ends.
 - `order.test.ts`, "the amounts add up": its own rule is written from this table, not from `P/cap.ts`.
-- When the core takes no second request of a change after a count that started anew (ask 25 not taken), the change ends `applied` after the look, with the count in what it keeps, and the cases with `cap_again` say so. Which of the two holds is S05a's, not this step's choice.
+- **The second limit leaves** (TADS: a limit lower than the one that stands always leaves, also as a second step of the same change). In every case with `cap_again` it is lower than that of `cap`; `order.test.ts` asks for it.
+- New `reading_between_looks`: `cap` 95000, 20000 more, 1,150.00 set; before the look a new complete reading gives `cap` 0 and Meta shows 0 after 100000: the second limit is **150.00** (200.00 less the 50.00 seen spent since 95000), from the count the first one rests on, not from the new fact.
+- New `start_no_limit`: the start check finds no limit: refused, the start waits.
 
 ## Done when
 

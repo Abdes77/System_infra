@@ -14,16 +14,15 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 ## Owns
 
 - `P/**`, `PT/**`, `packages/ads-wire-meta/src/{dsa,instagram,by-country,page-fields,leads,money,tables,accounts,objects,figures,results,manager}.ts`, `packages/ads-wire-meta/test/**`
-- `packages/server/src/advertising/changes/order.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/limits/protection.ts`,
-  `packages/server/src/advertising/changes/verdict.ts`,
-  `packages/server/src/advertising/core/facts.ts` (only lines this track added), `packages/server/test/advertising/**`
+- `packages/server/src/advertising/core/facts.ts`, `packages/server/src/advertising/sync/figures.ts`, `packages/server/src/advertising/needs.ts` (only lines this track added), `packages/server/test/advertising/**`
+- `packages/server/src/advertising/transport/accounts.ts` (only the lines of TADF2S04i)
 - `tools/ads/live-meta.mjs`, `tools/ads/live/meta/*.mjs`, `tools/test/ads-live-meta.test.ts`
 - `autobuild/kpi.json`, `docs/KPI_LOG.md`, `autobuild/FABLE_OWED.md`
 
 ## Settled
 
 - The frozen cases (`PT/cases/**`) change only when a finding says that a case is wrong; then the report names it under `Cases changed:` with the clause of the spec.
-- A finding in another track's code, the shared rule of the places among it: its case is written down for the chain session, not repaired, and no second check is put into `P` in its place.
+- A finding in another track's code, the rule of the limits (TADS) and the shared rule of the places (TADR) among it: its case is written down for the chain session, not repaired, and no second check is put into `P` in its place.
 
 ## Done when
 

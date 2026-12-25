@@ -23,6 +23,7 @@ Leads come in once and results go out hashed and once with the real wire, and th
 - Bodies of notifications are real in form and signed with a test secret; the four cases of Q41.1556, 3.
 - **No notice of another part is lost** (TADF2S04h; the spec's sentence in Q41.1556, 1 that our app cannot take the inbox's messages away holds only for two apps): with one Page that has the fields of the inbox and of the posts under our app, switching the bell on and off leaves them; with Meta's own sample, a further page and an entry without an id nothing is written, the need `lead_subscription` stands, polling goes on every 5 minutes and leads arrive.
   A lost answer to the write: read again, never sent blindly. With TADI's lock for each Page in `main`, a second writer at the same moment waits; a `leadgen` that another part cut off is back after the daily reading, and the leads of that day came by polling.
+- Results with lead ids of 15, 16 and 17 digits in one batch (TADF2S04i): they arrive digit for digit; another tenant's lead, last digit apart, stops the request.
 - Nothing of TADI, TADC or TINB2 is edited, and nothing is added to `HOOKED`.
 
 ## Done when

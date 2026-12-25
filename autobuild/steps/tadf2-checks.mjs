@@ -108,20 +108,24 @@ const commands = {
   },
 
   free() {
+    // What stands in origin/main is no missing need any more (TADH and TADK since fccd63fb6).
+    const inMain = (f) => spawnSync('git', ['cat-file', '-e', `origin/main:${f}`]).status === 0;
+    const doorStep = /^packages\/server\/(src|test)\/advertising\/transport\/(accounts|meta-lead-id\.test|reach\.test|reduces\.test)\.ts$/;
     const kernel = /@erp\/ads(?![\w-])/;
-    const folder = /(?:src|test)\/advertising\/(?!platforms\/meta(?:\/|['"`]))/;
+    const folder = /(?:src|test)\/advertising\/(?!platforms\/meta(?:\/|['"`]))([\w-]*)/g;
     for (const f of ofTrack()) {
       if (/^(autobuild|docs)\//.test(f) || !existsSync(f)) continue;
+      if (doorStep.test(f) && inMain(NEEDS.TADH)) continue;
       const others = /^packages\/server\/(src|test)\/advertising\//.test(f) && !f.startsWith(`${P}/`) && !f.startsWith(`${PT}/`);
       if (others || /^(packages\/ads|packages\/ads-text|tools\/ads|tools\/kpi)\//.test(f)) bad.push(`${f} stands where a need builds`);
       if (!/\.([cm]?[jt]sx?|json)$/.test(f)) continue;
       const text = read(f);
-      if (kernel.test(text) || (f === '.dependency-cruiser.cjs' && /T\('ads'\)/.test(text))) bad.push(`${f} names @erp/ads, which is not in main`);
+      if ((kernel.test(text) && !inMain(NEEDS.TADK)) || (f === '.dependency-cruiser.cjs' && /T\('ads'\)/.test(text))) bad.push(`${f} names @erp/ads, which is not in main`);
       if (/\.json$/.test(f)) continue;
-      if (folder.test(text)) bad.push(`${f} names a folder below advertising/ that is not in main`);
+      for (const [, name] of text.matchAll(folder)) if (!name || !inMain(`packages/server/src/advertising/${name}`)) bad.push(`${f} names advertising/${name}, which is not in main`);
       for (const [, to] of text.matchAll(/\b(?:from|import|require)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
         const at = join(dirname(f), to);
-        if (/^packages\/server\/(src|test)\/advertising\//.test(at) && !at.startsWith(`${P}/`) && !at.startsWith(`${PT}/`)) bad.push(`${f} imports ${to}, which is not in main`);
+        if (/^packages\/server\/(src|test)\/advertising\//.test(at) && !at.startsWith(`${P}/`) && !at.startsWith(`${PT}/`) && !inMain(at)) bad.push(`${f} imports ${to}, which is not in main`);
       }
     }
   },

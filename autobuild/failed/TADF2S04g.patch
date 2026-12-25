@@ -1,0 +1,724 @@
+diff --git a/autobuild/PLAN_NOTES.md b/autobuild/PLAN_NOTES.md
+index 8cf8329b5..a31a7308d 100644
+--- a/autobuild/PLAN_NOTES.md
++++ b/autobuild/PLAN_NOTES.md
+@@ -5,7 +5,7 @@ Written by the planning agent on 23 December 2026, for the chain session and for
+ 
+ ## Shape
+ 
+-35 steps, 14 of them free and one (S04g) that needs only what `main` has since fccd63fb6 (TADH, TADK). The spec's outline has 21; the split (after review round 1, `autobuild/PLAN_REVIEW.md`):
++36 steps, 14 of them free and two (S04i, S04g) that need only what `main` has since fccd63fb6 (TADH, TADK). The spec's outline has 21; the split (after review round 1, `autobuild/PLAN_REVIEW.md`):
+ 
+ | Spec | Here | Why |
+ | --- | --- | --- |
+@@ -16,9 +16,10 @@ Written by the planning agent on 23 December 2026, for the chain session and for
+ | (new) | S04e, S04f [free] | the wire's currencies (board orders 477, 502, 508); spending by country (517, 529); both change the wire package, so they stand before S04b, which speaks all 37 operations |
+ | (new) | S04h [free] | a Page's notices are read before `leadgen` is written; right after S04b, because the speaker follows |
+ | part of S05 | S04g [after TADH, in main] | the door that is in `main` over all our requests; the text limits. After a merge of `main` by the chain session |
++| (new) | S04i [after TADH, in main] | the door reads a lead id of 16 or 17 digits; before S04g, whose first run found it. A change of `transport/` in a step of its own (spec, part A1), opus, read again in S18 on Fable |
+ | S05 | S05a, S05b | comparing (documents only, then the replan); the speaker's types and the door's test |
+ | S09 | S09a, S09b | about twice the size of a step |
+-| S10 | S09c, S10 | the cases of the limit are corrected under TADS's merged rule before the steps are built |
++| S10 | S09c, S10, S07 | the cases of the limit are corrected under TADS's merged rule before the steps are built; S07, a proof only, stands after S10 |
+ 
+ **What is free.** S01 to S04 are free, as the spec's writer says: they need the wire in `main` and types quoted in the spec. **Pulled forward:** `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts` (the table of Q41.1553, 4), `P/pages.ts` and `P/cap.ts`. They take plain values and no planned type, so they
+ stay as they are; each brief says who calls them later. `P/cap.ts` is a step of its own on opus: since 25 December 2026 it holds the looks over 15 minutes, the second request and the check before a start; how much may be spent is TADS's.
+@@ -26,7 +27,7 @@ stay as they are; each brief says who calls them later. `P/cap.ts` is a step of
+ 
+ **Unused code.** `pnpm check` has no check for files without an importer (no orphan rule in `.dependency-cruiser.cjs`, no knip), and a new folder below `packages/server/src` needs no entry in a list. So the pure files may stand without an importer.
+ 
+-**Side by side, only in separate checkouts** (two builders in one tree break each other's `scope`, log and full verify; the tool itself runs steps in list order, and a full `pnpm verify` always has its container alone): S01a, S01b, S01c; after S04a the row S04e, S04f, S04b, S04h; then S04c beside S04d. Later: S06 beside S08; S14 and S15 beside S13;
++**Side by side, only in separate checkouts** (two builders in one tree break each other's `scope`, log and full verify; the tool itself runs steps in list order, and a full `pnpm verify` always has its container alone): S01a, S01b, S01c; after S04a the row S04e, S04f, S04b, S04h; then S04c, S04i, S04g, S04d. Later: S06 beside S08; S14 and S15 beside S13;
+ S16 beside any after S10; S18 beside S19.
+ 
+ **The gate.** `skip_verify` everywhere. `verified` asks for the line `Verify: exit 0` and reads the end of the builder's own log `.tmp/tadf2-verify-<step>.log`, which may not be older than the newest change of code. The acceptance step's gate does not run `pnpm verify`: it takes longer than 1,000 s, and that limit is never raised. It reads the
+@@ -40,18 +41,19 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
+ 
+ ## Warnings of `validate`
+ 
+-- "milestone M1 has 15 steps but no integrate step": S04b runs the whole speaker and gathers its open points, S04d closes the free half in its report, and S05a, the first step after the pause, is the `integrate` step that corrects the later briefs.
++- "milestone M1 has 16 steps but no integrate step": S04b runs the whole speaker and gathers its open points, S04d closes the free half in its report, and S05a, the first step after the pause, is the `integrate` step that corrects the later briefs.
++- "protect names paths that do not exist now" (`P/cap.ts`, `P/texts.ts`, `P/live.json`; seven steps after the pause): right, S04d, S04g and S08 make them before those steps start.
+ 
+ ## Departs from the spec
+ 
+ `autobuild/SPEC.md` is unedited. Where the plan goes beyond or against it, always to the side where less can be spent:
+ 
+ 1. **What a limit asks for** (Q41.1548, 2 and 4: spent plus `moreMinor`). **Meta's count at the last complete reading plus `moreMinor`** (`facts.cap`, TADS's contract section 12; order of 25 December 2026), never a live count plus the rest. 950.00 at the reading, 200.00 more, 150.00 spent since: 1,150.00. By the spec, and by our own earlier plan while the figures had not seen the 150.00, it was 1,300.00. The share, the fee and the room of other accounts are the core's.
+-2. **`cap_before` once in a change** (before: again after 60 seconds). It no longer decides the amount; it shows a count that started anew and a limit that would leave nothing.
++2. **`cap_before` once for each reading** (before: again after 60 seconds). It no longer decides the amount; it shows a count that started anew and a limit that would leave nothing.
+ 3. **When a limit counts as not set** (Q41.1548, 3: the one read right after it). The wire's note says that a cap works after about 15 minutes. It is looked at every 60 seconds for 15 minutes before `not_confirmed`; and after an account's first limit with spending before it once more at 15 minutes, because the count may start anew late. The change stays in flight
+    all the while, so no start slips in.
+ 4. **Less than one whole unit** (Q41.1548, 3: 0 is written as 0.01; a decision of the chain session, 23 December 2026). With less than one whole unit in `moreMinor`, 0 included, no limit is sent (`share_used_up`): whether Meta takes `"0.40"` stands on no page, and 0 means "no limit". The core pauses the campaigns of the account (its rule 6, cause `funds`); the pause with a cause of our own is gone.
+-5. **A failed limit and a launch** (Q41.1548, 8: the start waits while one is open). It waits until one is applied, and 15 minutes after the first; a start whose `check_cap` says no waits too. S07, as far as TADS does not have it.
++5. **A failed limit and a launch** (Q41.1548, 8: the start waits while one is open). It waits until one is applied, and 15 minutes after the first; a start whose `check_cap` says no waits too. All of it is TADS's since 25 December 2026; S07 proves it with our binding.
+ 6. **What is cancelled** (Q41.1548, 7): the core's rule. Not one that is under way, because its looks back must end.
+ 7. **`listLeads` without the Page's token** is answered 190 by the speaker, though Meta's guide does not demand the token there: Q41.1551, 1 wants it, so its absence must show.
+ 8. **`readDsaDefaults`** takes an answer only with the `id` of its account; the spec names no such check.
+@@ -64,6 +66,9 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
+ 12. **No text that either check refuses** (order 577): a main text above 1,024 characters is refused with `text_too_long` before an upload, though Q41.1550 and `checkPlan` (2,200) let it pass. S04c (cases), S04g (`P/texts.ts`), S09a, S12. It is S09a that makes ads, not S09b.
+ 13. **The bell for leads** (Q41.1551, 1; Q41.1556, 1: `subscribeLeads` "names only `leadgen`"). That can take away the messages, comments and mentions other parts of the product get through the same app. S04h: read first, write what was read and `leadgen`, nothing after an unclear answer, never a DELETE. The contract's type stays; the operation throws without the reading.
+     Q41.1556, 1 says "our app cannot take the inbox's messages away": true for two apps only. With one app the binding already registers no `subscribeLeads` (Q41.1556, 2); the posts (part 47) are a third user nobody named.
++14. **Our own payer name above 512 characters goes to staff** (review of S04c; the table of Q41.1553, 4 sends every `dsa_name_too_long` to the tenant). `our_name_too_long`: `staff`, `our_name`, `wait`. S04d, because nothing calls the pieces before S08.
++15. **A zip Meta files under `US` that lies elsewhere** (review of S04c). Puerto Rico and Guam: no fee in Meta's table, no European names, so it costs nothing if `isUsPlace` takes them; as `PR` and `GU` they stay refused. What could matter are zips of military post (096.. in Italy, 098.. in Türkiye). The dearest rate is held back whatever the plan names, so the money is covered; live point `us_zip_abroad` (S08, S16), nothing is built before its answer.
++16. **The door is changed after all** (Q41.1552, 3: "no entry is added to the door"). No path is added, but the door could not read a bare `lead_id` above 9,007,199,254,740,991, which Meta's page asks for and the wire sends. S04i. The planning run and the door's own test had read the written fixture, where the number stands as `{"$int": ...}`, and not the request that is built. Q41.1552, 1 names the dataset alone for `sendResults`: the lead ids belong there too.
+ 
+ ## The location fee
+ 
+@@ -108,7 +113,7 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
+ 12. **Fixtures of the extras, Q41.1544.** `wire/test/conformance/run.ts` calls every folder it does not know a problem, and `account-of.test.ts`, `runner.test.ts` count 31. Q41.1504 wants the extras in the same `test/fixtures/`. Done: a second run for the extras; the line "31 of 31", which `docs/HOWTO.md` names, stays (S02a).
+ 13. **`META_EXTRA_NOTES` "in the same file"**: one list for two objects in two files. Done: `src/extra-notes.ts` (S02a). And `createAdOnInstagram` "is the request of `createAd`" needs one shared inner function in `src/ad.ts`, which the spec does not list among the changed files (S02b).
+ 14. **Key of the first read of names**: the table of Q41.1545 has `dsa_read:<n>`, Q41.1547, 2 starts with `dsa_read:2` for the second. Settled: `dsa_read:1`.
+-15. **The step in doubt and a reading that ages.** `nextStep` is to give the same step for the same `done`; with the rule of 60 seconds it also depends on `ctx.now`. After a lost answer to `dsa_set` the core asks for the step again (TADSS17) and would get `dsa_read:2`. For the limit it is gone since 25 December 2026: `cap_before` is read once. The spec has this for the names already (Q41.1547, 2).
++15. **The step in doubt and a reading that ages.** `nextStep` is to give the same step for the same `done`; with the rule of 60 seconds it also depends on `ctx.now`. After a lost answer to `dsa_set` the core asks for the step again (TADSS17) and would get `dsa_read:2`. For the limit it is gone since 25 December 2026: `cap_before` belongs to a reading, and a step in doubt needs the `facts.cap` of the moment it left (ask 30). The spec has this for the names already (Q41.1547, 2).
+     S05a, point 3, looks how the core finds the step; an ask of TADS. (What stood here before is settled: since c96fa22df TADS's briefs carry all of Q41.1519, `autobuild/steps/TADS-part-a.md`, the end day from the ad sets and keys by object among them.)
+ 16. **A city near the border, Q41.1547, 1.** Only a radius counts in a neighbouring country. Whether a city without a radius shows ads beyond the border stands on no page (live point `city_no_radius`). Not changed: Meta would refuse the ad set (100/3858079), nothing is spent. A city in CH is a case of `order.json` and expects no names.
+ 17. **Step kinds.** The spec calls S05 `docs`; S05a is `integrate`, so that its report has "Plan changes needed:".
+@@ -117,7 +122,7 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
+ 20. **A new ad set beside ad sets without an end day, Q41.1546, 5.** When none of them has one and the change names a day, the spec can be read as `end_day_unknown` or as the day of the change (review of S01a). Settled: `end_day_unknown`, nothing sent. When some have one, the earliest known counts. Cases in S01c, code in S09a (`P/end-days.ts`), used by S09b.
+ 
+ 21. **What `checkPlan` lets pass and the wire throws on** (TADK's ready message, point 8): an amount that rounds to 0 in Meta's unit, an ad with a form and a phone. S05a, point 15 settles the code, S09a refuses. An address in capitals: repaired in the wire (S04e, TADK-F4); half a character in an address is TADK's (TADK-F5).
+-22. **The door and `breakdowns`.** Run on 25 December 2026 over all 105 build fixtures with the door of fccd63fb6: `readSpendByCountry` passes. Refused are `readPageInstagram` and `createPageInstagram` alone, as the spec has it. No entry is needed. S04g makes a test of it.
++22. **The door and `breakdowns`.** Run on 25 December 2026 over all 105 build fixtures with the door of fccd63fb6: `readSpendByCountry` passes. Refused are `readPageInstagram` and `createPageInstagram` alone, as the spec has it (**wrong for two more**: `sendResults` with a long lead id; S04i). No entry is needed. S04g makes a test of it.
+ 23. **Places the core looks up.** The rule of the United States needs the found places in `facts` before the next step is asked for. Whether the merged core gives them: S05a, point 11.
+ 
+ ## Asks of other tracks
+@@ -177,3 +182,31 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
+ 29. A lowering cap below one whole unit (0.40; 0 in a new account, which is "no limit" at Meta) is refused by us, `share_used_up`: please do not write it but pause at once, else every 60 minutes one is refused with an alarm.
+ 
+ **Order changed, 25 December 2026** (chain session: do not build on the cap's contract until TADS has answered the five cases, points 25 to 29): S04c, then the merge of `main`, then S04g, then S04d. S04g no longer needs S04d and protects no `cap.ts`.
++
++**The verdicts of TADS on 25 to 29** (25 December 2026, on paper, its models still run; **S04d is not started before the chain session writes "confirmed"**):
++
++| | Verdict | With us |
++| --- | --- | --- |
++| 25 | true; a step whose limit is lower than the one that stands always leaves, also as a second step of the same change and under a new `counterId` | `limitAgain` is always lower (S04d); it leaves (S09c, S10) |
++| 26 | taken: every judgement, the claim's too, by the newest complete reading | S10: a look belongs to a reading; ask 30 follows from it |
++| 27 | taken: the binding says what "no limit" means; no managed start before a limit is applied and works; a refused start waits | S08 says it; S07 only proves it |
++| 28 | true: spent is the higher of our figures and the count | nothing to change in `P/cap.ts`: the share is an input; ask 31 |
++| 29 | taken: below one whole unit the account is paused at once, nothing is written, no repeating alarm | our refusal `share_used_up` stays as the second net |
++
++**What another result of their models would change in S04d:**
++
++- **25, a lower second step does not leave after all:** `limitAgain`, its list `again` and the answer `'again'` of `judgeCap` go; a count that fell then ends the change. If it may leave but only from a new reading: `limitAgain` goes, `limitFor` does it.
++- **26:** nothing: which reading counts is the caller's.
++- **27, the binding itself must hold the 15 minutes:** `mayStartUnder` gets the time since the first limit; else nothing.
++- **28, another word for "spent":** nothing in the form; only if the limit no longer rests on Meta's count but on the higher of both, the rows `grown_since` and `live_ahead` change.
++- **29, another least amount than one whole unit** (the platform's smallest daily budget): `limitFor` and `limitAgain` get it as a number; the rows `one_unit`, `below_unit` change.
++- **Only one thing would turn the file over:** a limit that is not "count of a reading plus `moreMinor`".
++
++**Two more for TADS**, found while working the verdicts in:
++
++30. "Newest complete reading" must not reach a limit that has **left**. 950.00 at the reading, 200.00 more, 1,150.00 sent, the answer lost, then a complete reading of 1,100.00: `nextStep` for the step in doubt (TADSS17, `ctx.now` = `open_step.at`) would now say 1,300.00, so the right 1,150.00 counts as not applied, and 150.00 too much may be sent; or it gives another key and the row stays `unknown` for good. Please give a step in doubt `facts.cap` as it was at `open_step.at` (its limit and count stand in `noted`).
++31. "The higher of figures and count" compares two sums that must begin on the same day. An account that had spent 300.00 before our figures begin has a count 300.00 higher for good: with 250.00 received its share is 0 for ever, and its campaigns stay paused. Safe, but a right limit is refused for good. Please compare what both grew since the account's first complete reading, or say that such an account is never taken as managed.
++
++**TADC** (open list, 25 December 2026)
++
++32. Results with lead ids above 9,007,199,254,740,991 leave the door only with TADF2S04i in `main`; before it such a batch is refused whole, with the alarm `wrong_account` for the tenant. Give each lead id of a batch in `objectIds`, as **text** and never as a number, beside the dataset, and only when it is a lead of this tenant's own account. One that is not vouched for stops the whole request, so leave it out before the batch is built.
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index e357d711b..30783fe19 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -123,3 +123,16 @@ Each finding was checked against the code first; all eight held.
+ - S04d stays free: it takes plain numbers and no type of TADS, and it judges what holds under any answer to asks 25 to 29. The cases of `cap.json` change there, those of `order.json` in the new TADF2S09c, after TADS is merged. S07 shrinks to the wait for the first limit.
+ - **Found while working it in:** our own second request asked for the new count plus the rest (102.00 with 2.00 counted anew); that is the mistake TADS names. `limitAgain` asks for what is left of the change.
+ - The lock for each Page is TADI's (notes, 24).
++
++### TADS's verdicts on the five cases (25 December 2026, on paper)
++
++- S04d can be built when the chain session writes "confirmed"; what another result would change stands in the notes under "The verdicts". It also takes the name of ours that is too long (review of S04c).
++- **S07 builds nothing any more.** It is a proof with our binding, after S10; no file of the core is ours to change there or in S20 but the lines of S06.
++- Asks 30 (a limit in doubt and a newer reading) and 31 (two sums that begin on different days) are new.
++- From S04h's report and review: S05a (point 17), S05b, S08, S16. From order 764: no suite of ours in the acceptance run (S21).
++
++### S04g was blocked, rightly (25 December 2026)
++
++- New step TADF2S04i before S04g: the door reads the one long number Meta wants, by its exact text, at one place. The way (`JSON.rawJSON` and the comparison with the text) was tried in a scratch file over 27 bodies; no line of the door was changed. S04g takes its saved files up again.
++- `tadf2-checks.mjs free` counts what stands in `origin/main` as there: without it S04d, a free step that now comes after S04i and S04g, could never pass.
++- S05a, S09a, S14, S18, S20, S21 follow.
+diff --git a/autobuild/handoff/TADF2/HANDOVER.md b/autobuild/handoff/TADF2/HANDOVER.md
+new file mode 100644
+index 000000000..9dcb9ccb8
+--- /dev/null
++++ b/autobuild/handoff/TADF2/HANDOVER.md
+@@ -0,0 +1,11 @@
++# TADF2 (Binding: Meta): hand-over
++
++Kept current by the track's session. Newest state: `node autobuild/ab.mjs status` and `git log`.
++
++- **Branch** `claude/final-build-tadf2`, holds main d4c2ca2bc (merge ad9b315f9). Plan, reviews and asks: `autobuild/plan.json`, `PLAN_REVIEW.md`, `PLAN_NOTES.md`.
++- **Go on with:** `node autobuild/ab.mjs takeover` (another session) or `start`, then `autobuild/ORCHESTRATOR.md`. No BUILD on Fable: a retry the tool sends to Fable runs on Opus, high (plan `notes`).
++- **Order now:** S04i (the door reads a long lead id), S04g (every request through the door; starts from `autobuild/failed/TADF2S04g.patch`), S04d (the account's limit), then the wait.
++- **S04d waits** for the chain session's word "confirmed" on TADS's rule for the cap (seven cases, PLAN_NOTES 25 to 31). A result that differs: PLAN_NOTES, "The verdicts".
++- **From S05a on** TADR, TADS and TADM must be in main (`node autobuild/steps/tadf2-checks.mjs needs`). S05a compares, ends with "Plan changes needed:", then correct briefs and frozen cases and replan.
++- **Reviews owed:** S18 (isolation) and S19 (money) on Fable, S20 on Fable when it changed a file they read.
++- **For others, sent to the chain session:** TADC (lead ids as text in `objectIds`, S04i in main first), TADI (`subscribeLeads` needs a reading; one lock per Page), TADR (speaker, United States rule), TADS (cap).
+diff --git a/packages/server/src/advertising/platforms/meta/texts.ts b/packages/server/src/advertising/platforms/meta/texts.ts
+new file mode 100644
+index 000000000..d844418d4
+--- /dev/null
++++ b/packages/server/src/advertising/platforms/meta/texts.ts
+@@ -0,0 +1,18 @@
++// How long a text of an ad may be at Meta (board order 577). The two checks in `main` disagree on a
++// main text (`@erp/ads` lets 2,200 characters pass, `@erp/ads-text` 1,024), so until TADS settles the
++// number no text is sent that either of them refuses. `texts.test.ts` holds these numbers against both.
++
++/** Characters as both checks count them at Meta: code points of the text as it is sent. */
++export const TEXT_LIMITS = { headlines: 255, descriptions: 255, primaryTexts: 1024 } as const;
++
++type Field = keyof typeof TEXT_LIMITS;
++
++/** The kernel's PlanAd fits this shape. */
++export function refuseTexts(
++  ad: Readonly<Record<Field, readonly string[]>>,
++): 'text_too_long' | null {
++  const long = (Object.keys(TEXT_LIMITS) as Field[]).some((field) =>
++    ad[field].some((text) => [...text].length > TEXT_LIMITS[field]),
++  );
++  return long ? 'text_too_long' : null;
++}
+diff --git a/packages/server/test/advertising/platforms/meta/merged.test.ts b/packages/server/test/advertising/platforms/meta/merged.test.ts
+new file mode 100644
+index 000000000..2c3f0911f
+--- /dev/null
++++ b/packages/server/test/advertising/platforms/meta/merged.test.ts
+@@ -0,0 +1,463 @@
++// @vitest-environment node
++// The door that is in `main` over every request our wire can build (Q41.1552): what it refuses, and
++// which ids it wants vouched for. TADF2S09a gives `objectIds` by the table below. The looks are the
++// door's own; for the manager's calls `sendManager` itself runs, with its surroundings replaced, so
++// that its own look for a Page's token runs too. Nothing is sent and no database is read.
++import { wire } from '@erp/ads-wire-meta';
++import { describe, expect, it, vi } from 'vitest';
++import type { PlanPlace } from '../../../../../ads/src/model.ts';
++import type { WireRequest } from '../../../../../ads-wire-meta/src/wire.ts';
++import {
++  isUsPlace,
++  needsEuropeanNames,
++} from '../../../../src/advertising/platforms/meta/countries.ts';
++import { PAGE_OPERATIONS } from '../../../../src/advertising/platforms/meta/pages.ts';
++import {
++  asksForPageToken,
++  checkAccount,
++  named,
++} from '../../../../src/advertising/transport/accounts.ts';
++import { sendManager } from '../../../../src/advertising/transport/managed.ts';
++import { ADS_PLATFORMS } from '../../../../src/advertising/transport/platforms.ts';
++import { staysInAccount } from '../../../../src/advertising/transport/reach.ts';
++import { onlyReduces } from '../../../../src/advertising/transport/reduces.ts';
++import { checkRequest } from '../../../../src/advertising/transport/request.ts';
++import { allOperations, type WireFixture, wireFixtures } from './fixtures.ts';
++
++vi.mock('../../../../src/advertising/transport/connected.ts', async (original) => ({
++  ...(await original<object>()),
++  closedFor: async () => null,
++  noteWrongAccount: async () => {},
++  sendThrough: async () => ({ kind: 'answered' }),
++}));
++vi.mock('../../../../src/advertising/transport/fake.ts', async (original) => ({
++  ...(await original<object>()),
++  fakeManager: () => ({}),
++  managerOf: async () => ({ externalId: '2001' }),
++}));
++
++const KINDS = 'campaign adset ad page instagram form picture video dataset lead'.split(' ');
++const PICTURE = '0a1b2c3d4e5f60718293a4b5c6d7e8f9';
++
++/**
++ * One line for each build fixture: `fixture | door | ids | answer`. The ids are those the request
++ * names as object or identity, each with its kind: the binding's `objectIds`. `+` marks an id that
++ * stands in no request and is vouched for all the same: the Page whose token `listLeads` is sent with.
++ * Answer `not_managed`: a connected account may send it, our manager's credential may not.
++ * `unreadable`: the door refuses it, managed and connected.
++ */
++const TABLE = `
++createAccount/build-billing-group | manager |  | ok
++createAccount/build-billing-none | manager |  | ok
++createAccount/build-billing-text | manager |  | ok
++createAd/build-image | tenant | adset:5001 page:3001 picture:${PICTURE} | ok
++createAd/build-image-no-description | tenant | adset:5001 page:3001 picture:${PICTURE} | ok
++createAd/build-lead-form | tenant | adset:5001 page:3001 picture:${PICTURE} form:9001 | ok
++createAd/build-lead-form-video | tenant | adset:5001 page:3001 picture:${PICTURE} video:8001 form:9001 | ok
++createAd/build-phone | tenant | adset:5001 page:3001 picture:${PICTURE} | ok
++createAd/build-video | tenant | adset:5001 page:3001 picture:${PICTURE} video:8001 | ok
++createAd/build-video-no-description | tenant | adset:5001 page:3001 picture:${PICTURE} video:8001 | ok
++createAdGroup/build-bid-cap | tenant | campaign:4001 | ok
++createAdGroup/build-calls | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-category | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-europe | tenant | campaign:4001 | ok
++createAdGroup/build-language-unknown | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-leads | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-places | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-sales | tenant | campaign:4001 | ok
++createAdGroup/build-start-today | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-target-cost | tenant | campaign:4001 page:3001 | ok
++createAdGroup/build-visits | tenant | campaign:4001 | ok
++createAdGroup/build-whole-unit | tenant | campaign:4001 | ok
++createAdOnInstagram/build | tenant | adset:5001 page:3001 instagram:17841400000000001 picture:${PICTURE} | ok
++createAdOnInstagram/build-lead-form | tenant | adset:5001 page:3001 instagram:17841400000000001 picture:${PICTURE} form:9001 | ok
++createCampaign/build-bid-cap | tenant |  | ok
++createCampaign/build-calls | tenant |  | ok
++createCampaign/build-category | tenant |  | ok
++createCampaign/build-category-radius | tenant |  | ok
++createCampaign/build-leads | tenant |  | ok
++createCampaign/build-sales | tenant |  | ok
++createCampaign/build-target-cost | tenant |  | ok
++createCampaign/build-visits | tenant |  | ok
++createCampaign/build-whole-unit | tenant |  | ok
++createConversion/build | tenant |  | ok
++createLeadForm/build | tenant | page:3001 | ok
++createPageInstagram/build | tenant | page:3001 | not_managed
++findAccounts/build | manager |  | ok
++findAccounts/build-cursor | manager |  | ok
++findByMarker/build | tenant |  | ok
++findByMarker/build-ad | tenant | adset:5001 | ok
++findByMarker/build-ad-group | tenant | campaign:4001 | ok
++findTargets/build | tenant |  | ok
++findTargets/build-country | tenant |  | ok
++findTargets/build-interest | tenant |  | ok
++getAccount/build | tenant |  | ok
++getLead/build | tenant | lead:910000000000001 | ok
++getObject/build-ad | tenant | ad:6001 | ok
++getObject/build-ad-group | tenant | adset:5001 | ok
++getObject/build-campaign | tenant | campaign:4001 | ok
++identityState/build | manager |  | ok
++listAccounts/build | discovery |  | ok
++listAccounts/build-cursor | discovery |  | ok
++listConversions/build | tenant |  | ok
++listConversions/build-cursor | tenant |  | ok
++listIdentities/build | discovery |  | ok
++listIdentities/build-cursor | discovery |  | ok
++listLeadForms/build | tenant | page:3001 | ok
++listLeadForms/build-cursor | tenant | page:3001 | ok
++listLeads/build | tenant | form:9001 +page:3001 | ok
++listLeads/build-day | tenant | form:9001 +page:3001 | ok
++listObjects/build-ad | tenant |  | ok
++listObjects/build-ad-group | tenant |  | ok
++listObjects/build-campaign | tenant |  | ok
++listObjects/build-parent | tenant | adset:5001 | ok
++listObjects/build-parent-campaign | tenant | campaign:4001 | ok
++readAccountCounter/build | tenant |  | ok
++readDsaDefaults/build | tenant |  | ok
++readFigures/build-account | tenant |  | ok
++readFigures/build-ad | tenant |  | ok
++readFigures/build-ad-group | tenant |  | ok
++readFigures/build-campaign | tenant |  | ok
++readPageFields/build | tenant | page:3001 | ok
++readPageInstagram/build | tenant | page:3001 | not_managed
++readSpendByCountry/build | tenant |  | ok
++readSpendByCountry/build-cursor | tenant |  | ok
++removeLeadField/build | tenant | page:3001 | ok
++removeLeadField/build-one | tenant | page:3001 | ok
++requestIdentity/build | manager | page:3001 | ok
++sendResults/build-all-refused | tenant | dataset:7700001 | ok
++sendResults/build-lead-id | tenant | dataset:7700001 lead:12345678901234567 lead:23456789012345679 lead:34567890123456781 | unreadable
++sendResults/build-lead-id-value | tenant | dataset:7700001 lead:12345678901234567 | unreadable
++sendResults/build-qualified | tenant | dataset:7700001 | ok
++sendResults/build-refused | tenant | dataset:7700001 | ok
++sendResults/build-won | tenant | dataset:7700001 | ok
++sendResults/build-won-no-value | tenant | dataset:7700001 | ok
++setAccountCap/build-jpy | tenant |  | ok
++setAccountCap/build-usd | tenant |  | ok
++setAccountCap/build-whole-unit | tenant |  | ok
++setAccountCap/build-zero | tenant |  | ok
++setAccountCap/build-zero-jpy | tenant |  | ok
++setBid/build-ad-group | tenant | adset:5001 | ok
++setBid/build-campaign | tenant | campaign:4001 | ok
++setBid/build-target-cost | tenant | adset:5001 | ok
++setBid/build-whole-unit | tenant | adset:5001 | ok
++setBudget/build-jpy | tenant | campaign:4001 | ok
++setBudget/build-usd | tenant | campaign:4001 | ok
++setBudget/build-whole-unit | tenant | campaign:4001 | ok
++setDsaDefaults/build | tenant |  | ok
++setEndDay/build | tenant | adset:5001 | ok
++setEndDay/build-clock-change | tenant | adset:5001 | ok
++setStatus/build-active | tenant | campaign:4001 | ok
++setStatus/build-active-ad | tenant | ad:6001 | ok
++setStatus/build-paused-ad-group | tenant | adset:5001 | ok
++setStatus/build-removed | tenant | campaign:4001 | ok
++subscribeLeads/build | tenant | page:3001 | ok
++subscribeLeads/build-again | tenant | page:3001 | ok
++subscribeLeads/build-several | tenant | page:3001 | ok
++uploadImage/build | tenant |  | ok
++uploadImage/build-png | tenant |  | ok
++uploadVideo/build | tenant |  | ok
++videoState/build | tenant | video:8001 | ok
++`;
++
++type Door = 'tenant' | 'discovery' | 'manager';
++interface Line {
++  file: string;
++  door: Door;
++  /** The ids the request names, and those of them with a `+`. */
++  ids: string[];
++  extra: string[];
++  kinds: string[];
++  answer: 'ok' | 'not_managed' | 'unreadable';
++}
++
++const lines: Line[] = TABLE.trim()
++  .split('\n')
++  .map((text) => {
++    const [file = '', door, list = '', answer] = text.split('|').map((part) => part.trim());
++    const entries = list.split(' ').filter(Boolean);
++    const id = (entry: string) => entry.slice(entry.indexOf(':') + 1);
++    return {
++      file,
++      door: door as Door,
++      ids: entries.filter((e) => !e.startsWith('+')).map(id),
++      extra: entries.filter((e) => e.startsWith('+')).map(id),
++      kinds: entries.map((e) => e.slice(0, e.indexOf(':')).replace('+', '')),
++      answer: answer as Line['answer'],
++    };
++  });
++
++const builds = new Map(
++  wireFixtures.filter((f) => f.kind === 'build').map((f) => [f.file.replace('.json', ''), f]),
++);
++
++function fixture(line: Pick<Line, 'file'>): WireFixture {
++  const found = builds.get(line.file);
++  if (!found) throw new Error(`${line.file} is no build fixture`);
++  return found;
++}
++
++function build(file: string, input?: Record<string, unknown>): WireRequest {
++  const one = fixture({ file });
++  const operation = allOperations.get(one.operation);
++  if (!operation) throw new Error(`${one.operation} is no operation`);
++  return operation.build(one.ctx, input ?? one.input);
++}
++
++/** A tenant's account below our manager, and one it connected itself. */
++type Row = { externalId: string; parentExternalId: string | null };
++const MANAGED: Row = { externalId: '1001', parentExternalId: '2001' };
++const CONNECTED: Row = { externalId: '1001', parentExternalId: null };
++const ROWS: Row[] = [MANAGED, CONNECTED];
++
++/** `ids` as `sendWire` gets them: a request with an empty list gets no `objects`. */
++function atTenant(
++  request: WireRequest,
++  ids: readonly string[] | null,
++  row: Row = CONNECTED,
++): string {
++  const answer = checkAccount({
++    platform: 'meta',
++    request,
++    row,
++    accountOf: wire.accountOf(request),
++    ...(ids === null ? {} : { objects: { ids, owned: true } }),
++  });
++  return answer.ok ? 'ok' : answer.reason;
++}
++const given = (line: Line): string[] | null => {
++  const all = [...line.ids, ...line.extra];
++  return all.length ? all : null;
++};
++
++const objectsNamed = (request: WireRequest): string[] => [
++  ...new Set(
++    named('meta', request)
++      .ids.filter(({ role }) => role === 'object' || role === 'identity')
++      .map(({ id }) => id),
++  ),
++];
++
++/** The manager's door, as `sendManager` runs it. */
++async function atManager(request: WireRequest, target: string | undefined, owned = true) {
++  const answer = await sendManager({
++    platform: 'meta',
++    tenantId: 'tenant',
++    hosts: ADS_PLATFORMS.meta.hosts,
++    request,
++    accountOf: wire.accountOf,
++    ...(target === undefined ? {} : { target: { id: target, owned: async () => owned } }),
++  });
++  return answer.kind === 'not_sent' ? answer.reason : answer.kind;
++}
++
++async function answerOf(line: Line): Promise<string> {
++  const request = build(line.file);
++  checkRequest('meta', ADS_PLATFORMS.meta.hosts, request);
++  if (line.door === 'manager') {
++    const sent = await atManager(request, line.ids[0]);
++    return sent === 'answered' ? 'ok' : sent;
++  }
++  if (line.door === 'discovery') {
++    const answer = checkAccount({ door: 'discovery', platform: 'meta', request });
++    return answer.ok ? 'ok' : answer.reason;
++  }
++  if (asksForPageToken(request)) return 'page_token';
++  const [managed, connected] = ROWS.map((row) => atTenant(request, given(line), row));
++  if (connected !== 'ok') return connected as string;
++  if (managed !== 'ok') return managed as string;
++  return staysInAccount('meta', request, given(line) !== null) ? 'ok' : 'not_managed';
++}
++
++/** The request with one text of its address and body in the place of another. */
++function swapped(request: WireRequest, from: string, to: string): WireRequest {
++  const change = (text: string) => text.replaceAll(from, to);
++  const copy = {
++    ...request,
++    url: change(request.url),
++    ...(typeof request.body === 'string' ? { body: change(request.body) } : {}),
++  };
++  expect(copy).not.toEqual(request);
++  return copy;
++}
++
++const passing = lines.filter((line) => line.answer !== 'unreadable');
++const tenant = passing.filter((line) => line.door === 'tenant');
++const ofAccount = tenant.filter((line) => wire.accountOf(build(line.file)) !== null);
++const ofObject = tenant.filter((line) => line.ids.length > 0 && !ofAccount.includes(line));
++const byName = (list: Line[]) => list.map((line) => [line.file, line] as const);
++
++describe('the table', () => {
++  it('has one line for every build fixture, and every operation has one', () => {
++    expect(lines.map((line) => line.file)).toEqual([...builds.keys()].sort());
++    const covered = new Set(lines.map((line) => fixture(line).operation));
++    expect([...covered].sort()).toEqual([...allOperations.keys()].sort());
++    expect(allOperations.size).toBe(40);
++  });
++
++  it('sends each operation to its door and knows its kinds', () => {
++    const discovery = ['listAccounts', 'listIdentities'];
++    for (const line of lines) {
++      const { operation } = fixture(line);
++      const door = operation.startsWith('manager.')
++        ? 'manager'
++        : discovery.includes(operation)
++          ? 'discovery'
++          : 'tenant';
++      expect([line.file, line.door]).toEqual([line.file, door]);
++      expect(line.kinds.filter((kind) => !KINDS.includes(kind))).toEqual([]);
++      if (line.extra.length) expect(PAGE_OPERATIONS).toContain(operation);
++    }
++  });
++
++  it.each(byName(lines))('%s: the door answers as the line says', async (_file, line) => {
++    expect(await answerOf(line)).toBe(line.answer);
++  });
++
++  it.each(byName(passing))('%s: names the ids of the line and no other', (_file, line) => {
++    const request = build(line.file);
++    if (line.door === 'manager') {
++      const answer = checkAccount({
++        door: 'manager',
++        platform: 'meta',
++        request,
++        manager: fixture(line).ctx.accountId,
++        accountOf: wire.accountOf(request),
++      });
++      expect(answer.ok && answer.open.map(({ id }) => id)).toEqual(line.ids);
++      expect(answer.ok && answer.needsTarget).toBe(line.ids.length > 0);
++    } else expect(objectsNamed(request).sort()).toEqual([...line.ids].sort());
++  });
++
++  it('is refused in these four requests only (two of them only with our manager)', () => {
++    const refused = lines.filter((line) => line.answer !== 'ok');
++    expect(refused.map((line) => `${line.file} ${line.answer}`)).toEqual([
++      'createPageInstagram/build not_managed',
++      'readPageInstagram/build not_managed',
++      'sendResults/build-lead-id unreadable',
++      'sendResults/build-lead-id-value unreadable',
++    ]);
++  });
++
++  it('knows which requests end spending, and which ask Meta for Pages', () => {
++    const where = (look: (request: WireRequest) => boolean) =>
++      lines.filter((line) => look(build(line.file))).map((line) => line.file);
++    expect(where((request) => onlyReduces('meta', request))).toEqual([
++      'setStatus/build-paused-ad-group',
++      'setStatus/build-removed',
++    ]);
++    // None of the tenant's door, where this is refused; the other two doors look for themselves.
++    expect(where((request) => asksForPageToken(request))).toEqual([
++      'identityState/build',
++      'listIdentities/build',
++      'listIdentities/build-cursor',
++      'requestIdentity/build',
++    ]);
++  });
++});
++
++describe("a copy of a request that is not the tenant's own", () => {
++  it.each(byName(ofAccount))('%s: another tenant and another account', (_file, line) => {
++    const request = build(line.file);
++    const other = swapped(request, 'act_1001', 'act_1002');
++    for (const row of ROWS) {
++      expect(atTenant(request, given(line), { ...row, externalId: '1002' })).toBe('account_of');
++      expect(atTenant(other, given(line), row)).toBe('account_of');
++    }
++  });
++
++  it.each(byName(tenant.filter((line) => line.ids.length > 0)))(
++    '%s: each id swapped, and each left out',
++    (_file, line) => {
++      const request = build(line.file);
++      for (const id of line.ids) {
++        const other = swapped(request, id, `${id}9`);
++        const rest = [...line.ids, ...line.extra].filter((one) => one !== id);
++        for (const row of ROWS) {
++          expect(atTenant(other, given(line), row)).toBe('other_object');
++          expect(atTenant(request, rest, row)).toBe('other_object');
++        }
++      }
++    },
++  );
++
++  it.each(byName(ofObject))('%s: nothing given is refused', (_file, line) => {
++    for (const row of ROWS) expect(atTenant(build(line.file), null, row)).toBe('no_account');
++  });
++
++  it("is refused at the manager's door too", async () => {
++    for (const line of lines.filter((one) => one.door === 'manager')) {
++      const request = build(line.file);
++      const [page] = line.ids;
++      expect(await atManager(swapped(request, '/2001', '/2002'), page)).toBe('wrong_account');
++      if (page === undefined) continue;
++      expect(await atManager(swapped(request, page, `${page}9`), page)).toBe('wrong_account');
++      expect(await atManager(request, undefined)).toBe('wrong_account');
++      expect(await atManager(request, page, false)).toBe('wrong_account');
++    }
++  });
++
++  it('the binding names the campaign of a new ad set all the same: the door lets one of a goal without a Page pass without a word about it', () => {
++    const silent = tenant.filter(
++      (line) =>
++        fixture(line).operation === 'createAdGroup' && atTenant(build(line.file), null) === 'ok',
++    );
++    expect(silent.map((line) => line.file.split('build-')[1])).toEqual([
++      'bid-cap',
++      'europe',
++      'sales',
++      'visits',
++      'whole-unit',
++    ]);
++    for (const line of silent) expect(line.kinds).toEqual(['campaign']);
++  });
++});
++
++describe('the id of a lead', () => {
++  const file = 'sendResults/build-lead-id-value';
++  const { input } = fixture({ file });
++  const [result] = input.results as object[];
++  const withLead = (platformLeadId: string) =>
++    build(file, { ...input, results: [{ ...result, platformLeadId }] });
++
++  it('is read and wanted while JavaScript holds it exactly', () => {
++    for (const lead of ['123456789012345', '9007199254740991']) {
++      const request = withLead(lead);
++      expect(objectsNamed(request)).toEqual(['7700001', lead]);
++      expect(atTenant(request, ['7700001', lead], MANAGED)).toBe('ok');
++      expect(staysInAccount('meta', request, true)).toBe(true);
++      expect(atTenant(request, ['7700001'])).toBe('other_object');
++      expect(atTenant(swapped(request, lead, '123456789012346'), ['7700001', lead])).toBe(
++        'other_object',
++      );
++    }
++  });
++
++  it('makes the whole request unreadable above that, though the wire takes 17 digits', () => {
++    for (const lead of ['9007199254740992', '12345678901234567']) {
++      expect(atTenant(withLead(lead), ['7700001', lead])).toBe('unreadable');
++    }
++  });
++
++  it('stands in the table as the input has it', () => {
++    for (const line of lines.filter((one) => one.answer === 'unreadable')) {
++      const results = fixture(line).input.results as { platformLeadId: string }[];
++      expect(line.ids.slice(1)).toEqual(results.map((one) => one.platformLeadId));
++    }
++  });
++});
++
++describe('the shapes of places', () => {
++  type Found = Extract<
++    ReturnType<typeof wire.operations.findTargets.parse>,
++    { ok: true }
++  >['value'][number];
++
++  it('takes a place of the plan and one that Meta found', () => {
++    const ofPlan = (places: PlanPlace[]) => needsEuropeanNames(places);
++    const found = (place: Found) => isUsPlace(place);
++    const place = { country: 'DE', region: null, city: null, postalCode: null };
++    expect(ofPlan([{ ...place, radiusKm: null, latitude: null, longitude: null }])).toBe(true);
++    expect(found({ id: 'country:US', label: 'United States' })).toBe(true);
++  });
++});
+diff --git a/packages/server/test/advertising/platforms/meta/texts.test.ts b/packages/server/test/advertising/platforms/meta/texts.test.ts
+new file mode 100644
+index 000000000..29646edce
+--- /dev/null
++++ b/packages/server/test/advertising/platforms/meta/texts.test.ts
+@@ -0,0 +1,70 @@
++// @vitest-environment node
++// The text limits of the binding against both text checks in `main`, read by path as the wire is.
++import { describe, expect, it } from 'vitest';
++import { CAPABILITIES } from '../../../../../ads/src/capabilities.ts';
++import type { PlanAd } from '../../../../../ads/src/model.ts';
++import { lengthRules } from '../../../../../ads-text/src/lengths.ts';
++import { refuseTexts, TEXT_LIMITS } from '../../../../src/advertising/platforms/meta/texts.ts';
++
++type Numbers = Readonly<Record<string, number>>;
++/** Both have it and Meta is never sent it (Q41.1550, 5). */
++const NOT_SENT = 'businessName';
++
++const kernel: Numbers = Object.fromEntries(
++  Object.entries(CAPABILITIES.meta.texts.feed ?? {}).map(([field, rule]) => [field, rule.chars]),
++);
++const rules = lengthRules('meta', 'feed');
++/** The first rule of a field is its main one. */
++const ofText: Numbers = Object.fromEntries([...rules].reverse().map((r) => [r.field, r.chars]));
++
++/** Every field both checks know and we send, with the smaller of their numbers. */
++function smaller(one: Numbers, other: Numbers): Numbers {
++  return Object.fromEntries(
++    Object.keys(one)
++      .filter((field) => field !== NOT_SENT && Object.hasOwn(other, field))
++      .map((field) => [field, Math.min(one[field] as number, other[field] as number)]),
++  );
++}
++
++describe('TEXT_LIMITS', () => {
++  it('is the smaller number of both checks, for every field both have', () => {
++    expect(Object.keys(CAPABILITIES.meta.texts)).toEqual(['feed']);
++    expect(rules.map((r) => r.count)).toEqual(rules.map(() => 'characters'));
++    expect(smaller(kernel, ofText)).toEqual(TEXT_LIMITS);
++    expect([kernel[NOT_SENT], ofText[NOT_SENT]]).toEqual([75, 75]);
++  });
++
++  it.each(Object.keys(TEXT_LIMITS))('fails on the day one of them changes %s', (field) => {
++    const planted = { ...kernel, [field]: 10 };
++    expect(smaller(planted, ofText)).not.toEqual(TEXT_LIMITS);
++    expect(smaller(kernel, { ...ofText, [field]: 10 })).not.toEqual(TEXT_LIMITS);
++  });
++
++  it('fails when both get a field we do not judge', () => {
++    const one = { ...kernel, paths: 15 };
++    expect(smaller(one, { ...ofText, paths: 15 })).not.toEqual(TEXT_LIMITS);
++  });
++});
++
++const empty = { headlines: [], descriptions: [], primaryTexts: [] };
++const fields = Object.entries(TEXT_LIMITS) as [keyof typeof TEXT_LIMITS, number][];
++
++describe('refuseTexts', () => {
++  it.each(fields)('%s: passes %i code points and refuses one more', (field, limit) => {
++    for (const one of ['a', '😀']) {
++      expect(refuseTexts({ ...empty, [field]: [one.repeat(limit)] })).toBeNull();
++      expect(refuseTexts({ ...empty, [field]: [one.repeat(limit + 1)] })).toBe('text_too_long');
++    }
++  });
++
++  it('judges every text of a list, also behind one that another rule refuses', () => {
++    const headlines = [' ', 'Fresh coffee', 'a'.repeat(256)];
++    expect(refuseTexts({ ...empty, headlines })).toBe('text_too_long');
++  });
++
++  it('takes the ad of the plan', () => {
++    const ofPlan = (ad: PlanAd) => refuseTexts(ad);
++    const ad = { headlines: ['a'], descriptions: [], primaryTexts: ['b'.repeat(1500)] };
++    expect(ofPlan(ad as unknown as PlanAd)).toBe('text_too_long');
++  });
++});
