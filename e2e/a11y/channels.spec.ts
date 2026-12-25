@@ -4,11 +4,12 @@
 import { snippetOf } from '../../apps/client/src/views/settings/inbox-setup/website/snippet';
 import { archiveFacts, askWith, boundInbox, removeAll, removeChannels } from '../channel-cleanup';
 import { unique } from '../helpers';
-import { ACME, expect, test } from '../inbox-session';
+import { ACME, expect, expectNoSidewaysScroll, test } from '../inbox-session';
 import { findings, scan } from './scan';
 
 const BASE = `http://${ACME}`;
 const SITE = 'https://www.shop.example';
+const PHONE = { width: 390, height: 844 };
 
 const [name, fact] = [unique('Website chat'), unique('Gutters')];
 
@@ -53,6 +54,21 @@ test('channels, website chat drawer, AI replies, knowledge and the open chat', a
   await page.getByRole('tab', { name: 'Manner' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Manner' })).toBeVisible();
   await scan(page, 'AI replies, manner');
+
+  // On a phone "Save" is on the screen, above whatever the app has at the lower edge.
+  const wide = page.viewportSize();
+  await page.setViewportSize(PHONE);
+  const save = page.getByRole('button', { name: 'Save' });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  // Nothing of the app lies over it (it is off while nothing is changed, so it takes no press).
+  const onTop = await save.evaluate((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  expect(onTop).toBe(true);
+  await expectNoSidewaysScroll(page);
+  await scan(page, 'AI replies, phone');
+  if (wide) await page.setViewportSize(wide);
 
   await pages.getByRole('link', { name: 'Knowledge' }).click();
   await expect(page.getByRole('heading', { name: fact })).toBeVisible();

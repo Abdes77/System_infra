@@ -51,6 +51,7 @@ import {
   logDatabaseMismatch,
 } from './middleware/hosting.ts';
 import { networkGate } from './middleware/network.ts';
+import { PRIVATE_PATHS, privatePathStage } from './middleware/private-paths.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
@@ -216,6 +217,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The public API answers plain JSON, also what the stages below refuse.
   app.use('/api/v1/*', plainAnswerStage());
   app.use('/api/*', securityHeadersStage());
+  for (const path of PRIVATE_PATHS) app.use(path, privatePathStage());
   // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
   // one): also a refusal written before the procedure stage (foreign origin, body too large,
   // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.

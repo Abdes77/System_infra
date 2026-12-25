@@ -42,6 +42,7 @@ import { startRun, WORKFLOWS_STEP_JOB } from '../../src/workflows/runs.ts';
 import { LAST_ATTEMPT_MS } from '../../src/workflows/steps/ai.ts';
 import { runnerOf, type StepContext, WRITING_STEP_TYPES } from '../../src/workflows/steps/index.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
+import { billedBeyond, subscribe } from '../billing/subscribed.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   AMOUNT,
@@ -776,6 +777,27 @@ describe('the AI step runs', () => {
         'over.ai.tokens_month': 1,
       });
       expect(asked).toHaveLength(2);
+    }, 30_000);
+
+    // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+    it('a tenant billed beyond its allowance is asked for; without a subscription refused', async () => {
+      await spend(ws.tenantId, 500);
+      limited(billedBeyond(1));
+      const d = await deal(`Month-billed-${tag}`);
+      expect((await state(await run(W.simple, d.id))).run).toMatchObject({
+        status: 'failed',
+        error_code: 'ai_monthly_limit',
+      });
+      await subscribe(ws.tenantId);
+      try {
+        expect((await state(await run(W.simple, d.id))).run.status).toBe('done');
+        expect(asked).toHaveLength(1);
+        expect(metricsOf(usage[0] ?? [])).not.toHaveProperty('over.ai.tokens_month');
+      } finally {
+        await withConn('migrator', 'platform', (c) =>
+          c.query('delete from auth.subscription where reference_id = $1::uuid', [ws.tenantId]),
+        );
+      }
     }, 30_000);
 
     it('used up: refused on the last attempt as on any other', async () => {

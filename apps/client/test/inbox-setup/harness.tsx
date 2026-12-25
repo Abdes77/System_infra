@@ -15,6 +15,7 @@ import {
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
+import { withShell } from '../shell-of';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -64,20 +65,24 @@ export function held<T>() {
 }
 
 export const FEATURES = ['core', 'inbox.core', 'inbox.ai.reply', 'knowledge.core'];
-export const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'admin@acme.test', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: { customize: true },
-  features: FEATURES,
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  stage: 'ok',
-  ...over,
-});
+/** The `me` of a member as the server answers it, with the shell's entries it has; `over` wins. */
+export const meOf = (over: Record<string, unknown> = {}) => {
+  const me = {
+    user: { id: 'u1', email: 'admin@acme.test', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: { customize: true },
+    features: FEATURES,
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    stage: 'ok',
+    ...over,
+  };
+  return { ...withShell(me), ...over };
+};
 
 export const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
 export const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });

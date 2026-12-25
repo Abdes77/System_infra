@@ -17,6 +17,8 @@ import { inboxWidgetRoute } from './inbox-widget.ts';
 import { manifestRoute } from './manifest.ts';
 import { oauthCallbackRoute } from './oauth-callback.ts';
 import { openapiRoute } from './openapi.ts';
+import { paymentsHookRoute } from './payments-hook.ts';
+import { paymentsPayRoute } from './payments-pay.ts';
 import { scheduleHooksRoute } from './schedule-hooks.ts';
 import { scimRoute } from './scim.ts';
 import { signinOptionsRoute } from './signin.ts';
@@ -44,6 +46,8 @@ export const routes: readonly RouteModule[] = [
   ssoRoute,
   scimRoute,
   oauthCallbackRoute,
+  paymentsHookRoute,
+  paymentsPayRoute,
   scheduleHooksRoute(),
   openapiRoute,
 ];

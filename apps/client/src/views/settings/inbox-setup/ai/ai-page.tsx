@@ -23,6 +23,7 @@ import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../../../api';
 import type { PageMe } from '../../../../page-chunk';
 import { loadFresh } from '../../../../page-data';
+import { useBottomBarHeight } from '../../parts/bottom-bar';
 import { channelsQuery } from '../channel-actions';
 import { mayOpen } from '../parts/access';
 import { ActionButton } from '../parts/action-button';
@@ -174,6 +175,7 @@ function AiSettingsForm({
   // What was sent last: a refusal stands at its field until that field is changed.
   const [sent, setSent] = useState<AiForm | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const bottom = useBottomBarHeight();
 
   const saving = useSend({
     mutationFn: (input: { expectedVersion: number; settings: AiSettings }) =>
@@ -405,8 +407,16 @@ function AiSettingsForm({
           </TabsContent>
         ))}
       </Tabs>
-      {/* Always in view, and with it what became of the last save. */}
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t bg-background py-3">
+      {/* Always in view, and with it what became of the last save: above the app's bottom bar, or
+          alone at the lower edge, where it keeps the phone's safe area free itself. */}
+      <div
+        data-slot="save-bar"
+        style={{ bottom }}
+        className={cn(
+          'sticky z-10 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t bg-background py-3',
+          bottom === 0 && 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]',
+        )}
+      >
         <div className="flex w-full flex-col gap-2 empty:hidden">
           {clash ? (
             <ConflictNote
