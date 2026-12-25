@@ -6996,6 +6996,7 @@ is refused), captures the console and `ctx.log`, enforces the output size and lo
 standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
 exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
 per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
+The requests behind it get their turn in the order they came; one that has not looked for 200 ms is taken for cancelled and passed over, and has its old place again if it does look.
 `packages/script-sdk/test/workerd.test.ts` runs `core.mjs` and `worker.mjs` in `workerd`, the open-source Workers runtime
 (a development dependency), with the adapter's compatibility date; Cloudflare's hosted service itself is still the
 owner's live check.

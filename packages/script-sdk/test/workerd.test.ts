@@ -338,4 +338,26 @@ export default async () => ({
       await hung;
     },
   );
+
+  // Holds the isolate for `ms`, then says in which order the runs came.
+  const ORDER = `export default async (ctx) => {
+  (globalThis.order ??= []).push(ctx.input.n);
+  if (ctx.input.ms) await new Promise((resolve) => setTimeout(resolve, ctx.input.ms));
+  return [...globalThis.order];
+};
+`;
+  const apart = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  it('requests that wait get their turn in the order they came', TIMEOUT, async () => {
+    const script = await isolate(ORDER);
+    const runs = [script.run({ n: 0, ms: 1_500 })];
+    for (let n = 1; n <= 12; n++) {
+      await apart();
+      runs.push(script.run({ n, ms: 20 }));
+    }
+    const answers = await Promise.all(runs);
+    expect(answers.map((a) => a.status)).toEqual(answers.map(() => 'ok'));
+    const last = await script.run({ n: 13 });
+    expect(last.output).toEqual(Array.from({ length: 14 }, (_, n) => n));
+  });
 });
