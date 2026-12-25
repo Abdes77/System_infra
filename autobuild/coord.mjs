@@ -896,9 +896,8 @@ export function readme(state) {
 /** The state branch of the repository at `root`, read and written without a checkout. */
 export function store(root, { remote = 'origin', branch = 'claude/coord' } = {}) {
   const ref = `refs/remotes/${remote}/${branch}`;
-  // Node cuts a program's output at 1 MiB unless told otherwise; the board passed that size.
   const git = (args, input, env = process.env) =>
-    spawnSync('git', args, { cwd: root, encoding: 'utf8', input, env, maxBuffer: 256 * 1024 * 1024 });
+    spawnSync('git', args, { cwd: root, encoding: 'utf8', input, env });
   // A commit needs a name; a container without one configured still writes the board.
   const named = git(['config', 'user.email']).status === 0;
   const env = { ...process.env };
