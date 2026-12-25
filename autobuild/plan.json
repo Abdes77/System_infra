@@ -1913,6 +1913,68 @@
    ]
   },
   {
+   "id": "TADMS14a",
+   "title": "[free since 25 December] What an answer means: making, paying in, closing",
+   "milestone": "M1b",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Three tables given line by line, but one of them decides whether money is sent again: a money step stays on opus; opus reviews, TADMS17 and TADMS22 follow.",
+   "depends_on": [
+    "TADMS05d"
+   ],
+   "covers": [
+    "Q41.1223",
+    "Q41.1241",
+    "Q41.1251"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadh tadt",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs apart",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/answers.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS14a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS14a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS14a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/server/test/advertising/managed/expected"
+   ]
+  },
+  {
    "id": "TADMS06b",
    "title": "[free since 25 December] The extras port, and the tie to the kernel",
    "milestone": "M1b",
@@ -2014,68 +2076,6 @@
     },
     {
      "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS18d",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "autobuild/steps/phases.sh",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md",
-    "packages/server/test/advertising/managed/expected"
-   ]
-  },
-  {
-   "id": "TADMS14a",
-   "title": "[free since 25 December] What an answer means: making, paying in, closing",
-   "milestone": "M1b",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Three tables given line by line, but one of them decides whether money is sent again: a money step stays on opus; opus reviews, TADMS17 and TADMS22 follow.",
-   "depends_on": [
-    "TADMS05d"
-   ],
-   "covers": [
-    "Q41.1223",
-    "Q41.1241",
-    "Q41.1251"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadh tadt",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs apart",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/answers.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS14a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS14a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS14a",
      "timeout_s": 120
     },
     {
