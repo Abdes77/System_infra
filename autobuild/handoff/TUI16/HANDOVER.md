@@ -4,9 +4,13 @@ How far the run is: `node autobuild/ab.mjs status`. To go on: `node autobuild/ab
 (another one; then `lean on`), and `autobuild/ORCHESTRATOR.md`. The history and the traps up to S05: `autobuild/HANDOVER.md`.
 
 **Closed (built and reviewed):** S01a, S02, S03, S04, S05, S06, S07, and S08 when its review commit is on the branch.
-Next: merge main (1a94b9df1 or later), S08a, then S09 to S16.
+Next: S08a (in the plan), then S09 to S16.
 
-**This branch holds main 3dc414200.** Main has moved far since. At the next merge, between two steps:
+**Main 1a94b9df1 is merged (1cc65d926, 25 December); the list below was written before it.** The chat's emptying for another person is
+part 3 of S08a. First load after the merge: 327.6 kB of 334. Typecheck, lint, check and 4,290 tests of the changed packages passed on the
+merge; the first full verify after it is S08a's.
+
+**Before that merge the branch held main 3dc414200.** Main has moved far since. At the next merge, between two steps:
 - `pnpm install --frozen-lockfile` before `pnpm check`; `git fetch --unshallow origin main` before `frozen --reviewed`; one test run
   migrates `erp_test` before `prune-test-tenants`.
 - Two users of one browser (order 477, pull request 216, in main): the open conversation (`useConversation`) and the list

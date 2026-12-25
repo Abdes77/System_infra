@@ -1055,6 +1055,128 @@
       "skip_verify": true
     },
     {
+      "id": "TUI16S08a",
+      "title": "The chart block on a page draws money in whole units, and the chat is empty for the next person",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One helper moved and used twice, red first, and a test that the chat empties; the cases are written down, and opus reviews.",
+      "depends_on": [
+        "TUI16S08"
+      ],
+      "covers": [
+        "QU16.3",
+        "QU16.13"
+      ],
+      "checks": [
+        "node autobuild/steps/tui16-checks.mjs report TUI16S08a",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/blocks/test/chat packages/blocks/test/figures packages/blocks/test/money packages/runtime/test/data apps/client/test/chat.test.tsx",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tui16-checks.mjs titles packages/blocks/test/money/chart-units.test.tsx 'two decimals' 'no decimals' 'three decimals' 'a converted total' 'a count stays as it is'",
+        "grep -rq 'nothing of the chat is left for the next person' packages/runtime/test apps/client/test packages/blocks/test/chat",
+        {
+          "cmd": "node autobuild/steps/tui16-checks.mjs shell 334 chat-block conversation-list answer-chart",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/e2e-gate-allow.json",
+        "tools/db",
+        "tools/bundle",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        ".github",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/steps",
+        "autobuild/SPEC.md",
+        "autobuild/plan.json",
+        "autobuild/tracks.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/db/src",
+        "packages/api-contract/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/config/src",
+        "packages/ui/src",
+        "packages/builder/src",
+        "packages/runtime/src/nav",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/fields",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "packages/blocks/src/blocks/chat/markup.ts",
+        "templates",
+        "apps/admin",
+        "apps/portal",
+        "pnpm-workspace.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/a11y/client.spec.ts",
+        "e2e/helpers.ts",
+        "packages/server/src",
+        "e2e",
+        "tools/seed",
+        ".env.e2e",
+        ".env.example",
+        "tools/accept/suites.json",
+        "packages/runtime/src",
+        "apps/client/src",
+        "packages/blocks/src/hooks.ts",
+        "packages/blocks/test/figures",
+        "packages/blocks/src/blocks/chart/settings.ts",
+        "packages/blocks/src/blocks/chart/definition.ts",
+        "packages/blocks/test/money/converted.test.tsx"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI16S09",
       "title": "The card of a proposal: what would happen, field by field",
       "milestone": "M3",
@@ -1063,7 +1185,7 @@
       "effort": "medium",
       "why": "One package; when Confirm may be offered, every text, state and hostile case is written down with a named test, and opus reviews.",
       "depends_on": [
-        "TUI16S08"
+        "TUI16S08a"
       ],
       "covers": [
         "QU16.4",
