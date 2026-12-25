@@ -87,23 +87,26 @@ function walk(node, visit, parent = null, member = '', local = new Set()) {
     return;
   }
   if (!node || typeof node !== 'object') return;
-  if (typeof node.type !== 'string') {
-    // An argument or an array element is `{ spread, expression }`.
-    for (const child of Object.values(node)) walk(child, visit, parent, member, local);
-    return;
-  }
-  visit(node, parent, member, local);
+  // An argument or an array element is `{ spread, expression }`, the function of a class method
+  // `{ params, body }`: no node of its own.
+  const typed = typeof node.type === 'string';
+  if (typed) visit(node, parent, member, local);
   const bound = [
     node.params,
     node.param,
     declared(node.init),
     declared(node.left),
     ...(node.type === 'BlockStatement' ? node.stmts.map(declared) : []),
+    ...(node.type === 'SwitchStatement'
+      ? node.cases.flatMap((c) => c.consequent.map(declared))
+      : []),
   ];
   const names = namesIn(bound);
   const inner = names.length > 0 ? new Set([...local, ...names]) : local;
   for (const [key, child] of Object.entries(node)) {
-    if (key !== 'span') walk(child, visit, node, key, inner);
+    if (key === 'span') continue;
+    if (typed) walk(child, visit, node, key, inner);
+    else walk(child, visit, parent, member, inner);
   }
 }
 
@@ -197,8 +200,8 @@ const calleeName = (call) => {
   return callee.type === 'MemberExpression' ? callee.property.value : null;
 };
 
-// Whether an identifier `defineSchedule` only names the function: its definition, an import, a
-// type, a key, or the call itself. `callees` are the members that are called.
+// Whether an identifier `defineSchedule` (or its alias in the file) only names the function: its
+// definition, an import, a type, a key, or the call itself. `callees` are the members that are called.
 function namesOnly(parent, member, callees) {
   switch (parent?.type) {
     case 'ImportSpecifier':
@@ -237,7 +240,12 @@ for (const [rel, text] of texts) {
   walk(body, (node, parent, member, local) => {
     if (node.type === 'Identifier') {
       if (MODEL_CALLS.has(node.value)) callers.add(rel);
-      if (node.value === 'defineSchedule' && !namesOnly(parent, member, callees)) {
+      // An alias is a name of this file only: `list.every` and a parameter `every` are not it.
+      const isAlias =
+        aliases.has(node.value) &&
+        !local.has(node.value) &&
+        !(parent?.type === 'MemberExpression' && member === 'property');
+      if ((node.value === 'defineSchedule' || isAlias) && !namesOnly(parent, member, callees)) {
         errors.push(
           `${rel}:${line(node)}: defineSchedule is handed on or renamed, so its schedules cannot be read; ${HOW_TO_WRITE}`,
         );
@@ -252,10 +260,10 @@ for (const [rel, text] of texts) {
       const key = stringOf(rel, property(argument, 'key'), local);
       if (key !== null) automations.add(key);
     }
-    if (!aliases.has(name)) return;
-    const job =
-      stringOf(rel, property(argument, 'name'), local) ??
-      stringOf(rel, property(argument, 'job'), local);
+    const byAlias = unwrap(node.callee).type === 'Identifier' && !local.has(name);
+    if (name !== 'defineSchedule' && !(byAlias && aliases.has(name))) return;
+    // A `name:` that cannot be read is an error, also beside a `job:` that can.
+    const job = stringOf(rel, property(argument, 'name') ?? property(argument, 'job'), local);
     const where = `${rel}:${line(node)}`;
     if (job === null) {
       errors.push(`${where}: the name of this schedule cannot be read; ${HOW_TO_WRITE}`);

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "01LiNex2ayxPVVA9yfkirmJY",
   "lean": true,
-  "current": {
-    "id": "TSI1S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "604d5ef52f5643cfc803b3e6aa536f4806f898e4",
-    "issued": false,
-    "issued_at": "2026-12-25T03:19:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TSI1S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:40:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TSI1S10": {
       "status": "todo",
@@ -128,5 +123,6 @@
   ],
   "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "taken_over_at": "2026-12-24T21:17:36Z"
+  "taken_over_at": "2026-12-24T21:17:36Z",
+  "reason": "briefs: orders 477, the decision on 5.4, findings of S07 and S08"
 }

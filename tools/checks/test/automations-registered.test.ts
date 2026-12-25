@@ -2,7 +2,7 @@
 // The plain violations are the fixtures of `pnpm check:selftest`; here are what must not be
 // reported and the rules a single fixture does not show.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,9 +35,22 @@ const schedule = (name: string) =>
 
 describe('automations-registered', () => {
   it('accounts for every caller and schedule of the repository', () => {
+    // The figures come from the list, so that a track that adds or removes a line changes only it;
+    // the check itself fails when the list and the code differ in either direction.
+    const list = JSON.parse(readFileSync(join(import.meta.dirname, '../../..', LIST), 'utf8')) as {
+      registered: { files: string[]; jobs: string[] }[];
+      callers: unknown[];
+      schedules: { jobs: string[] }[];
+    };
+    const files = list.registered.flatMap((e) => e.files).length + list.callers.length;
+    const jobs = [...list.registered, ...list.schedules].flatMap((e) => e.jobs).length;
+    expect(files).toBeGreaterThan(0);
+    expect(jobs).toBeGreaterThan(0);
     const r = spawnSync('node', [SCRIPT], { encoding: 'utf8' });
     expect(r.stderr).toBe('');
-    expect(r.stdout).toContain('accounted for 9 files that ask a model and 23 schedules');
+    expect(r.stdout).toContain(
+      `accounted for ${files} files that ask a model and ${jobs} schedules`,
+    );
     expect(r.status).toBe(0);
   });
 
@@ -92,7 +105,7 @@ describe('automations-registered', () => {
         [`${SRC}/names.ts`]: "export const SWEEP = 'things.sweep';\n",
         [`${SRC}/jobs.ts`]: `import { SWEEP as S } from './names.ts';\n${schedule('S')}`,
         [`${SRC}/more.ts`]:
-          "import { defineSchedule as every } from '@erp/jobs';\nevery({ name: 'things.more' });\n",
+          "import { defineSchedule as every } from '@erp/jobs';\nevery({ name: 'things.more' });\nexport const all = [1].every((x) => x > 0);\n",
       },
       {
         registered: [{ key: 'things.ask', files: [`${SRC}/a.ts`], jobs: ['things.sweep'] }],
@@ -109,6 +122,18 @@ describe('automations-registered', () => {
     ['a built name', schedule('`a.$' + '{kind}`')],
     ['a spread', `${schedule("'a.b', ...options")}`],
     [
+      'a name that is built beside a job that is a string',
+      "defineSchedule({ name: f(), job: 'a.b' });\n",
+    ],
+    [
+      "a class method's parameter that has the name of a constant",
+      "export const N = 'a.b';\nexport class A {\n  every(N: string) {\n    defineSchedule({ name: N });\n  }\n}\n",
+    ],
+    [
+      'a constant of a switch that has the name of an exported one',
+      "export const N = 'a.b';\nswitch (k) {\n  case 1:\n    const N = f();\n    defineSchedule({ name: N });\n}\n",
+    ],
+    [
       "a helper's parameter that has the name of a constant",
       `export const N = 'a.b';\nexport function every(N: string) {\n${schedule('N').split('\n')[1]}\n}\n`,
     ],
@@ -121,6 +146,14 @@ describe('automations-registered', () => {
   it.each([
     ['handed on', "import { defineSchedule } from '@erp/jobs';\nhelper(defineSchedule);\n"],
     ['renamed for others', "export { defineSchedule as every } from '@erp/jobs';\n"],
+    [
+      'handed on under an alias',
+      "import { defineSchedule as every } from '@erp/jobs';\nhelper(every);\n",
+    ],
+    [
+      'exported under an alias',
+      "import { defineSchedule as every } from '@erp/jobs';\nexport { every };\n",
+    ],
   ])('reports defineSchedule %s', (_, text) => {
     const r = check({ [`${SRC}/a.ts`]: text });
     expect(r.out).toContain('defineSchedule is handed on or renamed');
