@@ -29,7 +29,13 @@ import { newId } from '@erp/db/id';
 import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
 import { notify } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
-import { type ConnectorDef, getConnector } from '../registry.ts';
+import {
+  type ConnectorDef,
+  ConnectorInputError,
+  getConnector,
+  hostOf,
+  hostsForm,
+} from '../registry.ts';
 import { openSecrets, SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
 import {
   boxOwner,
@@ -276,6 +282,21 @@ export async function storeTokens(
 }
 
 /**
+ * Whether the stored host is the one the connector gives for the row's settings. Never for a host
+ * from `baseUrl`: such a connector has no OAuth.
+ */
+function storedHostFits(row: ConnectionRow, def: ConnectorDef): boolean {
+  if (hostsForm(def).form === 'fromSetting') return false;
+  try {
+    return hostOf(def, row.settings) === row.host;
+  } catch (error) {
+    // Settings that name no account host any more.
+    if (error instanceof ConnectorInputError) return false;
+    throw error;
+  }
+}
+
+/**
  * The tokens in a connection's box, for the refresh and revoke code of this folder only (not
  * exported from `connectors/index.ts`). The box opens only for the row's own owner, and only when
  * the stored host is the connector's (as `callConnector` builds the owner); a box that does not
@@ -286,7 +307,7 @@ export function openTokens(
   def: ConnectorDef,
 ): { accessToken?: string; refreshToken?: string } {
   if (row.secretBox === null) return {};
-  if (def.key !== row.connector || !('fixed' in def.hosts) || def.hosts.fixed[0] !== row.host) {
+  if (def.key !== row.connector || !storedHostFits(row, def)) {
     throw new SecretsUnavailableError('the secrets of this connection cannot be opened');
   }
   const opened = openSecrets(row.tenantId, boxOwner(row), row.secretBox);

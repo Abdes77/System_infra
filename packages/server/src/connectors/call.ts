@@ -38,12 +38,14 @@ import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
 import { refreshConnection } from './oauth/refresh.ts';
 import {
+  accountHosts,
   type ConnectorDef,
   ConnectorInputError,
   type ConnectorOperation,
   type DeclaredOutput,
   getConnector,
   hostOf,
+  hostsForm,
   OAUTH_SECRET_NAMES,
   oauthFlowUsable,
   oauthUsable,
@@ -438,6 +440,22 @@ interface Prepared {
   op: ConnectorOperation;
 }
 
+/**
+ * Whether the stored row still names the host its settings give, asked of account hosts only: the
+ * settings are what the call goes by and the `host` column is what `connections.list` shows, so a
+ * row where they differ, or whose settings name no host of the connector, was changed by something
+ * other than the store. For `http` a changed column alone means nothing: its base URL decides.
+ */
+function accountHostFits(connection: ConnectionRow, def: ConnectorDef): boolean {
+  if (hostsForm(def).form !== 'account') return true;
+  try {
+    return accountHosts(def, connection.settings).api === connection.host;
+  } catch (error) {
+    if (error instanceof ConnectorInputError) return false;
+    throw error;
+  }
+}
+
 /** Step 1: the connection, its connector and the operation, or the refusal (no call record). */
 async function prepare(
   db: TenantDb,
@@ -446,6 +464,8 @@ async function prepare(
   const found = usableConnection(await readConnection(db, c.connectionId), c.features);
   if ('refusal' in found) return found;
   const { connection, def } = found;
+  // Before the token refresh, and also for a connection without a secret box.
+  if (!accountHostFits(connection, def)) return { refusal: 'secrets_unavailable' };
   const op = def.operations.find((o) => o.key === c.operation);
   if (op === undefined) return { refusal: 'invalid_input' };
   return { connection, def, op };

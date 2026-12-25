@@ -24,4 +24,5 @@ export {
   connectorTypes,
   type DeclaredOutput,
   getConnector,
+  shownHosts,
 } from '../registry.ts';

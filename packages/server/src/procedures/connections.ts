@@ -22,6 +22,7 @@ import {
   recordTest,
   removeConnection,
   revokeTokens,
+  shownHosts,
   startOAuthFlow,
   type TestOutcome,
   updateConnection,
@@ -62,10 +63,7 @@ export const connections = {
         key: def.key,
         nameKey: def.nameKey,
         enabled: t.features.includes(def.feature),
-        hosts:
-          'fixed' in def.hosts
-            ? { fixed: [...def.hosts.fixed] }
-            : { fromSetting: 'baseUrl' as const },
+        hosts: shownHosts(def),
         settings: def.settings.map((f) => ({ ...f })),
         secrets: def.secrets.map((s) => ({ name: s.name, labelKey: s.labelKey })),
         operations: def.operations.map((op) => ({

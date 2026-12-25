@@ -14,10 +14,13 @@ import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@er
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
 import {
+  accountHosts,
+  CONNECTOR_PORTS,
   type ConnectorDef,
   ConnectorInputError,
   getConnector,
   hostOf,
+  hostsForm,
   OAUTH_SECRET_NAMES,
   policyFor,
   settingIssues,
@@ -341,11 +344,26 @@ function derivedIssues(def: ConnectorDef, values: Record<string, string>): Conne
 
 /**
  * The host problems of a connection's settings: the gate's URL check of `baseUrl` under the
- * connection's policy, and a host that is the platform's own (a workspace or custom domain).
+ * connection's policy, and a host that is the platform's own (a workspace or custom domain). For
+ * account hosts both checks run on the `api` and the `oauth` host, each under a policy of that one
+ * host, and the issue stands at the setting that names the account.
  */
 async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<ConnectionIssue[]> {
+  const hosts = hostsForm(def);
+  if (hosts.form === 'account') {
+    const { api, oauth } = accountHosts(def, settings);
+    for (const host of new Set([api, oauth])) {
+      const policy = { hosts: [host], ports: [...CONNECTOR_PORTS] };
+      const checked = egress().check(`https://${host}/`, policy);
+      const message = !checked.ok ? checked.code : (await isOwnHost(host)) ? 'self_host' : null;
+      if (message !== null) {
+        return [{ path: `settings.${hosts.account.setting}`, code: 'host', message }];
+      }
+    }
+    return [];
+  }
   const path = 'settings.baseUrl';
-  if ('fromSetting' in def.hosts) {
+  if (hosts.form === 'fromSetting') {
     const checked = egress().check(String(settings.baseUrl), policyFor(def, settings));
     if (!checked.ok) return [{ path, code: 'host', message: checked.code }];
   }

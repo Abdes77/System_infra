@@ -1,6 +1,6 @@
 // `connectorTypes.list`: the approved kinds of outside system, read from the code registry only.
 // No database access: staff see no tenant's connection, setting or secret.
-import { connectorTypes } from '@erp/server/connectors/registry';
+import { connectorTypes, shownHosts } from '@erp/server/connectors/registry';
 import { impl } from './base.ts';
 
 export const connectorTypesList = impl.connectorTypes.list.handler(() => ({
@@ -8,8 +8,7 @@ export const connectorTypesList = impl.connectorTypes.list.handler(() => ({
     key: def.key,
     feature: def.feature,
     nameKey: def.nameKey,
-    hosts:
-      'fixed' in def.hosts ? { fixed: [...def.hosts.fixed] } : { fromSetting: 'baseUrl' as const },
+    hosts: shownHosts(def),
     operations: def.operations.map((op) => ({ key: op.key, labelKey: op.labelKey })),
   })),
 }));

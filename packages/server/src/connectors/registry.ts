@@ -5,6 +5,13 @@
 // the types and the functions; `types/index.ts` registers the built-in connectors.
 import { FEATURE_KEYS, type FeatureKey, type Json, type JsonObject } from '@erp/config';
 import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
+import {
+  type AccountHostPair,
+  type AccountHosts,
+  accountFormIssue,
+  accountHostsOf,
+  accountHostsShown,
+} from './account.ts';
 
 export interface ConnectorField {
   name: string;
@@ -122,7 +129,12 @@ export interface ConnectorDef {
   key: string;
   feature: FeatureKey;
   nameKey: string;
-  hosts: { fixed: string[] } | { fromSetting: 'baseUrl' };
+  /**
+   * `fixed`: the vendor's own hosts, the first one the connection's. `fromSetting`: the host of a
+   * URL the tenant gives. `account`: a host per customer of the vendor, one of a closed list or one
+   * name before a fixed ending (`accountHosts`).
+   */
+  hosts: { fixed: string[] } | { fromSetting: 'baseUrl' } | { account: AccountHosts };
   settings: ConnectorField[];
   secrets: { name: string; labelKey: string }[];
   operations: ConnectorOperation[];
@@ -175,6 +187,15 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
   }
   if ('fromSetting' in def.hosts && !def.settings.some((s) => s.name === 'baseUrl')) {
     throw new TypeError(`defineConnector: ${def.key} takes its host from a missing setting`);
+  }
+  if ('account' in def.hosts) {
+    if (Object.keys(def.hosts).length !== 1) {
+      throw new TypeError(`defineConnector: ${def.key} names its hosts in two forms`);
+    }
+    const issue = accountFormIssue(def.hosts.account, def.settings);
+    if (issue !== null) {
+      throw new TypeError(`defineConnector: ${def.key} account hosts ${issue}`);
+    }
   }
   const ops = new Set<string>();
   for (const op of def.operations) {
@@ -334,16 +355,73 @@ function baseUrlOf(settings: JsonObject): URL {
   }
 }
 
-/** The host a connection calls: the fixed host, or the lower-case host of `baseUrl`. */
-export function hostOf(def: ConnectorDef, settings: JsonObject): string {
-  if ('fixed' in def.hosts) return def.hosts.fixed[0] ?? '';
-  return baseUrlOf(settings).hostname.toLowerCase().replace(/\.$/, '');
+/** `ConnectorDef.hosts` with its form as one word, for a `switch` without a default branch. */
+type HostsForm =
+  | { form: 'fixed'; fixed: readonly string[] }
+  | { form: 'fromSetting'; setting: 'baseUrl' }
+  | { form: 'account'; account: AccountHosts };
+
+/** The one place that tells the forms apart: a form added to `ConnectorDef` does not compile here. */
+export function hostsForm(def: ConnectorDef): HostsForm {
+  const { hosts } = def;
+  if ('fixed' in hosts) return { form: 'fixed', fixed: hosts.fixed };
+  if ('account' in hosts) return { form: 'account', account: hosts.account };
+  return { form: 'fromSetting', setting: hosts.fromSetting };
 }
 
-/** The one policy of create, update and `callConnector`: the connector's hosts, port 443 only. */
+/**
+ * The exact hosts of a connection of a connector with account hosts: `api` for its operations and
+ * `oauth` for its sign-in. The only way from a setting to such a host; throws `ConnectorInputError`
+ * at `settings.<setting>` for a value that names none of the connector's.
+ */
+export function accountHosts(def: ConnectorDef, settings: JsonObject): AccountHostPair {
+  const hosts = hostsForm(def);
+  if (hosts.form !== 'account') throw new TypeError(`${def.key} has no account hosts`);
+  const pair = accountHostsOf(hosts.account, settings);
+  if (pair === null) {
+    throw new ConnectorInputError('invalid_setting', `settings.${hosts.account.setting}`);
+  }
+  return pair;
+}
+
+/** The host a connection calls: the fixed one, the lower-case one of `baseUrl` or the account's. */
+export function hostOf(def: ConnectorDef, settings: JsonObject): string {
+  const hosts = hostsForm(def);
+  switch (hosts.form) {
+    case 'fixed':
+      return hosts.fixed[0] ?? '';
+    case 'fromSetting':
+      return baseUrlOf(settings).hostname.toLowerCase().replace(/\.$/, '');
+    case 'account':
+      return accountHosts(def, settings).api;
+  }
+}
+
+/**
+ * The one policy of create, update and `callConnector`: the connector's hosts, port 443 only. For
+ * account hosts that is the `api` host alone, so neither a call nor its redirect carries a token to
+ * the sign-in host; the calls of the sign-in have a policy of their own.
+ */
 export function policyFor(def: ConnectorDef, settings: JsonObject): EgressPolicy {
-  const hosts = 'fixed' in def.hosts ? [...def.hosts.fixed] : [hostOf(def, settings)];
+  const own = hostsForm(def);
+  const hosts = own.form === 'fixed' ? [...own.fixed] : [hostOf(def, settings)];
   return { hosts, ports: [...CONNECTOR_PORTS] };
+}
+
+/**
+ * What `connections.types` and the staff list say of a connector's hosts. Account hosts are shown
+ * as `fixed`, the closed list or `*` and the ending: a text to read, never a policy.
+ */
+export function shownHosts(def: ConnectorDef): { fixed: string[] } | { fromSetting: 'baseUrl' } {
+  const hosts = hostsForm(def);
+  switch (hosts.form) {
+    case 'fixed':
+      return { fixed: [...hosts.fixed] };
+    case 'fromSetting':
+      return { fromSetting: hosts.setting };
+    case 'account':
+      return { fixed: accountHostsShown(hosts.account) };
+  }
 }
 
 const isBlank = (v: unknown): boolean => v === undefined || v === null || v === '';
@@ -389,7 +467,10 @@ function fieldIssue(field: ConnectorField, value: Json): boolean {
   }
 }
 
-/** The settings a connector refuses: unknown names, required fields, types, options, `max`. */
+/**
+ * The settings a connector refuses: unknown names, required fields, types, options, `max`, and a
+ * value that names no account host.
+ */
 export function settingIssues(
   def: ConnectorDef,
   settings: JsonObject,
@@ -413,6 +494,13 @@ export function settingIssues(
     }
     if (fieldIssue(field, value as Json)) {
       issues.push({ path: `settings.${field.name}`, code: 'invalid_setting' });
+    }
+  }
+  const hosts = hostsForm(def);
+  if (hosts.form === 'account' && accountHostsOf(hosts.account, settings) === null) {
+    const path = `settings.${hosts.account.setting}`;
+    if (!issues.some((issue) => issue.path === path)) {
+      issues.push({ path, code: 'invalid_setting' });
     }
   }
   return issues;
