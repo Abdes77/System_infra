@@ -67,7 +67,7 @@ corrected where a name differs, and whatever is missing is known before a line i
        place, `placeFound` (04b, 07b, 09b); `owned` by kind and id and `LeadTaskPort`, which says no until TADI fills it (10d); judged again after
        waits, bound 55 minutes (10c); a failed read is not "no budget" (10b, 14, 14b, 22b). TADM: the row and the closed path for `/identity/get/`
        (TADMS07b), `linkedIdentity(db, accountId)` (16a), no transfer while the wire takes a wrong pair of currency and digits (19b). TADR:
-       the shapes of contract 5.30, one by one. Each: there, there under another name, or missing.
+       the shapes of contract 5.30 and 5.31, one by one. Each: there, there under another name, or missing.
      - **From the board, order 545** (name each under `For the chain session:` when it is so): two account caps proposed on one day with the same
        `moreMinor` get the same change key (TikTok has no such cap, so our run does not meet it); and a fee or a tax is booked as our cost, never through
        `bookSpend` against the customer's prepaid money (contract 5.26: TADT2S13 proves it).

@@ -35,7 +35,7 @@ name whether it raises, lowers, prepares or reads.
 
 - `index.ts` exports one frozen `binding: AdsBinding`: `platform` `tiktok`, `connectorKey` `tiktok_ads`, `feature` `advertising.tiktok`, `wire`,
   `leads` `{ pollMinutes: 10 }`, `results` `{ waitMinutesAfterClick: 0 }`, `figureDays` 30, `namesAlways` false, `markerSettleMinutes` 15.
-  `capAvailable` is not defined. `nextStep`, `checksBeforeStart`, `onError`, `namedAs`, `identityRefusal` come with 09, 10 and 12: until then they are
+  `placeFound` and `countrySpend` as contract 5.31. `capAvailable` is not defined. `nextStep`, `checksBeforeStart`, `onError`, `namedAs`, `identityRefusal` come with 09, 10 and 12: until then they are
   left out, and no stand-in is written. It exports nothing that sends.
 - `platforms/index.ts` gets the entry `{ binding, live, raising, isUsPlace, start: startTiktok, hardLimit }` (contract 5.30). Until TADT2S09 has built
   `isUsPlace`, ours answers false for every place, so no managed campaign can be made; a test says so. We never call `registerAdsBinding`. `start.ts`: `startTiktok(): void` calls `registerManagedExtras` with the wire's
@@ -61,6 +61,7 @@ name whether it raises, lowers, prepares or reads.
 
 - `binding.test.ts`: each value against the wire, the features and `LEAD_RULES` (when they exist); the import test of Q41.1508 point 1 covers
   `packages/server/src/advertising/platforms/tiktok/`; frozen; nothing that sends is exported; two calls of `startAdsBindings()` register once
+- `placeFound`, in `binding.test.ts`: every kind of place as TikTok's fixtures list it; a label without a country or with two is refused, never guessed
 - `live.test.ts`: each sentence of Q41.1502 for this file: registered in `LOCAL_ENVS`, in no other environment; `everPassed` true with an open money
   point keeps it registered and raises nothing; no id, name or token in the file
 - `start.test.ts`: outside a local environment `targetOf` is not there and `moveBalance` and `closeAccount` are `not_available`; in a local one both

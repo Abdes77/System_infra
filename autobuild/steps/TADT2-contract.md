@@ -282,6 +282,14 @@ No other pair: every later step uses the database, or needs the one before. At m
       through `csvForm`; `formOf` of the platform unpacks the archive. Our look at `shortPages` and `seen()` stays ours.
     - KAD22: `tools/kpi/ads-bindings/kad22.mjs` with `id`, `platforms: ['tiktok']`, `faults`. Readings are named `<KPI>:tiktok`.
     - Creating an ad or keywords is asked for its places too; what lowers is the kernel's word.
+31. **TADS's names as planned on 25 December 2026** (its `PLAN_REVIEW.md` at 15614b35d, "Asked by the bindings and the screens" and "For the waiting
+    tracks"; nothing is built on them before TADS is in `main`; there they win over section 6):
+    - `facts.account.origin` (managed or connected, for every kind of change); `facts.places` (every ad group; null: nobody can say);
+      `facts.foundPlaces[id].label`; `facts.effect`, from `spendEffect` of `@erp/ads`: `lowers`, `raises`, `neither`; null is strict.
+    - Two more members of our binding: **`placeFound`**, pure, reads TikTok's own country out of the one answer that found a place (the last word of
+      the label); **`countrySpend`** `{ days: 30, wire: { read: tiktokAds.readSpendByCountry } }`. TADT2S08 sets both. TADS splits and prices.
+    - `registerAdsBinding` refuses a binding that TADR's list did not wrap. `fineWhen: ['transient']` never stands on a step that sets a status, a
+      budget or an end day. `core/refuse.ts` has `refuse`; `core/owned.ts` and `core/lead-task-port.ts` answer for objects and lead tasks.
 
 ## 6. Names and shapes
 

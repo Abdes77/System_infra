@@ -44,19 +44,19 @@ The binding can read what an account spent by country and day, and says plainly 
   is an error. Two rows for one country and day: an error.
 - **`country` is TikTok's "Audience country or region code".** No page says that it is the country where the ad was shown. The notes say so,
   `confirmed: false`, and the operation's comment too.
-- `splitByCountry(rows, accountSpend)`, pure, in the same file: per day the known countries, and `unassignedMinor` = every row that is not `known` plus what the
-  account's own figure of that day has more than all rows. The rows together have more than the account: `differs` true, and nothing is taken off.
-  Whoever sets a price counts `unassignedMinor` at the dearest rate: that is TADS's, not ours.
+- **No sum and no split here.** TADS has them (`splitByCountry`, its step 07c): it takes our rows, counts what is not `known` and what the account's own
+  figure has more as unassigned, and sets the price. Our page has the shape of its `CountrySpendPage` (rows, cursor, optional `unassigned`), so the
+  binding can hand the operation over as it is (contract 5.31).
 - Nothing calls it yet. It opens no request by itself, and no campaign is allowed or refused because of it: contract 5.27 stays.
 
 ## Done when
 
 - fixtures first, with `source` and `confirmed: false`: one page, two pages, an unknown country, an empty report, a cut list, an error
-- `countries.test.ts`: each rule above; 31 days refused; 1,000 generated reports: known, unknown and difference together are never less than the
-  account's figure
+- `countries.test.ts`: each rule above; 31 days refused; 1,000 generated reports: the rows together are exactly what TikTok's answer states, over
+  all pages, a row without a country among them
 - `members.test.ts` expects the new export; the tests that swap ids and damage answers run for it
-- `speaker-countries.test.ts`: the check of TADT2S03a over the part; the real wire reads three countries, one without a name; today all of them are unassigned, and
-  with the constant planted as true two are known
+- `speaker-countries.test.ts`: the check of TADT2S03a over the part; the real wire reads three countries, one without a name; today none is `known`, and with the constant
+  planted as true two are
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tadm`, `node autobuild/steps/tadt2-checks.mjs contract`, `node autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests packages/ads-wire-tiktok
   packages/server/test/advertising/platforms/tiktok/speaker-countries.test.ts packages/server/test/advertising/platforms/tiktok/speaker.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S02b` exit 0; last, **builder only**,
@@ -69,5 +69,4 @@ The binding can read what an account spent by country and day, and says plainly 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Can spending vanish: a page left out, an unknown country dropped, a difference rounded
-away? Does any text say that this is where the ad was shown? A reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Opus at high effort. Can spending vanish: a page left out, an unknown country dropped, an amount rounded down? Does any text say that this is where the ad was shown? A reviewer does not run the full `pnpm verify` (contract section 1).
