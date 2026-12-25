@@ -29,6 +29,9 @@ vi.mock('../../src/print/pdf.tsx', () => ({
 }));
 
 const RECORD = row(7).id;
+/** A reference of the record to another one: the print asks for its label once it has the record. */
+const PARENT = '0190a2c4-0000-7000-8000-00000000c701';
+const printed = () => ({ ...row(7), values: { ...row(7).values, [PARENT]: row(8).id } });
 const settings = z.object({});
 /** The export of a list's toolbar, a call of the import, and the print of the page. */
 const tools: BlockDefinition<z.infer<typeof settings>> = {
@@ -105,6 +108,10 @@ beforeEach(async () => {
     records: {
       ...fake.api.records,
       get: () => record.promise,
+      labels: async () => {
+        sent.push('labels');
+        return {};
+      },
       exportCsv: () => {
         sent.push('export');
         return exportCsv.promise;
@@ -120,7 +127,21 @@ beforeEach(async () => {
   registry.register(tools);
   const cfg = {
     ...config([page('home', 'Home', node('tools'))], [nav('i', 'Home', 'home')]),
-    recordTypes: [itemType()],
+    recordTypes: [
+      {
+        ...itemType(),
+        fields: [
+          ...itemType().fields,
+          {
+            ...itemType().fields[0],
+            id: PARENT,
+            key: 'x_parent',
+            type: 'reference',
+            targetTypeId: TYPE,
+          },
+        ],
+      } as ReturnType<typeof itemType>,
+    ],
   };
   app = await mountApp(cfg, '/p/home', {
     api,
@@ -240,5 +261,19 @@ describe('what the first person began and goes on after somebody else signed in'
     void importNow();
     void exportNow();
     expect(sent).toEqual(['import', 'export']);
+  });
+
+  it('the print of a page asks for the labels only for the person who printed', async () => {
+    await press('pdf');
+    await act(async () => record.resolve(printed()));
+    await settle();
+    expect(sent).toEqual(['labels']);
+    sent = [];
+    record = deferred();
+    await press('pdf');
+    await secondSignsIn();
+    await act(async () => record.resolve(printed()));
+    await settle();
+    expect(sent).toEqual([]);
   });
 });
