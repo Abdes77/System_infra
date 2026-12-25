@@ -16,3 +16,5 @@ Track session `session_016RdqYmk1GTFEK8bqcYL78Y`, check-in `trig_01W7mXM3Bh8gxVV
 **Update, 11:10 UTC:** S04c is built (full verify exit 0, 114,255 tests) and read a second time: sound, four low findings, in the brief of S07. TIMPVD's F8 is in the brief of S06.
 
 **Update, 15:10 UTC:** S05, S04c, S06 and S07 are closed; the independent review of the whole is in (`autobuild/reviews/TIMPVH-fable-review.md`: no `must`, three `should`). S07b repairs them. **Pause before S07b's last gate**, then the same reviewer reads `git diff 2f14158076 HEAD -- packages` and writes the closing lines; then S08, S09, closing.
+
+**Update, 17:40 UTC:** S07b is closed and the independent review is approved at 310269c799. **No file of the track's code may change after that commit** (S08's gate). Left: S08, S09, closing. After the merge, for chain F: end F1 (seal the second box in `withState` of `oauth-golden.test.ts`, refuse a state without it for every connector, correct two comments).
