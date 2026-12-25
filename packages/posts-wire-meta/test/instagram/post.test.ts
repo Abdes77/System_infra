@@ -383,6 +383,18 @@ describe('the limit of the day', () => {
     expect(prepare(ONE, made(ONE, { ready: NOW, room: later(1) }))).toStrictEqual(LIMIT);
   });
 
+  // `not_found` would make the caller drop a finished container and make another one.
+  it.each<[string, WireResponse, unknown]>([
+    ['100/33', errorAnswer(100, 33), UNCLEAR],
+    ['803', errorAnswer(803), UNCLEAR],
+    ['-2/2207020', errorAnswer(-2, 2207020), UNCLEAR],
+    ['a dead sign-in', errorAnswer(190), failed('sign_in', 'signed_out')],
+    ['a rate limit', errorAnswer(4), failed('later', 'rate')],
+    ['a missing right', errorAnswer(10), failed('refused', 'no_right')],
+  ])('an error %s in answer to the limit never drops the container', (_name, answer, expected) => {
+    expect(readPrepare(answer, ONE, done)).toStrictEqual(expected);
+  });
+
   it('an answer without numbers is unclear', () => {
     expect(readPrepare(json(200, { data: [] }), ONE, done)).toStrictEqual(UNCLEAR);
   });

@@ -190,6 +190,14 @@ function readMade(
   });
 }
 
+/**
+ * An error in answer to a question. `not_found` would make the caller drop the container, and it can be a
+ * missing right. Only the state `EXPIRED` says that the container is gone: a second one would be made for a
+ * post that stands there.
+ */
+const keepingDraft = (read: ReturnType<typeof failed>): ReturnType<typeof failed> =>
+  read.error.class === 'not_found' ? failed('unclear', 'unknown', read.error.retryAfterMs) : read;
+
 /** The state of the container before it is made public. */
 function readState(
   r: WireResponse,
@@ -203,12 +211,7 @@ function readState(
     if (id !== undefined && idOf(id) !== draftId) return null;
     return { state: at(json, 'status_code'), why: wholeOf(at(json, 'status')) };
   });
-  if (!read.ok) {
-    // An error can be a missing right. Only the state `EXPIRED` says that the container is gone: a second
-    // one would be made for a post that stands there.
-    const { class: kind, retryAfterMs } = read.error;
-    return kind === 'not_found' ? failed('unclear', 'unknown', retryAfterMs) : read;
-  }
+  if (!read.ok) return keepingDraft(read);
   const { state, why } = read.value;
   switch (state) {
     case 'FINISHED':
@@ -234,7 +237,8 @@ function readState(
 
 function readLimit(r: WireResponse, t: SendPlan, done: Prepared): WireAnswer<Prepared> {
   const read = readFacts(r, t.account);
-  if (!read.ok) return read;
+  // Asked about the account: no error here speaks of the container.
+  if (!read.ok) return keepingDraft(read);
   const { perDay, postedToday } = read.value;
   if (perDay === null || postedToday === null) return failed('unclear', 'unknown');
   if (postedToday >= perDay) return failed('later', 'quota');
