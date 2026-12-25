@@ -793,27 +793,11 @@ describe('an event whose work failed or is still running', () => {
     for (let n = 0; n < 3; n++) expect((await rig.post(broken)).status).toBe(500);
     expect(await recorded(event.id)).toBe(false);
     expect(await claimOf(event.id)).toMatchObject({ token: null, held: false, tries: 3 });
-    // It is on the list of docs/RUNBOOK.md once it is an hour old, and off it when it is done.
-    const open = () =>
-      withConn('migrator', 'platform', (c) =>
-        c.query(
-          `select c.event_id from platform.billing_event_claims c
-            where c.first_at < now() - interval '1 hour' and c.event_id = $1
-              and not exists (select 1 from platform.billing_events e where e.event_id = c.event_id)`,
-          [event.id],
-        ),
-      );
-    expect(await open()).toHaveLength(0);
-    await withConn('migrator', 'platform', (c) =>
-      c.query(
-        `update platform.billing_event_claims set first_at = now() - interval '61 minutes'
-          where event_id = $1`,
-        [event.id],
-      ),
-    );
-    expect(await open()).toHaveLength(1);
+    // That row is what docs/RUNBOOK.md lists and the alert `billing_event_open` counts once it is
+    // an hour old (packages/server-admin/test/fleet/billing-events.test.ts). Done: it is gone.
     expect((await rig.post(event)).status).toBe(200);
-    expect(await open()).toHaveLength(0);
+    expect(await recorded(event.id)).toBe(true);
+    expect(await claimOf(event.id)).toBeNull();
   });
 
   // Review R14, S3: what a build that still calls `billing_event_once` does beside this one.
