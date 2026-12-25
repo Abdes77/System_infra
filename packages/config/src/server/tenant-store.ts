@@ -247,16 +247,18 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
 }
 
 /**
- * The type each field of `ids` had in the newest version of the tenant that held it, by its id: in
- * the tenant's own document (either storage) or in a template layer the version pinned. An id no
- * version held a field under is absent. Read in the write's transaction; for a publish check that
- * asks what the values stored under a field added again were written as.
+ * The type each field of `typeOf` (field id → record type id) had in the newest version of the
+ * tenant that held it on that record type, by its id: in the tenant's own document (either storage)
+ * or in a template layer the version pinned. An id no version held a field of that record type
+ * under is absent; what it was on another record type says nothing about the values of this one.
+ * Read in the write's transaction; for a publish check that asks what the values stored under a
+ * field added again were written as.
  */
 export async function lastFieldTypesIn(
   tx: TenantTx,
-  ids: readonly string[],
+  typeOf: ReadonlyMap<string, string>,
 ): Promise<Map<string, string>> {
-  const asked = [...new Set(ids.filter((id) => ID_PATTERN.test(id)))].sort();
+  const asked = [...typeOf.keys()].filter((id) => ID_PATTERN.test(id)).sort();
   const last = new Map<string, { version: number; type: string }>();
   if (asked.length === 0) return new Map();
   const note = (id: string, version: number, type: unknown) => {
@@ -265,7 +267,8 @@ export async function lastFieldTypesIn(
   };
   const own = await tx.query(
     `select distinct on (h.id) h.id, h.version, h.type
-       from (select o ->> 'id' as id, v.version, o -> 'body' ->> 'type' as type
+       from (select o ->> 'id' as id, v.version, o -> 'body' ->> 'type' as type,
+                    o -> 'body' ->> 'typeId' as type_id
                from tenant.config_versions v
               cross join lateral jsonb_array_elements(
                 case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
@@ -273,13 +276,16 @@ export async function lastFieldTypesIn(
               where v.tenant_id = $1::uuid and o ->> 'kind' = 'field'
                 and o ->> 'id' = any($2::text[])
              union all
-             select object_id::text, from_version, entry -> 'body' ->> 'type'
+             select object_id::text, from_version, entry -> 'body' ->> 'type',
+                    entry -> 'body' ->> 'typeId'
                from tenant.config_object_revs
               where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])
                 and entry ->> 'kind' = 'field') as h
+       join unnest($2::text[], $3::text[]) as a (id, type_id)
+         on a.id = h.id and a.type_id = h.type_id
       where h.type is not null
       order by h.id, h.version desc`,
-    [tx.tenantId, asked],
+    [tx.tenantId, asked, asked.map((id) => typeOf.get(id))],
   );
   for (const row of own) note(String(row.id), Number(row.version), row.type);
   const pinned = await tx.query(
@@ -290,8 +296,10 @@ export async function lastFieldTypesIn(
   for (const row of pinned) {
     for (const layer of await layersOf(json<Pin[]>(row.pins))) {
       for (const object of parseConfigDoc(layer.doc).objects) {
-        if (object.kind !== 'field' || !asked.includes(object.id)) continue;
-        note(object.id, Number(row.version), (object.body as { type?: unknown } | undefined)?.type);
+        if (object.kind !== 'field' || !typeOf.has(object.id)) continue;
+        const body = object.body as { type?: unknown; typeId?: unknown } | undefined;
+        if (body?.typeId !== typeOf.get(object.id)) continue;
+        note(object.id, Number(row.version), body?.type);
       }
     }
   }
