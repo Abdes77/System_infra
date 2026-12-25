@@ -5994,7 +5994,7 @@
         }
       ]
     },
-    "linkedin 35 sendResults": {
+    "linkedin 35 tieConversion": {
       "answers": [
         {
           "cause": null,
@@ -6002,7 +6002,7 @@
         }
       ]
     },
-    "linkedin 36 createAccount": {
+    "linkedin 36 sendResults": {
       "answers": [
         {
           "cause": null,
@@ -6010,7 +6010,15 @@
         }
       ]
     },
-    "linkedin 37 findAccounts": {
+    "linkedin 37 createAccount": {
+      "answers": [
+        {
+          "cause": null,
+          "throws": "TypeError: advertising request: not for discovery (not_listed)"
+        }
+      ]
+    },
+    "linkedin 38 findAccounts": {
       "answers": [
         [
           "answered 200",
@@ -6033,36 +6041,13 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 38 requestIdentity": {
+    "linkedin 39 requestIdentity": {
       "answers": [
         {
           "cause": null,
           "throws": "TypeError: advertising request: not for discovery (not_listed)"
         }
       ]
-    },
-    "linkedin 39 identityState": {
-      "answers": [
-        [
-          "answered 200",
-          "content-type: application/json",
-          "x-request-id: r1",
-          "body: {\"ok\":true}"
-        ]
-      ],
-      "pace": ["linkedin app 1"],
-      "sent": [
-        [
-          "GET https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=DIRECT_SPONSORED_CONTENT_POSTER&count=500",
-          "Authorization: Bearer {{secret:oauthAccessToken}}",
-          "LinkedIn-Version: 202611",
-          "X-Restli-Protocol-Version: 2.0.0",
-          "no body",
-          "secret oauthAccessToken: access",
-          "policy {\"hosts\":[\"api.linkedin.com\",\"www.linkedin.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
-        ]
-      ],
-      "share": ["linkedin 1"]
     },
     "linkedin 4 listObjects": {
       "answers": [
@@ -6087,15 +6072,30 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 40 closeAccount": {
+    "linkedin 40 identityState": {
       "answers": [
-        {
-          "cause": null,
-          "throws": "TypeError: advertising request: not for discovery (not_listed)"
-        }
-      ]
+        [
+          "answered 200",
+          "content-type: application/json",
+          "x-request-id: r1",
+          "body: {\"ok\":true}"
+        ]
+      ],
+      "pace": ["linkedin app 1"],
+      "sent": [
+        [
+          "GET https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=DIRECT_SPONSORED_CONTENT_POSTER&count=500",
+          "Authorization: Bearer {{secret:oauthAccessToken}}",
+          "LinkedIn-Version: 202611",
+          "X-Restli-Protocol-Version: 2.0.0",
+          "no body",
+          "secret oauthAccessToken: access",
+          "policy {\"hosts\":[\"api.linkedin.com\",\"www.linkedin.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+        ]
+      ],
+      "share": ["linkedin 1"]
     },
-    "linkedin 41 setStatus": {
+    "linkedin 41 closeAccount": {
       "answers": [
         {
           "cause": null,
@@ -6120,6 +6120,14 @@
       ]
     },
     "linkedin 44 setStatus": {
+      "answers": [
+        {
+          "cause": null,
+          "throws": "TypeError: advertising request: not for discovery (not_listed)"
+        }
+      ]
+    },
+    "linkedin 45 setStatus": {
       "answers": [
         {
           "cause": null,
@@ -8506,12 +8514,17 @@
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
     },
-    "linkedin 35 sendResults": {
+    "linkedin 35 tieConversion": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
     },
-    "linkedin 36 createAccount": {
+    "linkedin 36 sendResults": {
+      "alarms": ["linkedin wrong_account 1"],
+      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
+      "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
+    },
+    "linkedin 37 createAccount": {
       "answers": [
         [
           "answered 200",
@@ -8535,7 +8548,7 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 37 findAccounts": {
+    "linkedin 38 findAccounts": {
       "answers": [
         [
           "answered 200",
@@ -8558,7 +8571,7 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 38 requestIdentity": {
+    "linkedin 39 requestIdentity": {
       "answers": [
         [
           "answered 200",
@@ -8582,7 +8595,12 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 39 identityState": {
+    "linkedin 4 listObjects": {
+      "alarms": ["linkedin wrong_account 1"],
+      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
+      "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
+    },
+    "linkedin 40 identityState": {
       "answers": [
         [
           "answered 200",
@@ -8605,12 +8623,7 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 4 listObjects": {
-      "alarms": ["linkedin wrong_account 1"],
-      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
-      "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
-    },
-    "linkedin 40 closeAccount": {
+    "linkedin 41 closeAccount": {
       "answers": [
         [
           "answered 200",
@@ -8635,11 +8648,6 @@
       ],
       "share": ["linkedin 1"]
     },
-    "linkedin 41 setStatus": {
-      "alarms": ["linkedin wrong_account 1"],
-      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
-      "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
-    },
     "linkedin 42 setStatus": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
@@ -8651,6 +8659,11 @@
       "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
     },
     "linkedin 44 setStatus": {
+      "alarms": ["linkedin wrong_account 1"],
+      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
+      "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
+    },
+    "linkedin 45 setStatus": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [["ads.wrong_account", { "platform": "linkedin", "tenantId": "{tenant}" }]]
@@ -11294,7 +11307,30 @@
         ]
       ]
     },
-    "linkedin 35 sendResults": {
+    "linkedin 35 tieConversion": {
+      "answers": [
+        [
+          "answered 200",
+          "content-type: application/json",
+          "x-request-id: r1",
+          "body: {\"ok\":true}"
+        ]
+      ],
+      "pace": ["linkedin app 1"],
+      "sent": [
+        [
+          "PUT https://api.linkedin.com/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A533333332,conversion:urn%3Alla%3AllaPartnerConversion%3A533333335)",
+          "Authorization: Bearer {{secret:oauthAccessToken}}",
+          "LinkedIn-Version: 202611",
+          "X-Restli-Protocol-Version: 2.0.0",
+          "Content-Type: application/json",
+          "body: {\"campaign\":\"urn:li:sponsoredCampaign:533333332\",\"conversion\":\"urn:lla:llaPartnerConversion:533333335\"}",
+          "secret oauthAccessToken: access",
+          "policy {\"hosts\":[\"api.linkedin.com\",\"www.linkedin.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+        ]
+      ]
+    },
+    "linkedin 36 sendResults": {
       "answers": [
         [
           "answered 200",
@@ -11318,7 +11354,7 @@
         ]
       ]
     },
-    "linkedin 36 createAccount": {
+    "linkedin 37 createAccount": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -11328,7 +11364,7 @@
         ]
       ]
     },
-    "linkedin 37 findAccounts": {
+    "linkedin 38 findAccounts": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -11338,17 +11374,7 @@
         ]
       ]
     },
-    "linkedin 38 requestIdentity": {
-      "alarms": ["linkedin wrong_account 1"],
-      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
-      "log": [
-        [
-          "ads.wrong_account",
-          { "accountId": "{account}", "platform": "linkedin", "tenantId": "{tenant}" }
-        ]
-      ]
-    },
-    "linkedin 39 identityState": {
+    "linkedin 39 requestIdentity": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -11380,7 +11406,7 @@
         ]
       ]
     },
-    "linkedin 40 closeAccount": {
+    "linkedin 40 identityState": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -11390,7 +11416,17 @@
         ]
       ]
     },
-    "linkedin 41 setStatus": {
+    "linkedin 41 closeAccount": {
+      "alarms": ["linkedin wrong_account 1"],
+      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
+      "log": [
+        [
+          "ads.wrong_account",
+          { "accountId": "{account}", "platform": "linkedin", "tenantId": "{tenant}" }
+        ]
+      ]
+    },
+    "linkedin 42 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -11414,7 +11450,7 @@
         ]
       ]
     },
-    "linkedin 42 setStatus": {
+    "linkedin 43 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -11438,7 +11474,7 @@
         ]
       ]
     },
-    "linkedin 43 setStatus": {
+    "linkedin 44 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -11462,7 +11498,7 @@
         ]
       ]
     },
-    "linkedin 44 setStatus": {
+    "linkedin 45 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -16383,7 +16419,30 @@
         ]
       ]
     },
-    "linkedin 35 sendResults": {
+    "linkedin 35 tieConversion": {
+      "answers": [
+        [
+          "answered 200",
+          "content-type: application/json",
+          "x-request-id: r1",
+          "body: {\"ok\":true}"
+        ]
+      ],
+      "pace": ["linkedin app 1"],
+      "sent": [
+        [
+          "PUT https://api.linkedin.com/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A533333332,conversion:urn%3Alla%3AllaPartnerConversion%3A533333335)",
+          "Authorization: Bearer {{secret:oauthAccessToken}}",
+          "LinkedIn-Version: 202611",
+          "X-Restli-Protocol-Version: 2.0.0",
+          "Content-Type: application/json",
+          "body: {\"campaign\":\"urn:li:sponsoredCampaign:533333332\",\"conversion\":\"urn:lla:llaPartnerConversion:533333335\"}",
+          "secret oauthAccessToken: our manager’s access",
+          "policy {\"hosts\":[\"api.linkedin.com\",\"www.linkedin.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+        ]
+      ]
+    },
+    "linkedin 36 sendResults": {
       "answers": [
         [
           "answered 200",
@@ -16407,7 +16466,7 @@
         ]
       ]
     },
-    "linkedin 36 createAccount": {
+    "linkedin 37 createAccount": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -16417,7 +16476,7 @@
         ]
       ]
     },
-    "linkedin 37 findAccounts": {
+    "linkedin 38 findAccounts": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -16427,17 +16486,7 @@
         ]
       ]
     },
-    "linkedin 38 requestIdentity": {
-      "alarms": ["linkedin wrong_account 1"],
-      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
-      "log": [
-        [
-          "ads.wrong_account",
-          { "accountId": "{account}", "platform": "linkedin", "tenantId": "{tenant}" }
-        ]
-      ]
-    },
-    "linkedin 39 identityState": {
+    "linkedin 39 requestIdentity": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -16469,7 +16518,7 @@
         ]
       ]
     },
-    "linkedin 40 closeAccount": {
+    "linkedin 40 identityState": {
       "alarms": ["linkedin wrong_account 1"],
       "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
       "log": [
@@ -16479,7 +16528,17 @@
         ]
       ]
     },
-    "linkedin 41 setStatus": {
+    "linkedin 41 closeAccount": {
+      "alarms": ["linkedin wrong_account 1"],
+      "answers": [["{\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"]],
+      "log": [
+        [
+          "ads.wrong_account",
+          { "accountId": "{account}", "platform": "linkedin", "tenantId": "{tenant}" }
+        ]
+      ]
+    },
+    "linkedin 42 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -16503,7 +16562,7 @@
         ]
       ]
     },
-    "linkedin 42 setStatus": {
+    "linkedin 43 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -16527,7 +16586,7 @@
         ]
       ]
     },
-    "linkedin 43 setStatus": {
+    "linkedin 44 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -16551,7 +16610,7 @@
         ]
       ]
     },
-    "linkedin 44 setStatus": {
+    "linkedin 45 setStatus": {
       "answers": [
         [
           "answered 200",
@@ -20200,27 +20259,27 @@
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 35 sendResults": {
+    "linkedin 35 tieConversion": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 36 createAccount": {
+    "linkedin 36 sendResults": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 37 findAccounts": {
+    "linkedin 37 createAccount": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 38 requestIdentity": {
+    "linkedin 38 findAccounts": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 39 identityState": {
+    "linkedin 39 requestIdentity": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
@@ -20230,12 +20289,12 @@
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 40 closeAccount": {
+    "linkedin 40 identityState": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
     },
-    "linkedin 41 setStatus": {
+    "linkedin 41 closeAccount": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]
@@ -20251,6 +20310,11 @@
       ]
     },
     "linkedin 44 setStatus": {
+      "answers": [
+        { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
+      ]
+    },
+    "linkedin 45 setStatus": {
       "answers": [
         { "cause": null, "throws": "TypeError: advertising request: only Meta has Pages" }
       ]

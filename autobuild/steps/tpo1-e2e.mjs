@@ -5,10 +5,10 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync } from 'node:fs';
 
-// Read on 25 December 2026, for `main` 1a94b9df1. After every later merge of `main`, read it again before this
+// Read on 25 December 2026, for `main` a6d7bb39b. After every later merge of `main`, read it again before this
 // gate runs: `E2E_RESET_DONE=1 npx playwright test --list`, its total less this track's own files (OWN, and what the
 // track added to a11y/admin.spec.ts). Too low a number hides tests that vanished.
-const BEFORE = 216;
+const BEFORE = 221;
 const LIMIT_S = 2_400;
 const OWN = ['posts-channels.spec.ts', 'admin/posts.spec.ts', 'a11y/posts.spec.ts'];
 const LOG = '.tmp/e2e-TPO1S20.log';

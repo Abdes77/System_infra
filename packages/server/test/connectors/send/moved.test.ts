@@ -10,7 +10,8 @@
 // there under its name with a word for where it came from, and an id under a placeholder.
 //
 // The JSON was written by `WRITE_GOLDEN=1 pnpm test <this file>`, only while there is no such file.
-// No later step writes it again. Without the switch the test compares, and a missing entry fails.
+// It was written once more on `main` a6d7bb39b, whose advertising was not moved, for a sample `main`
+// had added (docs/DECISIONS.md, track TPO1). No step of this track writes it again. Without the switch the test compares, and a missing entry fails.
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
