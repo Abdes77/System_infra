@@ -32,7 +32,7 @@ Reviewed: independent reading of ae4ac4497 says "may ship" with low findings onl
 Checks: the changed tests, typecheck, lint and `pnpm check` pass. `node tools/checks/frozen.mjs --reviewed` passes; it needs the whole history (`git fetch --unshallow origin main`).
 Open, in this order:
 1. The reviewer's second part, planted faults on a9b983db8, was started 02:07; its report goes to `autobuild/reports/chain-f-repairs-3.review.md`. If it is lost, start one new independent reviewer on the whole diff.
-2. A full verify of the last commit: none has completed yet. GitHub runs it on #223.
+2. A full verify of the last commit: none has completed yet. GitHub runs it on #223. Its run on d59d5e2db was red in two cases of `test/tenant-domain/deploy-mode.test.ts`: they imitate a deployment whose sign-ins name no client address, and met the new shared count. They, and `test/auth/deploy-mode-session.test.ts`, now sign in as through the host's proxy (`signInAtDeployment`); no expectation changed.
 3. Browser specs `support`, `device/wipe`, `signin`, `admin/tenants`; last green (support, device/wipe) before ae4ac4497.
 4. `pnpm kpi:k1 --gate`.
 5. Report to chain F's chain session; no lane, no merge. C-3 waits for its word.

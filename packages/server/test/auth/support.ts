@@ -1,6 +1,10 @@
 // Helpers of the sign-in tests in this folder.
+
+import { authDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
-import { AUTH_BASE_PATH } from '../../src/auth/index.ts';
+import { AUTH_BASE_PATH, authRouter } from '../../src/auth/index.ts';
+import { forgetCount } from '../../src/auth/rate-limit.ts';
+import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 
 export const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
@@ -36,4 +40,22 @@ export function codeBox() {
     codes,
     sendCode: async (m: { email: string; code: string }) => void codes.set(m.email, m.code),
   };
+}
+
+/**
+ * `signInAs` as it reaches a deployment, for the cases that take one's settings: the host's proxy
+ * names the client, and the sign-ins of one person lie an hour apart. The limits themselves, which
+ * a local run leaves out for a request without an address, are test/security/C-1 and F-03.
+ */
+export async function signInAtDeployment(email: string, host: string): Promise<TestSession> {
+  await forgetCount(authDb(), 'auth', `otp-email:${email}`);
+  const address = `203.0.113.${1 + Math.floor(Math.random() * 254)}`;
+  return signInAs(email, host, {
+    ...testApp(),
+    fetch: (sent) => {
+      const headers = new Headers(sent.headers);
+      headers.set('x-forwarded-for', address);
+      return authRouter().fetch(new Request(sent, { headers }));
+    },
+  });
 }
