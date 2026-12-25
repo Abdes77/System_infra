@@ -19,10 +19,12 @@
     "@erp/config": "workspace:*",
     "typescript": "catalog:",
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:"
+    "@types/react-dom": "catalog:",
+    "@bwip-js/generic": "catalog:"
   },
   "dependencies": {
     "@erp/i18n": "workspace:*",
+    "@zxing/library": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "catalog:",

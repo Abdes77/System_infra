@@ -184,6 +184,12 @@ const allowedMajor = {
   // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
   // (TLFCS01, design part 39 section 1.4; MIT).
   '@duckdb/node-api': '2',
+  // Reads the codes in the worker of the code reader, packages/ui/src/components/code-reader/package
+  // only (TIP10S03; Apache-2.0). It is imported by its files, which no version promises: exact pin.
+  '@zxing/library': '0.23',
+  // Draws the codes of the tests of the code reader (TIP10S03; MIT, development only). Not `bwip-js`,
+  // the same code with the font Inconsolata: its licence, OFL-1.1, is not on our list.
+  '@bwip-js/generic': '4',
 };
 
 // A package whose every version carries a suffix, with the one exact form it must match. Every

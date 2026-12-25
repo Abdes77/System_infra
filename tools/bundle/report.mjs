@@ -26,6 +26,19 @@ export const holdsParser = (bytes) => {
   return PARSER_MARKERS.some((m) => text.includes(m));
 };
 
+/** Two messages of the package that reads bar and QR codes in the worker of `@erp/ui/code-reader`
+ * (TIP10S03); they survive minification. Only that worker may hold it. */
+export const READER_MARKERS = [
+  'GenericGFPolys do not have same GenericGF field',
+  'ModulusPolys do not have same ModulusGF field',
+];
+
+/** Whether the bytes of a built file hold the package that reads codes. */
+export const holdsReader = (bytes) => {
+  const text = Buffer.from(bytes).toString('utf8');
+  return READER_MARKERS.some((m) => text.includes(m));
+};
+
 export const kb = (bytes) => Math.round((bytes / 1000) * 100) / 100;
 
 /**

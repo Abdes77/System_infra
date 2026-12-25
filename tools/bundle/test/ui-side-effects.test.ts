@@ -5,7 +5,7 @@
 // is read here (the formatter puts each top-level statement at column 0); a statement that is no
 // declaration, and a constant made by a call that is not known to be pure, is red.
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, matchesGlob } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = join(process.cwd(), 'packages/ui');
@@ -13,6 +13,12 @@ const files = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: t
   .filter((e) => e.isFile())
   .map((e) => join(e.parentPath, e.name).slice(root.length + 1));
 const modules = files.filter((f) => /\.tsx?$/.test(f));
+/**
+ * The modules that are the entry of a worker (TIP10S03). A worker has to add its listener when it
+ * starts, and the bundler keeps an entry whole: `sideEffects` is asked only about a module that
+ * another one imports. So nobody may import these, and the listener is all they do.
+ */
+const WORKERS = ['src/components/code-reader/package/worker.ts'];
 
 /** A declaration, or the end or a comment of one. */
 const DECLARATION =
@@ -59,10 +65,50 @@ describe('@erp/ui on import', () => {
 
   it('no module does anything', () => {
     expect(modules.length).toBeGreaterThan(30);
-    const found = modules.flatMap((f) =>
-      effects(readFileSync(join(root, f), 'utf8')).map((line) => `${f}: ${line}`),
-    );
+    const found = modules
+      .filter((f) => !WORKERS.includes(f))
+      .flatMap((f) => effects(readFileSync(join(root, f), 'utf8')).map((line) => `${f}: ${line}`));
     expect(found).toEqual([]);
+  });
+
+  it('a worker is started from one place, imported by none, and only adds its listener', () => {
+    const sources = new Map(modules.map((f) => [f, readFileSync(join(root, f), 'utf8')]));
+    /** Every module a text between quotes leads to, however it is used. */
+    const leadsTo = (from: string, text: string) => {
+      const path = join(dirname(from), text);
+      return [path, `${path}.ts`, `${path}.tsx`, path.replace(/\.js$/, '.ts')];
+    };
+    for (const worker of WORKERS) {
+      const source = sources.get(worker);
+      expect(source, worker).toBeDefined();
+      // The formatter closes a statement at column 0: the listener is one from its first line on.
+      const [first, ...more] = effects(source ?? '');
+      expect(more, worker).toEqual([]);
+      expect(first, worker).toBe('self.addEventListener(');
+      const statements = (source ?? '').split('\n').filter((l) => /^[^\s/]/.test(l));
+      expect(
+        statements.filter((l) => !/^import [\w{*]/.test(l)),
+        worker,
+      ).toEqual(['self.addEventListener(', ');']);
+      expect(source, worker).toMatch(/^self\.addEventListener\(\n {2}'message',\n/m);
+
+      const started: string[] = [];
+      const imported: string[] = [];
+      for (const [f, text] of sources) {
+        const starts = text.matchAll(
+          /new Worker\(\s*new URL\(\s*'([^']+)',\s*import\.meta\.url,?\s*\)/g,
+        );
+        for (const [, to = ''] of starts) if (leadsTo(f, to).includes(worker)) started.push(f);
+        const imports = text.matchAll(
+          /(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"`]([^'"`]+)['"`]/g,
+        );
+        for (const [, to = ''] of imports) {
+          if (to.startsWith('.') && leadsTo(f, to).includes(worker)) imported.push(f);
+        }
+      }
+      expect(started, worker).toHaveLength(1);
+      expect(imported, worker).toEqual([]);
+    }
   });
 
   it('package.json names every stylesheet and no module', () => {
