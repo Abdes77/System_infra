@@ -709,6 +709,43 @@ describe('another sign-in', () => {
   });
 });
 
+describe('a row that changes while a run is out', () => {
+  it('between two requests: the old run asks nothing more, and its list is in no new row', async () => {
+    await put(asked);
+    const held = google.hold('list_accounts');
+    const old = run();
+    await held.reached;
+    const second = await connect(a, after(-1));
+    await put({ ...asked, asked_at: NOW }, a, second);
+    const made = await rowOf();
+    held.release();
+    expect(await old).toBeUndefined();
+    expect(requests()).toBe(1);
+    expect(await rowOf()).toEqual(made);
+  });
+
+  it('asked again while a retry waits for Google: it queues no other, the new request reads', async () => {
+    await put({ ...due, tried_at: after(-5) });
+    const held = google.hold('get_location');
+    refusal('get_location', 'error-503');
+    const jobs = await written(a.tenantId, 'event', JOB_TOPIC);
+    const retry = run(NOW, { payload: { try: 1, of: after(-5) } });
+    await held.reached;
+    await setRow(a.tenantId, `asked_at = '${NOW}'`);
+    const made = await rowOf();
+    held.release();
+    expect(await retry).toBeUndefined();
+    expect(await rowOf()).toEqual(made);
+    expect(await written(a.tenantId, 'event', JOB_TOPIC)).toEqual(jobs);
+
+    // The run of the request waits for the 60th minute after the try, then reads.
+    expect(await run(NOW, { payload: {} })).toEqual({ again: { afterSeconds: 3_300 } });
+    expect(requests()).toBe(1);
+    await run(after(55), { payload: {} });
+    expect(await rowOf()).toMatchObject({ state: 'ready', read_at: after(55) });
+  });
+});
+
 describe('the time of a run', () => {
   it('a renewal, a request and the writing after the last start stay under the limit', () => {
     expect(LAST_START_MS).toBe(2_000);
@@ -957,6 +994,20 @@ describe('the registered job', () => {
       await sql('select job from tenant.jobs_done where outbox_id = $1::uuid', [retry?.id]),
     ).toEqual([{ job: BUSINESS_PROFILE_JOB }]);
     expect(requests()).toBe(1);
+  }, 30_000);
+
+  it('a run that goes on leaves its event open, or the continuation would be skipped', async () => {
+    const before = new Date(Date.now() - 300_000).toISOString();
+    await put({ ...due, listed_at: before, read_at: before, tried_at: null });
+    await setConnectedAt(a.tenantId, connectionId, '2026-01-01T00:00:00Z');
+    refusal('get_location', 'error-404');
+    expect(await queue()).toEqual(['again']);
+    expect(await rowOf()).toMatchObject({ state: 'ready', facts: STORED });
+    expect((await rowOf()).missing_at).not.toBeNull();
+    const event = (await written(a.tenantId, 'event', JOB_TOPIC)).at(-1);
+    expect(
+      await sql('select job from tenant.jobs_done where outbox_id = $1::uuid', [event?.id]),
+    ).toEqual([]);
   }, 30_000);
 
   it('with the key off it does not run', async () => {
