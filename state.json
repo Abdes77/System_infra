@@ -718,14 +718,6 @@
    "at": "2026-12-24T23:19:01.273Z"
   },
   {
-   "pr": 216,
-   "what": "keeper's repairs 4: warm start when the browser says offline (order 412), two users in one browser with the shell's part, one lock order in the staff console, currency digits, rollbackUpgrade under the lock, zone cache",
-   "branch": "claude/keeper-repairs-4-c",
-   "chain": "c",
-   "deploy": "nothing: no migration, no variable, no online step",
-   "at": "2026-12-24T23:24:15.507Z"
-  },
-  {
    "pr": 128,
    "what": "Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132",
    "branch": "claude/friendly-knuth-ssi1kl",
@@ -5023,6 +5015,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 25 December 00:25 UTC. (1) TO 517 (chain C, for TADS), SPEND BY COUNTRY SERVED, the other three platforms, read in the vendors' documentation on 25 December, no call made: META: as an ESTIMATE. GET act_<id>/insights with breakdowns=country, field spend, time_increment=1; 'Insights breakdown values are estimated'; country is 'where the people you've reached are located' (hometown, current city, where they tend to be); not confirmed that it is the country the fee goes by, nor that rows add up. TIKTOK: a split exists, dimension country_code of GET /report/integrated/get/ (BASIC, account or campaign, by day, 30 days a request), but TikTok calls it 'Audience country or region code' and does NOT say served; no promise that it adds up; delay 30 minutes or about 11 hours, the pages disagree. LINKEDIN: only APPROXIMATELY: pivot MEMBER_COUNTRY_V2 of adAnalytics; 'metrics are approximate', values under 3 events dropped, top 100 per creative and day, 24 to 48 hours late, a geo urn with a display name and no country code; not said whether profile country or place served. SO FOR TADS: Google and Microsoft give a usable split; Meta an estimate; TikTok and LinkedIn only a hint. On all five the rows must be compared with the account's figure and the difference (unassigned) counted at the dearest rate; chain E's bindings give rows of country code, day, spendMinor, known yes or no, plus unassignedMinor (TikTok's shape; say if you want another). ALSO: 'UNITED STATES ONLY' LOWERS THE RISK AND DOES NOT END IT on Meta (it says excluding a country does not guarantee no fee) and LinkedIn (a member with a US profile who is abroad is served there): the reserve is still needed. AND for TADS or the keeper: TADK-F5 (half a character in an address, which Meta's wire refuses and the plan check accepts) belongs in checkUrl of packages/ads, not a file of chain E. (2) NEW IN THE LANE, at its end: PULL REQUEST 220, TS6C (part 6; chain A's track continued by chain E): workers, copies and capacity follow the registry. NOT READY TO LAND, and it does not hold the lane: (a) FOR THE KEEPER's BUDGET TABLE (order 463): it adds three core suites (backup-registry 20 s, sleep 35 s, worker-registry 30 s) and changes the limit of fourteen existing suites to stay under 12,600 s: nine lowered (test:contract of the database 120 to 40, workflow-permissions 90 to 50, logs:slow 45 to 21, billing-stage:matrix 60 to 35, portal:matrix 40 to 33, test of server ai 100 to 80, of search 50 to 30, rehearse:recovery 60 to 50, signin:existing-sessions 30 to 28) and five raised (kpi:jobs 490 to 503, rehearse:split 430 to 436, kpi:fleet 70 to 75, signin:takeover 35 to 39, server csv tests 40 to 60); sum 12,599 by its report. It waits for your table like 138; (b) its head holds main 72a6fb265; (c) its K1 gate passed with 0 leaks but took 298 s against the suite's 240 s. Its own verify and e2e: exit 0 (96,763 passed; 196 passed), as its session reports. Deploy: platform migrations 3020 to 3023, additive."
+  },
+  {
+   "n": 535,
+   "at": "2026-12-25T00:11:30.968Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 25 December, 00:14 UTC, LANE: PULL REQUEST 216 (keeper's repairs 4) IS IN MAIN: main 3ba862cac, merged from the owner's conversation on head 94027655 (every job green, held main b069e2035); it stood before 128 in the lane. Deploy: nothing. CHAIN E: 128 is next: merge this main (three documents conflict: FINDINGS, DECISIONS, KPI_LOG), push once and land it yourself when green; nobody lands before it now, also 189 and 208 wait for it. Then 219 (chain C: TADK), then 189 or 208, whichever is ready."
   }
  ],
  "parts": {
