@@ -443,6 +443,57 @@
       ]
     },
     {
+      "id": "TIP9S07c",
+      "title": "The shared suite as the real server meets it",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, every point written out with its proof; found by a reading of S07b from the side of TIP2, TIP3 and TIP7.",
+      "depends_on": [
+        "TIP9S07b"
+      ],
+      "covers": [
+        "Q48.907"
+      ],
+      "checks": [
+        {
+          "name": "tests passed, none skipped",
+          "cmd": "node tools/db/ensure.mjs && rm -f .tmp/tip9s07c.json && pnpm vitest run packages/units --reporter=default --reporter=json --outputFile.json=.tmp/tip9s07c.json && node -e \"const t=JSON.parse(require('fs').readFileSync('.tmp/tip9s07c.json','utf8')).testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.status+' '+x.fullName);const miss=[['TIP9-K1 states: 20,000 generated moves', 'counted 20,000'], ['TIP9-K1 identifiers: 30,000 generated values', 'counted 30,000'], ['TIP9-K1 holdings: 50,000 generated histories', 'counted 50,000'], ['TIP9-K1 costs: 20,000 generated lists of entries', 'counted 20,000'], ['TIP9-K2 shared suite on the stand-in', 'at least 60 cases']].filter(([g,c])=>!t.some(x=>x.status==='passed'&&x.ancestorTitles.includes(g)&&x.title===c));const n=t.filter(x=>x.ancestorTitles.includes('TIP9-K2 shared suite on the stand-in')&&x.title!=='at least 60 cases').length;const few=n<60?1:0;console.log('shared suite cases',n);console.log('tests',t.length,'not passed',bad,'missing',miss);process.exit(!t.length||bad.length||miss.length||few?1:0)\"",
+          "timeout_s": 600
+        },
+        {
+          "name": "typecheck",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "name": "lint",
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "name": "check",
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "name": "builder's full verify",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TIP9S07c.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/units/src/types.ts",
+        "packages/units/src/api.ts"
+      ]
+    },
+    {
       "id": "TIP9S08",
       "title": "Acceptance and documents",
       "milestone": "M2",
@@ -451,7 +502,7 @@
       "effort": "medium",
       "why": "Runs named commands, copies their numbers and writes three document sections from finished code.",
       "depends_on": [
-        "TIP9S07b"
+        "TIP9S07c"
       ],
       "covers": [
         "Q48.901"

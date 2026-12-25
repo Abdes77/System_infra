@@ -7,4 +7,4 @@ Where the track stands is in `autobuild/state.json`; this file says only what is
 - The local test cluster runs with fsync, synchronous_commit and full_page_writes off and shared_buffers 512 MB (this container only). `erp_test` was rebuilt on 25 December 01:00 UTC.
 - To change the brief of a later step: `ab.mjs pause`, `gate`, edit, `replan`, `resume`, `next`; the briefs are guarded while a step is issued.
 - Closing: S08's brief holds the lines for TIP2, TIP3, TIP7 and chains A, C and D; the "ready" message passes them on.
-- 25 December 2026, 08:45 UTC: main 8a8fd3a7b is merged; S01 to S06 are built and reviewed; S07a is next.
+- 25 December 2026, 11:20 UTC: S01 to S07b are built and reviewed; S07c (repairs of the suite) is next, then S08 and the closing. No Fable anywhere in this track (orders 871, 874, 877).

@@ -59,3 +59,4 @@ Left on purpose: no step of kind `harden` (a pure package without data, sign-in 
 - Second readings of S03 (one MUST: quadratic time on a long run of marks) and S04 (no MUST): eleven repairs, each with its test, are the first part of S06's brief, those of S02 included, so S07a starts from repaired rules.
 - The full verify gets a limit of two hours in every brief left; a one-hour limit cost S03 and S04 a second run each.
 - Second reading of S06 (no MUST): the outlook with an incomplete list, and cases for rules no test holds, are the first part of S07a's brief.
+- S07c is new: a reading of the suite from the side of TIP2, TIP3 and TIP7 found two cases a correct server fails and seven wrong servers it lets through. A step of its own, because S08 may not touch the package it accepts.
