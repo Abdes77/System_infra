@@ -4,8 +4,8 @@
   "files": {
     "docs/contracts/configuration.md": "ab3cf6e1bfca16b3e3d98e1755eb09b845fedee0886a75f3506ff1e6b9391625",
     "docs/contracts/permissions.md": "a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a",
-    "docs/contracts/records.md": "12753be66a214e049cfdd49815e613bf8362a45172e681534e2e95240a4302c7",
-    "docs/contracts/tenancy.md": "1db3b09a3855c6a1c6ba1468a2facdb6553a7281c859c9e221a1e2e64f05e273",
+    "docs/contracts/records.md": "9bfb15640010b2263ca54646e6a92f768a9af27f57fec105f093d8a1d9c7defa",
+    "docs/contracts/tenancy.md": "6e9e22b1bf50ee5647aa8164d4c84b07fff9a95cd4cd63b9c78114c713c3b9ca",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",
