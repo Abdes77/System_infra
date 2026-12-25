@@ -390,6 +390,18 @@ describe('too many', () => {
     expect(waiting()).toEqual([false, false]);
   });
 
+  it('a message that is sent again: its wait is counted down too', async () => {
+    const chat = await talking();
+    world.server.answerWith(503);
+    await chat.write('one');
+    world.server.answerWith(null);
+    chat.wire.via = answering('post', 429, 10);
+    expect(chat.notice()).toBe('');
+    await chat.press(texts.again, '.message');
+    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:10'));
+    expect(chat.lines()).toEqual(['one (Not sent.)']);
+  });
+
   it('new sessions: the form keeps its words and its button waits', async () => {
     const address = '203.0.113.7';
     for (let i = 0; i < 10; i++) {

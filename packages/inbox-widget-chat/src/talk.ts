@@ -73,10 +73,10 @@ export function createTalk(
     const file = attach.file();
     if (!ready || (!file && !text.trim())) return;
     field.value = '';
-    if (file) {
-      attach.put(null);
-      act.sendFile(file, text);
-    } else act.send(text);
+    // What was said of an earlier file goes too.
+    attach.put(null);
+    if (file) act.sendFile(file, text);
+    else act.send(text);
     toEnd();
   };
   composer.addEventListener('submit', (event) => {
@@ -118,7 +118,13 @@ export function createTalk(
       const foot = add(row, 'p', 'state failed', what);
       // Sent again it might arrive twice.
       if (state === 'failed') {
-        retries.push(addButton(add, foot, 'link', texts.again, () => act.retry(id)));
+        retries.push(
+          addButton(add, foot, 'link', texts.again, () => {
+            // It may make room for a file: what was said of one before goes.
+            attach.put(attach.file());
+            act.retry(id);
+          }),
+        );
       }
       addButton(add, foot, 'link', texts.discard, () => act.discard(id));
     }

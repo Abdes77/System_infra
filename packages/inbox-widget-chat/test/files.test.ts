@@ -217,11 +217,21 @@ describe('choosing', () => {
     expect(note(chat)).toBe('');
   });
 
+  it('what was said of a refused file goes with the next message, also one of words alone', async () => {
+    const chat = await talking();
+    await pick(chat, fileOf(chat, 'bad.exe'));
+    expect(note(chat)).toBe(texts.files.type);
+    await chat.write('only words');
+    expect(rows(chat)).toEqual(['|only words|']);
+    expect(note(chat)).toBe('');
+  });
+
   it.each([
     ['REPORT.PDF ', 'application/pdf'],
     ['archive.zip', 'application/x-zip-compressed'],
     ['table.csv', 'application/vnd.ms-excel'],
     ['notes.md', 'text/markdown'],
+    ['turned.pdf\u202E', ''],
   ])('%s goes, whatever the browser calls its type (%s)', async (name, type) => {
     const chat = await talking();
     await pick(chat, fileOf(chat, name, 'x', type));
@@ -554,6 +564,8 @@ describe('the fourth file', () => {
     chat.all('.message button')[0]?.click();
     await world.settle();
     expect(sentTo(world)).toHaveLength(1);
+    // So it is no longer said that none can be sent.
+    expect(note(chat)).toBe('');
     await pick(chat, fileOf(chat, 'd.txt'));
     await send(chat);
     expect(uploadsStarted()).toBe(4);
@@ -705,6 +717,12 @@ describe('names', () => {
     check('.composer > .head');
     await send(chat);
     check('.message');
+  });
+
+  it('a line separator in it does not keep it from being cut', async () => {
+    const chat = await talking();
+    await pick(chat, fileOf(chat, LONG.replace(' name', '\u2028name')));
+    expect([...(chat.all('.composer > .head bdi')[0]?.textContent ?? '')]).toHaveLength(31);
   });
 
   it('a short one stands once', async () => {

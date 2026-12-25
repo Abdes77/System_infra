@@ -10744,3 +10744,4 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI18S18: what became of a file is told in the announcer's log, not in its status, so that each attempt is told once; "Not sent." of the status is for texts alone.
 - TUI18S18: a name over 30 characters is shown as its first 18 and last 12, the whole name for a screen reader; control characters and direction marks are left out of what is shown.
 - TUI18S18: to stay within 15,360 bytes, sizes read in KB, the button is a plus sign named "Add a file", the file texts are short, and older texts were reworded shorter (reconnecting, cannot connect, wait, the four field errors).
+- TUI18S18 (review): what was said of a file above the field goes with the next message of any kind and with "Try again", not only when another file is chosen: it stayed below a conversation that had gone on, and "No more files can be sent in this conversation" stood there after a file had made room.

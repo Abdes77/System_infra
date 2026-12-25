@@ -16,7 +16,7 @@ const EXTENSIONS = Object.values(FILE_TYPES).flat();
  */
 export function addName(add: Add, parent: Node, name: string): void {
   const whole = name.replace(UNSAFE, '');
-  const cut = whole.replace(/^(.{18}).+(.{12})$/u, '$1…$2');
+  const cut = whole.replace(/^(.{18}).+(.{12})$/su, '$1…$2');
   const seen = add(parent, 'bdi', 'file', cut);
   if (cut === whole) return;
   seen.setAttribute('aria-hidden', `${true}`);
@@ -37,7 +37,7 @@ export function createAttach(
   texts: ChatTexts,
   say: (line: string) => void,
 ) {
-  const note = add(composer, 'p', 'state');
+  const note = add(composer, 'p', '');
   const chosen = add(composer, 'p', 'head');
   composer.prepend(note, chosen);
   let file: WidgetFile | null = null;
@@ -56,7 +56,7 @@ export function createAttach(
     chosen.hidden = !next;
     if (!next) return;
     addName(add, chosen, next.name);
-    add(chosen, 'span', '', `${Math.ceil(next.size / 1024)} KB`);
+    add(chosen, 'span', '', `${Math.ceil(next.size / 1024)} ${texts.kb}`);
     addButton(add, chosen, 'link', texts.remove, () => {
       put(null);
       field.focus();
@@ -67,15 +67,15 @@ export function createAttach(
   put(null);
 
   const fault = (problem: keyof ChatTexts['files']): void => {
-    tell(texts.files[problem], true);
-    say(texts.files[problem]);
+    const text = texts.files[problem];
+    tell(text, true);
+    say(text);
   };
 
   // Every refusal of the server is unreadable, so what can be seen here is said here, at once.
   const choose = (given: File): void => {
     // Some browsers give a pasted picture no name; of a kind that is not taken it is refused below.
     const name = given.name || `picture.${FILE_TYPES[given.type]?.[0]}`;
-    const { size } = given;
     // As the server reads a name: without those marks, and without dots and spaces at its ends.
     const kept = name
       .replace(UNSAFE, '')
@@ -83,12 +83,13 @@ export function createAttach(
       .toLowerCase();
     // A refused file leaves the one chosen before. A name that is nothing but its ending has none.
     if (!EXTENSIONS.some((e) => kept.slice(1).endsWith(`.${e}`))) fault('type');
-    else if (!size) fault('empty');
-    else if (size > MAX_FILE_BYTES) fault('size');
+    else if (!given.size) fault('empty');
+    else if (given.size > MAX_FILE_BYTES) fault('size');
     else {
       const replaced = file ? texts.replaced : '';
       // The type is left to the name: browsers call some files other than the server does.
-      put({ name, type: '', size, bytes: async () => new Uint8Array(await given.arrayBuffer()) });
+      const bytes = async () => new Uint8Array(await given.arrayBuffer());
+      put({ name, type: '', size: given.size, bytes });
       tell(replaced);
       say(`${name}: ${texts.added} ${replaced}`);
     }
@@ -98,11 +99,11 @@ export function createAttach(
   input.type = 'file';
   input.hidden = true;
   input.accept = `.${EXTENSIONS.join(',.')}`;
-  const button = addButton(add, row, 'attach', '', () => input.click());
+  const button = addButton(add, row, '', '', () => input.click());
   button.setAttribute('aria-label', texts.addFile);
   addIcon(document, button, 'M12 5v14M5 12h14');
   input.onchange = () => {
-    const [given] = input.files as FileList;
+    const given = (input.files as FileList)[0];
     // The same file can be chosen again, and the field keeps nothing of it.
     input.value = '';
     field.focus();
@@ -127,7 +128,7 @@ export function createAttach(
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'none';
   };
-  panel.ondragover = panel.ondrop = refuse;
+  panel.ondrop = panel.ondragover = refuse;
 
   return { fault, put, file: () => file };
 }
