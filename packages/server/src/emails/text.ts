@@ -8,7 +8,13 @@ import en from './locales/en.json' with { type: 'json' };
 /** A catalog: nested objects whose leaves are texts. */
 export type TextCatalog = { [key: string]: string | TextCatalog };
 
+/** Words laid over the catalog: key -> language -> text. */
+export type Words = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 const emailCatalogs: Record<string, TextCatalog> = { en };
+
+/** The languages the email catalogs hold. */
+export const EMAIL_LANGUAGES: readonly string[] = Object.keys(emailCatalogs);
 
 function lookup(catalog: TextCatalog | undefined, key: string): string | undefined {
   let node: string | TextCatalog | undefined = catalog;

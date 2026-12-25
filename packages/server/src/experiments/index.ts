@@ -5,6 +5,25 @@ export { ExperimentError } from './errors.ts';
 export { type GateAnswer, type GateTest, stageGate, startGate } from './gates.ts';
 export { resendIndexRows } from './index-row.ts';
 export {
+  BUILT_IN_REF,
+  builtInSum,
+  builtInTexts,
+  faultsOfTexts,
+  forbiddenIn,
+  marksOf,
+  speaks,
+  TEXT_GROUPS,
+  TEXT_KIND,
+  TEXT_LIMITS,
+  type TextContent,
+  type TextFault,
+  type TextFaultCode,
+  type TextGroup,
+  textFacts,
+  textGroup,
+  textVersion,
+} from './kinds/text-rules.ts';
+export {
   defineTestKind,
   type Facts,
   type FactValue,

@@ -4,7 +4,16 @@
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB6S03a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1fa2def2585e7227be604a63b16f324114dab9d7",
+    "issued": false,
+    "issued_at": "2026-12-25T00:50:53Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB6S01a": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TAB6S03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB6S04a": {
       "status": "todo",
@@ -100,5 +109,5 @@
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
   "runner_started_at": "2026-12-25T00:31:33Z",
-  "reason": "applying the second look at the next briefs before the next step is issued"
+  "reason": "a sonnet builder works; its gate decides the model of a second try (TAB6-session.md, 5)"
 }

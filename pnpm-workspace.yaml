@@ -102,6 +102,8 @@ catalog:
   "imapkit": 5.3.2
   "smtp-server": 3.21.7
   "libphonenumber-js": 1.13.17
+  # Finds links and addresses in a mail text before it may be sent (TAB6S03a; MIT).
+  "linkifyjs": 4.4.0
   # Zone offsets, UTC parsing context and string likeness of @erp/intake (TIMPKS01; all MIT).
   "@date-fns/tz": 1.5.0
   "@date-fns/utc": 2.1.1

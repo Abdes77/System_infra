@@ -194,20 +194,29 @@ describe('@erp/server/experiments', () => {
     expect(open()).toBe(before);
     expect(index.testKinds()).toEqual([]);
     expect(Object.keys(index).sort()).toEqual([
+      'BUILT_IN_REF',
       'EXPERIMENTS_TENANT_TICK_JOB',
       'ExperimentError',
       'STAFF_READ_ACTION',
       'TENANT_TICK_STEPS',
       'TESTS_SLICE',
       'TEST_COLUMNS',
+      'TEXT_GROUPS',
+      'TEXT_KIND',
+      'TEXT_LIMITS',
+      'builtInSum',
+      'builtInTexts',
       'byOfActor',
       'columnsOf',
       'commitStaffRead',
       'createMove',
       'createTenantTest',
       'defineTestKind',
+      'faultsOfTexts',
+      'forbiddenIn',
       'isOpen',
       'isTestId',
+      'marksOf',
       'noteTenantUnits',
       'oldUnitsBefore',
       'openTenantTests',
@@ -224,6 +233,7 @@ describe('@erp/server/experiments', () => {
       'setTenantShares',
       'sharesMove',
       'sharesQuestion',
+      'speaks',
       'stageGate',
       'startGate',
       'startMove',
@@ -235,6 +245,9 @@ describe('@erp/server/experiments', () => {
       'testKind',
       'testKinds',
       'testRowOf',
+      'textFacts',
+      'textGroup',
+      'textVersion',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
     expect(source).not.toMatch(/export\s*\*|ForTests/);

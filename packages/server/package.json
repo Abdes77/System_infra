@@ -70,6 +70,7 @@
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
     "libphonenumber-js": "catalog:",
+    "linkifyjs": "catalog:",
     "@erp/settings-registry": "workspace:*",
     "openid-client": "catalog:",
     "@node-saml/node-saml": "catalog:"

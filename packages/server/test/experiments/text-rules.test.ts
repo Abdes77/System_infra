@@ -1,0 +1,392 @@
+// The check of a mail text (Q43.604), the forbidden words, the facts and the limits, against the
+// fixed cases of text-cases and the engine's own `checkFacts`.
+import { describe, expect, test, vi } from 'vitest';
+import { checkFacts } from '../../../experiment-rules/src/index.ts';
+import { EMAIL_LANGUAGES, emailText } from '../../src/emails/text.ts';
+import {
+  BUILT_IN_REF,
+  builtInSum,
+  builtInTexts,
+  faultsOfTexts,
+  forbiddenIn,
+  marksOf,
+  speaks,
+  TEXT_GROUPS,
+  TEXT_KIND,
+  TEXT_LIMITS,
+  type TextContent,
+  textFacts,
+  textGroup,
+  textVersion,
+} from '../../src/experiments/index.ts';
+import { TEXT_CASES, WORD_CASES } from './text-cases/cases.ts';
+
+const TRIAL = 'mail.trial_ending';
+const HEADING = 'billingMail.trial_ending.heading';
+const INTRO = 'billingMail.trial_ending.intro';
+const trial = textGroup(TRIAL);
+if (!trial) throw new Error('no trial group');
+
+const heading = (text: string) => ({ group: TRIAL, texts: { [HEADING]: { en: text } } });
+const good = textVersion(trial, { [HEADING]: { en: 'Your trial is nearly over' } });
+const noLimits = { values: {} };
+const ask = (act: string, facts: ReturnType<typeof textFacts>, values = {}) =>
+  checkFacts(TEXT_LIMITS, { values }, act, facts, { waived: [] });
+const codesOf = (content: unknown) => faultsOfTexts(content).map((fault) => fault.code);
+
+describe('the groups', () => {
+  test('two groups of six keys, each with its English built-in text', () => {
+    expect(TEXT_KIND).toBe('text');
+    expect(TEXT_GROUPS.map((group) => group.key)).toEqual([TRIAL, 'mail.payment_failed']);
+    expect(textGroup('mail.closed')).toBeUndefined();
+    expect(textGroup('constructor')).toBeUndefined();
+    for (const group of TEXT_GROUPS) {
+      expect(group.keys).toHaveLength(6);
+      expect(Object.keys(builtInTexts(group))).toEqual(group.keys);
+      expect(
+        builtInTexts(group)[`billing${group.key.replace('mail.', 'Mail.')}.subject`],
+      ).toContain('{{workspace}}');
+    }
+  });
+
+  test('the built-in words have no fault themselves', () => {
+    for (const group of TEXT_GROUPS) {
+      const texts = Object.fromEntries(
+        Object.entries(builtInTexts(group)).map(([key, en]) => [key, { en }]),
+      );
+      expect(faultsOfTexts({ group: group.key, texts })).toEqual([]);
+    }
+  });
+
+  test('marks are sorted and repeats are kept', () => {
+    expect(marksOf('{{workspace}} {{date}} {{workspace}} {{ x }} {y}')).toEqual([
+      'date',
+      'workspace',
+      'workspace',
+    ]);
+  });
+});
+
+describe('the 72 texts', () => {
+  test.each(TEXT_CASES)('$id: $say', (c) => {
+    expect(faultsOfTexts(c.content)).toEqual(c.faults);
+  });
+});
+
+// Ways round the rule that the cases do not name, and harmless sentences near them.
+describe('further texts', () => {
+  test.each([
+    ['text_link', 'Choose a plan on xn--e1afmkfd.xn--p1ai today.'],
+    ['text_link', 'Choose a plan on www.anything today.'],
+    ['text_link', 'Choose a plan on slack://team today.'],
+    ['text_link', '請到example.com領取方案，謝謝您的支持。'],
+    ['text_link', 'Open {{workspace}}-shop.com to go on.'],
+    ['text_link', 'Run JavaScript:void(0) to go on.'],
+    ['text_link', 'Choose a plan on 10.0.0.1:80 today.'],
+    ['text_link', 'Choose a plan on [fe80::1] today.'],
+    ['text_address', 'Write to billing\uff20example.com today.'],
+    ['text_address', 'Write to root@10.0.0.1 to go on.'],
+    ['text_phone', 'Call 08.00.12.34.56 to go on.'],
+    ['text_phone', 'Call 0800 - 123 - 4567 to go on.'],
+    ['text_phone', 'Call 0800\u2013123\u20134567 to go on.'],
+    ['text_phone', 'Call 0800_123_4567 to go on.'],
+    ['text_phone', 'Call 99.99.2026 to go on.'],
+    ['text_money', 'Go on for 49  CHF every month.'],
+    ['text_money', '價格USD49，請選擇方案並付款。'],
+    ['text_money', 'Go on for 49,- kr every month.'],
+    ['text_money', 'Go on for $.50 a day, no more.'],
+    ['text_characters', 'Your trial\ue000 ends soon.'],
+    ['text_money', 'Go on for a 49-dollar plan today.'],
+    ['text_money', 'Go on for US$ 49 every month.'],
+    ['text_money', 'Go on for 49k EUR every year.'],
+    ['text_money', 'Go on for Kr. 49 every month.'],
+    ['text_money', 'Go on for \uff25\uff35\uff32 49 every month.'],
+    ['text_percent', 'Save 20\ufe6a when you go on.'],
+    ['text_characters', 'Your trial\u00a0ends soon\u2028now.'],
+    ['text_characters', 'Your trial ends\u2800soon, choose.'],
+    ['text_marks', 'Your trial of {{{workspace}}} ends.'],
+  ])('%s: %s', (code, text) => {
+    expect(codesOf({ group: TRIAL, texts: { [HEADING]: { en: text } } })).toContain(code);
+  });
+
+  test('a time after a date mark is no telephone number', () => {
+    const texts = { 'billingMail.trial_ending.deadline': { en: 'It ends {{date}} 10.30 UTC.' } };
+    expect(faultsOfTexts({ group: TRIAL, texts })).toEqual([]);
+  });
+
+  test.each([
+    'Support is open 10.30 - 16.45 on working days.',
+    'It ends on 30.12.2026, at 16:00 at the latest.',
+    'The 2 of us, and the top 100 teams, say thank you.',
+    'ALL your work is kept. TRY it for one more day.',
+    'Choose a plan. It takes 5 minutes, no more.',
+    'Your data: kept safe. Note: nothing is lost.',
+    'Step 1: choose a plan. Step 2: pay.',
+    'Read the 3 steps before you go on, please.',
+    'You can pay in euros. 3 steps are left.',
+    'There are 5. Euros are welcome here.',
+    'Come on 30.12.2026 10.30 and choose.',
+    'Join us 10.30 - 16.45 (2 days only).',
+  ])('allowed: %s', (text) => {
+    expect(faultsOfTexts(heading(text))).toEqual([]);
+  });
+});
+
+/** A content that holds `text` as the intro. */
+const holding = (text: string) => ({ group: TRIAL, texts: { [INTRO]: { en: text } } });
+
+describe('the staff’s forbidden words', () => {
+  test.each(WORD_CASES)('$id: $say', (c) => {
+    expect(forbiddenIn([c.text], c.list)).toEqual(c.found);
+    const { words } = textFacts(
+      { ref: 'x', content: holding(c.text) },
+      'use',
+      { group: TRIAL },
+      c.list,
+    );
+    for (const entry of c.found) {
+      const facts = { faults: [], words: words as readonly string[] };
+      expect(ask('use', facts, { text_words_never: [entry] }), entry).toMatchObject({
+        ok: false,
+        code: 'text_words_never',
+      });
+    }
+  });
+
+  test('the usual spellings of every run of words are facts, so a new list refuses at once', () => {
+    const { words } = textFacts(good, 'use', {}, []);
+    for (const entry of ['trial', 'nearly over', 'NEARLY OVER', 'Nearly over', 'Your trial']) {
+      expect(words, entry).toContain(entry);
+    }
+    // Built-in texts of the other keys count too; a run never holds a mark or six words.
+    expect(words).toContain('payment method');
+    expect((words as string[]).some((run) => run.includes('{'))).toBe(false);
+    expect(words).toContain('The trial of');
+    expect(words).not.toContain('of ends');
+    expect(words).not.toContain('To keep working without a break');
+    expect(textFacts(good, 'send', {}, ['trial']).words).toEqual([]);
+  });
+});
+
+describe('facts and limits', () => {
+  test('a good version passes both acts', () => {
+    for (const act of ['use', 'send']) {
+      const facts = textFacts(good, act, { group: TRIAL }, []);
+      expect(facts.faults).toEqual([]);
+      expect(ask(act, facts, { text_words_never: [] })).toEqual({ ok: true });
+    }
+  });
+
+  test('a staff list without a value lets the version in use through and no other', () => {
+    const facts = textFacts(good, 'use', {}, []);
+    expect(checkFacts(TEXT_LIMITS, noLimits, 'use', facts, 'skip')).toEqual({ ok: true });
+    expect(checkFacts(TEXT_LIMITS, noLimits, 'use', facts, { waived: [] })).toMatchObject({
+      kind: 'limit_missing',
+      code: 'text_words_never',
+    });
+  });
+
+  test('each act has limits, each code once and well formed', () => {
+    const codes = TEXT_LIMITS.map((limit) => limit.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(new Set(TEXT_LIMITS.map((limit) => limit.act))).toEqual(new Set(['use', 'send']));
+    for (const code of codes) expect(code).toMatch(/^(?!engine\.)[^:]{1,76}$/);
+  });
+
+  test.each(TEXT_CASES.filter((c) => c.faults.length > 0))(
+    '$id: the limit that refuses has a fault’s code',
+    (c) => {
+      const codes = [...new Set(c.faults.map((fault) => fault.code))].sort();
+      const facts = textFacts({ ref: 'proposal:1', content: c.content }, 'use', {}, []);
+      expect(facts.faults).toEqual(codes);
+      const answer = ask('use', facts, { text_words_never: [] });
+      expect(answer.ok).toBe(false);
+      if (!answer.ok) expect(codes).toContain(answer.code);
+      expect(
+        ask('send', textFacts({ ref: 'x', content: c.content }, 'send', {}, [])),
+      ).toMatchObject({ code: 'text_send' });
+    },
+  );
+
+  test('a wrong ref is text_ref, a proposal’s stand-in only at send', () => {
+    const wrong = { ref: '0'.repeat(64), content: good.content };
+    expect(textFacts(wrong, 'use', {}, []).faults).toEqual(['text_ref']);
+    expect(ask('use', textFacts(wrong, 'use', {}, []))).toMatchObject({ code: 'text_ref' });
+    const proposal = { ref: 'proposal:7', content: good.content };
+    expect(textFacts(proposal, 'use', {}, []).faults).toEqual([]);
+    expect(textFacts(proposal, 'send', {}, []).faults).toEqual(['text_ref']);
+  });
+
+  test('builtIn: none is fine, another sum is fine, one that is no sum is text_ref', () => {
+    const { builtIn: _, ...bare } = good.content;
+    expect(textFacts({ ref: good.ref, content: bare }, 'send', {}, []).faults).toEqual([]);
+    const other = { ...good.content, builtIn: 'a'.repeat(64) };
+    expect(textFacts({ ref: good.ref, content: other }, 'send', {}, []).faults).toEqual([]);
+    for (const builtIn of ['', 'abc', 'G'.repeat(64)]) {
+      const content = { ...good.content, builtIn };
+      expect(textFacts({ ref: good.ref, content }, 'use', {}, []).faults).toEqual(['text_ref']);
+    }
+  });
+
+  test('a foreign group in the input is text_group', () => {
+    const facts = textFacts(good, 'use', { group: 'mail.payment_failed' }, []);
+    expect(facts.faults).toEqual(['text_group']);
+    expect(ask('use', facts)).toMatchObject({ code: 'text_group' });
+    for (const input of [null, {}, 'mail.payment_failed', 7]) {
+      expect(textFacts(good, 'use', input, []).faults).toEqual([]);
+    }
+  });
+
+  test('the built-in version', () => {
+    const version = textVersion(trial, {});
+    expect(version).toEqual({
+      ref: BUILT_IN_REF,
+      content: { group: TRIAL, texts: {}, builtIn: builtInSum(trial) },
+    });
+    expect(textFacts(version, 'use', {}, []).faults).toEqual([]);
+    expect(textFacts({ ...version, ref: good.ref }, 'use', {}, []).faults).toEqual(['text_ref']);
+  });
+
+  test('the ref does not depend on the order of the keys', () => {
+    const one = textVersion(trial, { [HEADING]: { en: 'a', sv: 'b' }, [INTRO]: { en: 'c' } });
+    const two = textVersion(trial, { [INTRO]: { en: 'c' }, [HEADING]: { sv: 'b', en: 'a' } });
+    expect(one.ref).toBe(two.ref);
+    expect(one.ref).toMatch(/^[0-9a-f]{64}$/);
+    expect(good.content.builtIn).toBe(builtInSum(trial));
+  });
+});
+
+describe('the check sum of the built-in words', () => {
+  test('changes with one changed word', async () => {
+    const before = builtInSum(trial);
+    expect(before).toMatch(/^[0-9a-f]{64}$/);
+    vi.resetModules();
+    vi.doMock('../../src/emails/locales/en.json', async (original) => {
+      const { default: en } = await original<{ default: Record<string, unknown> }>();
+      const changed = structuredClone(en) as {
+        billingMail: { trial_ending: { heading: string } };
+      };
+      changed.billingMail.trial_ending.heading = 'Your trial ends shortly';
+      return { default: changed };
+    });
+    try {
+      const fresh = await import('../../src/experiments/kinds/text-rules.ts');
+      const group = fresh.textGroup(TRIAL);
+      expect(group && fresh.builtInSum(group)).not.toBe(before);
+    } finally {
+      vi.doUnmock('../../src/emails/locales/en.json');
+      vi.resetModules();
+    }
+  });
+});
+
+describe('speaks', () => {
+  const content = (texts: TextContent['texts']): TextContent => ({ group: TRIAL, texts });
+
+  test('the built-in words speak the catalog’s languages and their regions', () => {
+    expect(EMAIL_LANGUAGES).toEqual(['en']);
+    expect(emailText(HEADING)).toBe('Your trial ends soon');
+    expect(speaks(content({}), 'en')).toBe(true);
+    expect(speaks(content({}), 'en-GB')).toBe(true);
+    expect(speaks(content({}), 'sv')).toBe(false);
+  });
+
+  test('a changed key speaks the languages of its map', () => {
+    const changed = content({ [HEADING]: { en: 'x', sv: 'y' } });
+    expect(speaks(changed, 'en')).toBe(true);
+    // The five other keys are built in, and English as the last resort does not count.
+    expect(speaks(changed, 'sv')).toBe(false);
+    const all = content(Object.fromEntries(trial.keys.map((key) => [key, { en: 'x', sv: 'y' }])));
+    expect(speaks(all, 'sv')).toBe(true);
+    expect(speaks(all, 'sv-SE')).toBe(true);
+    expect(speaks(all, 'de')).toBe(false);
+    expect(speaks(content({ [HEADING]: { 'en-GB': 'x' } }), 'en')).toBe(false);
+  });
+
+  test('an unreadable content speaks nothing', () => {
+    expect(speaks(null as unknown as TextContent, 'en')).toBe(false);
+    expect(speaks({ group: 'mail.closed', texts: {} }, 'en')).toBe(false);
+  });
+});
+
+describe('hostile contents', () => {
+  const thrower = () => {
+    throw new Error('no');
+  };
+  const trap = new Proxy({}, { getPrototypeOf: thrower, ownKeys: thrower, get: thrower });
+  const getter = Object.defineProperty({}, 'group', { enumerable: true, get: thrower });
+  const big = 'x'.repeat(1_000_000);
+  const slow = [
+    'a.',
+    'a@',
+    'a-',
+    '1 ',
+    '1.',
+    '. ',
+    'http://',
+    '((',
+    '{{',
+    '{{a}}.',
+    'a@a.',
+    '10:30 - ',
+    '1-',
+    '$',
+    'USD ',
+    'www.',
+    'a::',
+    '\ufdfa',
+    ' ',
+    'a\u0301',
+  ];
+  const hostile: [string, unknown][] = [
+    ['a getter that throws', getter],
+    ['a proxy that throws', trap],
+    ['texts that throw', { group: TRIAL, texts: trap }],
+    ['__proto__', JSON.parse('{"__proto__":{"group":"x"},"group":"mail.trial_ending"}')],
+    ['one text of 1 MB', heading(big)],
+    ['a group of 1 MB', { group: big, texts: {} }],
+    [
+      '100,000 keys',
+      {
+        group: TRIAL,
+        texts: Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`k${i}`, {}])),
+      },
+    ],
+    ...slow.flatMap((unit): [string, unknown][] => {
+      return [[`600 of ${JSON.stringify(unit)}`, heading(unit.repeat(600).slice(0, 600))]];
+    }),
+    // The longest text a content can hold: an expression that grows with the square shows here.
+    ...['a.', 'a@', '((', '. '].map((unit): [string, unknown] => [
+      `15,900 of ${JSON.stringify(unit)}`,
+      heading(unit.repeat(7_950)),
+    ]),
+  ];
+
+  test('what is not a readable content is refused', () => {
+    for (const content of [getter, trap, { group: TRIAL, texts: trap }, heading(big)]) {
+      expect(faultsOfTexts(content)).toHaveLength(1);
+    }
+  });
+
+  test.each(hostile)('%s', (_name, content) => {
+    for (const run of [
+      () => faultsOfTexts(content),
+      () => textFacts({ ref: 'x', content }, 'use', { group: TRIAL }, ['free']),
+      () => speaks(content as TextContent, 'en'),
+    ]) {
+      const started = performance.now();
+      expect(run).not.toThrow();
+      expect(performance.now() - started).toBeLessThan(200);
+    }
+  });
+
+  test('a version or input that cannot be read is text_shape', () => {
+    const unreadable = Object.defineProperty({}, 'ref', { get: thrower });
+    expect(textFacts(unreadable as never, 'use', {}, [])).toEqual({
+      faults: ['text_shape'],
+      words: [],
+    });
+    const input = Object.defineProperty({}, 'group', { get: thrower });
+    expect(textFacts(good, 'use', input, []).faults).toEqual(['text_shape']);
+  });
+});
