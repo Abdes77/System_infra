@@ -53,6 +53,7 @@ import {
   ID_FIELD,
   idText,
   isObject,
+  isSameId,
   type MondayNotice,
   PARENT_FIELD,
   rowReader,
@@ -62,6 +63,8 @@ import {
 import {
   COURSE,
   COURSE_LIMITS,
+  type CourseLimits,
+  limitsAt,
   newCourse,
   type Refused,
   type Seen,
@@ -320,6 +323,10 @@ const limitOf = (size: number, cap: number | null): number =>
 const numberIn = (value: Json | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
+/** The points one page may cost, by the budget of a minute. */
+const spendable = (budget: Json | undefined): number =>
+  BUDGET_PART * Math.min(numberIn(budget) ?? SMALLEST_BUDGET, QUERY_POINTS);
+
 /**
  * The largest limit whose cost, at the price of a row of the first page, stays under eight tenths of
  * what may be spent. A dearer query is refused, and nobody would ask for less after an HTTP 429.
@@ -327,8 +334,7 @@ const numberIn = (value: Json | undefined): number | null =>
 export function capBy({ cost, budget }: JsonObject, asked: number): number {
   const price = (numberIn(cost) ?? 0) / asked;
   if (!(price > 0)) return PAGE;
-  const most = BUDGET_PART * Math.min(numberIn(budget) ?? SMALLEST_BUDGET, QUERY_POINTS);
-  return Math.min(PAGE, Math.max(1, Math.ceil(most / price) - 1));
+  return Math.min(PAGE, Math.max(1, Math.ceil(spendable(budget) / price) - 1));
 }
 
 /**
@@ -342,6 +348,24 @@ export function waitBefore(answer: JsonObject, asked: number, next: number): num
   if (cost === null || left === null || (cost / asked) * next <= left) return waitMs;
   return Math.max(waitMs ?? 0, numberIn(answer.resetMs) ?? MINUTE_MS);
 }
+
+/** The limits of a read whose next pages, of `next` rows, cost what this one of `asked` shows. */
+export function limitsBy(
+  { cost, budget }: JsonObject,
+  asked: number,
+  next: number,
+  most: CourseLimits = COURSE_LIMITS,
+): CourseLimits {
+  const page = ((numberIn(cost) ?? 0) / asked) * next;
+  return page > 0 ? limitsAt((numberIn(budget) ?? SMALLEST_BUDGET) / page, most) : most;
+}
+
+/**
+ * `waitBefore` after an answer that names no cost of its own: `next` rows, each at the highest price
+ * at which `cap` is still the largest page.
+ */
+export const waitByCap = (answer: JsonObject, cap: number, next: number): number | undefined =>
+  waitBefore({ ...answer, cost: spendable(answer.budget) }, cap, next);
 
 /** One digest for the types of the columns: as text they could fill the cursor. */
 export const digestOf = (types: readonly string[]): string =>
@@ -384,6 +408,8 @@ export function pageOf(
   for (const row of rows) {
     const id = idText(row.id);
     if (id === null) return failed('bad_answer');
+    const before = byId.get(id);
+    if (before !== undefined && !isSameId(before.id, row.id)) return failed('bad_answer');
     byId.set(id, row);
   }
   const cellsOf = rowReader(q.object, q.fields, columns);
@@ -414,6 +440,11 @@ function emptyPage(
   const cursor = place === null ? null : cursorOf(place);
   return good({ ...page.value, cursor, ...(notices.length > 0 && { notices }) });
 }
+
+/** For an answer without a body: it is taken for no rows, and nothing says that there are none. */
+export const unsaid = (object: string): MondayNotice[] => [
+  { code: 'rows_not_compared', object, count: 1 },
+];
 
 /** The answer for a board that is too long: why, and a place where only `too_large` follows. */
 const tooLong = (q: ReadQuery, place: Place, step: Refused) =>
@@ -466,7 +497,7 @@ async function readBoard(
     // One call a page: the next question asks for the first page.
     return emptyPage(q, { ...place, at: null, course: step.course });
   }
-  if (given.value === null) return emptyPage(q, null);
+  if (given.value === null) return emptyPage(q, null, unsaid(q.object));
 
   const board = ownBoardIn(given.value.board, id);
   if (!board.ok) return board;
@@ -499,14 +530,19 @@ async function readBoard(
     types,
   };
   const following = limitOf(q.size, now.cap);
-  const step = stepAfter(place?.course ?? newCourse(countIn(board.value.items_count), ctx.now), {
-    rows: seenIn(rows),
-    more: next !== null,
-    first: at === null,
-    groups: allLevels ? [] : (groups ?? []),
-    levels: allLevels,
-    limit: following,
-  });
+  const course = place?.course ?? newCourse(countIn(board.value.items_count), ctx.now);
+  const step = stepAfter(
+    course,
+    {
+      rows: seenIn(rows),
+      more: next !== null,
+      first: at === null,
+      groups: allLevels ? [] : (groups ?? []),
+      levels: allLevels,
+      limit: following,
+    },
+    limitsBy(given.value, limit, following),
+  );
   if (step.to === 'refused') return tooLong(q, { ...now, at: null, course: step.course }, step);
 
   const asked = { next: following, start: limitOf(q.size, null), end: 0 }[step.to];
@@ -625,6 +661,8 @@ export const monday = defineIntakeSource({
     const page = await listPage(ctx, 'users', q);
     if (!page.ok) return page;
     const { rows, cursor } = page.value;
+    // Without it nobody knows whether the person has left.
+    if (!rows.every(({ status }) => typeof status === 'string')) return failed('bad_answer');
     const items = rows.map(
       ({ id, name, email, kind, status }): SourceUser => ({
         id: id as string,

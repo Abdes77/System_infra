@@ -38,17 +38,21 @@ import {
   good,
   groupsIn,
   isDead,
+  limitsBy,
   listIn,
   ownBoardIn,
   pageOf,
   parsed,
+  unsaid,
   waitBefore,
+  waitByCap,
 } from './monday.ts';
 import {
   askedColumns,
   childBoardsIn,
   idText,
   isObject,
+  isSameId,
   type MondayNotice,
   type NoticeCode,
   savedTypes,
@@ -162,6 +166,13 @@ const tooLong = (q: ReadQuery, place: Place, step: Refused) =>
 /** The vendor gives no value for a parent: `null`. A subitem that names none is kept and counted. */
 const parentless = (row: JsonObject): boolean => row.parent_item === null;
 
+/**
+ * The ids of the next request. A subitem costs no more than a parent with its subitems, so as many are
+ * paid for as parents: a dearer request is refused with HTTP 429 for as long as it is asked.
+ */
+const nextIds = ({ ids, idLimit, cap }: Pick<Place, 'ids' | 'idLimit' | 'cap'>): string[] =>
+  ids.slice(0, Math.min(idLimit, cap));
+
 /** The next ids that wait, asked for by id. */
 async function readIds(
   ctx: SourceContext,
@@ -169,7 +180,7 @@ async function readIds(
   { child }: Ids,
   place: Place,
 ): Promise<Outcome<SourcePage>> {
-  const asked = place.ids.slice(0, place.idLimit);
+  const asked = nextIds(place);
   const input = { ids: asked, child, columns: askedColumns(q.fields) };
   const given = answered(await ctx.call('import_items', input), asked.length, false);
   if (!given.ok) {
@@ -202,15 +213,12 @@ async function readIds(
     ...counted(q.object, 'subitems_not_given', asked.length - found.size),
     ...counted(q.object, 'subitems_without_parent', [...found.values()].filter(parentless).length),
   ];
-  const waitMs = typeof given.value.waitMs === 'number' ? given.value.waitMs : undefined;
-  return pageAt(
-    q,
-    done ? null : { ...place, ids, beside },
-    [...found.values()],
-    board.value.columns,
-    notices,
-    waitMs,
-  );
+  const later = { ...place, ids, beside };
+  const following = done
+    ? 0
+    : nextIds(later).length || parentsFor(q.size, place.at === null ? null : place.cap);
+  const waitMs = waitByCap(given.value, place.cap, following);
+  return pageAt(q, done ? null : later, [...found.values()], board.value.columns, notices, waitMs);
 }
 
 interface Parent {
@@ -231,6 +239,8 @@ function parentIn(one: JsonObject, { board, child }: Ids): Parent | null {
   const all = ids === null ? null : ids.map((each) => idText(each));
   if (all?.includes(null)) return null;
   const listed = all === null ? null : new Set(all as string[]);
+  // Two that read as one would be one subitem.
+  if (listed !== null && listed.size !== new Set((ids as Json[]).map(String)).size) return null;
   for (const row of rows) {
     const own = idText(row.id);
     if (own === null || (listed !== null && !listed.has(own))) return null;
@@ -256,6 +266,8 @@ function handedOn(
     for (const id of parent.ids ?? []) listed.add(id);
     for (const row of parent.rows) {
       const id = idText(row.id) as string;
+      const before = rows.get(id);
+      if (before !== undefined && !isSameId(before.id, row.id)) return failed('bad_answer');
       rows.set(id, row);
       listed.add(id);
     }
@@ -307,7 +319,7 @@ async function readParents(
     // One call a page: the next question asks for the first page.
     return pageAt(q, { ...place, at: null, course: step.course, beside: 0 }, [], [], []);
   }
-  if (given.value === null) return pageAt(q, null, [], [], []);
+  if (given.value === null) return pageAt(q, null, [], [], unsaid(q.object));
 
   const board = ownBoardIn(given.value.board, of.board);
   if (!board.ok) return board;
@@ -364,16 +376,17 @@ async function readParents(
     limit: following,
     beside: now.beside,
   };
-  const step = stepAfter(course, answers, LIMITS);
+  const step = stepAfter(course, answers, limitsBy(given.value, limit, following, LIMITS));
   if (step.to === 'refused') return tooLong(q, { ...now, at: null, course: step.course }, step);
 
   const asked = { next: following, start: parentsFor(q.size, null), end: 0 }[step.to];
-  const waitMs = waitBefore(given.value, limit, asked);
   // A first page that only showed the board to be long hands nothing on: its parents come again.
   const kept = step.to === 'start' && !step.rowsKept ? [] : parents;
   const handed = handedOn(q, kept);
   if (!handed.ok) return handed;
   const { rows, waiting, notices } = handed.value;
+  const byId = nextIds({ ...now, ids: waiting }).length;
+  const waitMs = waitBefore(given.value, limit, byId || asked);
   let onward: Place | null;
   if (step.to === 'end') {
     onward = waiting.length === 0 ? null : { ...now, at: null, course, ids: waiting, last: true };

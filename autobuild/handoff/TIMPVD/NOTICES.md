@@ -20,11 +20,11 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
 | `too_many_fields` | fields, object | remove columns in monday.com and read again |
 | `option_unknown` | read, column | add the choice to the field, or correct the cells |
 | `cells_calculated` | read, column | nothing; the parts are imported as subitems |
-| `cell_unreadable` | read, column | check the cells in monday.com |
+| `cell_unreadable` | read, column | check the cells in monday.com; also cells for which it gave no value at all |
 | `teams_left_out` | read, column | add a person in place of the team if needed |
 | `ids_cut` | read, column | add the missing links, people or tags after the import |
-| `rows_moved` | read, object (for subitems: counts parents) | "at most" so many are missing (edited or deleted rows count too); import again when quiet |
-| `rows_not_compared` | read, object (for subitems: counts parents) | compare with the board in monday.com |
+| `rows_moved` | read, object (for subitems: counts parents) | "at most" so many are missing (edited or deleted rows count too, and those monday.com counts but did not give); import again when quiet |
+| `rows_not_compared` | read, object (for subitems: counts parents) | compare with the board in monday.com; 1 and no rows: the answer was empty |
 | `board_too_long` | read, object; then `too_large` | divide the board into smaller groups or boards, import again |
 | `subitems_not_given` | read, object | import again if those subitems should be there |
 | `subitems_not_compared` | read, object (counts parents) | compare their subitems with monday.com |
@@ -36,7 +36,7 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
   when the pages alone are over 100. Each dearer row lowers the page, so the number can be higher.
 - Subitems: one for each 100 parents, or fewer, and one for each 100 subitems monday.com cut from its nested list. A parent with many
   subitems makes the source ask for fewer parents, down to one, for the rest of that object.
-- A board over 100 calls is read group by group. Over 1,500 calls for a group (or a board read as one), or over 250,000 rows, it is refused.
+- A board over 100 calls (from 48 where the account's budget pays one page a minute) is read group by group. Over 1,500 calls for a group (or a board read as one), or over 250,000 rows, it is refused.
 
 ## What TIMPVW has to bound or know
 

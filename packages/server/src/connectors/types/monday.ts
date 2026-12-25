@@ -542,7 +542,7 @@ const childrenIn: Pick = (data, limits) => {
 const itemsIn: Pick = (data, limits) => {
   const child = boardIn(data.child, ['columns']);
   if (child === null) return NOT_FOUND;
-  return { child, rows: listOf(data.items), ...waitOf(limits) };
+  return { child, rows: listOf(data.items), ...costOf(data, limits) };
 };
 
 /** Which account the token belongs to (V6), and whose it is. */

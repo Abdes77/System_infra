@@ -6,11 +6,13 @@
 // the read has already been. The rule: a read that cannot rule a loss out is never a plain end. The
 // first answer says how many rows there are (`expected`). A row handed on is counted against that when
 // it is older than the read and was not on the page before; what is short at the end is how many rows
-// at most may be missing. A row that was edited or deleted during the read is short too: meant so.
+// at most may be missing. A row that was edited or deleted during the read is short too: meant so. A
+// read that ends with its first answer is held against the number as well: all its rows count.
 //
 // Long boards. A cursor dies after 60 minutes, and the same board begun anew dies again. A board that
-// takes over 100 calls is read group by group where it can be, each with a cursor of its own, and a
-// dead cursor costs that group alone. What cannot end that way is refused, never read a third time.
+// takes over 100 calls, or fewer where the budget of a minute pays only a page or two, is read group by
+// group where it can be, each with a cursor of its own, and a dead cursor costs that group alone. What
+// cannot end that way is refused, never read a third time.
 //
 // Known limits:
 // - Whether `updated_at` moves with a change of place or group is not known; a move that leaves it
@@ -21,6 +23,8 @@
 //   `rows_not_compared`, until the live check shows what `items_count` counts. If it names the top rows
 //   only, and as many or more top rows are lost as there are lower ones, the count looks like one of
 //   all levels: the loss is told too small, or not at all where the two are equal.
+// - If the vendor's cursor counts in pages of the limit it is sent with, a size that changes loses rows and
+//   repeats others; the loss is told too small by the rows that came again.
 // - Rows handed on again count again in the 250,000 rows the runner allows an object.
 import { z } from 'zod';
 import { SOURCE_LIMITS } from './define.ts';
@@ -39,6 +43,21 @@ export const COURSE_LIMITS: CourseLimits = {
   calls: 1_500,
   rows: SOURCE_LIMITS.objectRows,
 };
+
+/** The minutes of a cursor's hour that are planned with; the rest is for refusals and slow answers. */
+const PLANNED_MINUTES = 48;
+
+/**
+ * The limits where the budget of a minute pays only so many pages. At one page a minute a cursor is
+ * dead after 60 of them: a board of 61 to 100 calls that is not long would begin anew without end.
+ */
+export const limitsAt = (
+  pagesAMinute: number,
+  most: CourseLimits = COURSE_LIMITS,
+): CourseLimits => ({
+  ...most,
+  long: Math.min(most.long, PLANNED_MINUTES * Math.max(1, Math.floor(pagesAMinute))),
+});
 
 const COUNT = z.int().min(0);
 /** What was handed on; a row that was on the page before too is in none of the numbers. */
@@ -220,9 +239,11 @@ export function stepAfter(
   { rows, more, first, groups, levels, limit, beside = 0 }: Answer,
   most: CourseLimits = COURSE_LIMITS,
 ): Step {
-  // The first answer of the whole read is one look at the list: nothing could move under it.
+  // The first answer of the whole read is one look at the list: nothing could move under it. Fewer
+  // rows than the vendor counts beside them are missing all the same.
   if (!more && first && course.group === null && course.died === 0) {
-    return { to: 'end', moved: 0, notCompared: 0 };
+    const moved = Math.max(0, (course.expected ?? 0) - rows.length);
+    return { to: 'end', moved, notCompared: 0 };
   }
   const tally = tallyOf(rows, course);
   // A page without rows is no call: it must not make a board long.

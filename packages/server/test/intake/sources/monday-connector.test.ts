@@ -686,7 +686,8 @@ describe('import_items', () => {
   it('gives items by their ids, and leaves the comparing to the source', async () => {
     const got = await output('import_items', TASKS);
     expect(asked()).toEqual({ document: 'items', variables: TASKS });
-    expect(Object.keys(got)).toEqual(['child', 'rows']);
+    // What is left of the minute stands beside them: this text does not ask what it cost.
+    expect(Object.keys(got)).toEqual(['child', 'rows', 'budget', 'left', 'resetMs']);
     expect(got.child).toMatchObject({ id: BOARDS.jobsChild, state: 'active' });
     expect(idsIn(got.rows)).toEqual(TASKS.ids);
     const fewer = await output('import_items', { ...TASKS, ids: ['8610000001', '1'] });

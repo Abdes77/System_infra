@@ -86,6 +86,12 @@ export function idText(value: Json | undefined): string | null {
   }
   return typeof value === 'string' && value !== '' ? cleanText(value) || null : null;
 }
+/**
+ * Whether two ids of the vendor that read as one are the same: with U+0000 in one of them they are
+ * not, and as one id one of two rows would be gone.
+ */
+export const isSameId = (one: Json | undefined, other: Json | undefined): boolean =>
+  String(one) === String(other);
 const unsafeId = (value: Json | undefined): boolean =>
   typeof value === 'number' && !Number.isSafeInteger(value);
 
@@ -689,22 +695,29 @@ function valueCell(
   }
 }
 
-/**
- * The columns of the page whose cells on items with items below are calculated. `null`: the page does
- * not say, and a sum would be kept as if somebody had typed it.
- */
-function rollupsIn(columns: Json | undefined): ReadonlySet<string> | null {
+/** What the page says of its columns: which there are, and whose cells may be calculated. */
+interface PageColumns {
+  /** The type of each by its id. */
+  listed: ReadonlyMap<string, Json | undefined>;
+  /** Those whose cells on items with items below are calculated. */
+  rollups: ReadonlySet<string>;
+}
+
+/** `null`: the page does not say, and a sum would be kept as if somebody had typed it. */
+function columnsOf(columns: Json | undefined): PageColumns | null {
   if (!Array.isArray(columns) || columns.length > DESCRIBED) return null;
+  const listed = new Map<string, Json | undefined>();
   const rollups = new Set<string>();
   for (const column of columns) {
     if (!isObject(column) || typeof column.id !== 'string') continue;
+    listed.set(column.id, column.type);
     const { capabilities } = column;
     const calculated = isObject(capabilities) ? capabilities.calculated : undefined;
     if (!isObject(calculated)) continue;
     const { function: made } = calculated;
     if (typeof made === 'string' && made !== 'NONE') rollups.add(column.id);
   }
-  return rollups;
+  return { listed, rollups };
 }
 
 /** A field of the item itself: our own columns. */
@@ -723,7 +736,11 @@ function ownCell(item: JsonObject, key: string, labels: Labels, note: Note): Rea
       const { group } = item;
       if (group === null) return null;
       if (!isObject(group)) return UNREADABLE;
-      return chooser(labels, note)(idText(group.id), group.title);
+      const { id: given, title } = group;
+      const id = idText(given);
+      if (id === null) return unsafeId(given) ? WRONG : UNREADABLE;
+      if (typeof title !== 'string' && !labels.has(id)) return UNREADABLE;
+      return chooser(labels, note)(id, title);
     }
     case PARENT_FIELD: {
       const { parent_item: parent } = item;
@@ -755,7 +772,7 @@ export function rowReader(
   fields: readonly SourceField[],
   columns: Json | undefined,
 ): (item: Json) => Outcome<RowCells> {
-  const rollups = rollupsIn(columns);
+  const said = columnsOf(columns);
   const plan = fields.map((field) => {
     const point = field.key.indexOf('.');
     const ours = OWN_KEYS.has(field.key);
@@ -765,7 +782,7 @@ export function rowReader(
   });
   let chars = 0;
   return (item) => {
-    if (rollups === null || !isObject(item) || idText(item.id) === null) return BAD;
+    if (said === null || !isObject(item) || idText(item.id) === null) return BAD;
     const values = item.column_values;
     if (!Array.isArray(values) || values.length > SOURCE_LIMITS.columns) return BAD;
     const byId = new Map<string, JsonObject>();
@@ -787,11 +804,17 @@ export function rowReader(
         read = ownCell(item, field.key, labels, note);
       } else {
         const entry = byId.get(id);
-        const rollup = rollups.has(id);
-        // Counted once for the vendor's cell, on its first field.
-        if (entry !== undefined && rollup && entry.is_leaf !== true) {
+        const rollup = said.rollups.has(id);
+        // The vendor gives an empty cell its empty form: no value for a column the board has is one it
+        // kept back. Counted once for the vendor's cell, on its first field, as a calculated one is.
+        if (entry === undefined) {
+          if (!second && said.listed.has(id)) note('cell_unreadable');
+        } else if (rollup && entry.is_leaf !== true) {
           if (!second) note(entry.is_leaf === false ? 'cells_calculated' : 'cell_unreadable');
-        } else if (entry !== undefined) {
+        } else if (entry.type !== (said.listed.get(id) ?? entry.type)) {
+          // Read by the rule of another type it could be empty without a word.
+          read = UNREADABLE;
+        } else {
           read = valueCell(entry, second, labels, rollup, note);
         }
       }
