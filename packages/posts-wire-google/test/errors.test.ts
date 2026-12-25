@@ -88,6 +88,23 @@ describe('the rows', () => {
     expect(errorOf(google(401, 'UNAUTHENTICATED', noQuota()))).toEqual(is('sign_in', 'signed_out'));
   });
 
+  it.each([400, 401, 404, 409, 499])('a quota of 0 under %i is in no row', (status) => {
+    for (const word of ['PERMISSION_DENIED', 'RESOURCE_EXHAUSTED']) {
+      expect(errorOf(google(status, word, noQuota()))).toEqual(UNREADABLE);
+    }
+  });
+
+  it.each([403, 429])(
+    'a quota of 0 under %i counts only when the body repeats the status',
+    (status) => {
+      for (const code of [status + 1, String(status), undefined]) {
+        for (const word of ['PERMISSION_DENIED', 'RESOURCE_EXHAUSTED']) {
+          expect(errorOf(google(status, word, { ...noQuota(), code }))).toEqual(UNREADABLE);
+        }
+      }
+    },
+  );
+
   it('a 403 RESOURCE_EXHAUSTED without the 0 and OUT_OF_RANGE are in no row', () => {
     expect(errorOf(google(403, 'RESOURCE_EXHAUSTED'))).toEqual(UNREADABLE);
     expect(errorOf(google(400, 'OUT_OF_RANGE'))).toEqual(UNREADABLE);

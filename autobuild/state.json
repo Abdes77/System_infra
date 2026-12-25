@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
-  "current": {
-    "id": "TPO12S02b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b2772a447a8fe58b48a5131f546abec3c044aabf",
-    "issued": false,
-    "issued_at": "2026-12-25T01:20:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO12S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TPO12S02b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:58:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPO12S03": {
       "status": "todo",
@@ -85,5 +80,6 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z"
+  "runner_started_at": "2026-12-24T23:47:24Z",
+  "reason": "merge of TPO9S09c and the corrected briefs at the step boundary"
 }
