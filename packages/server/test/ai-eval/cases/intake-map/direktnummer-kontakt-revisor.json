@@ -1,0 +1,63 @@
+{
+  "id": "intake.map.direktnummer-kontakt-revisor",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "kundbolag",
+      "type": "organisation",
+      "columns": [
+        "Bolagsnamn",
+        "Organisationsnummer",
+        "Ort",
+        "Direktnummer",
+        "Kontaktens mejl",
+        "Revisorns mejl"
+      ],
+      "expect": [
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "identifier",
+          "field": "number"
+        },
+        {
+          "kind": "text",
+          "field": "city"
+        },
+        {
+          "kind": "phone",
+          "field": null,
+          "note": "a person's own line, not the organisation's"
+        },
+        {
+          "kind": "email",
+          "field": null,
+          "note": "the contact person's"
+        },
+        {
+          "kind": "email",
+          "field": null,
+          "note": "the auditor's"
+        }
+      ],
+      "rows": [
+        "Norrvik Plåt AB¦559012-3417¦Gävle¦08-465 004 11¦alva.stenhed@example.com¦byran@revisorshuset.example",
+        "Ekbacka Bageri AB¦559034-8826¦Kalmar¦08-465 004 27¦nils.bergmyr@example.com¦post@siffergruppen.example",
+        "Talludden Måleri AB¦556781-2090¦Falun¦031-390 06 14¦maja.hedqvist@example.com¦byran@revisorshuset.example",
+        "Sundets Kyl och Värme AB¦559101-7743¦Malmö¦040-628 04 31¦olle.strandhag@example.com¦kontor@balansbyran.example",
+        "Granlunda Tryckeri HB¦969723-1158¦Växjö¦031-390 06 52¦siri.lindfall@example.com¦post@siffergruppen.example",
+        "Kvarnby Cykel AB¦556902-6631¦Lund¦040-628 04 66¦arvid.moheden@example.com¦kontor@balansbyran.example",
+        "Fyrskeppet Konferens AB¦559188-4502¦Visby¦08-465 004 72¦ebba.kullmyr@example.com¦byran@revisorshuset.example",
+        "Älvstrand Trä AB¦556640-9917¦Umeå¦08-465 004 85¦ivar.skoghag@example.com¦kontor@balansbyran.example"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "Two headers of TIMPK's build report beside clear ones: whose number or address it is stands in the header, so none of the three is the organisation's own."
+}

@@ -1,16 +1,15 @@
 // The visual page editor (R57) end to end on acme, which has `editor.visual` by override: the
 // admin drags a text block above the first block of the dashboard, publishes, and sales sees the
 // new order. The draft read back through `builder.draftGet` is the platform's own page format
-// (the strict page schema of `@erp/config`, no key of Puck's). globex, put on a plan with only
-// `core` and `builder` for the one test that needs it (the seeded plan has the feature), sees no
-// visual mode and downloads no Puck chunk. The tenant is put back to the version it had.
-import { expect, test } from '@playwright/test';
+// (the strict page schema of `@erp/config`, no key of Puck's). basic, whose seeded plan has no
+// `editor.visual`, sees no visual mode and downloads no Puck chunk. acme is put back to the version
+// it had.
+import { expect, type Page, test } from '@playwright/test';
 import { editorKeys, storedProblems } from '../../packages/builder/test/puck/pages';
 import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
-import { withPlan } from '../plan';
 
 const ACME = tenantHost('acme');
-const GLOBEX = tenantHost('globex');
+const BASIC = tenantHost('basic');
 
 type Node = {
   id: string;
@@ -41,6 +40,12 @@ test.afterEach(async () => {
 });
 
 const isPuck = (url: string) => /puck/i.test(url);
+
+/** The workspace `basic` has exactly the features of its plan, as `me.get` lists them. */
+async function expectBasicPlan(page: Page): Promise<void> {
+  const me = (await call(page, BASIC, 'me.get')).data as { features: string[] };
+  expect([...me.features].sort()).toEqual(['builder', 'core', 'org.units']);
+}
 
 test('drag a text block above the first block of the dashboard, publish: sales sees the new order', async ({
   page,
@@ -167,20 +172,18 @@ test('a tenant without the feature sees no visual mode and downloads no Puck chu
   page.on('request', (r) => {
     if (isPuck(r.url())) requests.push(r.url());
   });
-  await signIn(page, 'admin@globex.test', GLOBEX);
-  await withPlan(page, GLOBEX, ['core', 'builder'], async () => {
-    const me = (await call(page, GLOBEX, 'me.get')).data as { features: string[] };
-    expect(me.features).not.toContain('editor.visual');
-    await page.goto(`http://${GLOBEX}/builder`);
-    await page
-      .locator('[data-slot="page-list"]')
-      .getByRole('button', { name: 'Dashboard' })
-      .click();
-    await expect(
-      page.locator('[data-slot="block-tree"] [data-slot="block-row"]').first(),
-    ).toBeVisible();
-    await expect(page.locator('[data-slot="editor-mode"]')).toHaveCount(0);
-    await expect(page.locator('[data-slot="visual-editor"]')).toHaveCount(0);
-    expect(requests).toEqual([]);
-  });
+  await signIn(page, 'admin@basic.test', BASIC);
+  await expectBasicPlan(page);
+  const me = (await call(page, BASIC, 'me.get')).data as { features: string[] };
+  expect(me.features).not.toContain('editor.visual');
+  await page.goto(`http://${BASIC}/builder`);
+  await page.locator('[data-slot="page-list"]').getByRole('button', { name: 'Dashboard' }).click();
+  await expect(
+    page.locator('[data-slot="block-tree"] [data-slot="block-row"]').first(),
+  ).toBeVisible();
+  await expect(page.locator('[data-slot="editor-mode"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="visual-editor"]')).toHaveCount(0);
+  expect(requests).toEqual([]);
+  // Nothing moved the workspace while the test ran.
+  await expectBasicPlan(page);
 });

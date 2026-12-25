@@ -1,20 +1,31 @@
 // The client of the tenant API (`/api/rpc`) with TanStack Query. Every request carries the build
 // id; an answer of `REFRESH_REQUIRED` or `UNAUTHENTICATED` becomes an app event that the shell
 // listens to (the refresh prompt, the way back to the sign-in page). Signing out and any
-// `UNAUTHENTICATED` answer wipe every device copy of the address (docs/design/part-13.md 2.9).
+// `UNAUTHENTICATED` answer wipe what this address keeps on the device (docs/design/part-13.md 2.9,
+// part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { wipeAllDeviceCopies } from '@erp/runtime';
+import {
+  followOwner,
+  leaveTo,
+  onOtherUser,
+  wipeOnSignOut,
+  wipeOnUnauthenticated,
+} from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
+import { offlineView } from './offline-view';
 
 export type AppEventName =
   | 'refresh-required'
   | 'unauthenticated'
+  /** `device.open` refused the user while the app is open (device.ts). */
+  | 'user-refused'
   | 'signed-out'
   | 'read-only-refused'
+  | 'service-unavailable'
   | 'limits-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
@@ -46,6 +57,22 @@ export function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' ? code : undefined;
 }
+
+/** Hears how the requests of the API client end: what the page's connection is told (offline.ts). */
+export interface RequestWatcher {
+  /** The server answered after `ms` milliseconds. */
+  answered(ms: number): void;
+  failed(error: unknown): void;
+}
+let watcher: RequestWatcher | null = null;
+
+export function watchRequests(next: RequestWatcher): void {
+  watcher = next;
+}
+
+/** True when the app itself gave the request up; one past its time limit is a failure. */
+const givenUp = (signal: AbortSignal | undefined): boolean =>
+  signal?.aborted === true && (signal.reason as { name?: unknown } | null)?.name !== 'TimeoutError';
 
 /** The data of an API error, when it has some. */
 function errorData(error: unknown): Record<string, unknown> {
@@ -92,15 +119,21 @@ function retryAfter(_failureCount: number, error: unknown): number {
 }
 
 const interceptors = [
-  async ({ next }: { next: () => Promise<unknown> }) => {
+  async ({ next, signal }: { next: () => Promise<unknown>; signal?: AbortSignal | undefined }) => {
+    const began = Date.now();
     try {
-      return await next();
+      const answer = await next();
+      watcher?.answered(Date.now() - began);
+      return answer;
     } catch (error) {
+      if (!givenUp(signal)) watcher?.failed(error);
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
+      // The database refused the connection for a moment (design part 31, 2.10): one toast.
+      if (code === 'SERVICE_UNAVAILABLE') emitAppEvent('service-unavailable');
       // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
       // where every write passes, also those of the page runtime (its own QueryClient).
       if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
@@ -178,28 +211,51 @@ export const queryClient = new QueryClient({
       retryDelay: retryAfter,
       refetchOnWindowFocus: false,
     },
-    mutations: { retry: false },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of somebody else. (Saves kept
+    // on the device on purpose are in the offline queue, which is bound to its user.)
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
+
+/** Keeps `me`, and the branding, which is the workspace's. */
+const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
+
+// Somebody else signed in in another tab: what was read for the user before goes in the tick in
+// which `me` names the new one, before the shell draws them. What is on screen is read again.
+followOwner(queryClient, {
+  forget: (client) => {
+    client.removeQueries({ type: 'inactive', predicate: isUsers });
+    void client.resetQueries({ type: 'active', predicate: isUsers });
+  },
+});
+
+// The page's runtime may learn it first, by its own reading of `me.get` (the window's focus): this
+// client goes with it in the same tick and reads `me` itself, so no name, menu or list of the user
+// before stands beside the records of the next.
+onOtherUser((now) => leaveTo(queryClient, now));
 
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
 
-/** The longest a sign-out waits for the device copy to be wiped (IndexedDB may hang). */
+/** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
+/** How long the server may take to end the session; after it the device is emptied all the same. */
+const SIGN_OUT_LIMIT_MS = 10_000;
 
-/** `wipe`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
-async function bounded(wipe: Promise<void>): Promise<void> {
+/** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS` (then undefined). */
+async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, WIPE_LIMIT_MS);
+  const limit = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), WIPE_LIMIT_MS);
   });
-  await Promise.race([wipe.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
+  return Promise.race([work.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
 }
 
-// A refused session: the copy was sealed under it and is of no use to anyone now.
+// A refused session: the copy was sealed under it and is of no use to anyone now. Unsent changes
+// stay, sealed, for the same user's next sign-in.
 onAppEvent('unauthenticated', () => {
-  void bounded(wipeAllDeviceCopies());
+  void bounded(wipeOnUnauthenticated());
 });
 
 export const meQuery = () =>
@@ -293,8 +349,9 @@ export const designDefaultQuery = () =>
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
-async function post(path: string, body: unknown): Promise<Response> {
+async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(path, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
     body: JSON.stringify(body),
@@ -312,15 +369,28 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
 }
 
 /**
- * Ends the session and forgets everything fetched while it lasted: the cache, and every device
- * copy of this address, whether or not the server answered.
+ * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
+ * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
+ * changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is done, when
+ * they decline. `before` runs once it is certain; then the device's enrolment is revoked, best
+ * effort, while the session lasts.
  */
-export async function signOut(): Promise<void> {
+export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  const view = offlineView();
+  const held = view.held ?? (await bounded(view.onDevice()));
+  if (held && !(await held.maySignOut())) return false;
+  await before?.();
+  if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
+  const late = new AbortController();
+  const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
   try {
-    await post('/api/auth/sign-out', {});
+    await post('/api/auth/sign-out', {}, late.signal);
   } finally {
+    clearTimeout(limit);
     queryClient.clear();
     emitAppEvent('signed-out');
-    await bounded(wipeAllDeviceCopies());
+    // The binding first: what it is still writing would land after the wipe.
+    await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
   }
+  return true;
 }

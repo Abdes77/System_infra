@@ -2,7 +2,7 @@
 
 Two tracks. **T02A** is work group S2: a job worker and the outbox handlers. **T02B** is work
 group S1: the split of the `records` table and what keeps lists fast on very large tables.
-Specs: `autobuild/specs/T02A/SPEC.md` and `autobuild/specs/T02B/SPEC.md`. Requirement ids are
+Specs: `autobuild/archive/T02A/SPEC.md` and `autobuild/archive/T02B/SPEC.md`. Requirement ids are
 `Q2.1` to `Q2.19` (T02A) and `Q2.30` to `Q2.47` (T02B).
 
 Words used below. A **job** is work done outside a web request. The **outbox** is the table

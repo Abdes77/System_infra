@@ -1,13 +1,16 @@
-// `money` (docs/design/part-14.md 4.3): the money context every member reads, the legal entities
-// admins manage, the tenant's currencies and its manual rates. The request path has already
-// checked each procedure's feature (`core` for `money.context`, `money.entities` for
-// `money.entities.*`, `money.currencies` for `money.currencies.*` and `money.rates.*`; else
-// NOT_FOUND) and, for the admin procedures, the grant `customize` (else FORBIDDEN) from its
-// `meta`. The handlers only map: the rules live in `../money/entities.ts`,
-// `../money/currencies.ts` and `../money/manual-rates.ts`, and what those refuse becomes the
-// contract's code (`VALIDATION` with issues, `CONFLICT` with `reason`, `NOT_FOUND`), as `org.*` does.
+// `money` (docs/design/part-14.md 4.3 and P10): the money context every member reads, the legal
+// entities admins manage, the tenant's currencies, its manual rates, the country packs of its
+// entities and the number counters. The request path has already checked each procedure's feature
+// (`core` for `money.context`, `money.entities` for `money.entities.*`, `money.currencies` for
+// `money.currencies.*` and `money.rates.*`, `money.packs` for `money.packs.*`, `money.numbering`
+// for `money.numbering.*`; else NOT_FOUND) and, for the admin procedures, the grant `customize`
+// (else FORBIDDEN) from its `meta`. The handlers only map: the rules live in
+// `../money/entities.ts`, `../money/currencies.ts`, `../money/manual-rates.ts`,
+// `../money/numbering.ts` and `../packs/`, and what those refuse becomes the contract's code
+// (`VALIDATION` with issues, `CONFLICT` with `reason`, `NOT_FOUND`), as `org.*` does.
 // `money.context` answers the fields of `MoneyContext` only: never a tax number or an address.
 import type { schemas } from '@erp/api-contract';
+import { defaultsOf } from '@erp/country-packs';
 import { ValidationError } from '@erp/db';
 import type { LegalEntity } from '@erp/records/entities';
 import type { RequestContext } from '../middleware/context.ts';
@@ -32,7 +35,14 @@ import {
   removeRate,
   setRate,
 } from '../money/manual-rates.ts';
+import {
+  listCounters,
+  MoneyNumberFieldNotFound,
+  type NumberingContext,
+  raiseCounter,
+} from '../money/numbering.ts';
 import { ratesTable } from '../money/rates-table.ts';
+import { applyPack, packRegistry, packStatus } from '../packs/index.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -58,8 +68,54 @@ async function currencyList(ctx: MoneyCallContext): Promise<schemas.CurrencyList
   return { enabled, usable };
 }
 
+/** The months a fiscal year may start in when no pack says so. */
+const ALL_MONTHS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+/** The country packs of the registry (code, no tenant data) as the API answers them. */
+const packList = (): schemas.PackList => ({
+  packs: packRegistry()
+    .listPacks()
+    .map(({ id, name, countries, version, tax }) => ({
+      id,
+      name: { ...name },
+      countries: [...countries],
+      version,
+      regime: tax?.regime ?? null,
+      engine: tax?.engine ?? null,
+    })),
+});
+
+/** What the pack of `country` proposes for an entity; nulls and every month without a pack. */
+function packDefaults(country: string): schemas.PackDefaults {
+  const answer = packRegistry().packFor(country);
+  if (answer.ok) {
+    const { pack } = answer;
+    const { currency, timeZone, fiscalYearStartMonth, locale } = defaultsOf(pack);
+    return {
+      packId: pack.id,
+      currency,
+      timeZone,
+      fiscalYearStartMonth,
+      allowedStartMonths: [...(pack.fiscalYear?.allowedStartMonths ?? ALL_MONTHS)],
+      locale: locale ?? null,
+    };
+  }
+  // The registry's word for a country that is not two capital letters.
+  if (answer.reason === 'no_country') {
+    throw new ValidationError([{ path: 'country', code: 'invalid_country' }]);
+  }
+  return {
+    packId: null,
+    currency: null,
+    timeZone: null,
+    fiscalYearStartMonth: 1,
+    allowedStartMonths: [...ALL_MONTHS],
+    locale: null,
+  };
+}
+
 /** What the entity functions need, from the procedure context. */
-function callContext(context: RequestContext): MoneyCallContext {
+export function callContext(context: RequestContext): MoneyCallContext {
   const t = tenantContext(context);
   return {
     db: t.db,
@@ -69,13 +125,23 @@ function callContext(context: RequestContext): MoneyCallContext {
   };
 }
 
+/** `callContext` with what the caller may see, which the counters are judged by. */
+function numberingContext(context: RequestContext): NumberingContext {
+  const { schema, policy, store } = tenantContext(context);
+  return { ...callContext(context), schema, policy, store };
+}
+
 /** Runs a handler and raises the contract error for what the entity functions refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
   } catch (error) {
-    if (error instanceof MoneyEntityNotFound || error instanceof MoneyRateNotFound) {
+    if (
+      error instanceof MoneyEntityNotFound ||
+      error instanceof MoneyRateNotFound ||
+      error instanceof MoneyNumberFieldNotFound
+    ) {
       throw raise.NOT_FOUND?.();
     }
     if (error instanceof MoneyEntityConflict) {
@@ -173,6 +239,41 @@ export const money = {
 
     remove: impl.money.rates.remove.handler(({ input, context, errors }) =>
       mapped(errors, () => removeRate(callContext(context), input)),
+    ),
+  },
+
+  packs: {
+    // Code, no tenant data; still a member's procedure, so it asks for his context like every other.
+    list: impl.money.packs.list.handler(({ context, errors }) =>
+      mapped(errors, async () => {
+        tenantContext(context);
+        return packList();
+      }),
+    ),
+
+    status: impl.money.packs.status.handler(({ input, context, errors }) =>
+      mapped(errors, () => packStatus(callContext(context), input?.legalEntityId)),
+    ),
+
+    defaults: impl.money.packs.defaults.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        tenantContext(context);
+        return packDefaults(input.country);
+      }),
+    ),
+
+    apply: impl.money.packs.apply.handler(({ input, context, errors }) =>
+      mapped(errors, () => applyPack(callContext(context), input)),
+    ),
+  },
+
+  numbering: {
+    list: impl.money.numbering.list.handler(({ input, context, errors }) =>
+      mapped(errors, () => listCounters(numberingContext(context), input ?? {})),
+    ),
+
+    setNext: impl.money.numbering.setNext.handler(({ input, context, errors }) =>
+      mapped(errors, () => raiseCounter(numberingContext(context), input)),
     ),
   },
 };
