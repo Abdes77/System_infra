@@ -5,7 +5,7 @@ import type { WireErrorClass, WireRequest, WireResponse } from '@erp/posts';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { errorOf, failed, readAnswer } from '../src/errors.ts';
-import { del, post } from '../src/request.ts';
+import { del, get, post } from '../src/request.ts';
 
 const encoder = new TextEncoder();
 const answer = (
@@ -70,7 +70,7 @@ const TABLE: Line[] = [
   ...lines('1 1/2207057 2 341 1705 6001 24 24/2207006 24/2207008', 'unclear', 'unknown'),
   ...lines('-1 -1/2207001 -1/2207032 -2 -2/2207003 -7', 'unclear', 'unknown'),
   // Rows that hold with their subcode alone, and codes that no row names.
-  ...lines('9 9007 25 458 460 492 36002 80000 80003 105 7', 'unclear', 'unknown'),
+  ...lines('9 9007 25 458 460 492 36002 80000 80003 105 7 199 300', 'unclear', 'unknown'),
 ];
 
 describe('the table', () => {
@@ -127,6 +127,10 @@ describe('is_transient', () => {
     );
   });
 
+  it('counts as the text "true" too', () => {
+    expect(errorOf(meta(100, 33, { is_transient: 'true' }))).toStrictEqual(UNKNOWN);
+  });
+
   it('false changes nothing', () => {
     expect(errorOf(meta(352, undefined, { is_transient: false }))).toStrictEqual(
       is('refused', 'media'),
@@ -141,7 +145,7 @@ describe('the status comes first', () => {
     }
   });
 
-  it.each([100, 101, 199, 301, 302, 399, 408, 500, 502, 503, 599])(
+  it.each([100, 101, 199, 300, 301, 302, 399, 408, 500, 502, 503, 599])(
     '%i is unclear, whatever the body says',
     (status) => {
       for (const code of [4, 190, 100, 803]) {
@@ -176,6 +180,7 @@ describe('a 2xx', () => {
       post('/3001/feed', { message: 'Hi' }),
       post('/3001_9001/comments', { message: 'Hi' }, { account: '3001' }),
       post('/3001_9001', { is_published: true }, { account: '3001' }),
+      get('/9001', { message: 'Hi' }, '3001'),
     ]) {
       expect(errorOf(answer(200, { id: '5' }), sent)).toBeNull();
     }
@@ -189,6 +194,12 @@ describe('a 2xx', () => {
     ['hide in the query', post('/77', null, { account: '3001', query: { hide: true } })],
     ['the fields', post('/3001/subscribed_apps', null, { query: { subscribed_fields: 'feed' } })],
   ];
+
+  it('reads a body of bytes like one of text', () => {
+    const sent = { ...HIDE, body: encoder.encode(String(HIDE.body)) };
+    expect(errorOf(answer(200, {}), sent)).toStrictEqual(UNKNOWN);
+    expect(errorOf(answer(200, { success: true }), sent)).toBeNull();
+  });
 
   it.each(UNREAD)('%s needs success', (_, sent) => {
     expect(errorOf(answer(200, { success: true }), sent)).toBeNull();
@@ -258,10 +269,11 @@ describe('the wait', () => {
     expect(waited({ 'x-business-use-case-usage': usage(100_000) })).toBe(86_400_000);
   });
 
-  it('stands also beside a 429 and a 503', () => {
+  it('stands also beside a 429, a 503 and a 200 that is no success', () => {
     const headers = { 'retry-after': '2' };
     expect(errorOf(answer(429, '', headers))).toStrictEqual(is('later', 'rate', 2000));
     expect(errorOf(answer(503, '', headers))).toStrictEqual(is('unclear', 'unknown', 2000));
+    expect(errorOf(answer(200, '', headers))).toStrictEqual(is('unclear', 'unknown', 2000));
   });
 });
 
@@ -335,8 +347,9 @@ describe('whatever comes back', () => {
     post('/77', { hide: true }, { account: '3001' }),
   );
 
-  it('5,000 answers: no throw, a code of ours, nothing of the answer', () => {
-    void fc.assert(
+  it('5,000 answers: no throw, a code of ours, nothing of the answer', async () => {
+    // Awaited: a failure comes back as a rejected promise, and the test would pass beside it.
+    await fc.assert(
       fc.property(response, sent, (r, request) => {
         const found = errorOf(r, request);
         if (found === null) return r.status >= 200 && r.status < 300;
