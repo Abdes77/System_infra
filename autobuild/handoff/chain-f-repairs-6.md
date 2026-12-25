@@ -31,6 +31,14 @@ gets the value from `.env.e2e`.
 R2-2 is not the last commit in time only if F3 and F4 are built on this branch afterwards; the
 coordinator asked for it last, and it was built early because of the limit.
 
+## Repairs of the independent review R6 (25 December 2026, from 03:10 UTC)
+
+M1 (allowlist of globals), M2 (`core.mjs` in `workerd`, with a test that runs it there), S1 (attached
+files are kept without a verdict), S2 (the stand-in scanner only in a local run), S3 (every console
+method), L1 and L2 (a state per run), L4 (RUNBOOK): one commit each, red test first; the decisions are
+the last entry of chain F in `docs/DECISIONS.md`. What a script breaks for its own later runs is
+noted in `autobuild/specs/T19C/SPEC.md`. `pnpm install` is needed once (`workerd`).
+
 ## Open: F4 (medium), not started in code
 
 **Finding.** An import started in a support session writes its rows in the job as the member alone:

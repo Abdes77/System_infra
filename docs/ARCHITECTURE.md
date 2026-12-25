@@ -5127,17 +5127,21 @@ ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`
 the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
 the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
 300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
-after `created_at` becomes `failed` the same way. For `infected` and `failed` the status is
+after `created_at` that no record ever held becomes `failed` the same way. A file a record holds never
+loses its bytes for want of a verdict, whether there is no scanner or a silent one: it stays
+`scanning` (shown as such, never served) and the run ends. For `infected` and `failed` the status is
 written first (it already blocks claims and links), then the object is removed, then a second
 change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
 `files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
 200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
 slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
-(`scanning` over 24 hours to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+(`scanning` over 24 hours and never held by a record to `failed`, event `files.scanned`), `bytes_left` (`infected` or
 `failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
 (no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
 then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
-`files.scan`, and `scanned_at` set as the time it was asked again). Every rule asks for
+`files.scan`, and `scanned_at` set as the time it was asked again; so a held file is asked for once a
+day). A sweep that finds attached files without a verdict for 24 hours fails at its end with their
+number and `FILES_SCAN`, so staff see it among the failed jobs. Every rule asks for
 `kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
 `scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
 fails to remove does not stop the sweep: its file keeps `deleted_at` null where the order allows,
@@ -5335,7 +5339,8 @@ production it is the local stand-in: a folder (`FILES_DIR`) with HMAC-signed rou
 (`routes/files-local.ts`, which send `X-Content-Type-Options: nosniff`). In production
 (`NODE_ENV` or `APP_ENV` is `production`) without a bucket it is `null`: the routes are not
 mounted and `files.uploadStart` answers `CONFLICT`, `reason: 'files_not_configured'`. `scanFile`
-(`scan.ts`): the stand-in (`FILES_SCAN=eicar`, never on the hosted production) calls a file infected
+(`scan.ts`): the stand-in (`FILES_SCAN=eicar`; only without a bucket, with `APP_ENV` `development` or
+`test` and no sign of a host, so a missing or mistyped `APP_ENV` never allows it) calls a file infected
 exactly when it holds the EICAR test string; without a named scanner the verdict is pending
 (`no scanner`), never clean, and a production with a bucket is not ready (`health/facts.ts`); with
 `FILES_SCAN=guardduty` the verdict is the object's `GuardDutyMalwareScanStatus` tag
@@ -5494,8 +5499,8 @@ with `fields`; the condition editor converts `hasAny` and `hasAll` on the two ne
 
 `FILES_S3_BUCKET`, `FILES_S3_REGION` (default `eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
 `FILES_S3_SECRET_ACCESS_KEY` (secret; empty uses the host's own AWS credentials) select the S3
-store; `FILES_SCAN` (`guardduty`, or `eicar` for the stand-in of local runs; anything else is no
-scanner); `FILES_DIR` (default
+store; `FILES_SCAN` (`guardduty`, or `eicar` for the stand-in of local runs without a bucket; anything else
+is no scanner); `FILES_DIR` (default
 `.tmp/objects`) and `FILES_SIGNING_SECRET` for the local stand-in; `NODE_ENV` (`production` switches
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
@@ -6909,14 +6914,39 @@ local and Cloudflare sandboxes and, at `./testing`, the stand-in for tests. The 
 **The runtime.** `runtime/core.mjs` is plain JavaScript used by both sandboxes, so a test against the stand-in tests the
 code that runs at Cloudflare. It builds `ctx`, wraps `fetch` (the fetch guard: only the run's API base is reachable,
 every call is counted, `redirect: 'manual'` and any 3xx or opaque redirect answer is refused, a call after the run ended
-is refused), captures `console.*` and `ctx.log`, enforces the output size and loads the script with the literal
+is refused), captures the console and `ctx.log`, enforces the output size and loads the script with the literal
 `await import('./script.mjs')`. `worker.mjs` is the Workers entry; `node.mjs` the stand-in's entry (one JSON request on
 standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
 exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
 per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
-When a run ends, `core.mjs` puts neither the global `fetch` nor the console back: its guard stays and refuses every
-call, its log capture stays and drops every line, and the next run puts its own in their place (the platform's own
-`fetch` and console are never where a script, or code it left behind, could take them). Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+`packages/script-sdk/test/workerd.test.ts` runs `core.mjs` and `worker.mjs` in `workerd`, the open-source Workers runtime
+(a development dependency), with the adapter's compatibility date; Cloudflare's hosted service itself is still the
+owner's live check.
+
+**What a script sees.** At load, before any script, both entries call `closeGlobals`: every global that is not on the list
+`SCRIPT_GLOBALS` of `core.mjs` is deleted from `globalThis` and from its prototypes (in the Workers runtime `fetch` and the
+classes live there). A script has:
+- network: `fetch` only, which reaches the run's API and nothing else and counts each call;
+- output: `console` only, an object of ours. `log`, `info`, `warn`, `error`, `debug`, `trace`, `dir`, `dirxml`, `table`,
+  `group`, `groupCollapsed` and a failed `assert` write into the run's log; `groupEnd`, `clear`, `count`, `countReset`,
+  `time`, `timeLog`, `timeEnd`, `timeStamp`, `profile` and `profileEnd` do nothing;
+- the language itself (`Object`, `Array`, `Map`, `Promise`, `JSON`, `Intl`, `Math`, `Date`, the typed arrays, the errors);
+- time: `setTimeout`, `setInterval`, `setImmediate` and their `clear…`, `queueMicrotask`, `performance`;
+- data: `URL`, `URLSearchParams`, `URLPattern`, `Headers`, `Request`, `Response`, `FormData`, `Blob`, `File`, `Buffer`,
+  the text encoders and decoders, the streams and compression streams, `crypto`, `atob`, `btoa`, `structuredClone`, `Event`,
+  `EventTarget`, `AbortController`, `AbortSignal`, `DOMException`.
+It has no `WebSocket`, `EventSource`, `navigator` (`sendBeacon`), `caches`, `reportError`, `scheduler`, `Cloudflare` or
+`process`. A name the platform adds later is missing until it is put on the list. Imports, which could name the platform's
+socket modules, are refused by the compiler, not here. The local stand-in leaves its scripts Node's `process` as well, so it
+is no security boundary. An error a script throws outside its run (in a timer) is still reported by the platform itself.
+
+**One run and the next.** Every run has its own state, and timers and promise callbacks carry the run they were made in
+(`AsyncLocalStorage`). When a run ends, or when the next run takes the place of one that never settled, its state is closed
+and its timers are stopped: a `fetch` of code it left behind is refused and its lines are dropped, whichever run is live. The
+platform's own `fetch` and console are never put back. The runtime reads a request and sends the token with what it took at
+load. Module state of an isolate persists between runs of one script version, and a script can share its own data between
+its own runs through it or through `globalThis`, or break its own later runs (T19C); nothing secret of the platform is kept
+in it.
 
 **Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
 (`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2
