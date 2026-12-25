@@ -7725,3 +7725,16 @@ Open:
 - **Size of the first load.** What was tried and what the rest is: `autobuild/archive/TUI06/reports/TUI06SIZE.md`.
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
+
+## Keeper's repairs 10: two people in one browser, and the names in an import's errors (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 10"; the state:
+`autobuild/handoff/KEEPER10/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 11: two people in one browser, second part (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 11".
+
+Deploy: no migration, no variable, no start-up check, no online step.
