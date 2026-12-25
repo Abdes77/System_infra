@@ -296,6 +296,117 @@ describe('runJob and runSchedules for an account that is not open', () => {
       await runJob(await sendAndFetch(trial, records.name, on), { queue, role: 'client' }),
     ).toBe('done');
     expect(calls).toEqual([records.name]);
+    // The schedules judge the same way: the trial's tenant gets the recording job only.
+    defineSchedule({ name: waits.name, job: waits, everySeconds: 3600 });
+    defineSchedule({ name: records.name, job: records, everySeconds: 3600 });
+    const scheduleNames = [waits.name, records.name];
+    await syncSchedules(queue, { scheduleNames });
+    try {
+      expect(
+        await runSchedules(queue, { tenantIds: [trial.tenantId], scheduleNames }),
+      ).toMatchObject({ claimed: 2, sent: 1 });
+      const sent = await queue.fetch('bulk', { batchSize: 20, tenantIds: [trial.tenantId] });
+      expect(sent.map((j) => (j.data as QueueJobData).job)).toEqual([records.name]);
+    } finally {
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query('delete from jobs.schedules where name = any($1)', [scheduleNames]),
+      );
+    }
+  }, 60_000);
+
+  it('`waits`, hop after hop: the event comes again each hour on alternating keys, and runs once the account is open', async () => {
+    calls = [];
+    const job = define(undefined);
+    const t = await createTestTenant({ planKey: plan });
+    try {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since)
+           values ($1::uuid, now() - interval '40 days')`,
+          [t.tenantId],
+        ),
+      );
+      const ref = await eventFor(t, job.name);
+      /** The waiting job of the event, made due now and fetched. */
+      const next = async (): Promise<QueueJob> => {
+        await withConn('migrator', 'tenant', (c) =>
+          c.query(
+            `update ${scratch.schema}.job set start_after = now()
+              where name = 'bulk' and data ->> 'job' = $1 and state = 'created'`,
+            [job.name],
+          ),
+        );
+        const until = Date.now() + 5_000;
+        for (;;) {
+          const jobs = await queue.fetch('bulk', { tenantIds: [t.tenantId] });
+          const found = jobs.find((j) => (j.data as QueueJobData).job === job.name);
+          if (found) return found;
+          if (Date.now() > until) throw new Error('the waiting job is gone');
+        }
+      };
+      let fetched = await sendAndFetch(t, job.name, ref);
+      const keys: number[] = [];
+      for (let hop = 0; hop < 3; hop++) {
+        expect(await runJob(fetched, { queue, role: 'client' })).toBe('again');
+        fetched = await next();
+        keys.push((fetched.data as QueueJobData).n);
+      }
+      expect(keys).toEqual([1, 2, 1]);
+      expect(await doneJobs(t, ref)).toEqual([]);
+      expect(calls).toEqual([]);
+      // The company pays: the same event runs, once.
+      await withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenant_billing set past_due_since = null where tenant_id = $1', [
+          t.tenantId,
+        ]),
+      );
+      expect(await runJob(fetched, { queue, role: 'client' })).toBe('done');
+      expect(calls).toEqual([`${job.name}:${t.tenantId}`]);
+      expect(await doneJobs(t, ref)).toEqual([job.name]);
+      expect(await waitingRows(job.name)).toEqual([]);
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  }, 60_000);
+
+  it('`drops` with `dropped`: called once with the event before it is recorded done, never for an open account; a throw fails the run', async () => {
+    calls = [];
+    const seen: { tenantId: string; eventId: string | undefined; code: string }[] = [];
+    let fail = true;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'bulk',
+      feature: 'core',
+      account: 'drops',
+      async handler(ctx) {
+        calls.push(`${ctx.job}:${ctx.tenantId}`);
+      },
+      async dropped(ctx) {
+        if (fail) throw new Error('the tenant database is away');
+        seen.push({ tenantId: ctx.tenantId, eventId: ctx.event?.id, code: ctx.code });
+      },
+    });
+    const ref = await eventFor(shut, job.name);
+    const first = await sendAndFetch(shut, job.name, ref);
+    expect(await runJob(first, { queue, role: 'client' })).toBe('failed');
+    expect(await doneJobs(shut, ref)).toEqual([]);
+    fail = false;
+    // The queue tries the failed run again.
+    let retried: QueueJob | undefined;
+    for (const until = Date.now() + 5_000; !retried && Date.now() < until; ) {
+      const jobs = await queue.fetch('bulk', { tenantIds: [shut.tenantId] });
+      retried = jobs.find((j) => j.id === first.id);
+    }
+    if (!retried) throw new Error('the failed run was not tried again');
+    expect(await runJob(retried, { queue, role: 'client' })).toBe('skipped');
+    expect(seen).toEqual([{ tenantId: shut.tenantId, eventId: ref, code: 'account_not_open' }]);
+    expect(await doneJobs(shut, ref)).toEqual([job.name]);
+    const kept = await eventFor(open, job.name);
+    expect(await runJob(await sendAndFetch(open, job.name, kept), { queue, role: 'client' })).toBe(
+      'done',
+    );
+    expect(seen).toHaveLength(1);
+    expect(calls).toEqual([`${job.name}:${open.tenantId}`]);
   }, 60_000);
 
   it('a schedule passes a tenant that is not open by, unless its job `records`', async () => {

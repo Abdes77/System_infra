@@ -23,6 +23,7 @@ import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { sendHooks } from '../../src/inbox/send/job.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
+import { sweepInbox } from '../../src/inbox/sweep.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { SERVER_JOB_ACCOUNTS } from '../../src/jobs/accounts.ts';
 import { NOTIFICATIONS_DIGEST_JOB } from '../../src/jobs/notifications-digest.ts';
@@ -36,6 +37,7 @@ import {
   grantFeatures,
   inboxTenant,
   inChange,
+  jobContext,
   rows,
   testMessage,
 } from '../inbox/support.ts';
@@ -492,4 +494,100 @@ describe('jobs for an account that does not pay', () => {
     if (!job) throw new Error('the tick was not queued');
     expect(await runJob(job, { queue, role: 'client' })).toBe('done');
   }, 120_000);
+
+  it('inbox.send: a queued message of a shut tenant ends failed, the sweep queues nothing more, and paying does not send it', async () => {
+    const usage = {
+      inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 5, text: 5, reasoning: 0 },
+    };
+    const transport = new MemoryTestTransport();
+    sendHooks.testTransport = transport;
+    inboxModelHooks.writeUsage = async () => {};
+    inboxModelHooks.runtime = { get: async () => ({ limits: {} }) as never };
+    replyHooks.now = () => new Date(Date.now() + 6_000);
+    modelHooks.languageModel = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: 'text', text: 'We can come tomorrow at 9.' }],
+        finishReason: { unified: 'stop', raw: 'end_turn' },
+        usage,
+        warnings: [],
+      }),
+    });
+    try {
+      const t = await inboxTenant('jba');
+      await grantFeatures(t.tenantId, ['inbox.core', 'inbox.ai.reply']);
+      const ai = { enabled: true, hours: { afterHoursMode: 'normal' }, business: TEST_BUSINESS };
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_settings (tenant_id, ai) values ($1::uuid, $2::jsonb)
+           on conflict (tenant_id) do update set ai = excluded.ai`,
+          [tx.tenantId, JSON.stringify(ai)],
+        ),
+      );
+      const channel = await addChannel(t, 'test');
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_channels set ai_mode = 'auto' where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, channel.id],
+        ),
+      );
+      await stageInbound(t.db, channel, testMessage({ text: 'Can you come by?' }));
+      await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+      expect(transport.deliveries).toHaveLength(1);
+      const outbound = () =>
+        rows<{ state: string; error_code: string | null }>(
+          t,
+          `select state, error_code from tenant.inbox_messages
+            where tenant_id = $1::uuid and direction = 'out'`,
+          [],
+        );
+      const sendEvents = async () =>
+        (
+          await rows<{ n: number }>(
+            t,
+            `select count(*)::int as n from tenant.outbox
+              where tenant_id = $1::uuid and topic = 'job.inbox.send'`,
+            [],
+          )
+        )[0]?.n ?? 0;
+      // The answer is on its way (queued long ago) when the account is shut.
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_messages
+              set state = 'queued', sent_at = null, updated_at = now() - interval '10 minutes'
+            where tenant_id = $1::uuid and direction = 'out'`,
+          [tx.tenantId],
+        ),
+      );
+      await setStage(t.tenantId, 'shut');
+      const sweep = () => sweepInbox(jobContext(t, newId()));
+      const before = await sendEvents();
+      await sweep();
+      expect(await sendEvents(), 'the sweep queued the message again').toBe(before + 1);
+      const ran = (await runJobsUntilIdle({ tenantIds: [t.tenantId] })).map(
+        (r) => `${r.job}:${r.outcome}`,
+      );
+      expect(ran).toContain('inbox.send:skipped');
+      // It ends there, with a plain reason; nothing is left for the sweep.
+      expect(await outbound()).toEqual([{ state: 'failed', error_code: 'account_not_active' }]);
+      await sweep();
+      await sweep();
+      expect(await sendEvents()).toBe(before + 1);
+      // The company pays: nothing sends the old answer by itself.
+      await withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenant_billing set past_due_since = null where tenant_id = $1', [
+          t.tenantId,
+        ]),
+      );
+      expect((await stateOf(t.tenantId)).stage).not.toBe('shut');
+      await sweep();
+      await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+      expect(await outbound()).toEqual([{ state: 'failed', error_code: 'account_not_active' }]);
+      expect(transport.deliveries).toHaveLength(1);
+    } finally {
+      modelHooks.languageModel = null;
+      sendHooks.testTransport = null;
+      replyHooks.now = () => new Date();
+    }
+  }, 300_000);
 });

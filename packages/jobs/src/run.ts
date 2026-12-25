@@ -49,6 +49,7 @@ import {
   accountOf,
   configuredAfterRun,
   configuredReporter,
+  droppedOf,
   type JobContext,
   type JobDef,
   type JobResult,
@@ -373,6 +374,20 @@ async function decide(
     const features =
       account === 'records' ? runtime.features : jobFeatures(runtime.features, billing);
     if (decision === 'skip' || !features.includes(def.feature)) {
+      // Dropped for the account: the job first ends what waits for the event (`dropped`), so
+      // that nothing finds it open and sends it late. A throw fails the run, which is tried again.
+      const dropped = !open && account === 'drops' ? droppedOf(def) : undefined;
+      if (dropped && event) {
+        await dropped({
+          job: def.name,
+          tenantId,
+          db,
+          actor: { userId: null, staffId: null, requestId: `job:${fetched.id}` },
+          event,
+          code: 'account_not_open',
+          signal: new AbortController().signal,
+        });
+      }
       if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
       return { kind: 'skipped' };
     }

@@ -3,10 +3,12 @@
 // (`../cron.ts`) becomes the job `on.<key>` on queue `interactive`, called with the argument of
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
 import { takeTenantWorkOver } from '@erp/db';
-import { configureJobs, nameJobAccounts, registerOutboxHandlers } from '@erp/jobs';
+import { configureJobs, nameJobAccounts, nameJobDropped, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
 import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
+import { INBOX_SEND_JOB } from '../inbox/outbound.ts';
+import { endUnsent } from '../inbox/send/unsent.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
@@ -77,6 +79,8 @@ export async function overAfterRun(tenantId: string): Promise<void> {
 export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError, afterRun: overAfterRun });
   nameJobAccounts(SERVER_JOB_ACCOUNTS);
+  // `inbox.send` is not changed for it (track TINB4 owns the file): its `dropped` is named here.
+  nameJobDropped({ [INBOX_SEND_JOB]: endUnsent });
   registerInvitationEmailJob();
   registerBillingNoticeJob();
   registerRecordCountsJob();

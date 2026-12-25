@@ -42,6 +42,7 @@ export {
   jobByName,
   namedAccountOf,
   nameJobAccounts,
+  nameJobDropped,
   onEvent,
   type QueueName,
   registeredJobs,

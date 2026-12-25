@@ -68,6 +68,13 @@ export interface JobDef {
    * repeat; may never run, so a daily pass closes what is left.
    */
   failed?(ctx: FailedContext): Promise<void>;
+  /**
+   * For a job that `drops`: ends what waits for the dropped event (a queued message becomes
+   * `failed`), so that nothing finds it open and sends it once the account is open again. Called
+   * by the runner before the event is recorded done, with code `account_not_open`; when it
+   * throws the job fails and is tried again.
+   */
+  dropped?(ctx: FailedContext): Promise<void>;
 }
 
 export interface ScheduleDef {
@@ -98,6 +105,7 @@ const schedules = new Map<string, ScheduleDef>();
 const subscriptions = new Map<string, JobDef[]>();
 const outboxEntries = new Map<string, OutboxHandler>();
 const namedAccounts = new Map<string, JobAccount>();
+const namedDropped = new Map<string, (ctx: FailedContext) => Promise<void>>();
 let scrub: ((text: string) => string) | undefined;
 let reporter: JobErrorReporter | undefined;
 let afterRunHook: ((tenantId: string) => void | Promise<void>) | undefined;
@@ -122,6 +130,26 @@ export function nameJobAccounts(list: Readonly<Record<string, JobAccount>>): voi
     }
     namedAccounts.set(name, account);
   }
+}
+
+/**
+ * Names the `dropped` of jobs by their name, as `nameJobAccounts` names their account: for a job
+ * whose `defineJob` call the list's owner does not change. A job's own `dropped` wins.
+ */
+export function nameJobDropped(
+  list: Readonly<Record<string, (ctx: FailedContext) => Promise<void>>>,
+): void {
+  for (const [name, dropped] of Object.entries(list)) {
+    if (typeof dropped !== 'function') throw new Error(`job "${name}": dropped must be a function`);
+    namedDropped.set(name, dropped);
+  }
+}
+
+/** The `dropped` of a job: its own, else the one named for it; undefined when it has none. */
+export function droppedOf(
+  job: Pick<JobDef, 'name' | 'dropped'>,
+): ((ctx: FailedContext) => Promise<void>) | undefined {
+  return job.dropped ?? namedDropped.get(job.name);
 }
 
 /** The `account` a job named, at `defineJob` or in a list; undefined when it named none. */
@@ -186,6 +214,9 @@ function add(def: JobDef, internal: boolean): JobDef {
     throw new Error(`job "${name}": a feature key is required`);
   }
   if (typeof def.handler !== 'function') throw new Error(`job "${name}": a handler is required`);
+  if (def.dropped !== undefined && typeof def.dropped !== 'function') {
+    throw new Error(`job "${name}": dropped must be a function`);
+  }
   if (def.failed !== undefined && typeof def.failed !== 'function') {
     throw new Error(`job "${name}": failed must be a function`);
   }
@@ -207,6 +238,7 @@ function add(def: JobDef, internal: boolean): JobDef {
     ...(def.account === undefined ? {} : { account: def.account }),
     handler: def.handler,
     ...(def.failed === undefined ? {} : { failed: def.failed }),
+    ...(def.dropped === undefined ? {} : { dropped: def.dropped }),
   };
   jobs.set(name, registered);
   return registered;
@@ -220,6 +252,7 @@ export function defineJob(def: {
   account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
   failed?(ctx: FailedContext): Promise<void>;
+  dropped?(ctx: FailedContext): Promise<void>;
 }): JobDef {
   return add(def, false);
 }
