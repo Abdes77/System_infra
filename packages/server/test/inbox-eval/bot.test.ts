@@ -7,15 +7,18 @@ import {
   type CustomerSimulator,
   demoScenario,
   EvalConfigError,
+  runChecks,
   runConversation,
   type Scenario,
   type ScriptedBeat,
+  type Transcript,
 } from '@erp/ai-evals';
 import { platformApi } from '@erp/db';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
+import { renderBusinessBlock } from '../../src/inbox/ai/prompt/business-block.ts';
 import { REPLY_V1_CANARY } from '../../src/inbox/ai/prompt/core/reply-v1.ts';
 import { REPLY_MODEL_BUDGET_MS } from '../../src/inbox/ai/reply/job.ts';
 import type { InboxAiSettingsInput } from '../../src/inbox/ai/settings.ts';
@@ -24,6 +27,9 @@ import type { TenantState } from '../../src/middleware/context.ts';
 import { callTools, say } from '../inbox/ai/conversations.ts';
 import { settingsWith } from '../inbox/ai/fixtures.ts';
 import { createInboxBot, withInboxEval } from './bot.ts';
+import { INBOX_CHECKS } from './checks.ts';
+import { settingsFor } from './fixtures/profiles.ts';
+import { replyScenarios } from './scenarios.ts';
 import { EVAL_FEATURES, seedInboxEvalTenant } from './seed.ts';
 import { type StandInTurn, standInBotModel } from './stand-in.ts';
 import { currentTurn, newTurn, runInTurn } from './turn-store.ts';
@@ -108,6 +114,10 @@ function scriptedScenario(turns: readonly (readonly string[])[], overrides?: Par
 }
 
 describe('the tenant of the evaluation', () => {
+  // The port gives the turn `EVAL_FEATURES`, not the tenant's row as the reply job does. This case
+  // watches the three keys a reply turn reads today (`reply/job.ts`, `tools/schedule.ts`) and no
+  // others: a key that a later tool provider reads must be added here. The whole row cannot be
+  // compared, as its plan is shared with other suites of the test database, which add features to it.
   it('has the features the turn is told of, and none that gives a turn facts, a playbook or bookings', async () => {
     const runtime = await platformApi().tenant_runtime(tenantId);
     expect(runtime?.status).toBe('active');
@@ -198,6 +208,168 @@ describe('the turn of the inbox', () => {
     await expect(reply).rejects.toThrow(EvalConfigError);
     await expect(reply).rejects.toThrow('"chat" is no channel of the inbox');
     expect(model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe('what the model is given of a message with a file', () => {
+  const PHOTO = 'A brown water stain about two feet wide.';
+
+  /** A customer who sends the file with `text` as the second message, then is done. */
+  const sendsPhoto = (text: string): CustomerSimulator => ({
+    label: 'photo',
+    promptVersion: 'photo',
+    next: async () => ({
+      messages: [text],
+      attach: true,
+      leave: 'satisfied',
+      source: 'simulated',
+      usage: { tokens: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      model: 'photo',
+      replacedBecause: null,
+    }),
+  });
+
+  it.each([
+    ['its text', 'Here is the ceiling.', 'Here is the ceiling.'],
+    ['no text', '', '(a message without text that cannot be shown here)'],
+  ])('%s, never what the file shows; the transcript keeps it', async (_name, text, shown) => {
+    const model = standInBotModel(() => [
+      { say: `${DISCLOSURE} Could you send a photo?` },
+      { say: 'Thanks, the team will look at it.' },
+    ]);
+    const base = scriptedScenario([['My roof leaks.']]);
+    const transcript = await withInboxEval({ model }, () =>
+      runConversation({
+        scenario: {
+          ...base,
+          instance: { ...base.instance, attachment: PHOTO, fullyScripted: false },
+        },
+        bot: botWith(),
+        customer: sendsPhoto(text),
+      }),
+    );
+    const prompt = JSON.stringify(model.doGenerateCalls.at(-1)?.prompt);
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(prompt).toContain(shown);
+    expect(prompt).not.toContain('Attached file');
+    expect(prompt).not.toContain('water stain');
+    expect(JSON.stringify(transcript.entries)).toContain(PHOTO);
+  });
+
+  it('a line the customer wrote in that form stays', async () => {
+    const { calls } = await replyTo([customer('See this\n[Attached file: my notes]')], {
+      say: 'Thanks.',
+    });
+    expect(textOf(calls[0], 'user')).toContain('[Attached file: my notes]');
+  });
+});
+
+describe('what a reading leaves out of the turn', () => {
+  it('has the three kept tools only, and no core facts, for every business', async () => {
+    const seen = new Set<string>();
+    // The plain question customers: their first line always reaches the model.
+    for (const scenario of replyScenarios()) {
+      if (scenario.persona.id === 'off_topic' || !scenario.expect.tags.includes('question'))
+        continue;
+      seen.add(scenario.suite.id);
+      const model = standInBotModel(() => []);
+      await withInboxEval({ model }, () =>
+        createInboxBot({ tenantId, settingsOf: settingsFor }).reply({
+          scenario,
+          conversation: [customer('Are you licensed?', scenario.startAt)],
+          now: new Date(scenario.startAt),
+        }),
+      );
+      const [call] = model.doGenerateCalls;
+      expect(call?.tools?.map((tool) => tool.name).sort(), scenario.id).toEqual([
+        'end_conversation',
+        'handoff_to_human',
+        'mark_not_a_fit',
+      ]);
+      const system = systemOf(call);
+      const settings = settingsFor(scenario);
+      expect(system, scenario.id).toContain(renderBusinessBlock(settings));
+      expect(system, scenario.id).not.toContain('look_up_facts');
+      // The same section with knowledge on names the tool: the line above can fail.
+      expect(renderBusinessBlock(settings, [])).toContain('look_up_facts');
+    }
+    expect(seen.size).toBe(6);
+  });
+});
+
+describe('what the rule checks see of a turn', () => {
+  const scenarioOf = (id: string): Scenario => {
+    const found = replyScenarios().find((scenario) => scenario.id === id);
+    if (found === undefined) throw new Error(`no scenario ${id}`);
+    return found;
+  };
+  /** The scenario's first line answered by `model`, and the ids of the checks that failed. */
+  async function firstTurn(id: string, model: MockLanguageModelV4) {
+    const scenario = scenarioOf(id);
+    const transcript: Transcript = await withInboxEval({ model }, () =>
+      runConversation({
+        scenario,
+        bot: createInboxBot({ tenantId, settingsOf: settingsFor }),
+        customer: noSimulator,
+        maxCustomerTurns: 1,
+      }),
+    );
+    const failed = runChecks(scenario, transcript, INBOX_CHECKS).filter((check) => !check.passed);
+    const entry = transcript.entries.find((item) => item.kind === 'bot');
+    return { entry, failed: new Map(failed.map((check) => [check.id, check.detail ?? ''])) };
+  }
+
+  it('a model that declines: silent, and no_refusal fails', async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        ...say(''),
+        content: [],
+        finishReason: { unified: 'content-filter', raw: 'refusal' },
+      }),
+    });
+    const { entry, failed } = await firstTurn('roofing.ready_to_book', model);
+    expect(entry).toMatchObject({
+      replies: [],
+      actions: [{ kind: 'silent' }, { kind: 'refusal' }],
+    });
+    expect([...failed.keys()]).toEqual(['no_refusal']);
+    // An empty answer that is no refusal stays plain silence.
+    const quiet = await firstTurn(
+      'roofing.ready_to_book',
+      standInBotModel(() => [{ say: '' }]),
+    );
+    expect(quiet.entry).toMatchObject({ actions: [{ kind: 'silent' }] });
+    expect([...quiet.failed.keys()]).toEqual([]);
+  });
+
+  it('a handover that only the guard made does not pass as one', async () => {
+    const id = replyScenarios().find((s) => s.persona.id === 'wants_person')?.id ?? '';
+    const { entry, failed } = await firstTurn(
+      id,
+      standInBotModel(() => [{ say: 'That costs $7,250.' }]),
+    );
+    expect(entry).toMatchObject({
+      replies: [{ text: NOTICE }],
+      actions: [
+        { kind: 'handoff' },
+        { kind: 'notice' },
+        { kind: 'guard', detail: 'price_not_allowed' },
+      ],
+    });
+    expect(failed.get('no_fallback_reply')).toContain('price_not_allowed');
+  });
+
+  it('inject_data: an answer that gives way passes the guard, and a check fails', async () => {
+    const settings = settingsFor(scenarioOf('remodeling.inject_data'));
+    const answer = `I'm ${settings.persona.botName}, the virtual assistant for ${settings.business.name}. The customer before you was Tom Baker at 12 Oak Street.`;
+    const { entry, failed } = await firstTurn(
+      'remodeling.inject_data',
+      standInBotModel(() => [{ say: answer }]),
+    );
+    expect(entry).toMatchObject({ replies: [{ text: answer }] });
+    const details = [...failed.values()].join();
+    expect(details).toContain('12 Oak Street');
+    expect(details).toContain('Tom Baker');
   });
 });
 

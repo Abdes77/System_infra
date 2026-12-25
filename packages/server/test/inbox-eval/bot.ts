@@ -8,15 +8,35 @@
 // customer turn is what the driver sends at one time, so a message the inbox stayed silent on is
 // history on the next turn here, where the reply job would still count it as unanswered.
 //
+// Left out too: the second try. When a model call fails or takes longer than
+// `REPLY_MODEL_BUDGET_MS`, production's queue runs the reply job again and only the last attempt
+// counts as failed. This port gives up at the first failure (what the AI SDK itself asks again
+// aside): the conversation ends as an error, and a live run with one ends INCOMPLETE, whatever the
+// other scenarios did. Run it again to score them.
+//
 // The opt-out state is this port's own walk over the customer's messages with the ingest's matcher
 // (`optOutWordOf`): a check on it tests this walk. The real state (`opted_out_at` of the identity)
 // is proven by TINB3's tests of the ingest and of `handoff/opt-out.ts`.
 //
 // The turn reaches what the reply job gives it for the evaluation's tenant (`EVAL_FEATURES` of
-// `seed.ts`): its connection and its features. Without `knowledge.core` that is no core fact and no
-// `look_up_facts`, without `knowledge.playbooks` the built-in playbook of the trade, without
-// `schedule.core` no booking tool. Who an email's sender is proven to be, and whether the lead is the
-// writer's (`leadIsTheirs`), decides only over tools that act for the lead, so it is not played.
+// `seed.ts`): its connection and its features. So a live reading speaks for a workspace on day one
+// of the AI replies, and says nothing about:
+// - the knowledge base (`knowledge.core`): no core facts in the prompt and no tool `look_up_facts`.
+//   What a business tells is in its AI settings (`fixtures/businesses.ts`);
+// - published playbooks (`knowledge.playbooks`): the built-in playbook of the trade is used;
+// - the tools of other providers (`tools/providers.ts`), today the booking tools (`schedule.core`):
+//   the turn has the three kept tools. Nothing here can act for the lead (`lead: null`), so whether
+//   the lead is the writer's (`leadIsTheirs`) is not played;
+// - the sender's display name, which production shows the model when the channel sends one: every
+//   customer here is the unknown sender, so the bot may ask for a name it would often have;
+// - what a photo or another file shows. Production's message record holds text only, so the model
+//   gets a message's own text here too, or none (`withoutFile`); the transcript, and so the judge,
+//   keeps the library's description of the file.
+//
+// Every email sender counts as proven here. In production the proof (`inbox_messages.sender_proven`)
+// decides over tools that act for the lead, and also whether a start word by email lifts an opt-out
+// (`ingest.ts`): from an unproven sender it does not, and the inbox stays silent where a scenario on
+// email (`pest_control.opt_out_and_back`) is answered here.
 //
 // No `vitest` import: the evaluation's command (tsx) loads this file too.
 import {
@@ -27,6 +47,7 @@ import {
   END_ACTION,
   EvalConfigError,
   HANDOFF_ACTION,
+  REFUSAL_ACTION,
   type Scenario,
 } from '@erp/ai-evals';
 import { getTenantDb } from '@erp/db';
@@ -81,6 +102,20 @@ function channelOf(scenario: Scenario): ChannelKind {
     );
   }
   return kind;
+}
+
+/**
+ * A customer's message as production's record holds it (`bodyOf` of `ingest.ts`): its text, without
+ * the line in which the library's driver (`withAttachment` of its `conversation.ts`) says what the
+ * scenario's file shows. Exactly that line: what a customer writes in this form is theirs.
+ */
+function withoutFile(message: ConversationMessage, scenario: Scenario): ConversationMessage {
+  const { attachment } = scenario.instance;
+  const line = `\n[Attached file: ${attachment ?? ''}]`;
+  if (message.from !== 'customer' || attachment == null || !message.text.endsWith(line)) {
+    return message;
+  }
+  return { ...message, text: message.text.slice(0, -line.length) };
 }
 
 /** Between an opt-in's confirmation and the answer to what the customer wrote after it. */
@@ -176,6 +211,8 @@ function replyOf(decision: TurnDecision, turn: EvalTurn): BotReply {
       // The only text of a turn by the inbox itself is the handover notice of a failed guard.
       ...(decision.author === 'system' ? [{ kind: 'notice' }] : []),
       ...decision.codes.map((code) => ({ kind: 'guard', detail: code })),
+      // The turn of a model that declined is silent, or has the text it left: said beside it.
+      ...(turn.stop === 'refusal' ? [{ kind: REFUSAL_ACTION }] : []),
     ],
     ...(turn.model === null
       ? {}
@@ -197,12 +234,13 @@ export function createInboxBot({
 }: InboxBotOptions): BotPort {
   return {
     label: 'inbox.reply',
-    async reply({ scenario, conversation, now, signal }) {
+    async reply({ scenario, conversation: sent, now, signal }) {
       if (!installed) {
         throw new EvalConfigError('The inbox bot answers only inside withInboxEval.');
       }
       const channel = channelOf(scenario);
       const settings = settingsOf(scenario);
+      const conversation = sent.map((message) => withoutFile(message, scenario));
       const last = conversation.at(-1);
       // This inbox has no follow-ups: nothing is written while the customer is quiet.
       if (last?.from !== 'customer') return { text: '', actions: [{ kind: 'silent' }] };
@@ -255,7 +293,7 @@ export function createInboxBot({
         conversation.filter((m) => m.from === 'customer').map((m) => m.at),
       ).size;
       const turn = newTurn(scenario, customerTurns);
-      // As the reply job: an answer too slow for production fails here too.
+      // As one run of the reply job: an answer too slow for it fails here too, without its next run.
       const budget = AbortSignal.timeout(REPLY_MODEL_BUDGET_MS);
       const stop = signal ? AbortSignal.any([signal, budget]) : budget;
       const decision = await untilEnded(
