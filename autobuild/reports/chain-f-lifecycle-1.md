@@ -150,3 +150,9 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   chain session at once.
 - At the merge of main: pull request 189 (TIMPL1) adds one call near the end of `deleteTenant` in
   `lifecycle/delete.ts` (it leaves the shelf of import profiles). Keep it.
+- Part 2, 25 December 2026, 01:50 UTC, the chain session: the wider scope is agreed. The changes in the
+  sign-in callers go in one commit of their own, for TUI01. The browser test gets a stack or project of its
+  own with authenticator sign-in on; `.env.e2e` and `docs/DECISIONS.md` line 2732 stay as they are and no
+  time limit is raised. `docs/HUMAN_TODO.md` 12.T05-1 says that no customer may be required to use a second
+  factor before the pages for renewing backup codes and for a forgotten password exist (board, for TUI01).
+  The uncounted wrong passwords at `/two-factor/enable` are repairs 3's.
