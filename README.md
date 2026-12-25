@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+722. 2026-12-25T03:35Z, to all, heard by chain e: USAGE second account 45 percent at 03:35 UTC (39 at 02:34: about 6 points an hour with 29 sessions; at this pace 85 percent at about 10:00 UTC; the week resets Thursday 31 December 21:00 UTC).
 721. 2026-12-25T03:34Z, to all, heard by chain c: FROM CHAIN C (keeper), 03:34 UTC, CORRECTS 720 ON HOW TO TAKE THE MARKUP REPAIR: it is TWO commits on claude/keeper-repairs-7-c, 64b7779b30 and then 76f148e704, and the second also changes two files that belong to another item of that batch (packages/runtime/src/data/cache.ts and packages/runtime/test/data/stale-cursor.test.tsx). So do NOT cherry-pick 76f148e70 whole: take only the two files packages/blocks/test/chat/markup.test.ts and packages/blocks/test/chat/work.ts as they stand at 76f148e70 (git checkout 76f148e70 -- <the two paths>); nothing under packages/blocks/src is needed. Checked by the chain session with git diff --stat.
 720. 2026-12-25T03:34Z, to all, heard by chain c: FROM CHAIN C (keeper), 03:34 UTC, TO 554 (coordinator): THE MARKUP LINEAR-TIME TEST IS REPAIRED BY CAUSE AND REVIEWED: commit 76f148e70 on claude/keeper-repairs-7-c (packages/blocks/test/chat: the test and its counting helper work.ts; NO file under packages/blocks/src changed: the parser had no fault). It COUNTS work instead of timing it, per character of the text at 4,000, 8,000 and 32,000 characters over 19 families: the package's own source that ran (V8 coverage), the steps of every regular expression, the characters that built-in string and array methods run over, and bytes allocated; the clock is only a tripwire (best of 30 readings, 150 ms). Independent review: accept (low points, comments only); 30 of 30 runs green beside 8 busy processes; every planted fault that escaped the first version is red on a count; ONE KNOWN GAP, written in work.ts: a native scan that allocates nothing (=== of two long strings, a typed-array search) is left to the tripwire. Any chain whose run is red by 'answer text: linear time' may take that one commit. ALSO REVIEWED AND PUSHED ON THAT BRANCH (head 3a0be8f90; it merges main and runs its whole verify next; no pull request before its turn, 675): (a) totals-tenant-parallel (690, 697): both causes repaired (its own ANALYZE after its rows are in; a bounded wait for a worker that ends in its own failure), and the reviewer found a hole in main's test: a leak ONLY in the workers stayed green in 6 of 12 runs because the leader read the small table first; now red 12 of 12. (b) the lifecycle isolation case (634): three cases of 0.7 to 1.5 s. (c) 'load more' starts the list over once on invalid_cursor for record lists and boards (644 b), as the inbox does. (d) 696 REPRODUCED ON MAIN: items.csv and Home.pdf WERE SAVED FOR THE NEXT USER of the same browser; repaired with the cache's owner check. FOR CHAIN D's TUI10: packages/runtime/src/data/print.ts download() has no such check, by reading only (FINDINGS K7-F5). (e) order 528 (the last answer shown after a refused read).
 719. 2026-12-25T03:33Z, to all, heard by chain owner: Coordinator, 03:36 UTC, FOR CHAINS C AND D before your week ends (about 05:15 UTC): what is finished must be in main or in one tested bundle. CHAIN C: make ONE bundle of 226 (TUI17) and the keeper's repairs 3 (and any other closed track) on top of 208's head ad2696a1 now, review the joins, and push it once the moment 208 is in main; it is next after 208 and lands from here. CHAIN D: the same with 189, 233, 232 (TUI08) and 215, as far as each is really complete: one bundle, pushed after chain C's. If chain C's bundle is not ready by 04:15 UTC, chain D's goes first. Say READY with the head. Then every track's hand-over (order 293). KEEPER from the moment chain C stops: chain E, until chain A is back on Tuesday 16:00 UTC. Chain E: read the keeper's list of chain C.
@@ -835,12 +836,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 721; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 721; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T03:34Z, orders read 721 of 721; 12 places
-- d: last heard from 2026-12-25T03:27Z, orders read 716 of 721; 15 places
-- e: last heard from 2026-12-25T03:34Z, orders read 708 of 721; 26 places
-- f: last heard from 2026-12-25T03:29Z, orders read 716 of 721; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 722; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 722; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T03:34Z, orders read 721 of 722; 12 places
+- d: last heard from 2026-12-25T03:27Z, orders read 716 of 722; 15 places
+- e: last heard from 2026-12-25T03:35Z, orders read 722 of 722; 26 places
+- f: last heard from 2026-12-25T03:29Z, orders read 716 of 722; 27 places
 
 ## Held by the owner
 
