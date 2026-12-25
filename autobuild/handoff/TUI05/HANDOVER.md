@@ -1,13 +1,15 @@
 # TUI05 hand-over
 
+**WAKE RULE (chain D, 25 Dec 05:19 UTC). First wake after a stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If the track is claimed by another chain, or this branch or a copy of it (name ending -b, -e, -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as you left it: go on from here, first merging main (8bd90d915 or later; chain D's bundle is in it) between two steps.
+
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (04:20 UTC, 25 December)
-- Closed (gated, reviewed, pushed; 24 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
+## Where it stands (05:23 UTC, 25 December)
+- Closed (gated, reviewed, pushed; 26 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b S24 S30. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562). Main has moved to f4948a84c (order 705: an old cursor of a time sort is refused with `invalid_cursor`; use `utcText` of records/src/store/get.ts and `afterSql` of records/src/store/cursor.ts, no own copies).
-- Built and reviewed, in full verify V11 since 04:16 (ends about 05:10, then gates and pushes by itself): S24.patch, then S30.patch. If the log of this branch has no `TUI05S24:`/`TUI05S30:` commit, V11 did not end: `git am -3` both patches, one shared verify, gates (scripts in tools.tar.gz: lay.sh, v5pre.sh, verify-and-close.sh). On both together 4,333 near tests, types, lint, check were green.
+- Nothing is built ahead or half built. Last full verify: exit 0, 98,217 passed (S24 and S30, 25 Dec).
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
-- Next three things: (1) S24 and S30 closed, if they are not; (2) K1 (next line) if no reading of 25 December stands in docs/KPI_LOG.md for TUI05S11c; (3) S25 (s25-probe.spec.ts in tools.tar.gz shows how to fake a lost answer; NOTES.md, "For S25").
+- Next three things: (1) K1 (next line) if docs/KPI_LOG.md has no reading of TUI05S11c; (2) merge main; (3) S25 (s25-probe.spec.ts in tools.tar.gz; NOTES.md, "For S25").
 - After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
 
 ## Where the unfinished work lies: autobuild/ahead/
