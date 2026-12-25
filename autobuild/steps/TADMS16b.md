@@ -12,7 +12,7 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
-  6.10 6.18 6.22 6.27 8`
+  6.10 6.18 6.22 6.27 6.39 8`
 - with `req`: Q41.1234 in full, twice; Q41.1231, Q41.1232
 - autobuild/specs/TADI/SPEC.md, Q41.1604, Q41.1613 to Q41.1615; when Q41.1615 is not in that file: `git show
   origin/claude/friendly-knuth-ssi1kl:autobuild/specs/TADI/SPEC.md`
@@ -24,9 +24,9 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 
 ## Owns
 
-- `packages/server/src/advertising/managed/{page-proof,page-proof-rules,page-lost}.ts`,
+- `packages/server/src/advertising/managed/{page-proof,page-lost}.ts`,
   `packages/server/src/advertising/managed/{identity,identity-store,open,job,index}.ts`
-- `packages/server/test/advertising/managed/{page-proof-rules,page-proof,page-lost,page-proof-leads}.test.ts`
+- `packages/server/test/advertising/managed/{page-proof,page-lost,page-proof-leads}.test.ts`
 - where TADI is in `main`: the line that registers the port (`packages/server/src/jobs/index.ts` or where TADI's file says)
 
 ## Do not change
@@ -36,9 +36,11 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 
 ## Interfaces and what is settled
 
-- `page-proof-rules.ts`, pure, takes the columns and `now`: `afterSignIn`, `afterStaff`, `afterListWithout`, `afterChange` (each
-  answers the columns to write) and `proofOf(columns, now)` → `PageProof | null`. The chain, the gap of 48 hours and "each proof is
-  judged alone" stand here and nowhere else.
+- `page-proof-rules.ts` is built (TADMS16c) and used unchanged: `afterSignIn`, `afterStaff`, `afterListWithout`, `afterChange`,
+  `proofOf`, `nextProof`. The chain, the gap of 48 hours and "each proof is judged alone" stand there and nowhere else; this step
+  writes the columns it answers.
+- The facts of `nextProof` are read here: `lastCompleteWithoutAt` only from a list that came whole from **every** working
+  connection.
 - **A proof is written only `where identity_id =` the id the list was asked for**: a Page replaced while the list was read gets no
   proof of the old one.
 - `page-proof.ts`: `pageProof(db, input)` word for word, with `after`; the lease (`identity_lease_until`), the 17 seconds, never
@@ -60,12 +62,14 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 
 ## Done when
 
-- `page-proof-rules.test.ts`: every sentence under "Proved", "The chain" and "A lead is judged by its own time" has a case at its
-  exact border (48 hours, 180 days), and the eight cases of "Who connects it" as columns over time
+- `page-proof-rules.test.ts` (TADMS16c) passes unchanged; the eight cases of "Who connects it" run through the database
 - `page-proof.test.ts`: two sign-ins, one breaks off, one loses the Page; `after` with two callers at once sends one list; staff
   first and a sign-in later; the Page replaced while its list is read; 30 and 14 days
-- `page-lost.test.ts`: each step failing alone; another account of the tenant names the Page; the Page named anew opens the account
-  again, a stop by staff stays
+- `a lost Page is given up in every stage` (contract section 6, point 39; through the runner); `a proof that comes back starts
+  nothing while unpaid`: the stop is ended only in `ok` or `past_due`
+- `page-lost.test.ts`: each step failing alone; another account of the tenant names the Page; the Page named anew opens the
+  account again, a stop by staff stays; `released twice on one day`: lost and back, lost and back, and the campaigns run after
+  each (contract section 6, point 32)
 - `attacks --step TADMS16b` and `connects tadi` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

@@ -2,7 +2,8 @@
 # Lanes of track TADM: steps that do not touch the same files are built side by side, each in a git worktree
 # with a PostgreSQL of its own (private mount and network namespace: the same port, socket and passwords inside).
 #   lane.sh up <n>              make lane n at the current commit (worktree, packages, database, both migrations)
-#   lane.sh reset <n>           put lane n on the main checkout's commit; refuses while it holds uncommitted work
+#   lane.sh reset <n>           put lane n on the main checkout's commit, with its database made anew from the seed (a database that has the old
+#                               form of a corrected migration refuses the new one); refuses while it holds uncommitted work
 #   lane.sh run <n> <cmd>...    a short run in lane n (waits while a full run goes; at most SLOTS at once)
 #   lane.sh main <cmd>...       a short run in the main checkout, under the same lock
 #   lane.sh full <cmd>...       a run that has the machine alone (the full pnpm verify), in the main checkout
@@ -44,12 +45,24 @@ fcntl.ioctl(s,0x8914,struct.pack(\"16sh\",b\"lo\",f|1))'
     pg_isready -q || pg_ctlcluster 16 main start; pg_isready"
 }
 clean() { [ -z "$(git -C "$BASE/$1" status --porcelain 2>/dev/null)" ] || { echo "lane $1 holds uncommitted work"; exit 1; }; }
+anew() { # the cluster of lane n goes and comes back from the seed; never a path outside $BASE/<n>.pg
+  local c=$BASE/$1.pg/16 pid
+  [[ $1 =~ ^[0-9]+$ && $BASE = /*/* ]] || { echo "lane \"$1\" is no number"; exit 1; }
+  [ -e "$BASE/$1/.git" ] || { echo "lane $1 has no worktree: nothing was deleted"; exit 1; }
+  [ -d /var/lib/postgresql/16.seed ] || { echo 'no seed cluster: nothing was deleted'; exit 1; }
+  # Main's own cluster is mounted from elsewhere; a link here could lead to it.
+  [ ! -L "$BASE" ] && [ ! -L "$BASE/$1.pg" ] && [ ! -L "$c" ] || { echo "$c is a link: nothing was deleted"; exit 1; }
+  if alive "$1"; then ns "$1" pg_ctlcluster 16 main stop -m fast 2>/dev/null || true; fi
+  # A pid file is left behind by a machine restart; only a process that lives stops us.
+  if pid=$(head -1 "$c/main/postmaster.pid" 2>/dev/null) && kill -0 "$pid" 2>/dev/null; then echo "the database of lane $1 still runs: nothing was deleted"; exit 1; fi
+  rm -rf --one-file-system -- "$c"
+}
 prepare() { cd "$BASE/$1" && pnpm install --frozen-lockfile --prefer-offline >/dev/null && cd "$MAIN" &&
   inlane "$1" sh -c 'pnpm db:setup && pnpm db:migrate --target test && pnpm db:migrate' 2>&1 | tail -3; }
 case "$cmd" in
   up) n=$1; [ -d /var/lib/postgresql/16.seed ] || { echo 'no seed cluster: see the notes in TADM-contract.md section 3'; exit 1; }
       [ -d "$BASE/$n" ] || git -C "$MAIN" worktree add --detach "$BASE/$n" HEAD; start "$n" && prepare "$n" ;;
-  reset) clean "$1"; git -C "$BASE/$1" checkout -q --detach "$(git -C "$MAIN" rev-parse HEAD)" && start "$1" && prepare "$1" ;;
+  reset) clean "$1"; anew "$1"; git -C "$BASE/$1" checkout -q --detach "$(git -C "$MAIN" rev-parse HEAD)" && start "$1" && prepare "$1" ;;
   run) n=$1; shift; short inlane "$n" "$@" ;;
   main) cd "$MAIN" && short "$@" ;;
   full) cd "$MAIN" || exit 1; exec 7>"$L/full"; flock 7; echo $$ > "$L/due"; trap 'rm -f "$L/due"' EXIT; exec 8>"$L/machine"; flock -x 8; "$@" ;;

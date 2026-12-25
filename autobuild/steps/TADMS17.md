@@ -42,6 +42,7 @@ has written down what worked.
   after `force`; the two tenant procedures as every kind of member; the port `registerPageHolders` in TADS's file.
 - **TikTok's identities:** try to see B's TikTok account from A's managed account: through the list, an error, a count,
   `account_in_use`, the store that `accounts.get` will read, and the tenant's door.
+- **`advertising.details.lookAgain`** (TADMS16e): press as tenant A until something of tenant B is slower, asked twice, or named.
 
 ## Done when
 

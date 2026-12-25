@@ -1,9 +1,10 @@
 # TADMS06b · The extras port, and the tie to the kernel
 
-- Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
-  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Mark: second free half (contract section 6, point 29). It uses TADK and TADH, which is in `main`, and nothing of TADS or TADY: no
+  name, table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
+  `STATUS: BLOCKED` with the name.
 - Requirements: Q41.1206, Q41.1203. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1206 Q41.1203`.
-- Beside: TADMS11b
+- Beside: every step of its wave (contract section 6, point 29)
 
 ## Outcome
 
@@ -13,10 +14,10 @@ kernel's list.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14 6.22
-  7.rules 7.extras 7.deposit-match 8`
+  6.29 7.rules 7.extras 7.deposit-match 8`
 - with `req`: Q41.1206, Q41.1203
-- `packages/server/src/advertising/wire.ts` (`WireManager`, `WireOperation`, `Paged`), `packages/server/src/advertising/binding.ts`
-  (a registration that throws at start-up)
+- `packages/server/src/advertising/transport/wire-types.ts` (`WireOperation`, `Page`, `Paged`, `WireRequest`); `CAPABILITIES` in
+  `packages/ads/src/capabilities.ts`; `packages/ads-wire-tiktok/src/transactions.ts` (the type as the wire writes it, only to read)
 - `packages/server/src/advertising/managed/{rules,deposit-match}.ts`
 
 ## Owns
@@ -33,19 +34,24 @@ kernel's list.
 
 - `ManagedExtras` word for word, with the fifth operation `listLinkedIdentities` (contract section 6, point 22); `listTransfers`
   answers `TransferEntry` of `deposit-match.ts`, `transfer` included (contract section 6, point 14), instead of a second type.
+  `WireIdentity` stands in TADS's copy of the contract file and is not there yet: the fifth operation answers `LinkedIdentity { id:
+  string; name: string }`, a type of ours that the wire's answer fits. TADMS01 checks it against the merged file; nothing is copied
   `managedExtrasOf(platform)`; a reset for tests that throws outside `APP_ENV=test`.
-- Two registrations of one platform throw. `mayUse(platform, name)`: a wire with `moveBalance` or `closeAccount` and no `targetOf`:
-  these two answer `not_available`, every other extra stays usable.
+- Two registrations of one platform throw. `mayUse(platform, name)`: `name` is one of the names of ours. `moveBalance` and
+  `closeAccount` of a platform that registered no `targetOf`, or no extras at all: `not_available`, whatever its wire has; every
+  other extra that is there stays usable.
 - `rules.ts`: `PLATFORM_RULES` `satisfies` a record over the kernel's `AdsPlatform` without `amazon`; a test compares `identity`
   with `CAPABILITIES[p].managed.needsIdentity` and the balance with `hardLimit`, and names a difference instead of hiding it.
+- `@erp/ads` may be imported since TADMS05d; `package.json`, the lock file and the rule of imports are not touched here.
 
 ## Done when
 
-- `extras.test.ts`: twice registered, missing `targetOf`, each member absent
+- `extras.test.ts`: twice registered, missing `targetOf`, each member absent; the member names in
+  `packages/ads-wire-tiktok/src/transactions.ts`, read as text, are those of `ManagedExtras`
 - `rules.test.ts` still passes, with the comparison added
-- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
-  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
-  packages/server/test/advertising/managed/extras.test.ts packages/server/test/advertising/managed/rules.test.ts`
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadk tadh`, `node
+  autobuild/steps/tadm-checks.mjs apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs
+  tests packages/server/test/advertising/managed/extras.test.ts packages/server/test/advertising/managed/rules.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS06b`
   exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a worktree (contract section 3) you do not run `save`**: the
   orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS06b --report` when your work is joined. Only when you are told

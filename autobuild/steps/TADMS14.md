@@ -11,7 +11,8 @@ answer, the request says truthfully whether something may exist.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 6.3 6.17 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 6.3 6.17
+  6.39 8`
 - with `req`: Q41.1223, Q41.1220
 - `packages/server/src/advertising/managed/{facts,choose,request,door,details,job}.ts`
 - `packages/server/src/advertising/changes/claim.ts` (TADS: order of locks, `view`),
@@ -34,13 +35,16 @@ answer, the request says truthfully whether something may exist.
   `sending` with `claimColumns` (contract section 6, point 17). Nothing is sent with less than 17 seconds left in the run.
 - `ads_slot_used` gets the parent's id (at Microsoft filled in by a second call), currency and zone: the look at closed accounts
   needs them when no tenant row is left (contract section 6, point 24).
-- The table of errors as data, one test per line. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
+- The table of errors is `afterCreate` of `answers.ts` (TADMS14a), whose lines are tested there; here one test per result (each
+  state, reason and task) through the simulator. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
 - The name: legal name without control characters and brackets, at most 90 characters with ` [<marker>]`, cut at a whole character.
 - Between claim and record throws at a seam stand for a killed process (the real kills are TADMS29a).
 
 ## Done when
 
-- `create.test.ts`: every line of the error table; one hit is adopted instead of created; Microsoft's id read back; a budget
+- `an unpaid account is never created` (contract section 6, point 39; through the runner): the stage becomes `restricted` between
+  the look and the claim: nothing is sent, the request waits
+- `create.test.ts`: every result of `afterCreate`; one hit is adopted instead of created; Microsoft's id read back; a budget
   currency changed meanwhile; an id that another slot has
 - `create-kill.test.ts`: a stop at each point and two workers at once: the simulator holds one account with the marker
 - `lock-order.test.ts`: two claims and a claim of TADS at once never deadlock, 50 rounds; the order is read from the statements

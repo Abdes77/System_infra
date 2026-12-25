@@ -1,0 +1,78 @@
+{
+ "why": "Moved to TADM2 on 25 December 2026 by the chain session of chain E: only the comparison with the real ledger needs TADY, and it must not hold the pull request nine tracks wait for. What replaces it is autobuild/specs/TADM2/SPEC.md; the rule, the alarm, the comparison on a stand-in ledger and the gate stay in TADM (TADMS25a, 25b, 19c).",
+ "note": "TADMS25 as it was in autobuild/plan.json. Of TADMS31, 31r and 32 only the parts that need TADY moved; they stand in the spec.",
+ "moved_to": {
+  "TADMS25": "TADM2"
+ },
+ "steps": [
+  {
+   "id": "TADMS25",
+   "title": "[after TADS, TADY] Invoices, and TADY's alarms",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It compares money of two sources over all tenants from a staff input: opus, reviewed, then Fable in TADMS31.",
+   "depends_on": [
+    "TADMS28"
+   ],
+   "covers": [
+    "Q41.1262",
+    "Q41.1266",
+    "Q41.1260"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tads tady",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/invoices.test.ts packages/server/test/advertising/managed/connect.test.ts packages/server-admin/test/advertising/invoices.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS25",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server-admin",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS25",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS25 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS25",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  }
+ ]
+}

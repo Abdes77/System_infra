@@ -11,8 +11,8 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6 8`
-- with `req`: Q41.1285, Q41.1273; the screens of TADMS34 to TADMS36
-- the lines `Provides:`, `Deviations:`, `Open points:`, `For TUI01:` of the reports (one `grep`)
+- with `req`: Q41.1285, Q41.1273
+- the lines `Provides:`, `Deviations:`, `Open points:`, `Procedures:` of the reports (one `grep`)
 - docs/ARCHITECTURE.md, the section of this track; docs/HUMAN_TODO.md, the lines `41-`; docs/RUNBOOK.md (form)
 
 ## Owns
@@ -31,6 +31,12 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
   plain words in `docs/ARCHITECTURE.md`.
 - For the later tracks: names and signatures of Q41.1267; for TADT2 what it registers and the live check before `deposits.on`; for
   TADI and TADA what is connected and what is theirs.
+- **For TADU1 and TADU2** (contract section 6, point 33): every procedure a screen calls, with its schema, feature key and rights,
+  and what each need, state and cause means in plain words.
+- What the platform's fee and tax are for us and for the customer (points 30, 31), and what to do at the alert
+  `ads_invoice_mismatch`.
+- **The gate** (point 37), in `docs/RUNBOOK.md` and `docs/HUMAN_TODO.md`: why a customer with an open account and money gets no
+  advertising, and that only TADM2 opens it.
 - `docs/BUILD_REPORT.md` gets the section of the track without the KPI readings: TADMS32, which comes after this step, adds them.
 - In plain words in `docs/RUNBOOK.md` and `docs/ARCHITECTURE.md`: what stops a closed tenant's account at each platform and that at
   Google and Microsoft it is the daily look alone; that a removal is final; that a customer who wants its Google account gets it

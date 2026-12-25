@@ -169,3 +169,160 @@ TADMS02b: Google and Microsoft both passed over is settled in TADMS13b, with "bo
 ## Open
 
 - Sizes are estimates. TADMS03 grew by the columns of A2, TADMS16b has the longest rules of the track: both may ask for a cut.
+
+## Replan after the takeover by chain E, 25 December 2026
+
+(First round. What the second round below says otherwise wins: step counts, waves, who corrects the migrations, TADMS25, the write-off.)
+
+19 of 64 steps were done and everything else waited for TADS. TADH, TADK, TADT and the wires are in `main` now, TADS and TADY are not. The
+plan has 75 steps: 14 new, three moved out. Contract section 2, 4, 5, 6 (points 29 to 35) and 7 have what follows from it.
+
+**1. What each step that is left waits for.** "Free" is meant strictly: a name of TADS or TADY makes a step wait.
+
+| Step | Now | What makes the rest wait |
+| --- | --- | --- |
+| 07b | in work | - |
+| 07c | free after 07b | - (`onlyReduces`, `registerPlatformStop` are in `main`) |
+| 06b | free, whole | `WireIdentity` was the only name of TADS's file; a type of ours stands for it |
+| 11b | free, whole, after 26a | `adsNow` in one line of a handler (TADMS12b) |
+| 01 | TADS | it checks TADS |
+| 12b | TADS | `setAdsAlarm`, `registerNeeds`, `advertising.status` |
+| 08a, 08b | TADS | `test/advertising/sim` (`startWorld`, `startSim`), `adsBinding` |
+| 09 | TADS; part: the tables of answers (14a) | `adsBinding`, `wire.ts`, `core/outcome.ts`, `accounts/rows.ts`, the simulator |
+| 10, 10r, 17, 17r, 22, 22r | TADS | they review what waits |
+| 13c | TADS | `ads_due`, `core/state`, the terms, `view(tx)`, `adsNow` |
+| 14 | TADS; part: `afterCreate` (14a) | the claim's locks, `registerManagedAccount`, `withRoute` |
+| 15b, 15c | TADS | `readPages`, `readWire`, `setAccountStatus`, `openLimit` |
+| 16a | TADS; part: the Page's columns and access (16d) | `withRoute`, `tidyRoutes`, `stopIn`, `registerIdentityTaker` |
+| 16b | TADS; part: the rules of the proof (16c) | `endSystemStop`, `setManagedFacts`, the connections' accounts |
+| 18c | TADS; parts: the store (18d), need and cost (18e) | `buildGuardInput`, `ads_figures`, `view(tx)`, `ads_limits` |
+| 19a | TADS | a port in `limits/guard-input.ts`; KAD2 |
+| 19b | TADS; part: `afterTransfer` (14a) | the claim's locks, `ads_due`, the door |
+| 20c | TADS; part: list, settling (20d) | `readPages`, the door, the job |
+| 21 | TADS; part: write-off and its reversal (20d) | the facts, the claim |
+| 23a | TADS; part: the order (23c) | the change path, `routeClaims`, `releaseRoutes`, the figures |
+| 23b | TADS; part: the codes (23c) | `ads_accounts`, `ads_objects`, spending |
+| 24 | TADS | the sweep, the door, `sync/pages` |
+| 24b | TADS; part: the rules (24a) | `readFigures` read whole, the door, the simulator |
+| 26 | TADS; parts: shapes (26a), tasks and settings (26b) | accounts, stops, the jobs |
+| 27, 28, 29a, 29b, 30a, 30b, 33 | TADS | what they use or prove waits |
+| 25 | both; part: the rule and the alarm (25a) | `ledgerSpendOf`, `compareSpend`, `setFundsAlarm` (TADY); figures (TADS) |
+| 31, 31r, 32 | both | they review, repair and accept the whole |
+
+**2. New steps, free now.** Side by side, with no file in common: 07c, 26a, 25a, 18d, 18e, 20e, 16c, 16d, 06b, 14a, 23c, 24a. Then 20d
+(after 18d), 11b and 26b (after 26a), again without a common file. 06c joins them, because in the first half only such a step found that
+two did not fit; then the run pauses. 16d (4120) and 25a (4123) correct migration files in place: join both, then rebuild the local
+databases once.
+
+**Not split off,** because it would be written twice or proves nothing alone: the simulators (their frame is TADS's), the conditions for
+`open` (a dozen lines), the daily look's bounds, `held.ts`, the proofs, the documents. Not freed although it nearly could be: `tasks.done`
+(its effects need the job).
+
+**3. Screens.** The contract said since 24 December (chain C's line in `docs/DECISIONS.md`) that this track builds three. They are now
+TADU1 and TADU2, tracks of their own for part 41's screens: a screen must not hold the pull request that nine tracks wait for, TADMS36
+needed TADY, and TADS, TADH, TADO and TADY have screens on the same pages. The briefs stay with a line on top; the three entries of the
+plan stand whole in `autobuild/steps/moved-to-TADU.json`, because `ab.mjs` issues every entry of `steps` that is not finished and knows no
+mark for "moved". What was no screen in them stays here: 11b, 16e, 25, 26a, 26b, 26, 27. "I have done it" had no procedure anywhere:
+Q41.1265 even says there is none. It is `advertising.details.lookAgain`, TADMS16e.
+
+**4. The board.** 444: 07b makes the row and closes the path, TADT2S06 tests (6.34). 517 (3): 25a, 25. 545 (d): the key is TADK's
+(`change.ts`, line 135), the basis TADS's; tests in 15b, 16b, 19b, 23a (6.32). 502, tax: 20e, 20d, 21, 29b (6.31). 494, digits: 19b
+(6.35).
+
+**5. The built money rules against tax**, by a script over 20,000 plain histories (tax 0 to 11 %, out of the balance or on top, figures a
+day late): what was asked for was never above what was received plus what was written off. Two weak points, neither lets money out that
+was not paid: `leftMinor` counts tax as if it could still lie there (spent 90.00, tax 9.00, balance 1.00 of 100.00: 10.00), so it is only
+ever "at most"; and tax holds the customer's own funds until staff write it off, which is stricter than the default "tax is our cost".
+`lossRoom` does not know how old a gap is: a write-off on figures that are late would let money be sent twice, so `writeOff` asks for
+figures seven days complete (20d).
+
+**6. `tadm-checks.mjs`** has one command more, `apart`: like `free`, but with `@erp/ads` and `transport/` allowed. Nothing else changed in
+it.
+
+**Open:** who bears a platform's fee and tax (the owner; default: we do). Whether TADMS25, and with it 31 and 32, may leave this pull
+request too: they are all that still ties it to TADY.
+
+## Second round of the replan, 25 December 2026: critics, TADM2, the merge
+
+Two critics (29 findings) and the review of the merge 7b2c16c14 (7). **None is refused**; five are met another way than the critic
+proposed. The plan has 79 steps: 19 done, 21 free (07b in work among them), 39 that wait for TADS, none for TADY.
+
+**Money (critic 1).**
+
+| Finding | Where it went |
+| --- | --- |
+| 1, 2 write-off cannot be computed, goes round the doubt rules | one rule, contract section 7 `deposit-gap` with its table; dated readings in `ads_balances.readings` (05d); 20e, 18d, 20d |
+| 3 tax on top charged to the customer | **another way**: `net_minor` on the deposit instead of a row `loss`. The entry proves the tax, `putIn` counts the net amount, nothing can be booked twice or reversed by mistake, and `leftMinor` does not add it back. Out of the balance: the job, a week later, to 12 % of the spending |
+| 4 `twin_open` for ever | from `now`, 20d |
+| 5 the ledger | `counted_minor` and `ledger_minor` apart, why `ledger`: 05d, 25a |
+| 6 old proof taken for a new one | `provedNow`, `staffAllowed`, step `prove`: 16d, 16a |
+| 7 allow for another Page | `about` and `CONFLICT`: 26a, 26 |
+| 8 the base of the month | `lowerBase` with signature and callers: 18d, 20d |
+| 9 the bound hides a fault | two bounds, contract 6.36; 20e, 29b |
+| 10 forty pressers | **another way**: a bucket of its own in `ads_pace`, which exists and counts over all processes: 16e |
+| 11 a press starts a creation | `next_at` untouched, `done` without a write: 16e |
+| 12 an entry made `failed` | 20d |
+| 13 tax compared with nothing | `tax_unusual`, `knownTaxBp`, `accepted_at`: 05d, 25a, 25b |
+| 14 Pages only staff can prove | 16c |
+
+**Steps (critic 2).** 1 and 2: one step, 05d, before the wave: both migration files, the import, the lock file; so there is one rebuild
+and not two. 3: 25a. 4, 9: contract section 7. 5: as critic 1. 6: 18e derives the first open day, checked against `guardChanges`. 7, 8:
+16c, 16d. 10: 01 depends on 06c. Its price: a blocked free step stops the track there until a replan. 11: labels in 26a. 12: `views.ts` in
+`packages/server-admin`. 13: 26a cut, 26c. 14: 16c and 24a on Sonnet; 18e and 14a on Opus, because they are money. 15: 07c, 11b,
+`join.sh`.
+
+**Scripts of the track.** `rebuild.sh` drops every name of `databases` in `tools/db/lib.mjs`; `lane.sh reset` makes the lane's cluster
+anew from the seed. It refuses uncommitted work, a lane without a worktree, a name that is no number, a link anywhere in the path, a
+server that lives, and a missing seed; tried on a made-up folder for each of these but the missing seed and the uncommitted work, which is
+the old check. `join.sh` runs `apart` too. `tadm-checks.mjs`: `connects` without a name leaves TADY out; `attacks --complete` knows the
+two cases of TADMS25 until 25b takes them.
+
+**The rule of the write-off** was run before it was written down: the table of section 7, and 20,000 seeded accounts of 60 days with tax
+inside, on top or out of the balance and figures up to 4 days late: 23,718 gaps, none larger than the tax that had really gone, and never
+more asked for than the customer's bound. The script is not kept; 20e builds it as a test. It covers one account, daily readings and
+deposits without doubt; doubt is in the table and in the model of 20e.
+
+**TADM2.** autobuild/specs/TADM2/SPEC.md, six steps; `autobuild/steps/moved-to-TADM2.json` has TADMS25. The gate: the port in 25b (free),
+asked by 19b (deposits) and 19c (one line in TADS's list of checks that may only refuse), attacked by 31; two planted removals, each with
+a red test.
+
+**The merge.** 1, 3, 4, 5: 05e. 2: 05e holds a deletion while money may lie at TikTok, so that the automatic one is safe from now on; 23b
+then remembers the amount in the phase `check`, before `purge`, with named tests; it needs TADS's spending and could not be free. 6: 07c.
+7: 05d.
+
+**Warnings of `validate`:** `protect` names files that earlier steps create; 16e, 19b and 23b have ten items under "Done when": each is
+one step, its parts share a lock or a transaction.
+
+**Open:** who bears a platform's fee and tax (the owner; default: we do, up to 12 % by the job alone). TADM2 has the number `KAD53` (chain session, 25 December 2026).
+
+## TADM, third round: jobs by billing stage, and TADS's planned names (25 December 2026)
+
+**Jobs.** Contract section 6, point 39 has the table. `advertising.accounts` and `advertising.deposits` do both sides, so both run in every
+stage and each action that opens or spends asks the stage at that moment. The named tests stand in 13c, 14, 15b, 15c, 16a, 16b, 16e, 19b,
+20c, 21, 23a, 24, 24b and 30b, through the runner. All of these wait for TADS anyway; no free step is touched, and none waits for chain F's
+list. 13c, 19b or 31r put the two names on it, whichever finds it in `main` first; if it comes later, chain F does.
+
+**TADS's plan** (branch `claude/final-build-tads-e`, commit 15614b35d, plans only). Taken over in waiting briefs: 12b registers our place;
+19c lets a lowering cap through and names the planned file of the checks. Our own list of causes of a pause has three more words
+(`unpaid`, `module_off`, `plan_over`; 26a, 26).
+
+What does not fit, for TADS:
+
+| Step of TADS | Text |
+| --- | --- |
+| 15b | `proposeChanges` takes the basis `runner` only for a pause of our ad. TADMS23a needs `set_status` `removed` of every campaign of a leaving managed account with it, also while the tenant is stopped, restricted or shut |
+| contract 12 | `set_status` `removed` is missing in the table of `runnerBasis`; cause: the id of the removal that failed. Else a failed one is not sent again that day |
+| 07d, `ClaimCheck` | a cap is `neither`, so `raises` misses a raised cap and `all_but_lowering` holds a lowered one. A cap that lowers belongs under "never given to it" |
+| 07d, 25a, needs | `accountId` of our need is a request that may have no row in `ads_accounts`: it must not be dropped nor wait for `status.accounts`. `needLink` needs our codes or a way to register them |
+| 25a, `status` | no row for a platform without an account (`preparing`, `waiting_for_you`, `not_used`): a port for our provider (TADMS12b) |
+| 24a | `advertising.sweep` must stand on chain F's list; no row for the port `registerSweep` (TADMS24) |
+
+No row of TADS answers what one account spent through a given day (`accountSpent` gives the whole only). We build it ourselves from its
+settled days (`spentThrough`, TADMS18c) and ask nothing.
+
+For TADM2: `platformFees` answers by month and platform, not by account, so a surcharge can be explained for a platform's month only.
+
+## 25 December 2026, two asks of TADS's corrected plan (written by the track session)
+
+- TADMS19a fills `registerBalance` for TikTok: the prepaid balance is the hard limit; "not known" starts nothing.
+- TADMS26 shows `protectionOf` in `accounts.list` and `accounts.get`.

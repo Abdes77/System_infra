@@ -49,12 +49,16 @@ and nothing of a customer leaks.
 - `ads_watch_next` and `sendForSlot` with every state of a slot: never an account that is open (no `closed_at`, and its tenant not
   closed), never a tenant id; the closed account of an open tenant is handed out.
 - No normal page asks this track anything: count the queries of the home page and `records.list` (Q41.1272).
+- Every procedure of the track has its feature key, its rows in the matrix, its exported schema, and a test named `… needs no
+  second call`: list them in the report under `Procedures:` for TADU1 and TADU2.
+- The gate (contract section 6, point 37): try to give a managed account money or a raise without a comparison, through every
+  procedure, job and registration; nothing in production code registers one.
 - A defect is mended at its cause. A finding left open: docs/HOWTO.md, "Close a security finding"; an open high one is `STATUS:
   BLOCKED`.
 
 ## Done when
 
-- every attack case but those of TADMS25 and later repairs is run
+- every attack case but those of later repairs is run
 - the three kinds of isolation inputs name every procedure, job and function of the track
 - `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and `T` pass
 - the report has `Found:` with what was mended

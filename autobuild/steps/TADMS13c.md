@@ -13,7 +13,7 @@ nothing is asked twice or opened by a loop.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.6 6.7 6.10
-  6.16 6.20 7.choose-rules 8`
+  6.16 6.20 7.choose-rules 6.39 8`
 - with `req`: Q41.1216, Q41.1217, Q41.1220 (the reasons), Q41.1221, Q41.1222
 - `packages/server/src/advertising/managed/{choose-rules,request,reasons,settings,details,trade-check,tasks}.ts`
 - `packages/server/src/advertising/{jobs,index}.ts`, `packages/server/src/advertising/core/{state,clock,needs}.ts`; one job of TADS
@@ -23,7 +23,7 @@ nothing is asked twice or opened by a loop.
 
 ## Owns
 
-- `packages/server/src/advertising/managed/{choose,facts,job,index}.ts`
+- `packages/server/src/advertising/managed/{choose,facts,job,index,stage}.ts`
 - `packages/server/test/advertising/managed/{choose,job,wanted-platforms}.test.ts`
 - `packages/server/src/advertising/{jobs,index}.ts` (added lines), `packages/server/test/isolation-jobs/advertising-tadm.ts`
 - `packages/db/migrations/platform/4124_ads_due_kinds.sql`, only if TADMS01 asked for it; its list is the union of all kinds in
@@ -44,6 +44,9 @@ nothing is asked twice or opened by a loop.
   does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` put **one** task `open_by_hand` for the platform,
   with params null (Q41.1270; contract section 6, points 16 and 20: its number and its end are TADMS24's). Creating is a call that
   TADMS14 fills: until then a request rests in `ready`. `no_answer_since` is set and cleared where the provider is asked.
+- **`stage.ts`**: `stageOf(tenantId)` and `mayOpen(stage)` (contract section 6, point 39). The job runs in every stage; each
+  action that opens asks, here for beginning a request and for `ready`. When chain F's list of jobs for unpaid accounts is in
+  `main`, this job goes on it.
 - The event of Q41.1222: `{ accountId, platform, state }` on TADS's topic; every reader checks which member is there (contract
   section 6, point 6).
 - `index.ts` exports the names of Q41.1267 that exist; `exports.test.ts` comes with TADMS26. If `advertising/planner/` is in `main`:
@@ -53,6 +56,9 @@ nothing is asked twice or opened by a loop.
 
 - `choose.test.ts`: the twelve tenants of `choice.json` through the database; each point of `canOpen`; France at TikTok falls out
   before a place is taken
+- `an unpaid account opens nothing` (contract section 6, point 39; through the runner): `restricted` and `shut`, wanted platforms,
+  money, no reason left: no request begun, none `ready`, reason `stopped`; the stage changes between the start of the run and the
+  write: held; the stage cannot be read: held; `ok` again: it goes on
 - `job.test.ts`: `advertising.started` writes requests and questions at once and creates nothing without money; each reason comes
   and goes with its task; killed at a seam and run again; two runs at once; tenant A's job with B's id does nothing
 - `attacks --step TADMS13c` and `pnpm kpi:k1 --gate` pass

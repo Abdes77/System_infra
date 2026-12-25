@@ -1,9 +1,10 @@
 # TADMS11b · The customer's data: procedures and tasks
 
-- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
-  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Mark: second free half (contract section 6, point 29). It uses TADH, which is in `main`, and nothing of TADS or TADY: no
+  name, table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
+  `STATUS: BLOCKED` with the name.
 - Requirements: Q41.1265, Q41.1215. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1265 Q41.1215`.
-- Beside: TADMS06b
+- Beside: TADMS26b and TADMS20d (contract section 6, point 29)
 
 ## Outcome
 
@@ -12,12 +13,14 @@ missing is one question and not ten.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.16 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.16 6.29
+  6.33 8`
 - with `req`: Q41.1265, Q41.1215
-- `packages/server/src/advertising/managed/{details,trade-check,tasks,trades}.ts`
-- TADS's pair as the pattern: `packages/api-contract/src/contract/advertising/core.ts`,
-  `packages/server/src/procedures/advertising/core.ts`, `packages/permissions/test/matrix/part-41.test.ts`,
-  `packages/server/test/isolation-inputs/advertising-tads.ts`
+- `packages/server/src/advertising/managed/{details,trade-check,tasks,trades,request,members,links}.ts`; the needs of the screen:
+  autobuild/steps/TADMS34.md (moved to TADU1)
+- a pair of `main` as the pattern: `packages/api-contract/src/contract/connections.ts`,
+  `packages/server/src/procedures/connections.ts`; `packages/server/src/tenant-admins.ts`; one matrix test in
+  `packages/permissions/test/matrix/` and one file of `packages/server/test/isolation-inputs/`
 - docs/HOWTO.md: "Set `effect` on a new procedure"
 
 ## Owns
@@ -25,8 +28,8 @@ missing is one question and not ten.
 - `packages/api-contract/src/contract/advertising/managed.ts`, `packages/server/src/procedures/advertising/managed.ts`, one line
   each in `packages/api-contract/src/contract/index.ts`, `packages/server/src/procedures/index.ts`
 - `packages/server/src/advertising/managed/details.ts`, `packages/server/test/advertising/managed/details-procedures.test.ts`
-- `packages/permissions/test/matrix/part-41.test.ts`, `packages/server/test/isolation-inputs/advertising-tadm.ts`,
-  `packages/server/test/billing-stage/matrix.test.ts` (rows)
+- `packages/permissions/test/matrix/part-41.test.ts` (new here; TADS adds its rows to the same file at the merge),
+  `packages/server/test/isolation-inputs/advertising-tadm.ts`, `packages/server/test/billing-stage/matrix.test.ts` (rows)
 
 ## Do not change
 
@@ -42,24 +45,39 @@ missing is one question and not ten.
   missing members for the platforms that are wanted; after an account exists, the staff task `details_changed` and `laterOnly:
   true`.
 - Answers hold no trade number, no staff note and nothing of another tenant.
+- **Router `advertising`, member `details`.** `main` has no key `advertising` yet; TADS adds `status`, `accounts` and others to
+  the same object, and both sides stay at the merge. The handler gives `now` once, at its top (contract section 6, point 29);
+  "wanted" platforms are those with a request that is not `refused` or `left`, and "an account exists" is a request that is
+  `made`, `open` or `leaving`.
+- **`details.get` is complete for the customer's screen in one call**, and this step fixes its types. Beside the data with their
+  sources, the trades with labels and `missing`: `needs`, the open tenant tasks, oldest first, each with its code and text, the
+  platform, **our** `accountId` of the request, the names of missing members, the platform's link (`links.ts`), the name of the
+  Page asked for, since when, `lookedAt` and `nextLookAt` (null until TADMS16e fills them); `mayChange` (the caller is an admin),
+  and when not, the names of the tenant's admins; `laterOnly`; `fixedForever`, the members a platform never lets us change (zone
+  and currency at Google) with their platforms. The labels of the members stand in `en.json` since TADMS26a: read,
+  tested against the list, not written here.
 
 ## Done when
 
 - `details-procedures.test.ts`: read and change; each invalid member; `laterOnly`; the task appears, changes and ends
+- `the customer's screen needs no second call`: the parts of TADMS34 as a table (part of the screen, member of the answer), each
+  there and filled for a tenant with each of the needs; nothing needed: an empty list and no member missing
 - the matrix: no grant, grant without admin, admin, API key, other tenant, feature off
 - `attacks --step TADMS11b`, `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass
-- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
-  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadh`, `node autobuild/steps/tadm-checks.mjs
+  apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
   packages/server/test/advertising/managed/details-procedures.test.ts packages/server/test/advertising/managed/details.test.ts
   packages/permissions/test/matrix/part-41.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS11b`, `pnpm kpi:k1
   --gate`, `pnpm kpi:k2 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS11b`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS11b` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope
+  TADMS11b` exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a lane (contract section 3) you do not run `save`**:
+  the orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS11b --report` when your work is joined. Only when you are
+  told to work in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS11b` yourself, last, and copy its
+  line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
-- The staff's `details.set` (TADMS26). The screen (TADMS34).
+- The staff's `details.set` (TADMS26). The screen (TADU1). The button "I have done it": `advertising.details.lookAgain` (TADMS16e).
 
 ## Review
 

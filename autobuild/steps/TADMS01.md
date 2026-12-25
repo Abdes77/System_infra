@@ -36,13 +36,20 @@ migrations work in both orders, and what else is in `main`.
   or has another shape. Its output is in the report.
 - Check each of the points 1 to 9 and 13 (`sendManager` with `target`) of contract section 6: still so, or not, with the file and
   line.
+- **What the second free half assumed** (contract section 6, points 29 and 32): `LinkedIdentity` fits `WireIdentity`; the places
+  of `For TADMS01:` in `autobuild/reports/TADMS06c.md`; how TADS tells two changes of one day with the same content apart
+  (`changeKey`, basis `runner`): say yes or no with file and line, and when no, under `Plan changes needed:` for TADS and
+  TADMS16b, 19b, 23a. That `ctx.currencyDigits` of TADS comes from `@erp/money` alone. The places that take the clock of a handler
+  are listed in the report under `Clock:`.
+- Whether TADS's claim still has its one list of checks that may only refuse (`changes/claim.ts`, TADSS15c), where TADMS19c adds a
+  line.
 - **Both orders of the migrations**: on the local databases ours ran first and 4110 to 4119 after them; in a scratch database made
   empty and migrated once, in number order. The catalogs of both are equal (`pg_dump --schema-only`, compared without order).
 - The kinds of `platform.ads_due` hold `accounts` and `deposits`. If not, say it under `Plan changes needed:` with the file
   `4124_ads_due_kinds.sql` that TADMS13c must then add.
-- Which of these are in `main`: TADT, TADY, `advertising/planner/` (TADA), `advertising/policies/` (TADP), `advertising/leads/`
-  (TADI). If TADA or TADI is not: a line in `docs/DECISIONS.md` that begins `- TADMS01:` and leaves `registerWantedPlatforms` to
-  TADA, and `pageProof`, `pageHolders` and `giveUpPage` to TADI.
+- Which of these are in `main`: TADT, TADY (nothing here needs it: contract section 6, point 38), `advertising/planner/` (TADA),
+  `advertising/policies/` (TADP), `advertising/leads/` (TADI). If TADA or TADI is not: a line in `docs/DECISIONS.md` that begins
+  `- TADMS01:` and leaves `registerWantedPlatforms` to TADA, and `pageProof`, `pageHolders` and `giveUpPage` to TADI.
 - How a request of a simulated platform must look to pass the door, one line per platform (`transport/accounts.ts`, TADS's
   `test/advertising/sim/`).
 - The table of files other tracks edit too, checked again. A name is missing and nothing does the same thing, or a behaviour of the

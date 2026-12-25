@@ -11,7 +11,7 @@ from "started" to an open account.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 6.39 8`
 - with `req`: Q41.1226, Q41.1220
 - `packages/server/src/advertising/managed/{find,create,request,job}.ts`
 - `packages/server/test/advertising/managed/attacks/hand-accounts.json`
@@ -40,6 +40,8 @@ from "started" to an open account.
 ## Done when
 
 - `by-hand.test.ts`: each of the four refusals; entered while the machine creates; entered by two tenants at once: one gets it
+- `an account made by hand waits while unpaid` (contract section 6, point 39; through the runner): entered in `ok`, the stage
+  `restricted` before the job runs: not accepted for use, the request waits; `ok` again: accepted
 - `first-whole.test.ts` passes
 - `attacks --step TADMS15c` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
@@ -65,3 +67,4 @@ A reviewer does not run the full `pnpm verify` (contract section 1).
 - TADMS13a: a request that holds an `external_id` cannot be sent, and no move changes or clears that id. After `unclear` with an id in the row, the answer `again` must adopt that account, or first clear the id in its own write.
 - TADMS13a (review): pass `sentAt` of your own claim with every answer of a call. It is optional in `moveRequest`, and without it a late answer can meet a later claim or round with the same number of `attempt`.
 - TADMS00: `ads_slot_used` and `ads_slot_extra` throw (`23514`) for an id, parent, currency or zone of a wrong form. Pass null for what the platform did not say, never an empty text.
+- Contract section 6, point 37: opening an account is no spending and never asks the gate; nothing here registers a comparison, and the account opens all the same.

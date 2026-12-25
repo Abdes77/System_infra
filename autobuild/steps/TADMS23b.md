@@ -15,14 +15,15 @@ what is left is written where staff see it.
   6.23 6.24 6.27 6.28 7.deposit-loss 8`
 - with `req`: Q41.1253, Q41.1202 (the last bullet)
 - `packages/server/src/advertising/managed/{leave,deposit-loss,deposit-store,request,tasks}.ts`
-- `packages/server-admin/src/procedures/{tenants,delete}.ts` with TADS's and TADH's calls; `packages/server/src/index.ts` (what the
-  staff side may import)
+- `packages/server-admin/src/{procedures/tenants,lifecycle/delete}.ts` with TADS's and TADH's calls;
+  `packages/server/src/index.ts` (what the staff side may import)
 
 ## Owns
 
 - `packages/server/src/advertising/managed/{idle,force}.ts`, `packages/server/src/advertising/managed/index.ts`
 - `packages/server/test/advertising/managed/{idle,force}.test.ts`
-- `packages/server-admin/src/procedures/{tenants,delete}.ts` (one call each), `packages/server/src/index.ts` (exports)
+- `packages/server-admin/src/procedures/tenants.ts` (one call), `packages/server-admin/src/lifecycle/delete.ts` (the phase
+  `check`, `deleteTenant`), `packages/server-admin/test/lifecycle/{delete,auto}.test.ts`, `packages/server/src/index.ts` (exports)
 - `packages/server-admin/test/advertising/managed-closing.test.ts`, `packages/server-admin/test/export-delete/export-delete.test.ts`
   (a case)
 
@@ -34,6 +35,17 @@ what is left is written where staff see it.
 ## Interfaces and what is settled
 
 - `managedIdle(db)`: rows only, usable in the staff app, the codes of Q41.1253.
+- The codes and their order are `idleCode` of `leave-rules.ts` (TADMS23c).
+- `left_minor` and `money_left`: the balance that was read when a reading proves it, else "at most" (contract section 6, point
+  31). It is nobody's money until staff have looked.
+- **The deletion that runs by itself is the usual way** (`packages/server-admin/src/lifecycle/delete.ts`, phases `check`,
+  `retain`, `objects`, `purge`, `platform`): the tenant's rows are gone hours before `deleteTenant` runs, and nobody is there to
+  be refused. So `rememberMoney` runs in the phase **`check`**, for every way of deleting: it reads the tenant's rows, writes
+  `left_minor` to each slot and `money_left` without a tenant, and notes in the cursor that it did. A kill between the two is put
+  right by doing it again; the amounts of the first time stand. It takes the place of the hold that TADMS05e put there
+  (`ads_money`, `wait`): an automatic deletion then goes on; one by staff is refused by `managedIdle` as before. An account whose
+  spending is not known: the whole of what was put in, "at most". `deleteTenant` called without the runner (the pruning tool) does
+  the same first.
 - **`campaigns_left`**, a further code of `managedIdle`, after `opening` and `money_out`: an account that is not `closed` has a
   campaign that is not confirmed `removed`. `tenants.close` starts leaving and refuses until that is over, some days as a rule,
   because the last days are booked first; staff who cannot wait use `accounts.close` with `force`. **When the tenant lacks a key
@@ -69,6 +81,10 @@ what is left is written where staff see it.
   campaign is removed; the call again, and in another run the sweep's function, sets it
 - `force.test.ts`: from every state, from `unknown` with the slot as said (it counts, it is never "gone", the tenant may ask again),
   with the key off, for a closed tenant; an open deposit stays counted; the tenant comes back
+- `an automatic deletion remembers the money`: closed 40 days ago, 500.00 `unknown`, last balance 480.00: ended `done`,
+  `left_minor` and one task `money_left` for each account, the rows purged; killed after `check`, in `purge` and before
+  `platform`: the same amounts; two accounts of which one is closed; `a deletion by staff is refused` with the code; `closed_at`
+  stays the tenant's closing
 - `managed-closing.test.ts`: `tenants.close` and `deleteTenant` with each code; timeline 6; a deletion that breaks off after the
   purge and runs again keeps the amount
 - `attacks --step TADMS23b` and `pnpm test packages/server-admin` pass

@@ -38,6 +38,10 @@ paid in, none lies unseen, no account starves, and each of twelve planted faults
   billing, at both platforms: a campaign is switched on or made at the platform afterwards. Two more counts: new spending that
   `ads_closed_accounts()` and an open task do not show 2 days after its figures are there 0; readings that failed and are shown as
   whole 0. One more planted fault: `closed_not_watched`.
+- **Tax** (contract section 6, point 31): taken from the balance by day and on top of transfers, as the model of TADMS20e has it;
+  both bounds of point 36 have a count of their own, each 0, and our cost is printed. The runs register the stand-in comparison;
+  one run in twenty begins without it, and no money goes in until it comes. Three more planted faults: `gate_removed`,
+  `write_off_on_yesterday`, `tax_as_spending`. An account is released and paused again on one day in some histories (point 32).
 - The twelve planted faults of Q41.1282 and that one, each found within 100 histories, by wrappers in the runner.
 - A failing history is shrunk, printed, kept in `histories/` and run by `pnpm test`; 40 seeded histories run in `pnpm test`, split
   so that no test passes 5 seconds; the six timelines run there through the real jobs.

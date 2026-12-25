@@ -58,3 +58,8 @@ app's normal pages do not feel it.
 
 By an agent that did not see the work, on Opus at high effort. Recompute one number by hand from the rates. Is the comparison of
 KAD24 fair in both directions? A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+
+- Contract section 6, point 37: the run registers the stand-in comparison of the bills (`APP_ENV=test`), else no money goes in and the size and the switches prove nothing.
