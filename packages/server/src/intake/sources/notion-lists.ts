@@ -12,6 +12,7 @@
 // has given nothing, so asking it again loses nothing.
 import type { Json, JsonObject } from '@erp/config';
 import { z } from 'zod';
+import { CURSOR } from '../../connectors/types/notion.ts';
 import { cellOf, cleanText } from './cells.ts';
 import {
   type CallOutcome,
@@ -88,7 +89,7 @@ const idsPlace = z.string().transform((text, ctx): Set<string> => {
 });
 
 /** What the connector takes for a cursor of the vendor; any other is no cursor of ours. */
-const VENDOR_CURSOR = z.string().regex(/^(?!.*:\/\/)[!#-&(-Z^-z|~]{1,2048}$/);
+export const vendorCursor = z.string().regex(CURSOR);
 const upTo = (most: number, least = 0) => z.int().min(least).max(most);
 
 const kept = {
@@ -107,7 +108,7 @@ const kept = {
 const tablesPlace = z.strictObject({
   phase: z.literal('tables'),
   size: upTo(SIZE, 1),
-  at: VENDOR_CURSOR.optional(),
+  at: vendorCursor.optional(),
   pass: upTo(PASSES, 1),
   /** This pass found something new. */
   added: z.boolean(),
@@ -118,7 +119,7 @@ const tablesPlace = z.strictObject({
 const pagesPlace = z.strictObject({
   phase: z.literal('pages'),
   size: upTo(SIZE, 1),
-  at: VENDOR_CURSOR.optional(),
+  at: vendorCursor.optional(),
   pages: upTo(PAGE_PAGES - 1),
   /** A page named a table that the first search did not find. */
   added: z.boolean(),
@@ -156,7 +157,7 @@ const fieldsPlace = z.strictObject({
   tries: upTo(TRIES - 1),
 });
 
-const usersPlace = z.strictObject({ at: VENDOR_CURSOR, pages: upTo(USER_PAGES - 1, 1) });
+const usersPlace = z.strictObject({ at: vendorCursor, pages: upTo(USER_PAGES - 1, 1) });
 
 /** What our own cursor says; a text that is not one of ours is `cursor_expired`. */
 function placeIn<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
@@ -205,7 +206,7 @@ function paged<T>(
 type Refused = Extract<CallOutcome, { ok: false }>;
 
 /** A refusal as the caller must read it; `used`: the request carried a cursor of the vendor. */
-function codeOf({ code, status }: Refused, used = false): SourceErrorCode {
+export function codeOf({ code, status }: Refused, used = false): SourceErrorCode {
   if (status === 409) return 'unavailable';
   if (status === 400) return used ? 'cursor_expired' : 'refused';
   return code;

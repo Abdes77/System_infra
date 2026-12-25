@@ -429,6 +429,56 @@ describe('import_page', () => {
     });
   });
 
+  it('gives of a row what a table needs: no styles, icons, authors or names of people', async () => {
+    const annotations = { bold: false, color: 'default' };
+    const user = { object: 'user', id: OTHER, name: 'Ada', person: { email: 'ada@example.com' } };
+    const piece = { type: 'text', plain_text: 'Quay', text: { content: 'Quay' }, href: null };
+    const mention = { type: 'mention', plain_text: '@Ada', mention: { type: 'user', user } };
+    const file = { name: 'a.pdf', type: 'external', external: { url: 'https://example.com/a' } };
+    const own = { ...ROW, last_edited_time: TIME, in_trash: false, is_archived: true, url: null };
+    // The names of columns are the customer's: one that is called as a style stays.
+    const values = (text: Json, person: Json): JsonObject => ({
+      annotations: { id: 'a', type: 'rich_text', rich_text: text },
+      icon: { id: 'b', type: 'people', people: [person] },
+      name: { id: 'c', type: 'files', files: [file] },
+      rolled: {
+        id: 'd',
+        type: 'rollup',
+        rollup: {
+          type: 'array',
+          array: [{ type: 'title', title: text }],
+          function: 'show_original',
+        },
+      },
+    });
+    const styled = [
+      { ...piece, annotations },
+      { ...mention, annotations, href: null },
+    ];
+    const row = {
+      ...own,
+      icon: { type: 'emoji', emoji: 'x' },
+      cover: null,
+      created_by: user,
+      parent: { type: 'data_source_id', data_source_id: TABLE },
+      properties: values(styled, user),
+    };
+    const person = { object: 'user', id: OTHER };
+    const text = [
+      { type: 'text', plain_text: 'Quay' },
+      { type: 'mention', plain_text: '@Ada', mention: { type: 'user', user: person } },
+    ];
+    expect((await made('import_page', list([row]))).rows).toStrictEqual([
+      { ...own, properties: values(text, person) },
+    ]);
+  });
+
+  it('takes 100 rows, the most a page of the vendor holds, and no answer with more', async () => {
+    const of = (count: number) => made('import_page', list(Array(count).fill(ROW)));
+    expect((await of(100)).rows).toHaveLength(100);
+    expect(await of(101)).toEqual(BAD);
+  });
+
   it('an empty 204 is no rows, and says that it was empty', () => whenEmpty('import_page', EMPTY));
 });
 
@@ -1112,6 +1162,12 @@ describe('errors', () => {
     for (const [what, more, end] of ENDS) {
       const rows = what === 'no rows' ? [] : (want.rows as Json);
       const good = end !== null && (windows || !end.capped);
+      if (operation === 'import_search' && what.startsWith('a result that is')) {
+        // One odd result must not end a search: the source leaves it out and counts it.
+        const came = { ...want, rows: more.results };
+        expect(await made(operation, { ...body, ...more }), what).toStrictEqual(came);
+        continue;
+      }
       expect(await made(operation, { ...body, ...more }), what).toStrictEqual(
         good ? { ...want, rows, ...end } : BAD,
       );
@@ -1179,6 +1235,30 @@ describe('secrets', () => {
     expect(records.audit?.length).toBeGreaterThan(0);
     expect(foundIn(textOf(seen), formsOf('token', TOKEN))).toEqual([]);
     expect(foundIn(textOf(records), formsOf('token', TOKEN))).toEqual([]);
+  });
+
+  it('the token is in no row and no cursor when the vendor gives it back with a JSON escape', async () => {
+    const escaped = TOKEN.replace('_', '\\u005f');
+    const written = (body: JsonObject): Fault => {
+      const raw = JSON.stringify(body).replaceAll('@@', escaped);
+      expect(raw).toContain('ntn\\u005f');
+      return () => ({ ...json(null), body: raw });
+    };
+    const row = { ...ROW, url: '@@', properties: { '@@': { id: 'x', url: 'of @@' } } };
+    s.fault = written(list([row]));
+    const cleaned = {
+      ...ROW,
+      url: '[secret]',
+      properties: { '[secret]': { id: 'x', url: 'of [secret]' } },
+    };
+    expect(await call('import_page')).toMatchObject({
+      ok: true,
+      output: { rows: [cleaned], next: null },
+    });
+    s.fault = written(list([ROW], { has_more: true, next_cursor: 'c.@@' }));
+    const next = await call('import_page');
+    expect(foundIn(textOf(next), formsOf('token', TOKEN))).toEqual([]);
+    expect(foundIn(textOf(await recordsOf(s)), formsOf('token', TOKEN))).toEqual([]);
   });
 
   it('what is handed to the gate holds the placeholder, in one header and nowhere else', async () => {

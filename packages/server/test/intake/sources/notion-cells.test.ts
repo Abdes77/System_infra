@@ -4,6 +4,7 @@ import type { SourceNotice } from '../../../src/intake/sources/define.ts';
 import {
   fieldsOf,
   fill,
+  isFieldKey,
   type NotionResult,
   type NotionRow,
   NotionShapeError,
@@ -499,10 +500,12 @@ describe('other types', () => {
     expect(read(type, value)).toMatchObject({ cells: [cell], notices });
   });
 
-  it('throws for a number of an id that is no safe integer', () => {
-    for (const number of [1.5, 2 ** 60, '1']) {
-      expect(() => read('unique_id', { number, prefix: null })).toThrow(NotionShapeError);
+  it('leaves empty and counts an id whose number is absent or no safe integer', () => {
+    for (const number of [1.5, 2 ** 60, '1', undefined]) {
+      const got = read('unique_id', { number, prefix: 'T' });
+      expect(got).toMatchObject({ cells: [null], notices: notRead() });
     }
+    expect(read('unique_id', { prefix: 'T' })).toMatchObject({ cells: [null], notices: notRead() });
   });
 
   it('gives a button no column', () => {
@@ -731,12 +734,14 @@ describe('gaps', () => {
     const row = column('rollup', { type: 'array', array: [full, relation] });
     expect(row.gaps.map((gap) => gap.sure)).toEqual([true]);
     expect(row.notices.map((notice) => notice.code)).toEqual(['values_cut', 'may_be_cut']);
-    const all = items('files', [files(100), files(2)]);
+    const all = [...items('files', [files(100)]), ...items('relation', ids(4))];
     const filled = fill(row, gapOf(row), all, true);
     expect(filled.gaps).toEqual([]);
     expect(filled.notices).toEqual(unsure);
     const many = column('rollup', { type: 'array', array: Array(25).fill(full) });
-    expect(fill(many, gapOf(many), items('number', [1]), true).notices).toEqual([]);
+    expect(fill(many, gapOf(many), items('number', Array(2_500).fill(1)), true).notices).toEqual(
+      [],
+    );
   });
 
   it.each([
@@ -752,6 +757,7 @@ describe('gaps', () => {
   it.each([
     ['relation', 'relation', ids(2)],
     ['relation', 'relation', []],
+    ['rollup', 'relation', ids(1)],
     ['people', 'people', people(2)],
     ['rollup', 'relation', ids(2)],
     ['rollup', 'people', people(2)],
@@ -762,7 +768,7 @@ describe('gaps', () => {
       rollup: { type: 'array', array: numbers(25) },
     }[kind];
     const row = column(kind, whole);
-    expect(fill(row, gapOf(row), items(type, [value]), true)).toBe(row);
+    expect(fill(row, gapOf(row), items(type, Array(30).fill(value)), true)).toBe(row);
   });
 
   it.each([
@@ -826,8 +832,8 @@ describe('gaps', () => {
       Array.from({ length: 27 }, () => 2),
     );
     expect(fill(row, gapOf(row), all, true).cells[OWN]).toBe(Array(27).fill('2').join('|'));
-    const linked = items('relation', ids(2));
-    expect(fill(row, gapOf(row), linked, true).cells[OWN]).toBe(joinedIds(2));
+    const linked = items('relation', ids(26));
+    expect(fill(row, gapOf(row), linked, true).cells[OWN]).toBe(joinedIds(26));
     for (const type of ['title', 'rich_text']) {
       const texts = [...all, ...items(type, text('a'))];
       expect(fill(row, gapOf(row), texts, true)).toBe(row);
@@ -865,9 +871,49 @@ describe('gaps', () => {
     const gap = gapOf(row);
     expect(fill(row, gap, items('relation', ids(30)), false)).toBe(row);
     expect(fill(row, gap, [], true)).toBe(row);
-    expect(fill(row, gap, items('people', people(2)), true)).toBe(row);
-    expect(fill(row, gap, items('relation', [{}]), true)).toBe(row);
-    expect(fill(row, gap, [null], true)).toBe(row);
+    expect(fill(row, gap, items('people', people(30)), true)).toBe(row);
+    expect(fill(row, gap, items('relation', [...ids(30), {}]), true)).toBe(row);
+    expect(fill(row, gap, [...items('relation', ids(30)), null], true)).toBe(row);
+  });
+
+  it.each([
+    ['relation', ids(25), { has_more: true }, 25],
+    ['relation', [], { has_more: true }, 0],
+    ['people', people(27), {}, 27],
+    ['title', [...mentions(25), ...text('a')], {}, 26],
+    ['rollup', { type: 'array', array: numbers(25) }, {}, 25],
+    [
+      'rollup',
+      {
+        type: 'array',
+        array: [
+          { type: 'relation', relation: ids(25), has_more: true },
+          { type: 'relation', relation: ids(2), has_more: false },
+          { type: 'relation', relation: [], has_more: false },
+          { type: 'date', date: null },
+        ],
+      },
+      {},
+      28,
+    ],
+  ])('a gap of a %s knows how many entries the row showed %#', (type, value, more, shown) => {
+    expect(gapOf(column(type, value, more)).shown).toBe(shown);
+  });
+
+  it('leaves a gap when the items are fewer than the row showed, or, for a sure one, no more', () => {
+    const sure = column('relation', ids(25), { has_more: true });
+    const maybe = column('people', people(25));
+    const filled = (row: NotionRow, type: string, values: unknown[]) =>
+      fill(row, gapOf(row), items(type, values), true).gaps.length === 0;
+    expect([24, 25, 26].map((n) => filled(sure, 'relation', ids(n)))).toEqual([false, false, true]);
+    expect([24, 25, 26].map((n) => filled(maybe, 'people', people(n)))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    const lists = { type: 'relation', relation: ids(25), has_more: true };
+    const rolled = column('rollup', { type: 'array', array: [lists, lists] });
+    expect([50, 51].map((n) => filled(rolled, 'relation', ids(n)))).toEqual([false, true]);
   });
 
   it('gives no gap for a value that did not fit its column', () => {
@@ -884,6 +930,18 @@ describe('gaps', () => {
       { ...one, count: 2 },
       { ...one, column: 'D' },
     ]);
+  });
+});
+
+describe('the keys of fields', () => {
+  it('are ours, a property id, or one with what we add to it', () => {
+    const made = fieldsOf(
+      schema(['A', '%3AUP%3C', 'date'], ['B', 'b', 'number', { format: 'euro' }]),
+    );
+    expect(made.fields.every((field) => isFieldKey(field.key))).toBe(true);
+    for (const key of ['', ':end', '..', 'a b', 'a/b', 'a:', 'a:x', 'a:end:end', 'page:other']) {
+      expect([key, isFieldKey(key)]).toEqual([key, false]);
+    }
   });
 });
 

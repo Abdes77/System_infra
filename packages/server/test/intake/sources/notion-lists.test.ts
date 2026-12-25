@@ -413,12 +413,12 @@ describe('objects', () => {
     expect(driven.notices).toEqual({ table_not_readable: 2, list_may_be_short: 1 });
   });
 
-  it('counts a result that is no object, should the connector hand one on', async () => {
-    const { ctx } = question(() => badAnswer);
+  it('counts a result that is no object, as the connector hands it on', async () => {
     const row = { object: 'data_source', id: tableId(1), parent: {} };
-    const rows: Json[] = [7, null, row];
-    const call = async (): Promise<CallOutcome> => ({ ok: true, value: { rows, next: null } });
-    const page = await askObjects({ ...ctx, call }, null);
+    const results: Json[] = [7, null, row];
+    const body = JSON.stringify({ object: 'list', results, has_more: false, next_cursor: null });
+    const { ctx } = question(() => ({ status: 200, body }));
+    const page = await askObjects(ctx, null);
     expect(page.ok && page.value.notices).toEqual([{ code: 'table_not_readable', count: 2 }]);
     // The search for pages follows, and the table beside them is kept.
     expect(JSON.parse((page.ok && page.value.cursor) || '{}')).toMatchObject({

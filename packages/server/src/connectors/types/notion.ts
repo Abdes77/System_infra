@@ -5,11 +5,11 @@
 // THE TERMS. Developer Terms, last updated April 2, 2026, read in a browser on 24 December 2026:
 // clause 3.1(l) forbids to "solicit or receive End User tokens, credentials, or Bot tokens from End
 // User", which a pasted token is; 3.1(c) and 3.1(h) bar competing use (the words are in
-// autobuild/steps/TIMPVNS10.md). So `intake.notion` stays off and nothing is run live until the
-// owner's line TIMPVN-1 in docs/HUMAN_TODO.md is ticked. NOTHING HERE WAS TRIED AGAINST NOTION.
+// docs/HUMAN_TODO.md, TIMPVN-1). So `intake.notion` stays off and nothing is run live until the
+// owner's line there is ticked. NOTHING HERE WAS TRIED AGAINST NOTION.
 //
 // Confirmed on 24 December 2026, on pages of https://developers.notion.com (all facts with their
-// addresses: autobuild/reports/TIMPVNS01.md):
+// addresses: autobuild/archive/TIMPVN/, report of TIMPVNS01):
 // - page/changelog, reference/status-codes: newest version 2026-12-01; the header is required.
 // - reference/query-a-data-source, .../sort-data-source-entries, .../filter-data-source-entries: the
 //   path, `filter_properties` once per property, the body, the sorts, the filter on the two times,
@@ -71,7 +71,7 @@ const POLICY = { timeoutMs: 3_000, maxResponseBytes: 4_194_304 };
 const KINDS = ['data_source', 'page'];
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Printable ASCII without space, quotes, `\` and `{}[]`, and without `://`: see the head. */
-const CURSOR = /^(?!.*:\/\/)[!#-&(-Z^-z|~]{1,2048}$/;
+export const CURSOR = /^(?!.*:\/\/)[!#-&(-Z^-z|~]{1,2048}$/;
 /** UTC, on the minute: the vendor cuts its times to it. */
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000Z$/;
 
@@ -179,24 +179,72 @@ function cappedOf(body: JsonObject): boolean {
   return status.type === 'incomplete' || (status.incomplete_reason ?? null) !== null;
 }
 
-type Rows = { rows: JsonObject[]; next: string | null; capped: boolean };
+type Rows<T> = { rows: T[]; next: string | null; capped: boolean };
 
-function rowsOf(body: JsonObject): Rows {
+/** A list, its results as they came. */
+function listOf(body: JsonObject): Rows<Json> {
   const { object, results, has_more: more } = body;
-  if (object !== 'list' || !Array.isArray(results) || !results.every(isObject)) return odd();
+  if (object !== 'list' || !Array.isArray(results)) return odd();
   if (typeof more !== 'boolean') return odd();
   // Looked at even where nothing follows: an address there is no answer of this vendor.
   const next = body.next_cursor ?? null;
   if (next !== null && !(typeof next === 'string' && CURSOR.test(next))) return odd();
   if (more && next === null) return odd();
-  return { rows: results as JsonObject[], next: more ? next : null, capped: cappedOf(body) };
+  return { rows: results, next: more ? next : null, capped: cappedOf(body) };
+}
+
+/** A list whose every result is an object. */
+function rowsOf(body: JsonObject): Rows<JsonObject> {
+  const { rows, ...list } = listOf(body);
+  return rows.every(isObject) ? { ...list, rows } : odd();
+}
+
+const pickOf = (of: JsonObject, names: readonly string[]): JsonObject =>
+  Object.fromEntries(Object.entries(of).filter(([name]) => names.includes(name)));
+
+/** The members of a row that are handed on. */
+const ROW_MEMBERS = [
+  'object',
+  'id',
+  'created_time',
+  'last_edited_time',
+  'in_trash',
+  'is_archived',
+  'url',
+  'properties',
+];
+
+/** The value of a property without the styles of a text and what a person is called. */
+function plain(value: Json): Json {
+  if (Array.isArray(value)) return value.map(plain);
+  if (!isObject(value)) return value;
+  if (value.object === 'user' || value.object === 'group') return pickOf(value, ['object', 'id']);
+  const isText = typeof value.plain_text === 'string';
+  const kept = isText ? pickOf(value, ['type', 'plain_text', 'mention']) : value;
+  return Object.fromEntries(Object.entries(kept).map(([name, one]) => [name, plain(one)]));
+}
+
+function rowOf(row: JsonObject): JsonObject {
+  const kept = pickOf(row, ROW_MEMBERS);
+  if (!isObject(kept.properties)) return kept;
+  const properties = Object.entries(kept.properties).map(([name, one]) => [name, plain(one)]);
+  return { ...kept, properties: Object.fromEntries(properties) };
+}
+
+/**
+ * A page of rows, with what a row of a table needs and no more: `callConnector` searches each text
+ * of it for the token, one by one, which for 4 MiB of styles holds the one thread for seconds. For
+ * the same reason more rows than a page can hold are refused here.
+ */
+function pageRowsOf(body: JsonObject): Rows<JsonObject> {
+  const { results } = body;
+  if (Array.isArray(results) && results.length > PAGE) return odd();
+  const list = rowsOf(body);
+  return { ...list, rows: list.rows.map(rowOf) };
 }
 
 /** A list that has no way on when it is cut. */
-function allRowsOf(body: JsonObject): Rows {
-  const list = rowsOf(body);
-  return list.capped ? odd() : list;
-}
+const uncut = <T extends Json>(list: Rows<T>): Rows<T> => (list.capped ? odd() : list);
 
 /**
  * What a rollup says it is, handed on unread; `null` for any other property. The items alone do not
@@ -355,7 +403,8 @@ export function notionOperations(at: {
           ...pageOf(input),
         },
       }),
-      readingRows(allRowsOf),
+      // One odd result must not end the search: the source leaves it out and counts it.
+      readingRows((body) => uncut(listOf(body))),
     ),
     ask(
       'import_database',
@@ -395,7 +444,7 @@ export function notionOperations(at: {
           },
         };
       },
-      readingRows(rowsOf),
+      readingRows(pageRowsOf),
     ),
     ask(
       'import_values',
@@ -412,7 +461,7 @@ export function notionOperations(at: {
       'import_users',
       [CURSOR_FIELD],
       (input) => ({ address: `/v1/users${pageQuery(input)}` }),
-      readingRows(allRowsOf),
+      readingRows((body) => uncut(rowsOf(body))),
     ),
     // The same call twice: a source may use `import_*` only, and the test of a connection is not one.
     account('import_account'),
@@ -427,6 +476,8 @@ export const notion = defineConnector({
   hosts: { fixed: [NOTION_HOST] },
   settings: [],
   secrets: [{ name: 'token', labelKey: L('secrets.token') }],
+  // Given back with a JSON escape in it, the token is whole only after the answer was read.
+  cleanSecrets: (values) => [values.token ?? ''],
   operations: notionOperations({
     host: NOTION_HOST,
     header: { Authorization: 'Bearer {{secret:token}}' },

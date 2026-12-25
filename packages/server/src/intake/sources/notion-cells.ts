@@ -296,6 +296,13 @@ const idOfKey = (key: string): string => {
   return colon < 0 ? key : key.slice(0, colon);
 };
 
+/** Whether `fieldsOf` can have made this key; `read` asks for nothing else. */
+export function isFieldKey(key: string): boolean {
+  if (isOwn(key)) return true;
+  const id = idOfKey(key);
+  return isPropertyId(id) && /^(?::end|:currency\.[A-Z]{3})?$/.test(key.slice(id.length));
+}
+
 /** The ids of the properties the fields come from, each once, in the order of the fields. */
 export function propertiesOf(fields: readonly SourceField[]): string[] {
   const ids = fields.filter((field) => !isOwn(field.key)).map((field) => idOfKey(field.key));
@@ -453,7 +460,7 @@ function dateValue(raw: unknown): Value {
 }
 
 /** A time of the vendor with an hour, in UTC; else `null`. */
-function timeOf(value: unknown): string | null {
+export function timeOf(value: unknown): string | null {
   const time = isoTime(value);
   return time === null || !time.includes('T') ? null : time;
 }
@@ -504,7 +511,7 @@ function uniqueIdValue(raw: unknown): Value {
   if (!isObject(raw)) return NOT_READ;
   const { number, prefix = null } = raw;
   if (number === null) return null;
-  if (!Number.isSafeInteger(number)) return odd('a number of an id that is no whole number');
+  if (!Number.isSafeInteger(number)) return NOT_READ;
   if (prefix !== null && typeof prefix !== 'string') return NOT_READ;
   const head = prefix === null ? '' : cleanText(prefix);
   return { shape: 'text', cell: head === '' ? String(number) : `${head}-${String(number)}` };
@@ -669,6 +676,8 @@ export interface Gap {
   column: string;
   /** The vendor says, or it is certain, that there are more; else there may be. */
   sure: boolean;
+  /** The entries the row held; of a rollup those of its entries' lists, any other entry as one. */
+  shown: number;
   /** The vendor's type of the value, the field and the place of the cell, for `fill`. */
   kind: 'title' | 'rich_text' | 'people' | 'relation' | 'rollup';
   field: SourceField;
@@ -701,23 +710,32 @@ function atMost(property: Record<string, unknown>): boolean {
   );
 }
 
+/** The values of an entry, or of an item, of a rollup: one, or those of its list. */
+function membersOf(entry: unknown): number {
+  if (!isObject(entry) || typeof entry.type !== 'string') return 1;
+  const value = own(entry, entry.type);
+  return Array.isArray(value) ? value.length : 1;
+}
+
 /** Whether a value that was read may be cut, and how surely. */
-function cutOf(property: Record<string, unknown>): Pick<Gap, 'kind' | 'sure'> | null {
+function cutOf(property: Record<string, unknown>): Pick<Gap, 'kind' | 'sure' | 'shown'> | null {
   const { type } = property;
   switch (type) {
     case 'title':
     case 'rich_text': {
       const pieces = listed(own(property, type));
       const maybe = pieces.length >= LIST_MOST || pieces.filter(isCountedMention).length >= ROW_CUT;
-      return maybe ? { kind: type, sure: false } : null;
+      return maybe ? { kind: type, sure: false, shown: pieces.length } : null;
     }
-    case 'people':
-      return listed(property.people).length >= ROW_CUT ? { kind: type, sure: false } : null;
+    case 'people': {
+      const shown = listed(property.people).length;
+      return shown >= ROW_CUT ? { kind: type, sure: false, shown } : null;
+    }
     case 'relation': {
       const links = listed(property.relation).length;
-      if (property.has_more === true) return { kind: type, sure: true };
+      if (property.has_more === true) return { kind: type, sure: true, shown: links };
       if (property.has_more === false || links < ROW_CUT) return null;
-      return { kind: type, sure: links > ROW_CUT };
+      return { kind: type, sure: links > ROW_CUT, shown: links };
     }
     case 'rollup': {
       const rollup = memberOf(property, 'rollup');
@@ -727,12 +745,13 @@ function cutOf(property: Record<string, unknown>): Pick<Gap, 'kind' | 'sure'> | 
       const cuts = entries.map((entry) =>
         isObject(entry) && entry.type !== 'rollup' ? cutOf(entry) : null,
       );
-      if (cuts.some((cut) => cut?.sure)) return { kind: type, sure: true };
+      const shown = entries.reduce<number>((sum, entry) => sum + membersOf(entry), 0);
+      if (cuts.some((cut) => cut?.sure)) return { kind: type, sure: true, shown };
       const maybe =
         entries.length === ROW_CUT ||
         entries.length >= LIST_MOST ||
         cuts.some((cut) => cut !== null);
-      return maybe ? { kind: type, sure: false } : null;
+      return maybe ? { kind: type, sure: false, shown } : null;
     }
     default:
       return null;
@@ -980,7 +999,8 @@ function itemsValue(kind: Gap['kind'], items: readonly unknown[]): Record<string
 
 /**
  * The row with the cell of a gap replaced by all its items, and without that gap and its notice.
- * When the items are not all (`whole`), or cannot be read, the row stays as it is.
+ * When the items are not all (`whole`), are fewer than the row held (or, where it is sure that there
+ * are more, not more), or cannot be read, the row stays as it is.
  */
 export function fill(
   row: NotionRow,
@@ -989,6 +1009,11 @@ export function fill(
   whole: boolean,
 ): NotionRow {
   if (!whole || items.length === 0 || !row.gaps.includes(gap)) return row;
+  const given =
+    gap.kind === 'rollup'
+      ? items.reduce<number>((sum, item) => sum + membersOf(item), 0)
+      : items.length;
+  if (given < gap.shown + Number(gap.sure)) return row;
   const property = itemsValue(gap.kind, items);
   if (property === null) return row;
   const extra: Extra = { left: 0 };

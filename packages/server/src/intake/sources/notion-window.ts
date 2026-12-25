@@ -48,7 +48,7 @@ export type Step<C> =
   | { stop: 'refused' | 'bad_answer' };
 
 /** The minute of a time, cut down, as `YYYY-MM-DDTHH:mm:00.000Z`; a plain date is no time. */
-function minuteOf(value: string): string | null {
+export function minuteOf(value: string): string | null {
   const iso = isoTime(value);
   return iso === null || iso.length === 10 ? null : `${iso.slice(0, 16)}:00.000Z`;
 }
