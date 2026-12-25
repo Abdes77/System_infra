@@ -43,7 +43,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
-| `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, last section) | pure (browser and server; no app or package imports it yet) |
+| `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -12261,11 +12261,12 @@ The entry `@erp/units`, file by file:
   `judgeReading`, `Reading`, `ReadingJudged`: a reading is decimal text, always accepted when it has the form, and a
   lower one is marked and does not become the last.
 - `src/costs.ts`: `totalsOf`, `expectedCosts`, `stands`, `reverseOf`, `UnitCostTotals`: the converted amounts of one
-  holding are added in `BigInt`, an entry without a rate makes the total `incomplete`, and a taking back negates its
-  entry.
+  holding are added in `BigInt`, an entry that stands and has no rate yet makes the total `incomplete`, and a taking
+  back negates its entry.
 - `src/margin.ts`: `SALE_NET_ORDER`, `netOf`, `marginOf`, `SaleScheme`, `SaleNet`, `SaleNetReader`, `NetAnswer`: the
-  price without tax is the first answer of the readers in their one order, else the whole price marked as tax open,
-  and the margin is that price less the costs of one holding.
+  price without tax is the first answer of the readers in their one order; it is the whole price, marked as tax open,
+  when none answers, when one fails, and when a scheme before the answering one has no reader, unless the answer is
+  `from: 'posted_invoice'`. The margin is that price less the costs of one holding.
 - `src/side-fields.ts`: `SIDE_FIELDS`, `sidesFor`, `withoutHidden`, `SideTable`, `SideField`, `VisibleFields`: which
   field of the unit opens which side table and which members of an entry need more; a hidden member is absent.
 - `src/refusal.ts`: `UnitRefusal`, `UNIT_REFUSAL_CODES`, `UnitRefusalCode`.
@@ -12275,11 +12276,15 @@ cannot know (`ctx`, `change`, `tx`, `db`, `schema`, `type`); the server binds th
 (`findUnits`, holders, holdings, costs, sales, readings, margin), writes in the caller's change without asking whether
 a person may, has `bringInUnits` and `intakeUnit` with a commit of their own, `unitsJobCtx` and `unitsJobChange` for
 a job, and `registerPurchaseOwner`, `registerSaleOwner`, `registerSaleNet`. The same `key` again changes nothing.
+A change that touches several units calls `lockIdentifiers`, then `lockUnits`, before its first write. An empty answer
+of `unitCostEntries` may mean that costs are hidden: `canSeeUnitCosts` tells. The interface is design 10.2 as it stood
+when TIP9S01 fixed it; the two members the design got later for part 52, `expectedOn` in the answer of `unitForSale`
+(A48-52-4) and `awaitsReturn` of `registerSaleOwner` (A48-52-3), are not in it yet: TIP2 adds them.
 
 **A refusal** is a thrown `UnitRefusal` with a `code` of `UNIT_REFUSAL_CODES`, thrown before the first write, so that
 a caller may catch it in its own transaction and go on; the message is the code, and `unitId` goes with
-`identifier_taken` alone. Answered, not thrown, are only `moveUnitState`, `moveUnitToBranch`, `closeSalePeriod`, the
-`changed` of `setSalePrice` and the `lowerThanLast` of `addUnitReading`.
+`identifier_taken` alone, and only when the caller may read that unit. Answered, not thrown, are only `moveUnitState`,
+`moveUnitToBranch`, `closeSalePeriod`, the `changed` of `setSalePrice` and the `lowerThanLast` of `addUnitReading`.
 
 **The stand-in and the suite** (`@erp/units/testing`, for tests only): `createPretendedUnits` is the whole `UnitsApi`
 in memory and asks the rule files (`PretendedOptions`, `PretendedUnits`, `UnitEvent`). `unitsSuite(harness)` is the

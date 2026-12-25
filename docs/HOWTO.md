@@ -3126,8 +3126,9 @@ user's name.
 
 (Track TIP9; `docs/ARCHITECTURE.md`, "The pure rules of a unit".)
 
-1. **Import from `@erp/units`** (rules and types). A package other than `server` and the apps adds `T('units')` to its
-   line in `.dependency-cruiser.cjs` and `"@erp/units": "workspace:*"` to its `package.json`.
+1. **Import from `@erp/units`** (rules and types). `server` can do so already. `apps/client` and `apps/admin` add
+   `"@erp/units": "workspace:*"` to their `package.json` and run `pnpm install`; any other package does the same and
+   adds `T('units')` to its line in `.dependency-cruiser.cjs`.
 2. **Type your port** as `UnitsApi<…>` with your handles (`UnitsHandles`: `ctx`, `change`, `tx`, `db`, `schema`,
    `type`), or a `Pick` of the members you call. A wrong handle is a compile error. Catch `UnitRefusal` by its `code`.
 3. **In a test, use `createPretendedUnits`** of `@erp/units/testing`. Options, all optional: `type` (`null`: no
