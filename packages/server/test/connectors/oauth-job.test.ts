@@ -466,6 +466,41 @@ describe('a refused refresh', () => {
     await expectNoLeak();
   });
 
+  it('paused connections take no place in a run from one that is due', async () => {
+    for (let i = 0; i <= OAUTH_REFRESH_SLICE; i += 1) {
+      await connect(await connectionOf(), 10 * MINUTE);
+    }
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_retry_at = now() + interval '20 minutes', refresh_tries = 5`,
+    );
+    const due = await connectionOf();
+    await connect(due, 40 * MINUTE);
+    await run();
+    expect(tokenRequests()).toHaveLength(1);
+    expect((await oauthRow(due))?.refreshed_at).not.toBeNull();
+  });
+
+  it('tells the administrators once when a day of refusals nobody listed ends a connection', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    fake.mode.error = { status: 400, error: 'admin_policy_enforced', description: VENDOR_TEXT };
+    await run();
+    await run();
+    expect(tokenRequests()).toHaveLength(1);
+    const told = (await failedNotifications()).map((n) => n.user_id);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told).size).toBe(told.length);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_code: 'oauth_refresh_refused' });
+    await expectNoLeak();
+  });
+
   it('asks again for a row an earlier version marked for a fault of ours', async () => {
     const id = await connectionOf();
     await connect(id, 40 * MINUTE);

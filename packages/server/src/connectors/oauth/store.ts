@@ -74,6 +74,9 @@ export interface OAuthStatus {
   refreshFailedCode: string | null;
   /** A refusal through a fault of ours: the vendor is not asked again before this time. */
   refreshRetryAt: Date | null;
+  /** The refusals in a row that paused the refresh: how many, and since when. */
+  refreshTries: number;
+  refreshRefusedSince: Date | null;
 }
 
 const isId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
@@ -133,10 +136,13 @@ export async function readOAuthStatus(
       refresh_failed_at: Date | null;
       refresh_failed_code: string | null;
       refresh_retry_at: Date | null;
+      refresh_tries: number;
+      refresh_refused_since: Date | null;
       has_token: boolean;
     }>(
       `select o.connection_id::text, o.flow, o.expires_at, o.scopes, o.connected_at,
               o.refreshed_at, o.refresh_failed_at, o.refresh_failed_code, o.refresh_retry_at,
+              o.refresh_tries, o.refresh_refused_since,
               $2 = any(c.secret_names) as has_token
          from tenant.integration_oauth o
          join tenant.integration_connections c
@@ -158,6 +164,8 @@ export async function readOAuthStatus(
     refreshFailedAt: row.refresh_failed_at,
     refreshFailedCode: row.refresh_failed_code,
     refreshRetryAt: row.refresh_retry_at,
+    refreshTries: Number(row.refresh_tries),
+    refreshRefusedSince: row.refresh_refused_since,
   };
 }
 
@@ -250,6 +258,7 @@ export async function storeTokens(
                refreshed_at = excluded.refreshed_at,
                refresh_failed_at = null, refresh_failed_code = null,
                refresh_retry_at = null, refresh_tries = 0,
+               refresh_refused_since = null, refresh_refused_code = null,
                refresh_lease_id = null, refresh_lease_until = null,
                version = integration_oauth.version + 1, updated_at = now()`,
         [
@@ -398,8 +407,9 @@ export async function markRefreshFailed(
   connectionId: string,
   code: string,
   leaseId: string,
+  vendorCode: string | null = null,
 ): Promise<{ turned: boolean }> {
-  if (typeof code !== 'string' || !CODE.test(code)) {
+  if (!CODE.test(code) || (vendorCode !== null && !CODE.test(vendorCode))) {
     throw new TypeError('markRefreshFailed: the code is not [a-z0-9_]{1,60}');
   }
   if (!isId(leaseId)) throw new TypeError('markRefreshFailed: not a lease id');
@@ -426,10 +436,11 @@ export async function markRefreshFailed(
                                          else coalesce(refresh_failed_at, now()) end,
                 refresh_failed_code = $2,
                 refresh_retry_at = null, refresh_tries = 0,
+                refresh_refused_since = null, refresh_refused_code = $3,
                 refresh_lease_id = null, refresh_lease_until = null,
                 version = version + 1, updated_at = now()
           where connection_id = $1::uuid`,
-        [id, code],
+        [id, code, vendorCode],
       );
       const turned = before.refresh_failed_at === null;
       if (turned) {
@@ -442,7 +453,11 @@ export async function markRefreshFailed(
       }
       return { turned };
     },
-    audit: (result) => ({ code, turned: result.turned }),
+    audit: (result) => ({
+      code,
+      turned: result.turned,
+      ...(vendorCode === null ? {} : { vendorCode }),
+    }),
     events: () => [{ topic: 'connection.oauth.refresh_failed', payload: { connectionId: id } }],
   });
 }
@@ -451,8 +466,8 @@ export async function markRefreshFailed(
 export const REFRESH_PAUSE_SECONDS = { first: 60, most: 1800 } as const;
 
 /**
- * Records that the vendor refused a refresh for a reason that is ours, not the token's (the
- * platform's client secret, say): the connection stays as it is, nobody is told to sign in again,
+ * Records that the vendor refused a refresh for a reason that is ours (the platform's client
+ * secret, say) or that nobody listed, with the vendor's code: the connection stays as it is, nobody is told to sign in again,
  * and the vendor is not asked before a pause that doubles with every refusal in a row, to half an
  * hour at most. A mark an earlier version set for such a refusal goes. Clears the lease; only the
  * lease holder writes, else `OAuthLeaseLostError`.
@@ -483,12 +498,14 @@ export async function pauseRefresh(
             set refresh_retry_at = now() + make_interval(
                   secs => least($2::int * 2 ^ least(refresh_tries, 10), $3::int)),
                 refresh_tries = refresh_tries + 1,
+                refresh_refused_since = coalesce(refresh_refused_since, now()),
+                refresh_refused_code = $4,
                 refresh_failed_at = null, refresh_failed_code = null,
                 refresh_lease_id = null, refresh_lease_until = null,
                 version = version + 1, updated_at = now()
           where connection_id = $1::uuid
           returning refresh_tries as tries`,
-        [id, REFRESH_PAUSE_SECONDS.first, REFRESH_PAUSE_SECONDS.most],
+        [id, REFRESH_PAUSE_SECONDS.first, REFRESH_PAUSE_SECONDS.most, code],
       );
       return row?.tries ?? 0;
     },

@@ -32,10 +32,18 @@ export interface SeatCounts {
 export interface SeatRule {
   tenantId: string;
   check(counts: SeatCounts): Promise<void>;
+  /** Whoever takes the seat: their open invitations are closed with it (`closeInvitations`). */
+  joining?: { email: string; closed: ClosedInvitation[] };
+}
+
+export interface ClosedInvitation {
+  id: string;
+  email: string;
 }
 
 /** The seats a caller asks for beside the member limit: open invitations take one too. */
 export interface SeatsAsked {
+  /** Infinity: no limit. */
   limit: number;
   /**
    * The person's verified address, or null. While it holds an open invitation, the seat they take is
@@ -48,6 +56,7 @@ interface Scope {
   invitation?: SeatRule;
   member?: SeatRule;
   asked?: SeatsAsked | undefined;
+  closed?: ClosedInvitation[];
 }
 
 const scope = new AsyncLocalStorage<Scope>();
@@ -56,9 +65,15 @@ const scope = new AsyncLocalStorage<Scope>();
 export const withInvitationRule = <T>(rule: SeatRule, work: () => Promise<T>): Promise<T> =>
   scope.run({ invitation: rule }, work);
 
-/** Runs `work`, whose membership also needs a free seat as `asked` counts them. */
-export const withSeats = <T>(asked: SeatsAsked | undefined, work: () => Promise<T>): Promise<T> =>
-  scope.run({ asked }, work);
+/**
+ * Runs `work`, whose membership also needs a free seat as `asked` counts them. The invitations it
+ * closes are added to `closed`.
+ */
+export const withSeats = <T>(
+  asked: SeatsAsked | undefined,
+  closed: ClosedInvitation[],
+  work: () => Promise<T>,
+): Promise<T> => scope.run({ asked, closed }, work);
 
 /** The library's own refusal of a member over its limit. */
 const full = () =>
@@ -82,6 +97,7 @@ export function limitMembers(tenantId: string, limit: number): void {
   }
   now.member = {
     tenantId,
+    ...(asked?.email ? { joining: { email: asked.email, closed: now.closed ?? [] } } : {}),
     async check(counts) {
       const members = await counts.members();
       if (members >= limit) throw full();
@@ -162,4 +178,41 @@ export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
       return count('auth_invitation_count_recent');
     },
   });
+}
+
+/**
+ * Closes the open invitations of whoever just took a seat, in the transaction `tx` that wrote their
+ * membership: each would hold a second seat for the same person until it runs out.
+ */
+export async function closeInvitations(tx: SqlRunner, rule: SeatRule): Promise<void> {
+  const { tenantId, joining } = rule;
+  if (!joining) return;
+  const email = joining.email.toLowerCase();
+  const open = async () => {
+    const [row] = await tx.query<{ open: boolean }>(
+      'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
+      [tenantId, email],
+    );
+    return row?.open === true;
+  };
+  // Asked first: most people have none, and the list is all of the tenant's.
+  if (!(await open())) return;
+  const PAGE = 200;
+  for (let offset = 0; ; offset += PAGE) {
+    const rows = await tx.query<{ id: string; email: string; status: string }>(
+      `select i->>'id' as id, i->>'email' as email, i->>'status' as status
+         from platform_api.auth_invitation_list($1::uuid, $2::int, $3::int) as i`,
+      [tenantId, PAGE, offset],
+    );
+    for (const row of rows) {
+      if (row.status !== 'pending' || row.email.toLowerCase() !== email) continue;
+      const [moved] = await tx.query<{ n: number }>(
+        `select platform_api.auth_invitation_update($1::uuid, '{"status":"canceled"}'::jsonb,
+                                                    'pending') as n`,
+        [row.id],
+      );
+      if (Number(moved?.n ?? 0) > 0) joining.closed.push({ id: row.id, email: row.email });
+    }
+    if (rows.length < PAGE) return;
+  }
 }

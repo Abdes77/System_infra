@@ -247,12 +247,19 @@ describe('a refusal that is a fault of ours', () => {
   });
 });
 
+describe('LinkedIn’s invalid_request', () => {
+  it('may be a malformed request of ours as well as a dead token, so it pauses', async () => {
+    const def = getConnector('linkedin_ads') as ConnectorDef;
+    const id = await connected(def);
+    answer = json(400, { error: 'invalid_request' });
+    expect(await refresh(id, def)).toEqual(PAUSED);
+    expect(await rowOf(id)).toMatchObject({ refresh_failed_at: null, refresh_tries: 1 });
+  });
+});
+
 describe('a refusal that passes', () => {
   it.each([
-    ['403', { status: 403, body: '' }],
-    ['404', json(404, { message: 'gone' })],
     ['408', { status: 408, body: 'late' }],
-    ['a page of HTML with 200', { status: 200, body: '<html>maintenance</html>' }],
     ['400 temporarily_unavailable', json(400, { error: 'temporarily_unavailable' })],
   ])('%s writes nothing, and the next caller asks again', async (_, passing) => {
     const id = await connected();
@@ -273,6 +280,147 @@ describe('a refusal that passes', () => {
   });
 });
 
+describe('a refusal of our client that is one customer’s own', () => {
+  const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  const platform = (sql: string) => withConn('migrator', 'platform', (c) => c.query(sql));
+  /** Refused for 25 hours; the connector's last refresh of anybody `hours` ago, or never. */
+  const refusedForADay = async (hours: number | null) => {
+    const id = await connected(twoDef);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    await platform(`delete from platform.oauth_refresh_outcomes where connector = 'refusals_two'`);
+    await platform(`delete from platform.oauth_client_refusals where connector = 'refusals_two'`);
+    if (hours !== null) {
+      await platform(`insert into platform.oauth_refresh_outcomes
+        values ('refusals_two', 'refreshed', now() - interval '${hours} hours')`);
+    }
+    return id;
+  };
+  const alarms = () =>
+    platform(`select 1 from platform.oauth_client_refusals where connector = 'refusals_two'`);
+
+  it.each([
+    ['401 without a code', { status: 401, body: '' }, 'http_401'],
+    [
+      'unauthorized_client',
+      json(400, { error: 'unauthorized_client' }),
+      'oauth_unauthorized_client',
+    ],
+  ])('%s, while others still refresh: the customer is told, not staff', async (_, no, code) => {
+    const id = await refusedForADay(2);
+    answer = no;
+    expect(await refresh(id, twoDef)).toEqual(FAILED);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_code: 'oauth_refresh_refused',
+      refresh_refused_code: code,
+    });
+    expect(await alarms()).toEqual([]);
+  });
+
+  it.each([
+    ['nobody refreshed since', 30],
+    ['nobody ever refreshed', null],
+  ])('%s: it is ours, however long it lasts', async (_, hours) => {
+    const id = await refusedForADay(hours);
+    answer = json(401, { error: 'invalid_client' });
+    expect(await refresh(id, twoDef)).toEqual(PAUSED);
+    expect(await alarms()).toHaveLength(1);
+  });
+
+  it('a refresh that works is noted for the others', async () => {
+    const own = await refusedForADay(null);
+    const other = await connected(twoDef);
+    answer = good();
+    expect(await refresh(other, twoDef)).toEqual({ ok: true, refreshed: true });
+    answer = { status: 401, body: '' };
+    expect(await refresh(own, twoDef)).toEqual(FAILED);
+  });
+});
+
+describe('a refusal nobody listed', () => {
+  const REFUSED = json(400, { error: 'admin_policy_enforced' });
+  const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  /** The row as if it had been refused `tries` times over `hours`, its pause at an end. */
+  const age = (id: string, tries: number, hours: number) =>
+    asMigrator(
+      `update tenant.integration_oauth
+          set refresh_retry_at = now(), refresh_tries = $2::int,
+              refresh_refused_since = now() - make_interval(hours => $3::int)
+        where connection_id = $1::uuid`,
+      [id, tries, hours],
+    );
+
+  it.each([
+    ['400 admin_policy_enforced', REFUSED, 'oauth_admin_policy_enforced'],
+    ['403', { status: 403, body: '' }, 'http_403'],
+    ['404', json(404, { message: 'gone' }), 'http_404'],
+    ['a page of HTML with 200', { status: 200, body: '<html>no</html>' }, 'oauth_bad_answer'],
+  ])('%s keeps its code and pauses; it heals when the vendor says yes', async (_, no, code) => {
+    const id = await connected();
+    answer = no;
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(asked).toBe(1);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_refused_code: code,
+      refresh_refused_since: expect.anything(),
+      refresh_tries: 1,
+    });
+    answer = good();
+    await endPause(id);
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(await rowOf(id)).toMatchObject({
+      refresh_refused_code: null,
+      refresh_refused_since: null,
+      refresh_tries: 0,
+    });
+  });
+
+  it('ends the connection after a day of it, not before, nor after few refusals', async () => {
+    const id = await connected();
+    answer = REFUSED;
+    await refresh(id);
+    await age(id, 30, 23);
+    expect(await refresh(id)).toEqual(PAUSED);
+    await age(id, 3, 30);
+    expect(await refresh(id)).toEqual(PAUSED);
+    await age(id, 30, 25);
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_code: 'oauth_refresh_refused',
+      refresh_refused_code: 'oauth_admin_policy_enforced',
+    });
+    const calls = asked;
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(asked).toBe(calls);
+  });
+
+  it('is shown to staff from the third in a row, with the code and no customer', async () => {
+    const seen = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(`select outcome from platform.oauth_refresh_outcomes
+                  where connector = 'refusals_two' and outcome <> 'refreshed'`),
+      );
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`delete from platform.oauth_refresh_outcomes where connector = 'refusals_two'`),
+    );
+    const id = await connected(twoDef);
+    answer = REFUSED;
+    await refresh(id, twoDef);
+    await endPause(id);
+    await refresh(id, twoDef);
+    expect(await seen()).toEqual([]);
+    await endPause(id);
+    await refresh(id, twoDef);
+    expect(await seen()).toEqual([{ outcome: 'oauth_admin_policy_enforced' }]);
+  });
+});
+
 describe('a dead token', () => {
   const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
 
@@ -287,7 +435,6 @@ describe('a dead token', () => {
   });
 
   it.each([
-    ['linkedin_ads', 'invalid_request'],
     ['microsoft_ads', 'consent_required'],
     ['microsoft_calendar', 'interaction_required'],
   ])('%s says it with %s', async (key, error) => {
@@ -325,6 +472,12 @@ describe('the scopes of a refresh answer', () => {
     ['more than 100', Array.from({ length: 1_000 }, (_, i) => `scope.${i}`).join(' '), 100],
     ['a number', 42, 1],
     ['text no scope may hold', 'a"b', 1],
+    ['one very long scope', 'x'.repeat(100_000), 1],
+    [
+      'long ones',
+      Array.from({ length: 50 }, (_, i) => `${i}${'y'.repeat(998)}`.slice(0, 999)).join(' '),
+      4,
+    ],
   ])('%s cost only scopes, never the new tokens', async (_, scope, kept) => {
     const id = await connected();
     answer = good({ scope });
@@ -333,6 +486,8 @@ describe('the scopes of a refresh answer', () => {
       oauthAccessToken: 'new-access-token',
       oauthRefreshToken: 'new-refresh-token',
     });
-    expect((await readOAuthStatus(db, id))?.scopes).toHaveLength(kept);
+    const scopes = (await readOAuthStatus(db, id))?.scopes ?? [];
+    expect(scopes).toHaveLength(kept);
+    expect(scopes.join(' ').length).toBeLessThanOrEqual(4096);
   });
 });

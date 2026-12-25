@@ -7471,7 +7471,9 @@ catalogue's import cannot prove that its key reaches no tenant's file; the app's
 of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`), and
 `oauth_client_refused` (critical, platform, every 5 minutes, `fleet/oauth-rules.ts`: within two hours a
 vendor refused the platform's own OAuth client at a refresh; one row per connector in
-`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`).
+`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`)
+and `oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
+migration 3743).
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the

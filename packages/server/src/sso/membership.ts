@@ -80,7 +80,8 @@ async function defaultRoles(
  * stage that takes none. `address` answers the person's verified address, or null: `countSeats`
  * counts the open invitations too, and one for the person themselves already holds the seat they take
  * now, as when they accept it. Answers what `addMembership` asks again where the membership is
- * written, the invitation too, for others may take the seat in between; undefined without a limit.
+ * written, the invitation too, for others may take the seat in between;
+ * undefined without a limit and an open invitation.
  */
 export async function requireSeat(
   tenantId: string,
@@ -92,11 +93,14 @@ export async function requireSeat(
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
   const limit = state.limits.seats;
-  if (limit === undefined) return undefined;
   const email = await address();
-  const used = await countSeats(tenantId, auth);
   const invited = async () =>
     email !== null && (await platformApi().signin_invitation_open(tenantId, email));
+  // Without a limit there is nothing to count: only an open invitation to close, if there is one.
+  if (limit === undefined) {
+    return (await invited()) ? { limit: Number.POSITIVE_INFINITY, email } : undefined;
+  }
+  const used = await countSeats(tenantId, auth);
   if (used > limit || (used === limit && !(await invited()))) throw new SsoRefused('seat_limit');
   return { limit, email };
 }

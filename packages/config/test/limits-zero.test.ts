@@ -8,6 +8,7 @@ import {
   FAIR_USE,
   fairUseOf,
   isLimitValue,
+  limitOr,
   portalRolesPerUserLimit,
 } from '../src/index.ts';
 
@@ -24,6 +25,8 @@ const readers: [key: string, read: (limits: Record<string, number>) => number | 
       (limits) => configLimitsOf(limits)[member],
     ],
   ),
+  // The readers of the server that hold a default of their own (AI requests, money entities, units).
+  ['any.key', (limits) => limitOr(limits['any.key'], 7)],
   ['roles.perUser', rolesPerUserLimit],
   ['portal.rolesPerUser', portalRolesPerUserLimit],
 ];

@@ -272,6 +272,10 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: that a vendor refused our own OAuth client (migration 3742; pg_temp last), one row per
   // connector type, of no tenant; it answers nothing.
   oauth_client_refusal_note: at('CF-8'),
+  // And what refreshes came to per connector type (migration 3743; pg_temp last), of no tenant: a
+  // note that answers nothing, and a time.
+  oauth_refresh_outcome_note: at('CF-8'),
+  oauth_refreshed_at: at('CF-8'),
   // CF-8 too: our manager credential at each advertising platform (migration 4101; pg_temp last), a
   // row of no tenant: read sealed, leased, stored under the lease's id.
   ads_manager_get: at('CF-8'),

@@ -331,11 +331,14 @@ describe('a user the directory takes away', () => {
   it.each(REMOVALS)(
     '%s: an invitation they still hold is no way back, others keep theirs',
     async (_, request, status) => {
-      // Invited by an administrator, then created by the directory before they accepted.
+      // Invited by an administrator twice: what they held as the directory created them is closed
+      // with that, the later one is still open.
       const userName = address();
-      const mine = await invite(a, userName);
+      const held = await invite(a, userName);
       const others = [await invite(a, address()), await invite(b, userName)];
       const { id, userId } = await create(userName);
+      expect(await invitationStatus(held)).toBe('canceled');
+      const mine = await invite(a, userName);
       expect(await invitedHere(a.tenantId, userId)).toBe(true);
       expect(await statusOf(...request(id, userName))).toBe(status);
       expect(await invitedHere(a.tenantId, userId)).toBe(false);

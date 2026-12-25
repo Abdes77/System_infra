@@ -19,9 +19,14 @@
 //     sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15 minutes.
 //   - `invalid_client` and the like (`OUR_FAULTS`), a 401 without a code: the fault is ours, and so
 //     every customer's at once. Nothing is marked, no customer is told; the vendor is asked again
-//     after growing pauses (`pauseRefresh`), and staff get one alert per connector.
-//   - Everything else (403, 404, 408, 429, 5xx, a page of HTML, another code) passes: nothing is
-//     written, the next caller asks again.
+//     after growing pauses (`pauseRefresh`), and staff get one alert per connector. Unless other
+//     connections of the connector refreshed since this one's first refusal: then it is this
+//     customer's account, and it ends as the next point says.
+//   - A refusal nobody listed (another code, 403, 404, a page of HTML) pauses the same way and its
+//     code is kept; staff see it from the third in a row. After a day of nothing else the
+//     connection is marked (`oauth_refresh_refused`) and its administrators are told.
+//   - 408, 429, 5xx, `temporarily_unavailable` and `server_error` pass: nothing is written, the next
+//     caller asks again.
 //
 // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
 // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
@@ -83,18 +88,22 @@ export type RefreshResult =
 
 const TRANSIENT_CODES: ReadonlySet<string> = new Set(['timeout', 'connect_failed', 'dns_failed']);
 
-/** The codes that say the refresh token is dead: only a new sign-in heals these. */
+/**
+ * The marks only a new sign-in heals: the refresh token is dead, or (`oauth_refresh_refused`) the
+ * vendor refused for a day with a code that says nothing we know.
+ */
 export const DEAD_TOKEN_CODES: readonly string[] = [
   'oauth_invalid_grant',
   'oauth_no_refresh_token',
+  'oauth_refresh_refused',
 ];
 /**
- * What some vendors say instead of `invalid_grant` when only a new sign-in helps
+ * What a vendor says instead of `invalid_grant` when only a new sign-in helps
  * (docs/research/advertising-sign-in.md, "Dead tokens"), by the host of its token address; marked
- * as `oauth_invalid_grant`.
+ * as `oauth_invalid_grant`. Never a code of `OUR_FAULTS`: LinkedIn says `invalid_request` of a dead
+ * token, but of a malformed request of ours too, which would end every connection at once.
  */
 const ALSO_DEAD: ReadonlyMap<string, readonly string[]> = new Map([
-  ['www.linkedin.com', ['oauth_invalid_request']],
   ['login.microsoftonline.com', ['oauth_interaction_required', 'oauth_consent_required']],
 ]);
 /** What a vendor says of the platform's own client or request (RFC 6749 section 5.2). */
@@ -105,6 +114,17 @@ const OUR_FAULTS: ReadonlySet<string> = new Set([
   'oauth_invalid_scope',
   'oauth_unsupported_grant_type',
 ]);
+
+/** Refusals that pass by themselves: nothing is written, the next caller asks again. */
+const PASSES: ReadonlySet<string> = new Set([
+  'http_408',
+  'oauth_temporarily_unavailable',
+  'oauth_server_error',
+]);
+/** Refusals in a row that last this long, and are at least so many, end the connection. */
+export const REFUSED_FOR_GOOD = { ms: 24 * 60 * 60_000, tries: 10 } as const;
+/** From this many in a row on staff see a code nobody listed. */
+const STAFF_SEE_AFTER = 3;
 
 const NOT_REFRESHED: RefreshResult = { ok: true, refreshed: false };
 /** The token in the box changed since this call began (here or by another caller). */
@@ -169,6 +189,25 @@ async function noteOurFault(connector: string, code: string): Promise<void> {
   } catch {
     // The line above stands in the log; the next refusal notes it again.
   }
+}
+
+/** Lets staff see a code nobody listed (`oauth_refusal_unlisted`), as `noteOurFault` does. */
+async function noteUnlisted(connector: string, code: string): Promise<void> {
+  console.error('oauth.refusal_unlisted', { connector, code });
+  await platformApi()
+    .oauth_refresh_outcome_note(connector, code)
+    .catch(() => {});
+}
+
+/**
+ * Whether a refresh of the connector worked, for anybody, after `since` (this connection's first
+ * refusal in a row, so never its own). Without an answer the fault stays ours.
+ */
+async function othersRefreshed(connector: string, since: Date): Promise<boolean> {
+  const at = await platformApi()
+    .oauth_refreshed_at(connector)
+    .catch(() => null);
+  return at !== null && at.getTime() > since.getTime();
 }
 
 /**
@@ -265,8 +304,8 @@ export async function refreshConnection(
     if (held !== null) return held;
 
     /** The token is dead: its code only in the row. */
-    const refused = async (code: string): Promise<RefreshResult> => {
-      await markRefreshFailed(db, actor, id, code, leaseId);
+    const refused = async (code: string, vendorCode?: string): Promise<RefreshResult> => {
+      await markRefreshFailed(db, actor, id, code, leaseId, vendorCode);
       settled = true;
       return refusal('oauth_refresh_failed');
     };
@@ -302,14 +341,25 @@ export async function refreshConnection(
       refresh: true,
     });
     if (!answer.ok) {
-      const code =
-        answer.code === 'oauth_bad_answer' && res.status === 401 ? 'http_401' : answer.code;
+      const bare = answer.code === 'oauth_bad_answer' && res.status >= 400;
+      const code = bare ? `http_${res.status}` : answer.code;
       const dead = ALSO_DEAD.get(new URL(def.oauth?.tokenUrl ?? '').hostname)?.includes(code);
       if (dead || code === 'oauth_invalid_grant') return refused('oauth_invalid_grant');
-      if (code !== 'http_401' && !OUR_FAULTS.has(code)) return PASSING;
+      if (PASSES.has(code)) return PASSING;
+      const ours = code === 'http_401' || OUR_FAULTS.has(code);
+      const tries = (now?.refreshTries ?? 0) + 1;
+      const since = now?.refreshRefusedSince ?? null;
+      const longRefused =
+        tries >= REFUSED_FOR_GOOD.tries &&
+        since !== null &&
+        Date.now() - since.getTime() >= REFUSED_FOR_GOOD.ms;
+      // Others of the connector still refresh: it is not our client, but this customer's account.
+      const theirs = ours && since !== null && (await othersRefreshed(def.key, since));
+      if (longRefused && (!ours || theirs)) return refused('oauth_refresh_refused', code);
       await pauseRefresh(db, actor, id, code, leaseId);
       settled = true;
-      await noteOurFault(def.key, code);
+      if (ours && !theirs) await noteOurFault(def.key, code);
+      else if (!ours && tries >= STAFF_SEE_AFTER) await noteUnlisted(def.key, code);
       return PAUSED;
     }
 
@@ -323,6 +373,10 @@ export async function refreshConnection(
       leaseId,
     });
     settled = true;
+    // Only a hint (`othersRefreshed`): a failing note changes no answer.
+    await platformApi()
+      .oauth_refresh_outcome_note(def.key, 'refreshed')
+      .catch(() => {});
     return REFRESHED;
   };
 

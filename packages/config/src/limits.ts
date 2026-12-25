@@ -10,6 +10,10 @@
 export const isLimitValue = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
+/** A stored limit when it counts (`isLimitValue`), else the key's default. */
+export const limitOr = (value: unknown, fallback: number): number =>
+  isLimitValue(value) ? value : fallback;
+
 /** The four fair-use limits of one tenant. */
 export interface ConfigLimits {
   /** Entries of the tenant document. */

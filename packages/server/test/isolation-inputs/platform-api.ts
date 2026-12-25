@@ -1357,6 +1357,28 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'oauth_invalid_client' },
     ],
   },
+  // What refreshes came to per connector type (migration 3743), of no tenant: as above.
+  oauth_refresh_outcome_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refreshed' },
+    ],
+  },
+  oauth_refreshed_at: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Our manager credential at each advertising platform (TADHS07): one row per platform, of no
   // tenant, so an id rides in the platform's name, which then names no row, and in the lease id.
   // Every call answers nothing, null or false. A real platform's row is not touched here: it is

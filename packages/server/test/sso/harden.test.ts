@@ -586,9 +586,9 @@ describe('who may come in, and who may open a way in', () => {
 
   it('T12E harden 10: a member an administrator removes has no invitation left to come back by', async () => {
     const who = person();
-    await invite(who.email);
-    // They came in by single sign-on, so the invitation was never used up.
     signedIn(await signIn(oidc, who));
+    // Invited once they are in (joining closes the open ones), so it was never used up.
+    await invite(who.email);
     const userId = (await userOf(who.email))?.id as string;
     expect(await invitedHere(a.tenantId, userId)).toBe(true);
     expect(await redeem(userId)).toBe(302);
