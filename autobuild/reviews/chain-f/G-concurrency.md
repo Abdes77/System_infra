@@ -138,6 +138,9 @@ tenant database is away as well; a daily check covers that.
 
 ## 4. Not looked at
 
+This is the list after the first part. The second part (sections 5 to 8) took up several of these; what is
+still open is section 8.
+
 - Restore and bulk change of records as whole paths; the paging of the record store and the restore of a tenant (with
   the keeper).
 - `packages/automations`, `experiments/tenant-tick.ts`, `file-jobs.ts`, the jobs of inbox, knowledge, scheduling
@@ -146,7 +149,140 @@ tenant database is away as well; a daily check covers that.
 - The AI and approval step runners, incoming hooks and `workflows/usage.ts`; the index fill beyond its head.
 - Real load, a killed process and two real workers: only single runs were made.
 
-## 5. Left in the shared test database
+# Second part
+
+Same rules. Two temporary files, `p2.test.ts` and `kill.test.ts` with its worker script `child.ts`, ran in
+`packages/server/test/zz-review-g/` and were deleted; copies, `out2.txt` and the logs are in
+`/tmp/claude-0/s/418002599696/scratchpad/review-g/`. No existing suite was run. In the kill test the workers were
+real processes with the product's own jobs, on a scratch queue with an expiry of 5 s (product: 30 s) and a retry
+delay of 0. In the import cases of G8 the worker ran inside the test process. Calendly's deliveries were made up.
+
+## 5. Proven findings of the second part
+
+Six: 3 medium, 3 low.
+
+### G7 (medium): a worker that was frozen ends the import that another worker carries on; it stays "running"
+
+- **Where:** `packages/server/src/jobs/records-import.ts:574-576`. "Another run is ahead: this run stops" returns
+  nothing. For the runner that means "the job is done for this event" (`packages/jobs/src/run.ts`, `markEventDone`
+  at the end of `decide`), and it closes the event. The other worker's next continuation finds the event closed and
+  is skipped.
+- **Scenario:** worker B stands still in the middle of a slice for longer than the queue's expiry (a suspended
+  machine, a long stall). The job expires, worker C takes it and goes on. B wakes, sees that C is ahead, and closes
+  the event. The import stops, with no failure recorded.
+- **Proof** (`kill.test.ts`, 2,500 rows): B got SIGSTOP for 9 s. Before SIGCONT: event open, C at row 474. After it:
+  event closed, `jobs_done` written. End: import `running`, 817 of 2,500 records, progress 514, no import job
+  waiting, no row in `jobs.failures`. An earlier run with four freezes ended the same way at 582.
+- **What it costs:** the user sees an import that never ends. The daily sweep marks it `expired` only after 7 days
+  (`IMPORT_CHUNKS_KEEP_DAYS`). Importing the file again as "create" would write the first records twice (by reading).
+- **Limits:** the freeze must outlast the expiry, so it is rare. A killed worker does not cause it (section 6).
+- **Smallest repair:** when `stored` is false, read the import again: still `queued` or `running` means
+  `{ again: { afterSeconds: 0 } }`; only a finished or cancelled import returns nothing.
+
+### G8 (medium): a file import running across a publish leaves values uncomputed and duplicates in a unique field
+
+- **Where:** `packages/server/src/procedures/csv.ts:354`: `records.importCsv` writes all its rows with the schema
+  loaded when the request began. The fill of a new computed field walks the records once
+  (`packages/records/src/store/computed.ts`), and the unique build reads them once
+  (`packages/records/src/store/unique.ts`). Rows written later with the old schema get neither a value nor a key.
+- **Proof** (`p2.test.ts`, case A): a 1,500-row import; 0.3 s after its start a publish added the computed field
+  `probability * 2` and made a text field unique. At 5.9 s both were `ready` and `active`; the import ended at
+  14.7 s. With every event handled, **1,015 of 1,500 records had no computed value**, and the field that is
+  "active" as unique **held 5 duplicate values**. An earlier run gave 1,288 and 5, with
+  events still waiting. With 200 rows (3 s) no value was
+  missing and the build found the duplicates (`failed`), as it should.
+- **Against:** the head of `unique.ts`: "While `building` and `active` every save writes the record's key".
+- **What it costs:** lists, filters and totals over the computed field are wrong until each record is saved again.
+  The window is the length of the request. More than 200 rows are accepted inline only while the limits are observed
+  and not enforced, which is the default (`inlineLimit`, `csv.ts:536`). The job `records.import` loads the schema per
+  slice and shares a one-per-tenant queue with the fill, so it does not meet it (by reading).
+- **Smallest repair:** in `importCsv`, load the store again when the published version changed (check every batch of
+  rows). More complete: a save compares its schema version with the published one inside its transaction.
+
+### G9 (low): a field removed and added again under its id with another type breaks every record that holds an old value
+
+- **Where:** `packages/config/src/format/stack.ts:282` (`changeIssues`) compares only the two neighbouring versions.
+  Publish "removed", then "added as a number": no issue. The old text values are still in the records.
+- **Proof** (case E2, through the API as the workspace's admin): text field with the value `abc`, removed, added again
+  as `number`; all three publishes answered 200. Then `records.update` of **another** field of that record and
+  `records.list` sorted by the field answered **500**. In the store (case E) filter, sort, sum and update all failed
+  with Postgres error 22P02; a plain list still returned `abc`. A rollback was accepted; the records were not tried
+  again after it.
+- **Limits:** contract 4.4 allows this comparison as written, so it is a gap in the rule, not a slip in the code. It
+  needs a caller that sends the old id again through the API. The schema editor gives every added field a new id
+  (`SchemaEditor.tsx:236`), so its normal use does not meet it; AI tools and templates were not checked.
+- **Smallest repair:** at publish, refuse `type_changed` for an object that is new in the stack but has the id of a
+  field of an earlier version with another type.
+
+### G10 (medium): a Calendly booking whose record was not written within 10 minutes is lost, though Calendly delivers it again
+
+- **Where:** `packages/server/src/schedule/calendly-events.ts:228`. The hold is written first and the record after
+  it. If the record fails, the sweep's rule 3 cancels the hold after 10 minutes (`schedule/sweep.ts:48`). A later
+  delivery finds a cancelled hold and answers "unchanged", as for a real cancellation.
+- **Against:** `docs/DECISIONS.md:3973`: such a hold "keeps the time busy until Calendly sends the delivery again,
+  which finishes the record with the same ids".
+- **Proof** (case B1): a hold without a record, older than 10 minutes, then the sweep, then the same delivery:
+  answer `unchanged`, hold `cancelled`, no record. The meeting stands in Calendly; here its time is free again.
+- **Smallest repair:** in `repeat`, a cancelled hold **without a record** is taken up again (state `confirmed`, then
+  the record). A real cancellation of such a hold needs a mark of its own to be told apart.
+
+### G11 (low): a Calendly cancellation that arrives before its booking is forgotten
+
+- **Where:** `calendly-events.ts:302`: an unknown invitee answers `unknown` and nothing is stored.
+- **Proof** (case B2): `invitee.canceled`, then the delayed `invitee.created` of the same invitee: `unknown`, then
+  `booked`; the booking stays `confirmed`. It needs a creation that failed at first and a cancellation before its
+  retry.
+- **Smallest repair:** store a cancelled hold for the unknown invitee, so the late creation finds it.
+
+### G12 (low): a message held back by the mailbox's limit collects one more waiting job every 5 minutes
+
+- **Where:** `packages/server/src/inbox/sweep.ts` (`QUEUED_AFTER_SECONDS`) and `inbox/send/job.ts:248-249`. The send
+  job waits up to a day with `again`, while the message stays `queued`; the sweep takes it for lost and queues
+  another job, which waits as well.
+- **Proof** (case D): five sweeps, each with the message made 5 minutes old: 1, 2, 3, 4, 5 waiting send jobs, each
+  due in about 22 hours. At one sweep per 5 minutes that is up to 288 a day per message.
+- **What it costs:** queue rows, and a burst when the limit opens. The claim on the message should keep it from being
+  sent twice (by reading).
+- **Smallest repair:** store the time a held message may go, and let the sweep leave it alone until then.
+
+## 6. Verdict per area, second part
+
+| Area | Verdict |
+|---|---|
+| Bulk change and undo | No such path was found in the server, runtime or blocks. `docs/plan/ROADMAP.md:193` promises mass updates in transactions of at most 1,000 rows; only the import exists. |
+| Publish, two at once, rollback | Writes lock `config_state` and check the version. Of two publishes at once one was refused (`no_draft`) and one version was written. Faults: G8, G9. |
+| Import during a publish | The import job reloads the schema for every slice: a removed type, field or right ends it with a code (read). The request form is G8. |
+| Workflows holding a removed id | Not run; the publish check refuses missing references (read). |
+| `packages/automations` | The parts read are pure functions; no other package imports it yet. No finding. |
+| Inbox jobs | G12. The other parts read (send, sweep, media, ingest) are sound. D1 to D5 of report D left out as asked. |
+| Knowledge jobs | Crawl, source lock and recovery are sound by reading; one suspicion (section 7). |
+| Scheduling, double bookings | No double booking found by reading: one row lock per tenant covers holds, sweep and moves. The calendar sync is sound by reading. Calendly: G10, G11. |
+| Advertising | The managers' lease is read again under its id; sound by reading, only partly read. |
+| Worker killed in the middle | Sound in the run: SIGKILL in an import at about 150 rows, the next worker carried on. |
+| Two workers on one job | Every row written was there once, automatic numbers were unique, computed values right (817 records). The fault is the end of the chain: G7. |
+
+## 7. Suspicions of the second part, not proven
+
+1. `knowledge/extract.ts:507-520`: the platform is asked before the page is marked on the last attempt. After an
+   outage on every attempt the page would keep its hash without facts, and the next crawl would call it unchanged
+   (the root of G2 and G3).
+2. G8 for other long requests: any request that holds its store across a publish has the same window, only shorter.
+
+## 8. Still not looked at
+
+- `advertising/accounts.ts`, `connected.ts`, `reach.ts`, `managed.ts`, the steps of the experiments, `file-jobs.ts`,
+  the staff worker's jobs, the AI and approval step runners, incoming hooks and `workflows/usage.ts`.
+- The restore of records as a whole path, and what stays with the keeper (paging, restore of a tenant).
+- A workflow run that waits while the type or field it names is removed: not run.
+- Killed and frozen workers were tried with the import only (the publish's own jobs ran beside it), not with the send,
+  crawl or delivery jobs. No real load.
+
+## 9. Left in the shared test database
 
 The test tenants of the three test files' runs (closed by the suite's own set-up later). The two schedule rows and
 the scratch queues of the cases were removed by the files themselves.
+
+Second part: the test tenants of `p2.test.ts` and `kill.test.ts`. Their scratch queues were dropped by the files
+themselves.
+The workers that were killed could not sign off, so up to six old heartbeat rows of theirs may stand in `jobs.workers`
+(no build, last seen 25 December 2026); they were not deleted, because other runs write such rows too.
