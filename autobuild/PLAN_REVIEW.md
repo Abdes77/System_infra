@@ -240,7 +240,7 @@ A second agent that had not seen the work reviewed this change: no must, 2 shoul
 
 ## The open briefs against main c235e15c7 (25 December 2026)
 
-Written by the planner, reviewed twice by an agent that did not write it; all twelve findings are applied. Added by the orchestrator afterwards: the time of the full `pnpm verify` in ten briefs where it stood (93 minutes measured), and the rule in `RUN.md` that main is not merged between TAS5S28 and TAS5S20.
+Written by the planner, reviewed twice by an agent that did not write it; all twelve findings are applied. Added by the orchestrator afterwards: the time of the full `pnpm verify` in the eight briefs that name it (93 minutes measured), and the rule in `RUN.md` that main is not merged between TAS5S28 and TAS5S20.
 
 ### Changes to the plan of TAS5 after main c235e15c7
 
