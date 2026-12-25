@@ -1662,10 +1662,10 @@ workflows). The tenant's plan sets them; staff raise one for one tenant with the
 
 1. Admin app, Tenants, the tenant, Plan: the four limits are shown with the tenant's usage. (The
    screen is not built yet, `autobuild/UI_DEFERRED.md`; the procedure is.)
-2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number above
-   zero. The change shows within the tenant's runtime cache time.
+2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number;
+   0 allows none. The change shows within the tenant's runtime cache time.
 3. Take the override off with the same procedure to go back to the plan's value.
-   Pass `value: null` to take it off (a value of 0 also counts as unset: the plan's value applies).
+   Pass `value: null` to take it off (a value of 0 is no way to do that: it allows none).
 
 ## Restore one tenant to a past moment
 
@@ -1891,7 +1891,7 @@ When a vendor refuses to renew a connection's access, the tenant's administrator
 
 1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
 2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
-3. A failure that repeats for every tenant usually means the platform's app at the vendor: check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor.
+3. A fault of the platform's own app at the vendor (a wrong or expired client secret) marks no connection and tells no customer. Staff get the alert `oauth_client_refused`, once per connector ("What each alert means"). Check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor. After the repair nothing else is to do: every connection is asked again by itself, at the latest after 30 minutes (`refresh_retry_at` of `tenant.integration_oauth`). A call in between answers `oauth_refresh_paused`.
 4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
 
 Deleting a tenant removes its `platform.oauth_states` rows.
@@ -1922,7 +1922,7 @@ What happens when the device connects. A revocation does not reach into the devi
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
-staff worker every 30 seconds) evaluates six rules and refreshes each tenant's health
+staff worker every 30 seconds) evaluates its rules and refreshes each tenant's health
 (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
 emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
 the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
@@ -1952,6 +1952,11 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
   (hourly).
+- `oauth_client_refused` (critical): the vendor of a connector refuses the platform's own OAuth client when a
+  customer's token is to be renewed (`oauth_invalid_client`: the client secret is wrong or has run out). Every
+  customer of that connector is hit within the hour. Correct the client id and secret in the environment and
+  deploy; no customer signs in again, each connection is asked again within 30 minutes ("Connections: an OAuth
+  refresh failed"). It resolves two hours after the last refusal.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
@@ -2328,8 +2333,9 @@ procedures below are.
 
 1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
    `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
-   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
-   value above 2 GiB is accepted).
+   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number (a `storage.bytes` value above 2 GiB
+   is accepted). 0 allows none: `db.concurrent` or `rate.tenant` 0 shuts the workspace out where
+   limits are enforced. "No limit of its own" is `value: null`, never 0.
 2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
    at the tenant's next run.
 3. `value: null` takes the override off; the plan's value (or the default) applies again.
@@ -3090,7 +3096,7 @@ says how many were queued and how many expired. An `expired` or `failed` deliver
 the record as it is now.
 
 **Raise a limit** with `overrides.setLimit { tenantId, key, value }` (permission `plans.write`), key
-`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a positive whole number;
+`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a whole number, 0 allows none;
 a delivery over it fails with `quota` only where limits are enforced). `value: null` removes the
 override. A plan can set the same keys.
 

@@ -18,9 +18,9 @@ export const MAX_CONVERSATION_MESSAGES = 40;
 export const MAX_GROUNDS = 200;
 
 /**
- * Days a conversation is kept, from a tenant's limits map (`ctx.limits`): a whole number from 1
- * to 3,650 counts, a larger one gives 3,650, anything else (absent, zero, negative, fractional,
- * not a number) gives 90.
+ * Days a conversation is kept, from a tenant's limits map (`ctx.limits`): a whole number from 0
+ * to 3,650 counts (0: the conversation is over with its answer), a larger one gives 3,650, anything
+ * else (absent, negative, fractional, not a number) gives 90.
  */
 export function conversationDaysOf(limits: Readonly<Record<string, number>>): number {
   return Math.min(fairUseOf(limits).aiConversationDays, MAX_CONVERSATION_DAYS);

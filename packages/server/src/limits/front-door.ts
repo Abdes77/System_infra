@@ -81,9 +81,14 @@ interface Door {
   pressedAt: number | null;
 }
 
-/** The cap of a tenant: its `db.concurrent`, or its share of it beside an active neighbour. */
+/**
+ * The cap of a tenant: its `db.concurrent`, or its share of it beside an active neighbour, at least
+ * one place unless the cap itself is 0.
+ */
 export function frontDoorMax(settings: TenantWorkSettings, shared: boolean): number {
-  return shared ? Math.max(1, Math.floor(settings.max / FRONT_DOOR_SHARE)) : settings.max;
+  return shared && settings.max > 0
+    ? Math.max(1, Math.floor(settings.max / FRONT_DOOR_SHARE))
+    : settings.max;
 }
 
 export function frontDoor(options: FrontDoorOptions = {}): FrontDoor {

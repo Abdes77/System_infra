@@ -806,6 +806,11 @@ export interface PlatformApi {
    */
   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
   /**
+   * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
+   * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
+   */
+  oauth_client_refusal_note(connector: string, code: string): Promise<void>;
+  /**
    * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
    * (`inbox`); null without a row. This and the next four are the client role's alone.
    */

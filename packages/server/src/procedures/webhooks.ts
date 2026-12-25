@@ -14,9 +14,11 @@
 // - `create`, `rotateSecret`, `resume`, and `update` of the address or the status need a sign-in
 //   of the last 15 minutes.
 // - The id of a record in a delivery is shown only to a caller who may read that record now.
+
 import { rolesOf, toSchemaView } from '@erp/config';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { parseUrl } from '@erp/egress';
 import { NotFoundError } from '@erp/records';
 import { egress } from '../adapters/egress.ts';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
@@ -102,8 +104,9 @@ const offeredEvents = (t: TenantContext) =>
 
 /** The address in the form the URL parser gives it, or the code of why no call may go there. */
 async function addressOf(given: string): Promise<EndpointAddress | { refused: string }> {
-  if (!URL.canParse(given)) return { refused: 'host_not_allowed' };
-  const { href, hostname } = new URL(given);
+  const parsed = parseUrl(given);
+  if (parsed === null) return { refused: 'host_not_allowed' };
+  const { href, hostname } = parsed;
   // A placeholder of the gate, as given or once the parser took tabs and line ends out: an
   // endpoint has no secrets a call may name.
   const placeholder = [given, href].some((url) => url.includes('{{secret:'));

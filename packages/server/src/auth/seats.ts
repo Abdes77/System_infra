@@ -22,6 +22,8 @@ export interface SeatCounts {
   members(): Promise<number>;
   /** The open invitations. */
   open(): Promise<number>;
+  /** Whether the address holds one of the open invitations. */
+  openFor(email: string): Promise<boolean>;
   /** The invitations of the last 24 hours, whatever their status. */
   recent(): Promise<number>;
 }
@@ -35,8 +37,11 @@ export interface SeatRule {
 /** The seats a caller asks for beside the member limit: open invitations take one too. */
 export interface SeatsAsked {
   limit: number;
-  /** The person holds an open invitation: the seat they take is the one it holds. */
-  invited: boolean;
+  /**
+   * The person's verified address, or null. While it holds an open invitation, the seat they take is
+   * the one that holds. Asked where the seat is taken, for the invitation may be gone by then.
+   */
+  email: string | null;
 }
 
 interface Scope {
@@ -82,7 +87,9 @@ export function limitMembers(tenantId: string, limit: number): void {
       if (members >= limit) throw full();
       if (!asked) return;
       const used = members + (await counts.open());
-      if (used > asked.limit || (used === asked.limit && !asked.invited)) throw full();
+      if (used < asked.limit) return;
+      if (used > asked.limit || asked.email === null) throw full();
+      if (!(await counts.openFor(asked.email))) throw full();
     },
   };
 }
@@ -142,6 +149,13 @@ export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
     open: () => {
       recordAuthCall('invitation', 'count', 'organization_id');
       return count('auth_invitation_count_open');
+    },
+    openFor: async (email) => {
+      const [row] = await tx.query<{ open: boolean }>(
+        'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
+        [tenantId, email],
+      );
+      return row?.open === true;
     },
     recent: () => {
       recordAuthCall('invitation', 'invitationsInLastDay', 'organization_id');

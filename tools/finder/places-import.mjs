@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { commandEnv, dbTargets, isMigrateTarget, loadDbEnv } from '../../packages/db/src/env.ts';
 import { connect, PoolerUrlError } from '../../packages/db/src/migrate.ts';
+import { parseUrl } from '../../packages/egress/src/url.ts';
 import { isMain } from '../kpi/lib.mjs';
 import { cleanReleases, releasesToClean } from './clean.mjs';
 import { OPEN_COUNTRIES, runImport } from './import.mjs';
@@ -267,7 +268,7 @@ const OF_THIS_MACHINE =
 function spelt(host) {
   if (host === '') return 'localhost';
   const address = `http://${host.includes(':') ? `[${host}]` : host}`;
-  return !host.startsWith('/') && URL.canParse(address) ? new URL(address).hostname : host;
+  return (host.startsWith('/') ? null : parseUrl(address)?.hostname) ?? host;
 }
 
 const isPooler = (name) => refuse(`${name} is the address of a pooler; the direct one is needed`);
@@ -278,7 +279,7 @@ const isPooler = (name) => refuse(`${name} is the address of a pooler; the direc
  * else from the address, else from `PGHOST` of the process, each may name several, and a path is a socket.
  */
 async function serversOf(platformUrl, name) {
-  if (!URL.canParse(platformUrl)) refuse(`${name} is not a valid address`);
+  if (!parseUrl(platformUrl)) refuse(`${name} is not a valid address`);
   const sql = openAt(connect, platformUrl, name);
   const hosts = [sql.options.host].flat();
   await sql.end({ timeout: 0 });

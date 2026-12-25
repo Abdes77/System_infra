@@ -404,6 +404,8 @@ export const integrationOauth = tenantSchema.table(
     refreshedAt: at('refreshed_at'),
     refreshFailedAt: at('refresh_failed_at'),
     refreshFailedCode: text('refresh_failed_code'),
+    refreshRetryAt: at('refresh_retry_at'),
+    refreshTries: integer('refresh_tries').notNull().default(0),
     refreshLeaseId: uuid('refresh_lease_id'),
     refreshLeaseUntil: at('refresh_lease_until'),
     version: integer('version').notNull().default(1),
@@ -418,6 +420,7 @@ export const integrationOauth = tenantSchema.table(
       sql`${t.refreshFailedCode} is null or ${t.refreshFailedCode} ~ '^[a-z0-9_]{1,60}$'`,
     ),
     check('integration_oauth_version_min', sql`${t.version} >= 1`),
+    check('integration_oauth_tries_min', sql`${t.refreshTries} >= 0`),
     index('integration_oauth_expiry_idx').on(t.tenantId, t.expiresAt),
   ],
 );

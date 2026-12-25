@@ -1344,6 +1344,19 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'wrong_account' },
     ],
   },
+  // That a vendor refused our own OAuth client (migration 3742): one row per connector type, of no
+  // tenant. The id rides in the connector's name, which its check then refuses: nothing is written.
+  oauth_client_refusal_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'oauth_invalid_client' },
+    ],
+  },
   // Our manager credential at each advertising platform (TADHS07): one row per platform, of no
   // tenant, so an id rides in the platform's name, which then names no row, and in the lease id.
   // Every call answers nothing, null or false. A real platform's row is not touched here: it is

@@ -1,6 +1,7 @@
 // The expression editor: `react-querybuilder` over the fields of a record type, producing an
 // expression of `@erp/records/expr`. An expression the rule editor cannot show faithfully (a page
 // variable, say) is kept as it is and offered as JSON, never rewritten.
+import { decimalSign, moneyWithTwoReadings } from '@erp/blocks';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { Textarea } from '@erp/ui';
@@ -85,28 +86,31 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
   // What the editor last handed on: a value that equals it is the editor's own echo.
   const sent = useRef<string | undefined>(JSON.stringify(value));
   const [query, setQuery] = useState<RuleGroupType>(
-    () => (exprToQuery(value, ruleFields) as RuleGroupType | null) ?? EMPTY,
+    () => (exprToQuery(value, ruleFields, lang) as RuleGroupType | null) ?? EMPTY,
   );
   const [json, setJson] = useState(() => (value ? JSON.stringify(value, null, 2) : ''));
   const [jsonError, setJsonError] = useState<string | undefined>();
   // JSON mode is decided when a value arrives from outside, not while the user types in it.
   const [asJson, setAsJson] = useState(
-    () => value !== undefined && exprToQuery(value, ruleFields) === null,
+    () => value !== undefined && exprToQuery(value, ruleFields, lang) === null,
   );
 
-  // A value that did not come from this editor (a reset, another record type) replaces the rules.
+  // A value that did not come from this editor (a reset, another record type) replaces the rules; so
+  // does another language, whose decimal sign the amounts in the rules are then written with.
   const seenFields = useRef(ruleFields);
+  const seenLang = useRef(lang);
   useEffect(() => {
     const key = JSON.stringify(value);
-    const fieldsChanged = seenFields.current !== ruleFields;
+    const fieldsChanged = seenFields.current !== ruleFields || seenLang.current !== lang;
     seenFields.current = ruleFields;
+    seenLang.current = lang;
     if (key === sent.current && !fieldsChanged) return;
     sent.current = key;
-    const shown = exprToQuery(value, ruleFields) as RuleGroupType | null;
+    const shown = exprToQuery(value, ruleFields, lang) as RuleGroupType | null;
     setAsJson(value !== undefined && shown === null);
     setQuery(shown ?? EMPTY);
     setJson(value ? JSON.stringify(value, null, 2) : '');
-  }, [value, ruleFields]);
+  }, [value, ruleFields, lang]);
 
   const emit = (next: Expr | undefined) => {
     sent.current = JSON.stringify(next);
@@ -174,13 +178,16 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
           query={query}
           onQueryChange={(q) => {
             setQuery(q);
-            const next = queryToExpr(q as Group, ruleFields);
+            const next = queryToExpr(q as Group, ruleFields, lang);
             if (JSON.stringify(next) !== sent.current) emit(next);
           }}
           combinators={combinators}
           translations={translations}
         />
       )}
+      {!asJson && moneyWithTwoReadings(query as Group, ruleFields, lang) ? (
+        <ErrorList errors={[tr('field.twoReadings', { sign: decimalSign(lang) })]} />
+      ) : null}
       <ErrorList errors={errors} />
     </fieldset>
   );

@@ -406,6 +406,7 @@ async function moveTo(tx: TenantWriteTx, from: RowsLocked, to: VersionInfo, doc:
       rebased,
       await layersOf(oldPins),
       await layersOf(to.pins),
+      doc,
     );
   }
   const ids = new Set([...from.entries.keys(), ...index(doc).keys(), ...index(rebased).keys()]);

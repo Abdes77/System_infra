@@ -11,6 +11,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { FieldValue } from './FieldValue.tsx';
 import {
+  decimalSign,
+  hasTwoReadings,
   instantToLocalInput,
   localInputToInstant,
   majorToMinor,
@@ -50,6 +52,8 @@ function DraftControl(
     inputType?: string;
     format(v: StoredValue | null | undefined): string;
     parse: Parse;
+    /** Words of its own for a refused draft; else the message of the issue code. */
+    explain?(draft: string): string | null;
     inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' | 'url';
     dir?: 'ltr';
   },
@@ -107,7 +111,7 @@ function DraftControl(
       )}
       {issue && (
         <span id={`${id}-issue`} role="alert" className="text-destructive text-xs">
-          {t(`issue.${issue}`)}
+          {props.explain?.(draft) ?? t(`issue.${issue}`)}
         </span>
       )}
     </span>
@@ -120,15 +124,17 @@ const identity: Parse = (s) => s;
 const toNumber: Parse = (s) => (s.trim() === '' ? null : Number(s));
 
 function MoneyControl(props: FieldInputProps) {
+  const { t, i18n } = useTranslation('records');
+  const lang = i18n.language;
   const current =
     props.value && typeof props.value === 'object' && !Array.isArray(props.value)
       ? props.value
       : null;
   const currency = props.currency ?? current?.currency ?? DEFAULT_CURRENCY;
   const format = (v: StoredValue | null | undefined) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? minorToMajor(v.amount, v.currency) : '';
+    v && typeof v === 'object' && !Array.isArray(v) ? minorToMajor(v.amount, v.currency, lang) : '';
   const parse: Parse = (s) => {
-    const amount = majorToMinor(s, currency);
+    const amount = majorToMinor(s, currency, lang);
     return amount === null ? null : { amount, currency };
   };
   return (
@@ -140,6 +146,9 @@ function MoneyControl(props: FieldInputProps) {
         dir="ltr"
         format={format}
         parse={parse}
+        explain={(s) =>
+          hasTwoReadings(s, lang) ? t('field.twoReadings', { sign: decimalSign(lang) }) : null
+        }
       />
       <span className="text-muted-foreground text-sm">{currency}</span>
     </span>

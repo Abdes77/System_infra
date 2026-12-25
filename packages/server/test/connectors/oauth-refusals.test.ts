@@ -1,0 +1,338 @@
+// What a vendor's refusal of a refresh does to the connection (repairs 7 of chain F). One answer
+// 401 `invalid_client`, a wrong client secret of ours after a deploy, used to end every customer's
+// connection of that vendor until a person signed in again. Now only a dead token ends one at once;
+// a fault of ours pauses, growing, with one alert to staff per connector; everything else passes.
+// And what the answer holds beside the token never costs the token, nor shows one: `scope`.
+import type { Actor, TenantDb } from '@erp/db';
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import type { Egress, EgressResponse } from '@erp/egress';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setEgressForTests } from '../../src/adapters/egress.ts';
+import {
+  boxOwner,
+  type ConnectorDef,
+  createConnection,
+  getConnector,
+  openSecrets,
+  REFRESH_PAUSE_SECONDS,
+  readConnection,
+  readOAuthStatus,
+  refreshConnection,
+  storeTokens,
+} from '../../src/connectors/index.ts';
+import { type SeededTenant, seedTenant } from '../../src/testing.ts';
+import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+const HOST = 'id.oauth-refusals.example.test';
+const oneDef = defineFakeOAuthConnector({ key: 'refusals_one', host: HOST, flow: 'code' });
+const twoDef = defineFakeOAuthConnector({ key: 'refusals_two', host: HOST, flow: 'code' });
+const CLIENT_SECRET = 'planted-client/secret+value';
+
+let tenant: SeededTenant;
+let db: TenantDb;
+let actor: Actor;
+/** The vendor's next answer, and how often it was asked. */
+let answer: { status: number; body: string };
+let asked = 0;
+
+const json = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
+const good = (over: object = {}) =>
+  json(200, {
+    access_token: 'new-access-token',
+    refresh_token: 'new-refresh-token',
+    token_type: 'Bearer',
+    expires_in: 3600,
+    ...over,
+  });
+
+const gate = {
+  check: () => ({ ok: true }),
+  request: async (): Promise<EgressResponse> => {
+    asked += 1;
+    return {
+      status: answer.status,
+      headers: {},
+      body: new TextEncoder().encode(answer.body),
+      ms: 1,
+      call: { method: 'POST', host: HOST, path: '/token' },
+    } as unknown as EgressResponse;
+  },
+} as unknown as Egress;
+
+async function asMigrator(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+    const rows = await c.query(sql, params);
+    await c.query('commit');
+    return rows as Record<string, unknown>[];
+  });
+}
+
+/** The OAuth row, with the seconds its pause still runs. */
+const rowOf = async (id: string) =>
+  (
+    await asMigrator(
+      `select *, extract(epoch from refresh_retry_at - now())::float8 as pause
+         from tenant.integration_oauth where connection_id = $1::uuid`,
+      [id],
+    )
+  )[0];
+
+const endPause = (id: string) =>
+  asMigrator(
+    'update tenant.integration_oauth set refresh_retry_at = now() where connection_id = $1::uuid',
+    [id],
+  );
+
+const notified = async () => (await asMigrator('select 1 from tenant.notifications')).length;
+
+/** A signed-in connection whose access token has run out. */
+async function connected(def: ConnectorDef = oneDef): Promise<string> {
+  const id = newId();
+  const key = `r_${id.replaceAll('-', '').slice(-10)}`;
+  const at = { id, key, name: 'Vendor', connector: def.key, settings: {} };
+  await createConnection(db, actor, at, { features: featuresOf(def) });
+  await storeTokens(db, actor, {
+    connectionId: id,
+    flow: 'code',
+    tokens: {
+      accessToken: 'old-access-token',
+      refreshToken: 'old-refresh-token',
+      expiresAt: new Date(Date.now() - 1000),
+      scopes: ['me.read'],
+    },
+    kind: 'connect',
+  });
+  return id;
+}
+
+const featuresOf = (def: ConnectorDef) => ['connectors.core', 'connectors.oauth', def.feature];
+const refresh = (id: string, def: ConnectorDef = oneDef) =>
+  refreshConnection(db, actor, id, { within: 60, features: featuresOf(def) });
+
+async function boxOf(id: string): Promise<Record<string, string>> {
+  const row = await readConnection(db, id);
+  if (row === null || row.secretBox === null) return {};
+  return openSecrets(row.tenantId, boxOwner(row), row.secretBox);
+}
+
+const PAUSED = { ok: false, code: 'oauth_refresh_paused', transient: true };
+
+beforeAll(async () => {
+  const real = ['linkedin_ads', 'google_calendar', 'microsoft_calendar', 'microsoft_ads'];
+  for (const def of [oneDef, twoDef, ...real.map((key) => getConnector(key) as ConnectorDef)]) {
+    vi.stubEnv(def.oauth?.clientIdEnv ?? '', 'client-id');
+    vi.stubEnv(def.oauth?.clientSecretEnv ?? '', CLIENT_SECRET);
+  }
+  setEgressForTests(gate);
+  const tag = newId().replaceAll('-', '').slice(-10);
+  const owner = `owner${tag}@example.test`;
+  tenant = await seedTenant({ subdomain: `rfs${tag}`, plan: `plan${tag}`, users: [owner] });
+  db = getTenantDb(tenant.tenantId);
+  actor = { userId: tenant.users[owner] ?? null, staffId: null, requestId: `req-${tag}` };
+}, 60_000);
+
+beforeEach(() => {
+  asked = 0;
+});
+
+afterAll(() => {
+  setEgressForTests(null);
+  vi.unstubAllEnvs();
+});
+
+describe('a refusal that is a fault of ours', () => {
+  it.each([
+    ['401 invalid_client', json(401, { error: 'invalid_client' })],
+    ['400 unauthorized_client', json(400, { error: 'unauthorized_client' })],
+    ['400 invalid_request', json(400, { error: 'invalid_request' })],
+    ['401 with a page', { status: 401, body: '<html>no</html>' }],
+  ])('%s: the connection stays, and works again without a sign-in', async (_, refusal) => {
+    const id = await connected();
+    answer = refusal;
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_failed_code: null,
+      refresh_lease_id: null,
+      refresh_tries: 1,
+    });
+    // Within the pause the vendor is not asked.
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(asked).toBe(1);
+    expect(await notified()).toBe(0);
+    // The client is right again: the token that lived all the time is spent.
+    answer = good();
+    await endPause(id);
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(await boxOf(id)).toMatchObject({
+      oauthAccessToken: 'new-access-token',
+      oauthRefreshToken: 'new-refresh-token',
+    });
+    expect(await rowOf(id)).toMatchObject({ refresh_retry_at: null, refresh_tries: 0 });
+  });
+
+  it('pauses longer with every refusal in a row, half an hour at most', async () => {
+    const id = await connected();
+    answer = json(401, { error: 'invalid_client' });
+    const { first, most } = REFRESH_PAUSE_SECONDS;
+    for (const seconds of [first, 2 * first, 4 * first, 8 * first, 16 * first, most, most]) {
+      await endPause(id);
+      expect(await refresh(id)).toEqual(PAUSED);
+      const pause = Number((await rowOf(id))?.pause);
+      expect(pause).toBeLessThanOrEqual(seconds);
+      expect(pause).toBeGreaterThan(seconds - 30);
+    }
+    expect(asked).toBe(7);
+  });
+
+  it('tells staff once per connector, not per customer, with no word of either', async () => {
+    const line = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refusals = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(`select connector, code, x::text as whole from platform.oauth_client_refusals x
+                  where connector like 'refusals_%' order by connector`),
+      );
+    const ids = [await connected(), await connected(), await connected(twoDef)];
+    answer = json(401, { error: 'invalid_client', error_description: 'vendor-text' });
+    await refresh(ids[0] as string);
+    await refresh(ids[1] as string);
+    await refresh(ids[2] as string, twoDef);
+    expect(asked).toBe(3);
+    const rows = await refusals();
+    expect(rows).toMatchObject([
+      { connector: 'refusals_one', code: 'oauth_invalid_client' },
+      { connector: 'refusals_two', code: 'oauth_invalid_client' },
+    ]);
+    const text = JSON.stringify([rows, line.mock.calls]);
+    line.mockRestore();
+    expect(text).toContain('oauth.client_refused');
+    for (const word of [tenant.tenantId, ...ids, 'vendor-text', CLIENT_SECRET]) {
+      expect(text).not.toContain(word);
+    }
+  });
+
+  it.each(['google_calendar', 'microsoft_calendar'])(
+    'a %s connection works again after the secret is put right, with no new sign-in',
+    async (key) => {
+      const def = getConnector(key) as ConnectorDef;
+      const id = await connected(def);
+      answer = json(401, { error: 'invalid_client' });
+      expect(await refresh(id, def)).toEqual(PAUSED);
+      answer = good();
+      await endPause(id);
+      expect(await refresh(id, def)).toEqual({ ok: true, refreshed: true });
+      expect(await readOAuthStatus(db, id)).toMatchObject({
+        connected: true,
+        refreshFailedAt: null,
+      });
+    },
+  );
+
+  it('gives back a connection an earlier version marked for it', async () => {
+    const id = await connected();
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_failed_at = now(), refresh_failed_code = 'oauth_invalid_client'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    answer = good();
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(await rowOf(id)).toMatchObject({ refresh_failed_at: null, refresh_failed_code: null });
+  });
+});
+
+describe('a refusal that passes', () => {
+  it.each([
+    ['403', { status: 403, body: '' }],
+    ['404', json(404, { message: 'gone' })],
+    ['408', { status: 408, body: 'late' }],
+    ['a page of HTML with 200', { status: 200, body: '<html>maintenance</html>' }],
+    ['400 temporarily_unavailable', json(400, { error: 'temporarily_unavailable' })],
+  ])('%s writes nothing, and the next caller asks again', async (_, passing) => {
+    const id = await connected();
+    answer = passing;
+    expect(await refresh(id)).toEqual({
+      ok: false,
+      code: 'oauth_refresh_unavailable',
+      transient: true,
+    });
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_retry_at: null,
+      refresh_lease_id: null,
+      refresh_tries: 0,
+    });
+    answer = good();
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+  });
+});
+
+describe('a dead token', () => {
+  const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+
+  it('invalid_grant ends the connection at once', async () => {
+    const id = await connected();
+    answer = json(400, { error: 'invalid_grant' });
+    expect(await refresh(id)).toEqual(FAILED);
+    answer = good();
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(asked).toBe(1);
+    expect((await rowOf(id))?.refresh_failed_code).toBe('oauth_invalid_grant');
+  });
+
+  it.each([
+    ['linkedin_ads', 'invalid_request'],
+    ['microsoft_ads', 'consent_required'],
+    ['microsoft_calendar', 'interaction_required'],
+  ])('%s says it with %s', async (key, error) => {
+    const def = getConnector(key) as ConnectorDef;
+    const id = await connected(def);
+    answer = json(400, { error });
+    expect(await refresh(id, def)).toEqual(FAILED);
+    expect((await rowOf(id))?.refresh_failed_code).toBe('oauth_invalid_grant');
+  });
+});
+
+describe('the scopes of a refresh answer', () => {
+  it('never hold a token or the client secret, in the row, the audit log or the status', async () => {
+    const id = await connected();
+    const planted = ['new-access-token', 'new-refresh-token', 'old-refresh-token', CLIENT_SECRET];
+    const scope = [
+      'me.read',
+      ...planted.flatMap((s) => [s, `token:${s}`, encodeURIComponent(s)]),
+      'me.write',
+    ].join(' ');
+    answer = good({ scope });
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    const status = await readOAuthStatus(db, id);
+    expect(status?.scopes).toEqual(['me.read', 'me.write']);
+    const audit = await asMigrator('select * from tenant.audit_log where object_id = $1', [id]);
+    expect(audit.length).toBeGreaterThan(2);
+    const text = JSON.stringify([await rowOf(id), audit, status]);
+    for (const secret of planted) {
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain(encodeURIComponent(secret));
+    }
+  });
+
+  it.each([
+    ['more than 100', Array.from({ length: 1_000 }, (_, i) => `scope.${i}`).join(' '), 100],
+    ['a number', 42, 1],
+    ['text no scope may hold', 'a"b', 1],
+  ])('%s cost only scopes, never the new tokens', async (_, scope, kept) => {
+    const id = await connected();
+    answer = good({ scope });
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(await boxOf(id)).toMatchObject({
+      oauthAccessToken: 'new-access-token',
+      oauthRefreshToken: 'new-refresh-token',
+    });
+    expect((await readOAuthStatus(db, id))?.scopes).toHaveLength(kept);
+  });
+});

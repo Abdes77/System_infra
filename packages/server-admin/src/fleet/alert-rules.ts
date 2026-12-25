@@ -35,6 +35,7 @@ import {
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
+import { OAUTH_CLIENT_REFUSED_RULE } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -283,6 +284,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   FINDER_CANARY_RULE,
+  OAUTH_CLIENT_REFUSED_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

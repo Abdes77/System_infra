@@ -1,8 +1,10 @@
 // The fair-use limits of a tenant (docs/design/part-06.md 4.2, track T06C). Pure and browser-safe.
 // Values come from `tenant_runtime.limits` (the plan's, then the tenant override laid over it),
-// read the way `configLimitsOf` reads its keys: a value that is not a positive whole number takes
-// the key's default. The quotas of stored amounts have no default: without a value there is no quota
+// read by the one rule of every limit (`isLimitValue`): a whole number of 0 or more counts, and 0
+// allows none; a key that is not there, or holds anything else, takes the key's default. The quotas of stored amounts have no default: without a value there is no quota
 // (`null`). The calls of data sources have one, so every tenant has that quota.
+
+import { isLimitValue } from './limits.ts';
 
 /** The keys of the limits, in the plan and in an override. */
 export const FAIR_USE = {
@@ -61,9 +63,6 @@ export interface FairUse {
   limitsEnforce: 0 | 1 | null;
 }
 
-const positive = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
-
 /** The fair-use values of a tenant from its limits (`ctx.limits`: plan, then override). */
 export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
   const read = (member: keyof typeof FAIR_USE): unknown =>
@@ -84,11 +83,11 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'apiKeysMax',
   ): number => {
     const v = read(member);
-    return positive(v) ? v : FAIR_USE[member].default;
+    return isLimitValue(v) ? v : FAIR_USE[member].default;
   };
   const quota = (member: 'recordsCount' | 'storageBytes' | 'aiTokensMonth'): number | null => {
     const v = read(member);
-    return positive(v) ? v : null;
+    return isLimitValue(v) ? v : null;
   };
   const enforce = read('limitsEnforce');
   return {

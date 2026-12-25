@@ -492,6 +492,27 @@ describe('the seat limit', () => {
       await seats(null);
     }
   });
+
+  it('people the directory creates at one moment take the one free seat once', async () => {
+    const count = async () => {
+      const [row] = await sql<{ n: number }>(
+        'select count(*)::int as n from auth.member where organization_id = $1::uuid',
+        [a.tenantId],
+      );
+      return Number(row?.n);
+    };
+    try {
+      await seats(1);
+      const before = await count();
+      const answers = await Promise.all(
+        Array.from({ length: 6 }, () => statusOf('POST', '', userBody(address()))),
+      );
+      expect(answers.sort()).toEqual([201, 403, 403, 403, 403, 403]);
+      expect(await count()).toBe(before + 1);
+    } finally {
+      await seats(null);
+    }
+  });
 });
 
 describe('a failure between the platform and the tenant', () => {

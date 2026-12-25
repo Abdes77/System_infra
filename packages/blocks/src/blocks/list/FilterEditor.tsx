@@ -5,7 +5,14 @@ import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
-import { type FilterField, type FilterOp, filterToExpr, operatorsOf } from './filter.ts';
+import { decimalSign, moneyWithTwoReadings } from '../../fields/index.ts';
+import {
+  type FilterField,
+  type FilterGroup,
+  type FilterOp,
+  filterToExpr,
+  operatorsOf,
+} from './filter.ts';
 import type { ListField } from './query.ts';
 
 /** How long the editor waits after the last change before the list asks the server. */
@@ -81,7 +88,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
   const latest = useRef(onChange);
   latest.current = onChange;
   useEffect(() => {
-    const expr = filterToExpr(query, filterFields);
+    const expr = filterToExpr(query, filterFields, lang);
     const key = JSON.stringify(expr);
     if (key === sent.current) return;
     const timer = setTimeout(() => {
@@ -89,7 +96,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
       latest.current(expr);
     }, FILTER_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [query, filterFields]);
+  }, [query, filterFields, lang]);
 
   const translations = useMemo(
     () => ({
@@ -122,6 +129,11 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         combinators={combinators}
         translations={translations}
       />
+      {moneyWithTwoReadings(query as FilterGroup, filterFields, lang) ? (
+        <p role="alert" className="text-destructive text-xs">
+          {t('field.twoReadings', { sign: decimalSign(lang) })}
+        </p>
+      ) : null}
       {query.rules.length > 0 ? (
         <div>
           <button
