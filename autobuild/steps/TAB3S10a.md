@@ -62,6 +62,10 @@ No new permission and no migration: `experiments.read` (owner and `support`), `.
 
 Is there a rule in a handler that belongs to `packages/experiment-rules` or to policy.ts? Can a role reach a write through the wrong permission, or anything of a tenant's test without the record (each new procedure that takes a `tenantId`, its refusals too)? Does every refusal leave nothing behind? Is what staff confirm exactly what the first answer showed? Does every way to a tenant in the handlers file go through `opened`, and is the record written after it and before anything is read?
 
+Two points more, found after the build:
+- **`packages/server-admin/test/fleet/experiment-alerts.test.ts`, "use an index over 1,000 tests and 10,000 touches" (TAB3S10b), is red now, also alone** (25 December, 10:54 UTC; on this erp_test, with what this step's tests left in the tables). For `experiment_applied` the plan enters by `experiment_applies` and `experiment_index_open_idx` and not by the `experiments_open_idx` the case names. Repair it by its cause, first of all: is the plan bad (then the statement or an index), or does the case ask for one of several good ways? Keep what it proves: no rule reads a whole table when it is large, and each part can find its rows by an index. It must hold whatever rows other files left and whatever autovacuum did: run the file three times, once after `vacuumdb --analyze -d erp_test`, once with a few thousand foreign rows in the three tables. Do not only take the assertion out.
+- **`decide` with `keep` at once with the watch that puts the winner into use**: the builder compares `rev` before the locks as well and says that this race has no case. Write one, in both homes, and in both orders: `keep` never takes back a winner that somebody else put into use after the staff member looked.
+
 ## Out of scope
 
 - Alerts (TAB3S10b), reports and forecasts (TAB2, built), `staffTenantDb` itself (`main`, built), proposals (TAB4), any screen.
