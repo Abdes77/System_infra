@@ -44,15 +44,27 @@ const nameOf = (value: unknown): string =>
 
 /** Notices by code and column; one without a column counts all fields that have no name. */
 function counter() {
-  const counts = new Map<string, SourceNotice>();
+  const list: SourceNotice[] = [];
+  // Two maps, no text made of both: a name may have 100,000 characters, and there is one call for
+  // every cell with something to say.
+  const counts = new Map<string, Map<string | undefined, SourceNotice>>();
   return {
     add(code: string, column: string | undefined, count = 1): void {
-      const key = JSON.stringify([code, column ?? null]);
-      const notice = counts.get(key);
-      if (notice !== undefined) notice.count += count;
-      else counts.set(key, { code, ...(column !== undefined && { column }), count });
+      let byColumn = counts.get(code);
+      if (byColumn === undefined) {
+        byColumn = new Map();
+        counts.set(code, byColumn);
+      }
+      const notice = byColumn.get(column);
+      if (notice !== undefined) {
+        notice.count += count;
+        return;
+      }
+      const added = { code, ...(column !== undefined && { column }), count };
+      byColumn.set(column, added);
+      list.push(added);
     },
-    list: (): SourceNotice[] => [...counts.values()],
+    list: (): SourceNotice[] => [...list],
   };
 }
 
@@ -63,6 +75,13 @@ function within(notices: SourceNotice[], most: number): SourceNotice[] {
   const kept = notices.slice(0, most - 20);
   for (const notice of notices.slice(kept.length)) rest.add(notice.code, undefined, notice.count);
   return [...kept, ...rest.list()];
+}
+
+/** The notices of several records as one list: added up by code and column, no longer than one may be. */
+export function sumNotices(notices: readonly SourceNotice[]): SourceNotice[] {
+  const sum = counter();
+  for (const { code, column, count } of notices) sum.add(code, column, count);
+  return within(sum.list(), MOST_NOTICES);
 }
 
 // ---------- the columns ----------
@@ -423,7 +442,9 @@ export function airtableRow(
     const note: Note = (code) => {
       if (noted.has(code)) return;
       noted.add(code);
-      const named = textOf(own(field, 'label')) !== '';
+      // Cleaned when the fields were made; cleaning a long one for every cell would take seconds.
+      const label = own(field, 'label');
+      const named = typeof label === 'string' && label !== '';
       const name = own(field, 'column');
       notices.add(code, named && typeof name === 'string' && name !== '' ? name : undefined);
     };

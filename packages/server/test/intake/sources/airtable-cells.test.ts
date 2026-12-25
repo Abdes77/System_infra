@@ -5,6 +5,7 @@ import {
   airtableFields,
   airtableRow,
   attachmentsOf,
+  sumNotices,
 } from '../../../src/intake/sources/airtable-cells.ts';
 import { joinFields } from '../../../src/intake/sources/cells.ts';
 import type { SourceField, SourceNotice } from '../../../src/intake/sources/define.ts';
@@ -642,6 +643,29 @@ describe('hostile', () => {
     expect(percents.length).toBeGreaterThan(900);
     expect(percents.reduce((sum, n) => sum + n.count, 0)).toBe(3000);
     expect(notices.at(-1)).toEqual({ code: 'too_many_fields', count: 2002 });
+  });
+
+  it('takes long names with a notice in every cell without seconds of CPU', () => {
+    const names = Array.from({ length: 498 }, (_, i) => `${'n'.repeat(8_000)}${i}`);
+    const fields: SourceField[] = names.map((name, i) => ({
+      key: `fld${i}`,
+      column: name,
+      label: name,
+      custom: true,
+      type: 'number',
+    }));
+    const value = [{ error: '#ERROR!' }, { state: 'x' }, 'x'];
+    const cells = Object.fromEntries(fields.map((field) => [field.key, value]));
+    const before = process.cpuUsage();
+    const rows = Array.from({ length: 100 }, (_, i) =>
+      airtableRow({ id: `rec${i}`, fields: cells }, fields),
+    );
+    const notices = sumNotices(rows.flatMap((row) => row?.notices ?? []));
+    const spent = process.cpuUsage(before);
+    // About 7 s when each notice makes a text of its code and name.
+    expect((spent.user + spent.system) / 1000).toBeLessThan(2_000);
+    expect(notices.length).toBeLessThanOrEqual(1_000);
+    expect(notices.reduce((sum, notice) => sum + notice.count, 0)).toBe(498 * 100 * 3);
   });
 
   it('reads 100 records of 500 fields in under 200 ms of CPU', () => {
