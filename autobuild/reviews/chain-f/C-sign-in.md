@@ -70,7 +70,7 @@ skipped by the coordinator's order and carry no verdict.
 | T20ES01 migration 2002, six domain functions | stands (partly) | grants from the catalog (`portal_domain_*`: client and admin, never dispatch); bodies not read. Suite: `isolation/portal-domains.test.ts` |
 | T20ES02 custom-host resolution, host-bound session read | stands (read) | `portal/host.ts`, `portal/session.ts`. Suite: `portal/custom-host.test.ts` |
 | T20ES03a, T20ES03b procedures and job | stands (partly) | `packages/server/src/custom-domains.ts` 1-20 and 150-170 (the sessions made on a name end with the name, in a change of their own), `procedures/portal-domains.ts` head (feature `portal.domains`, grant `customize`) |
-| T20ES04 track review, migration 2003 | not read | |
+| T20ES04 track review, migration 2003 | stands (partly) | `packages/db/migrations/platform/2003_portal_domains_provision_lock.sql` in full: `provision_tenant` takes the hostname lock of the domain requests and refuses a hostname a portal holds, so one hostname is a workspace or a portal, never both; migration 2004 not read |
 | plan reviews | skipped | |
 
 ### TRST1 (restore of one tenant)
@@ -311,8 +311,7 @@ No suspicion is left open.
 - Single sign-on of a company (`packages/server/src/sso`: SAML, OIDC, the link code) beyond the
   membership file; SCIM beyond the user mapping and the token head.
 - `connectors/oauth/store.ts` after line 420 and the refresh job after line 95.
-- Portal K1 coverage (T20AS14), migration 2003 and the track review of T20E (T20ES04), the merged
-  contract texts of T20A and T20E.
+- Portal K1 coverage (T20AS14), migration 2004, the merged contract texts of T20A and T20E.
 - The restore engine's snapshot sources, Neon, stage paging, counts and K1 cases (TRST1S03, S04,
   S05a, S10, the two merge reviews); `restore_swap` after its argument checks.
 - T11FS14a, T11DS05, T11ES05; T11AS03, S04, S05, S07 and its merges; T09BS04; T09FS06, S09 and its
