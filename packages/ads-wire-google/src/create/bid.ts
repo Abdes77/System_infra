@@ -1,8 +1,8 @@
 // The bid of a campaign (Q41.613), for a new campaign and for a change.
 import type { CampaignLetter } from '../ids.ts';
-import { toMicros } from '../money.ts';
+import { type Currency, digitsFor, limitMicros } from '../money.ts';
 import type { JsonObject } from '../read.ts';
-import { type Refusal, refusal } from '../refuse.ts';
+import { amountRefusal, type Refusal, refusal } from '../refuse.ts';
 import type { WireBid } from '../wire.ts';
 
 export interface Bid {
@@ -38,26 +38,38 @@ export function checkBid({ strategy, targetMinor, maxClickMinor }: WireBid): voi
   }
 }
 
-function bid(strategy: string, field: string, minor: number | null, digits: number): Bid {
+/** `strategy` with the amount of the input under `member`, which Google calls `field`. */
+function bid(
+  strategy: string,
+  field: string,
+  input: WireBid,
+  member: 'targetMinor' | 'maxClickMinor',
+  ctx: Currency,
+): Bid | Refusal {
+  const minor = input[member];
+  const micros = minor === null ? null : limitMicros(ctx, minor);
+  // Left out it would be no limit at all.
+  if (minor !== null && micros === null) return amountRefusal(`bid.${member}`);
   return {
-    fields: { [strategy]: minor === null ? {} : { [field]: toMicros(minor, digits) } },
+    fields: { [strategy]: micros === null ? {} : { [field]: micros } },
     mask: [`${strategy}.${field}`],
   };
 }
 
 /** An amount the strategy has no use for is refused and never dropped: it is a limit to its owner. */
-export function bidOf(letter: CampaignLetter, input: WireBid, digits: number): Bid | Refusal {
+export function bidOf(letter: CampaignLetter, input: WireBid, ctx: Currency): Bid | Refusal {
   checkBid(input);
+  digitsFor(ctx);
   const { strategy, targetMinor, maxClickMinor } = input;
   if (letter === 'O' || (letter === 'P' && strategy === 'max_clicks')) return refused('strategy');
   if (strategy !== 'max_clicks' && maxClickMinor !== null) return refused('maxClickMinor');
   if (strategy !== 'target_cost' && targetMinor !== null) return refused('targetMinor');
   if (strategy === 'max_clicks') {
-    return bid('targetSpend', 'cpcBidCeilingMicros', maxClickMinor, digits);
+    return bid('targetSpend', 'cpcBidCeilingMicros', input, 'maxClickMinor', ctx);
   }
   // Demand Gen takes a target cost only here, and the other kinds only below.
   if (strategy === 'target_cost' && letter === 'D') {
-    return bid('targetCpa', 'targetCpaMicros', targetMinor, digits);
+    return bid('targetCpa', 'targetCpaMicros', input, 'targetMinor', ctx);
   }
-  return bid('maximizeConversions', 'targetCpaMicros', targetMinor, digits);
+  return bid('maximizeConversions', 'targetCpaMicros', input, 'targetMinor', ctx);
 }

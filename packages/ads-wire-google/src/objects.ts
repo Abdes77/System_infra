@@ -14,7 +14,7 @@ import {
 import { type Found, foundIn } from './objects/rows.ts';
 import { fieldsOf, SOURCES, type Stage } from './objects/sources.ts';
 import { operation } from './operation.ts';
-import { flagAt, type JsonObject, listAt, objectAt, Unreadable } from './read.ts';
+import { flagAt, type JsonObject, objectAt, rowsOf, Unreadable } from './read.ts';
 import { refusalRequest } from './refuse.ts';
 import { BIG_ANSWER_BYTES, search } from './request.ts';
 import type { Paged, WireObject, WireObjectKind, WireOperations } from './wire.ts';
@@ -123,7 +123,7 @@ export const listObjects: WireOperations['listObjects'] = operation({
     const scope = scopeOf(kind, parentId);
     const turn = turnOf(scope, cursor);
     if (turn === null) return { ok: true, value: { items: [], nextCursor: null } };
-    const rows = listAt(json, 'results') as JsonObject[];
+    const rows = rowsOf(ctx.accountId, json);
     const found = rows.map((row) => foundIn(ctx, turn.stage, kind, row));
     const nextCursor =
       turn.stage === 'keyword'
@@ -179,7 +179,7 @@ export const getObject: WireOperations['getObject'] = operation({
   },
   read(ctx, { kind, id }, json) {
     const { stage } = oneOf(kind, id);
-    const [row] = listAt(json, 'results') as JsonObject[];
+    const [row] = rowsOf(ctx.accountId, json);
     if (row === undefined) return { ok: true, value: null };
     const found = foundIn(ctx, stage, kind, row);
     if (!isAsked(kind, id, found)) throw new Unreadable('results is of another object');
@@ -226,7 +226,7 @@ export const findByMarker: WireOperations['findByMarker'] = operation({
   read(ctx, { kind, parentId, marker, cursor }, json) {
     const scope = scopeOf(kind, parentId);
     const turn = turnOf(scope, cursor) as Turn;
-    const rows = listAt(json, 'results') as JsonObject[];
+    const rows = rowsOf(ctx.accountId, json);
     const found = rows.map((row) => foundIn(ctx, turn.stage, kind, row));
     const ours = found.filter((one) => holdsMarker(kind, marker, one));
     const value: Paged<WireObject> = {

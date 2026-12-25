@@ -83,7 +83,7 @@ describe('listLeadForms', () => {
   const rows = (from: number, count: number) =>
     Array.from({ length: count }, (_, i) => ({ asset: { id: `${from + i}`, name: `F${i}` } }));
   const page = (results: unknown[], cursor: string | null = null) =>
-    listLeadForms.parse(CONTEXT, { cursor }, answered({ results }));
+    listLeadForms.parse(CONTEXT, { cursor }, answered({ fieldMask: 'customer.id', results }));
 
   it('goes on after the last id of a full page, and ends with a page that is not full', () => {
     const full = page(rows(1001, 500));
@@ -222,7 +222,7 @@ describe('listLeads', () => {
     leadFormSubmissionData: { ...DATA, ...more },
   });
   const page = (results: unknown[], ctx: WireContext = CONTEXT) =>
-    listLeads.parse(ctx, INPUT, answered({ results }));
+    listLeads.parse(ctx, INPUT, answered({ fieldMask: 'customer.id', results }));
   const leadOf = (one: Json, ctx: WireContext = CONTEXT): WireLead => {
     const answer = page([one], ctx);
     if (!answer.ok) throw new Error(answer.error.message);
@@ -356,7 +356,7 @@ describe('listLeads', () => {
       queries.add(query);
       const sent = pages[pageToken as string];
       const results = sent?.ids.map((id) => row({ id }));
-      const response = answered({ results, nextPageToken: sent?.next });
+      const response = answered({ fieldMask: 'customer.id', results, nextPageToken: sent?.next });
       const answer = listLeads.parse(CONTEXT, input, response);
       if (!answer.ok) throw new Error(answer.error.message);
       found.push(...answer.value.items.map(({ id }) => id));
@@ -368,7 +368,11 @@ describe('listLeads', () => {
 
   it('cannot read a page that names itself as the next one', () => {
     const input = { ...INPUT, cursor: writeCursor('lead', 'ExamplePageToken0002') };
-    const response = answered({ results: [row()], nextPageToken: 'ExamplePageToken0002' });
+    const response = answered({
+      fieldMask: 'customer.id',
+      results: [row()],
+      nextPageToken: 'ExamplePageToken0002',
+    });
     expect(listLeads.parse(CONTEXT, input, response)).toEqual(
       unreadable('nextPageToken is the one that was sent'),
     );

@@ -1,0 +1,67 @@
+{
+  "page": "https://developers.google.com/google-ads/api/data/codes-formats",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "99 para are 0.99 dinars, and Google bills whole dinars only (`Minimum unit` 1,000,000 micros). Rounded down it would be 0, which is no limit. The harmless read of Q41.606, on the same account.",
+  "context": {
+    "currency": "RSD",
+    "timeZone": "Europe/Belgrade"
+  },
+  "input": {
+    "name": "Spring search [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "search",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 99,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 250
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        },
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["fr"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": ["free repair", "jobs"],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

@@ -144,16 +144,22 @@ export function accountIn(resourceName: unknown): string | null {
 }
 
 /**
- * `customers/<number>` or `customers/<number>/…` as a whole text. Wider than Google's own form
- * (letters of any case, digits of any script, more or encoded slashes, space around, the hyphens a
- * person writes in the number, characters nobody sees), so that no spelling slips through.
+ * A text that begins with `customers/<number>`. Wider than Google's own form (letters of any case,
+ * digits of any script, more or encoded slashes, space before, characters nobody sees), so that no
+ * spelling slips through. What follows the first digit or `%` does not matter: the transport takes
+ * `customers/5 stars` for a name too, and would keep the whole request back.
  */
-const RESOURCE =
-  /^[\s/]*customers(?:\/|%2F)(?:[\s/+-]|%2F)*(\p{Nd}[\p{Nd}\p{Pd}]*)\s*(?:\/|%2F|$)/iu;
+const RESOURCE = /^[\s/]*customers(?:\/|%2F)(?:[\s/+-]|%2F)*([\p{Nd}%][^/]*?)(?:\/|%2F|$)/iu;
 
-/** The number of the account such a text names, as it is written there; null for any other text. */
+/** What stands in such a text in the place of the account; null for any other text. */
 export const accountNamed = (text: string): string | null =>
   RESOURCE.exec(text.replace(/\p{Cf}/gu, ''))?.[1] ?? null;
+
+/**
+ * Whether a text holds the beginning of a placeholder. The server puts credentials in place of
+ * these at its gate, never in a body, and refuses the whole request for one there.
+ */
+export const holdsPlaceholder = (text: string): boolean => text.includes('{{secret:');
 
 export function checkMarker(marker: string): string {
   return partsOf(marker, MARKER, 'marker')[0];

@@ -1,0 +1,45 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/responsive-search-ads/create-responsive-search-ads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The gate puts credentials in the place of such a text, and refuses it in a body: the whole request would be held back. The harmless read of Q41.606, on the same account.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "name": "Roof repair ad [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/spring?city=lyon&utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd#offer",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof {{secret:oauthAccessToken}}", "Free quote in one day", "Open on Saturdays"],
+    "longHeadlines": [],
+    "descriptions": [
+      "We repair roofs in and around Lyon.",
+      "Send a photo and get a quote within one day."
+    ],
+    "primaryTexts": [],
+    "paths": ["roofs", "lyon"],
+    "callToAction": "get_quote",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

@@ -52,7 +52,7 @@
         "error": {
           "class": "invalid",
           "code": "currency_not_valid",
-          "message": "A currency is three capital letters.",
+          "message": "The currency is not one we know by its three capital letters.",
           "retryAfterMs": null,
           "field": "currency",
           "outcome": "not_applied"
