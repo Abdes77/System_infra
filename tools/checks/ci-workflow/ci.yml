@@ -251,11 +251,18 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     outputs:
-      ran: ${{ steps.gate.outputs.run }}
-    # One release at a time: a migration and a deployment of two pushes never interleave.
+      ran: ${{ steps.release.outputs.go }}
+      overtaken: ${{ steps.release.outputs.overtaken }}
+    permissions:
+      contents: read
+      deployments: read
+    # One release at a time: a migration and a deployment of two pushes never interleave. With
+    # `queue: max` every job waits its turn: by default GitHub keeps one waiting job per group, and a
+    # late `deploy` of an older push would cancel the waiting `migrate` of a newer one.
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     env:
       MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
@@ -274,6 +281,8 @@ jobs:
       # v4 (v4.4.0)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: steps.gate.outputs.run == 'true'
+        with:
+          persist-credentials: false
 
       # v4 (v4.3.0)
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
@@ -290,31 +299,49 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Migrate the hosted database
+      # An older commit never replaces a newer one that is live; a rollback on purpose names its commit
+      # in the variable RELEASE_ROLLBACK_TO (docs/RUNBOOK.md, "Roll a release back").
+      - name: Ask whether a newer commit is live
         if: steps.gate.outputs.run == 'true'
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ROLLBACK_TO: ${{ vars.RELEASE_ROLLBACK_TO }}
+        run: node tools/deploy/release.mjs ask
+
+      - name: Migrate the hosted database
+        if: steps.release.outputs.go == 'true'
         run: pnpm standby:migrate
 
   # Main branch only, after the migration, and only when the owner has set the Vercel secrets
-  # (docs/HUMAN_TODO.md): deploys the commit that was tested to both Vercel projects.
+  # (docs/HUMAN_TODO.md): deploys the commit that was tested to both Vercel projects, unless a newer
+  # one is live. The token that notes a release goes to the steps of release.mjs only.
   deploy:
     needs: [verify, e2e, migrate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_CLIENT_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
       VERCEL_ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
       MIGRATED: ${{ needs.migrate.outputs.ran }}
+      OVERTAKEN: ${{ needs.migrate.outputs.overtaken }}
     steps:
       - name: Check the secrets and the migration
         id: gate
         run: |
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
             echo "A Vercel secret is not set: deployment skipped"
+          elif [ "$OVERTAKEN" = "true" ]; then
+            echo "A newer commit is live (see job migrate): deployment skipped"
           elif [ "$MIGRATED" != "true" ]; then
             echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
             exit 1
@@ -327,6 +354,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
 
       # v4 (v4.3.0)
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
@@ -343,20 +371,52 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Deploy the client app
+      # An older commit never replaces a newer one that is live; a rollback on purpose names its commit
+      # in the variable RELEASE_ROLLBACK_TO (docs/RUNBOOK.md, "Roll a release back").
+      - name: Ask whether a newer commit is live
         if: steps.gate.outputs.run == 'true'
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ROLLBACK_TO: ${{ vars.RELEASE_ROLLBACK_TO }}
+        run: node tools/deploy/release.mjs ask
+
+      - name: Build the client app
+        if: steps.release.outputs.go == 'true'
         env:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
-          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      # From here on this commit may be live, whatever becomes of the steps below.
+      - name: Note the release
+        if: steps.release.outputs.go == 'true'
+        id: record
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ROLLBACK_TO: ${{ vars.RELEASE_ROLLBACK_TO }}
+        run: node tools/deploy/release.mjs record
+
+      - name: Deploy the client app
+        if: steps.release.outputs.go == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+        run: pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 
       - name: Deploy the admin app
-        if: steps.gate.outputs.run == 'true'
+        if: steps.release.outputs.go == 'true'
         env:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Note how the release ended
+        if: always() && steps.record.outputs.id != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOYMENT_ID: ${{ steps.record.outputs.id }}
+          JOB_STATUS: ${{ job.status }}
+        run: node tools/deploy/release.mjs end

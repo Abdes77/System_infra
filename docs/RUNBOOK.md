@@ -207,7 +207,10 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    is false in both `vercel.json` files). The order is verify, then e2e, then migrate, then
    deploy: `deploy` needs all three, shares a concurrency group with `migrate` (two pushes never
    interleave a migration and a deployment), refuses to run when the migration did not run, and
-   deploys the tested commit to both Vercel projects with the Vercel command line. It is skipped
+   deploys the tested commit to both Vercel projects with the Vercel command line. An older commit
+   never replaces a newer one that is live, however late its run comes or how often it is repeated:
+   the job is then green and says `a newer commit went live before it` ("Roll a release back" is the
+   way to do it on purpose). It is skipped
    while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
    Claude Code runs `pnpm db:online`.
 
@@ -232,6 +235,36 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 8. (track T11F) **A condition of the next hosted release:** `OPS_S3_BUCKET` exists before this
    release, else staff exports stop with `no_store` (today they work) and automatic deletions wait.
    The bucket and its variables: [docs/HUMAN_TODO.md, item 2.T11F-1](HUMAN_TODO.md).
+
+## Roll a release back
+
+What is live is noted on GitHub: job `deploy` adds a deployment of the environment `hosted-release` right
+before its first deploy command, and the newest one names the live commit, also when that job
+stopped half-way. A deployment made by hand on Vercel is not noted there: use the ways below.
+
+**To an earlier commit, in minutes.** Migrations are not undone; they are additive, so the earlier code
+runs on the newer database.
+
+1. On GitHub, under Settings, Secrets and variables, Actions, Variables: set the repository variable
+   `RELEASE_ROLLBACK_TO` to the full id (40 characters) of the commit to go back to.
+2. Under Actions, open the run `ci` of that commit on `main` and run its job `deploy` again. If it says
+   that the migration did not run, or `a newer commit is live (see job migrate)`, run its job
+   `migrate` again; `deploy` follows by itself. The step "Ask whether a newer commit is live" says
+   `rollback on purpose`. If it says that a newer commit is live instead, the run did not get the
+   variable: use the second way.
+3. While the variable is set every other commit is held: its jobs are red with `held:
+   RELEASE_ROLLBACK_TO names ...`. Merge the repair, remove the variable, and run the failed jobs of
+   the newest run again. A late run of the commit that was taken back stays out by itself.
+
+GitHub runs a job again for 30 days after its first run. The runs of commits from before this rule
+(25 December 2026) neither ask nor note anything: do not repeat their job `deploy`.
+
+**By a new commit, always possible.** Revert the bad commit (`git revert`) in a pull request and merge it: it
+is the newest commit and goes out as every release does, after all tests.
+
+`release: GitHub answered ...` means that the list could not be read: nothing was deployed, run the job again.
+`... are on different histories` means that the history of `main` was rewritten: when the commit is right, set
+`RELEASE_ROLLBACK_TO` to it as above and run the job again.
 
 ## Extend a tenant's grace period
 

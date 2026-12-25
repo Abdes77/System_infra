@@ -228,19 +228,33 @@ const SERVICES = {
     options: HEALTH,
   },
 };
-const RELEASES = { group: 'release-${{ github.ref }}', 'cancel-in-progress': 'false' };
+const RELEASES = {
+  group: 'release-${{ github.ref }}',
+  'cancel-in-progress': 'false',
+  queue: 'max',
+};
+/** Whether this commit may go live (tools/deploy/release.mjs), and the steps that wait for its yes. */
+const ASK = step('Ask whether a newer commit is live', 'node tools/deploy/release.mjs ask', {
+  ...GATED,
+  id: 'release',
+  env: {
+    GITHUB_TOKEN: '${{ github.token }}',
+    ROLLBACK_TO: '${{ vars.RELEASE_ROLLBACK_TO }}',
+  },
+});
+const ASKED = { if: "steps.release.outputs.go == 'true'" };
 /** The first step of a job that needs the migrator secret: without it the job does nothing. */
 const migratorGate = (what: string) =>
   `|\nif [ -n "$${HOSTED}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "${HOSTED} is not set: ${what} skipped"; fi`;
-const deployApp = (app: string) =>
-  step(
-    `Deploy the ${app} app`,
-    `|
-pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
-pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
-pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"`,
-    { ...GATED, env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) } },
-  );
+const VERCEL = 'pnpm dlx vercel@68.9.0';
+const BUILD = `${VERCEL} pull --yes --environment=production --token="$VERCEL_TOKEN"
+${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
+const PUT = `${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
+const hosting = (name: string, app: string, run: string) =>
+  step(name, run, {
+    ...ASKED,
+    env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) },
+  });
 
 const BROWSER_CACHE = {
   path: '~/.cache/ms-playwright',
@@ -358,7 +372,11 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
       needs: 'verify',
       if: RELEASE,
       ...MACHINE,
-      outputs: { ran: '${{ steps.gate.outputs.run }}' },
+      outputs: {
+        ran: '${{ steps.release.outputs.go }}',
+        overtaken: '${{ steps.release.outputs.overtaken }}',
+      },
+      permissions: { contents: 'read', deployments: 'read' },
       concurrency: RELEASES,
       env: {
         [HOSTED]: secret(HOSTED),
@@ -369,14 +387,16 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
       },
       steps: [
         step('Check the secret', migratorGate('migration'), { id: 'gate' }),
-        ...start({}, GATED),
-        step('Migrate the hosted database', 'pnpm standby:migrate', GATED),
+        ...start({ with: { 'persist-credentials': 'false' } }, GATED),
+        ASK,
+        step('Migrate the hosted database', 'pnpm standby:migrate', ASKED),
       ],
     },
     deploy: {
       needs: '[verify, e2e, migrate]',
       if: RELEASE,
       ...MACHINE,
+      permissions: { contents: 'read', deployments: 'write' },
       concurrency: RELEASES,
       env: {
         VERCEL_TOKEN: secret('VERCEL_TOKEN'),
@@ -384,6 +404,7 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
         VERCEL_CLIENT_PROJECT_ID: secret('VERCEL_CLIENT_PROJECT_ID'),
         VERCEL_ADMIN_PROJECT_ID: secret('VERCEL_ADMIN_PROJECT_ID'),
         MIGRATED: '${{ needs.migrate.outputs.ran }}',
+        OVERTAKEN: '${{ needs.migrate.outputs.overtaken }}',
       },
       steps: [
         step(
@@ -391,6 +412,8 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
           `|
 if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
   echo "A Vercel secret is not set: deployment skipped"
+elif [ "$OVERTAKEN" = "true" ]; then
+  echo "A newer commit is live (see job migrate): deployment skipped"
 elif [ "$MIGRATED" != "true" ]; then
   echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
   exit 1
@@ -399,9 +422,24 @@ else
 fi`,
           { id: 'gate' },
         ),
-        ...start({ with: { ref: '${{ github.sha }}' } }, GATED),
-        deployApp('client'),
-        deployApp('admin'),
+        ...start({ with: { ref: '${{ github.sha }}', 'persist-credentials': 'false' } }, GATED),
+        ASK,
+        hosting('Build the client app', 'client', `|\n${BUILD}`),
+        step('Note the release', 'node tools/deploy/release.mjs record', {
+          ...ASKED,
+          id: 'record',
+          env: ASK.env,
+        }),
+        hosting('Deploy the client app', 'client', PUT),
+        hosting('Deploy the admin app', 'admin', `|\n${BUILD}\n${PUT}`),
+        step('Note how the release ended', 'node tools/deploy/release.mjs end', {
+          if: "always() && steps.record.outputs.id != ''",
+          env: {
+            GITHUB_TOKEN: '${{ github.token }}',
+            DEPLOYMENT_ID: '${{ steps.record.outputs.id }}',
+            JOB_STATUS: '${{ job.status }}',
+          },
+        }),
       ],
     },
   },
@@ -653,12 +691,70 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       deploy.needs === '[verify, e2e, migrate]'
     );
   },
+  // By default GitHub keeps one waiting job per group and cancels it for the next that comes: a
+  // late `deploy` of an older push would end the `migrate` of a newer one.
+  'no job of a release that waits is cancelled by another': (ci) =>
+    ['migrate', 'deploy'].every((j) => {
+      const group = jobsOf(ci)[j]?.concurrency as Tree | undefined;
+      return group?.queue === 'max' && group['cancel-in-progress'] === 'false';
+    }),
+  // A late or repeated run of an older push would put its code over a newer release.
+  'migrate and deploy ask whether a newer commit is live, and wait for the answer': (ci) => {
+    const { migrate, deploy } = jobsOf(ci) as { migrate: Job; deploy: Job };
+    return (
+      isDeepStrictEqual(migrate.outputs, {
+        ran: '${{ steps.release.outputs.go }}',
+        overtaken: '${{ steps.release.outputs.overtaken }}',
+      }) &&
+      [migrate, deploy].every(({ steps }) => {
+        const asks = steps.findIndex((s) => isDeepStrictEqual(s, ASK));
+        const acts = steps.filter((s) => /standby:migrate|vercel@/.test(String(s.run)));
+        return (
+          asks >= 0 &&
+          acts.length > 0 &&
+          acts.every((s) => s.if === ASKED.if && steps.indexOf(s) > asks)
+        );
+      })
+    );
+  },
+  // What is noted later would leave a deployment unseen, what is noted earlier one that never was.
+  'deploy notes the release right before its first deploy command': (ci) => {
+    const { steps, permissions } = jobsOf(ci).deploy as Job;
+    const first = steps.findIndex((s) => /vercel@\S+ deploy\b/.test(String(s.run)));
+    const note = steps[first - 1];
+    return (
+      note?.run === 'node tools/deploy/release.mjs record' &&
+      note.if === ASKED.if &&
+      String(steps[first]?.run).startsWith(`${VERCEL} deploy `) &&
+      isDeepStrictEqual(permissions, { contents: 'read', deployments: 'write' })
+    );
+  },
+  // The installation and the build run code of others, which could note a release itself.
+  'the token that notes a release is given to the steps of release.mjs only': (ci) =>
+    ['migrate', 'deploy'].every((j) => {
+      const { steps, ...job } = jobsOf(ci)[j] as Job;
+      const token = /github\.token|GITHUB_TOKEN/;
+      return (
+        !token.test(text(job)) &&
+        // A checkout keeps the token in .git/config unless it is told not to.
+        steps.every(
+          (s) =>
+            !text(s.uses).includes('checkout') ||
+            (s.with as Tree)?.['persist-credentials'] === 'false',
+        ) &&
+        steps.every(
+          (s) =>
+            !token.test(text(s)) ||
+            /^node tools\/deploy\/release\.mjs (ask|record|end)$/.test(String(s.run)),
+        )
+      );
+    }),
   'deploy checks out the commit that was tested': (ci) =>
     isDeepStrictEqual(
       (jobsOf(ci).deploy as Job).steps
         .filter((s) => text(s.uses).includes('checkout'))
         .map((s) => s.with),
-      [{ ref: '${{ github.sha }}' }],
+      [{ ref: '${{ github.sha }}', 'persist-credentials': 'false' }],
     ),
   'deploy refuses to run when the migration did not': (ci) => {
     const { env, steps } = jobsOf(ci).deploy as Job;
@@ -937,6 +1033,29 @@ describe('the copies', () => {
     ['a release only', 'deploy:', 'group: release-', 'group: deploy-'],
     ['deploy checks out', 'deploy:', 'github.sha', 'github.ref'],
     ['deploy refuses', 'deploy:', 'exit 1', 'exit 0'],
+    ['no job of a release', 'migrate:', '      queue: max\n', ''],
+    ['no job of a release', 'deploy:', 'queue: max', 'queue: single'],
+    ['migrate and deploy ask', 'migrate:', 'release.mjs ask', 'release.mjs end'],
+    [
+      'migrate and deploy ask',
+      'migrate:',
+      'steps.release.outputs.go }}',
+      'steps.gate.outputs.run }}',
+    ],
+    ['migrate and deploy ask', 'Migrate the hosted', ASKED.if, GATED.if],
+    ['migrate and deploy ask', 'deploy:', 'release.mjs ask', 'release.mjs ask || true'],
+    ['migrate and deploy ask', 'Deploy the admin', ASKED.if, GATED.if],
+    ['deploy notes', 'deploy:', 'release.mjs record', 'release.mjs ask'],
+    ['deploy notes', 'Note the release', ASKED.if, GATED.if],
+    ['deploy notes', 'deploy:', 'deployments: write', 'deployments: read'],
+    [
+      'the token',
+      'Deploy the admin',
+      '        env:\n',
+      '        env:\n          A: ${{ github.token }}\n',
+    ],
+    ['the token', 'migrate:', 'persist-credentials: false', 'fetch-depth: 1'],
+    ['the token', 'deploy:', '    env:\n', '    env:\n      GITHUB_TOKEN: ${{ github.token }}\n'],
   ])('ci.yml: "%s ..." is broken, after "%s", by %j changed to %j', (rule, after, from, to) => {
     const found = faults(change(CI, after, from, to), GENERATED);
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
@@ -1053,6 +1172,33 @@ describe('the copies', () => {
         );
       }
     }
+  });
+
+  it.each([
+    [{}, 0, true],
+    [{ OVERTAKEN: 'true', MIGRATED: 'false' }, 0, false],
+    [{ MIGRATED: '' }, 1, false],
+    [{ MIGRATED: 'false' }, 1, false],
+    [{ VERCEL_TOKEN: '', MIGRATED: '' }, 0, false],
+  ])('let the first step of deploy answer %o with exit code %i and run %s', (env, code, run) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-gate-'));
+    roots.push(dir);
+    const command = String(jobsOf(parse(CI)).deploy?.steps[0]?.run).replace(/^\|\n/, '');
+    const { status } = spawnSync('bash', ['-e', '-c', command], {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: join(dir, 'out'),
+        VERCEL_TOKEN: 'x',
+        VERCEL_ORG_ID: 'x',
+        VERCEL_CLIENT_PROJECT_ID: 'x',
+        VERCEL_ADMIN_PROJECT_ID: 'x',
+        MIGRATED: 'true',
+        OVERTAKEN: 'false',
+        ...env,
+      },
+    });
+    expect(status).toBe(code);
+    expect(readdirSync(dir)).toEqual(run ? ['out'] : []);
   });
 
   it.each(['Install the system packages of Chromium', 'Install Chromium for Playwright'])(
