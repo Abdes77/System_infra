@@ -1211,6 +1211,11 @@ it (design part 38, 2.4). Do all of this in the same change:
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
+   A hook that must keep something as strict as it is now (who may know, what may leave) reads it
+   in its step `before`, from the live rows, and acts on it in `run`. Do not work it out from the
+   times or ids of audit rows: they are given before the commit, so of two overlapping changes
+   they can name the wrong one as last, and one that began before the restore point may not be in
+   the snapshot (docs/DECISIONS.md KR3-9, KR3-11).
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1218,6 +1223,13 @@ it (design part 38, 2.4). Do all of this in the same change:
 4. If the table is a `restore` table, check that a restored row is consistent on its own: a
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+   A whole-number column `version` outside the primary key is taken as the lock of a save
+   (`expectedVersion`): the swap gives every row of the table a new version above all earlier
+   ones, without an entry anywhere (docs/DECISIONS.md KR3-1). Add the table to `VERSIONED` in
+   `packages/server-admin/test/restore/swap-support.ts`. Give such a column another name when it
+   means something else, and never read a meaning (new, edited twice) from its value. When the
+   product deletes rows of the table for good, its audit entry names the row's last `version`, and
+   the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
 
 ## Add a table that names a tenant outside schema tenant
 
