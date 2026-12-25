@@ -4,7 +4,15 @@
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI06S16a",
+    "phase": "build",
+    "attempt": 2,
+    "base": "1566bda3e87833f6b7d3f8185161df872ebafd09",
+    "issued": true,
+    "issued_at": "2026-12-25T05:32:29Z",
+    "idle": 0
+  },
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -198,7 +206,7 @@
     },
     "TUI06S16a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescued": true
     },
     "TUI06S17a": {
@@ -235,9 +243,9 @@
   "last_failure": {
     "id": "TUI06S16a",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S16a.md) says:\nWritten by the track session: K2's check is held up by time alone, and the chain session ruled that K2, as K1 (order 327 names both), runs to its end in the gate. The check is corrected by a replan; no builder gave up.\n\nK1: 0 leaks in 3,831 cases, 282 s of 240: not met on time (in this step's gate, exit 0).\nK2: 23,830 of 23,830 cases, 102.5 s of 100: not met on time (cut at 100.1 s twice in the gate; to its end exit 0; on a rebuilt `erp_test` 102.0 s and 94.9 s).",
-    "log": null,
-    "at": "2026-12-25T05:12:41Z"
+    "attempt": 1,
+    "summary": "\"node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor\" exited with code 1 (twice in a row). Last output:\naccept: floor failed:\n  test:e2e: 190 passed, at least 191 required",
+    "log": "autobuild/logs/TUI06S16a.build.1.log",
+    "at": "2026-12-25T05:32:29Z"
   }
 }
