@@ -15,6 +15,7 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
+import { STILL_RATE_STORE } from './limits-support.ts';
 
 let tenant: Awaited<ReturnType<typeof createTestTenant>>;
 let host: string;
@@ -119,6 +120,8 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
       reportError: (error) => void reported.push(error as never),
       startMinMs: PORTAL_START_MIN_MS,
       sleep: async (ms) => void waits.push(ms),
+      // The `RateLimit-*` headers (T20C) are compared too, so the bucket stands still.
+      rateStore: STILL_RATE_STORE,
     });
     const started = await app.fetch(request('POST portal/signin/start', { email }));
     const { challengeId } = (await started.json()) as { challengeId: string };
