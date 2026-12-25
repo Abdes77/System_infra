@@ -36,7 +36,7 @@ Read: design 2.4, 3, 4.6 to 4.9, 5, 6, specs of TSHO6, TSHO7, TSHO14 to TSHO18, 
 
 | No. | Finding | What was decided |
 | --- | --- | --- |
-| 1 MUST | "Same unit" told a company that another one has that unit | The company reads only "This listing is being checked by us" (D42) |
+| 1 MUST | "Same unit" told a company that another one has that unit | First: the same words for every such reason. Then further, because being held at all still tells it: the listing goes live and only staff get a report (D42) |
 | 2 MUST | A fixed id of the membership stood beside hidden names and in auctions | No `ref` without the name beside it (D27) |
 | 3 MUST | A unit on consignment could be sold below its owner's lowest price at a fixed price | Asked at publishing and accepting (D34) |
 | 4 MUST | Offers to private persons went round the buying limit, and the limit came with a track nobody waited for | The gate is asked there too; TSHO15 is needed before any plan (D41) |

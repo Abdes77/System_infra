@@ -63,7 +63,7 @@
     "TFIN10",
     "TWS10"
    ],
-   "steps_estimate": 19,
+   "steps_estimate": 21,
    "branch": "claude/final-build-tsho5",
    "priority": 6
   },
@@ -93,7 +93,7 @@
     "TBUY6",
     "TWS18"
    ],
-   "steps_estimate": 20,
+   "steps_estimate": 22,
    "branch": "claude/final-build-tsho7",
    "priority": 6
   },
@@ -199,7 +199,8 @@
    "name": "Private sellers get offers from several companies, and only the chosen one learns who they are (B: 23.03)",
    "needs": [
     "TSHO6",
-    "TSHO3"
+    "TSHO3",
+    "TSHO15"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tsho16",
