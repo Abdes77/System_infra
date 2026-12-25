@@ -6,12 +6,14 @@
   "lean": true,
   "current": {
     "id": "TAB4S02a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "ad437cd6cdd23e34de09e4694ab1b09bcab320e4",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T02:22:37Z",
-    "top": true
+    "top": true,
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAB4S01": {
