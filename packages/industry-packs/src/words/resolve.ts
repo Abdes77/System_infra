@@ -2,6 +2,7 @@
 // (Q48.102). Nothing here throws for what a pack or a text brings, and every lookup by such a key
 // asks for an own member.
 import type { FormName, IndustryPack, WordForms, Words, WordView } from '../types.ts';
+import { capital } from './capital.ts';
 import type { WordDefinition } from './define.ts';
 import { WORD_FORMS, WORDS } from './index.ts';
 
@@ -16,7 +17,9 @@ export interface WordUse {
   readonly known: boolean;
 }
 
-const OPENING = '$t(words:';
+const BRACKET = '$t(';
+const TABLE = 'words:';
+const SPACE = /\s/;
 const FORM_NAMES: readonly FormName[] = ['one', 'many', 'a', 'the', 'theMany'];
 const KNOWN_FORMS: ReadonlySet<string> = new Set(WORD_FORMS);
 /** No key of a word and no name of a form is longer. */
@@ -36,45 +39,55 @@ function own(value: unknown, key: string): unknown {
 
 // ---------- the words of a language ----------
 
-function cased(text: string, language: string, to: 'Upper' | 'Lower'): string {
-  try {
-    return text[`toLocale${to}Case`](language);
-  } catch {
-    // The runtime refuses the language tag.
-    return text[`to${to}Case`]();
+/** Only this much of a language is looked at; no real tag is as long. */
+const LONGEST_TAG = 100;
+
+/** The tag itself, then without its last part, one part at a time: `sv-FI`, `sv`. */
+function tagsOf(language: string): string[] {
+  let tag = language.slice(0, LONGEST_TAG);
+  const tags = [tag];
+  for (let cut = tag.lastIndexOf('-'); cut !== -1; cut = tag.lastIndexOf('-')) {
+    tag = tag.slice(0, cut);
+    tags.push(tag);
   }
+  return tags;
 }
 
-/** The form with its first character as a capital, by the rule of the language it came from. */
-function capital(form: string, language: string): string {
-  const first = String.fromCodePoint(form.codePointAt(0) as number);
-  const [head = '', ...tail] = cased(first, language, 'Upper');
-  // More than one character, as for a sharp s: only the first stays a capital.
-  const after = tail.length > 0 ? cased(tail.join(''), language, 'Lower') : '';
-  return head + after + form.slice(first.length);
+/** Forms, and the tag they were found under. */
+interface Found {
+  forms: unknown;
+  language: string;
 }
 
-/** Where a form is looked for, in this order; each place knows its language. */
-function places(
-  word: WordDefinition,
-  given: unknown,
-  language: string,
-): { forms: unknown; language: string }[] {
-  const base = language.split('-')[0] as string;
-  const packs = (tag: string) => ({ forms: own(given, tag), language: tag });
-  const neutral = (tag: string) => ({ forms: own(word.neutral, tag), language: tag });
-  return [
-    packs(language),
-    packs(base),
-    neutral(language),
-    neutral(base),
-    packs('en'),
-    neutral('en'),
-  ];
+/**
+ * Finds the forms of a tag in a table by language: under the tag as it is written, else under the
+ * first key that is equal without case.
+ */
+function finder(table: unknown): (tag: string) => Found[] {
+  const byLower = new Map<string, string>();
+  if (typeof table === 'object' && table !== null) {
+    try {
+      for (const key of Object.keys(table)) {
+        const lower = key.toLowerCase();
+        if (!byLower.has(lower)) byLower.set(lower, key);
+      }
+    } catch {
+      // A proxy that does not tell its keys: only a tag written exactly so is found.
+    }
+  }
+  return (tag) => {
+    const exact = own(table, tag);
+    if (exact !== undefined) return [{ forms: exact, language: tag }];
+    const key = byLower.get(tag.toLowerCase());
+    return key === undefined ? [] : [{ forms: own(table, key), language: key }];
+  };
 }
 
-function view(word: WordDefinition, given: unknown, language: string): WordView {
-  const from = places(word, given, language);
+function view(word: WordDefinition, given: unknown, tags: readonly string[]): WordView {
+  const packs = finder(given);
+  const neutral = finder(word.neutral);
+  // Where a form is looked for, in this order.
+  const from = [...tags.flatMap(packs), ...tags.flatMap(neutral), ...packs('en'), ...neutral('en')];
   const out: Partial<Record<keyof WordView, string>> = {};
   for (const name of FORM_NAMES) {
     for (const place of from) {
@@ -90,15 +103,17 @@ function view(word: WordDefinition, given: unknown, language: string): WordView 
 }
 
 /**
- * Every word with all ten forms in a language, whatever the pack and the language are. Form by form
- * the first that exists of: the pack's in the language and in its base language, the neutral one in
- * the language and in its base language, the pack's in English, the neutral one in English.
+ * Every word with all ten forms in a language, whatever the pack and the language are. Tags are
+ * compared without case. Form by form the first that exists of: the pack's in the language and in
+ * the language with ever fewer parts, the neutral one in the same, the pack's in English, the
+ * neutral one in English.
  */
 export function wordsFor(pack: IndustryPack | null, language: string): Words {
   const given = own(pack, 'words');
+  const tags = tagsOf(language);
   return Object.freeze(
     Object.fromEntries(
-      Object.values(WORDS).map((word) => [word.key, view(word, own(given, word.key), language)]),
+      Object.values(WORDS).map((word) => [word.key, view(word, own(given, word.key), tags)]),
     ),
   );
 }
@@ -114,11 +129,15 @@ interface Place {
   /** The next closing bracket, or the length of the text. */
   end: number;
   closed: boolean;
+  /** White space stands after the bracket: listed, but never replaced. */
+  spaced: boolean;
 }
 
 /**
- * Every place of a text that begins a placeholder, in order. The next dot and the next bracket are
- * each searched for only once they lie behind, so the whole text is read a fixed number of times.
+ * Every place of a text that begins a placeholder, in order, also with white space after its first
+ * bracket, which i18next takes away in the browser. White space is read once, and the next dot and
+ * the next bracket are each searched for only once they lie behind, so the whole text is read a
+ * fixed number of times.
  */
 function* placesIn(text: string): Generator<Place> {
   let dot = 0;
@@ -128,19 +147,26 @@ function* placesIn(text: string): Generator<Place> {
     const index = text.indexOf(sign, from);
     return index === -1 ? Number.POSITIVE_INFINITY : index;
   };
-  for (let at = text.indexOf(OPENING); at !== -1; at = text.indexOf(OPENING, at + OPENING.length)) {
-    const start = at + OPENING.length;
+  let from = 0;
+  for (let at = text.indexOf(BRACKET); at !== -1; at = text.indexOf(BRACKET, from)) {
+    const inside = at + BRACKET.length;
+    from = inside;
+    while (SPACE.test(text.charAt(from))) from += 1;
+    if (!text.startsWith(TABLE, from)) continue;
+    const spaced = from > inside;
+    from += TABLE.length;
+    const start = from;
     close = next(close, ')', start);
     dot = next(dot, '.', start);
     const end = Math.min(close, text.length);
-    yield { at, start, end, dot: dot < end ? dot : -1, closed: close < text.length };
+    yield { at, start, end, dot: dot < end ? dot : -1, closed: close < text.length, spaced };
   }
 }
 
-/** Word and form of a place that is closed and short enough to name something, else null. */
+/** Word and form of a place that is whole and short enough to name something, else null. */
 function named(text: string, place: Place): { word: string; form: string } | null {
-  const { start, dot, end, closed } = place;
-  if (!closed || dot === -1) return null;
+  const { start, dot, end, closed, spaced } = place;
+  if (!closed || spaced || dot === -1) return null;
   if (dot - start > LONGEST_WORD || end - dot - 1 > LONGEST_FORM) return null;
   return { word: text.slice(start, dot), form: text.slice(dot + 1, end) };
 }
@@ -166,7 +192,10 @@ export function resolveWords(text: string, words: Words): string {
   return pieces.join('');
 }
 
-/** Every place of a text that begins `$t(words:`, whether or not it can be replaced. */
+/**
+ * Every place of a text that begins `$t(words:`, whether or not it can be replaced. One with white
+ * space after the bracket is listed as unknown: only i18next would replace it.
+ */
 export function wordsIn(text: string): WordUse[] {
   return Array.from(placesIn(text), (place) => {
     const { at, start, dot, end } = place;
