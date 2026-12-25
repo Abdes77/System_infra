@@ -1,6 +1,7 @@
 // What is judged against the recorded answers of `test/recorded/<key>/`. The step that builds a request
 // adds it here and takes its key out of `open.json`.
 import {
+  type CommentNotice,
   NO_ACCOUNT_FACTS,
   NOTHING_PREPARED,
   type Prepared,
@@ -37,6 +38,7 @@ import {
 import { errorOfInstagram, remove as removeMedia } from '../../src/instagram/change.ts';
 import { look, readLook } from '../../src/instagram/look.ts';
 import { prepare, publish, readPrepare, readPublish } from '../../src/instagram/post.ts';
+import { readFacebookNotice, readInstagramNotice } from '../../src/notice.ts';
 import type { RequestKey } from './keys.ts';
 
 export interface Recorded {
@@ -48,6 +50,12 @@ export interface Recorded {
   /** Paths such as `data.0.id`: without any one of them `answer.json` proves nothing. */
   needs: readonly string[];
 }
+
+/** A notice that says nothing of a comment is judged by the run as `unclear`. */
+const noticed = (notices: readonly CommentNotice[] | null): WireAnswer<unknown> =>
+  notices === null || notices.length === 0
+    ? { ok: false, error: { class: 'unclear', code: 'no_notice', retryAfterMs: null } }
+    : { ok: true, value: notices };
 
 const INSTAGRAM = {
   externalId: '17841400000000001',
@@ -269,5 +277,17 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     build: () => REMOVE_MEDIA,
     read: (r) => answered(errorOfInstagram(r, REMOVE_MEDIA)),
     needs: ['success'],
+  },
+  'fb.notice': {
+    wire: 'facebook',
+    build: () => null,
+    read: (r) => noticed(readFacebookNotice(r.body)),
+    needs: ['entry.0.id', 'entry.0.changes.0.value.comment_id'],
+  },
+  'ig.notice': {
+    wire: 'instagram',
+    build: () => null,
+    read: (r) => noticed(readInstagramNotice(r.body)),
+    needs: ['entry.0.id', 'entry.0.changes.0.value.comment_id'],
   },
 };
