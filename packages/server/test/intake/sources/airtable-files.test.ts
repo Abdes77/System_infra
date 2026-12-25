@@ -137,7 +137,9 @@ const heavy =
   async (req, real) => {
     const reply = await real();
     const { pageSize, offset } = req.query;
-    if ('hang' in reply || !when(req.path, Number(pageSize), offset)) return reply;
+    // A refusal stays as short as it is.
+    if ('hang' in reply || reply.status !== 200) return reply;
+    if (!when(req.path, Number(pageSize), offset)) return reply;
     return { ...reply, body: `${reply.body}${' '.repeat(SOURCE_LIMITS.answerBytes)}` };
   };
 
@@ -378,6 +380,17 @@ describe('sizes', () => {
     expect(asked.map((read) => read.size).slice(0, 4)).toEqual([100, 100, 50, 50]);
     expect(asked[3]?.offset).toBeNull();
   });
+
+  it('counts the starts of a table anew for each size, so that no smaller size is left untried', async () => {
+    await start({ offsetPerSize: true });
+    s.fault = heavy((path, size, offset) => path === BOATS_PATH && !!offset && size > 12);
+    const listed = await list();
+    expect(listed.ids).toEqual(idsOf(ALL));
+    expect(listed.notices).toEqual([PRIVATE_BASE]);
+    // Four starts in all, one more than a table may have at the same size.
+    const starts = reads(BOATS_PATH).filter((read) => read.offset === null);
+    expect(starts.map((read) => read.size)).toEqual([100, 50, 25, 12]);
+  });
 });
 
 describe('offsets', () => {
@@ -544,6 +557,44 @@ describe('gone', () => {
       { code, object: BOATS_KEY, count: 1 },
       { code, object: VISITS_KEY, count: 1 },
     ]);
+  });
+
+  it('a base, or the tables asked again, that never comes in time is counted, the next comes', async () => {
+    const slow = both(
+      at(tablesPath(BOAT_YARD), () => ({ hang: true })),
+      clubFile,
+    );
+    await start();
+    s.timeoutMs = 1_000;
+    s.fault = slow;
+    const base = await list();
+    expect(base.ids).toEqual([CLUB_FILE]);
+    expect(base.notices).toContainEqual({ code: 'base_unavailable', count: 1 });
+
+    await start();
+    const first = await goodPage(null);
+    s.timeoutMs = 1_000;
+    s.fault = slow;
+    const tables = await list(first.cursor);
+    expect(tables.ids).toEqual([CLUB_FILE]);
+    expect(tables.notices).toEqual([
+      { code: 'table_unavailable', object: BOATS_KEY, count: 1 },
+      { code: 'table_unavailable', object: VISITS_KEY, count: 1 },
+    ]);
+  }, 30_000);
+
+  it('a table whose fields are no list is counted while its base is listed, the next comes', async () => {
+    await start();
+    s.fault = body(tablesPath(BOAT_YARD), (answer) => ({
+      ...answer,
+      tables: (answer.tables as JsonObject[]).map((table) =>
+        table.id === BOATS ? { ...table, fields: 'none' } : table,
+      ),
+    }));
+    const listed = await list();
+    expect(listed.ids).toEqual(VISIT_FILES);
+    expect(listed.notices).toEqual([PRIVATE_BASE, { code: 'table_not_readable', count: 1 }]);
+    expect(reads(BOATS_PATH)).toHaveLength(0);
   });
 
   const pageLost: [string, () => TestReply, string][] = [
