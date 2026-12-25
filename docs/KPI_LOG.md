@@ -3151,3 +3151,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIMPVAS05 | KIMP21 | 0 of 581 requests other than reading; 0 import_* operations that build another | target met; fake only: Airtable was not called |
 | 2026-12-25 | TIMPVAS05 | KIMP22 | 0 of 3 planted secrets found in pages, codes, call records and audit rows | target met; fake only: Airtable was not called; the client secret written into a cell is not among them (TIMPVAS04-F3) |
 | 2026-12-25 | TIMPVAmerge | K6 | navigation p95 117.1 ms; shell 344.24 kB gzip | target met; visited p95 91.7 ms, hovered p95 117.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVJS09 | K6 | navigation p95 94.4 ms; shell 319.83 kB gzip | target met; visited p95 94.4 ms, hovered p95 57.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVJS09 | KIMP20 | 100 % (915 rows read, 0 missing, 0 repeated; 34 pages, 34 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `jobber` against the made-up vendor; fake only: Jobber was not called |
+| 2026-12-25 | TIMPVJS09 | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (1,633 requests; badRequests 0, badBuilds 0) | target met; the same run; fake only: Jobber was not called |
+| 2026-12-25 | TIMPVJS09 | KIMP22 | 0 of 2 planted secrets found in pages, codes, call records and audit rows | target met; the same run; fake only: Jobber was not called; `\u` form not covered until TIMPVGS10a is in main |
+| 2026-12-25 | TIMPVJS09 | K6 | navigation p95 86.6 ms; shell 319.83 kB gzip | target met; visited p95 86.6 ms, hovered p95 65.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVJS09 | K6 | navigation p95 82 ms; shell 319.83 kB gzip | target met; visited p95 82 ms, hovered p95 65.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 75.7 ms; shell 327.46 kB gzip | target met; visited p95 75.7 ms, hovered p95 50.9 ms; browser test e2e/perf/navigation.spec.ts |

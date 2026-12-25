@@ -11,6 +11,7 @@ const KEYS = [
   'airtable',
   'monday',
   'notion',
+  'jobber',
 ];
 
 describe('registry', () => {

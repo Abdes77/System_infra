@@ -12,6 +12,7 @@ import './pipedrive.ts';
 import './airtable.ts';
 import './monday.ts';
 import './notion.ts';
+import './jobber.ts';
 import './google-ads.ts';
 import './meta-ads.ts';
 import './microsoft-ads.ts';

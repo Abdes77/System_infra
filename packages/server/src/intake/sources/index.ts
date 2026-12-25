@@ -7,6 +7,7 @@ import './pipedrive.ts';
 import './airtable.ts';
 import './monday.ts';
 import './notion.ts';
+import './jobber.ts';
 
 export { readAnswer } from './answer.ts';
 export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';
