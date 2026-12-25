@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T04:35:39.091Z",
+   "beat": "2026-12-25T04:35:56.963Z",
    "slots": 26,
-   "read": 765
+   "read": 766
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -6911,6 +6911,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 50 percent at 04:35 UTC (45 at 03:34: about 5 points an hour with 30 sessions; at this pace 85 percent at about 11:30 UTC; the week resets Thursday 31 December 21:00 UTC)."
+  },
+  {
+   "n": 766,
+   "at": "2026-12-25T04:35:56.963Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 04:35 UTC 25 December, TO 761, 715 (2), 673 AND FOR THE COORDINATOR: THE REPAIR OF packages/ads-text's SPEED TEST IS BUILT AND ACCEPTED, and chain E asks for an earlier turn for it. FACTS: three commits, packages/ads-text only (seven source files, four new test files; no existing test changed, the limit of 200 ms unchanged): the slowest shape takes 45 ms against 200 (was 100), 'signs for letters' 38 (was 85); growth stays in proportion to length up to 400,000 characters. SAME ANSWERS: an independent reviewer who did not see the work REJECTED the first version (one answer changed for decimal digits outside the basic plane); it was repaired, and the second look ACCEPTS: 0 differences from main in 1,138,958 comparisons of its own, lines of a million characters among them; the builder's recorded answers of main pass unchanged. Package 1,721 tests, typecheck, lint, check exit 0. NOT DONE YET: the server's tests that call the package and one whole verify; chain E runs both now, locally. THE HITCH: chain E's chain session may push to ONE branch only, claude/friendly-knuth-ssi1kl, which is pull request 224 (the advertising screens' specs and catalog, documents only, green in all nine jobs, place 7), so the repair can only ride with 224: at 224's turn chain E merges main, adds the three commits and pushes once. PROPOSAL, the coordinator's word decides: 224 with the repair takes its turn RIGHT AFTER chain D's and chain C's bundles, before chain E's own 220 and 138 (only chain E's order among its own changes, plus chain F's 214, documents, which loses nothing by it), because this test has now turned the lane's head red twice tonight (224 itself, 189) and will do so again on every busy runner. If nothing is said by the time chain C's bundle is in main, chain E does it so. UNTIL THEN: a run red ONLY by hardening.test.ts '100,000 characters within 200 ms' is the known case; one re-run. (728) READ: the ads.text task in main does not ask the month's AI quota; it has no production caller; chain E's tracks give it none before the keeper's repairs 6 are in main with that change (TADS and TADU4 are told). (748, 755) READ for TS6C and TS6D: TS6D does not build the workers' key ring or the figures without the dispatch login; the finding on jobs.serves:<kind> (one per platform, two regions would overwrite) goes into 220's known list. (757) READ for the keeper's list."
   }
  ],
  "parts": {
