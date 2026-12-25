@@ -232,9 +232,13 @@ function usageHold(value: string | undefined): { named: number | null } | null {
   return percent > USAGE_HOLD_PERCENT ? { named: countedWait(minutes * 60_000) } : null;
 }
 
-/** Runs what follows an answer; a failing database costs the note, never the answer. */
+/**
+ * Runs what follows an answer; a failing database costs the note, never the answer. So does a vendor
+ * that is not in the table: the database would take its row, which nobody reads.
+ */
 async function note(vendor: Vendor, log: string, work: () => Promise<void>): Promise<void> {
   try {
+    checkVendor(vendor);
     await work();
   } catch {
     console.error(`${log}.pace_note_failed`, { platform: vendor });

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:58:11Z",
   "runner": "016RdqYifDTcz8omrf4YQ44H",
   "lean": true,
-  "current": {
-    "id": "TPO1S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3a036198ae19fb88b497c4bbb88f926e8d35b47e",
-    "issued": false,
-    "issued_at": "2026-12-25T04:21:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO1S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TPO1S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:24:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO1S03": {
       "status": "todo",
@@ -193,5 +188,6 @@
     "TPO1S21"
   ],
   "watchdog": "trig_01CsjmBANKM9ytEaGXa2YzMc",
-  "runner_started_at": "2026-12-24T23:58:13Z"
+  "runner_started_at": "2026-12-24T23:58:13Z",
+  "reason": "merge main 8a8fd3a7b and put the corrected plan in"
 }

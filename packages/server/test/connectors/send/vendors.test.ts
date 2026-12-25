@@ -162,6 +162,22 @@ describe('a key without a rate', () => {
       expect(await written()).toEqual([]);
     },
   );
+
+  it('a misspelled one leaves no stop either: the note is lost with a log line, and nothing throws', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const vendor = 'google_busines' as pacing.Vendor;
+      const answer = { vendor, key: '1', status: 429, headers: {}, streak: 0, platformStreak: 0 };
+      await pacing.noteAnswer({ ...answer, log: 'posts' });
+      await pacing.noteRate({ vendor, key: '1', retryAfterMs: 90_000, log: 'posts' });
+      await pacing.noteRate({ vendor, key: null, retryAfterMs: null, log: 'posts' });
+      const line = ['posts.pace_note_failed', { platform: vendor }];
+      expect(log.mock.calls).toEqual([line, line, line]);
+      expect(await written()).toEqual([]);
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe('an app that posting shares with advertising', () => {

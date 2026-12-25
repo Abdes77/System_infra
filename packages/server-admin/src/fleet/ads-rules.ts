@@ -12,19 +12,23 @@
 import { authDb, type PaceVendorKey } from '@erp/db';
 import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';
 
-/** The keys the rule raises an alert for: every one that may be written (`PaceVendorKey`). */
-const PLATFORMS: readonly PaceVendorKey[] = [
-  'google',
-  'meta',
-  'microsoft',
-  'tiktok',
-  'linkedin',
-  'amazon',
-  'google_business',
-  'tiktok_social',
-  'youtube',
-  'x',
-];
+/**
+ * The keys the rule raises an alert for: every one that may be written. A record, so that a key added
+ * to `PaceVendorKey` alone is an error of the types and not an alarm that nobody hears.
+ */
+const DECLARED: Readonly<Record<PaceVendorKey, true>> = {
+  google: true,
+  meta: true,
+  microsoft: true,
+  tiktok: true,
+  linkedin: true,
+  amazon: true,
+  google_business: true,
+  tiktok_social: true,
+  youtube: true,
+  x: true,
+};
+const PLATFORMS: readonly string[] = Object.keys(DECLARED);
 const KNOWN: ReadonlySet<string> = new Set(PLATFORMS);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
