@@ -66,6 +66,8 @@ The unit of this kind is a tenant's id, so `platform.experiment_units` names ten
 
 **Do not delete the rows.** Companies whose trial ends unpaid are the ones that get deleted; without them each side would hold only those that paid, and the wording that keeps more companies would look worse, because the other side loses more of its zeros. Write this into the comment. A draw that runs at the same moment may leave one row with the old id; it goes with the others 30 days after the test's end.
 
+- **From main 6dac108cf**: packages/server-admin/src/tenant-lock.ts (`lockTenant`) states the lock order (the tenant's row first, then what names it), and lifecycle/delete.ts takes it first and may undo the whole transaction with `SHELF_BUSY`: what this step adds to a deletion keeps that order. `defineSchedule` has an optional `mayWait`: a schedule that sends mail or watches a test never sets it.
+
 ## Done when
 
 - `text-kind.test.ts` (commits nothing): the kind is accepted; registering twice; `current` for both groups, with and without a stored version, equal to version `a` as `experiments.texts.groups` gives it; `isGuarded` holds (a start is not `no_guard`)

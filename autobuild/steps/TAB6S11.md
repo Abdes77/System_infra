@@ -29,6 +29,11 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 7. **Two tests of TAB6S02** (its reading, autobuild/reports/TAB6S02.fable.md, SHOULD 1 and 2; copy that file to .tmp/fable/TAB6S02.md if it is missing there):
    - `packages/server/test/isolation/text-versions.test.ts`, the case that `erp_client` touches neither table: all its statements are refused at the schema, so add the catalog line (`has_table_privilege` and `has_any_column_privilege` of `erp_client` on both tables: none).
    - `packages/db/test/text-tables.test.ts` and `text-versions.test.ts`, where a whole answer of `texts_in_use()` is compared: compare only the groups of this run and do not update pointer rows the test did not make, so that another run's committed pointer cannot turn them red. Order and left-out rows stay proved.
+8. **The four SHOULD of Part 2 of .tmp/fable/TAB6S05a.md** (kept as autobuild/reports/TAB6S05a.fable.md; copy it back if it is missing), each with a case that fails before the repair:
+   - `check` never hands out a version that `textApply.apply` refuses, and nothing in use reads as `text_size` (the size with and without `builtIn`; T24 through both).
+   - `undo` takes back only the change it is given: when staff took the words back and put the same ones into use again by hand, the answer is `changed_since`. TAB3's engine keeps `before` and `after` as opaque JSON, so the pointer's `rev` may stand in `after` beside `versionId`. Trap: after changes 1 and 2, taking back 2 and then 1 must still work, and a bare compare of a growing `rev` would answer `changed_since` for 1. Prove both orders. If no small change does both, leave `undo` as it is and write under `Plan changes needed:` which order of returns TAB6S05b must prove at the engine.
+   - `apply` takes one plain copy of the content first, and checks, hashes and stores that copy.
+   - The test places it names compare only the groups, rows and sessions of their own run.
 
 ## Done when
 
