@@ -1,7 +1,8 @@
 // How much money may move to or from a TikTok account without deposits of its own (Q41.1240, TADM
 // contract section 6, point 14). Pure: a platform reports spending up to a day late, so what may still
 // be sent is counted from our own list of deposits, never from the balance. Whatever is late or unknown
-// counts against us. Sums run in BigInt; an amount beyond the safe integers, or a fraction, throws.
+// counts against us. A tax that TikTok's own entry proves is our cost, never the customer's (section 6,
+// points 31 and 36). Sums run in BigInt; an amount beyond the safe integers, or a fraction, throws.
 
 /** Amounts are whole minor units of one currency. */
 export interface DepositFact {
@@ -17,6 +18,13 @@ export interface DepositFact {
   transactionId: string | null;
   /** is_transfer. False: below 0 it has not come back, above 0 it was put in (section 6, point 14). */
   transfer: boolean;
+  /**
+   * TikTok's amount without tax, sign as deltaMinor; null until its entry is found, and while that entry may
+   * be another deposit's (`matchTransfers`). Where known, money in counts with it.
+   */
+  netMinor: number | null;
+  /** When it became done or failed; null while open. For `outside`, sentAt is the time of its entry. */
+  endedAt: string | null;
 }
 
 /** One TikTok account. seenMinor null: never read, or left out (Q41.1243). */
@@ -57,9 +65,23 @@ export function min(first: bigint, ...others: bigint[]): bigint {
   return lowest;
 }
 
-const abs = (amount: bigint) => (amount < 0n ? -amount : amount);
+export const abs = (amount: bigint) => (amount < 0n ? -amount : amount);
 /** A balance below 0 counts as 0. */
 const balanceOf = (balanceMinor: number) => max(0n, big(balanceMinor));
+
+/**
+ * What a row counts for, above 0. Money in: what TikTok says arrived without tax, once its entry is found;
+ * until then, and for an entry that says that nothing arrived, the higher of what was asked for and what was
+ * taken. Money back: the smallest of all that is known.
+ */
+function sizeOf(row: DepositFact): bigint {
+  const delta = big(row.deltaMinor);
+  const moved = row.movedMinor === null ? delta : big(row.movedMinor);
+  const net = row.netMinor === null ? null : big(row.netMinor);
+  if (delta > 0n) return net !== null && net > 0n ? net : max(delta, abs(moved));
+  const least = min(abs(delta), abs(moved));
+  return net === null ? least : min(least, max(0n, -net));
+}
 
 /**
  * The first count, our own rows. `claimed`: money in that is in doubt counts as arrived and money
@@ -73,7 +95,6 @@ function ourRows(
   let sum = 0n;
   for (const row of rows) {
     const delta = big(row.deltaMinor);
-    const moved = row.movedMinor === null ? delta : big(row.movedMinor);
     if (row.cause === 'loss') {
       // Losses that stand, and their reversals, count with their exact amount.
       if (losses === 'stand' && row.state === 'done') sum += delta;
@@ -83,11 +104,11 @@ function ourRows(
     if (delta > 0n) {
       const silent = row.state === 'failed' && row.failedHow === 'silence';
       const counts = row.state === 'done' || (doubt === 'claimed' && (inDoubt || silent));
-      if (counts) sum += max(delta, abs(moved));
+      if (counts) sum += sizeOf(row);
     } else {
       const returned = row.state === 'done' || (doubt === 'arrived' && inDoubt);
       // What TikTok does not call a transfer may be advertising: it has not come back.
-      if (returned && row.transfer) sum -= min(abs(delta), abs(moved));
+      if (returned && row.transfer) sum -= sizeOf(row);
     }
   }
   return sum;

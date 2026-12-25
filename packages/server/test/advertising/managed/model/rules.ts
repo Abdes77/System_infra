@@ -1,14 +1,15 @@
 // The rules the model runs, as one value, and the planted faults: wrong variants that live only here
-// (Q41.1282; the last three were added by the review of TADMS20b). A run takes the value it is given, so a
-// fault is one switch.
+// (Q41.1282; three were added by the review of TADMS20b, those about tax and late figures by TADMS20e). A run
+// takes the value it is given, so a fault is one switch.
 import type {
   AccountMoney,
   DepositFact,
 } from '../../../../src/advertising/managed/deposit-amount.ts';
 import * as amount from '../../../../src/advertising/managed/deposit-amount.ts';
+import * as gap from '../../../../src/advertising/managed/deposit-gap.ts';
 import * as loss from '../../../../src/advertising/managed/deposit-loss.ts';
 import * as match from '../../../../src/advertising/managed/deposit-match.ts';
-import { nextLookAt } from '../../../../src/advertising/managed/look-times.ts';
+import { DAY_MS, nextLookAt } from '../../../../src/advertising/managed/look-times.ts';
 
 export const rules = {
   putIn: amount.putIn,
@@ -20,7 +21,12 @@ export const rules = {
   monthMinor: amount.monthMinor,
   amountIn: amount.amountIn,
   amountBack: loss.amountBack,
-  lossRoom: loss.lossRoom,
+  gapReading: gap.gapReading,
+  gapMinor: gap.gapMinor,
+  autoWriteOff: gap.autoWriteOff,
+  /** Spending counts for a write-off only when every day up to the reading's is settled. */
+  spentThrough: (known: { minor: number; settled: boolean }): number | null =>
+    known.settled ? known.minor : null,
   lossToReverse: loss.lossToReverse,
   leftMinor: loss.leftMinor,
   matchTransfers: match.matchTransfers,
@@ -31,6 +37,8 @@ export const rules = {
 export type Rules = typeof rules;
 
 const silent = (row: DepositFact) => row.state === 'failed' && row.failedHow === 'silence';
+const daysLater = (at: string, days: number) =>
+  new Date(Date.parse(at) + days * DAY_MS).toISOString();
 const withRows = (a: AccountMoney, rows: DepositFact[]): AccountMoney => ({ ...a, rows });
 
 export const faults = {
@@ -109,6 +117,83 @@ export const faults = {
       const { matched, outside } = rules.matchTransfers(accountId, rows, entries);
       return { matched, outside: outside.filter((entry) => entry.deltaMinor < 0) };
     },
+  },
+  /** What the last reading shows is all that may still lie there, also with a deposit in on its way. */
+  balance_is_left: {
+    ...rules,
+    leftMinor: (a, facts) =>
+      facts.balance ? Math.max(0, facts.balance.minor) : rules.leftMinor(a, facts),
+  },
+  /** A balance that fell lowers what was put in: tax and spending nobody reported yet free money. */
+  fallen_balance_frees: {
+    ...rules,
+    putIn: (a, how) =>
+      Math.min(rules.putIn(a, how), Math.max(a.spentMinor, a.seenMinor ?? rules.putIn(a, how))),
+  },
+  /** Tax that was written off stays the customer's: booked as if it were spending. */
+  tax_as_spending: { ...rules, putIn: (a) => rules.putIn(a, { losses: 'added_back' }) },
+  /** Tax on top of a deposit makes room for a next one of that much more. */
+  top_makes_room: {
+    ...rules,
+    putIn: (a, how) =>
+      rules.putIn(
+        withRows(
+          a,
+          a.rows.map((row) => {
+            const top = row.deltaMinor > 0 ? (row.movedMinor ?? 0) - row.deltaMinor : 0;
+            return top > 0 && row.netMinor !== null
+              ? { ...row, netMinor: row.netMinor - top }
+              : row;
+          }),
+        ),
+        how,
+      ),
+  },
+  /** A deposit in that may not have arrived hides that the money of a loss lies there again. */
+  loss_behind_doubt: {
+    ...rules,
+    lossToReverse(a, balance, unreadSince) {
+      const arrived = (row: DepositFact): DepositFact =>
+        row.deltaMinor > 0 && (row.state === 'unknown' || silent(row))
+          ? { ...row, state: 'done', failedHow: null }
+          : row;
+      return rules.lossToReverse(withRows(a, a.rows.map(arrived)), balance, unreadSince);
+    },
+  },
+  /**
+   * What was written off while the balance could not be read stands as far as the limit lets it when the account
+   * is read again: spending that no figure shows yet looks like a loss.
+   */
+  blind_loss_stands: {
+    ...rules,
+    lossToReverse: (a, balance) => rules.lossToReverse(a, balance),
+  },
+  /** Q41.1242 to the letter: an entry of money back that no row fits came back besides, whoever took its place. */
+  entry_astray: {
+    ...rules,
+    matchTransfers(accountId, rows, entries) {
+      const { matched, outside } = rules.matchTransfers(accountId, rows, entries);
+      const fits = ({ depositId, entry }: (typeof matched)[number]) => {
+        const row = rows.find((one) => one.id === depositId);
+        if (!row?.sentAt || row.transactionId === entry.id) return true;
+        const inTime = Date.parse(row.sentAt) <= Date.parse(entry.at) + 10 * 60_000;
+        return inTime && [entry.deltaMinor, entry.outOfCenterMinor].includes(row.deltaMinor);
+      };
+      const astray = matched.filter((pair) => !fits(pair)).map((pair) => pair.entry);
+      return { matched: matched.filter(fits), outside: [...outside, ...astray] };
+    },
+  },
+  /** A write-off follows from the reading of yesterday, with the figures there are. */
+  gap_of_yesterday: {
+    ...rules,
+    gapReading: ({ listReadAt, readings, now, ...more }) =>
+      rules.gapReading({
+        ...more,
+        readings: readings.filter((one) => one.day < now.slice(0, 10)),
+        listReadAt: listReadAt === null ? null : daysLater(listReadAt, 6),
+        now: daysLater(now, 7),
+      }),
+    spentThrough: ({ minor }) => minor,
   },
 } satisfies Record<string, Rules>;
 export type Fault = keyof typeof faults;

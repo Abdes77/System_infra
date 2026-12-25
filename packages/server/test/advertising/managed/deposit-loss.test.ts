@@ -25,6 +25,8 @@ const row = (deltaMinor: number, more: Partial<DepositFact> = {}): DepositFact =
   sentAt: null,
   transactionId: null,
   transfer: true,
+  netMinor: null,
+  endedAt: null,
   ...more,
 });
 const loss = (deltaMinor: number) => row(deltaMinor, { cause: 'loss' });
@@ -89,7 +91,7 @@ describe('a loss is ours', () => {
     expect(lossRoom(account([], 5), 0)).toBe(0);
   });
 
-  it('counts the rows as putIn does, losses not among them', () => {
+  it('counts the rows as putIn does, but money in only when it is done, and no losses', () => {
     const rows = [
       row(100, { movedMinor: 119 }),
       row(10, { state: 'sending' }),
@@ -103,7 +105,7 @@ describe('a loss is ours', () => {
       row(6, { cause: 'outside', transfer: false }),
       loss(-30),
     ];
-    expect(lossRoom(account(rows), 0)).toBe(119 + 30 - 45 + 6);
+    expect(lossRoom(account(rows), 0)).toBe(119 - 45 + 6);
   });
 
   it('leaves what is seen out, so a closed unreadable account counts with balance 0', () => {
@@ -114,6 +116,17 @@ describe('a loss is ours', () => {
     expect(lossRoom(account([row(100)], 60, 130), 0)).toBe(40);
     // A reading that succeeds afterwards reverses the loss.
     expect(lossToReverse(closed, 40)).toBe(40);
+  });
+
+  it('is taken back also while money in is in doubt', () => {
+    // 20 in, 5 of it written off, all of it seen again: 7 spent and 13 there. 6 more left without an answer.
+    for (const state of [
+      { state: 'unknown' },
+      { state: 'sending' },
+      { state: 'failed', failedHow: 'silence' },
+    ] as const) {
+      expect(lossToReverse(account([row(20), loss(-5), row(6, state)], 7), 13)).toBe(5);
+    }
   });
 
   it('is taken back as far as money appears, so it is not subtracted twice', () => {
@@ -127,6 +140,32 @@ describe('a loss is ours', () => {
     // Losses of the account together, less what was reversed before.
     expect(lossToReverse(account([row(100), loss(-30), loss(-10), loss(15)], 60), 20)).toBe(5);
     expect(lossToReverse(account([row(100)], 60), 40)).toBe(0);
+  });
+
+  it('written off while the balance could not be read: the first reading that succeeds takes all of it back', () => {
+    const since = '2027-03-02T08:00:00.000Z';
+    const blind = (deltaMinor: number, endedAt: string | null = '2027-03-10T08:00:00.000Z') =>
+      row(deltaMinor, { cause: 'loss', endedAt });
+    // 100 in, suspended, all written off. Lifted: 100 lie there again, 20 are spent at once and no figure has
+    // them. By the limit alone these 20 look like a loss that stands, and would be sent once more.
+    const rows = [row(100), blind(-100)];
+    expect(lossToReverse(account(rows, 0), 80)).toBe(80);
+    expect(lossToReverse(account(rows, 0), 80, since)).toBe(100);
+    expect(lossToReverse(account(rows, 0), 80, null)).toBe(80);
+    // Also when TikTok kept all of it: a dated reading proves that a week later, not this one.
+    expect(lossToReverse(account(rows, 0), 0, since)).toBe(100);
+    // What was written off before stands: 9 of tax by a dated reading, then the 1 that lay there.
+    const tax = blind(-9, '2027-02-20T08:00:00.000Z');
+    expect(lossToReverse(account([row(100), tax, blind(-1)], 90), 0, since)).toBe(1);
+    expect(lossToReverse(account([row(100), tax], 90), 1, since)).toBe(0);
+    // At the instant itself, and a loss of which nobody knows when it was booked: taken back.
+    expect(lossToReverse(account([row(100), blind(-40, since)], 60), 0, since)).toBe(40);
+    expect(lossToReverse(account([row(100), blind(-40, null)], 60), 0, since)).toBe(40);
+    // Less what was reversed since, and never more than stands; the limit holds besides.
+    expect(lossToReverse(account([row(100), blind(-40), blind(15)], 60), 0, since)).toBe(25);
+    expect(lossToReverse(account([row(100), tax, blind(9)], 90), 0, since)).toBe(0);
+    expect(lossToReverse(account([row(100), tax, blind(-1)], 90), 5, since)).toBe(5);
+    expect(() => lossToReverse(account(rows, 0), 80, '2027-03-02 08:00')).toThrow(RangeError);
   });
 
   it('follows timeline 4: written off, seen again, reversed, brought back', () => {
@@ -178,9 +217,19 @@ describe('what may still lie there', () => {
     expect(leftMinor(byHand, { ...none, balance: { ...read, readAt: '' } })).toBe(50);
   });
 
+  it('what is left is what was seen', () => {
+    // 100.00 in, 90.00 spent, 9.00 tax taken out of the balance: 1.00 lies there, not 10.00.
+    const seen = { ...facts, balance: { ...read, minor: 100 } };
+    expect(leftMinor(account([row(10_000)], 9_000, 9_100), seen)).toBe(100);
+    expect(leftMinor(open, seen)).toBe(100);
+    // Without the proof the difference is all that can be said: at most.
+    expect(leftMinor(account([row(10_000)], 9_000, 9_100), { ...seen, lastPauseAt: late })).toBe(
+      1_000,
+    );
+  });
+
   it.each([
     ['no balance was ever read', { balance: null }],
-    ['the balance is above 0', { balance: { ...read, minor: 1 } }],
     ['a deposit ended after the reading', { lastDepositEndedAt: late }],
     ['a deposit is done and nobody says when', { lastDepositEndedAt: null }],
     ['a pause came after the reading', { lastPauseAt: late }],
@@ -259,7 +308,7 @@ describe('properties', () => {
     );
   });
 
-  it('give leftMinor 0 only with the three conditions or with nothing above spending', async () => {
+  it('give leftMinor what was read only with the three conditions, else what is above spending', async () => {
     const instant = fc.integer({ min: 1, max: 5 }).map((day) => `2027-03-0${day}T00:00:00.000Z`);
     const facts = fc.record({
       balance: fc.option(fc.record({ minor: fc.constantFrom(-1, 0, 1), readAt: instant })),
@@ -272,7 +321,6 @@ describe('properties', () => {
         const { balance } = f;
         const proven =
           balance !== null &&
-          balance.minor <= 0 &&
           [f.lastDepositEndedAt, f.lastPauseAt].every((at) => at === null || balance.readAt > at) &&
           (f.lastDepositEndedAt !== null ||
             !a.rows.some((r) => r.cause !== 'loss' && r.state === 'done')) &&
@@ -283,7 +331,7 @@ describe('properties', () => {
               (['sending', 'unknown'].includes(r.state) ||
                 (r.state === 'failed' && r.failedHow === 'silence')),
           );
-        expect(leftMinor(a, f)).toBe(proven ? 0 : above);
+        expect(leftMinor(a, f)).toBe(proven ? Math.max(0, balance.minor) : above);
       }),
       run,
     );

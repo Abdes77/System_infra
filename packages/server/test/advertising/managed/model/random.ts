@@ -1,7 +1,8 @@
 // Random histories of one TikTok account (Q41.1282): up to 60 days, most of them over a month's turn.
 // A history is plain data, so fast-check can shrink it; `runHistory` plays it with the rules it is given.
 import * as fc from 'fast-check';
-import { DAY, HOUR, type Plan } from './platform.ts';
+import { isOwn } from './books.ts';
+import { type BalanceTax, DAY, HOUR, type Plan } from './platform.ts';
 import type { Rules } from './rules.ts';
 import { type Account, World, type Wrong } from './world.ts';
 
@@ -36,6 +37,19 @@ const answer = fc.record({
   early,
   tax,
 });
+/** Tax that TikTok takes out of the balance, by what was spent: the same day or up to 3 days later. */
+const balanceTax = fc.oneof(
+  often(1, fc.constant(null)),
+  often(
+    2,
+    fc.record({
+      percent: minor(0, 11),
+      after: hours(0, 72),
+      heldFor: fc.oneof(often(3, fc.constant(0)), often(1, hours(1, 72))),
+      listedAfter: fc.oneof(often(4, fc.constant(null)), often(1, hours(0, 24))),
+    }),
+  ),
+);
 type Answer = typeof answer extends fc.Arbitrary<infer T> ? T : never;
 
 const event = fc.oneof(
@@ -46,8 +60,9 @@ const event = fc.oneof(
     fc.record({
       kind: fc.constant('spent' as const),
       percent: minor(10, 100),
-      lag: hours(0, 24),
+      lag: fc.oneof(often(1, hours(0, 24)), often(1, fc.constant(DAY))),
       listed: fc.oneof(often(5, fc.constant(false)), often(1, fc.constant(true))),
+      tax: balanceTax,
     }),
   ),
   often(4, fc.constant({ kind: 'job' as const })),
@@ -117,11 +132,20 @@ export interface Played {
   wrong: Set<Wrong>;
   /** How often each kind of event really happened, by its name. */
   kinds: Map<string, number>;
+  /** How far tax that no list had shown yet took us above what was received and our cost (TADM-F7). */
+  unlistedTax: number;
+  /**
+   * The truth at the end: really spent and still there. `mostEver`: how far the two together ever were above the
+   * money paid until then; 0 or below when the customer never got more than it paid.
+   */
+  readonly truth: { spentMinor: number; balanceMinor: number; mostEver: number };
 }
 
 const MINUTE_MS = 60_000;
 const FIRST_OF_MONTH = Date.UTC(2027, 0, 1);
 const DAILY = 4 * HOUR;
+/** The balance is read once more late in the day, so the reading that is kept of a day is a late one. */
+const EVENING = 23 * HOUR;
 /** Quiet days at the end, so that what must happen within 8 days can be seen missing. */
 const AFTER = 10 * DAY;
 /** Nothing moves later than this after it was sent. */
@@ -137,10 +161,13 @@ export function runHistory(given: History, rules: Rules): Played {
 class Run implements Played {
   readonly wrong = new Set<Wrong>();
   readonly kinds = new Map<string, number>();
+  unlistedTax = 0;
+  readonly truth = { spentMinor: 0, balanceMinor: 0, mostEver: Number.NEGATIVE_INFINITY };
   readonly world: World;
   private readonly account: Account;
   private readonly answers: Answer[];
   private daily = DAILY;
+  private evening = EVENING;
 
   constructor(
     private readonly given: History,
@@ -157,7 +184,16 @@ class Run implements Played {
   }
 
   private count(sent: boolean): void {
-    if (this.world.over()) this.wrong.add('over');
+    const { spentMinor, balanceMinor } = this.account.platform;
+    const above = spentMinor + balanceMinor - this.world.receivedMinor;
+    const mostEver = Math.max(this.truth.mostEver, above);
+    Object.assign(this.truth, { spentMinor, balanceMinor, mostEver });
+    if (sent) {
+      const { over, out, unlistedTax } = this.world.bounds();
+      if (over) this.wrong.add('over');
+      if (out) this.wrong.add('out');
+      this.unlistedTax = Math.max(this.unlistedTax, unlistedTax);
+    }
     for (const wrong of this.account.count(this.given, sent)) this.wrong.add(wrong);
   }
 
@@ -173,7 +209,9 @@ class Run implements Played {
       const cannot = platform.plans.length > 0 || (refused && next?.how !== 'refused');
       if (!cannot) this.answers.shift();
       this.happened(cannot ? 'answer_cannot' : `answer_${next?.how ?? 'given'}`);
-      if (next?.tax && !refused && next.how !== 'lost_and_never_done') this.happened('tax');
+      const moves = !refused && next?.how !== 'lost_and_never_done';
+      const minor = Math.floor((Math.abs(sent) * (next?.tax?.percent ?? 0)) / 100);
+      if (moves && minor > 0) this.happened(sent < 0 ? 'tax_back' : `tax_${next?.tax?.how}`);
     }
     this.count(sent > 0);
     return sent;
@@ -194,7 +232,8 @@ class Run implements Played {
     const { books, platform } = account;
     while (world.now() < to) {
       const again = books.listOwed ? platform.darkUntil : Number.POSITIVE_INFINITY;
-      const next = Math.min(to, this.daily, books.nextLookAt(), platform.nextAt(), again);
+      const own = Math.min(this.daily, this.evening);
+      const next = Math.min(to, own, books.nextLookAt(), platform.nextAt(), again);
       const { suspended } = platform;
       const { to: turn } = world.month(world.now());
       world.moveTo(next);
@@ -205,9 +244,15 @@ class Run implements Played {
       if (next === this.daily) {
         this.daily += DAY;
         books.read();
+        if (account.leaves()) this.wrong.add('left');
         this.list();
         books.staff(SETTLED, given.staffDays * DAY);
+        if (account.loses(() => books.writeOffByJob()) > 0) this.happened('written_off_by_job');
         this.job();
+      }
+      if (next === this.evening) {
+        this.evening += DAY;
+        books.read();
       }
       this.count(false);
     }
@@ -231,7 +276,16 @@ class Run implements Played {
       case 'spent': {
         const minor = Math.ceil((balance * one.percent) / 100);
         if (minor <= 0) return false;
-        platform.spend(minor, world.now() + one.lag);
+        const taken = Math.floor((minor * (one.tax?.percent ?? 0)) / 100);
+        const tax: BalanceTax | null = one.tax && taken > 0 ? { ...one.tax, minor: taken } : null;
+        if (tax) {
+          this.happened('tax_balance');
+          if (tax.heldFor > 0) this.happened('tax_balance_held');
+          if (tax.listedAfter !== null) this.happened('tax_balance_listed');
+          const { to } = world.month(world.now());
+          if (world.now() + tax.after >= to) this.happened('tax_balance_after_the_turn');
+        }
+        platform.spend(minor, world.now() + one.lag, tax);
         if (one.listed) {
           platform.unclear(-minor, 0);
           this.happened('spent_and_listed');
@@ -251,7 +305,7 @@ class Run implements Played {
         platform.goDark(one.minutes);
         return true;
       case 'by_hand': {
-        const last = books.rows.findLast((row) => row.sentAt !== null)?.deltaMinor ?? 0;
+        const last = books.rows.findLast(isOwn)?.deltaMinor ?? 0;
         const minor = one.same && last !== 0 ? Math.abs(last) : one.minor;
         if (!platform.byHand(one.back ? -minor : minor, one.listedAfter, one.clear)) return false;
         this.happened(one.clear ? 'by_hand_clear' : 'by_hand_unclear');
@@ -285,10 +339,14 @@ class Run implements Played {
         return true;
       case 'written_off': {
         books.read();
-        const most = Math.min(books.missingForAWeek(), books.mayWriteOff());
-        const minor = Math.ceil((most * one.percent) / 100);
+        const minor = Math.ceil((books.mayWriteOff() * one.percent) / 100);
         if (minor <= 0) return false;
-        books.writeOff(minor);
+        this.account.loses(() => {
+          books.writeOff(minor);
+          return minor;
+        });
+        // What that frees is sent at once, also while figures are still late.
+        this.job();
         return true;
       }
     }

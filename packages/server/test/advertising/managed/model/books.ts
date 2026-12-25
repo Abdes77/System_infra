@@ -5,6 +5,7 @@ import type {
   AccountMoney,
   DepositFact,
 } from '../../../../src/advertising/managed/deposit-amount.ts';
+import type { DatedReading } from '../../../../src/advertising/managed/deposit-gap.ts';
 import { type Answers, DAY, HOUR } from './platform.ts';
 import type { Rules } from './rules.ts';
 
@@ -16,8 +17,7 @@ export interface Row extends DepositFact {
   reads: number;
   lastCompleteAt: number | null;
   lookedAt: number;
-  /** When it ended (`done`, `failed`), and in which order things happened. */
-  endedAt: number | null;
+  /** In which order things happened. */
   claimed: number;
   ended: number;
 }
@@ -36,6 +36,8 @@ type Ask = Parameters<Rules['amountBack']>[0]['ask'];
 const WEEK = 7 * DAY;
 export const isOpen = (row: DepositFact) => row.state === 'sending' || row.state === 'unknown';
 export const isSilent = (row: DepositFact) => row.state === 'failed' && row.failedHow === 'silence';
+/** A deposit our job sent: no loss, and none that only the list told us of. */
+export const isOwn = (row: DepositFact) => row.cause !== 'outside' && row.cause !== 'loss';
 
 export class Books {
   readonly rows: Row[] = [];
@@ -44,10 +46,12 @@ export class Books {
   lastPauseAt: number | null = null;
   /** The last list broke off and is read again as soon as that is possible. */
   listOwed = false;
-  private lastCompleteAt: number | null = null;
+  /** The last reading of each day, the newest 21 (contract section 7). */
+  readings: DatedReading[] = [];
+  /** Since when every reading found the account suspended. Such a 0 is no dated reading: see `gap`. */
+  private suspendedSince: { day: string; at: string } | null = null;
+  lastCompleteAt: number | null = null;
   private lastLongAt: number | null = null;
-  /** What could be written off, at each reading. */
-  private gaps: { at: number; minor: number }[] = [];
   private order = 0;
   private readonly openedAt: number;
 
@@ -75,7 +79,7 @@ export class Books {
       balanceMinor: reading.minor,
     });
     for (const row of this.rows) {
-      if (row.cause === 'outside' || row.cause === 'loss') continue;
+      if (!isOwn(row)) continue;
       const never = row.state === 'failed' && row.failedHow !== 'silence';
       if (row.deltaMinor > 0 && row.claimed > reading.order && !never) seen += row.deltaMinor;
       if (row.deltaMinor < 0 && row.ended > reading.order && row.state === 'done') {
@@ -116,13 +120,14 @@ export class Books {
       sentAt: null,
       transactionId: null,
       transfer: true,
+      netMinor: null,
       sentMinute: now,
       balanceBefore: this.reading?.minor ?? 0,
       balanceSince: null,
       reads: 0,
       lastCompleteAt: null,
       lookedAt: now,
-      endedAt: null,
+      endedAt: row.state === undefined ? this.tenant.instant(now) : null,
       claimed: this.order,
       ended: 0,
       ...row,
@@ -133,18 +138,24 @@ export class Books {
 
   private end(row: Row, state: 'done' | 'failed', failedHow: Row['failedHow'] = null): void {
     this.order += 1;
-    Object.assign(row, { state, failedHow, ended: this.order, endedAt: this.tenant.now() });
+    const endedAt = this.tenant.instant(this.tenant.now());
+    Object.assign(row, { state, failedHow, ended: this.order, endedAt });
   }
 
-  /** A loss, or above 0 its reversal; both lower or raise the two figures of the month (Q41.1240). */
-  private bookLoss(deltaMinor: number): void {
-    this.add({ deltaMinor, cause: 'loss' });
+  /** The two figures of the month follow what is ours from now on (Q41.1240); below 0 they rise again. */
+  private lowerBase(byMinor: number): void {
     const { month, baseMinor, outMinor } = this.base;
     this.base = {
       month,
-      baseMinor: baseMinor === null ? null : baseMinor + deltaMinor,
-      outMinor: outMinor === null ? null : outMinor + deltaMinor,
+      baseMinor: baseMinor === null ? null : baseMinor - byMinor,
+      outMinor: outMinor === null ? null : outMinor - byMinor,
     };
+  }
+
+  /** A loss, or above 0 its reversal. */
+  private bookLoss(deltaMinor: number): void {
+    this.add({ deltaMinor, cause: 'loss' });
+    this.lowerBase(-deltaMinor);
   }
 
   /** A reading of the balance, with all that hangs on it. Answers the loss it reverses. */
@@ -154,7 +165,9 @@ export class Books {
     this.order += 1;
     const spentMinor = this.figures().totalMinor;
     this.reading = { spentMinor, minor, at: now, order: this.order };
-    const reversed = this.rules.lossToReverse(this.money(), minor);
+    // The first reading that succeeds: what was written off while nobody could read the balance is taken back.
+    const unreadSince = this.answers.suspended ? null : (this.suspendedSince?.at ?? null);
+    const reversed = this.rules.lossToReverse(this.money(), minor, unreadSince);
     if (reversed > 0) this.bookLoss(reversed);
     const month = this.tenant.month(now).name;
     const outMinor = this.rules.outAtReading(this.money(), minor);
@@ -163,12 +176,20 @@ export class Books {
       const since = row.balanceSince ?? minor;
       row.balanceSince = row.deltaMinor > 0 ? Math.max(since, minor) : Math.min(since, minor);
     }
-    this.gaps.push({ at: now, minor: this.mayWriteOff() });
+    const askedAt = this.tenant.instant(now);
+    const day = askedAt.slice(0, 10);
+    if (this.answers.suspended) {
+      this.suspendedSince ??= { day, at: askedAt };
+      return reversed;
+    }
+    this.suspendedSince = null;
+    const before = this.readings.filter((one) => one.day !== day);
+    this.readings = [...before, { day, askedAt, balanceMinor: minor }].slice(-21);
     return reversed;
   }
 
-  /** Reads the list and gives its entries to the rows; false when the reading broke off. */
-  list(): boolean {
+  /** Reads the list and gives its entries to the rows; false when the reading broke off. `long`: 35 days back. */
+  list(long = false): boolean {
     const now = this.tenant.now();
     const { instant } = this.tenant;
     const at = (minute: number | null) => (minute === null ? null : instant(minute));
@@ -177,7 +198,7 @@ export class Books {
         ? instant(this.openedAt - HOUR)
         : this.rules.readListFrom({
             lastCompleteAt: at(this.lastCompleteAt),
-            lastLongAt: at(this.lastLongAt),
+            lastLongAt: long ? null : at(this.lastLongAt),
             now: instant(now),
           });
     const entries = this.answers.list(from);
@@ -185,24 +206,30 @@ export class Books {
     if (entries === null) return false;
     const { matched, outside } = this.rules.matchTransfers(this.answers.id, this.rows, entries);
     let backFound = false;
-    for (const { depositId, entry } of matched) {
+    for (const { depositId, entry, netMinor } of matched) {
       const row = this.rows.find((one) => one.id === depositId);
       if (!row) throw new Error(`no row ${depositId}`);
-      if (row.transactionId === entry.id) continue;
+      if (row.transactionId === entry.id && row.netMinor === netMinor) continue;
       if (row.state !== 'done') {
         backFound ||= row.deltaMinor < 0;
         this.end(row, 'done');
+      } else if (netMinor !== null && row.deltaMinor > netMinor && netMinor > 0) {
+        // Tax inside a deposit that counted whole until now: it is our cost from here on.
+        this.lowerBase(row.deltaMinor - netMinor);
       }
       row.transactionId = entry.id;
       row.movedMinor = entry.outOfCenterMinor;
+      row.netMinor = netMinor;
     }
-    for (const entry of outside) {
-      const { id, deltaMinor, outOfCenterMinor: movedMinor, transfer } = entry;
+    for (const { id, deltaMinor, outOfCenterMinor: movedMinor, transfer, at: sentAt } of outside) {
       backFound ||= transfer && deltaMinor < 0;
-      this.add({ deltaMinor, movedMinor, cause: 'outside', transactionId: id, transfer });
+      const known = { movedMinor, netMinor: deltaMinor, transactionId: id, transfer, sentAt };
+      this.add({ deltaMinor, cause: 'outside', ...known });
     }
     this.lastCompleteAt = now;
-    if (from <= instant(now - 35 * DAY)) this.lastLongAt = now;
+    // From the first day of the account is as long as it can be.
+    const longBack = Math.max(now - 35 * DAY, this.openedAt - HOUR);
+    if (from <= instant(longBack)) this.lastLongAt = now;
     for (const row of this.rows.filter(isOpen)) {
       row.reads += 1;
       row.lastCompleteAt = now;
@@ -281,7 +308,7 @@ export class Books {
     const today = this.rows.filter(
       (row) =>
         row.deltaMinor > 0 &&
-        row.sentAt !== null &&
+        isOwn(row) &&
         row.sentMinute > from &&
         (row.state === 'done' || isOpen(row)),
     );
@@ -324,16 +351,38 @@ export class Books {
     return this.sendIn(needMinor, limitMinor, minInMinor);
   }
 
-  /** What staff may still write off now. */
-  mayWriteOff(): number {
-    return this.rules.lossRoom(this.money(), this.reading?.minor ?? 0) - this.lossesMinor();
+  /**
+   * The gap that the dated readings prove now, with the spending through the day of the one that counts. What a
+   * suspended account keeps is written off by staff alone, like that of a closed one nobody can read, and only
+   * while it is suspended: were its 0 a reading like any other, it would prove a loss a week after the money came
+   * back.
+   */
+  private gap(by: 'staff' | 'job'): { gapMinor: number; spentThroughMinor: number } {
+    // The daily look misses an entry that is listed more than 48 hours late, such as money that came back by
+    // hand. So before anything is written off the list is read from 35 days back.
+    const first = this.gapSince(by, this.lastCompleteAt);
+    if (first.gapMinor === 0 || !this.list(true)) return { ...first, gapMinor: 0 };
+    return this.gapSince(by, this.lastLongAt);
   }
 
-  /** What is missing at every reading of the last 7 days; 0 when it was not watched so long. */
-  missingForAWeek(): number {
-    const from = this.tenant.now() - WEEK;
-    const before = this.gaps.findLastIndex((gap) => gap.at <= from);
-    return before < 0 ? 0 : Math.min(...this.gaps.slice(before).map((gap) => gap.minor));
+  private gapSince(by: 'staff' | 'job', listReadAt: number | null) {
+    const { instant } = this.tenant;
+    const reading = this.rules.gapReading({
+      rows: this.rows,
+      readings: this.readings,
+      listReadAt: listReadAt === null ? null : instant(listReadAt),
+      closedUnreadSince: by === 'staff' ? this.suspendedSince : null,
+      now: instant(this.tenant.now()),
+    });
+    if (reading === null) return { gapMinor: 0, spentThroughMinor: 0 };
+    const spentThroughMinor = this.rules.spentThrough(this.answers.figuresThrough(reading.day));
+    const gapMinor = this.rules.gapMinor({ rows: this.rows, reading, spentThroughMinor });
+    return { gapMinor, spentThroughMinor: spentThroughMinor ?? 0 };
+  }
+
+  /** What staff may write off now. */
+  mayWriteOff(): number {
+    return this.gap('staff').gapMinor;
   }
 
   writeOff(minor: number): void {
@@ -341,18 +390,33 @@ export class Books {
     this.bookLoss(-minor);
   }
 
+  /** The daily job writes off by itself what tax can be (contract section 6, point 36). Answers how much. */
+  writeOffByJob(): number {
+    const minor = this.rules.autoWriteOff({
+      ...this.gap('job'),
+      standingMinor: this.lossesMinor(),
+    });
+    if (minor > 0) this.bookLoss(-minor);
+    return minor;
+  }
+
   /**
    * Staff look at TikTok's page, `takes` after they were asked: at an entry of an unclear type, and at a row in
    * doubt or silent once nothing can move any more, for it or for another row of the same amount: TikTok's
-   * page does not say which of the two an entry is. They answer right; an entry that another row has is no
-   * proof for this one.
+   * page does not say which of the two an entry is. They answer right: it arrived when the page has an entry
+   * more than our list, its own or, when another row took that, the one of that row.
    */
   staff(settledAfter: number, takes: number): void {
     const now = this.tenant.now();
     const page = this.answers.page();
-    const taken = new Set(this.rows.map((row) => row.transactionId));
+    const arrived = (row: Row): boolean => {
+      const own = page.find((entry) => entry.request === row.id);
+      const holder = this.rows.find((one) => own && one.transactionId === own.id);
+      if (!own || !holder) return own !== undefined;
+      return holder !== row && isOwn(holder) && arrived(holder);
+    };
     for (const row of this.rows) {
-      const alike = this.rows.filter((one) => one.sentAt && one.deltaMinor === row.deltaMinor);
+      const alike = this.rows.filter((one) => isOwn(one) && one.deltaMinor === row.deltaMinor);
       const lastSent = Math.max(...alike.map((one) => one.sentMinute));
       const asked = isOpen(row) || isSilent(row) ? lastSent + settledAfter : row.sentMinute;
       if (now < asked + takes) continue;
@@ -361,7 +425,7 @@ export class Books {
         else this.end(row, 'failed', 'staff');
       }
       if (!isOpen(row) && !isSilent(row)) continue;
-      const there = page.some((entry) => entry.request === row.id && !taken.has(entry.id));
+      const there = arrived(row);
       this.end(row, there ? 'done' : 'failed', there ? null : 'staff');
     }
   }
@@ -369,10 +433,10 @@ export class Books {
   /** What may still lie there when nobody looks any more (Q41.1202). */
   leftMinor(): number {
     const { instant } = this.tenant;
-    const ends = this.rows.flatMap((row) => row.endedAt ?? []);
+    const ends = this.rows.flatMap((row) => (row.cause === 'loss' ? [] : (row.endedAt ?? [])));
     return this.rules.leftMinor(this.money(), {
       balance: this.reading && { minor: this.reading.minor, readAt: instant(this.reading.at) },
-      lastDepositEndedAt: ends.length === 0 ? null : instant(Math.max(...ends)),
+      lastDepositEndedAt: ends.sort().at(-1) ?? null,
       lastPauseAt: this.lastPauseAt === null ? null : instant(this.lastPauseAt),
     });
   }

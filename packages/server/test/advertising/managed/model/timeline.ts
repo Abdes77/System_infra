@@ -1,6 +1,7 @@
 // Plays a timeline of `attacks/money-*.json` as it is written and answers every place where the rules
 // come to something else.
 import type { MoneyTimeline } from '../expected/read.ts';
+import { isOwn } from './books.ts';
 import { HOUR } from './platform.ts';
 import type { Rules } from './rules.ts';
 import { World } from './world.ts';
@@ -51,7 +52,7 @@ export function playTimeline(timeline: MoneyTimeline, rules: Rules): string[] {
             'sent' in one && one.sent && one.account === step.account ? one.sent.deposit : [],
           )
           .indexOf(id ?? '');
-        return books.rows.filter((one) => one.sentAt !== null)[at];
+        return books.rows.filter(isOwn)[at];
       };
       switch (step.event) {
         case 'in':
@@ -105,6 +106,8 @@ export function playTimeline(timeline: MoneyTimeline, rules: Rules): string[] {
           same('lifted', platform.balance(), step.minor);
           break;
         case 'written_off':
+          // The list is read every day (Q41.1242); the timelines name only the reads that find something.
+          books.list();
           same('to write off', books.mayWriteOff(), step.minor);
           if (books.mayWriteOff() >= step.minor) books.writeOff(step.minor);
           break;

@@ -115,6 +115,9 @@ const deposit = (over: Partial<DepositFact> & { deltaMinor: number }): DepositFa
   sentAt: NOW,
   transactionId: null,
   transfer: true,
+  // TikTok's amount without tax is written and read by the store of the deposits (TADMS18d), not here.
+  netMinor: null,
+  endedAt: over.state === undefined || over.state === 'done' ? NOW : null,
   ...over,
 });
 
@@ -173,10 +176,16 @@ const choiceOf = (row: RequestRow | null, now: string): ChoiceInput => ({
 /** The stored deposits and the last look at the money of one account, in the shape of the rules. */
 const moneyOf = (db: TenantDb, accountId: string, spentMinor: number): Promise<AccountMoney> =>
   db.read(async (tx) => {
-    const rows = await tx.query<Omit<DepositFact, 'sentAt'> & { sentAt: Date | null }>(
+    const rows = await tx.query<
+      Omit<DepositFact, 'sentAt' | 'endedAt' | 'netMinor'> & {
+        sentAt: Date | null;
+        endedAt: Date | null;
+      }
+    >(
       `select id, delta_minor::float8 as "deltaMinor", moved_minor::float8 as "movedMinor", cause,
               state, failed_how as "failedHow", sent_at as "sentAt",
-              transaction_id as "transactionId", is_transfer as transfer
+              transaction_id as "transactionId", is_transfer as transfer,
+              ended_at as "endedAt"
          from tenant.ads_deposits where account_id = $1::uuid order by id`,
       [accountId],
     );
@@ -185,7 +194,12 @@ const moneyOf = (db: TenantDb, accountId: string, spentMinor: number): Promise<A
       [accountId],
     );
     return {
-      rows: rows.map((row) => ({ ...row, sentAt: row.sentAt?.toISOString() ?? null })),
+      rows: rows.map((row) => ({
+        ...row,
+        netMinor: null,
+        sentAt: row.sentAt?.toISOString() ?? null,
+        endedAt: row.endedAt?.toISOString() ?? null,
+      })),
       spentMinor,
       seenMinor: balance?.seen ?? null,
     };
@@ -211,7 +225,7 @@ const store = (c: Customer, accountId: string, seenMinor: number) =>
           d.sentAt,
           d.transactionId,
           d.failedHow,
-          d.state === 'done' ? NOW : null,
+          d.endedAt,
           d.transfer,
         ],
       );
@@ -390,7 +404,7 @@ describe('two tenants from their details to their money', () => {
       transfer: true,
     };
     expect(matchTransfers(a.externalId, moneyA.rows, [entry])).toEqual({
-      matched: [{ depositId: a.deposits[2]?.id, entry }],
+      matched: [{ depositId: a.deposits[2]?.id, entry, netMinor: 5_000 }],
       outside: [],
     });
     expect(() => matchTransfers(b.externalId, moneyB.rows, [entry])).toThrow('another account');

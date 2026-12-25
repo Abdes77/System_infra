@@ -1,0 +1,32 @@
+{
+ "step": "TADMS20e",
+ "at": "2026-12-25T11:25:39.620Z",
+ "exit": 0,
+ "seconds": 2878,
+ "files": 2553,
+ "tests": 112025,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "9b5905eef144af48410a6449e85d6394f698721a4e3123451d8cdab12f40d1e7",
+ "code": {
+  "packages/server/src/advertising/managed/deposit-amount.ts": "bf25ab311330ade36c1acab972693c13150f77e1f429922ee03542ebfb7204f1",
+  "packages/server/src/advertising/managed/deposit-gap.ts": "e6a618700ab20089992c40fcb2a95d37e06f9c0846f4b62150e44cb76aaf2c07",
+  "packages/server/src/advertising/managed/deposit-loss.ts": "fe3433f8e74258d5caa34111db6b8cc5af54a778aa61ee3e7c671735ad208562",
+  "packages/server/src/advertising/managed/deposit-match.ts": "c9cd0572335ae3eb5a8ba1fb30038637746e52f00b6560472f7c3f3df30c2bff",
+  "packages/server/test/advertising/managed/deposit-amount.test.ts": "bccf85b9f305582422e495bf0b86edb2418a05d79449cf1343a9fb8267d6fd8d",
+  "packages/server/test/advertising/managed/deposit-gap.test.ts": "4aae379dffca360d63956c829a3ec67a8e09fd3309363694627e0ae1010ddcf4",
+  "packages/server/test/advertising/managed/deposit-loss.test.ts": "ccd54fd58b570d0f2da78ecb04bdc79200ad4f7651177d55dbc189fe729179ea",
+  "packages/server/test/advertising/managed/deposit-match.test.ts": "de933d1e126e29e604489f60c543b03fef3440797d5e279c27632464c3d73323",
+  "packages/server/test/advertising/managed/expected/expected.test.ts": "619e6eb316bb1b94e6b9544c8ed5ffc9e2b004132fa806471d63302219486351",
+  "packages/server/test/advertising/managed/expected/money.json": "3479b6e4a76c6e00ed6e323cd2fbf99c0c5785ec3f58f38eb67b3679673ab71c",
+  "packages/server/test/advertising/managed/expected/read.ts": "e2e237f679d7d662dcd328c2a1699940e91aaf1fe9bebd33d0ade5bdf963e76e",
+  "packages/server/test/advertising/managed/free-half.test.ts": "6ad592ce47110aeb6ebc5325bab972689e59658d8b152792e4683f6fac1ff30a",
+  "packages/server/test/advertising/managed/model/books.ts": "565449418c7dd818da28a062d15449dd483d8e3e2f770e30707a302fdf7febe8",
+  "packages/server/test/advertising/managed/model/model.test.ts": "ce3ec7979f01d14e1369055904bbfe8656aaa8f0792b37f4edcc2b6c1a98a4d7",
+  "packages/server/test/advertising/managed/model/platform.ts": "f21e067ca85edcefbf7a240399753772325b9117e6ce9f5c1d63dd14bad70d45",
+  "packages/server/test/advertising/managed/model/random.ts": "c938fe565c35d2631c5dbcc2b71046e6ca1850e61e06272bdf93a1018d749677",
+  "packages/server/test/advertising/managed/model/rules.ts": "71dfd5ca0d90b9bb025de6306d4582b661410397845cf10360980b43ca971dcb",
+  "packages/server/test/advertising/managed/model/timeline.ts": "80970b41c38f8cc5e91739b135650f45e3500ee2168640ce4c33745706c43179",
+  "packages/server/test/advertising/managed/model/world.ts": "6a3a5dcced8870b8535dafc7f84fce1417715de9e62328c00647d907a8887464"
+ }
+}

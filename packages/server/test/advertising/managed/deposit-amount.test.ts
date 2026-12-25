@@ -1,4 +1,4 @@
-// How much money may move (Q41.1240): the thirty states worked out by hand (but their members `back`,
+// How much money may move (Q41.1240): the states worked out by hand (but their members `back`,
 // which are the rules of deposit-loss.ts), single rules, and seeded properties.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -51,6 +51,8 @@ const row = (deltaMinor: number, more: Partial<DepositFact> = {}): DepositFact =
   sentAt: null,
   transactionId: null,
   transfer: true,
+  netMinor: null,
+  endedAt: null,
   ...more,
 });
 
@@ -63,7 +65,7 @@ const account = (rows: DepositFact[], spentMinor = 0): AccountMoney => ({
 describe('the states worked out by hand', () => {
   const states = moneyStates();
 
-  it('are thirty', () => expect(states).toHaveLength(30));
+  it('are thirty-five', () => expect(states).toHaveLength(35));
 
   it.each(states)('$id', (state) => {
     const { back: _back, ...expected } = state.expect;
@@ -79,6 +81,21 @@ describe('single rules', () => {
       expect(putIn(account([paid, row(-30, { state })]))).toBe(100);
     }
     expect(putIn(account([paid, row(-30, { movedMinor: -40 })]))).toBe(70);
+  });
+
+  it('tax on top does not touch the customer', () => {
+    // 100.00 received and asked for, 119.00 taken, 100.00 arrived: the 19.00 are ours.
+    const rows = [row(10_000, { movedMinor: 11_900, netMinor: 10_000, transactionId: 't1' })];
+    const put = putIn({ rows, spentMinor: 0, seenMinor: 10_000 });
+    expect(freeMinor({ receivedMinor: 10_000, costs: [], putIns: [put] })).toBe(0);
+  });
+
+  it('an entry that says that nothing arrived proves no tax: money in counts with the higher amount', () => {
+    const found = (netMinor: number, movedMinor = 119) =>
+      putIn(account([row(100, { movedMinor, netMinor, transactionId: 't1' })]));
+    expect([found(0), found(-100), found(0, 100)]).toEqual([119, 119, 100]);
+    // One unit arrived, says the entry: that is believed, and the rest is our cost.
+    expect(found(1)).toBe(1);
   });
 
   it('adds the losses back only when asked, with their exact amount', () => {

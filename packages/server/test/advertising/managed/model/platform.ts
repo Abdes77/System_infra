@@ -18,12 +18,27 @@ export interface Plan {
   tax: { how: 'inside' | 'top'; percent: number } | null;
 }
 
+/** The third kind of tax: TikTok takes it out of the balance by what was spent, and no figure has it. */
+export interface BalanceTax {
+  minor: number;
+  /** Taken this long after the spending. */
+  after: number;
+  /** The balance that is read still holds it for so long after it was taken. */
+  heldFor: number;
+  /** The list has it as an entry of an unclear type, this long after; null: never. */
+  listedAfter: number | null;
+}
+
 /** All that our side can ever learn of an account. */
 export interface Answers {
   readonly id: string;
   readBalance(): number;
+  /** The platform says that it suspended the account; its balance then reads 0. */
+  readonly suspended: boolean;
   /** The spending in the figures by now, up to 24 hours late. */
   figures(monthStart: number): { totalMinor: number; monthMinor: number };
+  /** The spending known through a day (`YYYY-MM-DD`), and whether every day up to it is settled. */
+  figuresThrough(day: string): { minor: number; settled: boolean };
   /** Null: the reading broke off. `from` and the entries' times are instants. */
   list(from: string): TransferEntry[] | null;
   /** `request`: our row. */
@@ -69,6 +84,12 @@ export class Platform implements Answers {
   outMinor = 0;
   /** What ever went in, tax included; never lowered. */
   inMinor = 0;
+  /** What arrived in the account of our money, less what left it for us. */
+  arrivedMinor = 0;
+  /** What TikTok gave as a credit. */
+  creditMinor = 0;
+  /** The tax that was taken out of the balance, each with its minute. */
+  readonly taken: { at: number; minor: number; heldUntil: number }[] = [];
   /** Somebody moved money by hand, TikTok gave a credit, or it suspended the account. */
   touched = false;
   darkUntil = 0;
@@ -79,12 +100,11 @@ export class Platform implements Answers {
   private pending: { at: number; deltaMinor: number; plan: Plan; request: string }[] = [];
   private spending: { at: number; knownAt: number; minor: number }[] = [];
   private lifts: { at: number; keepsPercent: number }[] = [];
+  private taxes: { at: number; tax: BalanceTax }[] = [];
 
   constructor(
     readonly id: string,
     private readonly instant: (minute: number) => string,
-    /** Told at once what leaves us and stands in no row of ours: tax on top, or money put in by hand. */
-    private readonly unasked: (minor: number) => void,
     private readonly read: () => void,
   ) {}
 
@@ -93,8 +113,15 @@ export class Platform implements Answers {
     return this.balance();
   }
 
+  /** As the platform shows it: nothing of a suspended account, and tax that it took still in it for a while. */
   balance(): number {
-    return this.suspended ? 0 : this.balanceMinor;
+    return this.suspended ? 0 : this.balanceMinor + this.heldSince(this.now);
+  }
+
+  /** The tax taken by then that a reading of that minute still shows. */
+  heldSince(minute: number): number {
+    const held = this.taken.filter((one) => one.at <= minute && one.heldUntil > minute);
+    return held.reduce((sum, one) => sum + one.minor, 0);
   }
 
   figures(monthStart: number) {
@@ -106,6 +133,16 @@ export class Platform implements Answers {
       if (day.at >= monthStart) monthMinor += day.minor;
     }
     return { totalMinor, monthMinor };
+  }
+
+  figuresThrough(day: string) {
+    const dayOf = (minute: number) => this.instant(minute).slice(0, 10);
+    const until = this.spending.filter((one) => dayOf(one.at) <= day);
+    const known = until.filter((one) => one.knownAt <= this.now);
+    return {
+      minor: known.reduce((sum, one) => sum + one.minor, 0),
+      settled: dayOf(this.now - DAY) > day && known.length === until.length,
+    };
   }
 
   /** Really spent since then, whatever the figures say. */
@@ -137,7 +174,7 @@ export class Platform implements Answers {
 
   transfer(deltaMinor: number, request: string): Plan['answer'] {
     // A transfer the platform cannot do leaves the plan for the next one.
-    if (this.suspended || this.balanceMinor + deltaMinor < 0) return 'refused';
+    if (this.suspended || (deltaMinor < 0 && this.balanceMinor + deltaMinor < 0)) return 'refused';
     const plan = this.plans.shift() ?? {
       answer: 'done',
       movesAt: this.now,
@@ -148,7 +185,6 @@ export class Platform implements Answers {
     if (plan.answer === 'refused') return 'refused';
     if (plan.movesAt !== null) {
       this.pending.push({ at: plan.movesAt, deltaMinor, plan, request });
-      if (deltaMinor > 0) this.unasked(moved(deltaMinor, plan.tax).outMinor - deltaMinor);
     }
     this.moveTo(this.now);
     return plan.answer;
@@ -156,7 +192,7 @@ export class Platform implements Answers {
 
   /** The next instant at which something happens here by itself. */
   nextAt(): number {
-    const times = [...this.pending, ...this.lifts].map((one) => one.at);
+    const times = [...this.pending, ...this.lifts, ...this.taxes].map((one) => one.at);
     return Math.min(...times, Number.POSITIVE_INFINITY);
   }
 
@@ -164,9 +200,15 @@ export class Platform implements Answers {
     this.now = now;
     for (const { keepsPercent } of this.lifts.filter((one) => one.at <= now)) {
       this.suspended = false;
-      this.balanceMinor -= Math.floor((this.balanceMinor * keepsPercent) / 100);
+      this.balanceMinor -= Math.floor((Math.max(0, this.balanceMinor) * keepsPercent) / 100);
     }
     this.lifts = this.lifts.filter((one) => one.at > now);
+    for (const { tax } of this.taxes.filter((one) => one.at <= now)) {
+      this.balanceMinor -= tax.minor;
+      this.taken.push({ at: now, minor: tax.minor, heldUntil: now + tax.heldFor });
+      if (tax.listedAfter !== null) this.unclear(-tax.minor, tax.listedAfter);
+    }
+    this.taxes = this.taxes.filter((one) => one.at > now);
     const due = this.pending.filter((one) => one.at <= now);
     this.pending = this.pending.filter((one) => one.at > now);
     for (const { deltaMinor, plan, request } of due) {
@@ -196,9 +238,10 @@ export class Platform implements Answers {
     how: Pick<Plan, 'listedAfter' | 'early' | 'tax'>,
     whose: Pick<Entry, 'clear' | 'request' | 'askedMinor'>,
   ): boolean {
-    if (this.balanceMinor + deltaMinor < 0) return false;
+    if (deltaMinor < 0 && this.balanceMinor + deltaMinor < 0) return false;
     const { arrives, outMinor } = moved(deltaMinor, how.tax);
     this.balanceMinor += arrives;
+    this.arrivedMinor += arrives;
     this.outMinor += outMinor;
     this.inMinor += Math.max(0, outMinor);
     this.enter({ deltaMinor: arrives, outMinor, ours: true, ...whose }, how);
@@ -210,7 +253,6 @@ export class Platform implements Answers {
     const how = { listedAfter, early: 0, tax: null };
     const done = this.move(deltaMinor, how, { clear, request: null, askedMinor: 0 });
     if (done) this.touched = true;
-    if (done && deltaMinor > 0) this.unasked(deltaMinor);
     return done;
   }
 
@@ -229,10 +271,12 @@ export class Platform implements Answers {
     });
   }
 
-  spend(minor: number, knownAt: number): void {
+  spend(minor: number, knownAt: number, tax: BalanceTax | null = null): void {
     this.balanceMinor -= minor;
     this.spentMinor += minor;
     this.spending.push({ at: this.now, knownAt, minor });
+    if (tax) this.taxes.push({ at: this.now + tax.after, tax });
+    this.moveTo(this.now);
   }
 
   /** An entry of an unclear type that is no money of ours: spending below 0, a credit above. */
@@ -244,6 +288,7 @@ export class Platform implements Answers {
   /** TikTok gives an advertising credit. */
   credit(minor: number, listedAfter: number): void {
     this.balanceMinor += minor;
+    this.creditMinor += minor;
     this.touched = true;
     this.unclear(minor, listedAfter);
   }

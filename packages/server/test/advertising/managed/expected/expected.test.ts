@@ -21,10 +21,10 @@ function* members(value: unknown, name = ''): Generator<[string, unknown]> {
 }
 
 describe('the expected results', () => {
-  it('are 12 tenants, 30 states of the money and 6 timelines, each id once', () => {
+  it('are 12 tenants, 35 states of the money and 6 timelines, each id once', () => {
     for (const [list, size] of [
       [choiceCases(), 12],
-      [moneyStates(), 30],
+      [moneyStates(), 35],
       [moneyTimelines(), 6],
     ] as const) {
       expect(list).toHaveLength(size);
@@ -43,7 +43,7 @@ describe('the expected results', () => {
         expect(String(value).trim().length, one.id).toBeGreaterThan(10);
       }
     }
-    expect(whys).toBeGreaterThan(12 + 30 + 6);
+    expect(whys).toBeGreaterThan(12 + 35 + 6);
   });
 
   it('are refused when an amount is no safe integer, a why is empty or a member is unknown', () => {

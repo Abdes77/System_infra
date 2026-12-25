@@ -52,10 +52,14 @@ function rank(row: DepositFact, entry: TransferEntry): number | null {
 }
 
 /** The row an amount speaks for: by rank, then the nearest in time, the older, the lower id. */
-function nearest(rows: readonly DepositFact[], entry: TransferEntry): DepositFact | undefined {
+function nearest(
+  rows: readonly DepositFact[],
+  entry: TransferEntry,
+  rankOf: typeof rank = rank,
+): DepositFact | undefined {
   const at = millis(entry.at);
   const candidates = rows.flatMap((row) => {
-    const group = rank(row, entry);
+    const group = rankOf(row, entry);
     if (group === null || row.sentAt === null) return [];
     const sent = millis(row.sentAt);
     return [{ row, group, distance: Math.abs(at - sent), sent }];
@@ -71,24 +75,127 @@ function nearest(rows: readonly DepositFact[], entry: TransferEntry): DepositFac
 }
 
 /**
+ * The amounts of the rows whose entry this one of money back may be although they do not fit it. Its own row
+ * may have taken the entry of another one, which was alike and listed first; then that other row, or one
+ * further on, stands without an entry although its own was read. Empty when no row that has an entry fits:
+ * then its own row still waits for it, or it is none of ours. `found`: the entries given in this call.
+ */
+function amountsAstray(
+  own: readonly DepositFact[],
+  found: ReadonlyMap<string, TransferEntry>,
+  entry: TransferEntry,
+): ReadonlySet<number> {
+  const taken = own.filter((row) => row.transactionId !== null || found.has(row.id));
+  const amounts = new Set([entry.deltaMinor, entry.outOfCenterMinor]);
+  const latest = millis(entry.at) + EARLY_MS;
+  const fits = (row: DepositFact) =>
+    amounts.has(row.deltaMinor) && row.sentAt !== null && millis(row.sentAt) <= latest;
+  if (!taken.some(fits)) return new Set();
+  // From row to row: the entry that took a place, with tax or without, may belong to a row of its amounts.
+  for (let before = 0; before < amounts.size; ) {
+    before = amounts.size;
+    for (const row of taken) {
+      if (!amounts.has(row.deltaMinor)) continue;
+      const other = found.get(row.id);
+      amounts.add(other?.deltaMinor ?? row.netMinor ?? row.deltaMinor);
+      amounts.add(other?.outOfCenterMinor ?? row.movedMinor ?? row.deltaMinor);
+    }
+  }
+  return amounts;
+}
+
+/**
+ * The done row of ours that an entry of money back proves. Such a row counts as returned already, so the entry
+ * may prove something else (`outside`, or a transfer that perhaps never happened) only when it is none of
+ * theirs; else two movements count as three, and the third is sent again. When it is not certain, a done row
+ * without an entry takes it, whenever that was sent: at worst too little counts as returned until the list has
+ * the rest. The row of the amount without tax goes first, or another one hides the tax that the entry shows.
+ * Never for money in: there a row too many only holds money, and a row too few would send it.
+ */
+function doneBack(
+  rows: readonly DepositFact[],
+  open: readonly DepositFact[],
+  found: ReadonlyMap<string, TransferEntry>,
+  entry: TransferEntry,
+): DepositFact | undefined {
+  const ours = (row: DepositFact) =>
+    row.deltaMinor < 0 && row.cause !== 'loss' && row.cause !== 'outside';
+  const astray = amountsAstray(rows.filter(ours), found, entry);
+  return nearest(open, entry, (row) => {
+    if (row.state !== 'done' || !ours(row) || row.transactionId !== null) return null;
+    const fits = rank(row, entry) !== null;
+    if (!fits && !astray.has(row.deltaMinor)) return null;
+    return (row.deltaMinor === entry.deltaMinor ? 0 : 2) + (fits ? 0 : 1);
+  });
+}
+
+/** A deposit in of ours that may have arrived: not refused for certain, and not called failed by staff. */
+function mayHaveArrived(one: DepositFact): boolean {
+  if (one.cause === 'loss' || one.cause === 'outside' || one.sentAt === null) return false;
+  if (one.state === 'failed') return one.failedHow === 'silence';
+  return one.state === 'done' || one.state === 'sending' || one.state === 'unknown';
+}
+
+/**
+ * TikTok's amount without tax for the row an entry is given to; null when it proves no tax inside that deposit.
+ * In 16 and in 18; 16 arrived and 18 were taken: that may be the first with tax on top, and then all of the
+ * second is still on its way. So the entry proves tax inside its row only when it can be no deposit's that asked
+ * for just what arrived. Either none of them was sent by then. Or each of them, whenever it was sent, holds an
+ * entry that can only belong to one of them: just its amount without tax, or tax inside it that was proven the
+ * same way; then they are as many as their entries, and this one is left over. An entry that shows tax on top of
+ * such a deposit, or one that proved nothing, may be another deposit's: in 14, 16 and 18 with 2 on top of the
+ * first two, the entry of the 14 can go to the 16 and the entry of the 16 to the 18, and 46 would count where 48
+ * lie. Until then the row counts whole; the same entry proves the tax when it is read again.
+ */
+function provenNet(
+  row: DepositFact,
+  rows: readonly DepositFact[],
+  given: ReadonlyMap<string, { entry: TransferEntry; netMinor: number | null }>,
+  entry: TransferEntry,
+): number | null {
+  if (entry.deltaMinor <= 0 || entry.deltaMinor >= row.deltaMinor) return entry.deltaMinor;
+  // Less arrived than was asked for, and what was taken is not what was asked for either: an entry known by its
+  // id whose amounts are not this deposit's. What it means nobody knows.
+  if (entry.outOfCenterMinor !== row.deltaMinor) return null;
+  const asked = rows.filter(
+    (one) => one.id !== row.id && one.deltaMinor === entry.deltaMinor && mayHaveArrived(one),
+  );
+  const latest = millis(entry.at) + EARLY_MS;
+  if (!asked.some((one) => one.sentAt !== null && millis(one.sentAt) <= latest)) {
+    return entry.deltaMinor;
+  }
+  const waits = asked.some((one) => {
+    const now = given.get(one.id);
+    const held = one.transactionId !== null;
+    const moved = now ? now.entry.outOfCenterMinor : held ? one.movedMinor : null;
+    const net = now ? now.netMinor : held ? one.netMinor : null;
+    return !(moved === one.deltaMinor && net !== null && net > 0 && net <= one.deltaMinor);
+  });
+  return waits ? null : entry.deltaMinor;
+}
+
+/**
  * accountId: the platform's id that was asked for; an entry of another account throws. `rows` are the
  * deposits of that account. A pair found by the transaction id is in `matched` too, so that an entry
- * stored before is not inserted twice. An entry the list repeats is taken once.
+ * stored before is not inserted twice. An entry the list repeats is taken once. `netMinor` is what is stored of a
+ * pair as TikTok's amount without tax.
  */
 export function matchTransfers(
   accountId: string,
   rows: readonly DepositFact[],
   entries: readonly TransferEntry[],
 ): {
-  matched: { depositId: string; entry: TransferEntry }[];
+  matched: { depositId: string; entry: TransferEntry; netMinor: number | null }[];
   outside: TransferEntry[];
 } {
   if (entries.some((entry) => entry.accountId !== accountId)) {
     throw new Error('the list holds an entry of another account');
   }
-  const matched: { depositId: string; entry: TransferEntry }[] = [];
+  const matched: ReturnType<typeof matchTransfers>['matched'] = [];
   const outside: TransferEntry[] = [];
   const open = [...rows].sort((a, b) => compare(a.id, b.id));
+  const found = new Map<string, TransferEntry>();
+  const given = new Map<string, { entry: TransferEntry; netMinor: number | null }>();
   const seen = new Set<string>();
 
   for (const entry of [...entries].sort(byTime)) {
@@ -96,10 +203,14 @@ export function matchTransfers(
     seen.add(entry.id);
     const row =
       open.find((candidate) => candidate.transactionId === entry.id) ??
+      (entry.transfer && entry.deltaMinor < 0 ? doneBack(rows, open, found, entry) : undefined) ??
       (entry.transfer ? nearest(open, entry) : undefined);
     if (row) {
+      found.set(row.id, entry);
       open.splice(open.indexOf(row), 1);
-      matched.push({ depositId: row.id, entry });
+      const netMinor = row.netMinor ?? provenNet(row, rows, given, entry);
+      given.set(row.id, { entry, netMinor });
+      matched.push({ depositId: row.id, entry, netMinor });
     } else {
       outside.push(entry);
     }

@@ -95,6 +95,8 @@ const depositFact = z.strictObject({
   sentAt: instant.nullable(),
   transactionId: filled.nullable(),
   transfer: z.boolean(),
+  netMinor: minor.nullable(),
+  endedAt: instant.nullable(),
 });
 const moneyGiven = z.strictObject({
   /** `seenMinor` as it is kept: deposits in claimed since the reading added, those back done since off. */
@@ -247,7 +249,7 @@ const read = (name: string, from: URL): unknown =>
 /** The twelve tenants of `choice.json`. */
 export const choiceCases = (): ChoiceCase[] => z.array(choiceCase).parse(read('choice.json', here));
 
-/** The thirty states of `money.json`. */
+/** The thirty-five states of `money.json`. */
 export const moneyStates = (): MoneyState[] => z.array(moneyState).parse(read('money.json', here));
 
 /** The timelines `attacks/money-1.json` to `money-6.json`, in that order. */

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADMS20e",
+    "phase": "review",
+    "attempt": 1,
+    "base": "d0d814faa5761f85d70dbcdc6e5d08acaaecd231",
+    "issued": false,
+    "issued_at": "2026-12-25T11:25:10Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -361,7 +370,7 @@
     },
     "TADMS20e": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADMS05e": {
       "status": "todo",
@@ -515,5 +524,6 @@
   ],
   "watchdog": "trig_016kPRZFoPH1QMohLrhfW7KA",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-25T01:39:00Z"
+  "taken_over_at": "2026-12-25T01:39:00Z",
+  "reason": "no full verify after 12:15 UTC on 25 December; next is TADMS05e"
 }

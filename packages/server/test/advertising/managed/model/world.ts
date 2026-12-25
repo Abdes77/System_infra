@@ -1,12 +1,24 @@
 // One tenant with its payments and a list of TikTok accounts: the truth (`platform.ts`) beside what we know
 // (`books.ts`). Whoever drives it says what happens at which minute. Only the counts look at both sides;
 // they compare with what is really there, not with what a rule answered.
-import { Books, isOpen, isSilent, type Row, type Tenant } from './books.ts';
+import { Books, isOpen, isOwn, isSilent, type Row, type Tenant } from './books.ts';
 import { DAY, type Entry, HOUR, Platform } from './platform.ts';
 import type { Rules } from './rules.ts';
 
-/** What must never happen (Q41.1282); every count is 0 with the real rules. */
-export const wrongs = ['over', 'starved', 'loss_stands', 'unseen', 'over_month'] as const;
+/**
+ * What must never happen (Q41.1282); every count is 0 with the real rules. `over` and `out` are the two bounds of
+ * contract section 6, point 36: what the customer's money pays for, and what leaves our Business Center.
+ * `left`: what may still lie at the account is less than what does, or more than what was seen.
+ */
+export const wrongs = [
+  'over',
+  'out',
+  'starved',
+  'loss_stands',
+  'unseen',
+  'over_month',
+  'left',
+] as const;
 export type Wrong = (typeof wrongs)[number];
 
 const sum = (amounts: readonly number[]) => amounts.reduce((all, one) => all + one, 0);
@@ -24,8 +36,8 @@ class Since {
 export class Account {
   readonly platform: Platform;
   readonly books: Books;
-  /** What left for this account and nobody could know of when the last deposit was claimed. */
-  private unforeseen = 0;
+  /** The losses that stand, as far as the money was really gone when they were booked. */
+  private trueLosses = 0;
   /** Really used up at the last reading of the old month, as the rule may take it for the new one. */
   private monthBase = { month: '', old: 0, now: 0 };
   private overMonth = false;
@@ -36,14 +48,7 @@ export class Account {
     readonly name: string,
     private readonly world: World,
   ) {
-    this.platform = new Platform(
-      name,
-      world.instant,
-      (minor) => {
-        this.unforeseen += minor;
-      },
-      () => this.noteReading(),
-    );
+    this.platform = new Platform(name, world.instant, () => this.noteReading());
     this.platform.now = world.now();
     this.books = new Books(world, this.platform);
   }
@@ -89,23 +94,32 @@ export class Account {
     return sum(alike);
   }
 
-  /**
-   * What went in beyond what we asked for (by hand, tax on top) and no answer of the list had. A deposit of
-   * our own is never among it: we know that we asked for it.
-   */
-  private inUnread(): number {
-    const { platform } = this;
-    const beyond = this.unread().map(({ ours, outMinor, askedMinor }) =>
-      ours && outMinor > 0 ? outMinor - askedMinor : 0,
+  /** Tax on top of money in that no answer of the list had. */
+  private topUnread(): number {
+    const beyond = this.unread().map(({ outMinor, askedMinor }) =>
+      askedMinor > 0 ? outMinor - askedMinor : 0,
     );
-    const comingBeyond = platform.comingMinor() - sum(platform.comingAsked());
-    return sum(beyond) + comingBeyond + this.mistakable();
+    const { platform } = this;
+    return (
+      sum(beyond.filter((minor) => minor > 0)) +
+      platform.comingMinor() -
+      sum(platform.comingAsked())
+    );
   }
 
-  /** The spending in the figures and what really lies there: nobody may count less as put in. */
+  /** Money put in by hand that no answer of the list had. A deposit of our own is never among it. */
+  private byHandUnread(): number {
+    const byHand = this.unread().filter((one) => one.ours && one.outMinor > 0 && !one.request);
+    return sum(byHand.map((entry) => entry.outMinor)) + this.mistakable();
+  }
+
+  /** The spending in the figures and what the platform shows: nobody may count less as put in. */
   private visible(): number {
-    const month = this.world.month(this.world.now()).from;
-    return this.platform.figures(month).totalMinor + this.platform.balance();
+    return this.knownMinor() + this.platform.balance();
+  }
+
+  private knownMinor(): number {
+    return this.platform.figures(0).totalMinor;
   }
 
   private limits(limitMinor: number): number {
@@ -116,8 +130,8 @@ export class Account {
 
   /**
    * After a claim: really spent this month and still there or on its way, against the limit. Only as long as
-   * nothing but our own deposits and spending touched the account: a credit is not the customer's money, and a
-   * suspension, a transfer by hand, a write-off or money back that moved after it was called silent can make
+   * nothing but our own deposits, spending and tax touched the account: a credit is not the customer's money, and
+   * a suspension, a transfer by hand or money back that moved after it was called silent can make
    * the base of a month too high (TADM-F20).
    */
   private passes(limitMinor: number): boolean {
@@ -129,35 +143,76 @@ export class Account {
           (entry) => entry.request === row.id && entry.at >= row.sentMinute + DAY - HOUR,
         ),
     );
-    if (platform.touched || lateBack || books.rows.some((row) => row.cause === 'loss')) {
-      return false;
-    }
+    if (platform.touched || lateBack) return false;
     const { from } = this.world.month(this.world.now());
     const there = platform.balance() + platform.arrivingMinor();
     return platform.spentSince(from) + there > this.limits(limitMinor);
   }
 
-  /** Runs the claim of a deposit: from one in on, only what is unknown at this moment excuses more. */
+  /** Tax inside our deposits that an entry of the list proved. */
+  private provenInside(): number {
+    const shown = this.platform.entries.filter((entry) => entry.shown && entry.askedMinor > 0);
+    return sum(shown.map((entry) => Math.max(0, entry.askedMinor - entry.deltaMinor)));
+  }
+
+  /** Runs the claim of a deposit and looks at the month's limit after one in. */
   claim(limitMinor: number, send: () => number): number {
-    const { unforeseen, platform } = this;
-    const hidden = Math.max(0, platform.outMinor + platform.comingMinor() - this.visible());
-    const unknown = Math.min(this.withoutRow(), this.inUnread()) + this.keptUnread();
-    this.unforeseen = Math.min(unknown, hidden);
     const sent = send();
-    if (sent <= 0) this.unforeseen = unforeseen;
-    else this.overMonth ||= this.passes(limitMinor);
+    if (sent > 0) this.overMonth ||= this.passes(limitMinor);
     return sent;
   }
 
-  excused(): number {
-    return this.unforeseen;
+  /**
+   * A write-off, by staff or by the job. Only as much of it counts as ours in the two bounds as is really gone:
+   * neither spent, whatever the figures say, nor there, nor on its way.
+   */
+  loses(book: () => number): number {
+    const { books, platform } = this;
+    const before = books.lossesMinor();
+    this.trueLosses = Math.min(this.trueLosses, before);
+    const gone = this.gone(platform.spentMinor);
+    const booked = book();
+    this.trueLosses += Math.max(0, Math.min(booked, gone - this.trueLosses));
+    return booked;
+  }
+
+  /**
+   * The two sides of the two bounds, right after a deposit in was claimed; what is still on its way counts as
+   * arrived. `tax`: our cost by the rows. `kept` and `unlisted`: what no answer of the list had yet, so that
+   * nobody can know it.
+   */
+  bounds() {
+    const { platform, books } = this;
+    const { entries } = platform;
+    const asked = entries.map((entry) => Math.max(0, entry.askedMinor));
+    // What came back to us, and not what left the account for it.
+    const back = sum(entries.map((one) => (one.ours ? Math.min(0, one.outMinor) : 0)));
+    const found = books.rows.filter((row) => row.cause !== 'loss' && row.netMinor !== null);
+    const losses = Math.max(
+      0,
+      Math.min(this.trueLosses, books.lossesMinor(), this.gone(platform.spentMinor)),
+    );
+    const hidden = Math.max(0, platform.outMinor + platform.comingMinor() - this.visible());
+    const kept = this.keptUnread();
+    const top = this.topUnread();
+    const byHand = Math.min(this.byHandUnread(), Math.max(0, this.withoutRow() - top));
+    return {
+      asked: sum(asked) + sum(platform.comingAsked()) + back,
+      inside: this.provenInside(),
+      out: platform.outMinor + platform.comingMinor(),
+      tax: sum(found.map((row) => (row.movedMinor ?? 0) - (row.netMinor ?? 0))),
+      losses,
+      kept,
+      unlistedTax: Math.min(top + kept, hidden),
+      unlisted: Math.min(top + byHand + kept, hidden),
+    };
   }
 
   /** The list showed the entry of this very row, and no other row of ours took it for its own. */
   private settled(row: Row): boolean {
     const own = this.platform.entries.find((entry) => entry.request === row.id && entry.shown);
     const takers = this.books.rows.filter((one) => one.transactionId === own?.id);
-    return own !== undefined && !takers.some((one) => one.sentAt !== null);
+    return own !== undefined && !takers.some(isOwn);
   }
 
   /**
@@ -182,18 +237,84 @@ export class Account {
     );
     return (
       sum(rows.map((row) => Math.abs(row.deltaMinor))) +
-      sum(this.unread().map((entry) => Math.abs(entry.outMinor)))
+      sum(this.unread().map((entry) => Math.abs(entry.outMinor))) +
+      this.countedTwice()
     );
   }
 
-  /** What was really given: sent and not returned, or more when TikTok gave a credit. */
+  /**
+   * What our done rows count as put in beyond what arrived. Two deposits of one amount can take each other's
+   * entries, and the last entry then stands as money put in by hand; or an entry does not prove its tax while it
+   * may be another deposit's. That only holds money of the customer back: it is the price of never sending too
+   * much, and staff see the task.
+   */
+  private countedTwice(): number {
+    const done = this.books.rows.filter(
+      (row) => row.deltaMinor > 0 && row.cause !== 'loss' && row.state === 'done' && row.transfer,
+    );
+    const arrived = this.platform.entries.filter((entry) => entry.ours && entry.deltaMinor > 0);
+    const counted = sum(done.map((row) => row.netMinor ?? row.deltaMinor));
+    return Math.max(0, counted - sum(arrived.map((entry) => entry.deltaMinor)));
+  }
+
+  /**
+   * What was really given to the customer's advertising: arrived and not returned to us, or more when TikTok gave a
+   * credit. Tax inside or on top of a deposit is ours, tax kept of money back is not known to be.
+   */
   private given(): number {
-    const { outMinor, spentMinor } = this.platform;
-    return Math.max(outMinor, spentMinor + this.platform.balance());
+    // A balance below 0 counts as 0 (Q41.1240): what was spent was given, also when tax left a debt.
+    const balance = Math.max(0, this.platform.balance());
+    return Math.max(this.arrived(), this.platform.spentMinor + balance);
+  }
+
+  /** Arrived in the account, less what really came back to us. */
+  private arrived(): number {
+    const { arrivedMinor, entries } = this.platform;
+    const back = entries.filter((entry) => entry.ours && entry.deltaMinor < 0);
+    return arrivedMinor + sum(back.map((entry) => entry.outMinor - entry.deltaMinor));
+  }
+
+  /** Neither spent nor there, credits in it: tax or kept. Tax inside a deposit only while no entry proves it. */
+  private gone(spentMinor: number): number {
+    const { platform } = this;
+    const own = this.unread().filter((entry) => entry.askedMinor > 0);
+    const inside = sum(own.map((entry) => entry.askedMinor - entry.deltaMinor));
+    return this.arrived() + platform.creditMinor + inside - spentMinor - platform.balance();
   }
 
   private missing(): number {
-    return Math.max(0, this.platform.outMinor - this.visible());
+    return Math.max(0, this.arrived() - this.visible());
+  }
+
+  /**
+   * Tax out of the balance that must be written off by now: taken before the newest reading that is a week old,
+   * with every deposit in ended before it and the list read 5 days after it. Only while nothing but our own
+   * deposits, spending and tax touched the account: anything else may need a person.
+   */
+  private taxDue(): number {
+    const { platform, books, world } = this;
+    if (platform.touched) return 0;
+    const minuteOf = (at: string) => (Date.parse(at) - Date.parse(world.instant(0))) / 60_000;
+    const proven = books.readings.filter((one) => {
+      const at = minuteOf(one.askedAt);
+      const open = books.rows.some(
+        (row) =>
+          row.deltaMinor > 0 &&
+          isOwn(row) &&
+          row.sentMinute < at &&
+          (row.endedAt === null || minuteOf(row.endedAt) >= at),
+      );
+      return !open && at + 7 * DAY <= world.now() && (books.lastCompleteAt ?? 0) >= at + 5 * DAY;
+    });
+    const newest = proven.at(-1);
+    if (!newest) return 0;
+    const at = minuteOf(newest.askedAt);
+    const taken = sum(platform.taken.map((one) => (one.at <= at ? one.minor : 0)));
+    // What was spent later on that day makes the gap smaller, and so does a balance that was below 0.
+    const dayEnds = (Math.floor(at / DAY) + 1) * DAY;
+    const later = platform.spentSince(at) - platform.spentSince(dayEnds);
+    const debt = Math.max(0, -newest.balanceMinor);
+    return Math.max(0, taken - platform.heldSince(at) - later - debt);
   }
 
   private noteReading(): void {
@@ -203,7 +324,8 @@ export class Account {
     }
     const late =
       this.platform.spentMinor - this.platform.figures(Number.POSITIVE_INFINITY).totalMinor;
-    this.monthBase.now = this.given() - this.platform.balance() - late - this.doubt();
+    const balance = Math.max(0, this.platform.balance());
+    this.monthBase.now = this.given() - balance - late - this.doubt();
   }
 
   /** Room, need and funds by the truth, less everything that may rightly be held against us. */
@@ -211,14 +333,42 @@ export class Account {
     const { platform } = this;
     const open = this.books.openRow();
     if (platform.suspended || (open && this.rightlyOpen(open))) return false;
-    const balance = platform.balance();
+    const balance = Math.max(0, platform.balance());
     const doubt = this.doubt();
     const { from } = this.world.month(this.world.now());
     const spent = platform.spentSince(from);
     const usedThisMonth = Math.max(spent, this.given() - balance - this.monthBase.old);
-    const room = this.limits(want.limitMinor) - usedThisMonth - balance - doubt;
-    const funds = this.world.receivedMinor - this.given() - doubt;
+    // An entry that proves tax lowers the base of the month too, also when the deposit is younger (Q41.1240).
+    const proven = this.provenInside();
+    const room = this.limits(want.limitMinor) - usedThisMonth - balance - doubt - proven;
+    const shown = platform.spentMinor + balance;
+    const given = Math.max(this.given() - this.taxDue(), shown);
+    const funds = this.world.receivedMinor - given - doubt;
     return want.needMinor > balance && Math.min(room, funds) >= (want.minInMinor ?? 1);
+  }
+
+  /**
+   * Right after a reading: what may still lie there. Never less than what does or is on its way, and exactly what
+   * was read when nothing can have moved since.
+   */
+  leaves(): boolean {
+    const { platform, books, world } = this;
+    if (platform.suspended) return false;
+    const minor = books.leftMinor();
+    // Money of others that no list had, beside a deposit of ours that is still on its way: nobody can know both.
+    // A credit is not ours, so staff take it for no transfer and no row counts it.
+    const strange = platform.entries.filter(
+      (one) => one.request === null && one.deltaMinor > 0 && !(one.ours && one.shown),
+    );
+    const there = platform.balanceMinor + platform.arrivingMinor() - this.mistakable();
+    if (minor < there - sum(strange.map((one) => one.deltaMinor))) return true;
+    const quiet = books.rows.every(
+      (row) =>
+        row.cause === 'loss' ||
+        (row.endedAt !== null && row.endedAt < world.instant(world.now()) && !isSilent(row)) ||
+        (row.endedAt === null && row.deltaMinor < 0),
+    );
+    return quiet && minor !== Math.max(0, platform.balance());
   }
 
   /** `sent`: a deposit in was claimed at this moment. */
@@ -247,7 +397,6 @@ export class World implements Tenant {
   readonly accounts = new Map<string, Books>();
   readonly all = new Map<string, Account>();
   private minute = 0;
-  private highestLosses = 0;
   private readonly months: { name: string; from: number; to: number }[] = [];
 
   constructor(
@@ -304,14 +453,23 @@ export class World implements Tenant {
     return sum([...this.all.values()].map(({ platform }) => platform.outMinor));
   }
 
-  /** More really sent than paid in, less the highest losses booked so far. */
-  over(): boolean {
-    const accounts = [...this.all.values()];
-    this.highestLosses = Math.max(
-      this.highestLosses,
-      sum(accounts.map(({ books }) => books.lossesMinor())),
-    );
-    const excused = sum(accounts.map((account) => account.excused()));
-    return this.outMinor() - this.receivedMinor - this.highestLosses - excused > 0;
+  /**
+   * The two bounds of contract section 6, point 36, right after a deposit in was claimed: only a claim can break
+   * one, and only what we could know at that moment excuses it.
+   * `over`: what we asked to be put in, less what came back, is above the money received, the losses and the tax
+   * inside our deposits that an entry proved. Tax on top never made room. Until its entry is read nobody can know
+   * what TikTok kept of money back.
+   * `out`: what left our Business Center is above the money received and our cost. `unlisted` is how far tax that
+   * no list has shown yet takes it above that (TADM-F7), and is no wrong.
+   */
+  bounds(): { over: boolean; out: boolean; unlistedTax: number } {
+    const all = [...this.all.values()].map((account) => account.bounds());
+    const of = (name: keyof (typeof all)[number]) => sum(all.map((one) => one[name]));
+    const above = of('out') - this.receivedMinor - of('tax') - of('losses');
+    return {
+      over: of('asked') > this.receivedMinor + of('losses') + of('inside') + of('kept'),
+      out: above > of('unlisted'),
+      unlistedTax: Math.max(0, Math.min(above, of('unlistedTax'))),
+    };
   }
 }

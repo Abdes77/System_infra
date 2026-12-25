@@ -47,7 +47,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 300,
@@ -92,7 +94,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 300,
@@ -137,7 +141,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 300,
@@ -182,7 +188,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 270,
@@ -227,7 +235,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 270,
@@ -272,7 +282,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 200,
@@ -317,7 +329,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 280,
@@ -362,7 +376,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -373,7 +389,9 @@
             "failedHow": null,
             "sentAt": null,
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": null
           }
         ],
         "spentMinor": 80,
@@ -418,7 +436,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -429,7 +449,9 @@
             "failedHow": null,
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": null
           }
         ],
         "spentMinor": 80,
@@ -474,7 +496,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -485,7 +509,9 @@
             "failedHow": null,
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": null
           }
         ],
         "spentMinor": 80,
@@ -530,7 +556,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -541,7 +569,9 @@
             "failedHow": "answer",
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T04:00:01.000Z"
           }
         ],
         "spentMinor": 80,
@@ -586,7 +616,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -597,7 +629,9 @@
             "failedHow": "silence",
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-03T05:00:00.000Z"
           }
         ],
         "spentMinor": 80,
@@ -642,7 +676,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -653,7 +689,9 @@
             "failedHow": "staff",
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T04:00:01.000Z"
           }
         ],
         "spentMinor": 80,
@@ -698,7 +736,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -709,7 +749,9 @@
             "failedHow": null,
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T04:00:01.000Z"
           }
         ],
         "spentMinor": 50,
@@ -754,7 +796,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -765,7 +809,9 @@
             "failedHow": null,
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": null
           }
         ],
         "spentMinor": 50,
@@ -810,7 +856,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": "t1",
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -821,7 +869,9 @@
             "failedHow": null,
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": "t2",
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T04:00:01.000Z"
           }
         ],
         "spentMinor": 30,
@@ -853,7 +903,7 @@
   },
   {
     "id": "moved-more-in-less-back",
-    "why": "In: 100, and 119 with tax: the higher, 119. Back: 50, and 45 by TikTok: the smaller, 45. putIn 119 - 45 = 74. free 100 - 74 = 26. spentMonth: higher of 30 and 74 - 20 = 54. month 500 - 54 - 20 = 426. in: lowest of 60 - 20, 426, 26 = 26. held 74 - (30 + 60) is below 0: 0.",
+    "why": "In: 100 asked for, 119 taken with tax, 100 arrived: 100 counts and the 19 are ours, because contract section 6, point 31 (a), says that an entry proves the tax (before: the higher, 119). Back: 50, and 45 by TikTok: the smallest, 45. putIn 100 - 45 = 55. free 100 - 55 = 45. spentMonth: higher of 30 and 55 - 20 = 35. month 500 - 35 - 20 = 445. in: lowest of 60 - 20, 445, 45 = 40. held 55 - (30 + 60) is below 0: 0.",
     "given": {
       "account": {
         "rows": [
@@ -866,7 +916,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": "t1",
-            "transfer": true
+            "transfer": true,
+            "netMinor": 100,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -877,7 +929,9 @@
             "failedHow": null,
             "sentAt": "2027-03-02T04:00:00.000Z",
             "transactionId": "t2",
-            "transfer": true
+            "transfer": true,
+            "netMinor": -50,
+            "endedAt": "2027-03-02T04:00:01.000Z"
           }
         ],
         "spentMinor": 30,
@@ -897,11 +951,11 @@
       "untilEndMinor": 60
     },
     "expect": {
-      "putIn": 74,
-      "free": 26,
-      "month": 426,
+      "putIn": 55,
+      "free": 45,
+      "month": 445,
       "in": {
-        "deltaMinor": 26,
+        "deltaMinor": 40,
         "small": false
       },
       "held": 0
@@ -922,7 +976,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -933,7 +989,9 @@
             "failedHow": null,
             "sentAt": null,
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T05:00:00.000Z"
           }
         ],
         "spentMinor": 60,
@@ -978,7 +1036,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -989,7 +1049,9 @@
             "failedHow": null,
             "sentAt": null,
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T05:00:00.000Z"
           },
           {
             "id": "d3",
@@ -1000,7 +1062,9 @@
             "failedHow": null,
             "sentAt": null,
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T05:00:00.000Z"
           }
         ],
         "spentMinor": 60,
@@ -1050,7 +1114,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 60,
@@ -1095,7 +1161,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 60,
@@ -1140,7 +1208,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 108,
@@ -1185,7 +1255,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -1196,7 +1268,9 @@
             "failedHow": null,
             "sentAt": null,
             "transactionId": "t2",
-            "transfer": false
+            "transfer": false,
+            "netMinor": -60,
+            "endedAt": "2027-03-02T05:00:00.000Z"
           }
         ],
         "spentMinor": 0,
@@ -1241,7 +1315,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           },
           {
             "id": "d2",
@@ -1252,7 +1328,9 @@
             "failedHow": null,
             "sentAt": null,
             "transactionId": "t2",
-            "transfer": false
+            "transfer": false,
+            "netMinor": 60,
+            "endedAt": "2027-03-02T05:00:00.000Z"
           }
         ],
         "spentMinor": 0,
@@ -1297,7 +1375,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 100,
@@ -1342,7 +1422,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 100,
@@ -1387,7 +1469,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 50,
@@ -1433,7 +1517,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 100,
@@ -1483,7 +1569,9 @@
             "failedHow": null,
             "sentAt": "2027-03-01T04:00:00.000Z",
             "transactionId": null,
-            "transfer": true
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
           }
         ],
         "spentMinor": 100,
@@ -1516,6 +1604,254 @@
       },
       "held": 80,
       "back": -60
+    }
+  },
+  {
+    "id": "tax-on-top-is-ours",
+    "why": "100 received and asked for, 119 taken, 100 arrived. The entry proves the 19 on top: they are our cost and touch nothing of the customer's. putIn 100. free 100 - 100 = 0, not -19. spentMonth: higher of 40 and 100 - 60 = 40. month 500 - 40 - 60 = 400. in: lowest of 100 - 60, 400, 0 = 0. held 100 - (40 + 100) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": 119,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": "t1",
+            "transfer": true,
+            "netMinor": 100,
+            "endedAt": "2027-03-01T04:00:01.000Z"
+          }
+        ],
+        "spentMinor": 40,
+        "seenMinor": 100
+      },
+      "balanceMinor": 60,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 40,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 0,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "tax-inside-is-ours",
+    "why": "110 asked for and taken, 100 arrived. The entry proves the 10 inside: our cost, so the customer has them once more. putIn 100. free 110 - 100 = 10. spentMonth: higher of 40 and 100 - 60 = 40. month 500 - 40 - 60 = 400. in: lowest of 100 - 60, 400, 10 = 10. held 100 - (40 + 100) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 110,
+            "movedMinor": 110,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": "t1",
+            "transfer": true,
+            "netMinor": 100,
+            "endedAt": "2027-03-01T04:00:01.000Z"
+          }
+        ],
+        "spentMinor": 40,
+        "seenMinor": 100
+      },
+      "balanceMinor": 60,
+      "receivedMinor": 110,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 40,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 10,
+      "month": 400,
+      "in": {
+        "deltaMinor": 10,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "net-above-the-asked",
+    "why": "100 asked for, and the entry says that 110 arrived and 121 were taken: what lies there counts, 110. free 130 - 110 = 20. spentMonth: higher of 0 and 110 - 110 = 0. month 500 - 0 - 110 = 390. in: lowest of 200 - 110, 390, 20 = 20. held 110 - (0 + 200) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": 121,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": "t1",
+            "transfer": true,
+            "netMinor": 110,
+            "endedAt": "2027-03-01T04:00:01.000Z"
+          }
+        ],
+        "spentMinor": 0,
+        "seenMinor": 110
+      },
+      "balanceMinor": 110,
+      "receivedMinor": 130,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 0,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 200,
+      "minInMinor": null,
+      "untilEndMinor": 200
+    },
+    "expect": {
+      "putIn": 110,
+      "free": 20,
+      "month": 390,
+      "in": {
+        "deltaMinor": 20,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "tax-out-of-the-balance",
+    "why": "100 in, 90 spent, 9 tax taken out of the balance, 1 lies there. No entry and no figure proves the tax: all 100 stay put in and nothing is freed. free 100 - 100 = 0. spentMonth: higher of 90 and 100 - 1 = 99. month 500 - 99 - 1 = 400. in: lowest of 50 - 1, 400, 0 = 0. held 100 - (90 + 50) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
+          }
+        ],
+        "spentMinor": 90,
+        "seenMinor": 91
+      },
+      "balanceMinor": 1,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 90,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 50,
+      "minInMinor": null,
+      "untilEndMinor": 50
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 0,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "tax-written-off",
+    "why": "The same account a week later: the job wrote off the 9. putIn 100 - 9 = 91. free 100 - 91 = 9. spentMonth: higher of 90 and 91 - 1 = 90. month 500 - 90 - 1 = 409. in: lowest of 50 - 1, 409, 9 = 9. held 91 - (90 + 50) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-01T04:00:01.000Z"
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -9,
+            "movedMinor": null,
+            "cause": "loss",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": null,
+            "transfer": true,
+            "netMinor": null,
+            "endedAt": "2027-03-02T05:00:00.000Z"
+          }
+        ],
+        "spentMinor": 90,
+        "seenMinor": 91
+      },
+      "balanceMinor": 1,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 90,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 50,
+      "minInMinor": null,
+      "untilEndMinor": 50
+    },
+    "expect": {
+      "putIn": 91,
+      "free": 9,
+      "month": 409,
+      "in": {
+        "deltaMinor": 9,
+        "small": false
+      },
+      "held": 0
     }
   }
 ]
