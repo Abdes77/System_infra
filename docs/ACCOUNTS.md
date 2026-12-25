@@ -10,11 +10,18 @@ rest of the setup itself. Values are never written in this repository (it is pub
 
 ## Where the keys are
 
-- **Vercel**: connected to the owner's cloud environment (`Default`): any session in it can call
-  `api.vercel.com` without a key of its own (account `abdes77`, team
-  `team_cgwb0KFup5UnDOAKOCe6Fife`, plan Hobby until the owner approves Pro).
-- **Every other key**: a Vercel team shared environment variable (encrypted), read with the Vercel
-  API (`GET /v1/env?teamId=…`, then `GET /v1/env/<id>?teamId=…`).
+- **Vercel, for go-live** (owner, 25 December 2026): the new team `vanyre-ai` ("Vanyre AI",
+  `team_sC4VY19aB6xJm6xvObLrFXL2`), plan Pro. Its token is a network secret of the owner's cloud
+  environment `system_infra`: any session in it can call `api.vercel.com` without a key of its own
+  (no variable holds the token). Checked on 25 December 2026 with read-only calls: no projects,
+  domains or shared variables in it yet. Everything for go-live is set up in this team.
+- **Vercel, the old account**: connected to the cloud environment `Default` in the same way
+  (account `abdes77`, team `team_cgwb0KFup5UnDOAKOCe6Fife`, plan Hobby). It holds the free test
+  deployment and, until they are copied, the other keys below. Not used for go-live.
+- **Every other key**: a shared environment variable (encrypted) of the **old** Vercel team, read
+  with the Vercel API (`GET /v1/env?teamId=…`, then `GET /v1/env/<id>?teamId=…`) from a session in
+  `Default`; a session in `system_infra` cannot read them. Before go-live they are needed in the
+  new team too.
 
 | Service | Stored as | State on 9 December 2026 |
 | --- | --- | --- |
@@ -30,8 +37,9 @@ rest of the setup itself. Values are never written in this repository (it is pub
 
 - **AWS** (nightly backup copies): access keys not given yet. When given they are stored as
   `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`.
-- **Spending approval**: Vercel Pro ($20 a month) and the domains `vanyretechnologies.com` and
-  `vanyreapp.com` (bought through Vercel). Nothing is bought without the owner's yes in chat.
+- **Spending approval**: the domains `vanyretechnologies.com` and `vanyreapp.com` (bought through
+  Vercel). Vercel Pro needs no approval any more: the go-live team is on it. Nothing is bought
+  without the owner's yes in chat.
 - **Stripe live key** (`sk_live_…`): only when the first real customer is to pay; the account is
   already verified.
 

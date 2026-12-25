@@ -167,11 +167,12 @@ order. Several items change frozen contract files: the owner gave standing conse
 lists each one and where its key is kept; values never enter this repository). The items below
 are **done by Claude at go-live with the stored key**, not by you, except where an item says
 "owner". Owner-only items left in this section: the AWS keys (item 2.7) and the yes to spend
-(Vercel Pro, the domains), and the Stripe live key when the first customer is to pay.
+(the domains), and the Stripe live key when the first customer is to pay.
 
-2.1 **Hosting: Vercel**: connected (account `abdes77`, Hobby plan). Claude, at go-live: connect the
-   repository and set the projects up. **Owner**: the yes to move to the Pro plan (the
-   every-minute scheduled job, item 5.4, needs it) and to buy the domains.
+2.1 **Hosting: Vercel**: connected (the new team `vanyre-ai`, already on the Pro plan that the
+   every-minute scheduled job of item 5.4 needs; `docs/ACCOUNTS.md`). Claude, at go-live: copy the
+   other stored keys from the old team (account `abdes77`), connect the repository and set the
+   projects up. **Owner**: the yes to buy the domains.
 2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, free plan, empty.
    Claude, at go-live: roles, migrations, first data (sections 3 and 6). Move to the Scale plan
    before the first paying customer (**owner**: the yes to spend).
