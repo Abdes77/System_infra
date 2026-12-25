@@ -344,7 +344,9 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   let answer: ReturnType<typeof readTokenAnswer>;
   try {
     const res = await egress().request({ ...request, secrets }, policy);
-    const read = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key));
+    const read = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
+      defaultLifetimeSeconds: def.oauth.defaultLifetimeSeconds,
+    });
     answer = cleanTokenAnswer(def, read, { client });
   } catch (error) {
     if (error instanceof EgressError) return failed(error.code);

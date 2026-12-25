@@ -9,7 +9,7 @@
 // Secrets: the client's proof travels as `authorization: Basic {{secret:oauthClientBasic}}`, the
 // one value handed to the gate as a secret (the gate fills it and cleans it from the answer).
 // Everything else of a token request (code, verifier, refresh token, a `body` client secret) is
-// form body, which the gate never records; none of it is handed over as a secret, so a vendor that
+// the body, a form or for `tokenBody: 'json'` a JSON object, which the gate never records; none of it is handed over as a secret, so a vendor that
 // gives a refresh token back unchanged gives back the real value. No function here returns,
 // throws or logs a token, a code, a verifier, the client secret or the vendor's error text.
 // What a vendor wants otherwise (no PKCE, another name for the client id, members from the
@@ -72,6 +72,11 @@ export type TokenAnswer =
 export const MAX_TOKEN_BYTES = 16_384;
 /** The lifetime given to an access token that came with a refresh token but no `expires_in`. */
 export const DEFAULT_LIFETIME_SECONDS = 3600;
+/** What a connector says about a token answer beside its dialect. */
+export interface TokenAnswerOptions {
+  /** `ConnectorOAuth.defaultLifetimeSeconds`. */
+  defaultLifetimeSeconds?: number | undefined;
+}
 /** The policy limits of every token and revoke call. */
 export const OAUTH_TIMEOUT_MS = 10_000;
 export const OAUTH_MAX_RESPONSE_BYTES = 65_536;
@@ -86,6 +91,7 @@ const ADVERTISER_ID = /^[0-9]{1,30}$/;
 const VENDOR_NUMBER = /^[0-9]{1,10}$/;
 
 const FORM = 'application/x-www-form-urlencoded';
+const JSON_TYPE = 'application/json';
 const CONTROL = /\p{Cc}/u;
 const VENDOR_ERROR = /^[a-z_]{1,40}$/;
 const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
@@ -228,22 +234,48 @@ function basicValue(client: OAuthClient): string {
 
 const provesByBasic = (o: AnyOAuth): boolean => (o.clientAuth ?? 'basic') === 'basic';
 
-/** A form POST to the address with the client's proof (Basic placeholder, or the pair in the form). */
-function formPost(
+/** A POST of one JSON object to the address. */
+function jsonPost(
+  address: Address,
+  members: Record<string, string>,
+  headers: Record<string, string> = {},
+  secrets: Record<string, string> = {},
+): OAuthRequest {
+  return {
+    request: {
+      method: 'POST',
+      url: address.url,
+      headers: { 'content-type': JSON_TYPE, accept: 'application/json', ...headers },
+      body: JSON.stringify(members),
+    },
+    secrets,
+    policy: policyOf(address),
+  };
+}
+
+/**
+ * A POST to the address with the client's proof (Basic placeholder, or the pair in the body), as a
+ * form or, for `tokenBody: 'json'`, as one JSON object of the form's members.
+ */
+function clientPost(
   o: AnyOAuth,
   address: Address,
   client: OAuthClient,
   form: URLSearchParams,
 ): OAuthRequest {
-  const headers: Record<string, string> = { 'content-type': FORM, accept: 'application/json' };
+  const proof: Record<string, string> = {};
   const secrets: Record<string, string> = {};
   if (provesByBasic(o)) {
     secrets.oauthClientBasic = basicValue(client);
-    headers.authorization = 'Basic {{secret:oauthClientBasic}}';
+    proof.authorization = 'Basic {{secret:oauthClientBasic}}';
   } else {
     form.set('client_id', client.id);
     form.set('client_secret', client.secret);
   }
+  if (o.tokenBody === 'json') {
+    return jsonPost(address, Object.fromEntries(form), proof, secrets);
+  }
+  const headers = { 'content-type': FORM, accept: 'application/json', ...proof };
   return {
     request: { method: 'POST', url: address.url, headers, body: form.toString() },
     secrets,
@@ -292,16 +324,7 @@ function tiktokTokenRequest(
     throw new TypeError(`tokenRequest: ${def.key} exchanges a code only`);
   }
   checkCodeGrant(def, o, grant);
-  return {
-    request: {
-      method: 'POST',
-      url: address.url,
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ app_id: client.id, secret: client.secret, auth_code: grant.code }),
-    },
-    secrets: {},
-    policy: policyOf(address),
-  };
+  return jsonPost(address, { app_id: client.id, secret: client.secret, auth_code: grant.code });
 }
 
 /**
@@ -343,7 +366,7 @@ export function tokenRequest(
     default:
       throw new TypeError('tokenRequest: unknown grant');
   }
-  return formPost(o, address, client, form);
+  return clientPost(o, address, client, form);
 }
 
 /** The revocation request of RFC 7009 for a token, for the gate; `settings` as `tokenRequest`. */
@@ -365,7 +388,7 @@ export function revokeRequest(
   const form = new URLSearchParams();
   form.set('token', token);
   form.set('token_type_hint', hint);
-  return formPost(o, address, client, form);
+  return clientPost(o, address, client, form);
 }
 
 /** A vendor's `error` as a code: `oauth_<error>` when it is a plain code, else `oauth_vendor_error`. */
@@ -417,7 +440,11 @@ const advertiser = (value: unknown): string | null =>
  * Reads TikTok's token answer, `{ code, message, data, request_id }`: `code` decides, not the HTTP
  * status. The scopes are a hint only: what cannot be kept of them or of the account ids is dropped.
  */
-function readTiktokAnswer(status: number, answer: Record<string, unknown>): TokenAnswer {
+function readTiktokAnswer(
+  status: number,
+  answer: Record<string, unknown>,
+  expiresAt: Date | null,
+): TokenAnswer {
   const { code, data } = answer;
   if (typeof code !== 'number') return BAD;
   if (code !== 0) {
@@ -436,7 +463,7 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
     ok: true,
     tokens: {
       accessToken,
-      expiresAt: null,
+      expiresAt,
       scopes: [
         ...firstOf(scope, MAX_TIKTOK_SCOPES, scopeNumber),
         ...firstOf(ids, MAX_TIKTOK_ADVERTISERS, advertiser),
@@ -449,13 +476,22 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
  * Reads a token answer (RFC 6749 5.1 and 5.2, or the `dialect`'s own). Returns the tokens, or a
  * code; never vendor text. Without `scope` in the answer the scopes are the ones asked for
  * (`requested`).
+ *
+ * Without `defaultLifetimeSeconds` an answer that names no lifetime gives 3,600 s with a refresh
+ * token and no end without one, and an `expires_in` that is no lifetime is refused. With it both
+ * cases take the default, refresh token or not: a vendor that rotates has spent the old refresh
+ * token already, so refusing the answer would lose the connection.
  */
 export function readTokenAnswer(
   res: EgressResponse,
   now: Date,
   requested: readonly string[] = [],
   dialect?: OAuthDialect,
+  options: TokenAnswerOptions = {},
 ): TokenAnswer {
+  const fallback = options.defaultLifetimeSeconds;
+  const endsIn = (seconds: number | null): Date | null =>
+    seconds === null ? null : new Date(now.getTime() + seconds * 1000);
   let body: unknown;
   try {
     body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(res.body));
@@ -464,7 +500,9 @@ export function readTokenAnswer(
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return BAD;
   const answer = body as Record<string, unknown>;
-  if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
+  if (dialect?.token === 'tiktok') {
+    return readTiktokAnswer(res.status, answer, endsIn(fallback ?? null));
+  }
   if (answer.error !== undefined && answer.error !== null) {
     return { ok: false, code: vendorErrorCode(answer.error) };
   }
@@ -476,8 +514,9 @@ export function readTokenAnswer(
   if (!tokenOk(answer.access_token)) return BAD;
   const refresh = answer.refresh_token;
   if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) return BAD;
-  const lifetime = lifetimeOf(answer.expires_in);
-  if (lifetime === 'bad') return BAD;
+  const named = lifetimeOf(answer.expires_in);
+  if (named === 'bad' && fallback === undefined) return BAD;
+  const lifetime = named === 'bad' ? null : named;
   let scopes = [...requested];
   if (answer.scope !== undefined && answer.scope !== null) {
     if (typeof answer.scope !== 'string' || answer.scope.length > 4096) return BAD;
@@ -485,13 +524,13 @@ export function readTokenAnswer(
     if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
   }
   const hasRefresh = typeof refresh === 'string';
-  const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);
+  const seconds = lifetime ?? fallback ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);
   return {
     ok: true,
     tokens: {
       accessToken: answer.access_token,
       ...(hasRefresh ? { refreshToken: refresh } : {}),
-      expiresAt: seconds === null ? null : new Date(now.getTime() + seconds * 1000),
+      expiresAt: endsIn(seconds),
       scopes,
     },
   };

@@ -175,6 +175,7 @@ export async function refreshConnection(
   if (def?.oauth === undefined) return NOT_REFRESHED;
   const flow = def.oauth.flow;
   const granted = def.oauth.scopes;
+  const { defaultLifetimeSeconds } = def.oauth;
   const id = connection.id;
   const status = await readOAuthStatus(db, id);
   // 2. The one feature rule of OAuth (start, finish, refresh and its schedule): `connectors.core`,
@@ -253,7 +254,9 @@ export async function refreshConnection(
     // Without `scope` in a refresh answer the scopes are the ones granted (RFC 6749 section 6).
     const requested =
       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
-    const read = readTokenAnswer(res, new Date(), requested);
+    const read = readTokenAnswer(res, new Date(), requested, undefined, {
+      defaultLifetimeSeconds,
+    });
     const answer = cleanTokenAnswer(def, read, {
       client,
       ...(grant.type === 'refresh_token' ? { refreshToken: grant.refreshToken } : {}),

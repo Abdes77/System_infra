@@ -26,6 +26,7 @@ export {
   readTokenAnswer,
   revokeRequest,
   type TokenAnswer,
+  type TokenAnswerOptions,
   type TokenGrant,
   tokenRequest,
   vendorErrorCode,

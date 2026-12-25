@@ -13,6 +13,7 @@ import {
   accountHostsShown,
   namesOauthHost,
 } from './account.ts';
+import { oauthDialect } from './oauth/dialects.ts';
 
 export interface ConnectorField {
   name: string;
@@ -108,6 +109,19 @@ interface OAuthEndpoints {
   revokeUrl?: string;
   /** How the client proves itself at the token and revoke URLs; default 'basic' (RFC 6749 2.3.1). */
   clientAuth?: 'basic' | 'body';
+  /**
+   * The body of the token, refresh and revoke requests; default 'form'. 'json' sends the same
+   * members as the form, as one JSON object of texts. Refused for a connector whose dialect makes
+   * its own token request (`oauth/dialects.ts`).
+   */
+  tokenBody?: 'form' | 'json';
+  /**
+   * The lifetime, in seconds (300 to 31,536,000), of an access token whose answer names none or
+   * one that is no lifetime. With it no token is stored without an end, so it is not for a vendor
+   * whose tokens never end: a code-flow token without a refresh token then ends, and the
+   * connection asks for a new sign-in.
+   */
+  defaultLifetimeSeconds?: number;
 }
 
 /** Signs in with the platform's client, read from the environment variables named here. */
@@ -372,6 +386,9 @@ function platformSecretsIssue(def: ConnectorDef): string | null {
 
 /** A scope token of RFC 6749 3.3: printable ASCII without space, `"` and `\\`. */
 const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+/** The bounds of `ConnectorOAuth.defaultLifetimeSeconds`: 5 minutes to 365 days. */
+const MIN_DEFAULT_LIFETIME_SECONDS = 300;
+const MAX_DEFAULT_LIFETIME_SECONDS = 31_536_000;
 /** The authorize URL's parameters the flow sets itself. */
 const RESERVED_PARAMS: readonly string[] = [
   'response_type',
@@ -463,6 +480,21 @@ function checkOAuth(def: ConnectorDef): void {
   if (o.flow !== 'code' && o.flow !== 'client_credentials') refuse('has an unknown flow');
   if (o.clientAuth !== undefined && o.clientAuth !== 'basic' && o.clientAuth !== 'body') {
     refuse('has an unknown clientAuth');
+  }
+  if (o.tokenBody !== undefined) {
+    if (o.tokenBody !== 'form' && o.tokenBody !== 'json') refuse('has an unknown tokenBody');
+    if (oauthDialect(def.key)?.token === 'tiktok') {
+      refuse('has a tokenBody, but its dialect makes the token request');
+    }
+  }
+  const lifetime = o.defaultLifetimeSeconds;
+  if (
+    lifetime !== undefined &&
+    (!Number.isInteger(lifetime) ||
+      lifetime < MIN_DEFAULT_LIFETIME_SECONDS ||
+      lifetime > MAX_DEFAULT_LIFETIME_SECONDS)
+  ) {
+    refuse('has a defaultLifetimeSeconds that is not a whole number from 300 to 31536000');
   }
   const urls: [string, unknown][] = [['tokenUrl', o.tokenUrl]];
   if (o.flow === 'code') {

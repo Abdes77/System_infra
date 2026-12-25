@@ -4,8 +4,8 @@
 // or the vendor's text.
 //
 // The vendor is called through the gate with no transaction open (design part 8, 2.17). The token
-// travels in the form body of the request (`revokeRequest`), which the gate never records; only
-// the client's proof is a placeholder secret. The refresh token is revoked when there is one (the
+// travels in the body of the request (`revokeRequest`), a form or, for `tokenBody: 'json'`, a JSON
+// object, which the gate never records; only the client's Basic proof is a placeholder secret. The refresh token is revoked when there is one (the
 // vendor then also ends the access tokens it issued), else the access token. A connection removed twice at once may be revoked twice: the
 // vendor answers 200 for an unknown token (RFC 7009 2.2). Token, host and a client of the
 // connection's own come from one read of the row: a row that no longer gives its host opens no token (`openTokens`) and asks no vendor.
