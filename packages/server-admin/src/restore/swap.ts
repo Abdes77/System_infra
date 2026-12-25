@@ -94,8 +94,10 @@ import {
   DELETE_RULES_JOB,
   deletedToKeep,
   filesNotNamed,
+  type KnownDeletions,
   keepComments,
   keepDeleted,
+  knownDeletions,
 } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
@@ -496,6 +498,8 @@ interface Prepared {
   reopen: readonly string[];
   /** The fields whose rule is `cascade`, now or at the restore point (deleted.ts). */
   cascade: readonly string[];
+  /** The deletions since the point, read before the lock. */
+  deletions: KnownDeletions;
   /** The versions the audit log names, read before the lock. */
   logged: LoggedVersions;
 }
@@ -517,14 +521,17 @@ async function prepare(ctx: PhaseContext): Promise<Prepared> {
   const snapshot = await ctx.snapshotTenant();
   const kept = await keepAccessPoint(ctx);
   const review = await reviewPoint(snapshot);
+  const confirmed = await confirmedAccess(run);
+  const cascade = cascadeFields([review.config, await publishedObjects(db)]);
   // Saved before anything is replaced: the auth phase after the swap needs no snapshot.
   await ctx.renew();
   return {
     known: await eventsAtPoint(db, snapshot, run.tenantId, run.at),
     kept,
     review,
-    cascade: cascadeFields([review.config, await publishedObjects(db)]),
-    confirmed: await confirmedAccess(run),
+    cascade,
+    deletions: await knownDeletions(db, run, confirmed.preview, cascade),
+    confirmed,
     guards: await guardPrints(snapshot, ctx.manifest),
     sends: await sendsAtPoint(snapshot),
     reopen: await setAsideSince(db, snapshot, run.at, {
@@ -645,6 +652,7 @@ function swapChange(
         records,
         prepared.confirmed.preview,
         prepared.cascade,
+        prepared.deletions,
       );
       const files = await filesNotNamed(q, run, records, prepared.confirmed.preview);
       const comments = await commentsToKeep(q, run, prepared.confirmed.preview);

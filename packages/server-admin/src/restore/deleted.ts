@@ -14,6 +14,8 @@
 // restored ones are asked for a `cascade` link to a kept record too. A restored record that still
 // points at a kept deletion, because its own delete or change had another reason, stays and loses
 // the pointer: the swap queues the job of the rules for it (`rulesToApply`).
+// Under the lock everything here grows with the number of deletions only (F12-25): the details are
+// read before it (`knownDeletions`) and the links are walked in the process.
 // In the swap (`deletedToKeep` before the rows are replaced, `keepDeleted` after) such a record gets
 // its `deleted_at` back and loses what a deleted record has none of: its own links, unique keys and
 // search row; its files are detached. Its index rows, which the admin role may not write, go in the
@@ -282,93 +284,219 @@ const PENDING_MAX = 1_000;
 /** Too many records wait for the delete rules of a kept record: they run first (F12-24). */
 export const DELETE_RULES_WAITING = 'delete_rules_waiting';
 
-/** Under the swap's lock, before the rows are replaced: the live deletions that stay. */
-export async function deletedToKeep(
-  tx: Tx,
-  run: Pick<RestoreRun, 'tenantId' | 'at' | 'options'>,
+/** A record deleted since the point; `mark` changes with every write of its row. */
+interface Deletion {
+  id: string;
+  typeId: string;
+  at: string;
+  mark: string;
+  /** Deleted after the preview was asked for. */
+  later: boolean;
+}
+
+/** What the walk over the deletions needs of one: read before the lock, when it can be. */
+interface DeletionDetail {
+  mark: string;
+  /** Its last delete row; none for a record older than the history. */
+  row: JsonObject | undefined;
+  /** The records its `cascade` links held when it was deleted. */
+  held: readonly string[];
+}
+
+/** The details read before the lock, and the table they come from. */
+export interface KnownDeletions {
+  table: RecordTable;
+  details: ReadonlyMap<string, DeletionDetail>;
+}
+
+/** Records per page of the details. */
+const DETAIL_PAGE = 5_000;
+
+type RunPart = Pick<RestoreRun, 'tenantId' | 'at' | 'options'>;
+
+async function deletionsSince(
+  q: Query,
+  run: RunPart,
   table: RecordTable,
   preview: JsonObject,
-  cascade: readonly string[],
-): Promise<KeptDeletions> {
-  const q: Query = (text, params) => tx.query(text, params ?? []);
-  const deleted = asObject(preview.deleted);
-  const all = run.options.keepDeleted === 'all';
+): Promise<Deletion[]> {
   const rows = await q(
-    `with recursive gone as materialized (
-       select r.id, r.type_id, r.deleted_at, r.data from tenant.${table} r
-        where r.tenant_id = $1::uuid and r.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}),
-     root as materialized (
-       select g.id from gone g
-        where $4::boolean
-           or g.id = any($3::uuid[])
-           or case when $5::boolean then g.id <> all($6::uuid[])
-                   else g.deleted_at > $7::timestamptz end),
-     caused as materialized (
-       select g.id, g.data, v.cause
-         from gone g
-         join lateral (
-           select h.cause from tenant.record_versions h
-            where h.tenant_id = $1::uuid and h.type_id = g.type_id and h.record_id = g.id
-              and h.action = 'delete'
-            order by h.version desc limit 1) v on v.cause ->> 'kind' = 'link'),
-     -- The record named, those an earlier restore added, and what it still pointed at.
-     followed as materialized (
-       select c.id, c.cause ->> 'recordId' as after from caused c
-       union
-       select c.id, a.id from caused c
-         cross join lateral jsonb_array_elements_text(
-           case jsonb_typeof(c.cause -> 'also') when 'array' then c.cause -> 'also'
-                else '[]'::jsonb end) a(id)
-       union
-       select c.id, p.id from caused c
-         cross join lateral unnest($8::text[]) f(id)
-         cross join lateral jsonb_array_elements_text(
-           case jsonb_typeof(c.data -> f.id) when 'array' then c.data -> f.id
-                when 'string' then jsonb_build_array(c.data -> f.id)
-                else '[]'::jsonb end) p(id)),
-     kept as (
-       select id from root
-       union
-       select f.id from kept k join followed f on f.after = k.id::text)
-     select g.id::text as id, g.type_id::text as type_id,
-            to_char(g.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
-            k.id is not null as kept,
-            g.id not in (select id from root) as along,
-            array(select f.after from followed f where f.id = g.id) as after
-       from gone g left join kept k on k.id = g.id
-      where k.id is not null or g.id in (select id from caused)
-      order by g.id`,
+    `select r.id::text as id, r.type_id::text as type_id, r.xmin::text as mark,
+            to_char(r.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
+            r.deleted_at > $3::timestamptz as later
+       from tenant.${table} r
+      where r.tenant_id = $1::uuid and r.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}
+      order by r.id`,
     [
       run.tenantId,
       run.at.toISOString(),
-      texts(run.options.keepDeleted),
-      all,
-      deleted.complete === true,
-      texts(deleted.ids),
       typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
-      [...cascade],
     ],
   );
-  const kept = rows.filter((r) => r.kept === true);
-  const ids = kept.map((r) => String(r.id));
+  return rows.map((r) => ({
+    id: String(r.id),
+    typeId: String(r.type_id),
+    at: String(r.at),
+    mark: String(r.mark),
+    later: r.later === true,
+  }));
+}
+
+/** The deletions that stay for themselves: chosen by the start, or not shown by the preview. */
+function rootsOf(list: readonly Deletion[], run: RunPart, preview: JsonObject): Set<string> {
+  if (run.options.keepDeleted === 'all') return new Set(list.map((d) => d.id));
+  const deleted = asObject(preview.deleted);
+  const chosen = new Set(texts(run.options.keepDeleted).map((id) => id.toLowerCase()));
+  const named = new Set(texts(deleted.ids));
+  const unnamed = (d: Deletion) => (deleted.complete === true ? !named.has(d.id) : d.later);
+  return new Set(list.filter((d) => chosen.has(d.id) || unnamed(d)).map((d) => d.id));
+}
+
+/** The details of at most one page of deletions. */
+async function detailsOf(
+  tx: Tx,
+  table: RecordTable,
+  page: readonly Deletion[],
+  cascade: readonly string[],
+): Promise<[string, DeletionDetail][]> {
+  const ids = page.map((d) => d.id);
+  const held = await tx.query(
+    `select r.id::text as id, array(
+              select distinct p.id from unnest($3::text[]) f(id)
+               cross join lateral jsonb_array_elements_text(
+                 case jsonb_typeof(r.data -> f.id) when 'array' then r.data -> f.id
+                      when 'string' then jsonb_build_array(r.data -> f.id)
+                      else '[]'::jsonb end) p(id)) as held
+       from tenant.${table} r
+      where r.tenant_id = $1::uuid and r.id = any($2::uuid[])`,
+    [tx.tenantId, ids, [...cascade]],
+  );
+  const holds = new Map(held.map((r) => [String(r.id), (r.held as unknown[]).map(String)]));
   const history = await lastDeletes(
     tx,
-    rows.map((r) => String(r.type_id)),
-    rows.map((r) => String(r.id)),
+    page.map((d) => d.typeId),
+    ids,
   );
-  const after = new Map(rows.map((r) => [String(r.id), (r.after as unknown[]).map(String)]));
+  const rows = new Map(history.map((h) => [h.recordId, h.row]));
+  return page.map((d) => [
+    d.id,
+    { mark: d.mark, row: rows.get(d.id), held: holds.get(d.id) ?? [] },
+  ]);
+}
+
+/**
+ * Before the lock: the details of the deletions, so that under it only their marks are compared.
+ * Nothing when nothing stays deleted, the usual undoing of a large deletion.
+ */
+export async function knownDeletions(
+  db: TenantDb,
+  run: RunPart,
+  preview: JsonObject,
+  cascade: readonly string[],
+): Promise<KnownDeletions> {
+  const tableNow = (split: boolean): RecordTable => (split ? 'records_v2' : 'records');
+  const [table, list] = await db.read(async (tx) => {
+    const from = tableNow(tx.storage.records === 'split');
+    const q: Query = (text, params) => tx.query(text, params ?? []);
+    return [from, await deletionsSince(q, run, from, preview)] as const;
+  });
+  const details = new Map<string, DeletionDetail>();
+  if (rootsOf(list, run, preview).size === 0) return { table, details };
+  for (let n = 0; n < list.length; n += DETAIL_PAGE) {
+    const page = list.slice(n, n + DETAIL_PAGE);
+    for (const [id, detail] of await db.read((tx) => detailsOf(tx, table, page, cascade))) {
+      details.set(id, detail);
+    }
+  }
+  return { table, details };
+}
+
+/**
+ * The records that follow one of `roots`, over every level: `reasons` holds per record those it
+ * goes with. Every reason is looked at once, whatever the order and the depth.
+ */
+export function followers(
+  roots: ReadonlySet<string>,
+  reasons: ReadonlyMap<string, Iterable<string>>,
+): string[] {
+  const waiting = new Map<string, string[]>();
+  for (const [id, after] of reasons) {
+    if (roots.has(id)) continue;
+    for (const reason of after) {
+      const list = waiting.get(reason);
+      if (list === undefined) waiting.set(reason, [id]);
+      else list.push(id);
+    }
+  }
+  const found = new Set<string>();
+  const queue = [...roots];
+  for (const reason of queue) {
+    for (const id of waiting.get(reason) ?? []) {
+      if (found.has(id)) continue;
+      found.add(id);
+      queue.push(id);
+    }
+  }
+  return [...found];
+}
+
+/** The records a deletion followed; null for one that was not made by a delete rule. */
+function reasonsOf(detail: DeletionDetail | undefined): Set<string> | null {
+  const cause = asObject(detail?.row?.cause);
+  if (detail === undefined || cause.kind !== 'link') return null;
+  // The record named, those an earlier restore added, and what it still pointed at.
+  const named = typeof cause.recordId === 'string' ? [cause.recordId] : [];
+  return new Set([...named, ...texts(cause.also), ...detail.held]);
+}
+
+/**
+ * Under the swap's lock, before the rows are replaced: the live deletions that stay. `known` is
+ * what was read before the lock; only a deletion that was written since is read again.
+ */
+export async function deletedToKeep(
+  tx: Tx,
+  run: RunPart,
+  table: RecordTable,
+  preview: JsonObject,
+  cascade: readonly string[],
+  known?: KnownDeletions,
+): Promise<KeptDeletions> {
+  const q: Query = (text, params) => tx.query(text, params ?? []);
+  const list = await deletionsSince(q, run, table, preview);
+  const roots = rootsOf(list, run, preview);
+  if (roots.size === 0) {
+    return { ids: [], times: [], along: new Set(), pending: new Map(), others: [], history: [] };
+  }
+  const details = new Map(known?.table === table ? known.details : []);
+  const stale = list.filter((d) => details.get(d.id)?.mark !== d.mark);
+  for (let n = 0; n < stale.length; n += DETAIL_PAGE) {
+    const page = await detailsOf(tx, table, stale.slice(n, n + DETAIL_PAGE), cascade);
+    for (const [id, detail] of page) details.set(id, detail);
+  }
+  const reasons = new Map<string, Set<string>>();
+  for (const { id } of list) {
+    const after = reasonsOf(details.get(id));
+    if (after !== null) reasons.set(id, after);
+  }
+  const along = new Set(followers(roots, reasons));
+  const stays = new Set([...roots, ...along]);
+  const kept = list.filter((d) => stays.has(d.id));
+  const ids = kept.map((d) => d.id);
+  const history: DeleteRow[] = [];
+  for (const { id } of list) {
+    const row = details.get(id)?.row;
+    if (row === undefined || !(stays.has(id) || reasons.has(id))) continue;
+    history.push({ recordId: id, row: withAlso(row, reasons.get(id) ?? new Set(), stays) });
+  }
   return {
     ids,
-    times: kept.map((r) => String(r.at)),
-    along: new Set(kept.filter((r) => r.along === true).map((r) => String(r.id))),
+    times: kept.map((d) => d.at),
+    along,
     pending: await rulesUnderWay(q, run.tenantId, table, ids, cascade),
-    others: rows
-      .filter((r) => r.kept !== true)
-      .map((r) => ({ id: String(r.id), at: String(r.at), after: after.get(String(r.id)) ?? [] })),
-    history: history.map(({ recordId, row }) => ({
-      recordId,
-      row: withAlso(row, after.get(recordId) ?? [], new Set(ids)),
-    })),
+    others: list
+      .filter((d) => !stays.has(d.id) && reasons.has(d.id))
+      .map((d) => ({ id: d.id, at: d.at, after: [...(reasons.get(d.id) ?? [])] })),
+    history,
   };
 }
 
@@ -378,18 +506,24 @@ export async function deletedToKeep(
  */
 function withAlso(
   row: JsonObject,
-  after: readonly string[],
+  after: ReadonlySet<string>,
   kept: ReadonlySet<string>,
 ): JsonObject {
   const cause = asObject(row.cause);
-  const also = after.filter((id) => id !== cause.recordId && kept.has(id));
+  const also = [...after].filter((id) => id !== cause.recordId && kept.has(id));
   if (cause.kind !== 'link' || also.length === 0) return row;
   return { ...row, cause: { ...cause, also: also.sort() } };
 }
 
+/** The run ends: the delete rules of this kept record have to run first (F12-24). */
+function refuseWaiting(id: string): never {
+  throw new RestoreRefusal(DELETE_RULES_WAITING, [`record:${id}`]);
+}
+
 /**
  * Per record of `ids` whose delete rules still wait in the outbox: the records that point at it now
- * through a field of `cascade`, and at those, over every level.
+ * through a field of `cascade`, and at those, over every level. A job an earlier restore queued
+ * has a list of its own: only the records in it may be deleted for the kept one (F12-18).
  */
 async function rulesUnderWay(
   q: Query,
@@ -398,31 +532,66 @@ async function rulesUnderWay(
   ids: readonly string[],
   cascade: readonly string[],
 ): Promise<Map<string, string[]>> {
-  if (ids.length === 0 || cascade.length === 0) return new Map();
-  const rows = await q(
-    `with recursive waiting as materialized (
-       select w.id from unnest($2::uuid[]) w(id)
-        where w.id::text in (
-          select coalesce(o.payload ->> 'id', o.payload ->> 'recordId') from ${OUTBOX_SOURCE} o
-           where o.tenant_id = $1::uuid and o.processed_at is null
-             and o.topic in ('record.deleted', 'job.${DELETE_RULES_JOB}'))),
-     pointing as (
-       select w.id as top, w.id from waiting w
-       union
-       select p.top, l.from_record_id
-         from pointing p
-         join tenant.record_links l
-           on l.tenant_id = $1::uuid and l.to_record_id = p.id and l.field_id = any($3::uuid[])
-         join tenant.${table} r
-           on r.tenant_id = l.tenant_id and r.id = l.from_record_id and r.deleted_at is null)
-     select p.top::text as id, array_agg(p.id::text) as pointing
-       from pointing p where p.id <> p.top group by p.top`,
-    [tenantId, ids, cascade],
+  const pending = new Map<string, string[]>();
+  if (ids.length === 0 || cascade.length === 0) return pending;
+  const events = await q(
+    `select coalesce(o.payload ->> 'id', o.payload ->> 'recordId') as id,
+            o.payload -> 'cascade' as only
+       from ${OUTBOX_SOURCE} o
+      where o.tenant_id = $1::uuid and o.processed_at is null
+        and o.topic in ('record.deleted', 'job.${DELETE_RULES_JOB}')`,
+    [tenantId],
   );
-  const pending = new Map(rows.map((r) => [String(r.id), (r.pointing as unknown[]).map(String)]));
-  // Without the list the rules could delete a record that has moved away and is live.
-  if ([...pending.values()].some((list) => list.length > PENDING_MAX)) {
-    throw new RestoreRefusal(DELETE_RULES_WAITING);
+  const kept = new Set(ids);
+  /** Per waiting record the only ones its rules may delete; null for every one. */
+  const allowed = new Map<string, Set<string> | null>();
+  for (const event of events) {
+    const id = String(event.id);
+    if (!kept.has(id)) continue;
+    const before = allowed.get(id);
+    if (!Array.isArray(event.only)) allowed.set(id, null);
+    else if (before !== null) allowed.set(id, new Set([...(before ?? []), ...texts(event.only)]));
+  }
+  // Level by level; a walk deeper than the limit has more records than the limit too.
+  const pointing = new Map<string, string[]>();
+  const seen = new Set<string>();
+  let level = [...allowed.keys()];
+  for (let depth = 0; level.length > 0 && depth <= PENDING_MAX; depth++) {
+    const links = await q(
+      `select distinct l.to_record_id::text as "to", l.from_record_id::text as id
+         from tenant.record_links l
+         join tenant.${table} r
+           on r.tenant_id = l.tenant_id and r.id = l.from_record_id and r.deleted_at is null
+        where l.tenant_id = $1::uuid and l.to_record_id = any($2::uuid[])
+          and l.field_id = any($3::uuid[])`,
+      [tenantId, level, cascade],
+    );
+    level = [];
+    for (const link of links) {
+      const [to, id] = [String(link.to), String(link.id)];
+      const only = allowed.get(to);
+      if (only && !only.has(id)) continue;
+      const list = pointing.get(to);
+      if (list === undefined) pointing.set(to, [id]);
+      else list.push(id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      level.push(id);
+    }
+  }
+  for (const top of allowed.keys()) {
+    const found = new Set<string>();
+    const queue = [top];
+    for (const to of queue) {
+      for (const id of pointing.get(to) ?? []) {
+        if (id === top || found.has(id)) continue;
+        found.add(id);
+        queue.push(id);
+        // Without the list the rules could delete a record that has moved away and is live.
+        if (found.size > PENDING_MAX) refuseWaiting(top);
+      }
+    }
+    if (found.size > 0) pending.set(top, [...found]);
   }
   return pending;
 }
@@ -441,16 +610,20 @@ async function checkLaterLevels(
 ): Promise<void> {
   const members = [...new Set([...pending.values()].flat())];
   if (members.length === 0) return;
-  const reached = await q(
-    `select 1 from tenant.record_links l
+  const [reached] = await q(
+    `with members as materialized (select m.id from unnest($2::uuid[]) m(id))
+     select l.to_record_id::text as id from tenant.record_links l
        join tenant.${table} r
          on r.tenant_id = l.tenant_id and r.id = l.from_record_id and r.deleted_at is null
       where l.tenant_id = $1::uuid and l.to_record_id = any($2::uuid[])
-        and l.field_id = any($3::uuid[]) and l.from_record_id <> all($2::uuid[])
+        and l.field_id = any($3::uuid[])
+        and not exists (select 1 from members m where m.id = l.from_record_id)
       limit 1`,
     [tenantId, members, cascade],
   );
-  if (reached.length > 0) throw new RestoreRefusal(DELETE_RULES_WAITING);
+  if (reached === undefined) return;
+  const top = [...pending].find(([, list]) => list.includes(String(reached.id)));
+  refuseWaiting(top?.[0] ?? String(reached.id));
 }
 
 /** The records of `others` whose restored links with the rule `cascade` lead to a kept deletion. */
@@ -469,19 +642,8 @@ async function stillLinked(
     [tenantId, [...reasons.keys()], cascade],
   );
   for (const l of links) reasons.get(String(l.id))?.add(String(l.to));
-  const stay = new Set(kept.ids);
-  const added: Follower[] = [];
-  let left = [...kept.others];
-  for (let before = -1; before !== added.length; ) {
-    before = added.length;
-    left = left.filter((other) => {
-      if (![...(reasons.get(other.id) ?? [])].some((id) => stay.has(id))) return true;
-      stay.add(other.id);
-      added.push(other);
-      return false;
-    });
-  }
-  return added;
+  const added = new Set(followers(new Set(kept.ids), reasons));
+  return kept.others.filter((other) => added.has(other.id));
 }
 
 /**

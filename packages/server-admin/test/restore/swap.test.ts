@@ -760,7 +760,9 @@ describe('A real run of A', () => {
       },
     });
     onEvent(MAIL_TOPIC, job);
-    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    const ran = await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    // `skipped` here: another process closed the tenant (docs/DECISIONS.md F12-17).
+    expect(ran.filter((x) => x.ref === A.e1).map((x) => x.outcome)).toEqual(['done']);
     expect(delivered).toEqual([A.e1]);
   });
 
