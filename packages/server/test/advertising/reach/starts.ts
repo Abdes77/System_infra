@@ -1,7 +1,7 @@
 // Helpers of the tests that start runs from events: small tenants of their own (a published role
 // and workflows, no template and no people), the tenant's state through the seams of the engine's
 // jobs, an event written as a sender would, and what the engine wrote for a tenant.
-import type { ConfigObject } from '@erp/config';
+import type { ConfigObject, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type BillingStageName, commitChange, getTenantDb, type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -82,7 +82,8 @@ export function eventWorkflow(id: string, waits: Waits, steps?: Row[]): ConfigOb
   } as ConfigObject;
 }
 
-const role = {
+/** The role the workflows of `eventWorkflow` run as; it may do nothing. */
+export const caseRole = {
   id: CASE_ROLE_ID,
   kind: 'role',
   key: 'x_case',
@@ -90,17 +91,21 @@ const role = {
   body: { name: { en: 'Case' }, grants: {}, rules: {} },
 } as ConfigObject;
 
-/** Publishes the role and `workflows` as the tenant's whole configuration, after `version`. */
+/**
+ * Publishes the role and `workflows` as the tenant's whole configuration, after `version`; `pins`
+ * lays it over published templates.
+ */
 export async function publishWorkflows(
   tenantId: string,
   workflows: ConfigObject[],
   version: number | null,
+  pins: Pin[] = [],
 ): Promise<void> {
   await commitVersion(getTenantDb(tenantId), seedActor, {
     source: version === null ? 'provision' : 'upgrade',
     expectedVersion: version,
-    pins: [],
-    doc: { schemaVersion: 1, objects: [role, ...workflows] },
+    pins,
+    doc: { schemaVersion: 1, objects: [caseRole, ...workflows] },
   });
 }
 

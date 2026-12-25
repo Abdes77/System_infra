@@ -36,12 +36,38 @@
 // when the measurement broke or was too small to judge (`--events` below 10,000 is for trying things
 // out: it prints its counts and is refused); with `--gate` also when a count is not 0 or a planted
 // fault was not found.
+//
+// KAD21, the events of 5,000 tenants and what a page pays for them (Q41.2033, Q41.2034):
+//
+//   node tools/kpi/ads-reach.mjs --only KAD21 --part events [--minutes <n>] [--seed <n>] [--gate]
+//   node tools/kpi/ads-reach.mjs --only KAD21 --part cron [--minutes <n>] [--seed <n>]
+//
+//  events: 5,000 tenants on the CRM template, 1,500 of them with a workflow on an event, send 20
+//     events each, spread evenly over `--minutes` (`MINUTES`; fewer is a harder load); every event of
+//     a tenant with a workflow is one it waits for, so 30,000 runs. One worker takes them. The
+//     tenants take turns, so an event finds its tenant fallen out of the index of 1,000. Hard
+//     numbers: the five counts of KAD20 are 0 (a run is waited for at most 30 minutes after the last
+//     event), the index has at most 1,000 tenants after every job, and no event makes the job read a
+//     configuration twice. Time targets: the largest time from an event to its run, and the p95 of
+//     `records.list` of a workspace with 1,000 records through the app, without the load and during
+//     it. Those calls are made in `ROUNDS` rounds, without and during in turn: all but the last
+//     during a short stretch of the same load, which comes on top of the 100,000 events; the last in
+//     the middle of these, which nothing interrupts. The medians of the rounds are compared.
+//  cron: no worker; `drainOnce` once a minute with the 12 seconds the cron route gives it, for 10
+//     minutes of the same load: how many events a minute it carries. No target, no `--gate`.
+//
+// Both write their part of KAD21 into autobuild/kpi.json and keep the other parts. `--gate` exits 1
+// when a hard number of the part is broken, never for a time target: that is written `met` or
+// `MISSED` with its cause. KAD21 is a pass only with both halves there and no target missed.
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { cpus } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { literal, psql } from '../db/lib.mjs';
-import { DATABASE, jobsDbEnv } from './jobs.mjs';
+import { DATABASE, jobsDbEnv, p95 } from './jobs.mjs';
 import { logRow, stepTag } from './k3.mjs';
-import { AUDIT_ALL, isMain, OUTBOX_ALL, record, repoRoot } from './lib.mjs';
+import { AUDIT_ALL, isMain, OUTBOX_ALL, readKpi, record, repoRoot, writeReading } from './lib.mjs';
 
 export const EVENTS = 10_000;
 export const TENANTS = 100;
@@ -362,9 +388,258 @@ export function plantReading({ plant, kills, counts }) {
   return { plant, count, found: counts[count] > 0, n: counts[count], kills: counted };
 }
 
+// ---------------------------------------------------------------------------------------------
+// KAD21: its load and its reading, pure functions.
+
+export const LOAD_TENANTS = 5000;
+/** Tenants with an event workflow: three in ten, so 1,500. */
+const waits = (tenant) => tenant % 10 < 3;
+export const LOAD_EVENTS_EACH = 20;
+export const LOAD_EVENTS = LOAD_TENANTS * LOAD_EVENTS_EACH;
+/**
+ * What the spec asks for, and what is measured when `--minutes` says nothing else. 20 minutes were
+ * tried first and missed both time targets (docs/KPI_LOG.md, 24 December 2026), so 60 it is.
+ */
+export const SPEC_MINUTES = 60;
+export const MINUTES = SPEC_MINUTES;
+/** The most tenants the trigger index may hold (Q41.2033): the tool's own copy of the number. */
+export const INDEX_ENTRIES_MAX = 1000;
+export const WAIT_MAX_MS = 5 * 60_000;
+export const LIST_RATIO_MAX = 1.05;
+export const ROUNDS = 5;
+export const ROUNDS_MIN = 3;
+export const CALLS = 300;
+/** The writer may be this far behind its times; more, and the load was not the one asked for. */
+export const LATE_MAX_MS = 10_000;
+/** The cron alone: this many passes, one a minute, each with the time the cron route gives it. */
+export const CRON_MINUTES = 10;
+export const CRON_BUDGET_MS = 12_000;
+export const NOT_MEASURED = 'not measured yet';
+export const KAD21_TARGET =
+  '5000 tenants, 1500 with an event workflow, 100000 events: no run missing or double, the index at ' +
+  'most 1000 tenants, at most 1 configuration read per event; every run within 5 minutes; p95 of ' +
+  'records.list at most 1.05 times; and the second half (the report, the meters)';
+
+/**
+ * The load of a seed, as `planOf`: tenants with one workflow or none, and `events` events. The
+ * tenants take turns, each turn in an order of its own; a tenant with a workflow gets only events it
+ * waits for.
+ */
+export function loadPlanOf({ seed, tenants = LOAD_TENANTS, events = LOAD_EVENTS }) {
+  const list = Array.from({ length: tenants }, (_, tenant) => ({
+    workflows: waits(tenant) ? [{ topic: TOPICS[Math.floor(tenant / 10) % TOPICS.length] }] : [],
+  }));
+  const d = draws(seed, 5);
+  const out = [];
+  while (out.length < events) {
+    for (const tenant of d.shuffle(list.keys())) {
+      if (out.length === events) break;
+      const n = out.length;
+      const topic = list[tenant].workflows[0]?.topic ?? d.pick(TOPICS);
+      const payload = { n };
+      for (const [, member] of INPUTS[topic]) {
+        const values = valuesOf(member, tenant);
+        payload[member] = values ? d.pick(values) : `t${tenant}-${member}-${n}`;
+      }
+      out.push({ tenant, topic, payload });
+    }
+  }
+  return { tenants: list, events: out };
+}
+
+/**
+ * How long each run was waited for, in ms, for the events `counted` takes: from the start of the
+ * change that wrote the event (a little before its commit) to the start of the change that wrote the
+ * run; and the same to the start of the run's first step. A run that is not there has no time here:
+ * `countsOf` counts it.
+ */
+export function waitsOf({ events, runs }, counted = () => true) {
+  const at = new Map(events.filter(counted).map((e) => [`evt:${e.id}`, e.at]));
+  const mine = runs.filter((run) => at.has(run.key));
+  return {
+    runs: mine.map((run) => run.at - at.get(run.key)),
+    steps: mine.filter((run) => run.stepAt).map((run) => run.stepAt - at.get(run.key)),
+  };
+}
+
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = sorted.length / 2;
+  return sorted.length % 2 ? sorted[Math.floor(half)] : (sorted[half - 1] + sorted[half]) / 2;
+};
+const round = (n, digits = 2) => Number(n.toFixed(digits));
+const secondsOf = (ms) => round(ms / 1000);
+const largest = (values) => values.reduce((a, b) => Math.max(a, b), 0);
+
+/** A time target: `met`, or `MISSED` with its cause. */
+const verdictOf = (met, target, value, cause) => ({
+  target,
+  ...value,
+  verdict: met ? 'met' : 'MISSED',
+  ...(met ? {} : { cause }),
+});
+
+/**
+ * The first half of KAD21. `facts.counts` as `countsOf` gives them; `waits` as `waitsOf`; `rounds`: `{
+ * before, during, busyBefore, busyDuring }` (the times of `records.list` in ms and the share of the
+ * machine that was busy, in per cent); `worker`: `{ eventJobs, indexMax, reads, readsMax, rssMb }`,
+ * the jobs that ended per second while the events came, of queue `automation` (`perSecond`) and of all
+ * queues (`allPerSecond`), and the share of one core it used (`core`).
+ * `correct` is what `--gate` asks; a time target never changes it. Throws when the measurement is
+ * too small to judge or its load was not the one asked for.
+ */
+export function eventsReading(facts) {
+  const { seed, minutes, events, sent, undone, counts, waits: times, rounds, worker } = facts;
+  const refuse = (why) => {
+    throw new Error(`KAD21 events is no measurement: ${why}`);
+  };
+  if (events < LOAD_EVENTS) refuse(`${events} events, fewer than ${LOAD_EVENTS}`);
+  if (facts.tenants < LOAD_TENANTS) refuse(`events of ${facts.tenants} tenants`);
+  if (facts.lateMs > LATE_MAX_MS) refuse(`the events were up to ${facts.lateMs} ms late`);
+  if (rounds.length < ROUNDS_MIN) refuse(`${rounds.length} rounds, fewer than ${ROUNDS_MIN}`);
+  for (const r of rounds) {
+    const calls = Math.min(r.before.length, r.during.length);
+    if (calls < CALLS) refuse(`a round with ${calls} calls, fewer than ${CALLS}`);
+  }
+  const seen = COUNTS.some((name) => counts[name] > 0);
+  // An event that is not done and misses no run is one of a tenant without a workflow.
+  if (undone > 0 && !seen) refuse(`${undone} events were never done`);
+  if (worker.eventJobs < sent - undone) {
+    refuse(`the worker says ${worker.eventJobs} event jobs for ${sent - undone} events`);
+  }
+  if (worker.indexMax < INDEX_ENTRIES_MAX) refuse(`the index held ${worker.indexMax} at most`);
+  if (worker.reads < facts.tenants) refuse(`only ${worker.reads} configuration reads were seen`);
+  if (!(counts.expected > 0) || (times.runs.length === 0 && counts.missing === 0)) {
+    refuse('no event was to start a run');
+  }
+
+  const five = Object.fromEntries(COUNTS.map((name) => [name, counts[name]]));
+  const correct = !seen && worker.indexMax <= INDEX_ENTRIES_MAX && worker.readsMax <= 1;
+  const jobsNeeded = round(facts.needPerSecond, 1);
+  const largestWait = largest(times.runs);
+  const wait = verdictOf(
+    largestWait <= WAIT_MAX_MS && counts.missing === 0,
+    'every run within 300 s of its event',
+    { p95S: secondsOf(p95(times.runs) ?? 0), largestS: secondsOf(largestWait) },
+    counts.missing > 0
+      ? `${counts.missing} runs never came`
+      : `one worker ended ${worker.perSecond} jobs of queue automation a second while the events ` +
+          `came, and they ask for ${jobsNeeded}; it used ${worker.core} of one core, the machine was ` +
+          `${rounds.at(-1).busyDuring} % busy`,
+  );
+  const p95s = (side) => rounds.map((r) => p95(r[side]));
+  const before = median(p95s('before'));
+  const during = median(p95s('during'));
+  const ratio = round(during / before, 3);
+  const mean = (side) => Math.round(rounds.reduce((n, r) => n + r[side], 0) / rounds.length);
+  const list = verdictOf(
+    during <= LIST_RATIO_MAX * before,
+    'p95 of records.list at most 1.05 times the p95 without the load',
+    {
+      ratio,
+      beforeMs: round(before),
+      duringMs: round(during),
+      p95sBefore: p95s('before'),
+      p95sDuring: p95s('during'),
+    },
+    `the list, the worker, the writer of the events and the database share one machine of ` +
+      `${facts.cores} cores, ${mean('busyDuring')} % busy during the load and ` +
+      `${mean('busyBefore')} % without it; the call itself sends no statement more with the ` +
+      `workflows on (packages/server/test/advertising/reach/statements.test.ts)`,
+  );
+  return {
+    correct,
+    value: {
+      seed,
+      tenants: facts.tenants,
+      withWorkflow: facts.waiting,
+      events,
+      minutes,
+      runs: counts.expected,
+      ...five,
+      indexEntries: worker.indexMax,
+      configReadsPerEvent: worker.readsMax,
+      automationJobsPerSecond: worker.perSecond,
+      allJobsPerSecond: worker.allPerSecond,
+      workerRssMb: worker.rssMb,
+      correct,
+      targets: { wait, list },
+    },
+    detail:
+      `${events} events of ${facts.tenants} tenants, ${facts.waiting} with an event workflow, in ` +
+      `${minutes} minutes${minutes === SPEC_MINUTES ? '' : ` instead of ${SPEC_MINUTES}`} and ` +
+      `${sent - events} more in the rounds before (seed ${seed}); ${counts.expected} runs expected: ` +
+      `${COUNTS.map((name) => `${name} ${counts[name]}`).join(', ')}; the index held at most ` +
+      `${worker.indexMax} tenants, an event read a configuration at most ${worker.readsMax} times ` +
+      `(${worker.reads} reads in all); from an event to its run p95 ${wait.p95S} s, largest ` +
+      `${wait.largestS} s (${wait.verdict}), to its first step largest ` +
+      `${secondsOf(largest(times.steps))} s; p95 of records.list ${list.beforeMs} ms without and ` +
+      `${list.duringMs} ms during the load, medians of ${rounds.length} rounds of ${CALLS} calls ` +
+      `each, ${ratio} times (${list.verdict}); everything on one machine of ${facts.cores} cores, ` +
+      `one worker, which takes 4 jobs of queue automation at once and ended ${worker.perSecond} of ` +
+      `them a second while the events came (${jobsNeeded} asked for; ${worker.allPerSecond} jobs a ` +
+      `second with the other queues), at most ${worker.rssMb} MB of memory`,
+  };
+}
+
+/** The reading of the cron alone: what `passes` passes of `drainOnce` carried, without a target. */
+export function cronReading({ seed, minutes, sent, done, passes }) {
+  if (passes.length < CRON_MINUTES) {
+    throw new Error(`KAD21 cron is no measurement: ${passes.length} passes`);
+  }
+  // A pass a live worker kept away carried nothing and says nothing of the cron.
+  if (passes.some((p) => !p.ran))
+    throw new Error('KAD21 cron is no measurement: a pass did not run');
+  const perMinute = Math.round(done / passes.length);
+  const jobs = passes.map((p) => p.jobs);
+  const value = {
+    seed,
+    passes: passes.length,
+    sentPerMinute: Math.round(sent / passes.length),
+    eventsPerMinute: perMinute,
+    jobsPerPass: jobs,
+    failed: passes.reduce((n, p) => n + p.failed, 0),
+  };
+  const detail =
+    `the cron alone, without a worker: ${passes.length} passes of drainOnce, one a minute with 12 s, ` +
+    `carried ${done} of ${sent} events, ${perMinute} a minute of the ${value.sentPerMinute} that ` +
+    `came (the load of ${minutes} minutes); ${Math.min(...jobs)} to ${Math.max(...jobs)} jobs a pass`;
+  return { value, detail };
+}
+
+/**
+ * KAD21 as autobuild/kpi.json holds it: `value.events`, `value.rest` (the second half) and
+ * `value.cron`, each `NOT_MEASURED` until it is there. `parts` are the new ones, `{ value, detail }`;
+ * the others are kept from `old`, the entry so far. A pass needs both halves, both correct, and no
+ * target missed; the cron has no target.
+ */
+export function kad21Entry(old, parts) {
+  const value = { events: NOT_MEASURED, rest: NOT_MEASURED, cron: NOT_MEASURED, ...old?.value };
+  for (const [name, part] of Object.entries(parts)) {
+    value[name] = { ...part.value, detail: part.detail };
+  }
+  const halves = [value.events, value.rest];
+  const targets = halves.flatMap((half) => Object.entries(half?.targets ?? {}));
+  const missed = targets.filter(([, t]) => t.verdict !== 'met').map(([name]) => name);
+  const pass = halves.every((half) => half?.correct === true) && missed.length === 0;
+  const say = (name) => value[name]?.detail ?? NOT_MEASURED;
+  const detail =
+    `targets missed: ${missed.join(', ') || 'none'}; events: ${say('events')}; ` +
+    `rest: ${say('rest')}; cron: ${say('cron')}`;
+  return { value, target: KAD21_TARGET, pass, detail };
+}
+
 /** The arguments; throws on one it does not know. */
 export function parseArgs(argv) {
-  const out = { only: null, events: null, seed: null, plant: null, gate: false };
+  const out = {
+    only: null,
+    events: null,
+    seed: null,
+    plant: null,
+    part: null,
+    minutes: null,
+    gate: false,
+  };
   const number = (name, text, min) => {
     if (!/^\d{1,9}$/.test(text ?? '') || Number(text) < min) {
       throw new Error(`${name} takes a whole number from ${min}`);
@@ -378,6 +653,8 @@ export function parseArgs(argv) {
     else if (arg === '--events') out.events = number(arg, argv[++i], 100);
     else if (arg === '--seed') out.seed = number(arg, argv[++i], 0);
     else if (arg === '--plant') out.plant = argv[++i];
+    else if (arg === '--part') out.part = argv[++i];
+    else if (arg === '--minutes') out.minutes = number(arg, argv[++i], 1);
     else throw new Error(`unknown argument "${arg}"`);
   }
   if (!Object.hasOwn(MEASUREMENTS, out.only ?? '')) {
@@ -389,6 +666,17 @@ export function parseArgs(argv) {
   if (out.plant !== null && out.events > PLANT_EVENTS) {
     throw new Error(`a planted run takes at most ${PLANT_EVENTS} events`);
   }
+  if (out.only !== 'KAD21') {
+    if (out.part !== null || out.minutes !== null) {
+      throw new Error('--part and --minutes belong to KAD21');
+    }
+    return out;
+  }
+  if (out.plant !== null) throw new Error('--plant belongs to KAD20');
+  if (!Object.hasOwn(PARTS, out.part ?? '')) {
+    throw new Error(`KAD21 takes --part with one of: ${Object.keys(PARTS).join(', ')}`);
+  }
+  if (out.gate && out.part === 'cron') throw new Error('the cron alone has no target and no gate');
   return out;
 }
 
@@ -406,6 +694,15 @@ const log = (line) =>
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const children = new Set();
 
+/** What the API needs besides its databases: the test environment, with an inbox of its own. */
+function apiEnv() {
+  const test = parseEnv(readFileSync(join(repoRoot, '.env.test'), 'utf8'));
+  // The product's transaction limit, not the one of the tests.
+  delete test.TENANT_TX_LIMIT_MS;
+  const dir = join('.tmp', 'kpi-ads-reach');
+  return { ...test, FAKE_INBOX_DIR: join(dir, 'inbox'), FAKE_EGRESS_DIR: join(dir, 'egress') };
+}
+
 /**
  * A child with its output lines. `job` follows what a worker says about its event jobs: how many it
  * took up, the ones it is in (`open`), the ones between two commits of a planted job (`between`) and
@@ -420,6 +717,7 @@ function spawnChild(mode, config = {}) {
       cwd: repoRoot,
       env: {
         ...process.env,
+        ...(mode === 'pages' ? apiEnv() : {}),
         ...jobsDbEnv(),
         TSX_TSCONFIG_PATH: join(repoRoot, 'tools/dev/tsconfig.json'),
       },
@@ -490,8 +788,8 @@ async function until(probe, ms, everyMs = 5) {
 }
 
 /** Starts a worker and resolves once it took its queues. */
-async function startWorker(config) {
-  const child = spawnChild('worker', config);
+async function startWorker(config, mode = 'worker') {
+  const child = spawnChild(mode, config);
   const ready = await until(
     () => over(child) || child.lines.includes(`ready ${child.pid}`),
     60_000,
@@ -601,20 +899,23 @@ const ranAgain = (numbers) =>
  * one statement, so from one snapshot: while events still arrive, no run is read without its event.
  */
 function readBack(tenantIds, n) {
-  // `psql` of tools/db/lib.mjs hands over at most 1 MB.
-  const size = Math.max(1, Math.min(4, Math.floor((4 * EVENTS) / n)));
+  // `psql` of tools/db/lib.mjs hands over at most 1 MB: about 400 events with what they started.
+  const size = Math.max(1, Math.floor((400 * tenantIds.length) / n));
   const all = { events: [], runs: [], audits: [] };
   const list = (text) => `(select coalesce(json_agg(x), '[]') from (${text}) x)`;
+  const ms = (time) => `round(extract(epoch from ${time}) * 1000)::bigint`;
   for (let i = 0; i < tenantIds.length; i += size) {
     const here = `tenant_id in (${listOf(tenantIds.slice(i, i + size))})`;
     const part = JSON.parse(
       sql(`select json_build_object(
         'events', ${list(`select id, tenant_id as tenant, topic, payload,
-              processed_at is not null as processed
+              ${ms('created_at')} as at, processed_at is not null as processed
             from ${OUTBOX_ALL} o where ${OURS} and ${here}`)},
         'runs', ${list(`select id, tenant_id as tenant, workflow_id as "workflowId",
-              trigger_key as key, input
-            from tenant.workflow_runs where ${here}`)},
+              trigger_key as key, input, ${ms('started_at')} as at,
+              (select ${ms('min(s.started_at)')} from tenant.workflow_step_runs s
+                where s.tenant_id = r.tenant_id and s.run_id = r.id) as "stepAt"
+            from tenant.workflow_runs r where ${here}`)},
         'audits', ${list(`select tenant_id as tenant, object_id as event,
               detail->'started' as started
             from ${AUDIT_ALL} a
@@ -765,17 +1066,7 @@ async function deliver({ seed, events, plant = null }) {
   await Promise.all(workers.map((w) => stopProcess(w.proc)));
 
   const back = readBack(tenantIds, events);
-  // What was read back is the plan: each event once, in its tenant.
-  const numbers = new Set(
-    back.events.map((e) =>
-      tenantIds[plan.events[e.payload.n]?.tenant] === e.tenant ? e.payload.n : -1,
-    ),
-  );
-  if (back.events.length !== events || numbers.size !== events || numbers.has(-1)) {
-    throw new Error(
-      `the database holds ${back.events.length} events, not the ${events} of the plan`,
-    );
-  }
+  checkSent(back, plan, tenantIds);
   const twice = said(writer, 'KAD_TWICE');
   return {
     kills,
@@ -828,11 +1119,350 @@ async function kad20(args) {
   return !reading.pass;
 }
 
+// ---------------------------------------------------------------------------------------------
+// The run of KAD21.
+
+/** The time between the starts of two list calls, and how long a load runs before the first. */
+const CALL_GAP_MS = 100;
+const WARM_MS = 10_000;
+/** How long after a load the machine is left alone before the calls without one. */
+const SETTLE_MS = 5000;
+/** How long a run is waited for after the last event. */
+const RUNS_WAIT_MS = 30 * 60_000;
+
+/** Work that is due now, of any kind: our events, pointers, and queue jobs that wait or run. */
+const dueWork = () =>
+  openEvents() +
+  count(
+    `select (select count(*) from jobs.due where run_at <= now()) + (select count(*) from pgboss.job
+      where state in ('created', 'retry', 'active') and start_after <= now())`,
+  );
+
+/** Waits until nothing is due; how long that took, or null when it was not over after `ms`. */
+async function drained(ms, what) {
+  const from = Date.now();
+  let said = from;
+  for (;;) {
+    const left = dueWork();
+    if (left === 0) return Date.now() - from;
+    if (Date.now() - from > ms) return null;
+    if (Date.now() - said > 60_000) {
+      said = Date.now();
+      log(`${what}: ${left} left`);
+    }
+    await sleep(2000);
+  }
+}
+
+/** Runs `work` and says, in per cent, how busy the machine was meanwhile. */
+async function withBusy(work) {
+  const now = () => {
+    const times = cpus().map((c) => c.times);
+    const all = times.reduce((n, t) => n + t.user + t.nice + t.sys + t.irq + t.idle, 0);
+    return { all, idle: times.reduce((n, t) => n + t.idle, 0) };
+  };
+  const from = now();
+  const result = await work();
+  const to = now();
+  const busy = 1 - (to.idle - from.idle) / Math.max(1, to.all - from.all);
+  return { result, busy: Math.round(100 * busy) };
+}
+
+const saidAll = (child, word) =>
+  child.lines
+    .filter((l) => l.startsWith(`${word} `))
+    .map((l) => JSON.parse(l.slice(word.length + 1)));
+
+/** Sends a child a line and waits for its next answer after `word`. */
+async function ask(child, line, word, ms) {
+  const before = saidAll(child, word).length;
+  child.proc.stdin.write(`${JSON.stringify(line)}\n`);
+  const answered = () => over(child) || saidAll(child, word).length > before;
+  if (!(await until(answered, ms, 20)) || saidAll(child, word).length <= before) {
+    throw new Error(`the process that says ${word} gave no answer`);
+  }
+  return saidAll(child, word)[before];
+}
+
+/** A new database with the tenants of the plan and nothing left to do for them. */
+async function seedLoad(config) {
+  await buildDatabase();
+  const seeded = await answerOf('seed21', config, 'KAD_SEEDED');
+  if (seeded?.length !== config.tenants) throw new Error(`seeded ${seeded?.length} tenants`);
+  log(`${seeded.length} tenants, ${seeded.flatMap((t) => t.workflows).length} workflows`);
+  return {
+    tenantIds: seeded.map((t) => t.tenantId),
+    workflows: new Map(seeded.map((t) => [t.tenantId, t.workflows])),
+  };
+}
+
 /**
- * What `--only` takes: a function of the parsed arguments that says whether something was missed.
- * KAD21 (TADVS09B) gets its entry here, and its own arguments in `parseArgs`.
+ * What the seeding left to do is done by workers of its own, which then stop: the measured worker
+ * starts with an empty index and nothing in memory. The planner gets its figures.
  */
-const MEASUREMENTS = { KAD20: kad20 };
+async function settleSeed() {
+  const helpers = await Promise.all([1, 2, 3].map(() => startWorker({}, 'meter')));
+  const took = await drained(RUNS_WAIT_MS, 'the work the seeding left');
+  if (took === null) throw new Error('the work the seeding left was not done');
+  await Promise.all(helpers.map((h) => stopProcess(h.proc)));
+  sql('vacuum analyze');
+  await sleep(SETTLE_MS);
+  log('seeded, and nothing left to do');
+}
+
+/** What was read back is the plan: each event sent once, in its tenant. */
+function checkSent(back, plan, tenantIds) {
+  const numbers = new Set(
+    back.events.map((e) =>
+      tenantIds[plan.events[e.payload.n]?.tenant] === e.tenant ? e.payload.n : -1,
+    ),
+  );
+  const all = plan.events.length;
+  if (back.events.length !== all || numbers.size !== all || numbers.has(-1)) {
+    throw new Error(`the database holds ${back.events.length} events, not the ${all} of the plan`);
+  }
+}
+
+async function eventsPart(args) {
+  const seed = args.seed ?? Math.floor(Math.random() * 1_000_000);
+  const events = args.events ?? LOAD_EVENTS;
+  const minutes = args.minutes ?? MINUTES;
+  // A trial has fewer tenants and calls; it is refused as a measurement.
+  const trial = events < LOAD_EVENTS;
+  const tenants = trial ? Math.max(10, Math.ceil(events / LOAD_EVENTS_EACH)) : LOAD_TENANTS;
+  const calls = trial ? 60 : CALLS;
+  const perMs = events / (minutes * 60_000);
+  const blockMs = WARM_MS + calls * CALL_GAP_MS + 5000;
+  const block = Math.ceil(perMs * blockMs);
+  const config = { seed, tenants, events: events + (ROUNDS - 1) * block };
+  const plan = loadPlanOf(config);
+  const { tenantIds, workflows } = await seedLoad(config);
+
+  const pages = spawnChild('pages');
+  if (!(await until(() => over(pages) || said(pages, 'KAD_PAGES'), 300_000)) || over(pages)) {
+    throw new Error('the workspace whose list is timed was not made');
+  }
+  await settleSeed();
+  const worker = await startWorker({}, 'meter');
+  const writer = spawnChild('load', config);
+  const list = () =>
+    withBusy(() =>
+      ask(pages, { calls, gapMs: CALL_GAP_MS }, 'KAD_CALLS', calls * CALL_GAP_MS + 120_000),
+    );
+  /** Sends the events from `from` to before `to`; `during` runs beside it and must end before. */
+  const sendWhile = async (from, to, ms, during) => {
+    let sent = false;
+    const sending = ask(writer, { from, to, seconds: ms / 1000 }, 'KAD_SENT', ms + 600_000).then(
+      (answer) => {
+        sent = true;
+        return answer;
+      },
+    );
+    // A failure is seen where `sending` is awaited, not as a stray one before.
+    sending.catch(() => {});
+    const result = await during();
+    if (sent) throw new Error('the load ended before the list calls beside it');
+    return { result, sent: await sending };
+  };
+
+  const rounds = [];
+  let lateMs = 0;
+  let main;
+  for (let r = 0; r < ROUNDS; r++) {
+    const before = await list();
+    const last = r === ROUNDS - 1;
+    const from = last ? 0 : events + r * block;
+    const ms = last ? minutes * 60_000 : blockMs;
+    const meterBefore = last ? await freshMeter(worker) : null;
+    const { result: during, sent } = await sendWhile(
+      from,
+      last ? events : from + block,
+      ms,
+      async () => {
+        const middle = last ? Math.max(WARM_MS, (ms - calls * CALL_GAP_MS) / 2) : WARM_MS;
+        await watched(worker, middle);
+        return list();
+      },
+    );
+    lateMs = Math.max(lateMs, sent.lateMs);
+    if (last) main = { from: meterBefore, to: await freshMeter(worker) };
+    rounds.push({
+      before: before.result,
+      during: during.result,
+      busyBefore: before.busy,
+      busyDuring: during.busy,
+    });
+    log(
+      `round ${r + 1} of ${ROUNDS}: p95 of records.list ${p95(before.result)} ms without and ` +
+        `${p95(during.result)} ms during the load; machine ${before.busy} % and ${during.busy} % busy`,
+    );
+    const took = await drained(RUNS_WAIT_MS, 'what the load left');
+    if (took === null) {
+      if (!last) throw new Error('the load of a round was not done after 30 minutes');
+      log('some events are not done 30 minutes after the last one: they are read as they are');
+    } else if (last) log(`everything done ${Math.round(took / 1000)} s after the last event`);
+    await sleep(SETTLE_MS);
+  }
+  const end = await freshMeter(worker);
+  if ([worker, writer, pages].some(over)) throw new Error('a process ended by itself');
+  await stopAll();
+
+  const back = readBack(tenantIds, plan.events.length);
+  checkSent(back, plan, tenantIds);
+  const counts = countsOf({ ...back, workflows });
+  const undone = back.events.filter((e) => !e.processed).length;
+  const seconds = (main.to.at - main.from.at) / 1000;
+  const ended = endedBetween(main.from.at, main.to.at);
+  const runsOfMain = plan.events
+    .slice(0, events)
+    .filter((e) => plan.tenants[e.tenant].workflows.length > 0).length;
+  const facts = {
+    seed,
+    minutes,
+    tenants,
+    waiting: plan.tenants.filter((t) => t.workflows.length > 0).length,
+    events,
+    sent: plan.events.length,
+    undone,
+    lateMs,
+    counts,
+    waits: waitsOf(back, (e) => e.payload.n < events),
+    rounds,
+    // An event is one job, a run a second one: its step.
+    needPerSecond: (events + runsOfMain) / (minutes * 60),
+    cores: cpus().length,
+    worker: {
+      ...end,
+      perSecond: round(ended.automation / seconds, 1),
+      allPerSecond: round(ended.all / seconds, 1),
+      core: round((main.to.cpuMs - main.from.cpuMs) / 1000 / seconds),
+      rssMb: largest(saidAll(worker, 'KAD_METER').map((m) => m.rssMb)),
+    },
+  };
+  log(
+    `counts ${JSON.stringify(counts)}, ${undone} events not done; worker ${JSON.stringify(facts.worker)}`,
+  );
+  log(
+    `p95 ${p95(facts.waits.runs)} ms and largest ${largest(facts.waits.runs)} ms from event to run`,
+  );
+  const reading = eventsReading(facts);
+  const { targets } = reading.value;
+  recordPart(
+    'events',
+    reading,
+    `${COUNTS.map((name) => `${name} ${counts[name]}`).join(', ')} of ${counts.expected} runs; index ` +
+      `${end.indexMax} tenants, ${end.readsMax} configuration read per event; event to run p95 ` +
+      `${targets.wait.p95S} s, largest ${targets.wait.largestS} s: ${targets.wait.verdict}; ` +
+      `records.list p95 ${targets.list.ratio} times (${targets.list.beforeMs} to ` +
+      `${targets.list.duringMs} ms): ${targets.list.verdict}; ${facts.worker.perSecond} automation jobs a second`,
+    `${reading.correct ? 'hard numbers met' : 'hard numbers BROKEN'}; ` +
+      `${Object.values(targets).some((t) => t.verdict !== 'met') ? 'a time target MISSED' : 'time targets met'}` +
+      `; events of ${minutes} minutes, seed ${seed}; second half ${NOT_MEASURED}`,
+  );
+  return !reading.correct;
+}
+
+/** The queue jobs that ended between two times: of queue `automation`, and of every queue. */
+function endedBetween(from, to) {
+  const [automation, all] = sql(
+    `select count(*) filter (where name = 'automation'), count(*) from pgboss.job
+      where state = 'completed' and completed_on >= to_timestamp(${from} / 1000.0)
+        and completed_on < to_timestamp(${to} / 1000.0)`,
+  )
+    .split('|')
+    .map(Number);
+  return { automation, all };
+}
+
+/** What the worker says next: a line that begins after now. */
+async function freshMeter(worker) {
+  const from = Date.now();
+  const next = () => over(worker) || saidAll(worker, 'KAD_METER').find((m) => m.at >= from);
+  const line = await until(next, 30_000, 100);
+  if (!line || line === true) throw new Error('the worker says nothing any more');
+  return line;
+}
+
+/** Waits `ms`; every minute says what the worker did. */
+async function watched(worker, ms) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const left = end - Date.now();
+    if (left <= 0) return;
+    await sleep(Math.min(left, 60_000));
+    if (ms > 60_000) {
+      const { eventJobs, stepJobs, jobs, failed, indexMax, readsMax, rssMb } =
+        await freshMeter(worker);
+      log(
+        `${eventJobs} event jobs, ${stepJobs} steps, ${jobs} jobs in all, ${failed} failed; index ` +
+          `${indexMax}, reads per event ${readsMax}, ${rssMb} MB`,
+      );
+    }
+  }
+}
+
+async function cronPart(args) {
+  const seed = args.seed ?? Math.floor(Math.random() * 1_000_000);
+  const minutes = args.minutes ?? MINUTES;
+  const perMinute = Math.round((args.events ?? LOAD_EVENTS) / minutes);
+  const tenants = args.events
+    ? Math.max(10, Math.ceil(args.events / LOAD_EVENTS_EACH))
+    : LOAD_TENANTS;
+  const config = { seed, tenants, events: perMinute * CRON_MINUTES };
+  await seedLoad(config);
+  await settleSeed();
+  // The last heartbeat of a worker keeps the drain away for 30 seconds.
+  await sleep(35_000);
+
+  const cron = spawnChild('cron');
+  const writer = spawnChild('load', config);
+  const from = Date.now();
+  const sending = ask(
+    writer,
+    { from: 0, to: config.events, seconds: CRON_MINUTES * 60 },
+    'KAD_SENT',
+    CRON_MINUTES * 60_000 + 60_000,
+  );
+  sending.catch(() => {});
+  const passes = [];
+  for (let minute = 1; minute <= CRON_MINUTES; minute++) {
+    await sleep(from + minute * 60_000 - Date.now());
+    passes.push(await ask(cron, { budgetMs: CRON_BUDGET_MS }, 'KAD_DRAIN', 60_000));
+    log(`pass ${minute} of ${CRON_MINUTES}: ${JSON.stringify(passes.at(-1))}`);
+  }
+  await sending;
+  const done = config.events - openEvents();
+  await stopAll();
+  const reading = cronReading({ seed, minutes, sent: config.events, done, passes });
+  if (args.events) throw new Error(`a trial: ${reading.detail}`);
+  recordPart(
+    'cron',
+    reading,
+    `the cron alone carries ${reading.value.eventsPerMinute} events a minute of the ` +
+      `${reading.value.sentPerMinute} that came`,
+    `no target; ${CRON_MINUTES} passes, seed ${seed}`,
+  );
+  return false;
+}
+
+/** Writes a part of KAD21 into autobuild/kpi.json and its row into docs/KPI_LOG.md. */
+function recordPart(part, reading, text, note) {
+  const entry = kad21Entry(readKpi().KAD21, { [part]: reading });
+  writeReading('KAD21', entry);
+  logRow(
+    repoRoot,
+    `| ${new Date().toISOString().slice(0, 10)} | ${stepTag(repoRoot)} | KAD21 ${part} | ${text} | ` +
+      `${note}; node tools/kpi/ads-reach.mjs --only KAD21 --part ${part} |`,
+  );
+  console.log(`KAD21 ${part}: ${reading.detail}`);
+  console.log(`KAD21 as a whole: ${entry.pass ? 'pass' : 'no pass'}`);
+}
+
+/** What `--part` takes, as `MEASUREMENTS`; `rest` is the second half (TADVS09C). */
+const PARTS = { events: eventsPart, cron: cronPart };
+
+/** What `--only` takes: a function of the parsed arguments that says whether something was missed. */
+const MEASUREMENTS = { KAD20: kad20, KAD21: (args) => PARTS[args.part](args) };
 
 async function main() {
   let args;

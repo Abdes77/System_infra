@@ -208,5 +208,83 @@
     "target": "runs missing 0, double 0, in another tenant 0, with a wrong input 0, not named once by their event's audit rows 0: 10000 events of 100 tenants, 2 workers, 100 kills",
     "pass": true,
     "detail": "10000 events of 100 tenants (seed 912286), 6373 runs expected: 0 missing, 0 double (0 of them asked for by nothing), 0 in another tenant, 0 with a wrong input, 0 not named once by the audit rows of their event; 100 kills with SIGKILL, each of a worker that had written starts and was inside the event job (150 such jobs cut off), 47 more kills hit no such job; 500 events delivered again once done, 500 run twice at one moment (479 with both runs inside the job together); whole run 845 s"
+  },
+  "KAD21": {
+    "value": {
+      "events": {
+        "seed": 666735,
+        "tenants": 5000,
+        "withWorkflow": 1500,
+        "events": 100000,
+        "minutes": 60,
+        "runs": 31500,
+        "missing": 0,
+        "double": 0,
+        "otherTenant": 0,
+        "wrongInput": 0,
+        "unnamed": 0,
+        "indexEntries": 1000,
+        "configReadsPerEvent": 1,
+        "automationJobsPerSecond": 36.1,
+        "allJobsPerSecond": 68,
+        "workerRssMb": 507,
+        "correct": true,
+        "targets": {
+          "wait": {
+            "target": "every run within 300 s of its event",
+            "p95S": 1.44,
+            "largestS": 2.01,
+            "verdict": "met"
+          },
+          "list": {
+            "target": "p95 of records.list at most 1.05 times the p95 without the load",
+            "ratio": 1.485,
+            "beforeMs": 38.8,
+            "duringMs": 57.6,
+            "p95sBefore": [
+              52.35,
+              40.13,
+              38.16,
+              37.25,
+              38.8
+            ],
+            "p95sDuring": [
+              61.63,
+              59.42,
+              57.6,
+              54.51,
+              56.93
+            ],
+            "verdict": "MISSED",
+            "cause": "the list, the worker, the writer of the events and the database share one machine of 4 cores, 45 % busy during the load and 12 % without it; the call itself sends no statement more with the workflows on (packages/server/test/advertising/reach/statements.test.ts)"
+          }
+        },
+        "detail": "100000 events of 5000 tenants, 1500 with an event workflow, in 60 minutes and 5000 more in the rounds before (seed 666735); 31500 runs expected: missing 0, double 0, otherTenant 0, wrongInput 0, unnamed 0; the index held at most 1000 tenants, an event read a configuration at most 1 times (102262 reads in all); from an event to its run p95 1.44 s, largest 2.01 s (met), to its first step largest 3.29 s; p95 of records.list 38.8 ms without and 57.6 ms during the load, medians of 5 rounds of 300 calls each, 1.485 times (MISSED); everything on one machine of 4 cores, one worker, which takes 4 jobs of queue automation at once and ended 36.1 of them a second while the events came (36.1 asked for; 68 jobs a second with the other queues), at most 507 MB of memory"
+      },
+      "rest": "not measured yet",
+      "cron": {
+        "seed": 920684,
+        "passes": 10,
+        "sentPerMinute": 1667,
+        "eventsPerMinute": 107,
+        "jobsPerPass": [
+          66,
+          232,
+          105,
+          0,
+          185,
+          159,
+          407,
+          161,
+          146,
+          375
+        ],
+        "failed": 0,
+        "detail": "the cron alone, without a worker: 10 passes of drainOnce, one a minute with 12 s, carried 1071 of 16670 events, 107 a minute of the 1667 that came (the load of 60 minutes); 0 to 407 jobs a pass"
+      }
+    },
+    "target": "5000 tenants, 1500 with an event workflow, 100000 events: no run missing or double, the index at most 1000 tenants, at most 1 configuration read per event; every run within 5 minutes; p95 of records.list at most 1.05 times; and the second half (the report, the meters)",
+    "pass": false,
+    "detail": "targets missed: list; events: 100000 events of 5000 tenants, 1500 with an event workflow, in 60 minutes and 5000 more in the rounds before (seed 666735); 31500 runs expected: missing 0, double 0, otherTenant 0, wrongInput 0, unnamed 0; the index held at most 1000 tenants, an event read a configuration at most 1 times (102262 reads in all); from an event to its run p95 1.44 s, largest 2.01 s (met), to its first step largest 3.29 s; p95 of records.list 38.8 ms without and 57.6 ms during the load, medians of 5 rounds of 300 calls each, 1.485 times (MISSED); everything on one machine of 4 cores, one worker, which takes 4 jobs of queue automation at once and ended 36.1 of them a second while the events came (36.1 asked for; 68 jobs a second with the other queues), at most 507 MB of memory; rest: not measured yet; cron: the cron alone, without a worker: 10 passes of drainOnce, one a minute with 12 s, carried 1071 of 16670 events, 107 a minute of the 1667 that came (the load of 60 minutes); 0 to 407 jobs a pass"
   }
 }
