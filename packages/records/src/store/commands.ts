@@ -52,14 +52,25 @@ function storedIds(result: Json | null): CommandResult | null {
  * Commits `change` through `commitChange`; with `input.commandId`, as a repeat-safe command
  * (records.md §6.14). A `commandId` that is not a lower-case UUID is the `ValidationError`
  * `{ path: 'commandId', code: 'invalid_format' }`, raised at the validation step, so the order of
- * refusals (§6.11) stays: not found, forbidden, invalid, conflict.
+ * refusals (§6.11) stays: not found, forbidden, invalid, conflict. `ctx.beforeWrite` runs before all
+ * of it.
  */
 export async function withCommand<T, R>(
   ctx: StoreContext,
   input: { commandId?: string },
-  change: Change<T>,
+  write: Change<T>,
   answer: CommandAnswer<T, R>,
 ): Promise<R> {
+  const { beforeWrite } = ctx;
+  const change: Change<T> = beforeWrite
+    ? {
+        ...write,
+        authorize: async (tx) => {
+          await beforeWrite(tx);
+          await write.authorize(tx);
+        },
+      }
+    : write;
   const commandId = input.commandId;
   if (commandId === undefined) return answer.done(await commitChange(ctx.db, change));
   const valid = typeof commandId === 'string' && UUID.test(commandId);
@@ -69,6 +80,7 @@ export async function withCommand<T, R>(
   const wrapped: Change<T> = {
     ...change,
     authorize: async (tx) => {
+      await beforeWrite?.(tx);
       if (valid && named) {
         const claim = await claimCommand(tx, {
           commandId,
@@ -79,7 +91,7 @@ export async function withCommand<T, R>(
         // Stops the write: the transaction rolls back, and nothing was written yet.
         if (claim.replay) throw new CommandReplay(storedIds(claim.result));
       }
-      await change.authorize(tx);
+      await write.authorize(tx);
     },
     validate: async (tx) => {
       if (valid) return change.validate(tx);

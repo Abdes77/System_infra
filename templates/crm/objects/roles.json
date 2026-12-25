@@ -429,7 +429,13 @@
               "allow": true
             },
             "create": {
-              "allow": true
+              "allow": true,
+              "via": [
+                {
+                  "field": "0190f200-0000-7000-8000-000000011701",
+                  "action": "update"
+                }
+              ]
             },
             "update": {
               "allow": true,
@@ -444,7 +450,13 @@
                     "var": "user.id"
                   }
                 }
-              }
+              },
+              "via": [
+                {
+                  "field": "0190f200-0000-7000-8000-000000011701",
+                  "action": "update"
+                }
+              ]
             },
             "delete": {
               "allow": true,
@@ -459,7 +471,13 @@
                     "var": "user.id"
                   }
                 }
-              }
+              },
+              "via": [
+                {
+                  "field": "0190f200-0000-7000-8000-000000011701",
+                  "action": "update"
+                }
+              ]
             }
           },
           "0190f200-0000-7000-8000-000000000108": {

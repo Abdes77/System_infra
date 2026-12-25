@@ -39,8 +39,8 @@ export async function ensureStandardPlan(): Promise<void> {
     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
     // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override).
     // `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
-    // `experiments.core` of part 43 too.
-    // `assistant.screens` (screens the assistant makes) is granted by override too.
+    // `experiments.core` of part 43 and `payments.tenant` of part 45 too.
+    // `assistant.screens` (screens the assistant makes) and `assistant.voice` (speaking to it) are granted by override too.
     // `totals.rollups` (stored totals, part 32) is granted by override.
     // `advertising.text` (ad texts, part 41) is granted by override.
     // `finance.periods` (period locks, part 15) likewise.
@@ -105,6 +105,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'experiments.core' &&
         k !== 'assistant.files' &&
         k !== 'assistant.screens' &&
+        k !== 'payments.tenant' &&
+        k !== 'assistant.voice' &&
         k !== 'webhooks.core' &&
         k !== 'totals.rollups' &&
         !k.startsWith('intake.') &&
@@ -314,8 +316,10 @@ export interface TestPlanOptions {
   status?: 'active' | 'retired';
   seatMin?: number;
   seatMax?: number | null;
-  /** A per-seat monthly price at the stand-in (minor units, EUR), lookup key = the plan key. */
+  /** A per-seat price at the stand-in (minor units, EUR), lookup key = the plan key. */
   unitAmount?: number;
+  /** What that price is billed for; default a month. */
+  interval?: 'month' | 'year';
 }
 
 /** A plan of a test (key `prefix` + a random part) with its features and, optionally, a price at the stand-in. */
@@ -354,7 +358,11 @@ export async function testPlan(
     const res = await fetch(`${rig.mock.url}/mock/prices`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ lookup_key: key, unit_amount: options.unitAmount }),
+      body: JSON.stringify({
+        lookup_key: key,
+        unit_amount: options.unitAmount,
+        interval: options.interval,
+      }),
     });
     if (!res.ok) throw new Error(`testPlan: the stand-in refused the price (${res.status})`);
   }

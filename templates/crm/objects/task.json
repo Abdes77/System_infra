@@ -70,7 +70,8 @@
         "name": {
           "en": "Assignee"
         },
-        "order": 40
+        "order": 40,
+        "indexed": true
       }
     },
     {

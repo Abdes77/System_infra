@@ -1,0 +1,2510 @@
+{
+  "version": 1,
+  "project": "erp-final-TAB2",
+  "branch": "claude/final-build-tab2-e",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewyvz9P7YM3da4md37Z",
+  "notes": {
+    "parts": {
+      "A": "TAB2S01a to TAB2S10b: built and proven on main as it is, without anything of TAB1 or TAB7.",
+      "B": "TAB2S06c: needs TAB7 and main only. It is the pure half of TAB2S06b, typed with TAB7's own GoalRules, Key and Total. Looked at and left in part C: the mapping from totals to verdictOf (TAB2S04a), because its stories (TAB2S01b) and its input are written in the types of TAB1's packages/experiments, and code before its stories or a second copy of those types would lose more than the waiting.",
+      "C": "TAB2S01b to TAB2S12: need the finished TAB1 and TAB7. First step: TAB2S01b. One merge of TAB1 serves all of it.",
+      "marks": "Each step's first check, `tab2-checks.mjs tree <marks>`, names the files it needs from another track; with a finished TAB1 in the tree every mark holds."
+    },
+    "session": {
+      "read_first": "Follow these lists literally. ab.mjs issues the next action inside a gate, passed or failed, and once an action is issued neither may the plan change nor a branch be merged. So `pause` always comes BEFORE the gate: a paused run still runs a gate, it only issues nothing. `gate` below means `node autobuild/ab.mjs gate --wait 540`, repeated while it answers `running`. `commit \"<text>\"` below means: git add -A && git commit -q -m \"<text>\" -m \"Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\" -m \"Claude-Session: https://claude.ai/code/session_01LiNewyvz9P7YM3da4md37Z\" (nothing to commit is no error).",
+      "1_review_f": {
+        "which": "TAB2S10b (money) and TAB2S09 (isolation). Their reviews stand on opus in this file, and plan.models has no fable, so no attempt, retry or third review of any step can reach Fable by itself.",
+        "why_money_on_fable": "The chain session's instruction for this track: what touches money, here what each company paid (TAB2S05 with migration 4312 and revenue_put, and the result of KTB 10), needs one independent Fable review at high before the merge, besides the Review F of isolation in TAB2S09. That instruction goes beyond COORDINATION section 13, point 2.",
+        "when_the_builder_has_ended": [
+          "node autobuild/ab.mjs pause \"Review F of <step>\"",
+          "Read the week's Fable usage (autobuild/COORDINATOR_RUNBOOK.md, \"Reading the usage\"): the tool list_events of the claude-code-remote server on this session, kinds [\"rate_limit_event\"], limit 100; in the newest one rate_limit_info.usageScopes, the scope that begins with 264d05e766ec, its `utilization` (0 to 1). Under 0.70: Fable. 0.70 or above, or no such event: Opus.",
+          "gate",
+          "The gate failed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next; begin this list again when the next builder has ended.",
+          "The gate passed and Fable: node autobuild/steps/tab2-checks.mjs fable <step> on, then commit \"<step>: Review F on fable\". The gate passed and Opus: change nothing; the reviewer writes the line in autobuild/FABLE_OWED.md, and its gate asks for it.",
+          "node autobuild/ab.mjs resume",
+          "node autobuild/ab.mjs next   (it names the reviewer and its model)"
+        ],
+        "when_the_reviewer_has_ended": [
+          "node autobuild/ab.mjs pause \"after Review F of <step>\"",
+          "gate",
+          "The gate failed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next. A second and third try are still Review F and stay on the model the first had; begin this list again when that reviewer has ended.",
+          "The gate passed and the review ran on fable: node autobuild/steps/tab2-checks.mjs fable <step> off, then commit \"<step>: Review F is over\"",
+          "Only TAB2S10b: when autobuild/reports/TAB2S10b.review.md has a line `Rule changed:`, put that rule into autobuild/steps/TAB2-money.md; when autobuild/reports/TAB2S10b.md lists something under `Plan changes needed:`, correct those briefs; then node autobuild/ab.mjs replan (it commits both).",
+          "The merge point, if one stands here (3_merge_points)",
+          "node autobuild/ab.mjs resume",
+          "node autobuild/ab.mjs next"
+        ]
+      },
+      "2_sonnet_step": {
+        "which": "TAB2S05a, TAB2S05b, TAB2S06c, TAB2S06a, TAB2S04a, TAB2S12 (COORDINATION section 13: a step that failed once goes to Opus, high; ab.mjs would try it on sonnet again)",
+        "when_its_builder_has_ended": [
+          "node autobuild/ab.mjs pause \"gate of a sonnet step\"",
+          "gate",
+          "It passed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next.",
+          "It failed and the answer names a next attempt: node autobuild/steps/tab2-checks.mjs opus <step>, then commit \"<step>: next attempt on opus\", node autobuild/ab.mjs resume, node autobuild/ab.mjs next. From then on it is an ordinary opus step.",
+          "It failed and the answer says rescue: node autobuild/ab.mjs resume, node autobuild/ab.mjs next, then 4_rescue."
+        ]
+      },
+      "3_merge_points": {
+        "rule": "TAB1 and TAB7 are merged only at a commit the chain session names, never at another one.",
+        "M1": "before TAB2S06c: merge TAB7 at 198232f0c9e8d54d1135cdcb3fc31b53bf00ca93, then TAB1 at b8be7dfb (its steps to S08c, reviewed; named by the chain session on 23 December 2026, 12:25 UTC; its run files stay out: autobuild/plan.json, state.json, SPEC.md, steps/, reports/). Must pass: tree TAB1S04b TAB1S06 TAB1S07 TAB1S08 TAB7. This serves every step up to TAB2S07b.",
+        "M2": "done on 24 December 2026: TAB1 at 854f2429d (its steps to S12) is merged; no step waits for a branch any more. TAB1's repair S12b of open.ts and its closing come with main at the end.",
+        "how": [
+          "The run is paused and no step is in progress (`current` in autobuild/state.json is null).",
+          "git fetch -q origin claude/final-build-tab7 (or TAB1's branch); git cat-file -e <head>^{commit} must succeed. This clone is shallow: git fetch --unshallow origin once before the first merge, so that the merge finds its common base and `frozen.mjs --reviewed` can look merges up later.",
+          "commit \"TAB2: before a merge\"",
+          "git -c merge.renames=false -c merge.directoryRenames=false merge --no-commit --no-ff <head>   (both options are needed: with rename detection git may move THIS track's autobuild/steps into the archive of a track that archived its own)",
+          "for f in plan.json state.json SPEC.md PLAN_REVIEW.md RULES.md; do git checkout -q HEAD -- autobuild/$f; done   (this track's build files stay)",
+          "git diff --name-only --diff-filter=U names what is left. TAB7: nothing (tried on 23 December 2026). TAB1, tried with its unfinished branch: .dependency-cruiser.cjs, tools/checks/layout.mjs, docs/DECISIONS.md, pnpm-lock.yaml; expect packages/server/package.json, the lists beside billing_event_once, delete.ts and fleet/tick.ts too. Keep both sides, in DECISIONS.md both sections; for pnpm-lock.yaml: git checkout --theirs -- pnpm-lock.yaml. A count of tables or parts in a test is the sum of both.",
+          "pnpm install",
+          "pnpm contract:record; append the merge line it prints for packages/db/test/contract/platform-api.test.ts, if any, to docs/DECISIONS.md (before the merge is committed)",
+          "commit \"TAB2: merge TAB7 (<head>)\" or \"TAB2: merge TAB1 (<head>)\"",
+          "Then: pg_ctlcluster 16 main start; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split; node tools/verify.mjs --only typecheck, then --only lint, then --only check; pnpm test packages/db packages/experiment-rules packages/server/test/billing packages/server-admin/test/revenue, and after TAB1 also packages/experiments packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/fleet packages/server-admin/test/export-delete. A failure: one builder agent on opus repairs it while the run stays paused; then commit.",
+          "The tree command of the merge point must pass. Then go on in the list you came from."
+        ]
+      },
+      "4_rescue": {
+        "when": "node autobuild/ab.mjs next answers `rescue`: a builder reported BLOCKED, or every attempt failed",
+        "do": [
+          "The report says \"another branch is not in the tree yet\": a merge point was passed over. node autobuild/ab.mjs pause \"merge\", then the merge point (3_merge_points) with its rule: only the named, archived head; without one, stay paused. Afterwards node autobuild/ab.mjs retry, node autobuild/ab.mjs resume, node autobuild/ab.mjs next.",
+          "The builder gave up on something that can be done here: node autobuild/ab.mjs retry. The attempt runs on opus at high, the strongest model of this plan.",
+          "Before any `block`: node autobuild/ab.mjs pause \"block <step>\", then node autobuild/ab.mjs block \"<reason>\", because `block` issues the next step at once. When TAB2S10b (M1) or TAB2S06c (M2) is blocked, its merge point comes now. Then node autobuild/ab.mjs resume, node autobuild/ab.mjs next."
+        ]
+      },
+      "5_after_TAB2S11b": "When its review has passed the gate, tell the chain session the commit of the step and the lines under `For the chain session:` of its report (and of the review's): TAB3 adds steps to the same tick and must merge this commit. The review names the isolation of the walk under `Isolation of the walk:`."
+    },
+    "gates": "No step runs plan.verify in its gate (CHAIN_C.md, difference 8): a full run takes 1,300 to 1,700 s on a machine like this, longer than the 1,000 s of a gate, and that limit is never raised. Each builder of product code runs it once to its end (tab2-verify.sh packs the test database first) and `tab2-checks.mjs verified <step>` checks exit code, seconds, number of test files and that the code is the one that run saw. TAB2S01a, TAB2S10a, TAB2S01b and TAB2S10c have none: they add stories or measurements, and the run of the next building step covers them, as it covers what a review changed. TAB2S11b runs it too. The run of TAB2S12 is the acceptance run of the track.",
+    "changes_to_the_outline": [
+      "TAB2S01 is two steps: the stories of money (part A) and those of units, totals and verdicts (part C), because the second need the types of TAB1.",
+      "TAB2S02 is two steps: 4312 with its functions first, 4310 and 4311 in part C. The two would apply on main, but tenant-tables.test.ts counts tables in a line that TAB1 changes too, and nothing of part A uses them.",
+      "TAB2S05 is five steps: stand-in, arithmetic, webhook, daily reading, command and deletion. The arithmetic of TAB2S06 (which part of an amount counts for a unit) moved into it, so that KTB 10 and the money review see all of the money in part A.",
+      "TAB2S10 is three steps: the generator with its own arithmetic before the code it judges; KTB 10 with its reading at the end of part A; the results with kills in part C, before the isolation review.",
+      "TAB2S03, TAB2S04, TAB2S06 and TAB2S07 are cut by home or by file. TAB2S08 and TAB2S11 run on opus: they work across packages and on the database at full size. TAB2S06 is three steps: the arithmetic of the baseline as part B (TAB2S06c), the goals (TAB2S06a), the reading and the stored forecast (TAB2S06b).",
+      "TAB2S11b was added on 24 December 2026: TAB2S11 measured the longest platform tick at 18.0 s instead of 2 s, and the chain session decided that TAB2 repairs all three causes. It may change walk.ts and steps/mend-index.ts of TAB1 and adds the index 4313 to TAB1's table; its conditions stand quoted in the brief. TAB2S12 depends on it."
+    ],
+    "assumptions": [
+      "revenue_put takes no tenant and no person: it finds both from auth.subscription and platform.signups, or from a stored row of the invoice. The spec lets the rows name them.",
+      "revenue_of and revenue_workspaces_of are added for erp_admin only, because TestKind.measure gets a PlatformApi and nothing else to read with. They stand outside the frozen list, as fx_rates_on does, so the frozen clause stays the one of the spec.",
+      "The first invoice of a company arrives before checkout.session.completed made the company; the daily reading stores it, no call is added to the signup. A deletion reads the paid invoices without a row first, best effort, at most 10 seconds.",
+      "The daily reading goes over events.list (kept 30 days), not over lists of invoices: a list filtered by creation would miss an invoice paid late and a dispute won after months. Events that cannot be stored yet stay open up to 30 days.",
+      "The events refund.updated and refund.failed and the source refund_failed go beyond Q43.205: a bank refund may be pending for days and may fail after it succeeded.",
+      "A refund's row carries the paid_at of its invoice, so a full refund leaves exactly 0 in every currency.",
+      "A failure in the figures never stops a billing event: it is reported, and the daily reading repairs it.",
+      "A kind is asked before its units are locked, and the write compares: Q43.202 asks for `for update skip locked`, which stays, but not while a kind reads.",
+      "Units whose value never came are kept as a total <goal>:missing; there is no column for them. Goal keys have therefore at most 72 characters.",
+      "A tenant's missing results are reported by code and kind, not as a fleet alert: the platform holds no figure of a tenant.",
+      "An equal seq of handed-in totals sets them again; only a lower one changes nothing.",
+      "The verdict is also worked out again when a whole day has passed or intake ended, not only when totals changed; else min_days would never let a proven winner through. An ended test stands still by one event, figures_closed.",
+      "Percentiles for the caps are made from signups measured again: units keep no value and are deleted 30 days after the end.",
+      "TestReport gets drop and missing beside the members of design 7.4: TAB3 builds nextMove's whole Verdict from the report ({ state: report.verdict, winner, drop, leads, leadsDiffer }), and staff must see how many results never came.",
+      "KTB 2 results, KTB 4 tick and KTB 10 are not in the acceptance list, which stands at its cap; they run in their steps, in TAB2S12 and at closing.",
+      "TAB7's contract goes beyond design 7.2 and holds: `watching` is a required member of VerdictInput, `forecast` takes hitShare, challengers, and share and unitsPerDay of the two versions compared; a new verdict is made also after a drop.",
+      "Migration 4313 names platform.experiment_units of 4300: allowed because this track is merged after TAB1. It is built concurrently, because the table may hold rows at release.",
+      "KTB 4 tick: `closing` keeps the whole budget of a tick, so a tick in which tenants lost the feature may take longer than 2 s; a pass of verdicts and the daily walks go on at the next tick."
+    ],
+    "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB10 and KTB2 results again on the merge with main.",
+    "review_f_ran_on_fable": [
+      "TAB2S10b",
+      "TAB2S09"
+    ]
+  },
+  "requirements": {
+    "Q43.201": "Tables 4310 to 4312 and revenue_put, refused as a whole when a row is malformed",
+    "Q43.202": "Results of units: each once, whatever is killed; null asked again, then missing; two totals for amounts",
+    "Q43.203": "Totals handed in: set per source, a lower seq changes nothing, a wrong row refuses all",
+    "Q43.204": "The verdict within five minutes, kept as an event when it changed; the counts of the split; reportOf",
+    "Q43.205": "What a company paid: invoices, refunds, disputes, without tax, rounded so that the lines add up, repaired daily, kept after a deletion",
+    "Q43.206": "Revenue as a goal for a person and a company, signed_up and paid",
+    "Q43.207": "Baseline, spread, caps and the forecast stored at the start",
+    "Q43.208": "The ticks of both homes with their steps, and tickTenantTest",
+    "Q43.209": "Staff procedures experiments.report and experiments.forecast, a tenant's figures read in the tenant",
+    "KPI": "KTB 10, KTB 2 results, KTB 4 ticks, KB3, K1, K2 and K4 are measured"
+  },
+  "kpis": [
+    {
+      "id": "KTB10",
+      "name": "Revenue stored against generated invoices, refunds and disputes, events repeated, out of order and missing",
+      "target": "equal to the minor unit in 1,000 histories",
+      "how": "node tools/kpi/revenue.mjs --gate; later also node tools/kpi/experiments.mjs --only KTB10 --gate",
+      "step": "TAB2S10b"
+    },
+    {
+      "id": "KTB2-results",
+      "name": "Results counted twice or lost with killed ticks and two at once",
+      "target": "0 in 1,000 histories; both planted faults found",
+      "how": "node tools/kpi/experiments.mjs --only KTB2 --part results --gate",
+      "step": "TAB2S10c"
+    },
+    {
+      "id": "KTB4-tick",
+      "name": "The ticks at 5,000 tenants, 10,000 tenant tests, 200 platform tests, 10 million units",
+      "target": "platform tick <= 2 s; tenant tick p95 <= 1 s; one hourly round of all tenants <= 15 min with two workers",
+      "how": "node tools/kpi/experiments.mjs --only KTB4 --part tick --gate; a miss is reported as a miss, it does not stop the build",
+      "step": "TAB2S11b"
+    },
+    {
+      "id": "KB3",
+      "name": "Billing notices",
+      "target": "as before",
+      "how": "pnpm kpi:billing --gate",
+      "step": "TAB2S05c"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; every tenant table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAB2S09"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAB2S09"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade (the track adds migrations)",
+      "target": "0 failed of >= 5,000; 0 jobs lost or run twice",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TAB2S12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "A",
+      "title": "Part A: what each company paid (needs neither TAB1 nor TAB7)"
+    },
+    {
+      "id": "B",
+      "title": "Part B: the arithmetic of the baseline (needs TAB7 and main)"
+    },
+    {
+      "id": "C1",
+      "title": "Part C: figures, verdicts and ticks (needs TAB1 and TAB7)"
+    },
+    {
+      "id": "C2",
+      "title": "Part C: isolation, measurements, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAB2S01a",
+      "title": "Stories first: what each company paid, worked out by hand",
+      "milestone": "A",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The right answers are the judgment everything about money is measured by; reviewed, because nothing else can tell a wrong answer.",
+      "depends_on": [],
+      "covers": [
+        "Q43.205",
+        "Q43.206"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs passed 5 packages/server/test/billing/revenue-stories.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs types packages/server/test/billing/revenue-stories/shapes.ts packages/server/test/billing/revenue-stories/invoices.ts packages/server/test/billing/revenue-stories/windows.ts packages/server/test/billing/revenue-stories.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs kept-out",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S01a 'Rule 14:' 'Settled details:' 'For later steps:' 'Rules unclear:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S02a",
+      "title": "Migration 4312: the table of what was paid, revenue_put and its two readers, the frozen list",
+      "milestone": "A",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Database rights, a race with the deletion of a tenant and a frozen contract; its money is reviewed in TAB2S10b and its isolation in TAB2S09, both on Fable, so a third review would repeat them.",
+      "depends_on": [
+        "TAB2S01a"
+      ],
+      "covers": [
+        "Q43.201",
+        "Q43.205"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"a deleted company keeps what it paid\" packages/server-admin/test/export-delete/export-delete.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/restore packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -q revenue_put packages/db/test/contract/platform-api.test.ts || { echo 'the frozen list lacks revenue_put'; exit 1; }; grep -q 'autobuild/reports/TAB2S10b.review.md' docs/DECISIONS.md || { echo 'no record line that names autobuild/reports/TAB2S10b.review.md'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S02a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S02a 'Rule 14:' 'Settled details:' 'For later steps:' 'Frozen files changed:' 'Ids from outside:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S10a",
+      "title": "The generator of histories and its own arithmetic (KTB 10)",
+      "milestone": "A",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Independent arithmetic that must not share a mistake with the code; the hand-worked stories judge it now, TAB2S10b may correct it only with a calculation, and the money review reads both.",
+      "depends_on": [
+        "TAB2S01a"
+      ],
+      "covers": [
+        "Q43.205",
+        "Q43.206",
+        "KPI"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs passed 12 tools/kpi/test/revenue-histories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs types tools/kpi/revenue-histories.ts tools/kpi/test/revenue-histories.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs kept-out",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S10a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "packages/server/src",
+        "packages/money/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S05a",
+      "title": "The Stripe stand-in learns charges, refunds, disputes and events",
+      "milestone": "A",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One tool, with the routes, their types and their tests named; its tests go through the installed SDK, and TAB2S05c and TAB2S10b use every route.",
+      "depends_on": [
+        "TAB2S01a"
+      ],
+      "covers": [
+        "Q43.205"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs passed 12 tools/stripe-mock/test/revenue-routes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs types tools/stripe-mock/test/revenue-objects.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/stripe-mock packages/server/test/billing packages/server-admin/test/credits packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S05a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S05a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "packages"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S05b",
+      "title": "The arithmetic: from an invoice to rows, from rows to a value",
+      "milestone": "A",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure files against frozen stories and 2,000 generated histories it may not edit, so a cheap model is safe and no review of its own is needed.",
+      "depends_on": [
+        "TAB2S02a",
+        "TAB2S10a"
+      ],
+      "covers": [
+        "Q43.205",
+        "Q43.206"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"MS01..28|WS01..12|2,000 histories|adds up to the total|rounding in proportion\" packages/server/test/billing/revenue-amounts.test.ts packages/server/test/billing/revenue-window.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/money packages/server/test/money",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs types packages/server/test/billing/revenue-types.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S05b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S05b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S05c",
+      "title": "Revenue from the webhook, stored before the event is marked as done",
+      "milestone": "A",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An integration with a vendor inside the path that unlocks paying companies; the money review of TAB2S10b, three steps on and before any merge, asks its questions.",
+      "depends_on": [
+        "TAB2S05a",
+        "TAB2S05b"
+      ],
+      "covers": [
+        "Q43.205"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"revenue is stored before the event is marked|a killed process loses nothing|a failure in the figures still ends the past-due state|the first invoice of a new company|events repeated and out of order|a refund before its invoice\" packages/server/test/billing/revenue-webhook.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/billing-stage packages/server/test/isolation/billing.test.ts packages/server/test/signup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:billing --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S05c",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S05c 'Rule 14:' 'Settled details:' 'For later steps:' 'KB3:' 'Open check:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S05d",
+      "title": "The daily reading from Stripe, and the end of the person's id",
+      "milestone": "A",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Work in slices across ticks and processes with a vendor's paged list and events that stay open; the money review of TAB2S10b covers it.",
+      "depends_on": [
+        "TAB2S05c"
+      ],
+      "covers": [
+        "Q43.205"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"the daily reading makes good what the webhook missed|the first pass reads 30 days|an invoice paid long after it was made|the first invoice of a new company|a company set up on day 5|a refund pending for ten days|days without a worker|two processes read one pass|one event at a time|no Stripe, no claim|the person is taken off after 400 days\" packages/server-admin/test/revenue/daily.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet packages/server/test/isolation/fleet.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S05d",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S05d 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S05e",
+      "title": "The command for the past, and the last reading before a company is deleted",
+      "milestone": "A",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A reading of a vendor inside the deletion of a tenant, which it may never stop or delay; the money review of TAB2S10b covers it.",
+      "depends_on": [
+        "TAB2S05d"
+      ],
+      "covers": [
+        "Q43.205"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"a company deleted before the daily reading keeps its first payment|Stripe out of reach does not stop a deletion|a slow Stripe does not hold a deletion up|the command may run twice\" packages/server-admin/test/revenue tools/billing/test/revenue.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/export-delete tools/billing tools/credits",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qF '## Revenue from Stripe (track TAB2)' docs/RUNBOOK.md && grep -q '43-2' docs/HUMAN_TODO.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S05e",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S05e 'Rule 14:' 'Settled details:' 'For later steps:' 'Open check:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S10b",
+      "title": "KTB 10: 1,000 histories against the real code, and the money review",
+      "milestone": "A",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs webhook, daily reading, deletion and arithmetic together for the first time and repairs the seams; its review is the one independent Fable review of what each company paid that the chain session ordered.",
+      "depends_on": [
+        "TAB2S05e"
+      ],
+      "covers": [
+        "Q43.205",
+        "Q43.206",
+        "KPI"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/revenue.mjs --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/revenue.mjs --fault all --histories 200",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/revenue.test.ts packages/server/test/billing packages/server-admin/test/revenue",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs review-f TAB2S10b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S10b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S10b 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB10:' 'Faults:' 'Repaired:' 'Generator changed:' 'Plan changes needed:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S06c",
+      "title": "The arithmetic of baseline and forecast",
+      "milestone": "B",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure file whose rules and worked numbers stand in the brief, so a cheap model is safe; the review of TAB2S06b reads it with its first caller.",
+      "depends_on": [],
+      "covers": [
+        "Q43.207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"caps are the 90th and 99th percentile|without a paying company|fewer than 50|the smallest challenger decides|share and units of the two versions compared|hitShare and challengers reach the forecast\" packages/server/test/experiments/baseline.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S06c",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S06c 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/experiment-rules"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S01b",
+      "title": "Stories first: units, totals and verdicts",
+      "milestone": "C1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Numbers worked out by hand that two homes and the verdict are judged by; reviewed, because nothing else can tell a wrong answer.",
+      "depends_on": [],
+      "covers": [
+        "Q43.202",
+        "Q43.203",
+        "Q43.204"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S04b TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"memory FS01..17: |a faulty home\" packages/server-admin/test/experiments/figure-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs kept-out",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S01b 'Rule 14:' 'Settled details:' 'For later steps:' 'Rules unclear:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S02b",
+      "title": "Migrations 4310 and 4311: the tables of totals",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tables in both homes with rights and row-level security; the required review of TAB2S09 covers it.",
+      "depends_on": [],
+      "covers": [
+        "Q43.201"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S04b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test/experiment-totals.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts packages/server/test/isolation/client-role.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S02b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S02b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S06a",
+      "title": "Revenue as a goal: what a unit paid, whether it signed up, whether it paid",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file in one package around arithmetic that exists, with the window stories frozen; reviewed, because prices will be decided by it.",
+      "depends_on": [
+        "TAB2S10b"
+      ],
+      "covers": [
+        "Q43.206"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S04b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"WS01..12|60 of 365 days|a company the person had before does not count|a refund leaves 0|no rate is null\" packages/server/test/experiments/goals-revenue.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S06a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S06a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S04a",
+      "title": "From totals to a verdict: the pure part both homes share",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure file against frozen stories; reviewed, because a wrong mapping into the rules' input could pass the stories.",
+      "depends_on": [
+        "TAB2S01b"
+      ],
+      "covers": [
+        "Q43.202",
+        "Q43.204"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S06 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"FS02|FS04|FS11..17|watching sees only stages after watch_from|watching filters all four places|a dropped version leaves the challengers and stays in the stages|both totals hold the same units\" packages/server/test/experiments/reading.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S04a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S04a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S06b",
+      "title": "The baseline read from history, and the forecast stored at the start",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Statistics read from three places and one line in the start of both homes; a wrong baseline bends every later verdict, so it is reviewed, together with the arithmetic of TAB2S06c.",
+      "depends_on": [
+        "TAB2S06c",
+        "TAB2S02b",
+        "TAB2S06a",
+        "TAB2S04a"
+      ],
+      "covers": [
+        "Q43.207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S06 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"the sample is made again from signups|a start whose forecast fails still starts|the stored forecast knows hitShare and challengers|a goal key that cannot be measured\" packages/server-admin/test/experiments/baseline.test.ts packages/server/test/experiments/tenant-baseline.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S06b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S06b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S03a",
+      "title": "Results of units, on the platform",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency on the database: slices, locks and kills; a result counted twice would never be seen again, so it is reviewed.",
+      "depends_on": [
+        "TAB2S02b",
+        "TAB2S04a"
+      ],
+      "covers": [
+        "Q43.202"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"platform FS01..07: \" packages/server-admin/test/experiments/platform-figures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S03a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S03a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S03b",
+      "title": "Results of units, inside a tenant",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The same slice through the tenant's one write path; the required review of TAB2S09 covers it.",
+      "depends_on": [
+        "TAB2S03a"
+      ],
+      "covers": [
+        "Q43.202"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"tenant FS01..07: \" packages/server-admin/test/experiments/tenant-figures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S03b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S03b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S04b",
+      "title": "Totals handed in",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two homes, a lock per source and a whole-or-nothing check that other tracks will rely on; reviewed for its behaviour here and for isolation in TAB2S09.",
+      "depends_on": [
+        "TAB2S03b"
+      ],
+      "covers": [
+        "Q43.203"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"platform FS08..10: |tenant FS08..10: \" packages/server-admin/test/experiments/platform-figures.test.ts packages/server-admin/test/experiments/tenant-figures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S04b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S04b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S04c",
+      "title": "The verdict, kept as an event, and the report",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads that must agree with each other while totals change, in both homes; TAB3 and part 44 decide by this report, so it is reviewed.",
+      "depends_on": [
+        "TAB2S04b"
+      ],
+      "covers": [
+        "Q43.204"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S07 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"platform FS11..17: |tenant FS11..17: |an ended test stands still|nextMove takes the report as a verdict\" packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs types packages/server/test/experiments/report-as-verdict.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S04c",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S04c 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S07a",
+      "title": "The platform's tick: due units, verdicts, and the alert",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Budgets, cursors and two processes; the review of the next step reads both ticks together.",
+      "depends_on": [
+        "TAB2S04c"
+      ],
+      "covers": [
+        "Q43.208",
+        "Q43.202",
+        "Q43.204"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S08 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"a verdict within five minutes|every test gets a slice before one gets two|a kind that fails does not stop the others|nothing changed, nothing worked out|a drop brings a new verdict at the next pass|the rest at the next tick|missing results raise the alert|tests without measure do not block the others|an ended test is closed once\" packages/server-admin/test/experiments/figures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S07a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S07a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S07b",
+      "title": "The tenant's tick, and the whole path in both homes",
+      "milestone": "C1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins every piece of this part in both homes and repairs the seams; reviewed together with TAB2S07a for correctness, because TAB2S09 asks about isolation only.",
+      "depends_on": [
+        "TAB2S07a"
+      ],
+      "covers": [
+        "Q43.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S08 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"tenant tick: a verdict|goes on with the rest|a kind that always throws ends the job|an open test without measure ends the job|missing results are reported once a day|one query when nothing is there|tickTenantTest answers the report\" packages/server/test/experiments/tenant-figures-tick.test.ts packages/server/test/experiments/tenant-tick.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"whole path on the platform|whole path in a tenant\" packages/server-admin/test/experiments/whole-path.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments packages/server-admin/test/fleet",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S07b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S07b 'Rule 14:' 'Settled details:' 'For later steps:' 'Repaired:' 'Plan changes needed:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S08",
+      "title": "Staff read the figures: experiments.report and experiments.forecast",
+      "milestone": "C1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two packages, and figures of a tenant read behind the record that staff looked; the required review of TAB2S09 covers it.",
+      "depends_on": [
+        "TAB2S07b",
+        "TAB2S06b"
+      ],
+      "covers": [
+        "Q43.209"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"a tenant's figures are read in the tenant|a failing record answers nothing|a role without experiments.read|the forecast of a draft\" packages/server-admin/test/experiments/figures-procedures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S08",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S08 'Rule 14:' 'Settled details:' 'For later steps:' 'Screen:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S10c",
+      "title": "KTB 2, part results: kills and two ticks at once; KTB 10 in the one command",
+      "milestone": "C2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measurement with killed processes whose own mistakes would hide the engine's, before the isolation review so that its repairs are read there; reviewed, because its gate reads what it wrote.",
+      "depends_on": [
+        "TAB2S08",
+        "TAB2S10b"
+      ],
+      "covers": [
+        "Q43.202",
+        "Q43.204",
+        "KPI"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB2 --part results --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB2 --part results --fault two-transactions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB2 --part results --fault no-comparison",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB10 --histories 40",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts tools/kpi/test/revenue.test.ts packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB2-results",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs kept-out",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S10c 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB2-results:' 'KTB10:' 'KTB7:' 'Faults:' 'Repaired:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S09",
+      "title": "Isolation: attacks by an agent that did not build it, K1, K2, and Review F",
+      "milestone": "C2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment, and faults found are repaired; the review is the one section 13, point 1, requires on Fable.",
+      "depends_on": [
+        "TAB2S10c"
+      ],
+      "covers": [
+        "Q43.203",
+        "Q43.205",
+        "Q43.208",
+        "Q43.209",
+        "KPI"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs attacks 1 9 packages/server/test/isolation/experiment-figures.test.ts packages/server-admin/test/experiments/figures-permissions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs passed 18 packages/server/test/isolation/experiment-figures.test.ts packages/server-admin/test/experiments/figures-permissions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs review-f TAB2S09",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S09",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S09 'Rule 14:' 'Settled details:' 'For later steps:' 'K1:' 'K2:' 'Attacks:' 'Findings:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S11",
+      "title": "KTB 4, the ticks at full size",
+      "milestone": "C2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ten million rows, two workers and query plans that may call for an index; reviewed, because the gate only reads what the harness wrote.",
+      "depends_on": [
+        "TAB2S09"
+      ],
+      "covers": [
+        "KPI",
+        "Q43.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs reading TAB2S11 KTB4-tick",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; out=$(runuser -u postgres -- psql -X -Atc 'select datname from pg_database') || exit 1; test -n \"$out\" || exit 1; if printf '%s\\n' \"$out\" | grep -qxE 'erp_experiments_kpi|erp_revenue_kpi'; then echo 'a measurement database was left behind'; exit 1; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB4-tick",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S11",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S11 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB4-tick:' 'Exit code:' 'Seed:' 'Disk:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S11b",
+      "title": "KTB 4, the platform tick within 2 seconds",
+      "milestone": "C2",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Query plans, a walk that decides whose tests are closed, and time shared between steps, measured at full size; reviewed because the walk is tenant isolation and the gate only reads what the harness wrote.",
+      "depends_on": [
+        "TAB2S11"
+      ],
+      "covers": [
+        "KPI",
+        "Q43.204",
+        "Q43.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab2-checks.mjs named \"the set read and tenant_runtime agree|tenant_runtime is asked again right before a visit|500 tenants cost one statement|closing does not stop for the time of the tick|a daily walk goes on with the first tenant not done|a walk killed in the middle reaches every tenant|a lease that changed hands leaves no tenant out|a daily pass of 5,000 tenants ends within its day|verdicts have their share in a tick that due units filled|a pass over several ticks judges each test once|the split is counted as before\" packages/server-admin/test/experiments/walk.test.ts packages/server-admin/test/experiments/pace.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/experiments.test.ts packages/server/test/isolation/experiment-figures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "base=$(node -p \"require('./autobuild/state.json').current.base\") && test -n \"$base\" && git diff --exit-code --stat \"$base\" -- packages/server-admin/src/experiments/tick.ts packages/server-admin/src/experiments/close.ts packages/server-admin/src/experiments/store.ts packages/server-admin/src/experiments/staff-read.ts packages/server-admin/src/experiments/steps/upkeep.ts packages/server-admin/src/experiments/steps/purge-units.ts packages/server/src packages/server-admin/src/fleet packages/server/test/experiments packages/server/test/isolation packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/experiments/figures.test.ts packages/server-admin/test/experiments/report.test.ts packages/server-admin/test/experiments/measure.test.ts packages/server-admin/test/experiments/totals.test.ts packages/server-admin/test/experiments/platform-figures.test.ts packages/server-admin/test/experiments/platform-stories.test.ts packages/server-admin/test/experiments/tenant-figures.test.ts packages/server-admin/test/experiments/whole-path.test.ts packages/server-admin/test/experiments/figures-permissions.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(node -p \"require('./autobuild/state.json').current.base\") && test -n \"$base\" && git diff --numstat \"$base\" -- packages/db/test/experiments-tables.test.ts docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs reading TAB2S11b KTB4-tick",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB2S11b node tools/kpi/experiments.mjs --only KTB2 --part results --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; out=$(runuser -u postgres -- psql -X -Atc 'select datname from pg_database') || exit 1; test -n \"$out\" || exit 1; if printf '%s\\n' \"$out\" | grep -qxE 'erp_experiments_kpi|erp_revenue_kpi'; then echo 'a measurement database was left behind'; exit 1; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB4-tick",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S11b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S11b 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB4-tick:' 'KTB2-results:' 'Exit code:' 'Index cost:' 'Verdict pass:' 'Set read:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "if [ \"$(node -p \"require('./autobuild/state.json').current.phase\")\" = review ]; then grep -q '^Isolation of the walk:' autobuild/reports/TAB2S11b.review.md || { echo 'the review report lacks the line Isolation of the walk:'; exit 1; }; fi",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/experiment-rules",
+        "packages/server/test/billing/revenue-stories",
+        "packages/server/test/billing/revenue-stories.test.ts",
+        "tools/kpi/revenue-histories.ts",
+        "tools/kpi/test/revenue-histories.test.ts",
+        "packages/db/migrations/platform/4312_revenue_entries.sql",
+        "packages/server-admin/test/experiments/figure-stories",
+        "packages/server-admin/test/experiments/figures-memory.ts",
+        "packages/server-admin/test/experiments/figure-stories.test.ts",
+        "packages/server/test/experiments/measured-kinds.ts",
+        "packages/db/migrations/platform/4310_experiment_totals.sql",
+        "packages/db/migrations/tenant/4311_tenant_experiment_totals.sql",
+        "packages/server-admin/src/experiments/tick.ts",
+        "packages/server-admin/src/experiments/close.ts",
+        "packages/server-admin/src/experiments/store.ts",
+        "packages/server-admin/src/experiments/staff-read.ts",
+        "packages/server-admin/src/experiments/steps/upkeep.ts",
+        "packages/server-admin/src/experiments/steps/purge-units.ts",
+        "packages/server/src",
+        "packages/server-admin/src/fleet",
+        "packages/server/test/experiments",
+        "packages/server/test/isolation",
+        "packages/server-admin/test/experiments/tick.test.ts",
+        "packages/server-admin/test/experiments/figures.test.ts",
+        "packages/server-admin/test/experiments/report.test.ts",
+        "packages/server-admin/test/experiments/measure.test.ts",
+        "packages/server-admin/test/experiments/totals.test.ts",
+        "packages/server-admin/test/experiments/platform-figures.test.ts",
+        "packages/server-admin/test/experiments/platform-stories.test.ts",
+        "packages/server-admin/test/experiments/tenant-figures.test.ts",
+        "packages/server-admin/test/experiments/whole-path.test.ts",
+        "packages/server-admin/test/experiments/figures-permissions.test.ts",
+        "packages/db/migrations/platform/4302_experiments_staff_permissions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB2S12",
+      "title": "Acceptance and documents",
+      "milestone": "C2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and writes named sections; the gate runs every measurement again and reads the record of the one full verify.",
+      "depends_on": [
+        "TAB2S11b"
+      ],
+      "covers": [
+        "KPI"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB10 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB2 --part results --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs reading TAB2S12 KTB4-tick",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:billing --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -qxF '## Figures of tests and revenue (track TAB2)' docs/ARCHITECTURE.md && grep -qxF '## Final build, track TAB2' docs/BUILD_REPORT.md && grep -qxF '## Final build, track TAB2' docs/DECISIONS.md && grep -q 'TAB2S12' autobuild/UI_DEFERRED.md && grep -qE '^- TAB2S12:.*TestReport.*drop.*missing' docs/DECISIONS.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(git log --format=%H --grep='^TAB2: ready for acceptance' | head -1); test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs verified TAB2S12",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab2-checks.mjs report TAB2S12 'Verify:' 'KTB10:' 'KTB2-results:' 'KTB4-tick:' 'KB3:' 'K1:' 'K2:' 'K4:' 'Deploy:' 'Not verified:' 'For the chain session:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab2-checks.mjs",
+        "autobuild/steps/tab2-verify.sh",
+        "autobuild/steps/tab2-types.json",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "package.json",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "docs/contracts"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

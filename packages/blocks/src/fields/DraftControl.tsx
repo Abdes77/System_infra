@@ -26,6 +26,8 @@ export function DraftControl(
     inputType?: string;
     format(v: StoredValue | null | undefined): string;
     parse: Parse;
+    /** Words of its own for a refused draft; else the message of the issue code. */
+    explain?(draft: string): string | null;
     inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' | 'url';
     dir?: 'ltr';
     /** Filled with a function that reads the text as it stands again, with another `parse`. */
@@ -88,7 +90,7 @@ export function DraftControl(
       )}
       {issue && (
         <span id={`${id}-issue`} role="alert" className="text-destructive text-xs">
-          {t(`issue.${issue}`)}
+          {props.explain?.(draft) ?? t(`issue.${issue}`)}
         </span>
       )}
     </span>

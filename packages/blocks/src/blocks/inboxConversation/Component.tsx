@@ -59,8 +59,8 @@ function Block({
       data-state={state}
       role={SENTENCES.includes(state) ? 'status' : undefined}
       // What stays free below it: the page's own edge, and the bar of the navigation where the
-      // shell has one there.
-      className="min-w-0 scroll-mb-(--below) [--below:1rem] in-[[data-navigation]:not([data-navigation=side])]:[--below:calc(4.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]"
+      // shell has one there (the measures of `main` and `BottomNav` in `AppShell` of `@erp/ui`).
+      className="min-w-0 scroll-mb-(--below) [--below:max(1rem,env(safe-area-inset-bottom,0px))] md:[--below:max(2rem,env(safe-area-inset-bottom,0px))] max-md:in-[[data-navigation]:not([data-navigation=side])]:[--below:calc(4.875rem+1px+max(0.375rem,env(safe-area-inset-bottom,0px)))] md:in-[[data-navigation]:not([data-navigation=side])]:[--below:calc(6.5rem+2px+max(1rem,env(safe-area-inset-bottom,0px)))]"
     >
       {children}
     </section>
@@ -128,8 +128,8 @@ function Conversation({
   return (
     <Block id={id} state={loading ? 'loading' : 'ready'} frame={frame}>
       {/* On a desktop as high as the screen leaves it below the bar and the title of the page
-          (7.25rem): the timeline takes what the header and the reply do not need. */}
-      <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:min-h-[calc(100svh-7.25rem-var(--below))] md:p-5">
+          (8.75rem: `AppShell`, `PageHeader`): the timeline takes what the header and the reply do not need. */}
+      <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:min-h-[calc(100svh-8.75rem-env(safe-area-inset-top,0px)-var(--below))] md:p-5">
         <Header
           inbox={inbox}
           leadId={leadId}

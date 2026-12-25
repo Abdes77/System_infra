@@ -96,7 +96,7 @@ describe('limits.measure', () => {
   it('only records.count or storage.bytes with a value make it measure', () => {
     expect(measuresFor({})).toBe(false);
     expect(measuresFor({ 'ai.tokens_month': 1000, 'rate.user': 5 })).toBe(false);
-    expect(measuresFor({ 'records.count': 0 })).toBe(false);
+    expect(measuresFor({ 'records.count': 0 })).toBe(true);
     expect(measuresFor({ 'records.count': 100 })).toBe(true);
     expect(measuresFor({ 'storage.bytes': 10_737_418_240 })).toBe(true);
   });

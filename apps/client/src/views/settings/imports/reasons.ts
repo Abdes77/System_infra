@@ -32,6 +32,8 @@ const FROM_DATASOURCES = [
   'oauth_not_connected',
   'oauth_refresh_busy',
   'oauth_refresh_failed',
+  'oauth_refresh_paused',
+  'oauth_refresh_unavailable',
   'operation_not_allowed',
   'port',
   'response_too_large',

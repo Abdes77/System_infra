@@ -23,10 +23,13 @@ export class RestoreError extends Error {
 /** A run refused at its check phase (a guard) or stopped by the engine with a code of its own. */
 export class RestoreRefusal extends Error {
   readonly code: string;
-  constructor(code: string) {
+  /** What changed, as entries of ids and prints (review.ts); never a value of a record. */
+  readonly changed: readonly string[];
+  constructor(code: string, changed: readonly string[] = []) {
     super(code);
     this.name = 'RestoreRefusal';
     this.code = code;
+    this.changed = changed;
   }
 }
 

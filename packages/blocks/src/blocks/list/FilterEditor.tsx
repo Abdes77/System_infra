@@ -4,14 +4,39 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
-import { type FilterField, type FilterOp, filterToExpr, operatorsOf } from './filter.ts';
+import {
+  type CombinatorSelectorProps,
+  type Field,
+  type FieldSelectorProps,
+  type OperatorSelectorProps,
+  QueryBuilder,
+  type RuleGroupType,
+  ValueEditor,
+  type ValueEditorProps,
+  ValueSelector,
+} from 'react-querybuilder';
+import { decimalSign, moneyWithTwoReadings, named } from '../../fields/index.ts';
+import {
+  type FilterField,
+  type FilterGroup,
+  type FilterOp,
+  filterToExpr,
+  operatorsOf,
+} from './filter.ts';
 import type { ListField } from './query.ts';
 
 /** How long the editor waits after the last change before the list asks the server. */
 export const FILTER_DELAY_MS = 300;
 
 const EMPTY_QUERY: RuleGroupType = { combinator: 'and', rules: [] };
+
+/** Every control says its name to a screen reader. */
+const CONTROLS = {
+  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
+  fieldSelector: named<FieldSelectorProps>(ValueSelector),
+  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
+  valueEditor: named<ValueEditorProps>(ValueEditor),
+};
 
 export interface FilterEditorProps {
   fields: readonly ListField[];
@@ -81,7 +106,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
   const latest = useRef(onChange);
   latest.current = onChange;
   useEffect(() => {
-    const expr = filterToExpr(query, filterFields);
+    const expr = filterToExpr(query, filterFields, lang);
     const key = JSON.stringify(expr);
     if (key === sent.current) return;
     const timer = setTimeout(() => {
@@ -89,7 +114,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
       latest.current(expr);
     }, FILTER_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [query, filterFields]);
+  }, [query, filterFields, lang]);
 
   const translations = useMemo(
     () => ({
@@ -120,8 +145,14 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         query={query}
         onQueryChange={setQuery}
         combinators={combinators}
+        controlElements={CONTROLS}
         translations={translations}
       />
+      {moneyWithTwoReadings(query as FilterGroup, filterFields, lang) ? (
+        <p role="alert" className="text-destructive text-xs">
+          {t('field.twoReadings', { sign: decimalSign(lang) })}
+        </p>
+      ) : null}
       {query.rules.length > 0 ? (
         <div>
           <button

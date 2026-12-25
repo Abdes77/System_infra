@@ -321,3 +321,162 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
     `switched_off`; its Stripe subscriptions are already cancelled.
 13. No bucket or no mail provider: the log says `lifecycle: auto_deletion.skipped no_store` / `no_mail`, with an error report.
 Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated since" from "closed again since".
+- **S1 is proven: full local `pnpm verify` of `92a6080f4`, exit 0** (isolated; 02:51 to 03:4x UTC): 2,458 files and
+  106,156 tests passed, 34 files and 63 tests skipped, none failed; typecheck, lint and check ok.
+- 03:48 UTC: S2's full verify of `70c29a7c1` started the same way (`s1-verify.exit`, `s1-verify.txt` in the scratchpad;
+  about 50 minutes); S2's independent review and S3's documents run beside it.
+- *If the session stops here:* read that exit code; read the review; repair; tell the chain session S2's reviewed
+  commit; then S3, the fable review, K1, frozen `--reviewed`, merge of main (f4948a84c or later), S4 after T15D.
+- 03:58 UTC. **S2's independent review (opus, high, `70c29a7c1`, read only): PASS, no MUST.** Named to the chain session
+  for chain D, with what `reopen.ts` changes. In work, a commit of its own: S-1 (the half-done alert compares two
+  clocks), S-2 (`notice_sent_at` from the database's time after the send), and four tests (no Stripe call without
+  the lease; the mark survives the next save; everything at the line over one connection; a lost commit answer).
+  Known and written down: Stripe is cancelled before the line; `removalBegun` stays true after a failure past it.
+- The account is full at about 05:05 UTC: no new full verify that would end after 04:55. The repairs' proof is the full
+  verify after S3 and the merge of main.
+- 04:00 UTC. **S3 is written** (10 files under docs/; document checks exit 0), not committed yet: its sentence on the 7 days
+  after the email matches S2's repair of `notice.ts`, so it is committed right after that repair. Until then both are in
+  the newest snapshot of the work branch. Later: when chain D's plan page leaves the key out, the RUNBOOK sentence and the
+  THREAT_MODEL point go; when TUI08 is in, "reopening by hand" and the count of open questions; when S4 is in, "for no
+  account yet" in seven documents and the code `posted_documents`. BUILD_REPORT gets the results of verify and reviews.
+- *Next, in this order:* commit S2's repairs, commit S3, merge main, fable review of the whole diff, repairs, full verify,
+  K1 gate, frozen `--reviewed`, report. No full verify that would end after 04:55 UTC today.
+- 04:24 UTC. **S2's review repairs (15b6067e6), S3 (c23d57154) and the merge of main d4c2ca2bc0 (95fb29761b) are committed.** The builder planted 13 more
+  faults, all red. On the merged tree: typecheck, lint, check 0; 99 files, 2,155 tests (contract, config, lifecycle,
+  export-delete, db write path) passed. Conflicts: five files, two additions at one place each, both kept.
+- 04:24 UTC: the whole-diff review (fable, high, did not see the work) runs in /home/user/f-review, due 04:55.
+- *Left for part 1:* its repairs; a full verify of the final head (after the reset); K1 gate; frozen `--reviewed`; report.
+  Remove at the end: worktrees /home/user/s1-verify and /home/user/f-review, /var/lib/postgresql/16/s1verify.
+- 04:38 UTC. **S2 is proven: full local `pnpm verify` of `70c29a7c1`, exit 0** (3,089 s, isolated): 2,459 files and 106,239
+  tests passed, 34 files and 63 tests skipped, none failed. It does not cover the review repairs (15b6067e6) nor the merge
+  of main (95fb29761): those get the full verify of the final head, after the account's reset (it would end after 04:55).
+- 04:40 UTC, chain session: `70c29a7c1` (S1, S2) is in chain F's bundle 1 (claude/chain-f-bundle-1, 98622e46c), verified there
+  with K1. The rest (15b6067e6, c23d57154, 95fb29761, the last review's repairs) goes into bundle 2: **no full verify and no
+  K1 of our own for it; name the reviewed head.** A MUST of the last review in S1 or S2 themselves: tell the chain session
+  at once, it then holds bundle 1. After that S4, once T15D is in main.
+- 04:55 UTC. **Last review of the whole diff (fable, high, at 95fb29761): one MUST, repaired and accepted by the same reviewer.**
+  M1: `plans.setFeature` accepts the key, so one switch on a plan would have deleted every closed account of it.
+  Repair `f70c17902`: the key counts only as an override of the account itself (`autoDeleteOnSql`); `plans.ts` stays
+  untouched (TUI08 changes it). It cherry-picks cleanly on 70c29a7c1: named to the chain session for **bundle 1**.
+- 31 planted faults: 30 caught; F42 (a takeover without its closing) is caught since c3fc6b948. SHOULD: test, RUNBOOK
+  ("filesRemoved is set", paused day, only the account's own switch) taken; left: the comment of `removalBegun` (TUI08
+  calls it), `FAKE_INBOX_DIR` counts as a mail provider also in production (look at it in S4), index on `staff_audit` (S4).
+- **Head for bundle 2: `c3fc6b948d18a6bcb79eeb2e3c74aefad0377d12`** (the code of part 1 without S4). Typecheck, lint, check 0; lifecycle and
+  export-delete 321 tests passed. No full verify of our own (04:40). The last commit (one test line, two documents)
+  came after the reviewer's look.
+- **Next:** part 2 (second factor) by its plan; S4 when T15D is in main.
+- 04:57 UTC: chain session asked for the other ways to many accounts. All writers of `platform.tenant_overrides` read (also
+  TUI08's branch): only `overrides.setFeature` writes the key, one account a call, with an audit row but **without a
+  reason** (for S4: whether this key asks for one; staff contract and TUI08's `overrides.ts`). Ways through a plan are
+  harmless since `f70c17902`. No branch `-m1` made: the commit is reachable on the work branch.
+- 05:20 UTC. **Two faults of main repaired, each red first** (board orders 778 and 776):
+  1. `createOperation`: the default `not_before` is cut to the millisecond. Same comparison elsewhere, by reading: export
+     requests, leases and checkpoints write JavaScript times (no fault); `lifecycle.setRetention` keeps the
+     microseconds of `closed_at`, a day away from any claim (harmless).
+  2. Export: every platform column named; `override_reason`, `override_by` left out; a test compares with the database.
+     Still in, for a later decision: `setting_preset`, `override_at`; `exportAuthRows` still takes `select *` of
+     organization, invitation and subscription (their columns are the customer's own; not looked at in depth).
+  A first version of the tick test was red for a wrong reason (called wrongly); corrected and seen red on the old code.
+  Lifecycle, export-delete and isolation/lifecycle passed; typecheck, lint, check 0. Independent look: running.
+- Part 2 is being built in the main working copy, branch `claude/chain-f-second-factor`; its record is on that branch.
+- 05:22 UTC. **Independent look at 6b716d485 and 8078fe818 (opus, read only): PASS.** New head for bundle 2: `8078fe818`.
+  Left, older than these commits, for the chain session to place: (1) the export takes every column of the tenant tables but
+  `files.bytes`, by reading also sealed `secret_box` values and token hashes (api_keys, portal, scim), not reproduced;
+  (2) `actor_staff_id` in audit_log, command_log, record_versions and `experiments.staff_id`; (3) `exportAuthRows` with
+  `select *`; (4) `usage_daily` with `api_errors` and `over.*`. Archives made before the deploy keep the note up to 7 days.
+  `cancelOperation` writes a lease with microseconds: a cleanup asked in that millisecond waits one tick (harmless).
+- 05:25 UTC, **part 2** (branch `claude/chain-f-second-factor`, head 86b34e98f; record moved there later): (a) callers `1eea96563`
+  (for TUI01, nothing of the page in it), (b) page with unit tests a4fb4f161, 5c16ecfd9, 86b34e98f. Client and i18n tests
+  497 passed; typecheck, lint, check 0; shell 323.71 kB of 350 (+2.8); page chunk 12.34 kB; 24 planted faults red. Trial
+  merge with TUI01 clean in our files. Not yet against the real server. Now: (c) browser suite and CI job, (d) documents.
+  Then: sign-in review (fable, high, planted faults), full verify, K1, pull request at its turn.
+- 05:25 UTC, chain session: `8078fe818` goes into bundle 2. **New task, after part 2, a commit of its own (not S4): secrets
+  in the account's export.** (1) Reproduce by a test: seal a known secret, make an api key, a portal and a scim token,
+  export, look for them in the file. (2) First find out whether anything reads the export back (restore from the customer's
+  archive); if so the manifest names what was left out and the reader must not fail. (3) Left out: sealed `secret_box`
+  values and token hashes; staff ids become the word `staff`. (4) Tenant columns by name like the platform ones, a new
+  column out until named. Independent review, as it concerns isolation. TADM's `tableShape` list (`ads_deposits.note`): fit to it.
+
+### Secrets in the export of an account (25 December, 08:25 UTC)
+
+- Commit 072a11b878: every column of the tenant and sign-in tables is named (`export-columns.ts`, `AUTH_COLUMNS`); sealed secrets, hashes of tokens and codes, the push address and the Calendly route key are out; staff ids are the word `staff`; the manifest says `leftOut` and `replaced`; format 2 stays. Nothing reads an export back into a database. The builder planted 20 faults, all caught in the end.
+- The builder was cut off by the account's limit once; its half-done work was read by this session before it went on.
+- Merge of main b0f3c081f: 5bf7a9b8b2 (no new tenant table in it). On it: 22 test files, 333 tests of export, deletion, lifecycle, leak and write path passed; typecheck and check 0, frozen ok; lint 0 after one blank line.
+- Under review (independent, opus). Not run: full verify and K1 (bundle 2), `kpi:lifecycle`, restore rehearsal.
+- To say at the hand-over: export files made before the deploy hold the hashes until their 7 days are over; the retained audit archive (staff only) holds staff ids whole; the workspace's own audit log still shows a staff member's id by contract.
+- 09:20 UTC: independent review (opus): no secret, sealed box, token hash or staff id left; CHANGES for two documents and three tests that proved too little. Repaired in cbeb327193 (also: no link to a finished file of an older rule, `EXPORT_RULE`); 20 faults planted by this session, all red. Second look PASS (23 faults, 22 caught); the one missed (an export under way with another number) has its test now, seen red. Main 25691b4a5 merged; `alert-rules.test.ts` counts 14 parts, one rule of main and one of this branch.
+- Left: the comment of `lifecycle.exportLink` in `api-contract-admin/src/contract.ts` does not name the new reason for `export_expired` (chain D works in that file); a second look by nobody at the last small commit (tests and a comment only).
+
+## Hand-over of S4: posted documents hold off the automatic deletion (written 25 December, 09:25 UTC)
+
+**Begin when** track T15D (`claude/final-build-t15d`) is in main. Not before: its `countPostedDocuments` is not in main, and its
+commit cannot be taken alone (it also changes `packages/records/src/store/rights.ts`, permissions). Start from main, after bundle 2 is
+in. Until S4 is in main and reviewed, `lifecycle.auto_delete` is on for no account.
+
+**What** (owner's question C11F-1, its default): an account with at least one posted or reversed financial document is never deleted
+by itself. Staff may still delete it by hand, as today. A draft holds nothing off.
+
+**Where**
+1. `packages/server-admin/src/lifecycle/delete.ts`, function `mayDelete`, at the comment `POSTED DOCUMENTS (step S4)`, inside
+   `if (automatic)`. New refusal code `posted_documents` (type `DeletionLook`; how it ends: `refusedAs`, as `switched_off` does, not a
+   failure). The answer is a parameter of `mayDelete`, not a read inside it: `mayDelete` also runs inside the platform transaction of
+   `beginRemoval`, where a second connection could wait for the row this one holds, and no SQL may join the two schemas.
+2. The read: `getTenantDb(tenantId, 'admin').read(countPostedDocuments)` from `@erp/records` (a dependency already; T15D exports it from
+   `packages/records/src/index.ts`). In all three callers: `check`, `retain`, and `beginRemoval` right BEFORE its transaction. An error or
+   anything that is no number counts as "has documents": do not delete, and let the tick try again later.
+3. The maker of automatic deletions (`lifecycle/auto.ts`, `createAutoDeletions`: it queues them and sends the notice): it must ask too, before it queues.
+   Otherwise the last look refuses, a new operation is made, and the customer is told again and again of a deletion that never comes.
+   Ask only for the accounts it is about to queue, one read each.
+4. The alert `deletion_due` (`lifecycle/alert-rules.ts`) must not announce such an account; staff need one quiet alert or line that says which closed accounts are
+   kept for their documents.
+5. Texts: RUNBOOK "Why an automatic deletion ended without deleting" (new row `posted_documents`), RUNBOOK line "It is off for every
+   tenant, and it stays off for now", HUMAN_TODO 12.T11F-2, ARCHITECTURE and THREAT_MODEL of this step. Lift "for no account yet" only
+   when the chain session says so.
+
+**To find out first**
+- Can a document still be posted in a closed account (a job, an API key, the portal)? If so, one posted between the read and the mark
+  slips through: then the posting must refuse a closed account under the tenant's row, or the count must be asked again after the mark
+  and before the first removal. Prove it either way.
+- `countPostedDocuments` reads the document tables of the registry (`TYPED_TABLES` with `document`). Is every table with a
+  `tenant_fn.document_guard` trigger in it? Write that as a test on the catalog, so that a later table (purchases) cannot be forgotten.
+- Invoices kept as ordinary records of an own type (before part 15) are seen by nothing. C11F-1 says so; keep it in RUNBOOK.
+
+**Tests** (each red first, faults planted after)
+- `packages/server-admin/test/lifecycle/line.test.ts`: `mayDelete` with a posted, a reversed, a draft and no document; a read that throws;
+  staff's own deletion with a posted one goes on; one posted between look 1 and look 2 stops at look 2 with nothing removed.
+- The test of the hourly maker and of `deletion_due`: no operation, no notice email and no alert for such an account; one for its neighbour
+  without documents.
+- `packages/server/test/isolation/lifecycle`: another tenant's posted document holds nothing off.
+- Rows to post with: `closedInvoice`, `draftInvoice` in T15D's `packages/records/test/documents` helpers.
+
+**In the same step, small**
+- Index on `platform.staff_audit` for `keyOffSinceSql` (`operations.ts`): a migration, outside a transaction (`concurrently`), a file of its own.
+  **Ask the chain session for the number first.**
+- `plans.setFeature` refuses `lifecycle.auto_delete` (only the account's own switch counts), and `overrides.setFeature` asks for a reason for
+  this key. Both files are TUI08's (`claude/final-build-tui08`): only after it is in main. It changes the staff contract: independent review.
+- `emailProviderConfigured` (`packages/server/src/adapters/email-provider.ts`) also says yes for `FAKE_INBOX_DIR` in production: then no notice
+  goes out though it counts as sent. Make it count outside production only.
+
+**Review:** isolation and deletion: one independent review on fable at high of the whole diff, with planted faults. Then full verify and K1 (or
+the bundle's). Deploy line: one migration (the index), no variable; nothing starts by itself, the key stays off.
+
+**For T15D itself, whichever of the two is second in main:** its new tables and columns need their lines in
+`packages/server-admin/src/lifecycle/export-columns.ts` (HOWTO "Add a tenant table", point 5), else `export-secrets.test.ts` is red and invoices
+would be missing from a customer's export.
+
+## Hand-over of the `kpi:lifecycle` run (written 25 December, 09:35 UTC)
+
+**Why:** S1, S2 and the export changed what these two readings measure, and nobody has measured them since. The last readings (23 December, before
+this work): KL3 list p95 61.1 ms, longest deletion transaction 67.9 ms; KL4 passed in 150 s, slices up to about 12.6 s.
+**When:** once, on the head of bundle 2, or on main after it. It does not wait for S4 or T15D (S4 adds one read per look: run KL3 again after it).
+**How:** on a machine with PostgreSQL started and nothing else running:
+1. `pnpm kpi:k3` when `node tools/kpi/k3-ready.mjs` fails: it makes the 2,000,000 records in `erp_perf`. There is no such database in this
+   session's container, so nothing was run here. Local only; never against a hosted database.
+2. `pnpm kpi:lifecycle --only KL3 --gate`, then `pnpm kpi:lifecycle --only KL4 --gate`. KL5 (`rehearse:archive`) is not touched by this work.
+   It cleans up after itself and writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: commit both.
+**Limits** (`tools/kpi/lifecycle.mjs`): KL3 list p95 at most 300 ms, no deletion transaction over 2 s; KL4 no slice over 15 s, counts equal, at most
+256 MB a slice. The time limits of the acceptance entries are 50 s and 265 s (`tools/accept/suites.json`).
+**What to look at:** KL4's slices. Every column is named now and staff ids are replaced: the reviewer read 200,000 staff audit rows in 2.2 s against
+1.1 s before, rows without a staff id cost nothing extra. A slice ends by its budget, so more work should mean more slices, not longer ones.
+KL4 compares with the lists `DERIVED_TABLES` and `PLATFORM_TABLES`; a difference in the counts would be a real fault, not a reason to change the limit.
+**Files:** `tools/kpi/lifecycle.mjs`, `tools/perf/lifecycle-run.ts`; code measured: `packages/server-admin/src/lifecycle/{export,export-columns,delete}.ts`.

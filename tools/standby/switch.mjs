@@ -14,9 +14,8 @@
 //               planned beat.
 //   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
 //               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
-//               that no application role can still connect, then `pg_terminate_backend` for every
-//               backend of erp_client, erp_admin, erp_dispatch, erp_ops on that database until none
-//               is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
+//               that no other role can still connect, then `pg_terminate_backend` for every
+//               backend of a role but those three on that database until none is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
 //               server answered) or `failed` (it is up and may still take writes; the switch goes
 //               on). Planned: required.
 //   final-beat  planned only: the application connections ended once more, then one beat after the
@@ -950,7 +949,7 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
         : 'erp_migrator and erp_replicator reach each standby, which is a standby with its subscription; data up to the last beat each holds',
     fence:
       mode === 'planned'
-        ? 'each old primary refuses erp_client, erp_admin, erp_dispatch and erp_ops and their connections end (required)'
+        ? 'each old primary refuses every role but erp_migrator, erp_replicator and erp_backup and their connections end (required)'
         : `each old primary refuses the application roles and their connections end (best effort, ${DEFAULT_WAITS.fenceMs / 1000} s a pair)`,
     'final-beat': `one beat after the fence reaches each standby (at most ${DEFAULT_WAITS.finalBeatMs / 1000} s)`,
     detach: 'each standby drops its subscription; the slot stays on the old primary',
