@@ -37,8 +37,10 @@ import {
 } from '../../packages/db/src/move-schedule.ts';
 import { databaseUrl } from '../../packages/db/src/registry.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
+import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
+import { databaseAsleep } from '../../packages/jobs/src/sleep.ts';
 import { rebuildEnv } from '../jobs/rebuild.ts';
 import { setDatabase } from './databases.mjs';
 import { watchMoves } from './move-watch.mjs';
@@ -283,7 +285,7 @@ async function scheduleOne(ctx, input) {
         readTenant(lane, tenantId, tenantHasFiles),
       );
     }
-    deps.served = await onDatabase(ctx, to, ({ lanes: [lane] }) => isServed(lane));
+    deps.served = await onDatabase(ctx, to, (side) => isServed(side, ctx.databaseAsleep));
   }
   const problems = await moveProblems(ctx.platform, input, deps);
   if (problems.length > 0) return { problems };
@@ -502,6 +504,7 @@ async function run(ctx, args) {
   const { id, now = false, keepDays, leadHours = 24 } = args;
   const deps = {
     rebuildPointers: ctx.rebuildPointers,
+    databaseAsleep: ctx.databaseAsleep,
     throttle: { ...ctx.throttle, ...throttleOf(args) },
     ...(keepDays === undefined ? {} : { keepDays }),
   };
@@ -616,6 +619,9 @@ export async function main(argv, io = {}, env = process.env) {
       limits: io.limits,
       throttle: io.throttle,
       rebuildPointers: io.rebuildPointers ?? rebuildPointers,
+      // As the client, whose worker runs the tenant's jobs; what cannot be read counts as awake.
+      databaseAsleep:
+        io.databaseAsleep ?? ((id) => databaseAsleep('worker', id, { role: 'client' })),
     };
     return await RUN[args.command](ctx, args);
   } catch (error) {
@@ -627,5 +633,8 @@ export async function main(argv, io = {}, env = process.env) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exit(await main(process.argv.slice(2)));
+  const code = await main(process.argv.slice(2));
+  // What the queue was rebuilt with wakes a sleeping worker through the touch it started.
+  await endTenantPools();
+  process.exit(code);
 }

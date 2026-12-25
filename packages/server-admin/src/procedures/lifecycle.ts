@@ -41,7 +41,7 @@ import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../l
 import { exportKeyOf } from '../lifecycle/export.ts';
 import {
   cancelOperation,
-  DELETION_BEGUN_SQL,
+  deletionBegunSql,
   getOperation,
   LifecycleError,
   OPERATION_COLUMNS,
@@ -50,6 +50,7 @@ import {
 } from '../lifecycle/operations.ts';
 import { isRetainedKeyOf, opsStore } from '../lifecycle/ops-store.ts';
 import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
 import { decodeCursor, encodeCursor } from './tenant-restore.ts';
@@ -152,11 +153,7 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
     const reason = input.reason.trim();
     const found = await authDb('admin').transaction(async (tx) => {
       // The tenant's row is locked first, so two changes of its retention apply one after the other.
-      const [tenant] = await tx.query<{ id: string }>(
-        'select id::text as id from platform.tenants where id = $1::uuid for update',
-        [tenantId],
-      );
-      if (!tenant) return false;
+      if (!(await lockTenant(tx, tenantId))) return false;
       const [before] = await tx.query<{ closed_keep_days: number; audit_keep_years: number }>(
         `select closed_keep_days, audit_keep_years from platform.tenant_retention
           where tenant_id = $1::uuid`,
@@ -185,7 +182,7 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
       // else moved to it (never sooner than 7 days after its notice).
       const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
       const waiting = `o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
-        and not ${DELETION_BEGUN_SQL}
+        and not ${deletionBegunSql('o')}
         and o.requested_by is null and o.reason = $2 and t.id = $1::uuid
         and t.status = 'closed' and t.closed_at is not null`;
       const [extended] = await tx.query<{ id: string }>(

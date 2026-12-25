@@ -27,6 +27,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  intake_profiles_by_signature:
+    'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   tenant_moves_due_notices:
     'the moves of every tenant whose notice is still to be sent (migration 3030): takes no id, answers move id, tenant id, window and minutes',
 };
@@ -249,6 +251,15 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 5 },
     ],
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
+    trusted: FOREIGN,
+  },
+  // The tenants of one database (migration 3022): as `sweep_tenants`, for one tenant database.
+  database_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
     trusted: FOREIGN,
   },
   job_cursor_get: {
@@ -1276,6 +1287,20 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The touch of a dedicated database (migration 3020) sets one time on a database row and answers
+  // nothing. A's tenant id rides in that argument, which names no database: each swap changes nothing.
+  database_touch: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The sealed `dispatch` credential of one database (migration 3023), nothing of any tenant. A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  dispatch_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The moves between databases (track TS6D, migration 3030). `tenant_move_notice` is asked with the
   // tenant id the server passes (tenancy.md §3): B's id answers the window, the minutes and the state
   // of B's own move (none in this world), an id of B that names no tenant nothing.
@@ -1508,5 +1533,47 @@ export const functions: PlatformInputs = {
         swap: ['tenantId', ...FOREIGN],
       },
     ],
+  },
+  // The shelf of learned import profiles (TIMPL1S03, migration 4030, docs/design/part-40-changes.md
+  // section 7). The tenant id is the one the server passes, as for `billing_notice_sent`: with B's
+  // own id `_offer` and `_withdraw` act for B by contract, so only B's ids of another kind are
+  // swapped in there, which name no tenant. The offer id is swapped for that of B's open offer:
+  // offered again or withdrawn by A it does nothing and says nothing. `_offers_of` answers the
+  // tenant named its own offers.
+  intake_profile_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'uuid',
+        value: (t) => t.intakeOfferId,
+        id: 'intakeOfferId',
+        swap: ['intakeOfferId'],
+      },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId'] },
+      { type: 'text[]', value: () => `{${sha256('k1 signature')}}` },
+      { type: 'jsonb', value: () => ({ version: 1 }) },
+      { type: 'text[]', value: () => '{"k1 header"}' },
+    ],
+  },
+  intake_profile_offers_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  intake_profile_withdraw: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'uuid',
+        value: (t) => t.intakeOfferId,
+        id: 'intakeOfferId',
+        swap: ['intakeOfferId'],
+      },
+    ],
+  },
+  // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  intake_profiles_by_signature: {
+    args: [{ type: 'text[]', value: () => `{${sha256('k1 signature')}}` }],
   },
 };

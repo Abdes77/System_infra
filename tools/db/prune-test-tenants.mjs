@@ -9,7 +9,7 @@
 //     tenant failed or is left, or when the guard refused.
 import { pathToFileURL } from 'node:url';
 import { localDbEnv } from '../../packages/db/src/env.ts';
-import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
+import { LOCAL_HOSTS, literal, lockedSql, psql, TEST_LOCKS, whyNotLocal } from './lib.mjs';
 
 export const STALE_AFTER_MINUTES = 5;
 
@@ -46,7 +46,6 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
 
 const PLATFORM_DATABASES = ['erp_test', 'erp_test_platform'];
 const TENANT_DATABASES = ['erp_test', 'erp_test_tenant', 'erp_test_tenant_b'];
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
 // Parameters of a connection URL that name another host or database than the URL itself.
 const REDIRECTING_PARAMS = ['host', 'hostaddr', 'service', 'servicefile', 'dbname', 'database'];
 
@@ -99,18 +98,8 @@ export function assertLocalTestDatabases(env) {
       throw refuse(`${name} names the database "${database}", not a local test database`);
     }
   }
-  for (const name of ['PGHOST', 'PGHOSTADDR']) {
-    const value = env[name];
-    // libpq takes a comma-separated list and tries the next host when one fails: every entry
-    // must be local.
-    const local = (host) => LOCAL_HOSTS.includes(host) || host.startsWith('/');
-    if (isSet(value) && !value.split(',').every(local)) {
-      throw refuse(`${name} is "${value}", not a local host`);
-    }
-  }
-  for (const name of ['PGSERVICE', 'PGSERVICEFILE']) {
-    if (isSet(env[name])) throw refuse(`${name} is set`);
-  }
+  const elsewhere = whyNotLocal(env);
+  if (elsewhere !== null) throw refuse(elsewhere);
   for (const name of ['APP_ENV', 'VERCEL_ENV', 'NODE_ENV']) {
     if ((env[name] ?? '').trim().toLowerCase() === 'production') {
       throw refuse(`${name} is production`);
@@ -255,7 +244,7 @@ function deleteStrayPlatformRows(platform, ids) {
  * The whole run holds the delete lock of the platform database (`TEST_LOCKS`), so two processes
  * never delete at the same time: with `wait` (default true) it waits for the lock; without, it
  * deletes nothing when another process holds it and returns `{ deleted: 0, failed: 0, left, busy:
- * true }`. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
+ * true }`. With no tenant past both cutoffs it answers at once, without the lock. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
  * each tenant still in its own `purge_tenant` call and its own `deleteTenant`, in the order above.
  */
 export async function deleteClosedTestTenants(options = {}) {
@@ -290,6 +279,11 @@ export async function deleteClosedTestTenants(options = {}) {
     throw new Error(`parallel must be a whole number from 1, got ${parallel}`);
   }
   prepareLocalEnv();
+
+  // Most runs find nothing to delete: no lock and none of the server's modules then (3.5 s).
+  if (countClosed(testPlatformDatabase(), closedMinutes, createdMinutes) === 0) {
+    return { deleted: 0, failed: 0, left: 0 };
+  }
 
   // Loaded only now, after the guard, as `loadDelete` is later: they read the URLs of the
   // environment.

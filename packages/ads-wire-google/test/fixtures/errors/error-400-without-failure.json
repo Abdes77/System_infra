@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The status and its name are in the table of the page; the message is invented and no page shows this body.",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00054"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "The request cannot be executed in the current state.",
+      "status": "FAILED_PRECONDITION"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "FAILED_PRECONDITION",
+      "message": "The request cannot be executed in the current state.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

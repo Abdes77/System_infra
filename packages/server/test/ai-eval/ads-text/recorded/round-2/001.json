@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Abogados de inmigración",
+        "Más de 20 años de experiencia",
+        "Permisos de trabajo",
+        "Ciudadanía americana",
+        "Peticiones familiares",
+        "Inmigración en Houston",
+        "Hablamos español",
+        "Llame hoy al bufete"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Primera consulta gratis por teléfono. Llame a Bufete Arrazola.",
+        "Peticiones familiares, permisos de trabajo y ciudadanía en Houston.",
+        "Le explicamos cada trámite en español y con palabras claras."
+      ],
+      "primaryTexts": [],
+      "paths": ["inmigración", "houston"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Bufete Arrazola",
+        "Defensa ante deportación",
+        "Miembro de la barra de Texas",
+        "Abogado en Houston",
+        "Trámites de ciudadanía",
+        "Hable con un abogado",
+        "Atención en español",
+        "Llámenos por teléfono"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Primera consulta gratis por teléfono, en español y con calma.",
+        "Llámenos y conversemos sobre los pasos de su trámite.",
+        "Bufete de inmigración en Houston, Texas. Trato serio y cercano."
+      ],
+      "primaryTexts": [],
+      "paths": ["abogados", "consulta"],
+      "businessName": ""
+    }
+  ]
+}

@@ -1,25 +1,37 @@
-# TS6D: hand-over (chain E, kept current; last change 25 December 2026, 12:55 UTC)
+# TS6D: hand-over (chain E, parked on 25 December 2026, 15:05 UTC, at 95 % of the account's week)
 
-Branch `claude/final-build-ts6d-e` (chain E's copy of `claude/final-build-ts6d`; nothing goes to the old branch). Another session
-goes on with `node autobuild/ab.mjs takeover --lean`, then `start`; the same one with `resume`, then `start`. The rules:
-`autobuild/CHAIN.md`, "A track session, step by step"; the notes of `autobuild/plan.json`.
+Branch `claude/final-build-ts6d-e` (chain E's copy of `claude/final-build-ts6d`; nothing goes to the old branch). Another session goes
+on with `node autobuild/ab.mjs takeover --lean`; the same one with `resume`, but only after the points under "First" are done: until
+then the run stays paused. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`. The
+rules: `autobuild/CHAIN.md`, "A track session, step by step"; the notes of `autobuild/plan.json`. The chain session:
+session_01LiNex3EWvEKm6pVDSwp3dq (chain E); it wakes this track after the reset, Thursday 31 December, 21:10 UTC. The hourly check-in
+trig_01VH93UpN29pbYyWwxnyL3q1 is off; switch it on again when the track goes on.
 
 ## State
 
-- Every step up to TS6DS08b, and TS6DS10b and 10c, is done, reviewed and pushed (23 of 35): the engine, the abort, the cleaning, the jobs in a window, the hooks,
-  the command `pnpm db:move`. `autobuild/state.json` says which step is open.
-- `main` is merged up to b069e2035 (T11F included); both merges were reviewed on Fable (`autobuild/reports/TS6D-merge-main.review.md`).
-- Next in plan order: 10d, 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
+- 24 of 35 steps are done, reviewed and pushed: everything up to TS6DS08b, and 10b, 10c, 10d. No step is half built.
+- `main` is merged up to fd342940e. **This last merge has no independent review and no K1 run.** Its full `pnpm verify` exited 0
+  (2,448 s; 116,965 tests passed, 63 skipped). Report: `autobuild/reports/TS6D-merge-main-4.md`. The merges before it are reviewed.
+- Next in plan order: 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
+
+## First, in this order
+
+1. `pnpm kpi:k1 --gate` on the merge.
+2. The independent review of the merge by an agent that did not see the work (isolation: on Fable at high under 70 % usage, else on
+   opus at high with a line in `autobuild/FABLE_OWED.md`). It looks above all at: what the builder changed beyond the merge (a sleeping
+   dedicated target of a move is woken; scheduling a move locks the tenant's row first; an automatic deletion past its line that waits
+   for a move), the decision on `lifecycle/auto.ts` (TS6DS11b's point, solved another way than its brief says), and the files the
+   builder did not read or read only in part (`packages/jobs/src/worker.ts`, `restore/versions.ts`, the five named in the report).
+   One full verify if it changes something.
+3. Correct the briefs of 11a, 11b, 11c, 11d, 12, 13a, 13b, 14 and 16 by "Briefs that no longer match" of the report (opus, high), then
+   `validate`, `replan`, `resume`, `start`.
 
 ## To do between steps
 
-- After TS6DS14 is reviewed: tell chain E's session (session_01LiNex3EWvEKm6pVDSwp3dq since 25 December) branch and head at once (track TS6E of chain F waits for it).
-- **Merge main** before TS6DS15, best before TS6DS11a (tenant-lock.ts of pull request 216). The orders about it: no copy of `utcText`
-  and `afterSql`; `finance.tax` stays last in the key lists; platform migrations 4030 to 4034 and tenant 1500 to 1502 are taken; every
-  tenant column named `version` is renumbered by a restore. An independent review of the merge.
-- **Fable reviews**: at 70 % usage or more, on opus with a line in `autobuild/FABLE_OWED.md`. TS6DS10b and 10c are set so. The week
-  resets on 31 December, 21:00 UTC. Steps of the engine that the plan gave to opus are read on Fable when they change which database
-  serves a tenant.
+- After TS6DS14 is reviewed: tell the chain session branch and head at once (track TS6E of chain F waits for it).
+- **Fable reviews**: planned for 11a, 11b, 11d and 14; read the usage before each (at 70 % or more: opus, and a line in
+  `autobuild/FABLE_OWED.md`). Owed and to be done again on Fable after the reset: TS6DS10b, TS6DS10c.
+- TS6DS14 must settle the audit row of a member change when a window opens in between (its brief says how).
 - The suites of this track run by `pnpm accept:moves`, outside the acceptance run (order 764).
 
 ## Traps

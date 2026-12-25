@@ -115,6 +115,8 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.audit_log_v2': { policy: 'append', since: ['id'] },
   'tenant.activity': { policy: 'append', since: ['id'] },
   'tenant.connector_calls': { policy: 'append', since: ['id'] },
+  // Evidence: no role of an app may change or remove a row.
+  'tenant.tax_vat_checks': { policy: 'append', since: ['id'] },
   'tenant.staff_access': { policy: 'append', since: ['id'] },
   // The result is written in the transaction of the insert; the command id is the caller's own.
   'tenant.command_log': { policy: 'append', since: ['created_at'] },
@@ -316,6 +318,8 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   // The data of a rollup is not copied. The switch raises the epoch of the feed, so no answer comes
   // from the definitions as they are, and `totals.sync` builds each of them anew.
   'tenant.totals_rollups': whole('one row per definition of stored totals, at most 24 in use'),
+  'tenant.tax_entity_settings': whole('one row per legal entity, which the plan limits'),
+  'tenant.tax_registrations': whole('one row per legal entity and place it is registered in'),
   'tenant.country_pack_entities': whole('one row per legal entity, which the plan limits'),
   'tenant.legal_entities': whole('one row per legal entity, which the plan limits'),
   'tenant.currencies': whole('one row per enabled currency, at most 50'),

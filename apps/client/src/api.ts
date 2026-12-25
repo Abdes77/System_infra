@@ -5,11 +5,17 @@
 // part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
+import {
+  followOwner,
+  leaveTo,
+  onOtherUser,
+  wipeOnSignOut,
+  wipeOnUnauthenticated,
+} from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { offlineView } from './offline-view';
 
 export type AppEventName =
@@ -112,8 +118,22 @@ function retryAfter(_failureCount: number, error: unknown): number {
     : 1000;
 }
 
+/**
+ * The calls whose QUOTA_EXCEEDED raises no event: they change nothing (they count a call to an
+ * outside system), and the block or the editor that asked shows the refusal itself.
+ */
+const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
+
 const interceptors = [
-  async ({ next, signal }: { next: () => Promise<unknown>; signal?: AbortSignal | undefined }) => {
+  async ({
+    path,
+    next,
+    signal,
+  }: {
+    path?: readonly string[];
+    next: () => Promise<unknown>;
+    signal?: AbortSignal | undefined;
+  }) => {
     const began = Date.now();
     try {
       const answer = await next();
@@ -128,9 +148,12 @@ const interceptors = [
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
       // The database refused the connection for a moment (design part 31, 2.10): one toast.
       if (code === 'SERVICE_UNAVAILABLE') emitAppEvent('service-unavailable');
-      // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
-      // where every write passes, also those of the page runtime (its own QueryClient).
-      if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
+      // A QUOTA_EXCEEDED is a refused write, but for the calls named above: raised here, where
+      // every write passes, also those of the page runtime (its own QueryClient). A call without
+      // a path is unknown and raises it.
+      if (code === 'QUOTA_EXCEEDED' && !QUOTA_SHOWN_BY_CALLER.includes(path?.join('.') ?? '')) {
+        emitAppEvent('limits-refused', limitsRefusalOf(error));
+      }
       throw error;
     }
   },
@@ -143,6 +166,14 @@ const link = new RPCLink({
 });
 
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
+
+/**
+ * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
+ * `valueOf`, `toString` and `toJSON` to JavaScript's own functions, so `api.schedule.settings.bind()`
+ * sends no request and hands back a function.
+ */
+export const bindSchedule: ContractRouterClient<TenantContract>['schedule']['settings']['bind'] =
+  createORPCClient(link, { path: ['schedule', 'settings', 'bind'] });
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
@@ -192,7 +223,7 @@ export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({}
 
 export const queryClient = new QueryClient({
   // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
-  // itself. QUOTA_EXCEEDED is raised by the interceptor above, for every client.
+  // itself. QUOTA_EXCEEDED belongs to the interceptor above, for every client.
   mutationCache: new MutationCache({
     onError: (error) => {
       const refusal = limitsRefusalOf(error);
@@ -205,9 +236,29 @@ export const queryClient = new QueryClient({
       retryDelay: retryAfter,
       refetchOnWindowFocus: false,
     },
-    mutations: { retry: false },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of somebody else. (Saves kept
+    // on the device on purpose are in the offline queue, which is bound to its user.)
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
+
+/** Keeps `me`, and the branding, which is the workspace's. */
+const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
+
+// Somebody else signed in in another tab: what was read for the user before goes in the tick in
+// which `me` names the new one, before the shell draws them. What is on screen is read again.
+followOwner(queryClient, {
+  forget: (client) => {
+    client.removeQueries({ type: 'inactive', predicate: isUsers });
+    void client.resetQueries({ type: 'active', predicate: isUsers });
+  },
+});
+
+// The page's runtime may learn it first, by its own reading of `me.get` (the window's focus): this
+// client goes with it in the same tick and reads `me` itself, so no name, menu or list of the user
+// before stands beside the records of the next.
+onOtherUser((now) => leaveTo(queryClient, now));
 
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));

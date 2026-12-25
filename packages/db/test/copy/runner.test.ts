@@ -550,6 +550,25 @@ describe('the checks before a move', () => {
     expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
   });
 
+  it('a target whose worker sleeps is served, and no other question is answered by it', async () => {
+    const { moveId } = await plantMove(multi.env);
+    seen('6 minutes')();
+    const asked: string[] = [];
+    const databaseAsleep = async (id: string) => {
+      asked.push(id);
+      return true;
+    };
+    expect(await turn(moveId, { databaseAsleep })).toMatchObject({ state: 'copying', error: null });
+    expect(new Set(asked)).toEqual(new Set(['b']));
+    // One that is awake without a worker is served by nobody.
+    const other = await plantMove(multi.env);
+    seen('6 minutes')();
+    expect(await turn(other.moveId, { databaseAsleep: async () => false })).toMatchObject({
+      state: 'failed',
+      error: 'target_not_served',
+    });
+  });
+
   it('online_step_running beside another refusal ends the move', async () => {
     const { moveId } = await plantMove(multi.env);
     halfDoneStep();
@@ -568,7 +587,7 @@ describe('the checks before a move', () => {
     expect(run).toMatchObject({ state: 'failed', error: 'target_not_served, target_not_empty' });
   });
 
-  it('an old step without a file, an export and a closed restore are no refusal', async () => {
+  it('an old step without a file, an export, a closed restore and a paused deletion are no refusal', async () => {
     const { moveId, tenantId } = await plantMove(multi.env);
     sql('platform', `insert into meta.online_steps (id) values ('0001_example')`)();
     onTestFinished(() => void sql('platform', 'delete from meta.online_steps')());
@@ -577,6 +596,8 @@ describe('the checks before a move', () => {
       `insert into platform.tenant_operations (id, tenant_id, kind, state)
        values (gen_random_uuid(), '${tenantId}', 'export', 'running'),
               (gen_random_uuid(), '${tenantId}', 'delete', 'cancelled');
+       insert into platform.tenant_operations (id, tenant_id, kind, state, reason, progress)
+       values (gen_random_uuid(), '${tenantId}', 'delete', 'queued', 'automatic', '{"paused":"switched_off"}');
        insert into platform.tenant_restore_runs
          (id, tenant_id, at, dry_run, reason, requested_by, via, state)
        values (gen_random_uuid(), '${tenantId}', now(), true, 'a test', gen_random_uuid(), 'api', 'done')`,

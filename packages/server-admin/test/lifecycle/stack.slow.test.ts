@@ -62,8 +62,10 @@ import {
   operationRow,
   registered,
   retainedLines,
+  setAutoDelete,
   stubStores,
   unique,
+  useFakeInbox,
 } from './delete-support.ts';
 import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
@@ -75,6 +77,8 @@ vi.mock('../../src/lifecycle/tick.ts', async (original) => {
     real.runOperationInline(id, Math.min(budgetMs, INLINE_MS), options);
   return { ...real, runOperationInline };
 });
+
+useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -142,7 +146,8 @@ describe.each([
       const summary = await runLifecycleTick({
         budgetMs: Math.min(options.budgetMs, tickMs),
         now,
-        seams: { cursorPrefix: prefix },
+        // The database's time moves with the test's.
+        seams: { cursorPrefix: prefix, databaseNow: async () => clock() },
       });
       runs.push({ by, hour: hourOf(now), summary });
       return summary;
@@ -278,6 +283,7 @@ describe.each([
        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
       [c.tenantId, billingUser],
     );
+    await setAutoDelete(c.tenantId);
     const inOldMonth = new Date(old.getTime() + 9 * DAY);
     for (const [t, rows] of [
       [a, 7],

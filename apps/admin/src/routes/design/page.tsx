@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, meQuery } from '../../api';
 import { platformDesignQuery } from '../../design';
+import { sameSession } from '../../staff-session';
 
 export const platformGetQuery = () => ({
   queryKey: ['platformDesignSettings'] as const,
@@ -28,9 +29,10 @@ export function DesignPage() {
   const canSet = me.data?.permissions.includes('design.manage') ?? false;
   const set = useMutation({
     mutationFn: (pack: string) => api.design.platformSet({ pack }),
-    onSuccess: (answer: PlatformDesign) => {
+    onMutate: sameSession,
+    onSuccess: (answer: PlatformDesign, _pack, isMine) => {
       setFailed(false);
-      queryClient.setQueryData(platformGetQuery().queryKey, answer);
+      if (isMine()) queryClient.setQueryData(platformGetQuery().queryKey, answer);
       queryClient.setQueryData(platformDesignQuery().queryKey, answer.pack);
     },
     onError: () => setFailed(true),

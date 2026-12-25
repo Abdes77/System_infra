@@ -19,8 +19,6 @@ export type { NexusPeriodKind, NexusRange, NexusRuleInput, NexusTotal } from './
 export { nexusPeriod, nexusStatus } from './nexus.ts';
 export type { SaleTaxInput, SaleTaxResult } from './sale.ts';
 export { determineSaleTax } from './sale.ts';
-export type { StarterCode } from './starter.ts';
-export { STARTER_CHECKED_ON, starterCodes } from './starter.ts';
 export type { LanguageMap, RateClass, TaxCategory } from './types.ts';
 export type { VatNumberResult } from './vat-number.ts';
 export { normalizeVatNumber, swedishOrgNumberOk, vatNumberShapeOk } from './vat-number.ts';

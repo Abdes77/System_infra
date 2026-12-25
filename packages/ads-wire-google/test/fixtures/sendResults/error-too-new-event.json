@@ -1,0 +1,86 @@
+{
+  "page": "https://developers.google.com/data-manager/api/reference/rpc/google.ads.datamanager.v1",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The conversion is only hours old. As `invalid` the results would be lost, so: wait six hours and repeat (C15). The six hours are from the Google Ads API's page; the field is on no page. It counts for the whole request, also when an event is named.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0001"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0002"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "There was a problem with the request.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "INVALID_ARGUMENT",
+          "domain": "datamanager.googleapis.com",
+          "metadata": {
+            "requestId": "t-00000000-0000-4000-8000-000000000012"
+          }
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.RequestInfo",
+          "requestId": "t-00000000-0000-4000-8000-000000000012"
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          "fieldViolations": [
+            {
+              "field": "events.events[0].ad_identifiers.gclid",
+              "description": "The conversion action was created too recently.",
+              "reason": "CONVERSION_ACTION_TOO_RECENTLY_CREATED"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "CONVERSION_ACTION_TOO_RECENTLY_CREATED",
+      "message": "The conversion action was created too recently.",
+      "retryAfterMs": 21600000,
+      "field": "events.events[0].ad_identifiers.gclid",
+      "outcome": "not_applied"
+    }
+  }
+}

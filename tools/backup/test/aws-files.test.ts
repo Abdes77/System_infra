@@ -96,7 +96,7 @@ describe('tools/backup/aws/backup.yml', () => {
   });
 
   it('schedules: backup:run every night and backup:verify once a month; secrets as parameters', () => {
-    expect(template.match(/Type: AWS::Scheduler::Schedule/g)).toHaveLength(2);
+    expect(template.match(/Type: AWS::Scheduler::Schedule/g)).toHaveLength(3);
     expect(template).toMatch(
       /ScheduleExpression: ['"]cron\(\d+ \d+ \* \* \? \*\)['"][\s\S]*?"command":\["pnpm","backup:run"\]/,
     );
@@ -113,6 +113,46 @@ describe('tools/backup/aws/backup.yml', () => {
     }
     expect(template).not.toMatch(/postgres(ql)?:\/\//);
     expect(template).not.toMatch(/https:\/\/(?!www\.)/);
+  });
+
+  it('registry-template: every new secret, right and schedule stands under a condition that is false when its parameter is empty', () => {
+    for (const [parameter, condition] of [
+      ['PlatformSecretArn', 'HasPlatformSecret'],
+      ['DatabaseKeysSecretArn', 'HasDatabaseKeysSecret'],
+    ]) {
+      // Optional, empty by default, and the condition is "not equal to empty".
+      expect(template).toMatch(
+        new RegExp(`\n  ${parameter}:\n    Type: String\n    Default: ""\n`),
+      );
+      expect(template).toMatch(
+        new RegExp(
+          `\\n  ${condition}:\\s+Fn::Not:\\s+- Fn::Equals:\\s+- Ref: ${parameter}\\s+- ""\\n`,
+        ),
+      );
+      // Every use of the parameter: the condition itself, the right and the container's secret.
+      const uses = template.match(new RegExp(`Ref: ${parameter}\\b`, 'g'));
+      expect(uses).toHaveLength(3);
+      const right = `- Fn::If:\\s+- ${condition}\\s+- Ref: ${parameter}\\s+- Ref: AWS::NoValue`;
+      expect(template).toMatch(new RegExp(right));
+      const secret =
+        `- Fn::If:\\s+- ${condition}\\s+- Name: \\w+\\s+ValueFrom:\\s+Ref: ${parameter}` +
+        '\\s+- Ref: AWS::NoValue';
+      expect(template).toMatch(new RegExp(secret));
+    }
+    expect(template).toMatch(/- Name: BACKUP_PLATFORM_URL\s+ValueFrom:\s+Ref: PlatformSecretArn/);
+    expect(template).toMatch(
+      /- Name: DATABASE_SECRET_KEYS\s+ValueFrom:\s+Ref: DatabaseKeysSecretArn/,
+    );
+    // The one new resource is the daily schedule, and it exists only with the platform secret.
+    const daily = template.slice(
+      template.indexOf('  FreshCopiesSchedule:'),
+      template.indexOf('\nOutputs:'),
+    );
+    expect(daily).toMatch(/Type: AWS::Scheduler::Schedule\s+Condition: HasPlatformSecret\n/);
+    expect(daily).toMatch(/Name: erp-backup-fresh-daily/);
+    expect(daily).toMatch(/cron\(0 12 \* \* \? \*\)/);
+    expect(daily).toContain('"command":["pnpm","backup:verify","--registry"]');
+    expect(template.match(/^ {4}Condition: /gm)).toHaveLength(1);
   });
 
   it('uses the long forms only', () => {

@@ -38,7 +38,7 @@ import {
 } from './hosting.ts';
 import { openCopySide, openPlatformLane, withOwner } from './open.ts';
 import type { TableName } from './policies.ts';
-import { fitsHosting, ONLINE_LOCK } from './preflight.ts';
+import { type DatabaseAsleep, fitsHosting, ONLINE_LOCK } from './preflight.ts';
 import type { reportingCopySees } from './reporting-copy.ts';
 import {
   ABORT,
@@ -135,6 +135,8 @@ export interface MoveDeps {
    * package may not import). No window opens without it.
    */
   rebuildPointers?: (options: { tenantId: string; role: 'client' | 'admin' }) => Promise<unknown>;
+  /** Whether the target sleeps (`databaseAsleep` of `@erp/jobs`); without it that counts as not served. */
+  databaseAsleep?: DatabaseAsleep;
   /** Default `moveHooks()`. */
   hooks?: readonly MoveHook[];
   /** Default: the function of that name. */

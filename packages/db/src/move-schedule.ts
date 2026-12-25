@@ -6,6 +6,7 @@
 import type { MoveState, SqlRunner } from './contract.ts';
 import { newId } from './id.ts';
 import { crossRegionRefusal } from './move-rules.ts';
+import { pausedDeletionSql } from './paused-deletion.ts';
 
 /** How long before its window a move is announced, when nobody says otherwise. */
 export const NOTICE_HOURS = 48;
@@ -61,11 +62,15 @@ export interface ScheduleMoveDeps {
   served?: boolean;
 }
 
-/** The kinds of work that are open for a tenant and that no move may run beside. */
+/**
+ * The kinds of work that are open for a tenant and that no move may run beside. A paused automatic
+ * deletion does nothing and is none (as for a restore, `lifecycleOperationGuard`).
+ */
 export async function openOperations(platform: SqlRunner, tenantId: string): Promise<string[]> {
   const open = await platform.query<{ kind: string }>(
-    `select 'deletion' as kind from platform.tenant_operations
-      where tenant_id = $1::uuid and kind = 'delete' and state in ('queued', 'running')
+    `select 'deletion' as kind from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.kind = 'delete' and o.state in ('queued', 'running')
+        and not ${pausedDeletionSql('o')}
      union all
      select 'restore' from platform.tenant_restore_runs
       where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')`,
@@ -201,7 +206,9 @@ export async function moveProblems(
 /**
  * Schedules a move of the tenant from the database it lives in now, or answers every reason against
  * it, with nothing written. Of two calls at once the unique index lets one through; the other gets
- * `open_move`, and no error that would end the caller's transaction.
+ * `open_move`, and no error that would end the caller's transaction. The insert locks the tenant's
+ * row first (the order of `tenant-lock.ts` of `@erp/server-admin`), so a closing under way is waited
+ * for and then seen.
  */
 export async function scheduleTenantMove(
   platform: SqlRunner,
@@ -218,6 +225,7 @@ export async function scheduleTenantMove(
      select $1::uuid, t.id, t.database_id, $3, $4::timestamptz, $5::int, $6, $7::int, $8::uuid
        from platform.tenants t
       where t.id = $2::uuid and t.status = 'active' and t.database_id <> $3
+        for no key update of t
      on conflict (tenant_id) where state not in ('done', 'aborted', 'failed') do nothing
      returning id::text as id`,
     [

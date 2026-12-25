@@ -451,6 +451,8 @@ export interface MovePreflightOptions {
   /** As for `databaseRefusals`. */
   resuming: boolean;
   replayed?: boolean;
+  /** Without it a target that sleeps counts as one that nobody serves. */
+  asleep?: DatabaseAsleep;
 }
 
 async function isMigrated(side: CopySide): Promise<boolean> {
@@ -461,8 +463,22 @@ async function isMigrated(side: CopySide): Promise<boolean> {
   return row?.migrated === true;
 }
 
-/** Whether a worker was seen in the database of `lane` just now, so that somebody runs its jobs. */
-export async function isServed(lane: SqlRunner): Promise<boolean> {
+/** Whether a database sleeps (`databaseAsleep` of `@erp/jobs`, which this package may not import). */
+export type DatabaseAsleep = (databaseId: string) => Promise<boolean>;
+
+/**
+ * Whether somebody runs the jobs of the database of `side`: a worker was seen in it just now, or it
+ * is a dedicated one that sleeps. No worker beats in that one, but its next touch wakes it, and the
+ * switch of a move sends one.
+ */
+export async function isServed(
+  side: Pick<CopySide, 'databaseId' | 'lanes'>,
+  asleep?: DatabaseAsleep,
+): Promise<boolean> {
+  return (await workerSeen(laneOf(side))) || (await asleep?.(side.databaseId)) === true;
+}
+
+async function workerSeen(lane: SqlRunner): Promise<boolean> {
   const [row] = await lane.query<{ served: boolean }>(
     `select exists (select from jobs.workers
                      where seen_at > now() - interval '5 minutes') as served`,
@@ -602,7 +618,7 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
 
   refuse(
     'target_not_served',
-    (await isServed(laneOf(target))) ? [] : [to],
+    (await isServed(target, options.asleep)) ? [] : [to],
     `no worker was seen in "${to}" in the last 5 minutes, so nobody would run the tenant's jobs there`,
   );
 

@@ -204,6 +204,28 @@ describe('the switch', () => {
     expect(multi.b.psql(next)).toBe('9001');
   });
 
+  it('touches a dedicated target, whose worker may sleep, and no shared one', async () => {
+    const touched = () =>
+      multi.platform.psql(`select touched_at >= now() - interval '1 minute' from platform.databases
+                            where id = 'b'`);
+    onTestFinished(
+      () => void multi.platform.psql('update platform.databases set touched_at = null'),
+    );
+    multi.platform.psql(`update platform.databases set touched_at = '2026-01-01'`);
+    expect(await turn((await plantReady(multi.env)).moveId)).toMatchObject(switched);
+    expect(touched()).toBe('f');
+    // The other cases left tenants there; a dedicated target has none.
+    multi.platform.psql(
+      `set session_replication_role = replica;
+       update platform.tenants set database_id = 'main' where database_id = 'b'`,
+    );
+    setTarget(`kind = 'dedicated'`);
+    const { moveId } = await plantReady(multi.env);
+    expect(touched()).toBe('f');
+    expect(await turn(moveId)).toMatchObject(switched);
+    expect(touched()).toBe('t');
+  });
+
   it('one run takes a move from its schedule to the target, and keeps the old copy as asked', async () => {
     const { moveId, tenantId } = await plantMove(multi.env);
     await setMove(multi.env, moveId, 'notice_hours = 0');

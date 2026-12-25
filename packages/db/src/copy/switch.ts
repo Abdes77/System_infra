@@ -107,6 +107,12 @@ async function changeRoute(move: Move): Promise<string | undefined> {
       [row.tenantId, row.fromDatabaseId, row.toDatabaseId],
     );
     if (routed.length === 0) throw new WindowError('route_differs');
+    // The touch of a dedicated database (../touch.ts): nothing the move writes sends one, and its
+    // worker may sleep and its size be the one of before the copy. The clean-up sends none.
+    await platform.query(
+      `update platform.databases set touched_at = now() where id = $1 and kind = 'dedicated'`,
+      [row.toDatabaseId],
+    );
     await advance(move, 'switched', {
       switchedAt,
       readOnlyEndedAt: switchedAt,

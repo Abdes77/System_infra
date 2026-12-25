@@ -254,6 +254,27 @@ describe('scheduleTenantMove', () => {
     expect(movesOf(tenantId)).toEqual(['scheduled']);
   });
 
+  it('waits for a change of the tenant under way, and gives a tenant closed by it no move', async () => {
+    const tenantId = await tenantIn();
+    await onPlatform(async (closing) => {
+      await closing.query('begin');
+      await closing.query(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
+        tenantId,
+      ]);
+      const answer = schedule(tenantId);
+      await pollUntil(
+        () =>
+          multi.platform.psql(
+            `select count(*) from pg_stat_activity
+              where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0`,
+          ) === '1',
+      );
+      await closing.query('commit');
+      expect(codesOf(await answer)).toEqual(['tenant_not_active']);
+    });
+    expect(movesOf(tenantId)).toEqual([]);
+  });
+
   it('takes no time and no notice that is none', async () => {
     const tenantId = newId();
     await expect(schedule(tenantId, { windowAt: new Date('x') })).rejects.toThrow(TypeError);

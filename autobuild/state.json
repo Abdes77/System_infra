@@ -292,5 +292,5 @@
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-24T21:52:54Z",
-  "reason": "merge main before TS6DS11a"
+  "reason": "parked by chain E at 95 % of the week, 25 December 2026 15:05 UTC; next: K1 and the independent review of the merge of main fd342940e, then the briefs, then TS6DS11a"
 }

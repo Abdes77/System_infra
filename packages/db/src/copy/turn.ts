@@ -50,9 +50,17 @@ export async function refusalsOf(
   move: Move,
   { resuming, replayed }: { resuming: boolean; replayed?: boolean },
 ): Promise<MoveRefusal[]> {
-  const { platform, row } = move;
+  const { platform, row, deps } = move;
   const { source, target } = await move.sides();
-  const own = await movePreflight({ platform, source, target, move: row, resuming, replayed });
+  const own = await movePreflight({
+    platform,
+    source,
+    target,
+    move: row,
+    resuming,
+    replayed,
+    asleep: deps.databaseAsleep,
+  });
   if (own.length > 0) return own;
   const refused = await callHooks(move, 'preflight');
   return refused ? [refused] : [];

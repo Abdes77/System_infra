@@ -170,10 +170,17 @@ describe('billingPolicies.list and billingPolicies.save', () => {
   });
 
   it('edits default with the values it has; there is no procedure that removes a policy', async () => {
-    // A plan that names no policy follows `default`.
-    const follower = testKey('t6p');
-    madePlans.push(follower);
-    await sql(`insert into platform.plans (key, name) values ($1, 'Follows default')`, [follower]);
+    // Two plans that name no policy follow `default`; the third names a policy of its own.
+    const other = await newPolicy();
+    const followers = [testKey('t6p'), testKey('t6p')].sort();
+    const named = testKey('t6p');
+    const mine = [...followers, named];
+    madePlans.push(...mine);
+    await sql(
+      `insert into platform.plans (key, name, billing_policy)
+       values ($1, 'Follows default', null), ($2, 'Follows default', null), ($3, 'Named', $4)`,
+      [...followers, named, other.key],
+    );
     const before = (await list()).find((p) => p.key === 'default') as Policy;
     const [stamp] = await sql<{ updated_at: string; updated_by: string | null }>(
       `select updated_at::text as updated_at, updated_by::text as updated_by
@@ -220,19 +227,16 @@ describe('billingPolicies.list and billingPolicies.save', () => {
       shut_days: before.shutDays,
       updated_by: owner.staffId,
     });
-    // `default` lists every plan of the shared database that names no policy, so other test files
-    // may add or remove one meanwhile: the plans there before and after are answered in the same
-    // order, and no plan is answered that is in neither list. Everything else is as it was.
+    // `default` lists every plan of the shared database that names no policy, and other test files
+    // add and remove some at any moment, also between two readings: of the plans, those made here
+    // are compared, before the edit, in its answer and after it. Everything else is as it was.
     const { plans, ...saved } = res.data as Policy;
     const { plans: plansBefore, ...rest } = before;
     expect(saved).toEqual(rest);
     const plansAfter = (await list()).find((p) => p.key === 'default')?.plans ?? [];
-    const lasting = plansBefore.filter((key) => plansAfter.includes(key));
-    expect(lasting).toContain(follower);
-    expect(plans.filter((key) => lasting.includes(key))).toEqual(lasting);
-    expect(plans.filter((key) => !plansBefore.includes(key) && !plansAfter.includes(key))).toEqual(
-      [],
-    );
+    for (const listed of [plansBefore, plans, plansAfter]) {
+      expect(listed.filter((key) => mine.includes(key))).toEqual(followers);
+    }
     const audit = await staffAuditRows(owner.staffId, 'billing_policy:default');
     expect(audit.map((r) => r.action)).toEqual(['billingPolicies.save']);
     expect(

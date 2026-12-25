@@ -1,0 +1,112 @@
+{
+  "id": "clean-09",
+  "group": "clean",
+  "language": "en",
+  "format": "html",
+  "features": ["merged cells", "signs that HTML escapes"],
+  "style": {
+    "look": "grid",
+    "size": "11pt"
+  },
+  "content": [
+    {
+      "title": "Tidewater Couriers"
+    },
+    {
+      "heading": "Parcel rates"
+    },
+    {
+      "text": "Rates in pounds for each parcel, collected before noon & delivered the same day."
+    },
+    {
+      "table": {
+        "name": "Parcel rates",
+        "columns": [
+          {
+            "name": "Zone",
+            "width": "25%"
+          },
+          {
+            "name": "Weight",
+            "width": "25%"
+          },
+          {
+            "name": "Standard",
+            "width": "25%",
+            "align": "end"
+          },
+          {
+            "name": "Express",
+            "width": "25%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "text": "Town",
+              "rows": 4
+            },
+            "<5 kg",
+            "6.50",
+            "9.80"
+          ],
+          [null, "5 to 20 kg", "9.20", "14.00"],
+          [null, "20 to 50 kg", "15.75", "24.50"],
+          [
+            null,
+            ">50 kg",
+            {
+              "text": "by arrangement",
+              "cols": 2
+            },
+            null
+          ],
+          [
+            {
+              "text": "Island & coast",
+              "rows": 4
+            },
+            "<5 kg",
+            "8.90",
+            "13.60"
+          ],
+          [null, "5 to 20 kg", "12.40", "19.90"],
+          [null, "20 to 50 kg", "21.00", "34.25"],
+          [
+            null,
+            ">50 kg",
+            {
+              "text": "by arrangement",
+              "cols": 2
+            },
+            null
+          ],
+          [
+            {
+              "text": "Hill farms",
+              "rows": 3
+            },
+            "<5 kg",
+            "11.30",
+            "18.40"
+          ],
+          [null, "5 to 20 kg", "16.80", "27.10"],
+          [null, "20 to 50 kg", "28.00", null],
+          [
+            "Abroad",
+            "any weight",
+            {
+              "text": "ask for a quote",
+              "cols": 2
+            },
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "text": "Book on 020 7946 0109 or at bookings@tidewater.example."
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/targeting/criteria",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The second keyword has 81 characters and the fourth eleven words: neither is sent. Exactly 80 characters and exactly ten words are.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "keywords": [
+      {
+        "text": "roof ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "match": "exact"
+      },
+      {
+        "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "match": "exact"
+      },
+      {
+        "text": "one two three four five six seven eight nine ten",
+        "match": "phrase"
+      },
+      {
+        "text": "one two three four five six seven eight nine ten eleven",
+        "match": "phrase"
+      },
+      {
+        "text": "new roof",
+        "match": "broad"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/adGroupCriteria:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operations": [
+        {
+          "create": {
+            "adGroup": "customers/1234567890/adGroups/222",
+            "status": "ENABLED",
+            "keyword": {
+              "text": "roof ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "matchType": "EXACT"
+            }
+          }
+        },
+        {
+          "create": {
+            "adGroup": "customers/1234567890/adGroups/222",
+            "status": "ENABLED",
+            "keyword": {
+              "text": "one two three four five six seven eight nine ten",
+              "matchType": "PHRASE"
+            }
+          }
+        },
+        {
+          "create": {
+            "adGroup": "customers/1234567890/adGroups/222",
+            "status": "ENABLED",
+            "keyword": {
+              "text": "new roof",
+              "matchType": "BROAD"
+            }
+          }
+        }
+      ],
+      "partialFailure": true
+    }
+  }
+}

@@ -41,6 +41,10 @@ describe('catalogs', () => {
       'offline',
       'assistantFiles',
       'money',
+      'inbox',
+      'meetings',
+      'datasources',
+      'imports',
       'hosting',
     ]);
   });
