@@ -866,6 +866,41 @@ describe('who is confirmed', () => {
     for (const one of ones) expect((await one.row()).watchedUntil).not.toBe(confirmedAt(now));
   });
 
+  it('the others of a kind when the run is tried again, however many of its tests never answer', async () => {
+    const kind = await stand(t);
+    const [first, second, worse, fine] = [
+      ...[await watched(kind), await watched(kind)],
+      ...[await watched(kind), await watched(kind)],
+    ] as [Case, Case, Case, Case];
+    // In the order in which a run looks at them.
+    for (const [i, one] of [first, second, worse, fine].entries()) {
+      await change(one, 'watched_until', ago(-HOUR - i * MINUTE));
+    }
+    const asked: string[] = [];
+    for (const { id } of [first, second]) {
+      verdicts.set(id, () => {
+        asked.push(id);
+        return new Promise(() => {});
+      });
+    }
+    verdicts.set(worse.id, WORSE);
+    const now = new Date();
+    const steps = [watchStep()];
+    for (let i = 0; i < 3; i += 1) {
+      expect((await tick({ now, steps })).errors).toEqual(['no answer within 2000 ms']);
+    }
+    // Each run waits for one of them.
+    expect(asked).toHaveLength(3);
+    expect(await worse.row()).toMatchObject({ state: 'ended', outcomeCode: 'worse:0' });
+    expect(await worse.inUse()).toBe('old');
+    expect((await fine.row()).watchedUntil).toBe(confirmedAt(now));
+    // One that answers again is looked at in its turn, and confirmed.
+    for (const { id } of [first, second]) verdicts.set(id, QUIET);
+    expect((await tick({ now, steps })).errors).toEqual([]);
+    for (const one of [first, second])
+      expect((await one.row()).watchedUntil).toBe(confirmedAt(now));
+  }, 20_000);
+
   it('not one whose winner a limit stops now: the run fails, and nothing is applied', async () => {
     const kind = await stand(t);
     const one = await running(kind);

@@ -1,4 +1,4 @@
-// The twelve planted faults of KTB7. Each is a small change of the source (`edits`), which a loader hook makes in the
+// The twelve planted faults of KTB7, and the two of KTB8 and KTB9. Each is a small change of the source (`edits`), which a loader hook makes in the
 // child processes of the measurement alone; the files on the disk stay as they are. A fault that no history finds
 // means that the histories, or the judge, would not see that mistake in the real code either.
 //
@@ -210,6 +210,36 @@ export const FAULTS = {
   },
 };
 
+/** The faults of KTB8 and KTB9, which their measurement finds by its times (times-run.mjs). */
+export const TIMES_FAULTS = {
+  'stale-cache': {
+    says: 'the caches live 30 seconds',
+    edits: [
+      {
+        file: `${SERVER}/kept.ts`,
+        find: 'export const KEPT_MS = 10_000;',
+        replace: 'export const KEPT_MS = 30_000;',
+      },
+      {
+        file: `${RULES}/constants.ts`,
+        find: 'export const MAX_READ_AGE_MS = 10_000;',
+        replace: 'export const MAX_READ_AGE_MS = 30_000;',
+      },
+    ],
+  },
+  'no-valid-until': {
+    says: 'a page goes on after the last moment of its answer',
+    edits: [
+      {
+        file: 'packages/experiments/src/page.ts',
+        find: "if (!(at <= Date.parse(validUntil))) return { version: firstOf('a'), counts: null, stage: null };",
+        replace: '',
+      },
+    ],
+  },
+};
+const ALL = { ...FAULTS, ...TIMES_FAULTS };
+
 /** `source` with one edit made; throws when its text is not there exactly once. */
 export function edited(source, { file, find, replace }) {
   const count = source.split(find).length - 1;
@@ -220,7 +250,7 @@ export function edited(source, { file, find, replace }) {
 
 /** Makes every edit of a fault once, so that one whose text is gone breaks the run before it begins. */
 export function checkFault(name, root = ROOT) {
-  const { edits } = FAULTS[name];
+  const { edits } = ALL[name];
   for (const file of new Set(edits.map((edit) => edit.file))) {
     edits
       .filter((edit) => edit.file === file)
@@ -234,7 +264,7 @@ export function checkFault(name, root = ROOT) {
 let planted = new Map();
 
 export function initialize({ fault }) {
-  planted = Map.groupBy(FAULTS[fault].edits, ({ file }) => pathToFileURL(join(ROOT, file)).href);
+  planted = Map.groupBy(ALL[fault].edits, ({ file }) => pathToFileURL(join(ROOT, file)).href);
 }
 
 export async function load(url, context, nextLoad) {

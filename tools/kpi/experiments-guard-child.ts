@@ -16,26 +16,16 @@
 // the product see it too, only the time limits of an ask run by the clock of the machine, and what the database
 // stamps itself (a unit of the platform, the day of a touch). A history begins now and goes on into the future, so
 // those stamps never lie after its own clock.
-import { createInterface } from 'node:readline';
-import postgres from 'postgres';
 import { newId } from '../../packages/db/src/id.ts';
-import {
-  type Actor,
-  authDb,
-  commitChange,
-  getTenantDb,
-  type SqlRunner,
-} from '../../packages/db/src/index.ts';
-import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
+import { commitChange, getTenantDb, type SqlRunner } from '../../packages/db/src/index.ts';
 import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 import { createTestTenant, grantTenantFeature } from '../../packages/db/src/testing.ts';
 import type { Verdict } from '../../packages/experiment-rules/src/index.ts';
-import type { Json, Stage, TestInput, VersionKey } from '../../packages/experiments/src/index.ts';
+import type { Json, Stage, VersionKey } from '../../packages/experiments/src/index.ts';
 import {
   type ApplyFns,
   applyTenantVersion,
   armFor,
-  type By,
   createTenantTest,
   declineTenantTest,
   defineTestKind,
@@ -50,7 +40,6 @@ import {
   setTenantShares,
   startTenantTest,
   stopTenantTest,
-  type TestKind,
   tenantArmFor,
   tickTenantTest,
   undoTenantApply,
@@ -82,38 +71,33 @@ import {
   undoApply,
 } from '../../packages/server-admin/src/experiments/index.ts';
 import { setVerdictsForTests } from '../../packages/server-admin/src/experiments/verdict.ts';
-import { swapFns, thingsTable } from '../../packages/server-admin/test/experiments/apply-kinds.ts';
+import { swapFns } from '../../packages/server-admin/test/experiments/apply-kinds.ts';
 import type { PlannedUnit } from '../../packages/server-admin/test/experiments/figure-stories/home.ts';
 import { plantUnits } from '../../packages/server-admin/test/experiments/figures-platform-home.ts';
 import { refuseOtherDatabases, writeLine } from './experiments/child-tools.mjs';
+import { CURRENCIES, contentOf, listOf, SUBJECT } from './experiments/guard-histories.mjs';
 import {
-  ACTS,
-  CURRENCIES,
-  contentOf,
-  factsOf,
-  goalsOf,
-  limitsOf,
-  listOf,
-  MAX_DAYS,
-  MIN_DAYS,
-  plantedValue,
-  SUBJECT,
-} from './experiments/guard-histories.mjs';
+  ACTOR,
+  actsAs,
+  asStaff,
+  byOf,
+  type Head,
+  inputOf,
+  kindOf,
+  type Ops,
+  own,
+  putThing,
+  REASON,
+  refusalOf,
+  runner,
+  serve,
+  setSwitch,
+  setup,
+  staffOf,
+} from './experiments/stand-in.ts';
 
 const say = (line: string) => writeLine(line);
 
-/** The head of a plan (`historyPlan`), as far as the kind and its rows hang on it. */
-interface Head {
-  home: 'platform' | 'tenant';
-  figures: 'stored' | 'measured';
-  watchedBy: TestKind['watchedBy'];
-  isAutomation: boolean;
-  confirms: boolean;
-  list: 'full' | 'none' | 'part';
-  mode: 'ai_applies' | 'staff_first' | 'unset';
-  family: 'ai_applies' | 'staff_first';
-  measure: 'share' | 'amount';
-}
 interface History {
   head: Head;
   /** The key of its kind, and the family whose mode it shares with nobody. */
@@ -122,52 +106,11 @@ interface History {
   tenantId: string | null;
 }
 
-const NAME = 'A history of KTB7';
-const REASON = 'a history of KTB7 says so';
-const ACTOR: Actor = { userId: null, staffId: null, requestId: 'kpi-guard' };
 const STOPPED = { outcome: 'stopped', code: 'by_staff' } as const;
 /** The steps of the platform's tick that work on the tests of one kind, or on one tenant. */
 const OF_THE_KIND = ['returns', 'recheck', 'watch'];
 const OF_THE_TENANT = ['closing', 'upkeep', 'mend-index'];
 const TICK_MS = 60_000;
-
-/** The kind reads and writes its own things on connections of its own, never on those of the product. */
-const own = postgres(process.env.MIGRATOR_PLATFORM_DATABASE_URL as string, {
-  max: 2,
-  idle_timeout: 2,
-  onnotice: () => {},
-  types: JSON_TYPES,
-});
-const runner = (sql: Pick<typeof own, 'unsafe'>): SqlRunner => ({
-  query: async <R>(text: string, params: readonly unknown[] = []) =>
-    [...(await sql.unsafe(text, params as never[]))] as unknown as R[],
-});
-
-const thingOf = async (kind: string, subject: string): Promise<string | null> => {
-  const [row] = await own<{ ref: string }[]>`
-    select ref from things_of_tests.in_use where kind = ${kind} and subject = ${subject}`;
-  return row?.ref ?? null;
-};
-const putThing = (sql: SqlRunner, kind: string, subject: string, ref: string) =>
-  sql.query(
-    `insert into things_of_tests.in_use (kind, subject, ref) values ($1, $2, $3)
-     on conflict (kind, subject) do update set ref = excluded.ref`,
-    [kind, subject, ref],
-  );
-
-async function setup() {
-  await thingsTable();
-  // In production a tenant's kind changes its own thing as the role of the client.
-  await own`grant usage on schema things_of_tests to erp_client`;
-  await own`grant select, insert, update on things_of_tests.in_use to erp_client`;
-}
-
-const asStaff = <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> =>
-  authDb('admin').transaction(fn);
-const staffOf = (staffId: string): Extract<By, { origin: 'staff' }> => ({
-  origin: 'staff',
-  staffId,
-});
 
 async function begin({ head, kind, family }: Omit<History, 'tenantId'>) {
   const tenantId = head.home === 'tenant' ? (await createTestTenant()).tenantId : null;
@@ -212,41 +155,6 @@ let undoFails = false;
 /** What the product reported instead of throwing it, since the call began. */
 let reports: string[] = [];
 let undoSeam = () => {};
-
-const kindOf = ({ head, kind, family }: Omit<History, 'tenantId'>): TestKind => ({
-  key: kind,
-  family: head.isAutomation ? 'automation' : family,
-  scope: head.home,
-  delivery: 'drawn',
-  watchedBy: head.watchedBy,
-  confirmsMissing: head.confirms,
-  acts: ACTS,
-  limits: limitsOf(head.home) as TestKind['limits'],
-  goals: () => goalsOf(head.measure) as ReturnType<TestKind['goals']>,
-  minDays: MIN_DAYS,
-  maxDays: MAX_DAYS,
-  current: async (_read, subject) => {
-    const ref = await thingOf(kind, subject);
-    return ref === null ? null : { ref, content: contentOf(ref) as Json };
-  },
-  facts: async (_read, { ref }, _act, input) => factsOf(ref, input),
-  amounts: async (_read, { ref }) => {
-    const { price } = contentOf(ref);
-    return { lowMinor: price, highMinor: price, currency: 'EUR' };
-  },
-  ...(head.home === 'platform'
-    ? {
-        subjects: async () => [SUBJECT],
-        currencies: async () => ((await thingOf(kind, CURRENCIES)) ?? 'EUR').split(','),
-      }
-    : {}),
-  ...(head.figures === 'measured'
-    ? {
-        measure: async (_read, goal, units) =>
-          new Map(units.map(({ unit }) => [unit, plantedValue(unit, goal.key)])),
-      }
-    : {}),
-});
 
 /** From now on this process works for this history, and forgets the one before. */
 function know(history: History): void {
@@ -302,29 +210,6 @@ interface Ask {
   /** Of a tenant's unit that is known: the stage it was drawn in. */
   stage?: number;
 }
-
-const inputOf = (
-  { head, kind }: History,
-  versions: readonly string[],
-  shares: Shares,
-): TestInput => ({
-  kind,
-  subject: SUBJECT,
-  name: NAME,
-  versions: versions.map((ref) => ({ ref, content: contentOf(ref) as Json })),
-  shares,
-  goals: goalsOf(head.measure) as TestInput['goals'],
-  minDays: MIN_DAYS,
-  maxDays: MAX_DAYS,
-});
-
-/** Who acts in a tenant: a staff member, or the system, which says what it is. */
-const actsAs = ({ by = 'staff', staffId }: Pick<Call, 'by' | 'staffId'>) =>
-  by === 'staff'
-    ? { actor: { ...ACTOR, staffId }, opts: {} }
-    : { actor: ACTOR, opts: { by } as { by: 'ai' | 'kind' } };
-const byOf = ({ by = 'staff', staffId }: Pick<Call, 'by' | 'staffId'>): By =>
-  by === 'staff' ? staffOf(staffId) : { origin: by };
 
 /** Asks as a kind of a tenant does: the version first, then the unit in the change that holds what it did. */
 async function askInTenant(tenantId: string, kind: string, call: Call, now: Date) {
@@ -454,11 +339,9 @@ async function inBothHomes(history: History, call: Call): Promise<unknown> {
       return asStaff((tx) => setMode(tx, { target, mode, expectedRev }, staffOf(call.staffId)));
     }
     case 'switch': {
-      const scope = call.scope === 'tenant' ? `tenant:${tenantId}` : `kind:${kind}`;
       const ofTenant = call.scope === 'tenant' ? tenantId : null;
-      return own`insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
-        values (${scope}, ${ofTenant}, ${call.off as boolean}, ${REASON}, ${call.staffId})
-        on conflict (scope) do update set off = excluded.off`;
+      const scope = ofTenant ? `tenant:${ofTenant}` : `kind:${kind}`;
+      return setSwitch({ scope, tenantId: ofTenant, off: call.off as boolean }, call.staffId);
     }
     case 'feature':
       if (call.on) return grantTenantFeature(tenantId as string, 'experiments.core');
@@ -597,13 +480,6 @@ async function inTenant(
   }
 }
 
-/** An answer as the harness hears it. `code` is null for an error the product does not name. */
-const refusalOf = (error: unknown) => ({
-  code: error instanceof ExperimentError ? error.code : null,
-  message: error instanceof Error ? (error.stack ?? error.message) : String(error),
-  detail: error instanceof ExperimentError ? (error.detail ?? error.issues ?? null) : null,
-});
-
 async function act({ now, calls }: { now: number; calls: Call[] }, no: number): Promise<void> {
   if (!known) throw new Error('no history is known');
   const history = known;
@@ -627,7 +503,7 @@ async function act({ now, calls }: { now: number; calls: Call[] }, no: number): 
 /** Between two histories: the pool of the tenants' database is closed, for the server takes 100 connections in all. */
 const rest = () => endTenantPools();
 
-const OPS: Record<string, (input: never, no: number) => unknown> = {
+const OPS: Ops = {
   setup,
   begin,
   know,
@@ -635,25 +511,6 @@ const OPS: Record<string, (input: never, no: number) => unknown> = {
   rest,
 };
 
-function main(): void {
-  refuseOtherDatabases(process.env);
-  // What the product reports goes into the answer of the call and not into the output of the run.
-  console.error = (...said: unknown[]) =>
-    void reports.push(said.map(String).join(' ').slice(0, 300));
-  const input = createInterface({ input: process.stdin });
-  input.on('line', async (line) => {
-    const { no, op, ...rest } = JSON.parse(line) as { no: number; op: string };
-    try {
-      const run = OPS[op];
-      if (!run) throw new Error(`no such call: ${op}`);
-      say(`DONE ${no} ${JSON.stringify((await run(rest as never, no)) ?? null)}`);
-    } catch (error) {
-      const { message, detail } = refusalOf(error);
-      say(`FAIL ${no} ${JSON.stringify(`${message} ${JSON.stringify(detail)}`)}`);
-    }
-  });
-  input.on('close', () => process.exit(0));
-  say('READY');
-}
-
-main();
+refuseOtherDatabases(process.env);
+// What the product reports goes into the answer of the call and not into the output of the run.
+serve(OPS, (line) => reports.push(line));

@@ -3,7 +3,7 @@
 // connection come from tools/kpi/experiments.mjs, which owns the run, its database and its end.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -299,7 +299,8 @@ function remember(done, about, memory, did, view) {
 
 const FOUND = ['.tmp', 'experiments-found'];
 const PRODUCT = ['packages/server/src/experiments', 'packages/server-admin/src/experiments'].concat(
-  ['packages/experiment-rules/src'],
+  // The second one is what a page draws with.
+  ['packages/experiment-rules/src', 'packages/experiments/src'],
 );
 
 /** A hash over the files of the product that a finding is about. */
@@ -351,10 +352,10 @@ export function closeFinding(root, id, why) {
   writeFinding(root, { ...finding, closed: { at: new Date().toISOString(), why: why.trim() } });
 }
 
-/** The open findings, those of the code as it is now apart: they are not played again. */
-export function openFindings(root) {
+/** The open findings of these KPIs, those of the code as it is now apart: they are not played again. */
+export function openFindings(root, kpis = ['KTB7']) {
   const code = fingerprint(root);
-  const open = findings(root).filter(({ kpi, closed }) => kpi === 'KTB7' && !closed);
+  const open = findings(root).filter(({ kpi, closed }) => kpis.includes(kpi) && !closed);
   return {
     code,
     same: open.filter((one) => one.code === code),
@@ -486,19 +487,22 @@ const CHILD = join('tools', 'kpi', 'experiments-guard-child.ts');
  * behind the hook that changes them; any other one runs `bundle`.
  */
 const childOf = (bundle, fault, name) =>
+  childWith({ bundle, file: CHILD, fault, name: `ktb7-${name}` });
+/** The same for any child: `file` is its source, `name` that of its connections. */
+export const childWith = ({ bundle, file, fault, name }) =>
   fault
     ? {
-        ...{ file: CHILD, name: `ktb7-${name}`, loader: 'tsx' },
+        ...{ file, name, loader: 'tsx' },
         first: [`${new URL('./guard-faults.mjs', import.meta.url).href}?fault=${fault}`],
       }
-    : { file: bundle, name: `ktb7-${name}`, loader: null };
+    : { file: bundle, name, loader: null };
 
 /**
  * The child and all it imports in one file, by the esbuild that `tsx` uses too. 300 processes are killed and
  * replaced, and to load four thousand files takes one of them three seconds, this one less than a second.
  */
-async function bundled(root) {
-  const outfile = join(root, '.tmp', 'kpi-experiments', 'guard-child.mjs');
+export async function bundled(root, file = CHILD) {
+  const outfile = join(root, '.tmp', 'kpi-experiments', `${basename(file, '.ts')}.mjs`);
   const ownUrl = {
     name: 'own-url',
     setup: ({ onLoad }) =>
@@ -514,7 +518,7 @@ async function bundled(root) {
       }),
   };
   await build({
-    ...{ entryPoints: [join(root, CHILD)], outfile, plugins: [ownUrl], logLevel: 'error' },
+    ...{ entryPoints: [join(root, file)], outfile, plugins: [ownUrl], logLevel: 'error' },
     ...{ bundle: true, platform: 'node', format: 'esm', target: 'node22' },
     // Packages that are no modules ask for others while they run.
     banner: {

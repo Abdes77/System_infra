@@ -453,6 +453,18 @@
     "value": 0,
     "target": "0 broken in 1,000 histories with the database, two ticks at once and stored figures, >= 200 of them with a process killed inside a call; 12 of 12 planted faults found",
     "pass": true,
-    "detail": "0 broken in 1,000 histories of 41,781 steps, decided by stored figures: totals handed in in 714, units the engine measured in 127, a given verdict in 71; 298 kills inside a call; 28,846 answers to who asked for a version and 6,143 moves judged, 702 of them made for the figures; a list that stops the old version: nothing given before the check 178 of the platform and 151 of tenants, after a return 929 of the platform and 962 of tenants, the watched winner stood in 61 of the platform and 42 of tenants; 0 answers waited in vain and gave what is in use"
+    "detail": "0 broken in 1,000 histories of 41,704 steps, decided by stored figures: totals handed in in 707, units the engine measured in 122, a given verdict in 71; 297 kills inside a call; 28,989 answers to who asked for a version and 6,172 moves judged, 674 of them made for the figures; a list that stops the old version: nothing given before the check 137 of the platform and 125 of tenants, after a return 952 of the platform and 868 of tenants, the watched winner stood in 47 of the platform and 53 of tenants; 0 answers waited in vain and gave what is in use"
+  },
+  "KTB8": {
+    "value": 0.9786,
+    "target": "at most 1 of its target each: touch to old version for all <= 1 s with fresh, <= 10 s for the others; worse stored figure to undo <= 5 min; 100 % in use as before after 200 undos",
+    "pass": true,
+    "detail": "the largest part of a target; the last answer with the version after a touch: 0.02 s with fresh, 9.79 s for the others (40 tests running, 40 watched; 6 processes; the longest touch 63 ms; the longest time without an answer about a test 0.30 s; age of the kept lists at the touches, by 2 s: 17, 17, 15, 13, 18); a worse figure to the undo: platform 53.81 s by the clock of the ticks, tenant 64.07 s from the commit within the run of its hourly job, or from the begin of the next run, for which a tenant may have to wait up to an hour before (30 by stored totals, 10 by units the engine measured, 6 beside a figure that is never answered, 3 over a tick that failed); 208 of 208 undos left in use what they must, 50 of them refused because somebody had changed it"
+  },
+  "KTB9": {
+    "value": 0,
+    "target": "0 challengers of >= 1,000 asks in each window later than 10 s after a switch or the loss of the database, 0 at all with fresh; every answer within 2 s",
+    "pass": true,
+    "detail": "challengers too late; one tenant: 0 late of 5,714 after 10 s; one kind: 0 late of 8,567 after 10 s and 3,216 fresh (0 more were on their way); all: 0 late of 1,865 after 10 s and 1,199 fresh (0 more were on their way); the database: 0 late of 14,993 after 10 s and 3,599 fresh (0 more were on their way); 1,400 asks a second by the server and by pages; 0 tests beside a switch stopped; without the database (16 connections dropped, 59 refused) the slowest answer took 105 ms; given again after its return: fresh 7.42 s, kept 2.56 s, page 2.89 s"
   }
 }
