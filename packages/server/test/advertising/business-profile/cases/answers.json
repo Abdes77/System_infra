@@ -1,0 +1,918 @@
+{
+  "answers": [
+    {
+      "id": "accounts-first-page",
+      "operation": "list_accounts",
+      "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. The personal account comes first and carries the person's first and last name, as the page says. Twenty entries: the most of a page.",
+      "status": 200,
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/100000000000000000001",
+            "accountName": "Marta Lindqvist",
+            "type": "PERSONAL",
+            "role": "PRIMARY_OWNER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000102",
+            "accountName": "Harbour Bikes group 2",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000103",
+            "accountName": "Harbour Bikes group 3",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000104",
+            "accountName": "Harbour Bikes group 4",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000105",
+            "accountName": "Harbour Bikes group 5",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000106",
+            "accountName": "Harbour Bikes group 6",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000107",
+            "accountName": "Harbour Bikes group 7",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000108",
+            "accountName": "Harbour Bikes group 8",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000109",
+            "accountName": "Harbour Bikes group 9",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000110",
+            "accountName": "Harbour Bikes group 10",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000111",
+            "accountName": "Harbour Bikes group 11",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000112",
+            "accountName": "Harbour Bikes group 12",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000113",
+            "accountName": "Harbour Bikes group 13",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000114",
+            "accountName": "Harbour Bikes group 14",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000115",
+            "accountName": "Harbour Bikes group 15",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000116",
+            "accountName": "Harbour Bikes group 16",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000117",
+            "accountName": "Harbour Bikes group 17",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000118",
+            "accountName": "Harbour Bikes group 18",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000119",
+            "accountName": "Harbour Bikes group 19",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000120",
+            "accountName": "Harbour Bikes group 20",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          }
+        ],
+        "nextPageToken": "accounts-page-2"
+      }
+    },
+    {
+      "id": "accounts-last-page",
+      "operation": "list_accounts",
+      "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. No more accounts: the page says that nextPageToken is then not there.",
+      "status": 200,
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/100000000000000000121",
+            "accountName": "Harbour Bikes group 21",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000122",
+            "accountName": "Berg Holding LLC",
+            "type": "ORGANIZATION",
+            "role": "OWNER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED",
+            "accountNumber": "8841220193",
+            "permissionLevel": "OWNER_LEVEL",
+            "organizationInfo": {
+              "registeredDomain": "berg-holding.example",
+              "phoneNumber": "+1 503 555 0188",
+              "address": {
+                "regionCode": "US",
+                "postalCode": "97204",
+                "administrativeArea": "OR",
+                "locality": "Portland",
+                "addressLines": ["900 Registry Avenue"],
+                "recipients": ["Jonas Berg"]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "accounts-one",
+      "operation": "list_accounts",
+      "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. A person with nothing but the personal account.",
+      "status": 200,
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/100000000000000000001",
+            "accountName": "Marta Lindqvist",
+            "type": "PERSONAL",
+            "role": "PRIMARY_OWNER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          }
+        ]
+      }
+    },
+    {
+      "id": "accounts-two",
+      "operation": "list_accounts",
+      "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. A person with the personal account and one group.",
+      "status": 200,
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/100000000000000000001",
+            "accountName": "Marta Lindqvist",
+            "type": "PERSONAL",
+            "role": "PRIMARY_OWNER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          },
+          {
+            "name": "accounts/100000000000000000102",
+            "accountName": "Harbour Bikes group 2",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED",
+            "vettedState": "NOT_VETTED"
+          }
+        ]
+      }
+    },
+    {
+      "id": "locations-first-page",
+      "operation": "list_locations",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. readMask name,title,storefrontAddress,metadata. The page says that nextPageToken is there when the locations exceed the page size asked for. No page settles whether a page with fewer entries than asked for can carry one; this one has 3 instead of 100, so that only the token says that more follows.",
+      "status": 200,
+      "body": {
+        "locations": [
+          {
+            "name": "locations/4711000000000000001",
+            "title": "Harbour Bikes",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Portland",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": true,
+              "placeId": "ChIJ-place-0001",
+              "mapsUri": "https://maps.google.com/maps?cid=0001"
+            }
+          },
+          {
+            "name": "locations/4711000000000000002",
+            "title": "Harbour Bikes Depot",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Salem",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": true,
+              "placeId": "ChIJ-place-0002",
+              "mapsUri": "https://maps.google.com/maps?cid=0002"
+            }
+          },
+          {
+            "name": "locations/4711000000000000003",
+            "title": "Harbour Bikes (copy)",
+            "metadata": { "duplicateLocation": "locations/4711000000000000001" }
+          }
+        ],
+        "nextPageToken": "locations-page-2"
+      }
+    },
+    {
+      "id": "locations-last-page",
+      "operation": "list_locations",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. readMask name,title,storefrontAddress,metadata. No more locations: nextPageToken is not there. The second entry has no title and no address.",
+      "status": 200,
+      "body": {
+        "locations": [
+          {
+            "name": "locations/4711000000000000004",
+            "title": "Harbour Bikes Airport",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Hillsboro",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": true,
+              "placeId": "ChIJ-place-0004",
+              "mapsUri": "https://maps.google.com/maps?cid=0004"
+            }
+          },
+          {
+            "name": "locations/4711000000000000005",
+            "metadata": { "hasVoiceOfMerchant": false }
+          }
+        ]
+      }
+    },
+    {
+      "id": "locations-one-verified",
+      "operation": "list_locations",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. readMask name,title,storefrontAddress,metadata.",
+      "status": 200,
+      "body": {
+        "locations": [
+          {
+            "name": "locations/4711000000000000003",
+            "title": "Harbour Bikes (copy)",
+            "metadata": { "duplicateLocation": "locations/4711000000000000001" }
+          },
+          {
+            "name": "locations/4711000000000000001",
+            "title": "Harbour Bikes",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Portland",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": true,
+              "placeId": "ChIJ-place-0001",
+              "mapsUri": "https://maps.google.com/maps?cid=0001"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "locations-two-verified",
+      "operation": "list_locations",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. readMask name,title,storefrontAddress,metadata.",
+      "status": 200,
+      "body": {
+        "locations": [
+          {
+            "name": "locations/4711000000000000001",
+            "title": "Harbour Bikes",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Portland",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": true,
+              "placeId": "ChIJ-place-0001",
+              "mapsUri": "https://maps.google.com/maps?cid=0001"
+            }
+          },
+          {
+            "name": "locations/4711000000000000003",
+            "title": "Harbour Bikes (copy)",
+            "metadata": { "duplicateLocation": "locations/4711000000000000001" }
+          },
+          {
+            "name": "locations/4711000000000000002",
+            "title": "Harbour Bikes Depot",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Salem",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": true,
+              "placeId": "ChIJ-place-0002",
+              "mapsUri": "https://maps.google.com/maps?cid=0002"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "locations-none-verified",
+      "operation": "list_locations",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. readMask name,title,storefrontAddress,metadata. hasVoiceOfMerchant is false in one entry and missing in the other.",
+      "status": 200,
+      "body": {
+        "locations": [
+          {
+            "name": "locations/4711000000000000006",
+            "title": "Harbour Bikes Kiosk",
+            "storefrontAddress": {
+              "regionCode": "US",
+              "languageCode": "en-US",
+              "postalCode": "97204",
+              "administrativeArea": "OR",
+              "locality": "Bend",
+              "addressLines": ["12 Harbour Street"]
+            },
+            "metadata": {
+              "hasVoiceOfMerchant": false,
+              "placeId": "ChIJ-place-0006",
+              "mapsUri": "https://maps.google.com/maps?cid=0006"
+            }
+          },
+          {
+            "name": "locations/4711000000000000003",
+            "title": "Harbour Bikes (copy)",
+            "metadata": { "duplicateLocation": "locations/4711000000000000001" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "locations-empty",
+      "operation": "list_locations",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "No page settles what an account without a location answers. The JSON of proto3 leaves out empty lists, as the page of the location says of the time 00:00, so {} is taken for it.",
+      "status": 200,
+      "body": {}
+    },
+    {
+      "id": "location-full",
+      "operation": "get_location",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up. Every member of the page's Location but the deprecated ones, more than our readMask asks for.",
+      "status": 200,
+      "body": {
+        "name": "locations/4711000000000000001",
+        "languageCode": "en",
+        "storeCode": "HB-PORTLAND-01",
+        "title": "Harbour Bikes",
+        "phoneNumbers": {
+          "primaryPhone": "+1 503 555 0132",
+          "additionalPhones": ["+1 503 555 0177"]
+        },
+        "categories": {
+          "primaryCategory": {
+            "name": "categories/gcid:bicycle_store",
+            "displayName": "Bicycle shop",
+            "serviceTypes": [
+              { "serviceTypeId": "job_type_id:bike_repair", "displayName": "Bike repair" },
+              { "serviceTypeId": "job_type_id:bike_rental", "displayName": "Bike rental" }
+            ],
+            "moreHoursTypes": [
+              {
+                "hoursTypeId": "PICKUP",
+                "displayName": "Pickup window",
+                "localizedDisplayName": "Pickup window"
+              }
+            ]
+          },
+          "additionalCategories": [
+            {
+              "name": "categories/gcid:bicycle_repair_shop",
+              "displayName": "Bicycle repair shop",
+              "serviceTypes": [
+                { "serviceTypeId": "job_type_id:wheel_truing", "displayName": "Wheel truing" }
+              ]
+            }
+          ]
+        },
+        "storefrontAddress": {
+          "regionCode": "US",
+          "languageCode": "en-US",
+          "postalCode": "97204",
+          "administrativeArea": "OR",
+          "locality": "Portland",
+          "sublocality": "Old Town",
+          "addressLines": ["Pier Building", "12 Harbour Street", "Suite 4"],
+          "recipients": ["Jonas Berg"],
+          "organization": "Berg Holding LLC"
+        },
+        "websiteUri": "https://harbour-bikes.example/portland",
+        "regularHours": {
+          "periods": [
+            {
+              "openDay": "MONDAY",
+              "openTime": { "hours": 8 },
+              "closeDay": "MONDAY",
+              "closeTime": { "hours": 17 }
+            },
+            {
+              "openDay": "TUESDAY",
+              "openTime": { "hours": 8 },
+              "closeDay": "TUESDAY",
+              "closeTime": { "hours": 17 }
+            },
+            {
+              "openDay": "WEDNESDAY",
+              "openTime": { "hours": 8 },
+              "closeDay": "WEDNESDAY",
+              "closeTime": { "hours": 17 }
+            },
+            {
+              "openDay": "THURSDAY",
+              "openTime": { "hours": 8 },
+              "closeDay": "THURSDAY",
+              "closeTime": { "hours": 17 }
+            },
+            {
+              "openDay": "FRIDAY",
+              "openTime": { "hours": 8 },
+              "closeDay": "FRIDAY",
+              "closeTime": { "hours": 17 }
+            },
+            {
+              "openDay": "SATURDAY",
+              "openTime": { "hours": 9, "minutes": 30 },
+              "closeDay": "SATURDAY",
+              "closeTime": { "hours": 13 }
+            }
+          ]
+        },
+        "specialHours": {
+          "specialHourPeriods": [
+            {
+              "startDate": { "year": 2026, "month": 12, "day": 24 },
+              "openTime": { "hours": 10, "minutes": 5 },
+              "endDate": { "year": 2026, "month": 12, "day": 24 },
+              "closeTime": { "hours": 12, "minutes": 5 }
+            }
+          ]
+        },
+        "serviceArea": {
+          "businessType": "CUSTOMER_AND_BUSINESS_LOCATION",
+          "places": {
+            "placeInfos": [
+              { "placeName": "Portland, OR, USA", "placeId": "ChIJ-area-portland" },
+              { "placeName": "Beaverton, OR, USA", "placeId": "ChIJ-area-beaverton" }
+            ]
+          }
+        },
+        "labels": ["top-dealer-2026"],
+        "adWordsLocationExtensions": { "adPhone": "+1 503 555 0199" },
+        "latlng": { "latitude": 45.523064, "longitude": -122.676483 },
+        "openInfo": {
+          "status": "OPEN",
+          "canReopen": true,
+          "openingDate": { "year": 2009, "month": 5 }
+        },
+        "metadata": {
+          "canDelete": true,
+          "canModifyServiceList": true,
+          "placeId": "ChIJ-place-harbour",
+          "mapsUri": "https://maps.google.com/maps?cid=4711",
+          "newReviewUri": "https://search.google.com/local/writereview?placeid=ChIJ-place-harbour",
+          "hasVoiceOfMerchant": true
+        },
+        "profile": {
+          "description": "Family bike shop on the harbour. We sell, rent and repair bicycles."
+        },
+        "relationshipData": {
+          "parentLocation": {
+            "placeId": "ChIJ-place-pier",
+            "relationType": "INDEPENDENT_ESTABLISHMENT_IN"
+          },
+          "parentChain": "chains/harbour-bikes"
+        },
+        "moreHours": [
+          {
+            "hoursTypeId": "PICKUP",
+            "periods": [
+              {
+                "openDay": "SUNDAY",
+                "openTime": { "hours": 11, "minutes": 11 },
+                "closeDay": "SUNDAY",
+                "closeTime": { "hours": 12, "minutes": 12 }
+              }
+            ]
+          }
+        ],
+        "serviceItems": [
+          {
+            "price": { "currencyCode": "USD", "units": "7315" },
+            "structuredServiceItem": {
+              "serviceTypeId": "job_type_id:bike_repair",
+              "description": "Brakes, gears and wheels while you wait."
+            }
+          },
+          {
+            "price": { "currencyCode": "USD", "units": "6120", "nanos": 500000000 },
+            "freeFormServiceItem": {
+              "category": "categories/gcid:bicycle_store",
+              "label": {
+                "displayName": "Bike fitting",
+                "description": "We fit the frame to you.",
+                "languageCode": "en"
+              }
+            }
+          },
+          { "structuredServiceItem": { "serviceTypeId": "job_type_id:wheel_truing" } }
+        ]
+      }
+    },
+    {
+      "id": "location-closed",
+      "operation": "get_location",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up.",
+      "status": 200,
+      "body": {
+        "name": "locations/4711000000000000001",
+        "title": "Harbour Bikes",
+        "openInfo": { "status": "CLOSED_PERMANENTLY", "canReopen": true },
+        "metadata": { "hasVoiceOfMerchant": true }
+      }
+    },
+    {
+      "id": "location-not-verified",
+      "operation": "get_location",
+      "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Members and their forms are those of the page; it prints no example, so the values are made up.",
+      "status": 200,
+      "body": {
+        "name": "locations/4711000000000000001",
+        "title": "Harbour Bikes",
+        "openInfo": { "status": "OPEN" },
+        "metadata": { "hasVoiceOfMerchant": false },
+        "phoneNumbers": { "primaryPhone": "+1 503 555 0132" }
+      }
+    },
+    {
+      "id": "error-400",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.rpc.Code",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Status and code as the page maps them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up.",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": 400,
+          "message": "Request contains an invalid argument.",
+          "status": "INVALID_ARGUMENT"
+        }
+      }
+    },
+    {
+      "id": "error-401",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.rpc.Code",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Status and code as the page maps them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up.",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": 401,
+          "message": "Request had invalid authentication credentials.",
+          "status": "UNAUTHENTICATED"
+        }
+      }
+    },
+    {
+      "id": "error-403-no-permission",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.rpc.Code",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "Status and code as the page maps them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up. No page settles whether this interface sends an ErrorInfo, and with which reason, when the person has no access to a location: here it sends none.",
+      "status": 403,
+      "body": {
+        "error": {
+          "code": 403,
+          "message": "The caller does not have permission.",
+          "status": "PERMISSION_DENIED"
+        }
+      }
+    },
+    {
+      "id": "error-403-scope",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "The reason ACCESS_TOKEN_SCOPE_INSUFFICIENT, its domain and metadata as the page has them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up. No page settles that this interface sends it with 403: a refusal of this sign-in that names a reason.",
+      "status": 403,
+      "body": {
+        "error": {
+          "code": 403,
+          "message": "Request had insufficient authentication scopes.",
+          "status": "PERMISSION_DENIED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+              "domain": "googleapis.com",
+              "metadata": {
+                "service": "mybusinessbusinessinformation.googleapis.com",
+                "method": "google.mybusiness.businessinformation.v1.Locations.GetLocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-403-service-disabled",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "The reason SERVICE_DISABLED, its domain and metadata as the page has them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up. No page read settles the HTTP status that goes with the reason: 403 is taken.",
+      "status": 403,
+      "body": {
+        "error": {
+          "code": 403,
+          "message": "The interface is not switched on in project 123.",
+          "status": "PERMISSION_DENIED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "SERVICE_DISABLED",
+              "domain": "googleapis.com",
+              "metadata": {
+                "consumer": "projects/123",
+                "service": "mybusinessbusinessinformation.googleapis.com"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-403-rate-limit",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "The reason RATE_LIMIT_EXCEEDED, its domain and metadata as the page has them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up. https://docs.cloud.google.com/docs/quotas/troubleshoot says that some services answer a rate limit with 403 instead of 429. No page settles whether this interface does; its own page of limits names 429 alone.",
+      "status": 403,
+      "body": {
+        "error": {
+          "code": 403,
+          "message": "Quota exceeded for the requests of a minute.",
+          "status": "PERMISSION_DENIED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "RATE_LIMIT_EXCEEDED",
+              "domain": "googleapis.com",
+              "metadata": {
+                "consumer": "projects/123",
+                "service": "mybusinessbusinessinformation.googleapis.com",
+                "quota_metric": "mybusinessbusinessinformation.googleapis.com/default_requests",
+                "quota_limit": "DefaultRequestsPerMinutePerProject"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-403-resource-quota",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason",
+      "read": "2026-12-25",
+      "confirmed": false,
+      "note": "The reason RESOURCE_QUOTA_EXCEEDED, its domain and metadata as the page has them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up. No page settles whether this interface answers it with 403; https://docs.cloud.google.com/docs/quotas/troubleshoot says so of Compute Engine only.",
+      "status": 403,
+      "body": {
+        "error": {
+          "code": 403,
+          "message": "The quota of the project is used up.",
+          "status": "PERMISSION_DENIED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "RESOURCE_QUOTA_EXCEEDED",
+              "domain": "googleapis.com",
+              "metadata": {
+                "consumer": "projects/123",
+                "service": "mybusinessbusinessinformation.googleapis.com",
+                "quota_metric": "mybusinessbusinessinformation.googleapis.com/default_requests",
+                "quota_limit": "RequestsPerProject"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-404",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.rpc.Code",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Status and code as the page maps them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up.",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": 404,
+          "message": "Requested entity was not found.",
+          "status": "NOT_FOUND"
+        }
+      }
+    },
+    {
+      "id": "error-429",
+      "operation": "error",
+      "page": "https://developers.google.com/my-business/content/limits",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "The page names the status and RESOURCE_EXHAUSTED; the ErrorInfo is that of the page ErrorReason. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up.",
+      "status": 429,
+      "body": {
+        "error": {
+          "code": 429,
+          "message": "Quota exceeded for the requests of a minute.",
+          "status": "RESOURCE_EXHAUSTED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "RATE_LIMIT_EXCEEDED",
+              "domain": "googleapis.com",
+              "metadata": {
+                "consumer": "projects/123",
+                "service": "mybusinessbusinessinformation.googleapis.com",
+                "quota_metric": "mybusinessbusinessinformation.googleapis.com/default_requests",
+                "quota_limit": "DefaultRequestsPerMinutePerProject"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-503",
+      "operation": "error",
+      "page": "https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.rpc.Code",
+      "read": "2026-12-25",
+      "confirmed": true,
+      "note": "Status and code as the page maps them. The body is the form of https://docs.cloud.google.com/apis/design/errors, read the same day; its message is made up.",
+      "status": 503,
+      "body": {
+        "error": {
+          "code": 503,
+          "message": "The service is currently unavailable.",
+          "status": "UNAVAILABLE"
+        }
+      }
+    }
+  ]
+}

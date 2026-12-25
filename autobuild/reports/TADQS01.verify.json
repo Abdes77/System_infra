@@ -1,0 +1,18 @@
+{
+ "step": "TADQS01",
+ "at": "2026-12-25T02:39:17.103Z",
+ "exit": 0,
+ "seconds": 2943,
+ "files": 2490,
+ "tests": 106193,
+ "failed": 0,
+ "head": "913ea86220694512505e9b1e65b2ef4b96875578",
+ "code": {
+  "packages/server/test/advertising/business-profile/cases/answers.json": "be5294310a16cf906171e328403186ccf5dee2e912802e66193f7cca8132669b",
+  "packages/server/test/advertising/business-profile/cases/attacks.json": "7f9f0c154877e57e3e5d813cb844e99e24f0cc1f26dc570785cb68e2d3dda05a",
+  "packages/server/test/advertising/business-profile/cases/cases.test.ts": "6de35ef864a9755dba8c7d796d6287c6a132986a7411014dc0797d11e49a3385",
+  "packages/server/test/advertising/business-profile/cases/cases.ts": "bbd18d0bc4e842646bcd4b98811cffabf3f17ab8c1d1f3f2d387183e65365dad",
+  "packages/server/test/advertising/business-profile/cases/profiles.json": "3a1a9e09000f8be30f446c4072c3ecf0d4701b6499b751e37af346e8f94347f2",
+  "packages/server/test/advertising/business-profile/cases/states.json": "f7b05edd8d328cb45488360dcf572f2a368d33f27c095acb9f53583c09aeaac2"
+ }
+}

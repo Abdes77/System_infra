@@ -1,0 +1,5293 @@
+{
+  "cases": [
+    {
+      "id": "state-l1-slice-over",
+      "step": "TADQS05",
+      "title": "The slice is over once the accounts are there: the place is kept and the run goes on after a second",
+      "line": "L1",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "takes_seconds": 3,
+      "answers": [{ "operation": "list_accounts", "answer": "accounts-one" }],
+      "expect": {
+        "requests": 1,
+        "again": { "by": "again", "minutes": 0, "seconds": 1 },
+        "row": {
+          "state": "listing",
+          "location_id": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": null,
+          "facts": null,
+          "candidates": { "items": [], "cursor": "kept" }
+        }
+      }
+    },
+    {
+      "id": "state-l1-page-left",
+      "step": "TADQS05",
+      "title": "A page of locations is left when the slice is over: what was found and the place are kept",
+      "line": "L1",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": null,
+            "accountsToken": null,
+            "requests": 1
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "takes_seconds": 3,
+      "answers": [{ "operation": "list_locations", "answer": "locations-first-page" }],
+      "expect": {
+        "requests": 1,
+        "again": { "by": "again", "minutes": 0, "seconds": 1 },
+        "row": {
+          "state": "listing",
+          "location_id": null,
+          "listed_at": "2027-03-01T08:59:00.000Z",
+          "tried_at": null,
+          "facts": null,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              },
+              {
+                "id": "4711000000000000002",
+                "title": "Harbour Bikes Depot",
+                "city": "Salem",
+                "verified": true
+              },
+              {
+                "id": "4711000000000000003",
+                "title": "Harbour Bikes (copy)",
+                "city": null,
+                "verified": false
+              }
+            ],
+            "cursor": "kept"
+          }
+        }
+      }
+    },
+    {
+      "id": "state-l2-one-verified",
+      "step": "TADQS05",
+      "title": "One verified location of two is taken and read in the same run",
+      "line": "L2",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-one-verified" },
+        { "operation": "get_location", "answer": "location-full" }
+      ],
+      "expect": {
+        "requests": 3,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null,
+          "more": false,
+          "listed_at": "2027-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l2-shown-by-two-accounts",
+      "step": "TADQS05",
+      "title": "A verified location that two accounts show is one location: it is taken",
+      "line": "L2",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-two" },
+        { "operation": "list_locations", "answer": "locations-one-verified" },
+        { "operation": "list_locations", "answer": "locations-one-verified" },
+        { "operation": "get_location", "answer": "location-full" }
+      ],
+      "expect": {
+        "requests": 4,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null,
+          "more": false,
+          "listed_at": "2027-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l3-two-verified",
+      "step": "TADQS05",
+      "title": "Two verified locations: an admin has to choose, nothing is read, and the unverified one stands in the list as such",
+      "line": "L3",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-two-verified" }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": false,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              },
+              {
+                "id": "4711000000000000003",
+                "title": "Harbour Bikes (copy)",
+                "city": null,
+                "verified": false
+              },
+              {
+                "id": "4711000000000000002",
+                "title": "Harbour Bikes Depot",
+                "city": "Salem",
+                "verified": true
+              }
+            ],
+            "cursor": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-l3-one-and-more",
+      "step": "TADQS05",
+      "title": "The twentieth request leaves a page: the list ends, and the one verified location is not taken because there are more",
+      "line": "L3",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000003",
+              "title": "Harbour Bikes (copy)",
+              "city": null,
+              "verified": false
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-19",
+            "accountsToken": null,
+            "requests": 19
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        {
+          "operation": "list_locations",
+          "status": 200,
+          "body": {
+            "locations": [
+              {
+                "name": "locations/4711000000000000001",
+                "title": "Harbour Bikes",
+                "storefrontAddress": { "regionCode": "US", "locality": "Portland" },
+                "metadata": { "hasVoiceOfMerchant": true }
+              }
+            ],
+            "nextPageToken": "locations-page-20"
+          }
+        }
+      ],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T08:59:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": true,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000003",
+                "title": "Harbour Bikes (copy)",
+                "city": null,
+                "verified": false
+              },
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              }
+            ],
+            "cursor": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-l3-two-hundred",
+      "step": "TADQS05",
+      "title": "The list ends at 200 locations although the last page brings 202, and says that there are more",
+      "line": "L3",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            { "id": "4712000000000000001", "title": "Shop 1", "city": "Reno", "verified": true },
+            { "id": "4712000000000000002", "title": "Shop 2", "city": "Reno", "verified": true },
+            { "id": "4712000000000000003", "title": "Shop 3", "city": "Reno", "verified": true },
+            { "id": "4712000000000000004", "title": "Shop 4", "city": "Reno", "verified": true },
+            { "id": "4712000000000000005", "title": "Shop 5", "city": "Reno", "verified": true },
+            { "id": "4712000000000000006", "title": "Shop 6", "city": "Reno", "verified": true },
+            { "id": "4712000000000000007", "title": "Shop 7", "city": "Reno", "verified": true },
+            { "id": "4712000000000000008", "title": "Shop 8", "city": "Reno", "verified": true },
+            { "id": "4712000000000000009", "title": "Shop 9", "city": "Reno", "verified": true },
+            {
+              "id": "4712000000000000010",
+              "title": "Shop 10",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000011",
+              "title": "Shop 11",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000012",
+              "title": "Shop 12",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000013",
+              "title": "Shop 13",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000014",
+              "title": "Shop 14",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000015",
+              "title": "Shop 15",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000016",
+              "title": "Shop 16",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000017",
+              "title": "Shop 17",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000018",
+              "title": "Shop 18",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000019",
+              "title": "Shop 19",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000020",
+              "title": "Shop 20",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000021",
+              "title": "Shop 21",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000022",
+              "title": "Shop 22",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000023",
+              "title": "Shop 23",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000024",
+              "title": "Shop 24",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000025",
+              "title": "Shop 25",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000026",
+              "title": "Shop 26",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000027",
+              "title": "Shop 27",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000028",
+              "title": "Shop 28",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000029",
+              "title": "Shop 29",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000030",
+              "title": "Shop 30",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000031",
+              "title": "Shop 31",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000032",
+              "title": "Shop 32",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000033",
+              "title": "Shop 33",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000034",
+              "title": "Shop 34",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000035",
+              "title": "Shop 35",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000036",
+              "title": "Shop 36",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000037",
+              "title": "Shop 37",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000038",
+              "title": "Shop 38",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000039",
+              "title": "Shop 39",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000040",
+              "title": "Shop 40",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000041",
+              "title": "Shop 41",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000042",
+              "title": "Shop 42",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000043",
+              "title": "Shop 43",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000044",
+              "title": "Shop 44",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000045",
+              "title": "Shop 45",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000046",
+              "title": "Shop 46",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000047",
+              "title": "Shop 47",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000048",
+              "title": "Shop 48",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000049",
+              "title": "Shop 49",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000050",
+              "title": "Shop 50",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000051",
+              "title": "Shop 51",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000052",
+              "title": "Shop 52",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000053",
+              "title": "Shop 53",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000054",
+              "title": "Shop 54",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000055",
+              "title": "Shop 55",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000056",
+              "title": "Shop 56",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000057",
+              "title": "Shop 57",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000058",
+              "title": "Shop 58",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000059",
+              "title": "Shop 59",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000060",
+              "title": "Shop 60",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000061",
+              "title": "Shop 61",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000062",
+              "title": "Shop 62",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000063",
+              "title": "Shop 63",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000064",
+              "title": "Shop 64",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000065",
+              "title": "Shop 65",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000066",
+              "title": "Shop 66",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000067",
+              "title": "Shop 67",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000068",
+              "title": "Shop 68",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000069",
+              "title": "Shop 69",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000070",
+              "title": "Shop 70",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000071",
+              "title": "Shop 71",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000072",
+              "title": "Shop 72",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000073",
+              "title": "Shop 73",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000074",
+              "title": "Shop 74",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000075",
+              "title": "Shop 75",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000076",
+              "title": "Shop 76",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000077",
+              "title": "Shop 77",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000078",
+              "title": "Shop 78",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000079",
+              "title": "Shop 79",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000080",
+              "title": "Shop 80",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000081",
+              "title": "Shop 81",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000082",
+              "title": "Shop 82",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000083",
+              "title": "Shop 83",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000084",
+              "title": "Shop 84",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000085",
+              "title": "Shop 85",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000086",
+              "title": "Shop 86",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000087",
+              "title": "Shop 87",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000088",
+              "title": "Shop 88",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000089",
+              "title": "Shop 89",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000090",
+              "title": "Shop 90",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000091",
+              "title": "Shop 91",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000092",
+              "title": "Shop 92",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000093",
+              "title": "Shop 93",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000094",
+              "title": "Shop 94",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000095",
+              "title": "Shop 95",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000096",
+              "title": "Shop 96",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000097",
+              "title": "Shop 97",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000098",
+              "title": "Shop 98",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000099",
+              "title": "Shop 99",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000100",
+              "title": "Shop 100",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000101",
+              "title": "Shop 101",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000102",
+              "title": "Shop 102",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000103",
+              "title": "Shop 103",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000104",
+              "title": "Shop 104",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000105",
+              "title": "Shop 105",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000106",
+              "title": "Shop 106",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000107",
+              "title": "Shop 107",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000108",
+              "title": "Shop 108",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000109",
+              "title": "Shop 109",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000110",
+              "title": "Shop 110",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000111",
+              "title": "Shop 111",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000112",
+              "title": "Shop 112",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000113",
+              "title": "Shop 113",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000114",
+              "title": "Shop 114",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000115",
+              "title": "Shop 115",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000116",
+              "title": "Shop 116",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000117",
+              "title": "Shop 117",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000118",
+              "title": "Shop 118",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000119",
+              "title": "Shop 119",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000120",
+              "title": "Shop 120",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000121",
+              "title": "Shop 121",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000122",
+              "title": "Shop 122",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000123",
+              "title": "Shop 123",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000124",
+              "title": "Shop 124",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000125",
+              "title": "Shop 125",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000126",
+              "title": "Shop 126",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000127",
+              "title": "Shop 127",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000128",
+              "title": "Shop 128",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000129",
+              "title": "Shop 129",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000130",
+              "title": "Shop 130",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000131",
+              "title": "Shop 131",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000132",
+              "title": "Shop 132",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000133",
+              "title": "Shop 133",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000134",
+              "title": "Shop 134",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000135",
+              "title": "Shop 135",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000136",
+              "title": "Shop 136",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000137",
+              "title": "Shop 137",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000138",
+              "title": "Shop 138",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000139",
+              "title": "Shop 139",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000140",
+              "title": "Shop 140",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000141",
+              "title": "Shop 141",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000142",
+              "title": "Shop 142",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000143",
+              "title": "Shop 143",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000144",
+              "title": "Shop 144",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000145",
+              "title": "Shop 145",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000146",
+              "title": "Shop 146",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000147",
+              "title": "Shop 147",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000148",
+              "title": "Shop 148",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000149",
+              "title": "Shop 149",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000150",
+              "title": "Shop 150",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000151",
+              "title": "Shop 151",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000152",
+              "title": "Shop 152",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000153",
+              "title": "Shop 153",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000154",
+              "title": "Shop 154",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000155",
+              "title": "Shop 155",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000156",
+              "title": "Shop 156",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000157",
+              "title": "Shop 157",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000158",
+              "title": "Shop 158",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000159",
+              "title": "Shop 159",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000160",
+              "title": "Shop 160",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000161",
+              "title": "Shop 161",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000162",
+              "title": "Shop 162",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000163",
+              "title": "Shop 163",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000164",
+              "title": "Shop 164",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000165",
+              "title": "Shop 165",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000166",
+              "title": "Shop 166",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000167",
+              "title": "Shop 167",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000168",
+              "title": "Shop 168",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000169",
+              "title": "Shop 169",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000170",
+              "title": "Shop 170",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000171",
+              "title": "Shop 171",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000172",
+              "title": "Shop 172",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000173",
+              "title": "Shop 173",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000174",
+              "title": "Shop 174",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000175",
+              "title": "Shop 175",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000176",
+              "title": "Shop 176",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000177",
+              "title": "Shop 177",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000178",
+              "title": "Shop 178",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000179",
+              "title": "Shop 179",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000180",
+              "title": "Shop 180",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000181",
+              "title": "Shop 181",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000182",
+              "title": "Shop 182",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000183",
+              "title": "Shop 183",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000184",
+              "title": "Shop 184",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000185",
+              "title": "Shop 185",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000186",
+              "title": "Shop 186",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000187",
+              "title": "Shop 187",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000188",
+              "title": "Shop 188",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000189",
+              "title": "Shop 189",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000190",
+              "title": "Shop 190",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000191",
+              "title": "Shop 191",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000192",
+              "title": "Shop 192",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000193",
+              "title": "Shop 193",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000194",
+              "title": "Shop 194",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000195",
+              "title": "Shop 195",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000196",
+              "title": "Shop 196",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000197",
+              "title": "Shop 197",
+              "city": "Reno",
+              "verified": true
+            },
+            {
+              "id": "4712000000000000198",
+              "title": "Shop 198",
+              "city": "Reno",
+              "verified": true
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-3",
+            "accountsToken": null,
+            "requests": 4
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        {
+          "operation": "list_locations",
+          "status": 200,
+          "body": {
+            "locations": [
+              {
+                "name": "locations/4712000000000000199",
+                "title": "Shop 199",
+                "storefrontAddress": { "regionCode": "US", "locality": "Reno" },
+                "metadata": { "hasVoiceOfMerchant": true }
+              },
+              {
+                "name": "locations/4712000000000000200",
+                "title": "Shop 200",
+                "storefrontAddress": { "regionCode": "US", "locality": "Reno" },
+                "metadata": { "hasVoiceOfMerchant": true }
+              },
+              {
+                "name": "locations/4712000000000000201",
+                "title": "Shop 201",
+                "storefrontAddress": { "regionCode": "US", "locality": "Reno" },
+                "metadata": { "hasVoiceOfMerchant": true }
+              },
+              {
+                "name": "locations/4712000000000000202",
+                "title": "Shop 202",
+                "storefrontAddress": { "regionCode": "US", "locality": "Reno" },
+                "metadata": { "hasVoiceOfMerchant": true }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T08:59:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": true,
+          "candidates": {
+            "items": [
+              {
+                "id": "4712000000000000001",
+                "title": "Shop 1",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000002",
+                "title": "Shop 2",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000003",
+                "title": "Shop 3",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000004",
+                "title": "Shop 4",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000005",
+                "title": "Shop 5",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000006",
+                "title": "Shop 6",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000007",
+                "title": "Shop 7",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000008",
+                "title": "Shop 8",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000009",
+                "title": "Shop 9",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000010",
+                "title": "Shop 10",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000011",
+                "title": "Shop 11",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000012",
+                "title": "Shop 12",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000013",
+                "title": "Shop 13",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000014",
+                "title": "Shop 14",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000015",
+                "title": "Shop 15",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000016",
+                "title": "Shop 16",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000017",
+                "title": "Shop 17",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000018",
+                "title": "Shop 18",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000019",
+                "title": "Shop 19",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000020",
+                "title": "Shop 20",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000021",
+                "title": "Shop 21",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000022",
+                "title": "Shop 22",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000023",
+                "title": "Shop 23",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000024",
+                "title": "Shop 24",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000025",
+                "title": "Shop 25",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000026",
+                "title": "Shop 26",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000027",
+                "title": "Shop 27",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000028",
+                "title": "Shop 28",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000029",
+                "title": "Shop 29",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000030",
+                "title": "Shop 30",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000031",
+                "title": "Shop 31",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000032",
+                "title": "Shop 32",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000033",
+                "title": "Shop 33",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000034",
+                "title": "Shop 34",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000035",
+                "title": "Shop 35",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000036",
+                "title": "Shop 36",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000037",
+                "title": "Shop 37",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000038",
+                "title": "Shop 38",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000039",
+                "title": "Shop 39",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000040",
+                "title": "Shop 40",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000041",
+                "title": "Shop 41",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000042",
+                "title": "Shop 42",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000043",
+                "title": "Shop 43",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000044",
+                "title": "Shop 44",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000045",
+                "title": "Shop 45",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000046",
+                "title": "Shop 46",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000047",
+                "title": "Shop 47",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000048",
+                "title": "Shop 48",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000049",
+                "title": "Shop 49",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000050",
+                "title": "Shop 50",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000051",
+                "title": "Shop 51",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000052",
+                "title": "Shop 52",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000053",
+                "title": "Shop 53",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000054",
+                "title": "Shop 54",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000055",
+                "title": "Shop 55",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000056",
+                "title": "Shop 56",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000057",
+                "title": "Shop 57",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000058",
+                "title": "Shop 58",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000059",
+                "title": "Shop 59",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000060",
+                "title": "Shop 60",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000061",
+                "title": "Shop 61",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000062",
+                "title": "Shop 62",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000063",
+                "title": "Shop 63",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000064",
+                "title": "Shop 64",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000065",
+                "title": "Shop 65",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000066",
+                "title": "Shop 66",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000067",
+                "title": "Shop 67",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000068",
+                "title": "Shop 68",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000069",
+                "title": "Shop 69",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000070",
+                "title": "Shop 70",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000071",
+                "title": "Shop 71",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000072",
+                "title": "Shop 72",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000073",
+                "title": "Shop 73",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000074",
+                "title": "Shop 74",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000075",
+                "title": "Shop 75",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000076",
+                "title": "Shop 76",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000077",
+                "title": "Shop 77",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000078",
+                "title": "Shop 78",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000079",
+                "title": "Shop 79",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000080",
+                "title": "Shop 80",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000081",
+                "title": "Shop 81",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000082",
+                "title": "Shop 82",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000083",
+                "title": "Shop 83",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000084",
+                "title": "Shop 84",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000085",
+                "title": "Shop 85",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000086",
+                "title": "Shop 86",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000087",
+                "title": "Shop 87",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000088",
+                "title": "Shop 88",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000089",
+                "title": "Shop 89",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000090",
+                "title": "Shop 90",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000091",
+                "title": "Shop 91",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000092",
+                "title": "Shop 92",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000093",
+                "title": "Shop 93",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000094",
+                "title": "Shop 94",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000095",
+                "title": "Shop 95",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000096",
+                "title": "Shop 96",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000097",
+                "title": "Shop 97",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000098",
+                "title": "Shop 98",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000099",
+                "title": "Shop 99",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000100",
+                "title": "Shop 100",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000101",
+                "title": "Shop 101",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000102",
+                "title": "Shop 102",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000103",
+                "title": "Shop 103",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000104",
+                "title": "Shop 104",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000105",
+                "title": "Shop 105",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000106",
+                "title": "Shop 106",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000107",
+                "title": "Shop 107",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000108",
+                "title": "Shop 108",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000109",
+                "title": "Shop 109",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000110",
+                "title": "Shop 110",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000111",
+                "title": "Shop 111",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000112",
+                "title": "Shop 112",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000113",
+                "title": "Shop 113",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000114",
+                "title": "Shop 114",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000115",
+                "title": "Shop 115",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000116",
+                "title": "Shop 116",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000117",
+                "title": "Shop 117",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000118",
+                "title": "Shop 118",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000119",
+                "title": "Shop 119",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000120",
+                "title": "Shop 120",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000121",
+                "title": "Shop 121",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000122",
+                "title": "Shop 122",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000123",
+                "title": "Shop 123",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000124",
+                "title": "Shop 124",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000125",
+                "title": "Shop 125",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000126",
+                "title": "Shop 126",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000127",
+                "title": "Shop 127",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000128",
+                "title": "Shop 128",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000129",
+                "title": "Shop 129",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000130",
+                "title": "Shop 130",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000131",
+                "title": "Shop 131",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000132",
+                "title": "Shop 132",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000133",
+                "title": "Shop 133",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000134",
+                "title": "Shop 134",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000135",
+                "title": "Shop 135",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000136",
+                "title": "Shop 136",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000137",
+                "title": "Shop 137",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000138",
+                "title": "Shop 138",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000139",
+                "title": "Shop 139",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000140",
+                "title": "Shop 140",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000141",
+                "title": "Shop 141",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000142",
+                "title": "Shop 142",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000143",
+                "title": "Shop 143",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000144",
+                "title": "Shop 144",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000145",
+                "title": "Shop 145",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000146",
+                "title": "Shop 146",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000147",
+                "title": "Shop 147",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000148",
+                "title": "Shop 148",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000149",
+                "title": "Shop 149",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000150",
+                "title": "Shop 150",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000151",
+                "title": "Shop 151",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000152",
+                "title": "Shop 152",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000153",
+                "title": "Shop 153",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000154",
+                "title": "Shop 154",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000155",
+                "title": "Shop 155",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000156",
+                "title": "Shop 156",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000157",
+                "title": "Shop 157",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000158",
+                "title": "Shop 158",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000159",
+                "title": "Shop 159",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000160",
+                "title": "Shop 160",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000161",
+                "title": "Shop 161",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000162",
+                "title": "Shop 162",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000163",
+                "title": "Shop 163",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000164",
+                "title": "Shop 164",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000165",
+                "title": "Shop 165",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000166",
+                "title": "Shop 166",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000167",
+                "title": "Shop 167",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000168",
+                "title": "Shop 168",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000169",
+                "title": "Shop 169",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000170",
+                "title": "Shop 170",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000171",
+                "title": "Shop 171",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000172",
+                "title": "Shop 172",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000173",
+                "title": "Shop 173",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000174",
+                "title": "Shop 174",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000175",
+                "title": "Shop 175",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000176",
+                "title": "Shop 176",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000177",
+                "title": "Shop 177",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000178",
+                "title": "Shop 178",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000179",
+                "title": "Shop 179",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000180",
+                "title": "Shop 180",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000181",
+                "title": "Shop 181",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000182",
+                "title": "Shop 182",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000183",
+                "title": "Shop 183",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000184",
+                "title": "Shop 184",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000185",
+                "title": "Shop 185",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000186",
+                "title": "Shop 186",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000187",
+                "title": "Shop 187",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000188",
+                "title": "Shop 188",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000189",
+                "title": "Shop 189",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000190",
+                "title": "Shop 190",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000191",
+                "title": "Shop 191",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000192",
+                "title": "Shop 192",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000193",
+                "title": "Shop 193",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000194",
+                "title": "Shop 194",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000195",
+                "title": "Shop 195",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000196",
+                "title": "Shop 196",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000197",
+                "title": "Shop 197",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000198",
+                "title": "Shop 198",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000199",
+                "title": "Shop 199",
+                "city": "Reno",
+                "verified": true
+              },
+              {
+                "id": "4712000000000000200",
+                "title": "Shop 200",
+                "city": "Reno",
+                "verified": true
+              }
+            ],
+            "cursor": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-l3-long-and-missing-texts",
+      "step": "TADQS05",
+      "title": "In the list a title has at most 100 characters and a city 60; a missing title is empty, a missing city null",
+      "line": "L3",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        {
+          "operation": "list_locations",
+          "status": 200,
+          "body": {
+            "locations": [
+              {
+                "name": "locations/4711000000000000001",
+                "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "storefrontAddress": {
+                  "regionCode": "US",
+                  "locality": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                },
+                "metadata": { "hasVoiceOfMerchant": true }
+              },
+              {
+                "name": "locations/4711000000000000002",
+                "metadata": { "hasVoiceOfMerchant": true }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": false,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "city": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "verified": true
+              },
+              { "id": "4711000000000000002", "title": "", "city": null, "verified": true }
+            ],
+            "cursor": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-l4-none-verified",
+      "step": "TADQS05",
+      "title": "No location is verified: no facts, and the list is made again after 7 days",
+      "line": "L4",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-none-verified" }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "not_verified",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-08T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l4-no-location",
+      "step": "TADQS05",
+      "title": "An account without any location is no error: nothing is verified",
+      "line": "L4",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-empty" }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "not_verified",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-08T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l5-no-permission",
+      "step": "TADQS05",
+      "title": "The accounts answer 403 without one of the reasons that concern our whole project",
+      "line": "L5",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_accounts", "answer": "error-403-no-permission" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "http_403",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l5-not-signed-in",
+      "step": "TADQS05",
+      "title": "The accounts answer 401",
+      "line": "L5",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_accounts", "answer": "error-401" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "http_401",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l5-page-gone",
+      "step": "TADQS05",
+      "title": "The second page of locations answers 404: what was found so far is dropped",
+      "line": "L5",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-2",
+            "accountsToken": null,
+            "requests": 2
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_locations", "answer": "error-404" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "http_404",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-l5-no-accounts",
+      "step": "TADQS05",
+      "title": "An answer without accounts is a failure and never an empty list",
+      "line": "L5",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_accounts", "status": 200, "body": {} }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "invalid_answer",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r1-due",
+      "step": "TADQS05",
+      "title": "The week is over: the facts are read anew",
+      "line": "R1",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-r1-after-trouble",
+      "step": "TADQS05",
+      "title": "A read that works ends every trouble: code and first miss are forgotten",
+      "line": "R1",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "failed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-28T08:50:00.000Z",
+        "missing_at": "2027-02-27T09:00:00.000Z",
+        "error_code": "http_400"
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-r1-open-again",
+      "step": "TADQS05",
+      "title": "A business that was closed is open again",
+      "line": "R1",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "closed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": null,
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-r2-closed",
+      "step": "TADQS05",
+      "title": "The business is closed for good: its facts are dropped, its location stays",
+      "line": "R2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-closed" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "closed",
+          "location_id": "4711000000000000001",
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-08T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r2-closed-and-not-verified",
+      "step": "TADQS05",
+      "title": "Closed is looked at before verified",
+      "line": "R2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        {
+          "operation": "get_location",
+          "status": 200,
+          "body": {
+            "name": "locations/4711000000000000001",
+            "title": "Harbour Bikes",
+            "openInfo": { "status": "CLOSED_PERMANENTLY" },
+            "metadata": { "hasVoiceOfMerchant": false }
+          }
+        }
+      ],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "closed",
+          "location_id": "4711000000000000001",
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-08T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r3-not-verified",
+      "step": "TADQS05",
+      "title": "The location is no longer verified: its facts are dropped, its location stays",
+      "line": "R3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-not-verified" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "not_verified",
+          "location_id": "4711000000000000001",
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-08T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r4-first-then-second",
+      "step": "TADQS05",
+      "title": "The first 404 of an early read changes nothing but the time of the miss; the second, 60 minutes later, loses the location",
+      "line": "R4",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-27T09:00:00.000Z",
+        "next_read_at": "2027-03-06T12:00:00.000Z",
+        "asked_at": "2027-03-01T08:59:00.000Z",
+        "tried_at": "2027-02-27T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-404" }],
+      "expect": {
+        "requests": 1,
+        "again": { "by": "again", "minutes": 60 },
+        "row": {
+          "state": "ready",
+          "error_code": null,
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "missing_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z"
+        }
+      },
+      "then": {
+        "by": "again",
+        "now": "2027-03-01T10:00:00.000Z",
+        "answers": [{ "operation": "get_location", "answer": "error-404" }],
+        "expect": {
+          "requests": 1,
+          "again": null,
+          "row": {
+            "state": "lost",
+            "location_id": null,
+            "facts": null,
+            "candidates": null,
+            "missing_at": null,
+            "tried_at": "2027-03-01T10:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "state-r4-in-failed",
+      "step": "TADQS05",
+      "title": "The first 401 in the state failed: state, code and stored facts stay",
+      "line": "R4",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "failed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-28T08:50:00.000Z",
+        "missing_at": null,
+        "error_code": "http_400"
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-401" }],
+      "expect": {
+        "requests": 1,
+        "again": { "by": "again", "minutes": 60 },
+        "row": {
+          "state": "failed",
+          "error_code": "http_400",
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "missing_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r4-scope",
+      "step": "TADQS05",
+      "title": "A 403 that names a reason of this sign-in is the tenant's own",
+      "line": "R4",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-403-scope" }],
+      "expect": {
+        "requests": 1,
+        "again": { "by": "again", "minutes": 60 },
+        "row": {
+          "state": "ready",
+          "error_code": null,
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "missing_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r5-minute-after",
+      "step": "TADQS05",
+      "title": "The second refusal comes 61 minutes after the first: the location is lost, with its facts",
+      "line": "R5",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T07:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-03-01T07:59:00.000Z",
+        "missing_at": "2027-03-01T07:59:00.000Z",
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-403-no-permission" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "lost",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r6-minute-before",
+      "step": "TADQS05",
+      "title": "The second refusal comes 59 minutes after the first: nothing changes but the time of the try",
+      "line": "R6",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T07:50:00.000Z",
+        "asked_at": null,
+        "tried_at": null,
+        "missing_at": "2027-03-01T08:01:00.000Z",
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-403-no-permission" }],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "row": {
+          "state": "ready",
+          "error_code": null,
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "missing_at": "2027-03-01T08:01:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r7-invalid-answer",
+      "step": "TADQS05",
+      "title": "An answer that is no location: the facts stay stored and are given to nobody",
+      "line": "R7",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "status": 200, "body": [] }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "invalid_answer",
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r7-bad-request",
+      "step": "TADQS05",
+      "title": "Google answers 400",
+      "line": "R7",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-400" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "http_400",
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r7-too-large",
+      "step": "TADQS05",
+      "title": "The answer is larger than the gate lets through",
+      "line": "R7",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "code": "response_too_large", "sent": true }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "response_too_large",
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-r7-secrets",
+      "step": "TADQS05",
+      "title": "Our own box of secrets cannot be opened",
+      "line": "R7",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "code": "secrets_unavailable", "sent": false }],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": {
+          "state": "failed",
+          "error_code": "secrets_unavailable",
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": "2027-03-02T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "state-c1-refresh-failed",
+      "step": "TADQS05",
+      "title": "The sign-in cannot be renewed any more: lost at once, without waiting for a second time",
+      "line": "C1",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "code": "oauth_refresh_failed", "sent": false }],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": {
+          "state": "lost",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "error_code": "oauth_refresh_failed"
+        }
+      }
+    },
+    {
+      "id": "state-c1-connection-missing",
+      "step": "TADQS05",
+      "title": "The connection was removed",
+      "line": "C1",
+      "connected_at": null,
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "code": "connection_missing", "sent": false }],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": {
+          "state": "lost",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "error_code": "connection_missing"
+        }
+      }
+    },
+    {
+      "id": "state-c1-connection-disabled",
+      "step": "TADQS05",
+      "title": "The connection was switched off while the locations are listed: the list goes too",
+      "line": "C1",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-2",
+            "accountsToken": null,
+            "requests": 2
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_locations", "code": "connection_disabled", "sent": false }],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": {
+          "state": "lost",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "error_code": "connection_disabled"
+        }
+      }
+    },
+    {
+      "id": "state-c1-not-connected",
+      "step": "TADQS05",
+      "title": "The sign-in was never finished",
+      "line": "C1",
+      "connected_at": null,
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_accounts", "code": "oauth_not_connected", "sent": false }],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": {
+          "state": "lost",
+          "location_id": null,
+          "facts": null,
+          "candidates": null,
+          "missing_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "error_code": "oauth_not_connected"
+        }
+      }
+    },
+    {
+      "id": "state-c2-connector-off",
+      "step": "TADQS05",
+      "title": "A key is off: nothing is sent and nothing is written",
+      "line": "C2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "code": "connector_off", "sent": false }],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-c2-not-configured",
+      "step": "TADQS05",
+      "title": "Our own app at Google is not set up: nothing is sent and nothing is written",
+      "line": "C2",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_accounts", "code": "oauth_not_configured", "sent": false }],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-c3-unavailable",
+      "step": "TADQS05",
+      "title": "Google answers 503: nothing changes but the time of the try, and it is tried again after 5 minutes",
+      "line": "C3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-503" }],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "again": {
+          "by": "retry",
+          "minutes": 5,
+          "payload": { "try": 1, "of": "2027-03-01T09:00:00.000Z" }
+        },
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "candidates": null,
+          "more": false,
+          "listed_at": "2027-02-08T09:00:00.000Z",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "next_read_at": "2027-03-01T08:50:00.000Z",
+          "asked_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c3-too-many",
+      "step": "TADQS05",
+      "title": "Google answers 429 to the first request of a new row",
+      "line": "C3",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_accounts", "answer": "error-429" }],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "again": {
+          "by": "retry",
+          "minutes": 5,
+          "payload": { "try": 1, "of": "2027-03-01T09:00:00.000Z" }
+        },
+        "row": {
+          "state": "listing",
+          "location_id": null,
+          "candidates": null,
+          "more": false,
+          "listed_at": null,
+          "facts": null,
+          "read_at": null,
+          "next_read_at": null,
+          "asked_at": "2027-03-01T08:50:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c3-timeout",
+      "step": "TADQS05",
+      "title": "Google does not answer in time",
+      "line": "C3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        { "operation": "get_location", "code": "timeout", "sent": true, "transient": true }
+      ],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "again": {
+          "by": "retry",
+          "minutes": 5,
+          "payload": { "try": 1, "of": "2027-03-01T09:00:00.000Z" }
+        },
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "candidates": null,
+          "more": false,
+          "listed_at": "2027-02-08T09:00:00.000Z",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "next_read_at": "2027-03-01T08:50:00.000Z",
+          "asked_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c3-refresh-busy",
+      "step": "TADQS05",
+      "title": "Somebody else renews the token at this moment: transient, though nothing was sent",
+      "line": "C3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [
+        {
+          "operation": "get_location",
+          "code": "oauth_refresh_busy",
+          "sent": false,
+          "transient": true
+        }
+      ],
+      "expect": {
+        "requests": 0,
+        "only": ["tried_at"],
+        "again": {
+          "by": "retry",
+          "minutes": 5,
+          "payload": { "try": 1, "of": "2027-03-01T09:00:00.000Z" }
+        },
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "candidates": null,
+          "more": false,
+          "listed_at": "2027-02-08T09:00:00.000Z",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "next_read_at": "2027-03-01T08:50:00.000Z",
+          "asked_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c3-retry-works",
+      "step": "TADQS05",
+      "title": "The retry after 5 minutes belongs to its try, so the hour does not hold it back",
+      "line": "C3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-03-01T08:55:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "payload": { "try": 1, "of": "2027-03-01T08:55:00.000Z" },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c3-retry-of-an-older-try",
+      "step": "TADQS05",
+      "title": "A retry whose try is no longer the row's ends without a request",
+      "line": "C3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-03-01T08:56:00.000Z",
+        "next_read_at": "2027-03-08T12:00:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-03-01T08:56:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "payload": { "try": 2, "of": "2027-03-01T08:25:00.000Z" },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-c3-last-retry-fails",
+      "step": "TADQS05",
+      "title": "The third retry fails too: there is no fourth, the daily run comes next",
+      "line": "C3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T06:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-03-01T06:55:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "payload": { "try": 3, "of": "2027-03-01T06:55:00.000Z" },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-503" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c4-project-then-own",
+      "step": "TADQS05",
+      "title": "Google refuses our whole project: nothing changes and nothing is retried. The tenant's own 403 a day later is its first",
+      "line": "C4",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-403-service-disabled" }],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "candidates": null,
+          "more": false,
+          "listed_at": "2027-02-08T09:00:00.000Z",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "next_read_at": "2027-03-01T08:50:00.000Z",
+          "asked_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      },
+      "then": {
+        "by": "schedule",
+        "now": "2027-03-02T09:00:00.000Z",
+        "answers": [{ "operation": "get_location", "answer": "error-403-no-permission" }],
+        "expect": {
+          "requests": 1,
+          "again": { "by": "again", "minutes": 60 },
+          "row": {
+            "state": "ready",
+            "error_code": null,
+            "location_id": "4711000000000000001",
+            "facts": "stored",
+            "missing_at": "2027-03-02T09:00:00.000Z",
+            "tried_at": "2027-03-02T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "state-c4-rate-limit-while-listing",
+      "step": "TADQS05",
+      "title": "A 403 for the rate of our project while the locations are listed: the list and its place stay, no retry",
+      "line": "C4",
+      "connected_at": "2027-03-01T08:49:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-2",
+            "accountsToken": null,
+            "requests": 2
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "list_locations", "answer": "error-403-rate-limit" }],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "again": null,
+        "row": {
+          "state": "listing",
+          "location_id": null,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              }
+            ],
+            "cursor": {
+              "accounts": ["100000000000000000001"],
+              "at": 0,
+              "token": "locations-page-2",
+              "accountsToken": null,
+              "requests": 2
+            }
+          },
+          "more": false,
+          "listed_at": "2027-03-01T08:59:00.000Z",
+          "facts": null,
+          "read_at": null,
+          "next_read_at": null,
+          "asked_at": "2027-03-01T08:50:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c4-quota-after-a-miss",
+      "step": "TADQS05",
+      "title": "A 403 for the quota of our project is no second refusal of the tenant: the location is not lost",
+      "line": "C4",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T07:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-03-01T07:59:00.000Z",
+        "missing_at": "2027-03-01T07:59:00.000Z",
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "error-403-resource-quota" }],
+      "expect": {
+        "requests": 1,
+        "only": ["tried_at"],
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "candidates": null,
+          "more": false,
+          "listed_at": "2027-02-08T09:00:00.000Z",
+          "facts": "stored",
+          "read_at": "2027-02-22T03:00:00.000Z",
+          "next_read_at": "2027-03-01T07:50:00.000Z",
+          "asked_at": null,
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "missing_at": "2027-03-01T07:59:00.000Z",
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c5-minute-after",
+      "step": "TADQS05",
+      "title": "Somebody signed in a minute after the last read: location and facts are dropped and the locations listed anew",
+      "line": "C5",
+      "connected_at": "2027-02-22T03:01:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "through": true,
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-two-verified" }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": false,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              },
+              {
+                "id": "4711000000000000003",
+                "title": "Harbour Bikes (copy)",
+                "city": null,
+                "verified": false
+              },
+              {
+                "id": "4711000000000000002",
+                "title": "Harbour Bikes Depot",
+                "city": "Salem",
+                "verified": true
+              }
+            ],
+            "cursor": null
+          },
+          "read_at": null,
+          "missing_at": null
+        }
+      }
+    },
+    {
+      "id": "state-c5-minute-before",
+      "step": "TADQS05",
+      "title": "The sign-in is a minute older than the last read, though newer than the list: it is the one that read",
+      "line": "C5",
+      "connected_at": "2027-02-22T02:59:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-22T03:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-c5-ends-the-hour",
+      "step": "TADQS05",
+      "title": "Asked ten minutes after the last read, five minutes after a new sign-in: the hour does not hold it back",
+      "line": "C5",
+      "connected_at": "2027-03-01T08:55:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-03-01T08:50:00.000Z",
+        "next_read_at": "2027-03-08T12:00:00.000Z",
+        "asked_at": "2027-03-01T08:59:00.000Z",
+        "tried_at": "2027-03-01T08:50:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "through": true,
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-two-verified" }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": false,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              },
+              {
+                "id": "4711000000000000003",
+                "title": "Harbour Bikes (copy)",
+                "city": null,
+                "verified": false
+              },
+              {
+                "id": "4711000000000000002",
+                "title": "Harbour Bikes Depot",
+                "city": "Salem",
+                "verified": true
+              }
+            ],
+            "cursor": null
+          },
+          "read_at": null,
+          "missing_at": null
+        }
+      }
+    },
+    {
+      "id": "state-c5-while-listing",
+      "step": "TADQS05",
+      "title": "Somebody signs in between two slices of the list: the old list and its place are dropped, the accounts are asked for again",
+      "line": "C5",
+      "connected_at": "2027-03-01T08:59:00.000Z",
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            { "id": "4712000000000000001", "title": "Shop 1", "city": "Reno", "verified": true }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000102"],
+            "at": 0,
+            "token": "locations-page-2",
+            "accountsToken": null,
+            "requests": 2
+          }
+        },
+        "more": false,
+        "listed_at": "2027-03-01T08:58:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-03-01T08:50:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "through": true,
+      "answers": [
+        { "operation": "list_accounts", "answer": "accounts-one" },
+        { "operation": "list_locations", "answer": "locations-two-verified" }
+      ],
+      "expect": {
+        "requests": 2,
+        "again": null,
+        "row": {
+          "state": "choose",
+          "location_id": null,
+          "facts": null,
+          "listed_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "more": false,
+          "candidates": {
+            "items": [
+              {
+                "id": "4711000000000000001",
+                "title": "Harbour Bikes",
+                "city": "Portland",
+                "verified": true
+              },
+              {
+                "id": "4711000000000000003",
+                "title": "Harbour Bikes (copy)",
+                "city": null,
+                "verified": false
+              },
+              {
+                "id": "4711000000000000002",
+                "title": "Harbour Bikes Depot",
+                "city": "Salem",
+                "verified": true
+              }
+            ],
+            "cursor": null
+          },
+          "read_at": null,
+          "missing_at": null
+        }
+      }
+    },
+    {
+      "id": "state-t1-choose",
+      "step": "TADQS05",
+      "title": "Eight days without a choice: nothing is asked by itself",
+      "line": "T1",
+      "connected_at": "2027-02-21T08:58:00.000Z",
+      "row": {
+        "state": "choose",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            },
+            {
+              "id": "4711000000000000002",
+              "title": "Harbour Bikes Depot",
+              "city": "Salem",
+              "verified": true
+            }
+          ],
+          "cursor": null
+        },
+        "more": false,
+        "listed_at": "2027-02-21T09:00:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-02-21T08:59:00.000Z",
+        "tried_at": "2027-02-21T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-t1-lost",
+      "step": "TADQS05",
+      "title": "Eight days after the location was lost: nothing is asked by itself",
+      "line": "T1",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "lost",
+        "location_id": null,
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": null,
+        "read_at": "2027-02-14T09:00:00.000Z",
+        "next_read_at": null,
+        "asked_at": null,
+        "tried_at": "2027-02-21T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-t2-59-after-429",
+      "step": "TADQS05",
+      "title": "Asked 59 minutes after a 429: no request now, the read is made a minute later",
+      "line": "T2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T07:50:00.000Z",
+        "asked_at": "2027-03-01T09:00:00.000Z",
+        "tried_at": "2027-03-01T08:01:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": { "by": "again", "minutes": 1 }, "unchanged": true },
+      "then": {
+        "by": "again",
+        "now": "2027-03-01T09:01:00.000Z",
+        "answers": [{ "operation": "get_location", "answer": "location-full" }],
+        "expect": {
+          "requests": 1,
+          "again": null,
+          "row": {
+            "state": "ready",
+            "location_id": "4711000000000000001",
+            "facts": "read",
+            "read_at": "2027-03-01T09:01:00.000Z",
+            "tried_at": "2027-03-01T09:01:00.000Z",
+            "next_read_at": {
+              "from": "2027-03-08T09:01:00.000Z",
+              "to": "2027-03-08T21:01:00.000Z"
+            },
+            "candidates": null,
+            "missing_at": null,
+            "error_code": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-t2-61-after-429",
+      "step": "TADQS05",
+      "title": "Asked 61 minutes after a 429: read at once",
+      "line": "T2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-01T07:50:00.000Z",
+        "asked_at": "2027-03-01T09:00:00.000Z",
+        "tried_at": "2027-03-01T07:59:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-t2-59-after-success",
+      "step": "TADQS05",
+      "title": "Asked 59 minutes after a success: no request now, the read is made a minute later",
+      "line": "T2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-03-01T08:01:00.000Z",
+        "next_read_at": "2027-03-08T12:00:00.000Z",
+        "asked_at": "2027-03-01T09:00:00.000Z",
+        "tried_at": "2027-03-01T08:01:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": { "by": "again", "minutes": 1 }, "unchanged": true },
+      "then": {
+        "by": "again",
+        "now": "2027-03-01T09:01:00.000Z",
+        "answers": [{ "operation": "get_location", "answer": "location-full" }],
+        "expect": {
+          "requests": 1,
+          "again": null,
+          "row": {
+            "state": "ready",
+            "location_id": "4711000000000000001",
+            "facts": "read",
+            "read_at": "2027-03-01T09:01:00.000Z",
+            "tried_at": "2027-03-01T09:01:00.000Z",
+            "next_read_at": {
+              "from": "2027-03-08T09:01:00.000Z",
+              "to": "2027-03-08T21:01:00.000Z"
+            },
+            "candidates": null,
+            "missing_at": null,
+            "error_code": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-t2-61-after-success",
+      "step": "TADQS05",
+      "title": "Asked 61 minutes after a success: read at once",
+      "line": "T2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-03-01T07:59:00.000Z",
+        "next_read_at": "2027-03-08T12:00:00.000Z",
+        "asked_at": "2027-03-01T09:00:00.000Z",
+        "tried_at": "2027-03-01T07:59:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-t2-59-after-failure",
+      "step": "TADQS05",
+      "title": "Asked 59 minutes after a final failure: no request now, the read is made a minute later",
+      "line": "T2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "failed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-02T08:01:00.000Z",
+        "asked_at": "2027-03-01T09:00:00.000Z",
+        "tried_at": "2027-03-01T08:01:00.000Z",
+        "missing_at": null,
+        "error_code": "http_400"
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": { "by": "again", "minutes": 1 }, "unchanged": true },
+      "then": {
+        "by": "again",
+        "now": "2027-03-01T09:01:00.000Z",
+        "answers": [{ "operation": "get_location", "answer": "location-full" }],
+        "expect": {
+          "requests": 1,
+          "again": null,
+          "row": {
+            "state": "ready",
+            "location_id": "4711000000000000001",
+            "facts": "read",
+            "read_at": "2027-03-01T09:01:00.000Z",
+            "tried_at": "2027-03-01T09:01:00.000Z",
+            "next_read_at": {
+              "from": "2027-03-08T09:01:00.000Z",
+              "to": "2027-03-08T21:01:00.000Z"
+            },
+            "candidates": null,
+            "missing_at": null,
+            "error_code": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-t2-61-after-failure",
+      "step": "TADQS05",
+      "title": "Asked 61 minutes after a final failure: read at once",
+      "line": "T2",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "failed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-22T03:00:00.000Z",
+        "next_read_at": "2027-03-02T07:59:00.000Z",
+        "asked_at": "2027-03-01T09:00:00.000Z",
+        "tried_at": "2027-03-01T07:59:00.000Z",
+        "missing_at": null,
+        "error_code": "http_400"
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [{ "operation": "get_location", "answer": "location-full" }],
+      "expect": {
+        "requests": 1,
+        "again": null,
+        "row": {
+          "state": "ready",
+          "location_id": "4711000000000000001",
+          "facts": "read",
+          "read_at": "2027-03-01T09:00:00.000Z",
+          "tried_at": "2027-03-01T09:00:00.000Z",
+          "next_read_at": {
+            "from": "2027-03-08T09:00:00.000Z",
+            "to": "2027-03-08T21:00:00.000Z"
+          },
+          "candidates": null,
+          "missing_at": null,
+          "error_code": null
+        }
+      }
+    },
+    {
+      "id": "state-t3-minute-after-the-day",
+      "step": "TADQS05",
+      "title": "The next read is due in 24 hours and a minute: the run ends",
+      "line": "T3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-23T07:00:00.000Z",
+        "next_read_at": "2027-03-02T09:01:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-23T07:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-t3-minute-before-the-day",
+      "step": "TADQS05",
+      "title": "The next read is due in 23 hours and 59 minutes: this run makes it, at that moment",
+      "line": "T3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-23T07:00:00.000Z",
+        "next_read_at": "2027-03-02T08:59:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-23T07:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": {
+        "requests": 0,
+        "again": { "by": "again", "minutes": 1439 },
+        "unchanged": true
+      }
+    },
+    {
+      "id": "state-t3-in-23-hours",
+      "step": "TADQS05",
+      "title": "The next read is due in 23 hours: this run makes it, at that moment",
+      "line": "T3",
+      "connected_at": "2027-02-07T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-02-08T09:00:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-23T07:00:00.000Z",
+        "next_read_at": "2027-03-02T08:00:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-23T07:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": {
+        "requests": 0,
+        "again": { "by": "again", "minutes": 1380 },
+        "unchanged": true
+      },
+      "then": {
+        "by": "again",
+        "now": "2027-03-02T08:00:00.000Z",
+        "answers": [{ "operation": "get_location", "answer": "location-full" }],
+        "expect": {
+          "requests": 1,
+          "again": null,
+          "row": {
+            "state": "ready",
+            "location_id": "4711000000000000001",
+            "facts": "read",
+            "read_at": "2027-03-02T08:00:00.000Z",
+            "tried_at": "2027-03-02T08:00:00.000Z",
+            "next_read_at": {
+              "from": "2027-03-09T08:00:00.000Z",
+              "to": "2027-03-09T20:00:00.000Z"
+            },
+            "candidates": null,
+            "missing_at": null,
+            "error_code": null
+          }
+        }
+      }
+    },
+    {
+      "id": "state-t4-ready-minute-after",
+      "step": "TADQS06",
+      "title": "The facts are 28 days and a minute old: they go, and the state says why",
+      "line": "T4",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-01-31T08:59:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-01T08:59:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-28T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": { "state": "failed", "error_code": "expired", "facts": null }
+      }
+    },
+    {
+      "id": "state-t4-ready-minute-before",
+      "step": "TADQS06",
+      "title": "The facts are a minute younger than 28 days: they stay",
+      "line": "T4",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "row": {
+        "state": "ready",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": "stored",
+        "read_at": "2027-02-01T09:01:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-28T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-t4-failed-minute-after",
+      "step": "TADQS06",
+      "title": "In the state failed the facts go too, and state and code stay",
+      "line": "T4",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "row": {
+        "state": "failed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": "2027-01-31T08:59:00.000Z",
+        "facts": "stored",
+        "read_at": "2027-02-01T08:59:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-28T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": "http_400"
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": { "state": "failed", "error_code": "http_400", "facts": null }
+      }
+    },
+    {
+      "id": "state-t4-failed-minute-before",
+      "step": "TADQS06",
+      "title": "In the state failed facts a minute younger than 28 days stay",
+      "line": "T4",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "row": {
+        "state": "failed",
+        "location_id": "4711000000000000001",
+        "candidates": null,
+        "more": false,
+        "listed_at": null,
+        "facts": "stored",
+        "read_at": "2027-02-01T09:01:00.000Z",
+        "next_read_at": "2027-03-01T08:50:00.000Z",
+        "asked_at": null,
+        "tried_at": "2027-02-28T09:00:00.000Z",
+        "missing_at": null,
+        "error_code": "http_400"
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-t5-choose-minute-after",
+      "step": "TADQS06",
+      "title": "The list to choose from is 28 days and a minute old: it goes, and the next daily run lists anew",
+      "line": "T5",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "row": {
+        "state": "choose",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            },
+            {
+              "id": "4711000000000000002",
+              "title": "Harbour Bikes Depot",
+              "city": "Salem",
+              "verified": true
+            }
+          ],
+          "cursor": null
+        },
+        "more": false,
+        "listed_at": "2027-02-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-02-01T08:58:00.000Z",
+        "tried_at": "2027-02-01T08:59:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": { "state": "listing", "candidates": null, "tried_at": null }
+      }
+    },
+    {
+      "id": "state-t5-choose-minute-before",
+      "step": "TADQS06",
+      "title": "A list a minute younger than 28 days stays",
+      "line": "T5",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "row": {
+        "state": "choose",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            },
+            {
+              "id": "4711000000000000002",
+              "title": "Harbour Bikes Depot",
+              "city": "Salem",
+              "verified": true
+            }
+          ],
+          "cursor": null
+        },
+        "more": false,
+        "listed_at": "2027-02-01T09:01:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-02-01T09:00:00.000Z",
+        "tried_at": "2027-02-01T09:01:00.000Z",
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    },
+    {
+      "id": "state-t5-listing-key-off",
+      "step": "TADQS06",
+      "title": "The key went off in the middle of a list: found locations and Google's page tokens go after 28 days all the same",
+      "line": "T5",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "key_off": true,
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-2",
+            "accountsToken": null,
+            "requests": 2
+          }
+        },
+        "more": false,
+        "listed_at": "2027-02-01T08:59:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-02-01T08:58:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": {
+        "requests": 0,
+        "again": null,
+        "row": { "state": "listing", "candidates": null, "tried_at": null }
+      }
+    },
+    {
+      "id": "state-t5-listing-key-off-before",
+      "step": "TADQS06",
+      "title": "With the key off a half made list a minute younger than 28 days stays",
+      "line": "T5",
+      "connected_at": "2027-01-30T09:00:00.000Z",
+      "key_off": true,
+      "row": {
+        "state": "listing",
+        "location_id": null,
+        "candidates": {
+          "items": [
+            {
+              "id": "4711000000000000001",
+              "title": "Harbour Bikes",
+              "city": "Portland",
+              "verified": true
+            }
+          ],
+          "cursor": {
+            "accounts": ["100000000000000000001"],
+            "at": 0,
+            "token": "locations-page-2",
+            "accountsToken": null,
+            "requests": 2
+          }
+        },
+        "more": false,
+        "listed_at": "2027-02-01T09:01:00.000Z",
+        "facts": null,
+        "read_at": null,
+        "next_read_at": null,
+        "asked_at": "2027-02-01T09:00:00.000Z",
+        "tried_at": null,
+        "missing_at": null,
+        "error_code": null
+      },
+      "now": "2027-03-01T09:00:00.000Z",
+      "answers": [],
+      "expect": { "requests": 0, "again": null, "unchanged": true }
+    }
+  ]
+}
