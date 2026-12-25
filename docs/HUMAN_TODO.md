@@ -1620,11 +1620,12 @@ Stored totals are built and off. In this order:
     second page takes a smaller size.
   - The order of rows with the same time of creation, also between queries that ask for different columns.
   - What the items of a rollup carry as their id, whether the pieces of one text stay one item there, what stands in
-    place of the 26th mention in a text, and whether more than 100 pieces of a text are cut.
+    place of the 26th mention in a text, and whether more than 100 pieces of a text, options or files are cut.
   - Whether `time_zone` of a date is ever filled.
   - What the made-up Notion only assumes: that a table in the trash still answers at its own address with
     `in_trash`, and that a database still lists a data source that cannot be read, with id and name.
-  - Whether restoring a row from the trash moves its time of last edit.
+  - Whether restoring a row from the trash moves its time of last edit, and whether a change of a formula, a rollup or
+    the other side of a relation does (built as if neither did; the live check asks none of these).
   - Whether a query of 100 rows of a wide table answers within 3 seconds, and whether the request limit of a public
     connection counts per installed workspace.
   - Confirm: each point is ticked in the head of the file it concerns (`connectors/types/notion.ts`,

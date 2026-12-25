@@ -11288,17 +11288,20 @@ rows a page, at most 4 calls a question.
 Search is the only way to find tables, and Notion says it is no complete inventory, lags behind new shares and changes
 while one pages. So the list is built in steps, kept as ids in our cursor:
 
-1. Search for tables (data sources), pass after pass until one adds nothing (at most 4 passes, 200 pages).
-2. Search for pages (at most 10 pages): a page's parent can name a table the first search left out.
+1. Search for tables (data sources), pass after pass until one adds nothing (at most 4 passes, 200 pages of results).
+   A search that fits on one page of results is not repeated.
+2. Search for pages (at most 10 pages of results): a page's parent can name a table the first search left out.
 3. Ask every database so found for its tables; a table no search found is asked for before it is given.
 4. Ask the tables no database gave, one by one (`table_parent_hidden`).
 
-A table comes once, with the label `<database> / <table>` or its own name. What cannot be read is left out and
+A table comes once, with the label `<database> / <table>` or its own name, and the end of its id where that alone would
+not tell it apart. What cannot be read is left out and
 counted, so one broken table does not end the list; only what is wrong with the connection or with Notion as a whole
 ends a question with a code, and asking again loses nothing. A person can miss a table because it was not shared with
 the integration, because search has not caught up, because it moved while the list was read, or because the list
-reached its bound of 2,500 ids. Most of these give `list_may_be_short` or `too_many_tables`; a table that every pass
-skips and that no page or database names is missing with no notice.
+reached its bound of 2,500 ids (tables and databases together). `list_may_be_short`, `too_many_tables` or
+`table_not_readable` say so only where an answer shows it: a table that no search gives and no page or database names,
+which is how a table that was not shared usually looks, is missing with no notice.
 
 ### Columns and cells
 
@@ -11325,8 +11328,9 @@ assumption is that one chain of cursors gives each row once.
 
 A wide table is asked in up to three groups of at most 100 ids and 6,000 characters, each a query with its own cursor.
 A row is handed on only when every group showed the same row, unchanged, in the same place; after ten differing tries
-the read is `refused`. Notion cuts a list in a row at 25 (links, people, mentions) or 100 (text pieces, options, file
-names). The calls left of a page fetch the rest from the property endpoint, sure cuts first; options and file names
+the read is `refused`. Notion cuts a list in a row at 25 (links, people, mentions). Its schema allows a list 100
+entries, so 100 text pieces, options or file names are taken as perhaps cut (a guess, TIMPVN-4). The calls left of a
+page fetch the rest from the property endpoint, sure cuts first; options and file names
 have no way to fetch the rest and get `may_be_cut`. A value Notion cannot give at the moment keeps the page back
 twice (30 s each), then stays cut and counted. After a 503 the page size is halved, down to 1, and doubles again after
 ten good pages. A page is at most 64,000,000 characters of cells.
@@ -11336,7 +11340,7 @@ ten good pages. A page is at most 64,000,000 characters of cells.
 `changes` is `since`: the query filters `last_edited_time` on or after the minute of `since.at`. The five minutes of
 overlap of the design are the caller's to subtract. A row in Notion's trash never comes from a query, so **a row
 deleted in Notion does not come in a read of changes**. A change of a formula, a rollup or the other side of a relation
-moves no time of the row.
+probably moves no time of the row (no page read says so; TIMPVN-4), so it may be missing too.
 
 ### Notices
 
@@ -11351,7 +11355,7 @@ Codes, column names and counts, never a value.
 | `pages_outside` | pages that are in no table were left out |
 | `column_not_readable` | a column of the table is left out |
 | `too_many_columns`, `too_many_fields` | the table has more columns than we read |
-| `column_missing` | a column did not come: deleted, renamed away or not given |
+| `column_missing` | a column did not come with some rows: deleted meanwhile, or not given (a new name alone does no harm) |
 | `relation_not_shared` | a link column's other table is not shared, so links cannot be matched |
 | `relation_hidden` | a link column is hidden because its table is not shared; only a rollup shows it |
 | `computed_columns` | formula and rollup columns: their changes may be missing from a read of changes |
@@ -11359,7 +11363,7 @@ Codes, column names and counts, never a value.
 | `options_cut` | not all choices of a column are listed |
 | `values_cut` | a cell certainly holds only part of its values |
 | `may_be_cut` | a cell may hold only part of its values |
-| `value_not_read`, `date_not_read` | a value or date could not be read and the cell is empty |
+| `value_not_read`, `date_not_read` | a value or date could not be read and the cell is empty; or a part of it is left out (a file named by an address, the end of a date) |
 | `person_is_group` | a people cell names a group, not a person |
 | `rows_gone` | rows held back for the next query no longer came (deleted or moved meanwhile) |
 | `not_a_row` | something in a table's results was not a row and was left out |
@@ -11383,7 +11387,8 @@ Codes, column names and counts, never a value.
 ### Known limits
 
 - A row edited between two groups of columns within the minute of its last edit can hold values of both states, and a
-  list fetched by a second call can be newer than its row; the next read of changes gives the row again.
+  list fetched by a second call can be newer than its row, or, over 100 values, hold values of both states; the next
+  read of changes gives the row again.
 - A row restored from the trash is missed by reads of changes if Notion does not move its time of last edit then.
 - A table whose groups order rows of one minute differently is refused. Cursors that take turns inside one minute
   would repeat rows until the limit of 250,000 rows.
@@ -11410,4 +11415,5 @@ Codes, column names and counts, never a value.
 - Pace the lists itself: `Paged` has no `waitMs`.
 - `not_allowed` of `users` does not stop an import: rows can be read without the list of people.
 - `computed_columns` means "changes may be missing" for those columns.
+- Match people by id: one can come twice when Notion's list of people moves while it is read.
 - Subtract the five minutes from `since.at`, and give every notice and code its own text.
