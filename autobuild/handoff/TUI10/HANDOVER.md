@@ -5,27 +5,28 @@ started from chain D's `3a8f66d3aa`. Chain D's branch `claude/final-build-tui10-
 its wake. Who continues after chain E: check the claim on the board, copy the branch, change `branch` in `plan.json`, then
 `node autobuild/ab.mjs takeover --lean`.
 
-## Where it stands (25 December 2026, 06:55 UTC)
+## Where it stands (25 December 2026, 11:30 UTC)
 
-- Closed and reviewed: S01 to S08, S06a to S06d: **12 of 24**.
-- **Main 9d38f8b310 is merged** (`b10d0b3e7`): typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed` exit 0; the
-  542 tests around the 16 conflicts pass; K1 `--gate` alone: 0 leaks, 3957 cases, 133 of 133 tables, 316 of 316 procedures,
-  69 of 69 jobs. No full verify of the merge by itself: the one of S09 runs on it.
-- Order 705 is done (`utcText` is exported by `@erp/records`, `listOutputs` uses it). K7-F5 was already repaired here
-  (`packages/runtime/src/data/print.ts`, `stillMine` before the call and before the link is opened).
-- S08's two low findings stand in S18's brief; S09's reviewer reads both merges of main.
-
-## S09, half done (09:25 UTC)
-
-Built, not reviewed. `TUI10S09.patch` here is the whole work (code, tests, report, pictures) on the commit before this one.
-The full verify was green (3382 s) with `TUI10S09-pdf-later.patch` on top; the gate took that part out again, because the step
-may not change `packages/runtime`. Open is only the `shell` check, limit 326.27 kB. Measured with `pnpm bundle:report`: main
-9d38f8b310 alone 323.38; this branch with S09 328.42; with the second patch 327.02 (3.64 over main). The limit is the 321.27 of the
-track's start plus 5; main has grown by 2.11 since. The chain session was asked how to go on; no limit was changed.
+- Closed and reviewed: S01 to S09, S06a to S06d: **13 of 24**. S10 was started at 11:30; if it stands issued with nothing
+  committed, its work (if any was saved) is `TUI10S10.patch` in this folder.
+- S09's review ended with a full verify on the final code: exit 0 in 3118 s, 114,910 passed, 63 skipped. It read the merges of
+  main `c4da0cdb7` and `b10d0b3e7` too: nothing lost or doubled. Its fix of the dialog "New page" (Escape and "Cancel" wait
+  while the page is sent) was not seen in a browser.
+- **Main 9d38f8b310 is merged** (`b10d0b3e7`); K1 `--gate` on it: 0 leaks, 3957 cases.
+- Order 705 is done (`listOutputs` uses `utcText`). K7-F5 was already repaired here (`data/print.ts`, `stillMine`).
+- **Size check** (`tui10-checks.mjs shell`), by a ruling of 25 December (docs/DECISIONS.md): 5 kB over the first load of the main
+  the branch holds. **At every merge of main** measure that main alone (a worktree, `pnpm install`, `pnpm bundle:report`,
+  `shellKb` of `apps/client/dist/bundle-report.json`) and correct `MAIN` in the script, or it refuses. Now 327.01 of 328.38 kB.
+- **At the next merge of main**: the keeper's pull request 246 changes `packages/runtime/src/render/OpenPageProvider.tsx` too. Keep
+  both: `const { mine } = ownCache(queryClient)` before the `import()` of the renderer, and `mine()` asked after the file is made
+  and before `downloadBlob`, and in the `catch`. Its test `late-download.test.tsx` and our `print-page.test.tsx` must both be green.
+- The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq` since 11:16 UTC (board lines 878 and 888).
+- No Fable agent before the reset of 31 December 21:00 UTC (board orders 871 and 872): a review that needs it runs on Opus, with a
+  line in `autobuild/FABLE_OWED.md`.
 
 ## Next
 
-`node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S09, S10, S11 and so on as in `plan.json`.
+`node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S10, S11, S12 and so on as in `plan.json`.
 
 ## Owed
 
@@ -53,8 +54,9 @@ track's start plus 5; main has grown by 2.11 since. The chain session was asked 
   `mine: cache.mine`) and `emails` are added. Client state is keyed by user or dropped (order 387).
 - TUI09 changes the blocks list and detail (`30724ad68`, `27d2a5050`, `b24745b06`): whoever lands second passes `canEdit` and
   `leads` on to `Actions`, joins `readAfterRefusal` of its timeline.ts with our `data/refusal.ts`, and runs both tracks' tests.
-- **The first load has 0.37 kB of room left** (325.9 of 326.27 kB after S08): any later step with the `shell` gate can fail on it; take room
-  from this track's own part, never raise the limit.
+- **The first load has 1.37 kB of room left** after S09: any later step with the `shell` gate can fail on it; take room from this
+  track's own part, never raise the 5 kB.
+- When the gate finds a changed protected file it removes the report too: a patch made after it does not hold the report.
 - A step's report needs its marked lines (`Seen:` and so on) at column one, or the gate refuses it and removes the report.
 - Known chance red: `packages/intake/test/plan-size.test.ts` "50 tables of 500 columns", when red by its milliseconds alone.
 - The formula editor (`@erp/ui/formula-editor`, `LazyFormulaEditor`, `useFormulaTools`) is in the tree now, for S16.
