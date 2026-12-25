@@ -1,14 +1,14 @@
 // A search result is an in-app link (QNAV.3, QNAV.5): a plain click opens the record through the
 // app's router without loading the document; a ctrl-click (a new tab) is left to the browser, as
 // for every other in-app link (`inAppHref` of `@erp/ui`). The API client is a fake; the router is
-// a spy. happy-dom follows an unprevented link click, so a bubbling listener on `document` records
+// a spy. On a phone the box is a button that opens the field (TUI01S07). happy-dom follows an unprevented link click, so a bubbling listener on `document` records
 // whether the click was prevented and then prevents it.
 import { readFileSync } from 'node:fs';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -156,4 +156,78 @@ it('opens a search result in the app on a plain click and leaves a ctrl-click to
   // The results close and the box is emptied.
   expect(host.querySelector('a[href="/p/p-deal?item=rec-1"]')).toBeNull();
   expect(input?.value).toBe('');
+});
+
+describe('on a phone', () => {
+  const innerWidth = window.innerWidth;
+  const setWidth = (value: number) =>
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
+  beforeEach(() => setWidth(390));
+  afterEach(() => setWidth(innerWidth));
+
+  const opener = () => host.querySelector<HTMLButtonElement>('[data-slot="search-open"]');
+  const field = () => host.querySelector<HTMLInputElement>('input[type="search"]');
+  const key = (target: Element | null, name: string) =>
+    act(async () => {
+      target?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+      );
+    });
+  const show = () =>
+    act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <QueryClientProvider client={new QueryClient()}>
+            <SearchBox />
+            <button type="button" id="next">
+              Next
+            </button>
+          </QueryClientProvider>
+        </I18nextProvider>,
+      );
+    });
+
+  it('is a button that lays the field over the header, and gets the focus back', async () => {
+    await show();
+    // No field without room to read what is typed: a button with the name of the search.
+    expect(field()).toBeNull();
+    expect(opener()?.getAttribute('aria-label')).toBe('Search records');
+    expect(opener()?.className).toContain('size-[2.75rem]');
+    await act(async () => opener()?.click());
+    expect(document.activeElement).toBe(field());
+    expect(opener()).toBeNull();
+
+    await act(async () => {
+      const input = field();
+      if (input) type(input, 'big');
+    });
+    await vi.waitFor(async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(host.querySelector('[role="dialog"] a')).not.toBeNull();
+    });
+    // Escape closes the results first, then the field.
+    await key(field(), 'Escape');
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(field()?.value).toBe('big');
+    await key(field(), 'Escape');
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(opener());
+    // Opened again it is empty; its close button puts it away too.
+    await act(async () => opener()?.click());
+    expect(field()?.value).toBe('');
+    const close = host.querySelector<HTMLButtonElement>('[data-slot="search-close"]');
+    expect(close?.getAttribute('aria-label')).toBe('Close');
+    await act(async () => close?.click());
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it('goes when the focus moves on to something else, which keeps it', async () => {
+    await show();
+    await act(async () => opener()?.click());
+    await act(async () => host.querySelector<HTMLElement>('#next')?.focus());
+    expect(field()).toBeNull();
+    expect(document.activeElement?.id).toBe('next');
+  });
 });

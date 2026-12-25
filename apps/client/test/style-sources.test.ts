@@ -35,6 +35,17 @@ describe('the style build of the client app', async () => {
     expect(await missingClasses(name, built)).toEqual([]);
   });
 
+  it('has the classes with brackets inside their brackets', () => {
+    // One of each: with a quote inside, with `>` between two of them, and a group of them.
+    for (const rule of [
+      "_svg\\:not\\(\\[class\\*\\=\\'size-\\'\\]\\)\\]\\:size-4",
+      '_\\[data-block-id\\]\\>\\[data-block-id\\]\\]\\:mt-4',
+      '\\>\\[data-slot\\=page-actions-bar\\]\\:not\\(\\:empty\\)\\)\\]\\:pb-4',
+    ]) {
+      expect(built).toContain(rule);
+    }
+  });
+
   it('misses classes when the builder is left out', async () => {
     const without = styleSources(appDir).filter((dir) => !dir.includes('/packages/builder/'));
     const css = await compileFor(styles, stylesPath, without);

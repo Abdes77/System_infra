@@ -42,7 +42,12 @@ export function PageView({ pageId }: PageViewProps) {
   const params = readParams(page.params, rt.location.query);
   return (
     <OpenPageProvider key={page.id} page={page} params={params}>
-      <article data-slot="page" data-page-id={page.id} className="flex flex-col gap-4">
+      <article
+        data-slot="page"
+        data-page-id={page.id}
+        // A block under another block stands apart from it, whatever gap the upper one has.
+        className="flex flex-col gap-4 [&_[data-block-id]>[data-block-id]]:mt-4"
+      >
         <PageHeader title={text(page.title, i18n.language)} />
         <BlockTree node={page.root} />
       </article>

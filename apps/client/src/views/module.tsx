@@ -5,7 +5,16 @@
 import type { MeShell, TenantContract } from '@erp/api-contract';
 import { useTranslation } from '@erp/i18n';
 import { navIcon, useShellTexts } from '@erp/runtime';
-import { Alert, AlertDescription, Button, Card, CardContent, NavLockIcon, Skeleton } from '@erp/ui';
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Card,
+  CardContent,
+  NavLockIcon,
+  PageHeader,
+  Skeleton,
+} from '@erp/ui';
 import type { ContractRouterClient } from '@orpc/contract';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -86,7 +95,12 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
         <Alert variant="destructive">
           <AlertDescription>{t('modules.loadFailed')}</AlertDescription>
         </Alert>
-        <Button type="button" variant="outline" onClick={() => void answer.refetch()}>
+        <Button
+          type="button"
+          variant="outline"
+          className="max-md:min-h-[2.75rem]"
+          onClick={() => void answer.refetch()}
+        >
           {t('modules.retry')}
         </Button>
       </div>
@@ -112,10 +126,15 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
       data-slot="module-page"
     >
       <div className="flex flex-col gap-1">
-        <h1 id="module-title" className="flex items-center gap-2 text-xl font-semibold">
-          {Icon ? <Icon className="size-5 shrink-0" /> : null}
-          {texts.t(data.labelKey)}
-        </h1>
+        <PageHeader
+          titleId="module-title"
+          title={
+            <span className="flex items-center gap-2">
+              {Icon ? <Icon className="size-6 shrink-0" /> : null}
+              {texts.t(data.labelKey)}
+            </span>
+          }
+        />
         <p className="flex items-center gap-1 text-sm text-muted-foreground">
           <NavLockIcon aria-hidden="true" className="size-4 shrink-0" />
           {t(data.reason === 'trial' ? 'modules.notInTrial' : 'modules.notInPlan')}
@@ -146,7 +165,11 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
       ) : null}
       {data.canBuy ? (
         <div>
-          <Button type="button" onClick={() => router.history.push('/billing')}>
+          <Button
+            type="button"
+            className="max-md:min-h-[2.75rem]"
+            onClick={() => router.history.push('/billing')}
+          >
             {t('modules.seePlans')}
           </Button>
         </div>

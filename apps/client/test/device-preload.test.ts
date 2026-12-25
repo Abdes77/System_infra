@@ -111,25 +111,39 @@ function registry(hang: string[] = []) {
   return { reg, loaded };
 }
 
+/** The same workspace with a page "Today", which the menu links to, and with one more there. */
+const TODAY_ID = '0190f500-0000-7000-8000-000000000002';
+const WITH_TODAY = {
+  ...RESOLVED,
+  config: {
+    ...RESOLVED.config,
+    navigation: [PAGE_ID, TODAY_ID].map((pageId) => ({ id: pageId, pageId, children: [] })),
+    pages: [
+      ...RESOLVED.config.pages,
+      { ...RESOLVED.config.pages[0], id: TODAY_ID, key: 'today', root: node('t1', 'x_unused') },
+    ],
+  },
+};
+
 /** Stores the profile of `t1:u1` with `me` and the configuration, as a past visit did. */
-async function seedProfile(): Promise<string> {
+async function seedProfile(me: object, resolved: object): Promise<string> {
   const { raw } = rawKey();
   const store = await openDeviceStore(PROFILE, await importDeviceKey(raw));
   await store.setProfile({ storeId: STORE_ID, branding: null });
   const versions = { ...V, items: [], digest: null };
-  expect(await store.put(['me'], 'me', null, ME, versions)).toBe(true);
-  expect(await store.put(['config'], 'config', null, RESOLVED, versions)).toBe(true);
+  expect(await store.put(['me'], 'me', null, me, versions)).toBe(true);
+  expect(await store.put(['config'], 'config', null, resolved, versions)).toBe(true);
   await store.writeLastScreen({ path: `/p/${PAGE_ID}`, keys: [['me'], ['config']] });
   await store.writeIndex();
   return raw;
 }
 
-const answer = (key: string) => ({
+const answer = (key: string, me: object) => ({
   mode: 'device',
   storeId: STORE_ID,
   key,
   fresh: false,
-  me: ME,
+  me,
   types: [],
   same: [],
   changed: [],
@@ -137,9 +151,9 @@ const answer = (key: string) => ({
 });
 
 /** The app's device module, loaded afresh and started from the stored profile. */
-async function started() {
-  const raw = await seedProfile();
-  fake.api.device.open.mockResolvedValue(answer(raw));
+async function started(resolved: object = RESOLVED, me: object = ME) {
+  const raw = await seedProfile(me, resolved);
+  fake.api.device.open.mockResolvedValue(answer(raw, me));
   const device = await import('../src/device.ts');
   await device.startDevice();
   expect(device.currentDeviceBoot()).not.toBeNull();
@@ -175,6 +189,39 @@ describe('preloadStartScreen', () => {
     // Nothing was asked of the server for it.
     expect(fake.api.config.resolved).not.toHaveBeenCalled();
     expect(fake.api.me.get).not.toHaveBeenCalled();
+  });
+
+  it('loads at `/`, where the installed app starts, the blocks of the page it leads to', async () => {
+    const device = await started(WITH_TODAY);
+    const { reg, loaded } = registry();
+    await device.preloadStartScreen(reg, '/');
+    expect(loaded()).toEqual(['x_unused']);
+  });
+
+  it('passes over a locked page at `/`, as the way from `/` does', async () => {
+    const me = {
+      ...ME,
+      shell: {
+        user: [],
+        settings: [],
+        menu: [
+          {
+            key: 'x_today',
+            labelKey: 'shell:x',
+            to: '/module/x_today',
+            icon: 'sun',
+            locked: 'plan',
+            pageId: TODAY_ID,
+          },
+        ],
+        numbers: [],
+        ask: false,
+      },
+    };
+    const device = await started(WITH_TODAY, me);
+    const { reg, loaded } = registry();
+    await device.preloadStartScreen(reg, '/');
+    expect(loaded().sort()).toEqual(['x_list', 'x_tabs', 'x_text']);
   });
 
   it('waits at most START_BLOCKS_WAIT_MS for code that does not come', async () => {

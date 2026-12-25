@@ -98,6 +98,27 @@ describe('list block', () => {
     expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBe('ascending');
   });
 
+  it('stands in a card, with a small head, and its buttons are high enough for a finger', async () => {
+    await show();
+    const card = q('[data-slot="list-card"]');
+    expect(card?.className.split(' ')).toEqual(
+      expect.arrayContaining(['rounded-lg', 'border', 'bg-card']),
+    );
+    expect(card?.querySelectorAll('table')).toHaveLength(1);
+    // Capitals by the style alone: the text stays what a screen reader reads (the test above).
+    for (const head of all('thead th')) {
+      expect(head.className.split(' ')).toEqual(
+        expect.arrayContaining(['uppercase', 'text-xs', 'font-bold', 'text-muted-foreground']),
+      );
+    }
+    for (const name of ['Filter', 'New record', 'Load more']) {
+      expect(button(name)?.dataset.size, name).toBe('default');
+      expect(button(name)?.className, name).toContain('max-md:min-h-[2.75rem]');
+    }
+    // The card cuts what stands out of it: the line of the focus lies inside the row.
+    expect(q('tbody tr')?.className).toContain('-outline-offset-2');
+  });
+
   it('asks without a stored sort on a field the type does not have', async () => {
     // `created_at` is no field (the system field is `createdAt`) and `secret` is hidden from the
     // user: the record store would refuse either.

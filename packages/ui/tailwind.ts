@@ -57,12 +57,22 @@ function sourceFiles(dir: string): string[] {
  * brackets; before 19 December 2026 they ended it inside too, and such classes were never built).
  */
 const CANDIDATE = /(?:\[[^\]\s"'`]*\]|[^\s"'`<>{}=;,[])+/g;
+/**
+ * The same, but brackets may hold brackets, three deep, and single quotes, as in
+ * `[&_svg:not([class*='size-'])]:size-4`, which the pattern above cuts in two (TUI01S07). Both
+ * patterns run: in code such as `['p-2','m-2']` only the first finds the classes.
+ */
+const NESTED_CANDIDATE =
+  /(?:\[(?:[^\][\s"`]|\[(?:[^\][\s"`]|\[[^\][\s"`]*\])*\])*\]|[^\s"'`<>{}=;,[])+/g;
 
 /** Every token of the sources in `dirs`: the candidates the compiler keeps when they are classes. */
 export function candidates(dirs: readonly string[]): string[] {
   const found = new Set<string>();
   for (const file of dirs.flatMap(sourceFiles)) {
-    for (const token of readFileSync(file, 'utf8').match(CANDIDATE) ?? []) found.add(token);
+    const code = readFileSync(file, 'utf8');
+    for (const pattern of [CANDIDATE, NESTED_CANDIDATE]) {
+      for (const token of code.match(pattern) ?? []) found.add(token);
+    }
   }
   return [...found];
 }

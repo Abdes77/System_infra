@@ -4,7 +4,7 @@
 // empty.
 import { useTranslation } from '@erp/i18n';
 import { navIcon, useShellTexts } from '@erp/runtime';
-import { inAppHref, NavLockIcon } from '@erp/ui';
+import { inAppHref, NavLockIcon, PageHeader } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { meQuery, queryClient } from '../../api';
@@ -20,10 +20,9 @@ export function SettingsPage() {
   if (entries.length === 0) return <NotFound />;
   return (
     <section className="flex max-w-xl flex-col gap-4" aria-labelledby="settings-title">
-      <h1 id="settings-title" className="text-xl font-semibold">
-        {t('settings.menu')}
-      </h1>
-      <ul className="flex flex-col divide-y rounded-lg border">
+      <PageHeader titleId="settings-title" title={t('settings.menu')} />
+      {/* Clipped, so that the ground of the row under the pointer keeps the round corners. */}
+      <ul className="flex flex-col divide-y overflow-clip rounded-lg border bg-card">
         {entries.filter(texts.ready).map(({ key, labelKey, icon, to, locked }) => {
           const Icon = navIcon(icon);
           return (
@@ -31,7 +30,7 @@ export function SettingsPage() {
               <a
                 href={to}
                 data-setting={key}
-                className="flex min-h-[2.75rem] items-center gap-3 px-3 py-2 outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-[2.75rem] items-center gap-3 px-3 py-2 outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 onClick={(event) => {
                   if (inAppHref(event) === null) return;
                   event.preventDefault();
@@ -43,7 +42,7 @@ export function SettingsPage() {
                   {texts.t(labelKey)}
                 </span>
                 {locked ? (
-                  <span className="flex items-center gap-1 text-sm">
+                  <span className="flex items-center gap-1 text-sm text-muted-foreground in-[a:is(:hover,:focus)]:text-inherit">
                     <NavLockIcon aria-hidden="true" className="size-4 shrink-0" />
                     {t(locked === 'trial' ? 'modules.notInTrial' : 'modules.notInPlan')}
                   </span>

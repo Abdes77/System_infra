@@ -431,6 +431,10 @@ describe('the "Ask" button', () => {
   });
 });
 
+/** The title of the open page, drawn as every page of the app draws it (`PageHeader`). */
+const titleOf = (host: HTMLElement) =>
+  host.querySelector('main [data-slot="page-header"] h1')?.textContent;
+
 describe('/settings', () => {
   const links = (host: HTMLElement) =>
     [...host.querySelectorAll('[data-slot="settings-label"]')].map((l) => l.textContent);
@@ -439,6 +443,10 @@ describe('/settings', () => {
     const app = await mountApp('/settings');
     await until(() => expect(app.h1()).toContain('Settings'));
     expect(links(app.host)).toEqual(['Members', 'Connections']);
+    expect(titleOf(app.host)).toBe('Settings');
+    expect(
+      app.host.querySelector('[aria-labelledby="settings-title"] #settings-title'),
+    ).not.toBeNull();
     expect(app.host.querySelector('[data-setting="members"] svg')).not.toBeNull();
     await act(async () => {
       app.host.querySelector<HTMLAnchorElement>('[data-setting="connections"]')?.click();
@@ -476,6 +484,7 @@ describe('/settings', () => {
     fake.me = meOf({ shell: shellOf() });
     const app = await mountApp('/settings');
     await until(() => expect(app.h1()).toContain('Page not found'));
+    expect(titleOf(app.host)).toBe('Page not found');
   });
 });
 
@@ -486,6 +495,10 @@ describe('the page of a locked module', () => {
     fake.me = locked();
     const app = await mountApp('/module/domain');
     await until(() => expect(app.h1()).toContain('Domain'));
+    expect(titleOf(app.host)).toBe('Domain');
+    expect(
+      app.host.querySelector('[aria-labelledby="module-title"] #module-title svg'),
+    ).not.toBeNull();
     const text = app.host.textContent ?? '';
     expect(text).toContain('Not in your plan');
     expect(text).toContain(en.shell.domain.about);

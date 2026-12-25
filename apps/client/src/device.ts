@@ -28,7 +28,9 @@ import {
   type DeviceOpenAnswer,
   hasOfflineGrant,
   keepsProfile,
+  landingPageOf,
   loadBootOffline,
+  lockedPagesOf,
   pageIdOf,
   refusesUser,
   wipeAllDeviceCopies,
@@ -381,7 +383,8 @@ function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
 }
 
 /**
- * Loads the code of the blocks of the page at the address, by the configuration the start from
+ * Loads the code of the blocks of the page at the address (at `/`, where the installed app starts,
+ * of the page it leads to, as `homePageId` finds it), by the configuration the start from
  * the copy confirmed, before the first render (KI1, T13AS10). A block whose code is there draws
  * its stored rows in the first render; one that is not shows a loading placeholder, and React then
  * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
@@ -397,8 +400,12 @@ export async function preloadStartScreen(
   if (!boot || boot.config === null) return;
   const loads: Promise<unknown>[] = [];
   try {
-    const pageId = pageIdOf(pathname);
-    const page = (boot.config as ResolvedAnswer).config?.pages?.find((p) => p.id === pageId);
+    const { config } = boot.config as ResolvedAnswer;
+    const pageId =
+      pathname === '/'
+        ? landingPageOf(config, { locked: lockedPagesOf(boot.me.shell) })
+        : pageIdOf(pathname);
+    const page = config?.pages?.find((p) => p.id === pageId);
     if (!page) return;
     for (const node of nodesOf(page.root)) {
       const def = registry.get(node.type);

@@ -11,7 +11,7 @@ import {
   RuntimeShell,
   useShellTexts,
 } from '@erp/runtime';
-import { BrandMark, inAppHref, useDesign } from '@erp/ui';
+import { BrandMark, inAppHref, PageHeader, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import {
   Outlet,
@@ -327,7 +327,7 @@ export function Welcome() {
   const me = useQuery(meQuery());
   return (
     <section data-slot="no-page" className="flex flex-col gap-2">
-      <h1 className="text-xl font-semibold">{t('welcome', { name: me.data?.tenant.name })}</h1>
+      <PageHeader title={t('welcome', { name: me.data?.tenant.name })} />
       <p className="text-muted-foreground">{t('nothingSetUp')}</p>
     </section>
   );

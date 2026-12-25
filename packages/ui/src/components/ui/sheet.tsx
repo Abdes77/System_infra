@@ -89,7 +89,8 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close
             className={cn(
-              'absolute top-4 end-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary',
+              // The small cross answers a finger on 44 px around it.
+              'absolute top-4 end-4 rounded-xs after:absolute after:-inset-3.5 opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary',
               (side === 'end' || side === 'start') &&
                 'top-[calc(env(safe-area-inset-top,0px)+1rem)]',
               // Only a drawer at the end has its button at the screen's edge.

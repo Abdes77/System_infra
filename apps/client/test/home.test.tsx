@@ -135,7 +135,9 @@ describe('Home', () => {
     // A page no menu item leads to does not open.
     await mount(resolved({ pages: [pageOf(PAGE, 'x_first')] }));
     expect(navigate).not.toHaveBeenCalled();
-    expect(host?.querySelector('h1')?.textContent).toBe('Welcome to Acme');
+    expect(host?.querySelector('[data-slot="page-header"] h1')?.textContent).toBe(
+      'Welcome to Acme',
+    );
     expect(host?.querySelector('p')?.textContent).toBe(
       'Nothing has been set up for you here yet. An admin of the workspace can do that.',
     );

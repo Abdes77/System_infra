@@ -4,7 +4,9 @@ import {
   ChevronsUpDownIcon,
   EllipsisIcon,
   LockIcon,
+  SearchIcon,
   SparklesIcon,
+  XIcon,
 } from 'lucide-react';
 import {
   type ComponentType,
@@ -58,7 +60,8 @@ import { inAppHref } from './in-app-link';
 import { ActionPlace, PageActionsProvider } from './page-actions';
 
 /** The lock of a module that is not in the plan, for pages that say it beside the menu. */
-export { LockIcon as NavLockIcon };
+/** The two pictures of the search in the header, which the app draws (`headerStart`). */
+export { LockIcon as NavLockIcon, SearchIcon as HeaderSearchIcon, XIcon as HeaderCloseIcon };
 
 export type NavItem = {
   key: string;
@@ -605,7 +608,7 @@ function TopNav({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: Navigate })
 }
 
 const bottomEntryClass =
-  'group/bar relative flex w-full min-w-0 items-center justify-center rounded-md font-medium text-sidebar-foreground/70 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:shrink-0';
+  'group/bar relative flex w-full min-w-0 items-center justify-center outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:shrink-0';
 /**
  * On a phone the icon stands over the label, in a pill that is filled for the active entry; in the
  * floating bar of a wide window the icon stands beside the label and the whole entry is filled.
@@ -613,13 +616,13 @@ const bottomEntryClass =
 const bottomEntryShape = {
   stacked: {
     entry:
-      'h-[3.5rem] flex-col gap-1 px-0.5 text-[0.71875rem] leading-4 data-[active=true]:font-bold data-[active=true]:text-sidebar-foreground',
+      'h-[3.5rem] flex-col gap-1 rounded-md px-0.5 font-medium text-sidebar-foreground/70 text-[0.71875rem] leading-4 data-[active=true]:font-bold data-[active=true]:text-sidebar-foreground',
     icon: 'relative flex h-[1.75rem] w-[3.25rem] shrink-0 items-center justify-center rounded-full group-hover/bar:bg-sidebar-accent group-hover/bar:text-sidebar-accent-foreground group-data-[active=true]/bar:bg-sidebar-accent group-data-[active=true]/bar:text-sidebar-accent-foreground [&>svg]:size-5',
     mark: 'start-[1.875rem] -top-0.5',
   },
   inline: {
     entry:
-      'h-11 gap-2 px-3 text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground',
+      'h-11 gap-2 rounded-[0.625rem] px-4 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground',
     icon: 'relative flex size-5 shrink-0 items-center justify-center [&>svg]:size-4.5',
     // From the icon's end, so that a wide number ("99+") never covers the label beside it.
     mark: '-end-1 -top-2',
@@ -893,10 +896,12 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
       >
         <Avatar className="size-[2rem]">
           {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt="" /> : null}
-          <AvatarFallback>{initials(user.name)}</AvatarFallback>
+          <AvatarFallback className="bg-secondary text-xs font-bold text-secondary-foreground">
+            {initials(user.name)}
+          </AvatarFallback>
         </Avatar>
         {/* On a phone the picture alone, the name for screen readers; a long name is cut off. */}
-        <span className="sr-only text-start text-sm font-medium md:not-sr-only md:max-w-40 md:truncate lg:max-w-64">
+        <span className="sr-only text-start text-sm font-semibold md:not-sr-only md:max-w-40 md:truncate lg:max-w-64">
           {user.name}
         </span>
         <ChevronsUpDownIcon
@@ -906,12 +911,16 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent {...menu.content} align="end" className="min-w-56">
         <DropdownMenuLabel className="font-normal">
-          <div className="text-sm font-medium">{user.name}</div>
+          <div className="text-sm font-semibold">{user.name}</div>
           {user.email ? <div className="text-xs text-muted-foreground">{user.email}</div> : null}
         </DropdownMenuLabel>
         {items.length ? <DropdownMenuSeparator /> : null}
         {items.map((item) => (
-          <DropdownMenuItem key={item.key} onSelect={item.onSelect}>
+          <DropdownMenuItem
+            key={item.key}
+            className="max-md:min-h-[2.75rem]"
+            onSelect={item.onSelect}
+          >
             {item.label}
           </DropdownMenuItem>
         ))}
@@ -1012,7 +1021,8 @@ export function AppShell({
           <SidebarInset className="min-w-0">
             <header
               className={cn(
-                'flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-1 border-b pt-[env(safe-area-inset-top,0px)] md:gap-2',
+                // `relative`: on a phone the open search lies over the whole row.
+                'relative flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-1 border-b bg-card text-card-foreground pt-[env(safe-area-inset-top,0px)] md:gap-2',
                 SAFE_GUTTER.header,
               )}
             >
@@ -1022,15 +1032,18 @@ export function AppShell({
                 // brand keeps enough room to be read when the search asks for the whole row.
                 <div
                   data-slot="top-brand"
-                  className="flex min-w-[7rem] items-center *:min-w-0 md:min-w-0"
+                  className="flex min-w-[7rem] items-center *:min-w-0 md:-ms-2 md:min-w-0"
                 >
                   {brand}
                 </div>
               ) : null}
               {topbar ? <TopNav nav={nav} onNavigate={onNavigate} /> : null}
-              {sidebar ? (
-                <Separator orientation="vertical" className="hidden h-4 md:block" />
-              ) : null}
+              {topbar ? null : (
+                <Separator
+                  orientation="vertical"
+                  className="hidden data-[orientation=vertical]:h-4 md:block"
+                />
+              )}
               {headerStart}
               {ask ? <AskButton {...ask} /> : null}
               <UserMenu user={user} items={userMenu} />

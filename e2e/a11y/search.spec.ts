@@ -94,3 +94,45 @@ test('the search box: a combobox whose results are a dialog, with its keys', asy
   await expect(page).toHaveURL(`http://${ACME}${href}`);
   await expect(page.locator('[data-slot="detail-block"]').first()).toBeVisible();
 });
+
+test('the search on a phone: a button that lays the field over the header, with its keys', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'admin@acme.test', ACME);
+  await page.goto(`http://${ACME}/settings`);
+  const header = page.locator('header');
+  const opener = page.getByRole('button', { name: 'Search records' });
+  await expect(opener).toBeVisible();
+  const box = await opener.boundingBox();
+  expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  await expect(page.getByRole('combobox', { name: 'Search records' })).toHaveCount(0);
+
+  await opener.click();
+  const field = page.getByRole('combobox', { name: 'Search records' });
+  await expect(field).toBeFocused();
+  // Room to read what is typed; the row of the header stays as high as it is.
+  expect((await field.boundingBox())?.width).toBeGreaterThan(250);
+  expect((await header.boundingBox())?.height).toBeLessThanOrEqual(57);
+  await field.fill('a');
+  await field.fill('acme');
+  const panel = page.getByRole('dialog', { name: 'Search results' });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText('Searching…')).toHaveCount(0);
+  const at = await panel.boundingBox();
+  expect(at?.x).toBeGreaterThanOrEqual(0);
+  expect((at?.x ?? 0) + (at?.width ?? 0)).toBeLessThanOrEqual(390);
+  await scan(page, 'search on a phone, results open');
+
+  // Escape closes the results, then the field, and the focus is back on the button.
+  await field.press('Escape');
+  await expect(panel).toBeHidden();
+  await field.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  // By keyboard, and closed with its button.
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+  await header.getByRole('button', { name: 'Close' }).click();
+  await expect(opener).toBeFocused();
+});
