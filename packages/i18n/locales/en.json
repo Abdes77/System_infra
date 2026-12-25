@@ -1240,6 +1240,7 @@
         "required": "Required",
         "addSubmit": "Add field",
         "save": "Save field",
+        "refused": "The field was not saved. What you entered is still here; the message at the top of the page says why.",
         "edit": "Change field {{name}}",
         "editShort": "Change",
         "remove": "Remove field {{name}}",

@@ -32,21 +32,32 @@ export function TagsEditor(props: TagsEditorProps) {
   const [added, setAdded] = useState<{ label: string; tag: string } | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  // Where the focus goes once a removed tag is gone: the tag that took its place, else the box.
-  const focusAt = useRef<number | null>(null);
+  const suggested = useRef<HTMLDivElement>(null);
+  // Where the focus goes once the button of a removed tag or of an added suggestion is gone: the
+  // button that took its place in that group, else the box.
+  const focusAt = useRef<{ group: typeof list; at: number } | null>(null);
   const own = tags.filter((tag) => !isBuiltIn(tag));
 
   useEffect(() => {
-    const at = focusAt.current;
-    if (at === null) return;
+    const to = focusAt.current;
+    if (to === null) return;
     focusAt.current = null;
-    const buttons = list.current?.querySelectorAll('button');
-    const next = buttons?.[Math.min(at, buttons.length - 1)];
+    const buttons = to.group.current?.querySelectorAll('button');
+    const next = buttons?.[Math.min(to.at, buttons.length - 1)];
     if (next) next.focus();
     else box.current?.focus();
   });
 
   const nameOf = (tag: string) => (isBuiltIn(tag) ? t(`data.tags.builtIn.${tag}.name`) : tag);
+  // The name of a built-in tag typed as it stands on the screen is that tag, never a second one
+  // beside it that looks the same and that no rule for the built-in one covers.
+  const tagFor = (typed: string): string | undefined => {
+    const name = typed.trim().toLocaleLowerCase(i18n.language);
+    return (
+      BUILT_IN_TAGS.find((tag) => nameOf(tag).toLocaleLowerCase(i18n.language) === name) ??
+      tagOf(typed)
+    );
+  };
   const computedNote = computed ? (
     <p data-slot="tags-computed" className="m-0 text-xs text-muted-foreground">
       {t('data.tags.computed')}
@@ -85,7 +96,7 @@ export function TagsEditor(props: TagsEditorProps) {
   const submit = () => {
     const typed = label.trim();
     if (typed === '') return;
-    const tag = tagOf(typed);
+    const tag = tagFor(typed);
     if (!tag) {
       setAdded(null);
       setProblem('bad');
@@ -95,7 +106,7 @@ export function TagsEditor(props: TagsEditorProps) {
     setAdded({ label: typed, tag });
     setLabel('');
   };
-  const preview = label.trim() === '' ? undefined : tagOf(label);
+  const preview = label.trim() === '' ? undefined : tagFor(label);
   const others = suggestions.filter((tag) => !tags.includes(tag));
 
   return (
@@ -137,7 +148,7 @@ export function TagsEditor(props: TagsEditorProps) {
               variant="secondary"
               aria-label={t('data.tags.remove', { tag })}
               onClick={() => {
-                focusAt.current = i;
+                focusAt.current = { group: list, at: i };
                 remove(tag);
               }}
             >
@@ -150,9 +161,21 @@ export function TagsEditor(props: TagsEditorProps) {
 
       {others.length > 0 ? (
         // biome-ignore lint/a11y/useSemanticElements: a fieldset inside this one would repeat its border and legend
-        <div role="group" aria-label={t('data.tags.suggestions')} className="flex flex-wrap gap-2">
-          {others.map((tag) => (
-            <Button key={tag} type="button" variant="outline" onClick={() => void add(tag)}>
+        <div
+          ref={suggested}
+          role="group"
+          aria-label={t('data.tags.suggestions')}
+          className="flex flex-wrap gap-2"
+        >
+          {others.map((tag, i) => (
+            <Button
+              key={tag}
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (add(tag)) focusAt.current = { group: suggested, at: i };
+              }}
+            >
               {t('data.tags.suggest', { tag })}
             </Button>
           ))}

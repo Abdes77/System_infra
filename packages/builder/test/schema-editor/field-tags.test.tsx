@@ -150,6 +150,35 @@ describe('tags of a field', () => {
     expect(document.activeElement).toBe(addBox(form));
   });
 
+  it('takes the name of a built-in tag for that tag, never for a second one', async () => {
+    const source = await withPhone({}, [
+      roleOp(SALES, 'Sales', { tagRules: { personal: 'hidden' } }),
+    ]);
+    const form = await open(source);
+    await setValue(addBox(form), ' personal Data ');
+    expect(form.querySelector('[data-slot="tag-preview"]')?.textContent).toBe(
+      '“personal Data” will be saved as personal.',
+    );
+    await click(button(form, 'Add tag'));
+    expect(check(form, 'Personal data').checked).toBe(true);
+    expect(said(form)).toEqual(['Sales will no longer see this field.']);
+    expect((await save(form, source)).tags).toEqual(['personal']);
+  });
+
+  it('moves the focus to the next suggestion when one is added, then to the box', async () => {
+    const form = await open(
+      await withPhone({}, [roleOp(SALES, 'Sales', { tagRules: { a: 'hidden', b: 'hidden' } })]),
+    );
+    const add = async (name: string) => {
+      button(form, name)?.focus();
+      await click(button(form, name));
+    };
+    await add('Add a');
+    expect(document.activeElement).toBe(button(form, 'Add b'));
+    await add('Add b');
+    expect(document.activeElement).toBe(addBox(form));
+  });
+
   it('without access.tags shows the tags as text and keeps them', async () => {
     const source = await withPhone({ tags: ['personal', 'salary_data'] });
     const form = await open(source, ['access.rules', 'org.units']);
@@ -167,6 +196,40 @@ describe('tags of a field', () => {
     expect(form.querySelector('[data-slot="tags-computed"]')?.textContent).toContain(
       'tags of the fields it reads',
     );
+  });
+});
+
+describe('the form of a field below the table', () => {
+  const change = () => byName(view?.host as HTMLElement, 'Change field Phone');
+
+  it('names its field, takes the focus, and gives it back when it closes', async () => {
+    const source = await withPhone();
+    let form = await open(source);
+    const heading = form.querySelector('h3');
+    expect(heading?.textContent).toBe('Change field Phone');
+    expect(form.getAttribute('aria-labelledby')).toBe(heading?.id);
+    expect(document.activeElement).toBe(heading);
+    await click(button(form, 'Cancel'));
+    expect(document.activeElement).toBe(change());
+    await click(change());
+    form = view?.host.querySelector('[data-slot="field-form"]') as HTMLElement;
+    await save(form, source);
+    expect(view?.host.querySelector('[data-slot="field-form"]')).toBeNull();
+    expect(document.activeElement).toBe(change());
+  });
+
+  it('says at the form that a refused change was not saved, and keeps what was chosen', async () => {
+    const source = await withPhone();
+    const form = await open(source);
+    await click(check(form, 'Secret'));
+    source.refuse = true;
+    expect((await save(form, source)).tags).toBeUndefined();
+    const alert = () => form.querySelector(':scope > [role="alert"]')?.textContent ?? '';
+    expect(alert()).toContain('The field was not saved.');
+    expect(check(form, 'Secret').checked).toBe(true);
+    source.refuse = false;
+    expect((await save(form, source)).tags).toEqual(['secret']);
+    expect(view?.host.querySelector('[data-slot="field-form"]')).toBeNull();
   });
 });
 

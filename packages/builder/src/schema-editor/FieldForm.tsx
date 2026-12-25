@@ -1,10 +1,10 @@
 // One field of a record type: the form for adding it and for changing it. A short key and a
 // type are chosen once, so they are only offered while adding. Nothing is sent until it passes.
 
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
@@ -40,7 +40,8 @@ export interface FieldFormProps {
   /** The record type of the field, and the field itself while changing one. */
   typeId: string;
   fieldId?: string;
-  onSubmit(draft: FieldDraft): void;
+  /** Resolves to false when the draft refused the field; the form then stays as it was filled. */
+  onSubmit(draft: FieldDraft): Promise<boolean>;
   onCancel(): void;
 }
 
@@ -54,7 +55,7 @@ export function FieldForm({
   onSubmit,
   onCancel,
 }: FieldFormProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
   const { store, features } = useBuilder();
   // What the server refuses without its key (`feature_off`) is not offered to be changed.
   const units = features.includes('access.rules') && features.includes('org.units');
@@ -74,6 +75,19 @@ export function FieldForm({
     [draft, mode, taken, prefix],
   );
   const known = new Set(issues);
+  const [refused, setRefused] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const submit = useRef<HTMLButtonElement>(null);
+  // The form of a field stands below the table, away from the button that opened it: the focus,
+  // and with it the view, goes to its heading.
+  useEffect(() => heading.current?.focus(), []);
+  // The button is off while the draft is written, which takes the focus from it: after a refusal
+  // it is given back, unless the person has moved on.
+  useEffect(() => {
+    if (refused && !store.saving && document.activeElement === document.body) {
+      submit.current?.focus();
+    }
+  }, [refused, store.saving]);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
   const errorsOf = (...names: (typeof issues)[number][]) =>
@@ -83,8 +97,14 @@ export function FieldForm({
     <section
       data-slot="field-form"
       data-mode={mode}
+      aria-labelledby={initial ? `${base}-title` : undefined}
       className="flex flex-col gap-3 rounded-md border p-3"
     >
+      {initial ? (
+        <h3 id={`${base}-title`} ref={heading} tabIndex={-1} className="m-0 text-base font-medium">
+          {t('data.field.edit', { name: text(initial.name, i18n.language) || initial.shortKey })}
+        </h3>
+      ) : null}
       <LocalizedTextEditor
         label={t('data.field.label')}
         value={draft.name}
@@ -280,12 +300,17 @@ export function FieldForm({
         onChange={(tags) => set({ tags })}
       />
 
+      <ErrorList errors={refused && !store.saving ? [t('data.field.refused')] : []} />
       <div className="flex gap-2">
         <Button
+          ref={submit}
           type="button"
           size="sm"
           disabled={issues.length > 0 || store.saving}
-          onClick={() => onSubmit(draft)}
+          onClick={async () => {
+            setRefused(false);
+            setRefused(!(await onSubmit(draft)));
+          }}
         >
           {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}
         </Button>

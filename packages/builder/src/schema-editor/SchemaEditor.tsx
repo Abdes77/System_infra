@@ -4,7 +4,7 @@
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList } from '../forms/parts.tsx';
@@ -32,6 +32,12 @@ export function SchemaEditor() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // The button that opened the form of a field: the focus goes back to it when the form closes.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const closeEditing = () => {
+    setEditing(null);
+    opener.current?.focus();
+  };
 
   // What the tenant's own document holds without a `base` is its own (not a template's).
   const ownIds = useMemo(
@@ -180,7 +186,8 @@ export function SchemaEditor() {
                               variant="outline"
                               aria-label={t('data.field.edit', { name })}
                               aria-expanded={editing === f.id}
-                              onClick={() => {
+                              onClick={(e) => {
+                                opener.current = e.currentTarget;
                                 setEditing(editing === f.id ? null : f.id);
                                 setAdding(false);
                               }}
@@ -219,11 +226,11 @@ export function SchemaEditor() {
                   initial={draftOf(f.key, f.body)}
                   taken={new Set()}
                   targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
-                  onCancel={() => setEditing(null)}
+                  onCancel={closeEditing}
                   onSubmit={async (draft) => {
-                    if (await store.applyOps(updateFieldOps(type, f, draft))) {
-                      setEditing(null);
-                    }
+                    const ok = await store.applyOps(updateFieldOps(type, f, draft));
+                    if (ok) closeEditing();
+                    return ok;
                   }}
                 />
               ))}
@@ -239,8 +246,9 @@ export function SchemaEditor() {
                 targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
                 onCancel={() => setAdding(false)}
                 onSubmit={async (draft) => {
-                  if (await store.applyOps(addFieldOps(type, newId(), draft, prefix)))
-                    setAdding(false);
+                  const ok = await store.applyOps(addFieldOps(type, newId(), draft, prefix));
+                  if (ok) setAdding(false);
+                  return ok;
                 }}
               />
             ) : (
