@@ -5,6 +5,8 @@ Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`
 
 - Order of the rest: S12r, S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
 - The plan change of 25 December (S26 to S28) was reviewed three times by an agent that did not write it: `autobuild/PLAN_REVIEW.md`.
+- For TAS5S14r to judge (low, from the review of the merge of b0f3c081f): `noteOpening` swallows every error, so a link opened while a restore swaps rows
+  answers without an audit row, and only after the write's time limit.
 - Findings outside the steps: F-TAS5-1 to F-TAS5-13 in `autobuild/FINDINGS.md`.
 - Check-in: `trig_01K5ouqBah5roK3tsKCYxYvF`, minute 6.
 
