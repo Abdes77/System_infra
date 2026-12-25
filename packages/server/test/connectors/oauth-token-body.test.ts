@@ -23,6 +23,7 @@ import {
   revokeTokens,
   tokenRequest,
 } from '../../src/connectors/index.ts';
+import { oauthDialect } from '../../src/connectors/oauth/dialects.ts';
 import { openTokens } from '../../src/connectors/oauth/store.ts';
 import { refreshOAuthConnections } from '../../src/jobs/connections-oauth-refresh.ts';
 import {
@@ -32,7 +33,7 @@ import {
   startAccountVendor,
   TOKEN_PATHS,
 } from './account-support.ts';
-import { tenantRows } from './leak-support.ts';
+import { captureOutput, tenantRows } from './leak-support.ts';
 import { formsOf, foundIn } from './needles.ts';
 
 const SITE = 'timpvhs05.example.test';
@@ -457,6 +458,42 @@ describe('token requests as JSON', () => {
       ),
     ).toEqual([]);
   });
+
+  it('B04: a refused JSON refresh whose answer repeats the body keeps and logs its code alone', async () => {
+    const consoleLines: string[] = [];
+    const streamWrites: string[] = [];
+    const values: string[] = [];
+    try {
+      use(body);
+      const id = await signedIn(body, jsonBody);
+      const { accessToken, refreshToken } = await tokensOf(id, jsonBody);
+      values.push(body.platformClient.secret, accessToken as string, refreshToken as string);
+      captureOutput({ canary: refreshToken as string, consoleLines, streamWrites });
+      body.mode.error = {
+        status: 400,
+        error: 'invalid_grant',
+        description: JSON.stringify({
+          refresh_token: refreshToken,
+          client_secret: body.platformClient.secret,
+        }),
+      };
+      await endsIn(id, 30);
+      expect(await call(id)).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
+      expect(JSON.parse(last(body, TOKEN_PATHS.json.token).body)).toMatchObject({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_secret: body.platformClient.secret,
+      });
+      expect((await ws.oauthRow(id))?.refresh_failed_code).toBe('oauth_invalid_grant');
+    } finally {
+      vi.restoreAllMocks();
+    }
+    const rows = await tenantRows(ws.tenantId, { integration_connections: 'secret_box' });
+    const texts = [...rows.map((sink) => sink.text), ...consoleLines, ...streamWrites].join('\n');
+    expect(values.every((value) => typeof value === 'string' && value.length > 8)).toBe(true);
+    const needles = values.flatMap((value) => formsOf('secret', value));
+    expect(foundIn(texts, needles)).toEqual([]);
+  });
 });
 
 describe('the lifetime a vendor does not name', () => {
@@ -497,6 +534,22 @@ describe('the lifetime a vendor does not name', () => {
         tokens: { expiresAt: after(Number(expires_in)) },
       });
     }
+  });
+
+  it('B06: an answer of the TikTok dialect, which names no lifetime, gets the default too', () => {
+    const answer = answerOf({
+      code: 0,
+      message: 'OK',
+      data: { access_token: 'a', scope: [4], advertiser_ids: ['123'] },
+    });
+    const dialect = oauthDialect('tiktok_ads');
+    expect(dialect?.token).toBe('tiktok');
+    expect(readTokenAnswer(answer, NOW, [], dialect)).toMatchObject({
+      tokens: { expiresAt: null },
+    });
+    expect(
+      readTokenAnswer(answer, NOW, [], dialect, { defaultLifetimeSeconds: LIFETIME }),
+    ).toMatchObject({ ok: true, tokens: { accessToken: 'a', expiresAt: after(LIFETIME) } });
   });
 
   it('B06: the default counts without a refresh token, and client_credentials asks again', async () => {

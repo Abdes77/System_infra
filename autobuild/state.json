@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:45:07Z",
   "runner": "016RdqYmk1GTFEK8bqcYL78Y",
   "lean": true,
-  "current": {
-    "id": "TIMPVHS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "d782d62230a4ab7cf416e5cc4fc1a777394c2959",
-    "issued": false,
-    "issued_at": "2026-12-25T08:59:23Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVHS01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TIMPVHS05": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T09:14:05Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVHS06": {
       "status": "todo",
@@ -95,12 +90,5 @@
   ],
   "watchdog": "trig_01W7mXM3Bh8gxVVkKa3Mepns",
   "runner_started_at": "2026-12-24T23:45:11Z",
-  "last_failure": {
-    "id": "TIMPVHS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"awk '/^## Final build, track TIMPVH$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -q '^- TIMPVHS05:' || { echo 'docs/DECISIONS.md, section Final build, track TIMPVH, has no line of TIMPVHS05'; exit 1; }\" exited with code 1 (twice in a row). Last output:\ndocs/DECISIONS.md, section Final build, track TIMPVH, has no line of TIMPVHS05",
-    "log": "autobuild/logs/TIMPVHS05.build.1.log",
-    "at": "2026-12-25T08:59:23Z"
-  }
+  "reason": "repair step S04c goes in"
 }
