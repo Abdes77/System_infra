@@ -34,6 +34,82 @@ index 591d1cee47..2c7e325358 100644
    // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
    // memory only, for the hostname cache of the request path; they reach no database.
    'hostChanges',
+diff --git a/packages/server-admin/src/lifecycle/export-columns.ts b/packages/server-admin/src/lifecycle/export-columns.ts
+index 480e988d70..baedeb694e 100644
+--- a/packages/server-admin/src/lifecycle/export-columns.ts
++++ b/packages/server-admin/src/lifecycle/export-columns.ts
+@@ -251,6 +251,45 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
+   { table: 'workflow_hooks', column: 'secret_box', reason: 'sealed secret of an incoming hook' },
+ ];
+ 
++/** The members of `counts` (a jsonb object) whose name does not start with `prefix`. */
++const countsWithout = (counts: string, prefix: string) =>
++  `(select coalesce(jsonb_object_agg(c.key, c.value), '{}'::jsonb)
++      from jsonb_each(${counts}) c where not starts_with(c.key, '${prefix}'))`;
++/** `value` with its member `name`, when that is an object, cut by `cut`. */
++const withMember = (value: string, name: string, cut: (member: string) => string) =>
++  `case when jsonb_typeof(${value}->'${name}') = 'object'
++     then jsonb_build_object('${name}', ${cut(`(${value}->'${name}')`)}) else '{}'::jsonb end`;
++/** An object `outbox` of a restore's row without `reopened` and without the topics `personal.*`. */
++const outboxCut = (outbox: string) =>
++  `(${outbox} - 'reopened'::text)
++     || ${withMember(outbox, 'byTopic', (topics) => countsWithout(topics, 'personal.'))}
++     || case when jsonb_typeof(${outbox}->'byTopic') = 'object'
++          and jsonb_typeof(${outbox}->'setAside') = 'number'
++        then jsonb_build_object('setAside', (${outbox}->>'setAside')::numeric - (
++          select coalesce(sum((c.value #>> '{}')::numeric), 0)
++            from jsonb_each((${outbox}->'byTopic')) c
++           where starts_with(c.key, 'personal.') and jsonb_typeof(c.value) = 'number'))
++        else '{}'::jsonb end`;
++/**
++ * What a restore's row counts, without the members' own things (design part 47, section 9; TUP5S09):
++ * the same cut as the workspace's log makes when it is read (`withoutPersonalCounts` of the server's
++ * `procedures/audit.ts`): no table `personal_*` in `tables` and `versions`, no topic `personal.*`
++ * in `outbox.byTopic`, their number off `outbox.setAside`, and no `outbox.reopened`. `value` is the
++ * jsonb as it would be written, `restore` the condition that the row is a restore's.
++ */
++export const restoreCut = (value: string, restore: string): string =>
++  `case when ${restore} and jsonb_typeof(${value}) = 'object' then (
++     select d.v
++       || ${withMember('d.v', 'tables', (counts) => countsWithout(counts, 'personal_'))}
++       || ${withMember('d.v', 'versions', (counts) => countsWithout(counts, 'personal_'))}
++       || ${withMember('d.v', 'outbox', outboxCut)}
++     from (select ${value} as v) d)
++   else ${value} end`;
++/** A restore's row of the log (`RUN_OBJECT` of `restore/swap.ts`) and its event (`APPLIED_ACTION`). */
++const RESTORE_ROW = `t."object_kind" = 'tenant_restore_run'`;
++const RESTORE_EVENT = `t."topic" = 'tenant.restore.applied'`;
++const EVENT_VALUES = [{ column: 'payload', sql: restoreCut('t."payload"', RESTORE_EVENT) }];
++
+ const staffWord = (column: string) => `case when t."${column}" is not null then 'staff' end`;
+ /** The id of the staff member who wrote a row, wherever else the row holds it. */
+ const AUDIT_VALUES = [
+@@ -261,10 +300,14 @@ const AUDIT_VALUES = [
+   },
+   {
+     column: 'detail',
+-    sql: `case when t."actor_staff_id" is null then t."detail"
+-      else replace(t."detail"::text, t."actor_staff_id"::text, 'staff')::jsonb end`,
++    sql: restoreCut(
++      `(case when t."actor_staff_id" is null then t."detail"
++        else replace(t."detail"::text, t."actor_staff_id"::text, 'staff')::jsonb end)`,
++      RESTORE_ROW,
++    ),
+   },
+ ];
++
+ /** The key of a caller who is a visitor is the hash of the visitor's token. */
+ const CALLER_KEY = {
+   column: 'caller_key',
+@@ -290,6 +333,8 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
+     sql: `case when t."kind" = 'staff.read_tests'
+       then regexp_replace(t."dedupe_key", ':[0-9a-f-]{36}:', ':staff:') else t."dedupe_key" end`,
+   },
++  ...EVENT_VALUES.map((v) => ({ table: 'outbox', ...v })),
++  ...EVENT_VALUES.map((v) => ({ table: 'outbox_v2', ...v })),
+   { table: 'record_versions', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
+   { table: 'schedule_holds', ...CALLER_KEY },
+   { table: 'schedule_offers', ...CALLER_KEY },
 diff --git a/packages/server-admin/src/lifecycle/export.ts b/packages/server-admin/src/lifecycle/export.ts
 index 2c3c044f77..87d7bef08e 100644
 --- a/packages/server-admin/src/lifecycle/export.ts
@@ -85,15 +161,17 @@ index 2c3c044f77..87d7bef08e 100644
  const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 diff --git a/packages/server-admin/test/export-delete/personal-layer.test.ts b/packages/server-admin/test/export-delete/personal-layer.test.ts
 new file mode 100644
-index 0000000000..732640e165
+index 0000000000..ae128b7ded
 --- /dev/null
 +++ b/packages/server-admin/test/export-delete/personal-layer.test.ts
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,231 @@
 +// The archive of a workspace goes to the customer, whose admin does not get the rows about what a
 +// colleague made of the app for themselves (autobuild/SPEC.md Q47.14; TUP5S09): the archive holds
 +// neither the table that says who has a personal layer, nor the audit rows the log hides
 +// (`hiddenFromTenant`), nor the events `personal.*`, in the plain and in the dated log tables. What
-+// the log shows of the part (an admin's reset, a row without a procedure, the setting) stays.
++// the log shows of the part (an admin's reset, a row without a procedure, the setting) stays. A
++// restore's row and its event are in the archive as the log shows the row: without what they count
++// of the members' own things.
 +import { mkdtempSync } from 'node:fs';
 +import { tmpdir } from 'node:os';
 +import { join } from 'node:path';
@@ -102,6 +180,7 @@ index 0000000000..732640e165
 +import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 +import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
 +import { createOperation } from '../../src/lifecycle/operations.ts';
++import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
 +import { exportFile, tableLines, untar } from './archive.ts';
 +
 +let ws: Awaited<ReturnType<typeof seedTenant>>;
@@ -215,6 +294,106 @@ index 0000000000..732640e165
 +    const held = (table: string) => tableLines(archive, table).map((r) => r.id);
 +    for (const { id } of shown) expect(held(tables.audit), tables.audit).toContain(id);
 +    for (const { id } of events.shown) expect(held(tables.outbox), tables.outbox).toContain(id);
++  }
++}, 120_000);
++
++it("holds a restore's row and its event cut as the log shows the row, and any other row whole", async () => {
++  // What the swap writes, and what the workspace's log answers for it: the pairs of
++  // `packages/server/test/personal/audit-quiet.test.ts` ("a restore's row …"), the same cut.
++  const whole = {
++    runId: newId(),
++    tables: { notes: 4, personal_users: 3, personal_values: 9 },
++    versions: { notes: 2, personal_values: 7 },
++    outbox: {
++      setAside: 9,
++      byTopic: { 'mail.send': 5, 'personal.changed': 3, 'personal.swept': 1 },
++      reopened: 2,
++    },
++  };
++  const pairs: [Record<string, unknown>, Record<string, unknown>][] = [
++    [
++      whole,
++      {
++        runId: whole.runId,
++        tables: { notes: 4 },
++        versions: { notes: 2 },
++        outbox: { setAside: 5, byTopic: { 'mail.send': 5 } },
++      },
++    ],
++    [
++      { tables: 3, outbox: 4 },
++      { tables: 3, outbox: 4 },
++    ],
++    [{ tables: { personal_users: 1 } }, { tables: {} }],
++    [{ versions: { personal_values: 7 } }, { versions: {} }],
++    [{ outbox: { byTopic: { 'personal.changed': 2 } } }, { outbox: { byTopic: {} } }],
++    [
++      { outbox: { setAside: 2, byTopic: { 'personal.changed': 2 } } },
++      { outbox: { setAside: 0, byTopic: {} } },
++    ],
++    [
++      { outbox: { setAside: 5, byTopic: { 'mail.send': 5 } } },
++      { outbox: { setAside: 5, byTopic: { 'mail.send': 5 } } },
++    ],
++    [
++      { outbox: { setAside: 5, byTopic: { 'mail.send': 5 }, reopened: 3 } },
++      { outbox: { setAside: 5, byTopic: { 'mail.send': 5 } } },
++    ],
++    [
++      { outbox: { setAside: 2, byTopic: { 'personal.swept': 2 }, reopened: 1 } },
++      { outbox: { setAside: 0, byTopic: {} } },
++    ],
++  ];
++  // No row of the workspace is a restore's by its detail alone: these stay as they are.
++  const others = [
++    row('note.kept', 'note', { tables: { notes: 2 }, outbox: { reopened: 3, setAside: 1 } }),
++  ];
++  const sets = [
++    { audit: 'audit_log', outbox: 'outbox' },
++    { audit: 'audit_log_v2', outbox: 'outbox_v2' },
++  ];
++  for (const tables of sets) {
++    const rows = pairs.map(([detail]) => row(APPLIED_ACTION, RUN_OBJECT, detail));
++    const events = pairs.map(([payload]) => ({ id: newId(), topic: APPLIED_ACTION, payload }));
++    const otherEvents = others.map((o) => ({ id: newId(), topic: 'note.kept', payload: o.detail }));
++    await write(tables, [...rows, ...others], [...events, ...otherEvents]);
++    // A restore staff ran: their id is replaced and the row is cut, both.
++    const staff = newId();
++    const byStaff = newId();
++    await asMigrator(
++      ws.tenantId,
++      `insert into tenant.${tables.audit}
++         (tenant_id, id, action, object_kind, object_id, detail, actor_staff_id)
++       values ($1::uuid, $2::uuid, $3, $4, 'x', $5::jsonb, $6::uuid)`,
++      [
++        ws.tenantId,
++        byStaff,
++        APPLIED_ACTION,
++        RUN_OBJECT,
++        JSON.stringify({ by: staff, tables: { notes: 1, personal_users: 2 } }),
++        staff,
++      ],
++    );
++
++    const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
++    const archive = untar(await exportFile(operation.id));
++    const audit = new Map(tableLines(archive, tables.audit).map((r) => [r.id, r.detail]));
++    const outbox = new Map(tableLines(archive, tables.outbox).map((r) => [r.id, r.payload]));
++    pairs.forEach(([, want], i) => {
++      expect(audit.get(rows[i]?.id), `${tables.audit} ${i}`).toEqual(want);
++      expect(outbox.get(events[i]?.id), `${tables.outbox} ${i}`).toEqual(want);
++    });
++    expect(audit.get(byStaff)).toEqual({ by: 'staff', tables: { notes: 1 } });
++    others.forEach((o, i) => {
++      expect(audit.get(o.id)).toEqual(o.detail);
++      expect(outbox.get(otherEvents[i]?.id)).toEqual(o.detail);
++    });
++    // And the manifest says that these values are not all as stored.
++    const manifest = JSON.parse((archive.get('manifest.json') as Buffer).toString('utf8'));
++    for (const table of [tables.audit, tables.outbox]) {
++      const column = table.startsWith('audit') ? 'detail' : 'payload';
++      expect(manifest.replaced).toContainEqual({ table: `tenant.${table}`, column });
++    }
 +  }
 +}, 120_000);
 diff --git a/packages/server/test/personal/attacks.test.ts b/packages/server/test/personal/attacks.test.ts
