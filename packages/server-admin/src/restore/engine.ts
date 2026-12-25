@@ -46,6 +46,7 @@ import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { lifecycleOperationGuard } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
@@ -470,12 +471,19 @@ export async function requestRun(
       if (previewId !== null) {
         // A restore made from the preview has undone what it counted; all work since is in no
         // preview. One whose run changed nothing can be started again.
+        // Any restore of the tenant counts: one made from another preview undid the same work.
         const used = await tx.query(
-          `select 1 as one from platform.tenant_restore_runs r
-            where r.preview_id = $1::uuid and r.swapped_at is not null limit 1`,
+          `select 1 as one
+             from platform.tenant_restore_runs p
+             join platform.tenant_restore_runs r on r.tenant_id = p.tenant_id
+            where p.id = $1::uuid and r.swapped_at > p.created_at limit 1`,
           [previewId],
         );
         if (used.length > 0) throw refuse('preview_used');
+        // An export that reads, or a deletion, does not end up around the swap (F12-19). Those
+        // that begin later take the same lock and find the run.
+        const open = await lifecycleOperationGuard({ tenantId: tenant.id, livePlatform: tx });
+        if (open !== null) throw new RestoreError('CONFLICT', open);
       }
       await tx.query(
         `insert into platform.tenant_restore_runs

@@ -41,7 +41,7 @@ import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
-import { hasOpenRestoreRun } from './delete.ts';
+import { withoutRestoreRun } from './delete.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
@@ -408,7 +408,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
         case 'source': {
           // Read page by page, an export begun during a restore could hold tables from before and
           // from after its swap: it waits for the run's end (docs/DECISIONS.md F12-15).
-          if (await hasOpenRestoreRun(tenantId, authDb('admin'), { real: true })) {
+          // From here on the operation is seen as reading by whoever starts a run (F12-19).
+          if ((await withoutRestoreRun(tenantId, { real: true }, async () => null)).open) {
             return { wait: new Date(ctx.now.getTime() + EXPORT_RESTORE_WAIT_MS) };
           }
           const opened = await source.open(operation, ctx, c.source);

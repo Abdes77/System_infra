@@ -1612,8 +1612,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    <run id> --confirm <subdomain> [--restore-removed-access] [--confirm-access-changes]
    [--keep-deleted <id,id|all>] [--confirm-deleted] --staff <email>`. The
    preview must be a finished dry run of the same tenant, at most 24 hours old
-   (`preview_required`, `preview_expired`), and no restore was made from it yet (`preview_used`:
-   make a new one, the old one counts nothing of what happened since); type the tenant's subdomain
+   (`preview_required`, `preview_expired`), and no restore of the tenant replaced the rows since it was made
+   (`preview_used`: make a new one, the old one counts nothing of what happened since); type the tenant's subdomain
    exactly
    (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
    `access.tenantRolesChanged`, `access.roleDefinitionsChanged`, `access.orgUnitsChanged` or
@@ -1644,7 +1644,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    still there, as it is for every deleted record.
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
    deleted; an export of it waits for the end of a real run (`tenants.export` answers
-   `restore_open`).
+   `restore_open`). A restore does not start while an export or a deletion of the tenant is queued
+   or running (`lifecycle_operation_open`): wait until the export has ended, or cancel it.
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
    `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
    `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does

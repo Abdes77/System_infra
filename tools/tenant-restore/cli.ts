@@ -498,7 +498,8 @@ export async function main(argv: readonly string[], deps: CommandDeps = {}): Pro
     }
   } catch (error) {
     const code = error instanceof CliError ? error.code : failureCode(error);
-    explain(code, io);
+    // `status` and `list` only read: their output is the rows or nothing.
+    if (argv[0] !== 'status' && argv[0] !== 'list') explain(code, io);
     io.err(`tenant:restore: ${code}`);
     if (code === 'usage') io.out(USAGE);
     return 1;

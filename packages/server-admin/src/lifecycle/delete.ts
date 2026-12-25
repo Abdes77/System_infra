@@ -316,6 +316,23 @@ export async function hasOpenRestoreRun(
   return open !== undefined;
 }
 
+/**
+ * `hasOpenRestoreRun` after a run that is being started at this moment is written: asked under the
+ * tenant's lock, which `requestRun` holds while it looks at the tenant's operations and writes its
+ * row (docs/DECISIONS.md F12-19). `then` runs under the same lock, only when no run is open.
+ */
+export async function withoutRestoreRun<T>(
+  tenantId: string,
+  only: { real?: true },
+  then: (tx: SqlRunner) => Promise<T>,
+): Promise<{ open: true } | { open: false; value: T }> {
+  return authDb('admin').transaction(async (tx) => {
+    await lockTenant(tx, tenantId);
+    if (await hasOpenRestoreRun(tenantId, tx, only)) return { open: true };
+    return { open: false, value: await then(tx) };
+  });
+}
+
 // ---------- the runner ----------
 
 export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
@@ -668,7 +685,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };
-          if (await hasOpenRestoreRun(tenantId)) return { failed: 'restore_open' };
+          if ((await withoutRestoreRun(tenantId, {}, async () => null)).open) {
+            return { failed: 'restore_open' };
+          }
           if (await exportRunning(tenantId)) {
             return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
           }

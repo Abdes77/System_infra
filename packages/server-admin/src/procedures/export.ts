@@ -11,7 +11,7 @@
 // archive holds and how it is written is the runner's (`../lifecycle/export.ts`). It keeps its
 // staff audit row, which names the operation.
 import { authDb } from '@erp/db';
-import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
+import { hasOpenRestoreRun, withoutRestoreRun } from '../lifecycle/delete.ts';
 import {
   createOperation,
   deletionRunning,
@@ -52,10 +52,17 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
   try {
     // Due at this process's time, in milliseconds: the database's `now()` has microseconds and
     // could be later than the inline run's own time read right after.
-    operation = await createOperation(tenantId, 'export', {
-      requestedBy: context.staff.staffId,
-      notBefore: new Date(),
-    });
+    const made = await withoutRestoreRun(tenantId, { real: true }, (tx) =>
+      createOperation(
+        tenantId,
+        'export',
+        { requestedBy: context.staff.staffId, notBefore: new Date() },
+        { db: tx },
+      ),
+    );
+    // A restore was started since the look above.
+    if (made.open) throw errors.CONFLICT({ data: { reason: 'restore_open' } });
+    operation = made.value;
   } catch (error) {
     if (error instanceof LifecycleError && error.code === 'operation_open') {
       throw errors.CONFLICT({ data: { reason: 'operation_open' } });

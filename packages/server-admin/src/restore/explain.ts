@@ -17,11 +17,10 @@ const WORDS: Readonly<Record<string, string>> = {
   preview_required:
     'A restore starts from a finished preview of the same workspace. Make a preview first.',
   preview_expired: `The preview is more than 24 hours old. ${PREVIEW}`,
-  preview_used: `A restore was already made from this preview. ${PREVIEW}`,
+  preview_used: `The rows of the workspace were restored since this preview was made. ${PREVIEW}`,
   run_open:
     'Another restore or preview of this workspace is still open. Finish or cancel it first.',
-  export_open:
-    'An export of this workspace is being made. Wait until it has ended, then begin again.',
+  lifecycle_operation_open: `An export or the deletion of this workspace is waiting or under way. ${NOTHING} Wait until the export has ended, or cancel the operation, then begin again.`,
   needs_command: `The restore takes longer than the server allows. ${NOTHING} Finish it with: pnpm tenant:restore resume --run <id> --staff <email>`,
   swap_busy:
     'The workspace is saving without a pause, so the restore could not begin its swap. Resume the run in a quiet minute.',
