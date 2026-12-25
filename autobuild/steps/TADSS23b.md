@@ -38,7 +38,8 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
 **Replan of 25 December 2026** (it wins over the lines above):
 
 - Each start has a basis from `runnerBasis` with the id of the safety pause it ends as `cause` (contract section 12); a start that was cancelled does not hold the next one back.
-- The table also reads `reason.code`: `last_day` and `no_end_day` never end by themselves; `cap_full` ends with the next applied cap.
+- The table also reads `reason.code`: `last_day` and `no_end_day` never end by themselves; `cap_full` ends when the caps fit (contract section 12, 6), in the very run that sees it.
+- **The 6 hours do not hold for a pause with the cause `funds` when money was received after it** (differs from Q41.1177, a DECISIONS line): that is a person's act and cannot flap; the 4 starts of a day stay.
 - The funds came back: a cap is made due (`end_days`) before the start is proposed, so that the campaign does not start against a
   used-up cap.
 
@@ -47,7 +48,7 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
 - two pauses and two goings-on of one campaign on one day: two starts; the same going-on asked ten times: one
 - each cause ends as the table says over 40 days on the set clock; a limit that fits two of three campaigns: two start; at most 4
   starts of one account in a day
-- an unknown cause, each of the three above, `last_day` and `no_end_day`: no start in 40 days; `cap_full`: a start after the next applied cap
+- an unknown cause, each of the three above, `last_day` and `no_end_day`: no start in 40 days; `cap_full`: a start as soon as the caps fit, without a cap being written; paused by a refund at 10:00, paid at 10:30: it runs before 11:00, and a fifth start of that day does not come
 - an ad paused for `claim_gone` stays paused when its campaign goes on
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/resume.test.ts` passes, and so do the other
   commands of the plan for this step

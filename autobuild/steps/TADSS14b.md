@@ -29,7 +29,7 @@ name and a way to end it.
 - `changes/outside.ts` (Q41.1161): managed: cause `changed_outside`, `stopIn` for the account (TADSS15b), alarm. Connected:
   accepted, the new budget put in with `itemAfter`, `paused_by = 'platform'`, the watchdog made due now.
 - No reason for `changed_outside`: LinkedIn's empty group that is not ours (the conditions of TADSS13, the same function), the
-  fraction a currency loses when a budget is read back, a `conversion`.
+  fraction a currency loses when a budget is read back (at most the binding's `billedUnitMinor`, never a list of platforms), a `conversion`.
 - The end day compared is `campaignEndDay` (TADSS13), so an ad set without an end that a person added counts.
 - **A budget that cannot be read**, of an active campaign, ours or a person's, at any platform (the guard then refuses every raise
   of the tenant with `unknown_budget`): the need `budget_unknown` names the campaign and how to end it, a fixed daily budget or a

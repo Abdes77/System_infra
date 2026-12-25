@@ -30,7 +30,7 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - `marker`, `value`, `repeat` as Q41.1154. The kept one of several is the oldest; the others get safety changes `removed`.
 - **TikTok**: `set_budget` on an ad group is read back also after an ok answer, before it is recorded; a stop that is `unknown` is
   sent again, not read first. A budget the answer leaves unknown stays unknown: `unknown`, tried again, alarm after 24 hours.
-- "Equal within one whole unit downwards" is for currencies whose budget Meta reads back rounded; a value read back **higher** than
+- "Equal within one unit downwards": the unit is the binding's `billedUnitMinor(currency)` (TADSS07b; Meta's whole units, Google's JOD, TND and RSD), never a list of platforms here; a value read back **higher** than
   sent is `changed_outside`.
 - **Differs from Q41.1154 in a connected account** (TADSS02a, its review; a DECISIONS line): a person can copy our campaign, marker
   and all, while our create is in doubt, and the younger one is then theirs. With several found there, the oldest is taken as ours,

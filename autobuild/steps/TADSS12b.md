@@ -34,7 +34,7 @@ a lower one is in force at once.
 - `actor` must be a person (`userId`), and `chargeRefusal` must answer null before the port is called: else the amount is only stored and the answer names the code.
 - `below_minimum`: less than `30.4 ×` the smallest `minDailyUsdCents` of the platforms the tenant may use now (feature keys,
   bindings), converted up. No rate: `currency`.
-- A lower budget: in force in the first transaction, before the port is told. The port's "month" is UTC, ours the account's: nothing
+- A lower budget (contract section 14 says what that is): in force in the first transaction, which notes `port_owed`, before the port is told. The port's "month" is UTC, ours the account's: nothing
   adds the two.
 - Above the ceiling: `ceiling` and one alarm. `feeMinor`, `leftMinor` for the answer come from TADSS12a.
 - The split is rescaled to `freeMinor` of `budgetTotal` (TADSS12a), never to the whole budget. **What is collected in advance does
@@ -65,7 +65,8 @@ a lower one is in force at once.
 
 - **no charge while a start would be refused**: one case for each answer of `chargeRefusal` (terms of an older version, terms not ready, staff stop, everything stopped, every platform of the tenant stopped, `restricted`, `shut`, no admin, `off`, `stopping`), each also for a
   customer who accepted once before: the port is not called, the amount is stored, the answer names the code; a stop between storing and the port: not called
-- a **lower** budget with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged
+- a **lower** budget (below what is in force, state `on`) with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged; **killed before the port is told**: `port_owed` stands, the next run tells it, and an event of the old budget never puts more in force than the wanted one; below a mere wish in `starting`:
+  not in force before it is paid; in `off` and `stopping`: the port is not called, a refund under way stays; `chargeRefusal` of an attempt without a person, and of one above the wanted budget
 - **never more than the screen said**: with a fake money whose tax moves between quote and charge: a total one minor unit higher is refused, nothing charged; the same or lower is charged; `maxTotalMinor` null: the card is not charged, the payment page is
   answered; a money port without `setBudgetUpTo`: nothing charged; the same call twice at once and ten times in a row: one charge
 - **preview and charge are the same**: over 2,000 generated states (first budget, raise, lower, after a stop, another currency,

@@ -33,7 +33,7 @@ For every settled day of a managed account staff can see what the platform's own
   `recordFeeDay` runs only when the day is whole.
 - `recordFeeDay(tx, { accountId, day, split, now })`: `splitByCountry` of TADSS07c with the account's own settled figure; one row per country and one `unassigned`; the whole day is replaced; rate of
   **that day**; each fee rounded up. A corrected figure writes the day again.
-- A binding without `countrySpend` (LinkedIn; any before it has one): no request, the whole day is `unassigned`. `known: false` rows count as unassigned (Meta and TikTok say false until
+- A binding without `countrySpend` (LinkedIn; any before it has one): no request, the whole day is `unassigned`. `known: false` rows count as unassigned (Meta, TikTok and Google say false until
   a live check). A fee by address (`kind: 'address'`) is worked out on the account's figure with `ourPlace()`. A platform whose only rows are `reserveOnly`: fee 0, `known` false.
 - `platformFees(db, { from, to })` → per month and platform `{ feeMinor, unknownMinor, currency }`: `unknownMinor` is the part that rests on the dearest rate. For `tenant.get` (TADSS26a), TADO, and TADM's comparison
   with the invoice. Null for a month with a settled day that has no row; never 0.

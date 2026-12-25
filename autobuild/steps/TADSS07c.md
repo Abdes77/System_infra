@@ -50,7 +50,7 @@ what a day's spending by country costs us.
 - `by-country.ts`: `splitByCountry(rows, { accountMinor, unassignedMinor })` for one account and day → `{ countries: { country, spendMinor }[], unassignedMinor, differs }`.
   Rows with `known: false` or without a country are unassigned. Unassigned is the **higher** of (what the binding gave as unassigned plus the unknown rows) and
   (the account's figure less the known rows): the two overlap and are never added. Known rows together above the account's figure: `differs`,
-  nothing is taken off. The core works this out; a binding's own sum is not trusted.
+  nothing is taken off. The core works this out; a binding's own sum is not trusted, and **this is the one `splitByCountry`**: TADF2's is never imported and goes when ours is in `main`.
 - A binding imports these functions and writes no rate of its own. The guard "United States only" is not touched.
 
 ## Done when
@@ -59,7 +59,7 @@ what a day's spending by country costs us.
 - `rateFor` at TikTok and Microsoft: `US-TX` 0, `US-WA` its rate, `CY`, `DE`, `US` and null the dearest, said to be unknown; LinkedIn's 5 % is in `dearestRatePpm` and never in a cost
 - `fees.test.ts`: 100.00 at 5 % is 95.23; 0, 1 and 2^53-1 minor units; for 10,000 generated amounts and all rates of the table
   `mostWithFee(x) + platformFeeOn(mostWithFee(x))` is never above x; the dearest of a day whose dearer rate begins 35 and 36 days later
-- `by-country.test.ts`: all rows unknown; the difference to the account's figure; both at once are not counted twice; rows above the figure; no row
+- `by-country.test.ts`: all rows unknown; the difference to the account's figure; both at once are not counted twice; **rows that add up to more than the account's figure never lower it**; **an unknown country is unassigned**, never dropped and never spread over the known ones; no row
 - one attack case of your own (contract section 4) in group `lying-platform`: a platform that names only cheap countries for a part of the spending
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/platform-fees` passes
 - `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks

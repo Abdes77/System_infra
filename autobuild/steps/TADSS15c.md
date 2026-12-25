@@ -77,7 +77,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - **The watchdog is asked before a raise leaves** (TADK, point 20): after `guardChanges` has allowed a raising change, `watchSpend` with
   the same input and this change in `inFlight`; an account with the verdict `pause` holds it back: `waiting`, `limit`, and `watch` is
   made due. First in the list "what may only refuse".
-- **What it does to spending** is `spendEffect(input, change)` of `@erp/ads` with the very input that is judged, kept as `guard.effect` and `raising` (contract section 13). Fresh copies, the watchdog's look and
+- **What it does to spending** is `effectOfChange(input, change, capFacts)` here: `capEffect` (TADSS13b) for a cap, `spendEffect` of `@erp/ads` for everything else, with the very input that is judged (contract section 13), kept as `guard.effect` and `raising` (contract section 13). Fresh copies, the watchdog's look and
   the exposure are asked for `raises` alone. `guard.spentMinor` of a cap is what it was worked out from.
 - **Two months at once** is `total_cap` with `worstCase` null; with a figure it is a real cap (tried on the kernel with A7-5).
   `largestBudget` is not asked in those hours, and nothing is lowered or paused because of them (15).
@@ -88,12 +88,13 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - **The exposure holds the platform's fee** (contract section 11): `exposureCents` in limits/exposure.ts, one function for here and
   TADSS20a: what may still be spent, plus `platformFeeOn` with the dearest rate of the tenant's managed platforms, then to US cents,
   each rounded up. Q41.1136 says nothing of it; a DECISIONS line.
-- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. The watchdog is not asked for it.
+- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. A cap that meets a stop here is
+  `cancelled`, `stopped`, not `refused`. One under way is never asked it. No start and no raise of a managed account is claimed while the caps do not fit: `waiting`, `funds`.
 - `malformed` of the input (TADSS13) raises `account_malformed`; a cut that passes unjudged there (25) is still sent.
 
 ## Done when
 
-- `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a lower cap after a refund leaves although the watchdog would pause; a cap of a second
+- `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a cap above, at and below what the one in force leaves, and beside an unknown one: a raised one is held by a check and by the watchdog, a lowered one by neither (**both faults planted**); a cap under a stop: `cancelled`, and after going on the same cap is written again; a cap of a second
   account that fits only after the first is lowered waits for it; a copy that is old because reads failed: a raise waits, `stale`; and: a raise the guard allows and the watchdog does not: nothing leaves, the watch is due; a budget "cut" that starts a Google month anew
   is stored as raising; an older, higher cap after the money went back: cancelled; the exposure of one tenant at 5 % and at 10.7 %; a
   start whose create was refused; and: the plan without the keys, an override that takes one away, `restricted` with and without

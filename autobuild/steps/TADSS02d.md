@@ -29,7 +29,7 @@ Whoever holds the guard's input can ask what a change does to spending and gets 
   the input, so a caller needs nothing but what `buildGuardInput` gives. `input.changes` and `input.approved` are not read.
 - Inside, one function over `Weighed`: `isRaising`: `raises`; else a `set_status` to `paused` or `removed`, a `set_budget` or a `set_end_day`: `lowers`; else `neither`. **`judge` uses this same function in place of its own `isPause` and `isLowering`**; the order of the
   rules, every verdict and every reason stay as they are.
-- The comment of the export says, for each action kind, what it answers, as the table in contract section 13; and that `neither` is not raising: a cap, a bid, a keyword, a create or the start of an item without cost is not dearer in itself, a cap is limited by its caller,
+- The comment of the export says, for each action kind, what it answers, as the table in contract section 13; and that `neither` is not raising: a bid, a keyword, a create or the start of an item without cost is not dearer in itself; **whether a cap raises the kernel cannot tell** (the input holds no cap in force), its caller says it (contract section 13),
   and that the change is judged beside `inFlight` alone, not beside other changes of a list.
 - Never throws, like the guard: broken data answer `raises` for a budget and an end day, `lowers` for a pause.
 - `guardChanges` with the basis `safety` still answers `not_lowering` for `neither`: that is right, and no way to ask what raises.

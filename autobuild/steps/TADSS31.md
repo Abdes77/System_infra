@@ -41,6 +41,7 @@ named.
 - Beside NOTES section 8: the 25 points of TADK (autobuild/PLAN_REVIEW.md, the table of the replan), each with its test; contract
   section 11, number by number, in the code; the six points of TADT2 in the same file.
 - `Notes:` also has the lines "Chain E (25 December 2026" of docs/DECISIONS.md.
+- When the other chain's rule in `runJob` is in `main` (order 652): the eight jobs of contract section 8 stand on its list, and `every-stage.test.ts` passes on the merged tree. Is it not: a line for the closing merge.
 
 ## Done when
 

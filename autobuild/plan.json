@@ -2055,6 +2055,85 @@
    ]
   },
   {
+   "id": "TADSS04b",
+   "title": "Tables for the platforms' fees and for the country of a place",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A new tenant table and a wider check in one additive migration: opus at high as the other tables, read on fable for isolation.",
+   "depends_on": [
+    "TADSS01",
+    "TADSS04",
+    "TADSS10d",
+    "TADSS22a"
+   ],
+   "covers": [
+    "Q41.1115",
+    "Q41.1116"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-fees.test.ts packages/server/test/advertising/keep.test.ts packages/server/test/advertising/locks.test.ts packages/server/test/advertising/linear.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm db:migrate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm db:migrate --target test",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm check:migrations",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS04b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS04b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS04b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS04b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/db",
+     "timeout_s": 1800
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
    "id": "TADSS13b",
    "title": "What advertising needs, what is left for an account, and its cap",
    "milestone": "M2",
@@ -2063,6 +2142,7 @@
    "effort": "high",
    "why": "Two figures other parts decide with: the share of lead finding and the hard limit of an account; both only read, neither may ever be too high.",
    "depends_on": [
+    "TADSS04b",
     "TADSS07c",
     "TADSS13",
     "TADSS15a"
@@ -2184,6 +2264,7 @@
    "effort": "high",
    "why": "It decides from which moment a tenant may spend more; an order mistake lets money be spent that was never paid, so opus and an independent review.",
    "depends_on": [
+    "TADSS04b",
     "TADSS05d",
     "TADSS07b",
     "TADSS07d",
@@ -2345,84 +2426,6 @@
     {
      "cmd": "node autobuild/steps/phases.mjs",
      "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "fable",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS04b",
-   "title": "Tables for the platforms' fees and for the country of a place",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A new tenant table and a wider check in one additive migration: opus at high as the other tables, read on fable for isolation.",
-   "depends_on": [
-    "TADSS01",
-    "TADSS04",
-    "TADSS22a"
-   ],
-   "covers": [
-    "Q41.1115",
-    "Q41.1116"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-fees.test.ts packages/server/test/advertising/keep.test.ts packages/server/test/advertising/locks.test.ts packages/server/test/advertising/linear.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pnpm db:migrate",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "pnpm db:migrate --target test",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "pnpm check:migrations",
-     "timeout_s": 300
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS04b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS04b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS04b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS04b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/db",
-     "timeout_s": 1800
     }
    ],
    "review": {
@@ -3840,6 +3843,7 @@
    "effort": "high",
    "why": "Two ways of reading, three kinds of span, five platforms and time slices; the store below is proven, but a gap in the days would blind the watchdog.",
    "depends_on": [
+    "TADSS04b",
     "TADSS14b",
     "TADSS16",
     "TADSS20b",
@@ -4292,7 +4296,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server/test/advertising/watch/stages.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
      "timeout_s": 1200
     },
     {
@@ -4426,7 +4430,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising/tenant.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/api-contract-admin/test/contract.test.ts packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising/tenant.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/api-contract-admin/test/contract.test.ts packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts packages/server-admin/test/auth/staff-display-names.test.ts",
      "timeout_s": 1200
     },
     {

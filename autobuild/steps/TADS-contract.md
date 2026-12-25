@@ -141,7 +141,7 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
 - The shared lists: `packages/db/src/{tenant-tables,contract,platform-api,index}.ts`, `packages/db/src/schema/*.ts`,
   `packages/db/test/{tenant-rows.ts,tenant-tables.test.ts,client-role.extras.json}`,
   `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/{client-functions,platform-api}.test.ts`,
-  `packages/server-admin/src/{procedures/delete.ts,restore/outside.ts}`, `packages/i18n/locales/*.json`, `docs/DECISIONS.md`. Other tracks
+  `packages/server-admin/src/{lifecycle/delete.ts,restore/outside.ts}`, `packages/i18n/locales/*.json`, `docs/DECISIONS.md`. Other tracks
   add lines there too: add yours at the end of the list they belong to, change nothing else.
 - **Also shared between steps of this track**: `packages/server/test/advertising/{locks,linear}.test.ts`, `test/advertising/attacks/*.json`,
   `packages/server/test/isolation-jobs/advertising-tads.ts`, `packages/server/src/advertising/jobs.ts`. When two steps were prepared side by side, the
@@ -232,6 +232,22 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 - **For TADA:** a stop with `feature_off` is a stop like any other: state `stopping`, then `off`; plan nothing.
 - **For TADO:** show the reason, and whether days are still open; the override is only for a read that was refused.
 
+**Our jobs, by name** (for the list of another chain's rule in `runJob`, order 652: in a restricted or shut workspace only jobs on a list run). No job here is refused a run by the billing stage; what it may **do** there is decided inside, by `tenantAllowance` at the claim and by the guard: **nothing raises, spends or answers a customer**.
+
+| Job | Feature | In `restricted`, `shut` | Key off | What it does there |
+| --- | --- | --- | --- | --- |
+| `advertising.pause` | `core` | **must run** | runs | sends and confirms pauses |
+| `advertising.apply` | `core` | **must run** | runs | lets only pauses and removals leave; records, reads back what is in doubt, settles what is half done; a raise, a start, a cap and a lower budget wait |
+| `advertising.watch` | `core` | **must run** | runs | makes the stop, puts pauses back that have no job, tells the money's port what it is owed |
+| `advertising.read-figures` | `core` | **must run** | runs, open days of managed accounts alone | the last days are read, settled and booked; else no refund and no deletion ends |
+| `advertising.end-days` | `core` | **must run** | runs | upkeep alone (exact exposure, old rows, lost routes); no end day, no cap |
+| `advertising.money` | `core` | **must run** | runs | takes TADY's three events; starts nothing |
+| `advertising.read-structure` | `advertising.core` | **must run** | no | once and then every 60 minutes under a stop: finds what somebody switched on again |
+| `advertising.sweep` | `advertising.core` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
+| `advertising.month` | `advertising.core` | need not | no | the notice of the month |
+
+When the other chain's field has a name, 31 or the closing merge registers the eight with it.
+
 ## 9. Screens (25 December 2026; replaces the older text here)
 
 This track builds no screen and adds no row to `autobuild/UI_DEFERRED.md` (`autobuild/RULES.md`, rule 16; `docs/REQUIREMENTS.md` section 23). Two
@@ -281,45 +297,46 @@ is spent bit by bit. That is why TADSS20b compares a new cap with what the prese
 Spending whose country is unknown, `known: false` or not assigned counts at the dearest rate.
 **The guard "United States only" of the bindings stays.** No step here lifts it; that is the chain session's word once this is in `main`.
 
-## 12. Caps, keys and pauses for money (second round, 25 December 2026; the briefs only point here)
+## 12. Caps, keys and pauses for money (third round, 25 December 2026; one rule, the briefs only point here)
 
-**The cap.** `limits/cap.ts` (TADSS13b), pure: `nextCaps(facts, { daily })` says what to write, `capMayLeave(facts, accountId, moreMinor)` is asked by the claim. Tried by the planner over
-200,000 generated days with one to three accounts: no violation; six of seven planted faults were found (the seventh, "always a new key", is harmless, because the rule itself proposes nothing twice).
-- Words, per managed account whose binding has `capAvailable`: **leaves** = the cap in force (`guard.spentMinor` + `moreMinor` of the last applied one) less what is spent now, at least 0; none
-  yet: 0. **share** = `shareLeft`. **room** = `mostWithFee` of (money left less, for every other account, what its cap leaves or a cap under way would leave, **with the fee on it**).
-  **smallest** = the platform's smallest daily budget. **want** = the lower of share and room.
-1. Under way (`isCapUnderWay`): nothing; its end makes `end_days` due. Written and not sent: equal to the wanted one: nothing; else cancelled, `overtaken`, and judged as if it had never been.
-2. **Lower** (share below what the cap leaves): written with `share`, whatever the difference, when (a) the caps in force with their fee do not fit the money left, (b) another account is
-   shut and has room only then, or (c) in the daily run. It waits for no fresh reading. **Lowering ones first.** It is never held back by the watchdog or by this section.
-3. **Raise** (want above what the cap leaves, and at least the smallest): written with `want`, when the cap leaves less than the smallest (the account is shut), or the money received is another
-   than at the last cap that was **applied or is under way**, or in the daily run from 5 % on, measured against what the cap leaves. It needs a reading of level `account` at most 60 minutes old.
-4. **A cap leaves only while** it is not above `want` (a lowering one: not above `share`) of that moment; else it is cancelled, `overtaken`, and `end_days` made due.
-5. At most 8 caps of an account and day are **sent** (a platform takes 10), at most 4 of them lowering; cancelled ones do not count. No place left: a lowering one of 2 (a) becomes a pause of the
-   account's campaigns, `funds`, reason `cap_full`, which the next applied cap ends; a raise waits for the next day, alarm `cap_failed`. Refused by the platform: `cap_failed`; when it was a
-   lowering one, the pause too.
+**The cap.** `limits/cap.ts` (TADSS13b), pure: `nextCaps(facts)` says what to write, `capMayLeave(facts, accountId, moreMinor)` is asked by the claim, `capEffect(facts, accountId, moreMinor)` says whether it raises. The rule looks at the **state alone**: no run is another kind of run, nothing is remembered between runs.
+- **In the platform's own counter.** With each reading of level `account` the core reads the platform's counter of what the account spent (`capCounter` of the binding) **before** the first page, and stores both when the reading is complete (`ads_accounts.cap_counter_minor`, `cap_counter_at`, 4116). A cap sets the absolute limit
+  **counter of that reading + `moreMinor`**, never "live counter + more": what was spent since is so taken off by itself. The binding says the limit on its step (`limitMinor`) and the core sends nothing above it. A counter that is lower now than at the reading (it started anew): nothing is sent, `figures` made due. The record keeps the limit really set.
+- Words, per managed account whose binding has `capAvailable`: **leaves** = the limit in force less the counter of the newest reading, at least 0; none yet: 0. **may leave** = the highest of: leaves; the same with the limit before, **until a reading that began after a lowering was applied**; the same with the limit of a cap under way. **share** =
+  `shareLeft`. **room** = `mostWithFee` of (money left less what every other account may leave, **with the fee on it**). **smallest** = the platform's smallest daily budget. **want** = the lower of share and room. **The caps fit** when what all accounts may leave, with the fee, is not more than the money left.
+1. **Under way** is `sending`, `unknown`, or a changing step of it open or recorded, whatever its key (`isCapUnderWay`, corrected by TADSS13b): never cancelled, never judged again, only read back and ended. Its end makes `end_days` due. A cap written and not sent stays while the same amount is wanted; another amount: cancelled, `overtaken`.
+2. **Lower** (share below what it leaves), written with `share`: when the caps do not fit; when another account is shut and has room only then; for a mere difference once a day. It waits for no reading. Lowering ones first.
+3. **Raise** (want above what it leaves, at least the smallest), written with `want`: when the account is shut (leaves less than the smallest); when the money received is another than at the last cap applied or under way; from 5 % on once a day, measured against what it leaves. Its own reading is at most 60 minutes old, else `figures` is made due and the completed
+   reading asks again. The others' readings need no age: an old one makes the sum higher, never lower.
+4. **It leaves only while** it is not above `want` (a lowering one: not above `share`) at the claim; else cancelled, `overtaken`. **While a stop stands nothing is proposed, and one that meets a stop at its claim is `cancelled`, `stopped`, never `refused`**; going on makes `end_days` due first, and no start or raise of a managed account leaves while the caps do not fit (`waiting`, `funds`).
+5. At most 8 caps of an account and day are **sent** (a platform takes 10), at most 4 of them lowering; cancelled ones do not count. One the platform refused may be written once more after 60 minutes, alarm `cap_failed`.
+6. **When no cap can help, a pause does.** The caps do not fit, and the account's lowering cap has no place left, was refused, is in doubt (`unknown`) or is not applied 15 minutes after it was sent: its campaigns are paused if it may leave more than its share, cause `funds`, reason `cap_full`. **That pause ends as soon as the caps fit again, whether or not a cap was applied**; every run asks.
 
 **The key.** `changeKey` holds account, basis and action, so the same action twice on a day needs another `day` text. `runnerBasis(tx, { accountId, action, day, cause })` (TADSS15b) under the
-tenant's lock: of the runner's rows of this account, day, action kind and object it takes **the one with the highest number**. Same action and same cause and not `cancelled`: its own text, so the
+tenant's lock: of the runner's rows of this account, day, action kind and object it takes **the one with the highest number**. Same action and same cause, and neither `cancelled` nor, for a cap, refused by the platform more than 60 minutes ago: its own text, so the
 same key and nothing new. Else `<day>:<n>`, n one above the highest (the plain day is 1), at most 99. `day` is the account's local day.
 
 | Kind that can truly happen twice on a day | `cause` |
 | --- | --- |
-| `set_account_cap` | `<received>:<spent>:<more>` |
+| `set_account_cap` | `<received>:<the limit it would set>` |
 | `set_status` `active`: going on after a stop (19c), after a safety pause (23b) | the id of the pause it ends |
 | `set_status` `paused` with the basis `runner` (an ad whose claim is gone, TADA), started again by a person in between | none: written while the object may be active and no pause of it is open or under way |
 | `set_end_day`: daily, after a payment, after a refund, and back (20b) | `<from>:<to>:<received>` |
 | `set_budget`: the cut after a refusal, undone by a person, needed again (20a) | the id of the refused change |
+| `set_status` `removed` with the basis `runner`: a campaign of an account that is left (TADM, `removeLeaving` alone) | the id of the removal; when that one failed or was cancelled a new number, at most 4 a day |
 
 The runner makes no create, keyword or bid. Not by day, so nothing to do: `safety` has its instant `at`, `staff` its request, `undo` its change, `test` its number, `plan` its version. A
 `policy` has a day: TADP takes the text from the same function. **No loop:** one follow-up for each refused change, and at most 4 `set_budget` and 4 `set_end_day` of the runner for one object and day; then the pause.
 
 **A pause for money** always goes through `pauseCampaign` or `stopIn`: basis `safety`, cause `funds` (or `limit`, `total`), never `runner`, because only what `safety` paused goes on by itself. **It is never
 held back by a key of the same day**; only one that is still open is not written twice. The kernel's list of causes is closed, so what is finer stands in `reason.code`: `last_day` (the plan is over) and
-`no_end_day` never end by themselves; `cap_full` ends with the next applied cap.
+`no_end_day` never end by themselves; `cap_full` ends when the caps fit.
 
-**What must always hold**, tested over sequences of one day (pay, late figure, refund, stop, go on, stop before sending, changed split, two accounts): the caps in force with their fee are never more than the
-money left (a refund of what an unread figure has already taken leaves nothing in force that may still spend); an account with room for the smallest daily budget is not shut longer than the next run, or the one
-after a needed lowering of another is confirmed, but for number 5; a pause for money is never withheld; a repeated run writes nothing.
+**What must always hold**, tested over sequences of one day (pay, late figure, refund, stop, go on, stop before sending, changed split, two accounts, a cap in doubt): (1) without a refund no cap lets out more than the money left, at no moment; (2) **after a refund the caps stand above the money until the lowering caps are applied or the campaigns are
+paused, and only then**; (3) an account with room for the smallest daily budget is not shut longer than the next run, but for number 5; (4) no pause for money is withheld, and none outlasts its cause; (5) a repeated run writes nothing. **The bound of (2):** the minutes until the next run, writing, claiming and one request; at most 15 when a cap hangs, then the pause.
+In the critic's minute model the longest was 11 minutes. It is not a bound on a platform that answers nothing: then the pause is tried every minute, alarm `pause_failed`.
+
+**Tried by the planner on 25 December 2026**, in two models: an event model of its own (truth, counter and figures apart), 6,000,000 generated days, no violation, twelve planted faults found; the critic's minute model, adapted to this text without loosening what it checks, 13,490 runs of two days with one to three accounts: none without refunds, with refunds the 11 minutes above.
 
 ## 13. What raises and what lowers: one answer, the kernel's
 
@@ -334,8 +351,10 @@ anyway (`buildGuardInput`), nothing of the kernel's inside. **Nobody in `package
 | `create_campaign` | `neither`; `raises` only when one that may be running already gets dearer by it |
 | `set_account_cap`, `set_bid`, `add_negative_keywords`, `create_ad_group`, `create_ad`, `create_keywords`, `create_lead_form` | `neither` |
 
-- `neither` is **not** raising: no fresh copy, no look of the watchdog and no exposure is asked for it. It is not lowering either: a stop holds it, and without the feature it stays in. A cap has its own rule (section 12).
-- The claim asks once, with the input it judges on, and keeps the word: `guard.effect` of the row, and `raising` = `effect === 'raises'`. TADSS10c, 16, 20a and a binding (`facts.effect`) read it there. Before the claim nobody
+- `neither` is **not** raising: no fresh copy, no look of the watchdog and no exposure is asked for it. It is not lowering either: a stop holds it, and without the feature it stays in.
+- **A cap has the server's word, not the kernel's**: `capEffect` (section 12) says `raises` above what the cap in force leaves, or when that is not known, else `lowers`. The kernel cannot say it: `GuardInput` holds no cap in force and the action only `moreMinor`; and an answer of `lowers` there would let the basis `safety` send a cap, against today's verdict. So the kernel
+  stays as it is, and **one** server function, `effectOfChange(input, change, capFacts)` in changes/claim.ts, answers `capEffect` for a cap and `spendEffect` for all the rest. A raised cap is held wherever raises are held (checks of the claim, the watchdog's look), a lowered one never.
+- The claim asks `effectOfChange` once, with the input it judges on, and keeps the word: `guard.effect` of the row, and `raising` = `effect === 'raises'`. TADSS10c, 16, 20a and a binding (`facts.effect`) read it there. Before the claim nobody
   knows it: a row is written with `raising` true but for a pause or a removal, which means "not judged yet"; nothing decides on it.
 - **For a binding** (TADR's `asksForPlaces(change, lowers)`): `lowers` is true for `lowers`, false for the other two, null for `facts.effect` null. Null, the strict side, where nobody judged it, and for a `set_end_day` later than the end day of
   **one** of the campaign's ad groups: the kernel knows the campaign's latest day alone, and that group would be shown again.
@@ -352,10 +371,11 @@ the call without tax in `billing/stripe.ts`). TADY puts it behind `quote` of `Fu
 
 **When a charge may leave.** All of these, asked by the server:
 1. `chargeRefusal(facts)`, pure, in `limits/budget.ts`, answers null: `terms_changed` (the accepted version is not the **current** one), `terms_not_ready`, `staff_stop`, `platform_stop` (everything, or every platform the tenant may use), `stage` (not `ok`
-   or `past_due`), `not_admin`, `not_started`. `start` uses it for its own refusals, but for `not_started`. Asked under the tenant's lock and once more right before the port. Exported for TADY's monthly charge.
+   or `past_due`), `not_admin`, `not_started`, `above_wanted` (more than the wanted budget now). `start` uses it for its own refusals, but for `not_started`. Asked under the tenant's lock and once more right before the port. **Exported for every attempt of TADY to take money without a person** (a later try, a renewal): `{ person: false }` leaves `not_admin` out,
+   because the person agreed when the charge was made.
 2. The call comes from a person and names the amount and **`maxTotalMinor`**: the total with tax the screen showed, or null when it showed none. It goes to the port with the charge (`setBudgetUpTo`), and TADY keeps it with the charge, for its later tries too.
    TADY finalises the invoice, compares, and **pays only when its total is not higher**; higher: void, nothing charged, `total_changed` with the new total. **Null: the saved card is not charged**; the answer is the payment page, which shows the tax.
-   **A lower budget charges nothing and is never held back** by point 1: it is in force at once, and the port is told with `maxTotalMinor` 0, so that no later monthly charge asks for the old amount.
+   **A lower budget** is one below `budgetInForce` while the state is `on`; it charges nothing and is never held back by point 1: in force at once, the port told with `maxTotalMinor` 0. An amount below a mere wish (`starting`) is an ordinary set. In `off` and `stopping` the port is never told of a budget, because that would end the refund under way.
    A registered money port without `setBudgetUpTo` charges nothing: `no_quote`. `setBudget` of `FundsPort` is not called by us any more; the file stays word for word.
 
 **One call starts** (chosen over "store first"): `start({ termsVersion, amount, maxTotalMinor, only? })` accepts, stores, charges and starts. The amount is required unless it only takes newer terms while running; without it: `no_budget`. `budget.set`
@@ -368,10 +388,15 @@ in `off` and `stopping` stores the amount as a wish and charges nothing (`not_st
 | 2 gate again, `setBudgetUpTo`, no transaction open | charged and not started: **heals by itself**: TADY's sync sends `advertising.funds.received` (its job asks Stripe when the process died), `settleBudget` and `settleState` make it `on`; the watch of a tenant in `starting` calls both too |
 | 3 one transaction: budget in force, `on`, event | done; the answer was lost: the same call answers how it stands |
 
-- Stopped between 2 and 3: nothing starts, the money lies in the tenant's funds and goes back by TADY's rule after a stop. `total_changed` in 2: `starting` stays, the need `pay` stays, nothing was charged; `stop` ends it.
-- **A double click or a retry charges once**: the same amount finds TADY's open charge (`isAskedFor`, one lease per try) or its paid budget. A `start` in `starting` with the same version goes on from 1; with newer terms, or in `on`, it takes the terms alone.
+- **What the port still has to hear is written down**: the transaction that lowers a budget or stops notes `ads_settings.port_owed` (`{ what: 'lower' | 'stop', budgetMinor?, currency?, userId, at }`, 4116); the answer of the port clears it; the watch tells it again until then, in `off` too, in the name of the person who asked. `settleBudget` never puts more in force than the wanted
+  amount.
+- **`start` and `stop` can cross.** Step 3 that does not find `starting` notes `port_owed` `stop` and calls the port's `stop` again; so does the watch of a tenant in `off` whose `summary().nextChargeOn` is not null. Only then the money lies in the tenant's funds and goes back by TADY's rule after a stop; nothing starts.
+- A stop by staff, a stage or new terms do not stop a **later try** of a charge that was declined: only TADY can (it asks `chargeRefusal` before each). Until it does, a customer can be charged while nothing may start, and the closing report says so.
+- `total_changed` in 2: `starting` stays, the need `pay` stays, nothing was charged; `stop` ends it.
+- **A double click or a retry charges once**: the same amount finds TADY's open charge (`isAskedFor`, one lease per try) or its paid budget. A `start` in `starting` with an amount always goes on from 1, with newer terms too; without one it takes newer terms alone. **`start` in `on` also ends the account stops with the reason `feature_off` whose keys are back**, after the checks of a first start, and `resume` runs for these accounts; it charges nothing.
 - **The answers come from the state, never from the order of calls**: `chargedBy: 'budget.set' | 'start' | null`, `now`, and what was charged as the money says it.
 - **Unknown is a member, never 0**: `notKnown: { what: 'now' | 'tax' | 'payment_page'; because: 'no_money_port' | 'no_quote' | 'no_address' | 'provider_silent' }[]` in `budget.quote`, `budget.get`, `budget.set` and `start`; a nullable amount or address is null exactly when it is named there.
+- A renewal whose total is higher than what was agreed is not charged: TADY pauses the collection and raises the need **`confirm_total`** (its own provider, 07d); the customer confirms with `budget.set` of the same amount and the new `maxTotalMinor`. The budget stays in force until the money or the month ends.
 
 ## 15. What the shared ground of the bindings (TADR) needs of the core
 
@@ -385,6 +410,10 @@ in `off` and `stopping` stores the amount as a wish and charges nothing (`not_st
   id, step key, operation, `objectIds`. Proven unreachable twice: no file below `src/` calls them, and a child process with `APP_ENV=production` gets the throw from both.
 - **A lost tie never fails a create, and hides nothing that costs money** (LinkedIn): `fineWhen` with `transient` counts only on a step with `after: 'repeat'` that neither raises nor creates **nor sets a status, a budget, an end day or a cap** (a pause is `repeat` too and must never count as done because its answer
   was lost), and only with `whenFine`, so that staff hear of every tie that is missing.
+- **What we ask of a binding that sets a cap** (Meta, Google, Microsoft): `capCounter`, and the limit `facts.cap.counterMinor + moreMinor`. Meta's plan (Q41.1548, 2 and 4) and Google's (Q41.1535, 5) add `moreMinor` to a **live** counter: with 200.00 received, a reading of 59 minutes ago and 30.00 spent since, that lets out 30.00 too much. The core refuses such a
+  step (`limitMinor`), so nothing is overspent before the bindings follow, but no cap is set either.
+- **Facts of a binding, not lists of platforms**: `billedUnitMinor(currency)`, the smallest amount the platform bills (default 1), by which a value read back may be lower ("equal within one unit downwards": Meta, Google with JOD, TND, RSD).
+- **Fails closed**: a place of kind `platform` whose country nobody can read (`placeFound` answers null) is refused for a managed account.
 
 ## 16. Steps that can land alone
 

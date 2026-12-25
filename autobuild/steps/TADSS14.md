@@ -61,7 +61,7 @@ word is handed on.
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
-- **A read that fails is no reading** (TADT2, point 6): class `invalid`, wrong currency digits among them, ends the page with nothing
+- **A read that fails is no reading** (TADT2, point 6; wrong digits never leave, TADSS10d, and Google answers them with class `unknown`): class `invalid`, wrong currency digits among them, ends the page with nothing
   written; the row keeps its budget, status and `structure_read_at`. Only an answer that was read and shows no budget leads to
   "unknown".
 - A campaign of a person that is seen for the first time gets a row of `ads_budget_days` for every day since `from` on which it may have

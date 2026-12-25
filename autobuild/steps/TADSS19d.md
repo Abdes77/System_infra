@@ -67,9 +67,12 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
   asked. `notStoppable`: a connected account whose sign-in has run out while the plan lacks advertising (TADH-F8).
 - After a lost feature, as after `restricted`: `start` is the only way on; it asks terms, stage and money anew. The watch of a tenant in `starting` calls `settleBudget` and `settleState` (TADSS23).
 - In `starting`, the same version with the amount goes on where the call before stopped (contract section 14); "the same version again writes nothing" holds in `on`.
+- **`port_owed`** (contract section 14): every transaction that stops notes it, the answer of the port clears it; step 3 that does not find `starting` notes and calls the port's `stop` again. `start` in `on` ends the account stops with the reason `feature_off` whose keys are back, after the checks of a first start, and runs `resume` for them; nothing is charged.
 
 ## Done when
 
+- **`start` and `stop` crossed**: stop between the gate and the port, and between the port and step 3: the port was told to stop last, no renewal is planned (`summary().nextChargeOn` null), nothing runs; the process dies before the port hears of a stop: the next watch tells it. One platform's key gone and back while the tenant is `on`: `start` brings its campaigns back,
+  charges nothing, and does nothing while the key is still away; `start` in `starting` with newer terms and an amount: accepted, charged, started
 - **killed after each of the four steps** of contract section 14 (a fault seam), with a fake money: accepted and not charged stays so and the same call goes on; charged and not started becomes `on` by the event, and without an event by the next watch; stopped in between: nothing
   starts, the money stays in the funds; `start` twice at once and after a lost answer: one charge, one event; a returning customer with old terms: `terms_changed`, nothing charged; no amount in `off`: `no_budget`
 - `runningNow` in every state, in a workspace without the feature and with an account nobody can stop

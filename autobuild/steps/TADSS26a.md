@@ -26,6 +26,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
   packages/server-admin/src/procedures/advertising/tenant.ts, procedures/index.ts, audit.ts (added lines)
 - packages/server-admin/test/advertising/tenant.test.ts; rows in the matrix, coverage and gate tests; packages/server/src/index.ts
   (exports)
+- packages/server-admin/src/auth/names.ts, index.ts: `staffDisplayNames`; packages/server-admin/test/auth/staff-display-names.test.ts
 
 ## Do not change
 
@@ -57,12 +58,12 @@ start it, each with its own permission and two audit rows, and never wait for a 
   the dearest rate, null when nobody can say; it is staff's to see and no tenant's.
 - Every member of TADSS25a's form of `tenant.get` is filled whole, `funds` from the port's `summary`, so that the screen "One tenant"
   needs no second call.
-- **Names beside staff ids** (TADSS25a): `staffNames` of packages/server-admin/src/auth/names.ts, read once per answer; it falls back to the email address, so a name with an `@` is answered as null. Only for ids the answer holds anyway.
+- **Names beside staff ids** (TADSS25a): `staffNames` answers the **email address** when a name is blank, so it is not used. New in packages/server-admin/src/auth/names.ts: `staffDisplayNames(ids: readonly string[]): Promise<Map<string, string | null>>`, the rule of `staffDisplayName` (trimmed; null when blank or holding an address, by the file's own `EMAIL`; null for an unknown id), one query, read once per answer. The two functions there stay word for word. Only for ids the answer holds anyway.
 - **The money is mounted as `funds`**, `{ ...advertisingFunds.funds, fees: advertisingFunds.fees }`, the old name stays (TADSS25a). Without TADY in `main`: a line under `Open points:` with this very text.
 
 ## Done when
 
-- a stop, a limit and a mode set by two staff members: each name beside its id for the role `support`, which may not list staff; a member whose name is empty or an address: null, and no address anywhere in the answer; and: `tenant.get` with fees of two platforms, with a month without a reading (null), without the funds port
+- a stop, a limit and a mode set by two staff members: each name beside its id for the role `support`, which may not list staff; a blank name, a name that is an address, one that contains one, an unknown id: null, and no address anywhere in the answer; and: `tenant.get` with fees of two platforms, with a month without a reading (null), without the funds port
 - a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none
 - `support` can read and do nothing else; a staff member with `advertising.manage` alone changes no limit and no ceiling
 
@@ -70,7 +71,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
 - an account of tenant B under tenant A's id: not found
 - the tenant's audit row and the staff audit row of each change
 - `node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising/tenant.test.ts
-  packages/server-admin/test/staff-roles/matrix.test.ts packages/api-contract-admin/test/contract.test.ts
+  packages/server-admin/test/staff-roles/matrix.test.ts packages/api-contract-admin/test/contract.test.ts packages/server-admin/test/auth/staff-display-names.test.ts
   packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts` passes, and so do the other commands of the plan for
   this step: `pnpm db:migrate`, `pnpm test packages/server-admin packages/api-contract-admin packages/db/test/platform`, `pnpm
   kpi:k2 --gate`

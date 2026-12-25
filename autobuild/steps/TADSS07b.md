@@ -64,8 +64,8 @@ kernel.
   differ from `TADS-part-a.md` these win:
 - `objectIds: readonly ObjectId[]` in place of `readonly string[]` (orders 510 and 456): `interface ObjectId { kind: ObjectIdKind; id:
   string }`, `type ObjectIdKind = 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form' | 'conversion' | 'identity' | 'place' |
-  'target' | 'image' | 'video' | 'dataset' | 'lead' | 'report' | 'task'`. Required and not optional, so that no binding can forget the
-  kind; nothing is built on the old form yet.
+  'target' | 'image' | 'video' | 'dataset' | 'lead' | 'report' | 'task' | 'billing_setup' | 'account_budget' | 'extension' | 'call_to_action'`. Required and not optional, so that no binding can forget the
+  kind; nothing is built on the old form yet. **The list is the result of a sweep** over every request in the fixtures of the five wires, read by the door's own `named()` (the table is in TADSS10d): without `billing_setup` and `account_budget` no cap could leave at Google.
 - `ApplyFacts.account` is **always there, for every kind of change** (TADT2, point 1: `nextStep` is pure and must know whether the row
   is managed): `{ origin: 'managed' | 'connected'; currency: string; spentMinor: number | null; shareLeftMinor: number | null }`.
   `shareLeftMinor` is **after** the reserve for the platform's fee (contract section 11): a binding takes nothing off again.
@@ -86,6 +86,8 @@ kernel.
   of the same shape fit it as they are.
 - **`ApplyFacts.effect: SpendEffect | null`** of `@erp/ads` (contract section 13); **`ApplyFacts.foundPlaces`** (section 15). `FactPlace.label` is the platform's stored answer too. `loadFacts` fills `campaign` with `targeting.places` as the plan has them, `account`, `effect`, `places` and
   `foundPlaces` **before the first `nextStep`** (TADSS09b, 16): the comment of each member says so.
+- **The cap** (contract sections 12 and 15): `AdsBinding.capCounter?(ctx, facts): ApplyStep`, a read whose `keep` gives `{ counterMinor: number; limitMinor: number | null }`; `ApplyFacts.cap?: { counterMinor: number; counterAt: string } | null` (of the reading the change was worked out from); `ApplyStep.limitMinor?: number`, which every changing
+  step of `set_account_cap` must give. Start-up throws for `capAvailable` without `capCounter`. `AdsBinding.billedUnitMinor?(currency: string): number`.
 - `readBack` of a step holds for `after: 'repeat'` too: a pause is confirmed with it when it is given (LinkedIn's `readState`).
 - **Registering and the seam for tests**: contract section 15, `markWrapped`, `bareOf`, `registerAdsBinding` that throws `bare_binding`, `setAdsBindingForTests`. The entry `{ binding, live, raising, isUsPlace, start?, hardLimit? }` is TADR's type, in TADR's file.
 - `text-lengths.test.ts` is the test of Q41.1197, word for word: all pairs that `@erp/ads` and `@erp/ads-text` both have are equal (26 today), the first rule of a field counts; it lists the three second rules by name, so that a fourth shows.
@@ -100,7 +102,7 @@ kernel.
 
 ## Done when
 
-- a planted bare registration throws `bare_binding`, and so does a second one of a platform; `wrapped-only.test.ts` finds a planted call outside `platforms/`; `seams.test.ts`: the seam works with `APP_ENV=test`, throws in a child process with `APP_ENV=production`, and no file
+- a binding with `capAvailable` and without `capCounter` throws at start-up; and: a planted bare registration throws `bare_binding`, and so does a second one of a platform; `wrapped-only.test.ts` finds a planted call outside `platforms/`; `seams.test.ts`: the seam works with `APP_ENV=test`, throws in a child process with `APP_ENV=production`, and no file
   below `src/` calls it; `text-lengths.test.ts`; and: type tests: a bare text in `objectIds` does not compile; facts without `account` do not; the operation of TADT2S02b (its types copied
   into the test) fits `countrySpend`; the six declarations of the platform are one set, and a planted seventh in the server fails
 - a binding with every new member and one with none are both accepted; a type test holds the names of all members of Q41.1103 and

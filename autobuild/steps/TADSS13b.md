@@ -20,7 +20,7 @@ the figures of the guard. One pure rule says which cap an account gets, and when
 
 ## Owns
 
-- packages/server/src/advertising/limits/ads-needs.ts, limits/share-left.ts, limits/cap.ts
+- packages/server/src/advertising/limits/ads-needs.ts, limits/share-left.ts, limits/cap.ts; changes/journal.ts (`isCapUnderWay` and its SQL)
 - packages/server/test/advertising/limits/{ads-needs,share-left,cap}.test.ts
 
 ## Do not change
@@ -53,14 +53,17 @@ the figures of the guard. One pure rule says which cap an account gets, and when
   off again; `adsNeeds`, the guard, `notBookedMinor`, `leftMinor` and the ceiling do not know it.
 - A platform without rows in the table: null, so no cap, never the full share.
 - The held-back part is not lost: with 100.00 received and 95.23 spent the next answer is 4.54, then 0.21. A test walks that down.
-- **`limits/cap.ts`** holds the rule of contract section 12, the whole of "The cap": pure `nextCaps(facts, { daily })` and `capMayLeave(facts, accountId, moreMinor)`, and `capFacts(tx, { now })`, which reads the last applied cap, those
-  written and under way and those sent today from `ads_changes`. TADSS15c claims with it, TADSS20b proposes with it; nobody else decides on a cap.
+- **`limits/cap.ts`** holds the rule of contract section 12, the whole of "The cap": pure `nextCaps(facts)`, `capMayLeave(facts, accountId, moreMinor)` and `capEffect(facts, accountId, moreMinor)`, and `capFacts(tx, { now })`, which reads the counter of the newest reading (4116), the limit in force and the one before from `noted` of the applied caps, those
+  written and under way, those sent today, and whether a stop stands. TADSS15c claims with it, TADSS20b proposes with it, TADSS22b asks it after a reading; nobody else decides on a cap.
+- `isCapUnderWay` and its twin in SQL (changes/journal.ts) see `sending`, `unknown` and any open or recorded changing step (`open_step`, `partial`), **whatever its key**: today they look for the key `cap` alone, so Meta's cap after `cap_before` and Google's `propose_cap` in doubt count as not under way, and the run that would cancel them throws
+  (run on the branch). The cases of TADSS15a stay as they are.
 
 ## Done when
 
-- **`cap.test.ts`, sequences of one day**: 200,000 generated days (seeded, about a minute) of pay, late figure between writing and claiming, refund, stop, go on, stop before sending, changed split, spending and the daily run, with one to three accounts
-  at different rates; after every event the four sentences "What must always hold" of contract section 12. Each planted fault is found: a cancelled row counts as proposed; a raise that does not see the others' caps; a second cap only
-  after a payment; a lowering only from 5 %; no lowering for another account; the fee left out of the others' caps
+- **`cap.test.ts`, sequences of one day**: 200,000 generated days (seeded, about a minute) of pay, late figure between writing and claiming, spending nobody has read, refund, stop, go on, a cap that meets a stop at its claim, stop before sending, changed split, a cap in doubt and a counter that moves between its reading and the figures, with one to three accounts at
+  different rates; truth, counter and figures are three numbers; after every event the five sentences "What must always hold" of contract section 12. **Each planted fault is found**: a cancelled row counts as proposed; the live counter plus `moreMinor`; the limit before a lowering forgotten; of two caps the new one counts, not the higher; a raise that does not see the
+  others' caps; the fee left out of them; no lowering for another account; a shut account waits for a payment; a lowering only from 5 %; a cap proposed under a stop, and `refused` by it; `cap_full` that waits for an applied cap; no pause while a cap is in doubt
+- `isCapUnderWay` with Meta's, Google's and Microsoft's own keys in each state, in TypeScript and in SQL alike
 - 100.00 at 5 %: 95.23 with a plan of the United States only and with one of Austria; two accounts at two platforms, each with its own
   rate, together with their fees never more than what is left; the walk down to the last minor unit; a platform without rows: null; on
   31 December and 1 January

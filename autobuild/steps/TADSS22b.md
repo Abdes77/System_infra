@@ -72,11 +72,12 @@ The spending of every account is read when it is due, by whichever way its platf
 - A read that fails with class `invalid` (wrong currency digits) stores nothing and leaves `figures_read_at` as it is: never 0 spent.
 - The first reading begins on the first day of the platform's week that holds the 1st (TADK, point 23), and Meta's last 28 days are read
   again (10).
-- **A completed reading may set the cap free** (contract section 12): after a complete reading of level `account` of a managed account, in its transaction, `nextCaps(capFacts, { daily: false })` is asked; when it would write something, `end_days` is made due now. No amount is kept from it.
+- **The platform's counter** (contract section 12): a reading with the level `account` of a managed account whose binding has `capCounter` asks it **before its first page**, keeps it in the cursor and stores it with `completeRead` (`cap_counter_minor`, `cap_counter_at`). Without an answer the reading is complete and the counter stays as it was, with its instant.
+- **A completed reading may set a cap free**, that of **any** account of the tenant: in its transaction `nextCaps(capFacts)` is asked for the tenant; when it would write or end something, `end_days` is made due now. No amount is kept from it.
 
 ## Done when
 
-- money arrives with a reading 61 minutes old: figures are read, then the cap is proposed and sent, in the same hour; a reading after which nothing is to be done makes nothing due; and: wrong digits in the middle of a reading: no figure, no complete reading, `accountSpent` null; and: a report that says `done` without a
+- the counter is asked before the first page also when the reading is resumed, and is never newer than the figures it stands with; after a reading of A only, a cap of B that is too high now is lowered in the same hour; money arrives with a reading 61 minutes old: figures are read, then the cap is proposed and sent, in the same hour; a reading after which nothing is to be done makes nothing due; and: wrong digits in the middle of a reading: no figure, no complete reading, `accountSpent` null; and: a report that says `done` without a
   link
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
