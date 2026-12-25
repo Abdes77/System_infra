@@ -1305,12 +1305,10 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
 
 describe('TSCH2S07b: bookings written while the swap of S runs', () => {
   const SCHEDULE = { schedule_holds: {}, schedule_settings: { leaveOut: ['version'] } };
-  let preview: string | undefined;
 
-  /** A real run of S (all of them of one dry run), taken to its swap. */
+  /** A real run of S (each of its own dry run: one starts one restore), taken to its swap. */
   async function toSwapping(): Promise<string> {
-    const runId = await realRun(s, preview);
-    preview ??= String((await loadRestoreRun(runId))?.previewId);
+    const runId = await realRun(s);
     await stepUntil(runId, (x) => x.state === 'swapping');
     return runId;
   }
