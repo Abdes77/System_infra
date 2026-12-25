@@ -26,7 +26,10 @@ import type { RouteModule } from './types.ts';
 export type { RouteModule } from './types.ts';
 /** `GET /api/health/ready` with the real facts. */
 export const readinessRoute: RouteModule = readinessRouteWith(() =>
-  gatherReadinessFacts({ signInWithoutAddress: () => signInWithoutAddress(authDb('client')) }),
+  gatherReadinessFacts({
+    signInWithoutAddress: () => signInWithoutAddress(authDb('client')),
+    signInCodesByMail: true,
+  }),
 );
 export const routes: readonly RouteModule[] = [
   healthRoute,

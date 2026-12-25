@@ -12,6 +12,7 @@ import {
   type Queue,
   type QueueName,
 } from '@erp/db/queue';
+import { missingMailSettings } from '../adapters/email.ts';
 import { scanMode } from '../adapters/scan.ts';
 import { scrubError } from '../adapters/scrub.ts';
 import { refusalApplies } from '../domain.ts';
@@ -34,6 +35,11 @@ export interface ReadinessDeps {
    * bundle holds none of its code (check `deploy-build`).
    */
   signInWithoutAddress?: () => Promise<boolean | null>;
+  /**
+   * Whether this process signs people in by an emailed code. Given by the client app, whose sign-in
+   * always offers it (`SIGNIN_METHODS` only adds others); without it the fact is null.
+   */
+  signInCodesByMail?: boolean;
   /** The environment the settings and the queue's configuration are read from. */
   env?: NodeJS.ProcessEnv;
   /** The clock of the one-hour window of dead jobs. */
@@ -216,6 +222,14 @@ function missingConfiguration(env: NodeJS.ProcessEnv): string[] {
   return names;
 }
 
+/** The names of the mail settings production lacks for its sign-in codes; [] outside production. */
+function mailFact(deps: ReadinessDeps, env: NodeJS.ProcessEnv): string[] | null {
+  if (deps.signInCodesByMail !== true) return null;
+  const names = refusalApplies(env) ? missingMailSettings(env) : [];
+  if (names.length > 0) console.error('health: mail_missing', names);
+  return names;
+}
+
 /** Whether sign-in requests share the count of those without an address; null when unreadable. */
 async function addressFact(deps: ReadinessDeps, deadlineMs: number): Promise<boolean | null> {
   const read = deps.signInWithoutAddress;
@@ -250,5 +264,6 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     ...queue,
     missingConfiguration: missingConfiguration(env),
     signInWithoutAddress: withoutAddress,
+    missingMailSettings: mailFact(deps, env),
   };
 }
