@@ -3,33 +3,55 @@
 Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-tip1`. The truth is
 `autobuild/state.json`; this page says what it does not.
 
-## State on 25 December 2026, 09:35 UTC
+## State on 25 December 2026, 20:45 UTC
 
-- Done and reviewed: TIP1S01, TIP1S02 (a678d6452; TIP8 and TIP2 may start from it).
-- Done and reviewed too: TIP1S15, the runner `tools/kpi/industry.mjs` (61163375c, sent to the chain
-  session for TIP9, TIP10 and TIP14).
-- Done and reviewed too: TIP1S16, the finish of the words.
-- Done and reviewed too: TIP1S04 (patterns).
-- Done and reviewed too: TIP1S03 (sections). Then main is merged, then TIP1S05.
-- Then, in the order of the plan: S05, S06, S07 (TIP8 waits for S05 to S07), S12, S08,
-  S09, S10, S11, S13, S14.
+- 15 of 16 steps are built, reviewed and pushed: all but TIP1S14 (documents, browser tests, full verify).
+- `main` c235e15c79f8198316a0d669dd5bc975fbd083ed is merged (3fb1488b3); typecheck, lint, check and the
+  track's 1,006 tests passed there. The last full verify that passed is TIP1S13's, before that merge.
+- TIP1S14 is issued, base 3fb1488b3. Its documents are written and stand in the branch as a commit
+  "WIP, not reviewed". An independent reading asked for corrections (below); whether they are in, `git log`
+  and the documents say. Its browser run began at 20:40 UTC, its full verify comes after that.
+- The account's weekly limit was expected at about 21:10 UTC and opens again on Thursday 31 December,
+  13:00 UTC. The hourly check-in of the track (minute 16) stays and takes the work up again.
 
 ## To go on
 
-1. `pg_ctlcluster 16 main start`. In a new container also `pnpm install`, `pnpm db:setup`,
-   `pnpm db:migrate`.
-2. `node autobuild/ab.mjs start` (a new session: `takeover`), then the loop of
-   `autobuild/ORCHESTRATOR.md`. If the work of the step in hand is in the tree without a report, only its full verify
-   and its report are missing.
+1. `git fetch origin claude/final-build-tip1`, `pg_ctlcluster 16 main start`. In a new container also
+   `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`.
+2. `node autobuild/ab.mjs start` (a new session: `takeover`). It gives TIP1S14 out again, or asks for its gate.
+   - `autobuild/reports/TIP1S14.md` is there with `STATUS: DONE`: the gate, then the review.
+   - No report: the builder takes the tree as it is, checks the corrections below, and runs point 7 of its
+     brief again (browser tests, lint, check, full verify). The logs in `.tmp` are gone in a new container.
+3. The closing: `autobuild/CHAIN.md` step 6 a to e with difference 10 of `autobuild/CHAIN_F.md`: `ab.mjs finish`,
+   archive, delete `autobuild/specs/TIP1/`, merge `main` again, `pnpm verify`, `pnpm test:e2e`, both figures,
+   the reading of deleted files, a draft pull request, "ready" to the chain session with `Deploy: nothing`.
+   The track never merges its own pull request. The check-in goes only after the answer "merged".
+
+## Corrections TIP1S14 was asked for at 20:41 UTC
+
+1. HOWTO, "Add a pack": `pnpm verify` does run the 200 broken packs (`tools/kpi/test/industry-packs.test.ts`);
+   a change that moves an index is repaired in `tools/kpi/industry/packs/broken.mjs`.
+2. HOWTO, "Retire, never remove": take a retired field out of `required`, a retired identifier out of `main`;
+   `checkPack` does not ask for it. Also for TIP2 and TIP13, and a line in DECISIONS.
+3. HUMAN_TODO TIP1-2 and BUILD_REPORT: BT-1 and BT-2 name what TIP9S03 found about ISO 10087:2006; VEH-5 says
+   "the DVLA format".
+4. ARCHITECTURE: `group`, `unitOf`, `required` and `retired` are not in the objects of a pack; `sftp://` is seen.
+5. The report, for the chain session: TIP1-F14-C1 (the measure `count`: `checkPack` wants a text,
+   `measureUnitFits` of `@erp/units` only `null`); `helperKind` for TIP13; `nav-icons.ts` for TIP12; branches
+   whose words `neutral-words` will refuse (tws11, tadm-e, tadm-c, tada-d). The chain session has the first and
+   the last already.
 
 ## What is good to know
 
-- One full verify takes 45 to 56 minutes on 4 CPUs (about 96,900 tests). `fsync` is off on the local test
-  database (docs/DECISIONS.md).
-- The plan tool refuses changes while a step is issued, and a passed gate issues the next step at
-  once. To correct briefs: `ab.mjs pause <reason>` before the last gate of a step, then the gate,
-  the corrections, `replan`, `resume`.
-- `main` is merged once, at closing (`autobuild/CHAIN.md`, step 6 b), not before TIP1S14.
-- The web-fetch tool fails in this container; `curl` works for most hosts. The facts of the packs
-  were read on 25 December and stand in the briefs of TIP1S09 and TIP1S10.
+- One full verify takes 50 to 57 minutes on 4 CPUs (about 115,400 tests before the merge). `fsync` is off on
+  the local test database (docs/DECISIONS.md).
+- The plan tool refuses changes while a step is issued, and a passed gate issues the next step at once. To
+  correct briefs: `ab.mjs pause <reason>` before the last gate of a step, then the gate, the corrections,
+  `replan`, `resume`.
+- After every merge of `main`: `node tools/checks/neutral-words.mjs`. A word that is right gets an exception with
+  file, number and reason in `tools/checks/neutral-words-allow.json`.
+- In a merge both sides stay in docs/DECISIONS.md, docs/KPI_LOG.md and autobuild/kpi.json.
+- Findings for the keeper: TIP1-F1 (`packages/server/test/scim/harden.test.ts` line 409) and TIP1-F2
+  (`packages/records/test/rollup/store-answer.test.ts`, 5 s), each red once in a full run and green alone.
+- The web-fetch tool fails in this container; `curl` works for most hosts.
 - No line of `FABLE_OWED.md`: no step of this track is on the list of `COORDINATION.md` section 13.

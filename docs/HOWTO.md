@@ -3872,3 +3872,70 @@ of modules on a record's page"). Adding one changes no page.
 6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
    `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
    outside tests.
+
+## Add a pack
+
+(Track TIP1; `docs/ARCHITECTURE.md`, "Industry packs: the format".)
+
+1. Create `packages/industry-packs/packs/<key>.json` (key `[a-z][a-z0-9_]{0,29}`, the name of the file). Take a
+   shipped pack as the model. The `prefix` is 2 to 5 letters, not in `RESERVED_PREFIXES`, and every key the pack
+   defines begins with it and an underscore.
+2. Make each field's `id` once with `newId()` of `@erp/db/id` and never change it. An option's `id` is a key.
+3. Every fact the pack rests on (a number's form, a check digit) gets a row with its source in
+   `docs/research/dealership/pack-facts.md`, with `confirmed: false` when the source was not opened or does not say
+   it. No text is copied from a source, and no tax rate is ever written.
+4. Add one import and one entry to `packages/industry-packs/packs/index.ts`, in the order the registry gives them.
+5. Run `pnpm test packages/industry-packs`. `test/shipped.test.ts` takes the new pack in by itself (check, file
+   name, all words, icons) and KIP1 counts it as a good pack; write `test/packs/<key>.test.ts` for what it says.
+6. **Retire, never remove**: after a pack is published, a field, class, identifier, piece of equipment or option
+   gets `"retired": true`; `checkPack(next, before)` refuses a removal. Also take a retired field out of every
+   class's `required`, and a retired identifier out of every `main` (name another or `null`): `checkPack` does not
+   ask for it, and a new unit of such a class could never become ready.
+
+**When `neutral-words` is red** (`pnpm check`, or `node tools/checks/neutral-words.mjs`; also for code that
+has nothing to do with packs, for example after a merge): each line `<file>:<line>: "<word>" (...)` names a place
+of an industry's word outside `packs/` and `fixtures/`. In code and texts of the platform use a neutral word
+instead. Where the word is right (the content of a list, the name of a general icon), add an exception to
+`tools/checks/neutral-words-allow.json`: `{ "file": "<file>", "words": { "<word>": <number of places> },
+"reason": "<why it is right>" }`, one entry per file, the number exact (it is checked both ways). A new industry
+word that the check shall refuse goes into the list `tools/checks/neutral-words.json`, not into the exceptions.
+
+**After any change of a pack run `node tools/kpi/industry.mjs --only KIP1 --gate`**: its 160 changes stand at fixed
+places of the three packs, and a change of a pack that moves an index is repaired in
+`tools/kpi/industry/packs/broken.mjs`. `pnpm verify` shows it through `tools/kpi/test/industry-packs.test.ts`,
+which runs the same 200 packs; the command shows it in seconds.
+
+## Add a word
+
+1. Add a file in `packages/industry-packs/src/words/` with one `defineWord(key, { en, sv })` per word, all five
+   forms each, neutral words only.
+2. Import it in `src/words/index.ts` and add its list to `wordTable([...])`.
+3. Add a row per word to `TABLE` in `test/words.test.ts`. A pack that gives the word also changes its content test
+   in `test/packs/`.
+4. Never put an adjective or pronoun beside a word, because Swedish would need the word's gender. A text names a
+   form as `$t(words:<word>.<form>)`. Run `pnpm test packages/industry-packs`.
+
+## Add a section to the pack
+
+1. Add one file in `packages/industry-packs/src/sections/` with
+   `export const x = defineSection('<key>', '<module>', (refs) => <zod schema>, <neutral value>)`. The key has
+   small letters, digits and underscores; the module is one of `MODULE_KEYS`.
+2. Add it to `sectionTable([...])` in `src/sections/index.ts` (one line).
+3. Use only the helpers for amounts, percentages, links and another package's check (`startingAmount`,
+   `startingPercent`, `outsideLink`, `checkedBy`) and `classRef`, `fieldRef`, `identifierRef` for what the pack
+   names. `schemaRules` (run for every section by `test/sections.test.ts`) refuses an object that is not strict,
+   numbers and texts under money or tax names, a number under a free key and a default nobody checked.
+4. The neutral value is what counts without a pack or without the section; `defineSection` throws when it is
+   refused. Run `pnpm test packages/industry-packs`.
+
+## Add a figure of the industry parts
+
+1. Add one file `tools/kpi/industry/KIP<n>.mjs` with `id` (the file's name), `track`, `title`, `figures` (1 to 8 of
+   `{ key, says, atMost | atLeast | exactly, unit? }`, the first is the main value) and
+   `async measure({ root, quick, log })`, which answers `{ values, detail? }` or `{ notMeasured }`; no work at
+   import. Helpers go in `tools/kpi/industry/<name>/`; any other name in the folder fails every run.
+2. The runner judges: a value that is missing, not finite or outside its target, or an undeclared key, is a miss.
+   Run `node tools/kpi/industry.mjs --only KIP<n> --gate` (`--quick` while repairing, `--no-write` in a gate,
+   `--list` for all).
+3. The reading is stored as `<track>-KIP<n>` in `autobuild/kpi.json` with a row of `docs/KPI_LOG.md`. Whoever widens
+   a figure adds to `figures` and keeps the file's `id` and `track`.

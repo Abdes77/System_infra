@@ -47,6 +47,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
+| `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -76,6 +77,7 @@ intake-docs   -> (none)
 experiments   -> (none)
 ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
+industry-packs -> (none)          (track TIP1; imports only `zod`; no package may import it yet)
 posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
@@ -116,6 +118,10 @@ When a server comes to import it, the rule must name its entries (`.`, `./testin
 Track TWS7 changed two checks, narrowly: `no-crm-code` allows the exact words `contact`, `company` and `companies` under
 `packages/site/src/` (`deal` stays refused), and `egress-only` leaves out the browser places of `packages/site`, which the check
 `site-script` holds instead; server code may name a file of those places only with `import type`.
+
+`industry-packs` (track TIP1) is pure and imports only `zod`, no other package of the workspace. `apps/client` and
+`apps/admin` may import it by the general rule for apps and none does yet; no package may. TIP8 and TIP11 add
+`config` and `server`.
 
 Files under `packages/*/test/**` and `tools/**` are exempt from this table (a test may import
 any package's test helpers), but never from the client/staff rule below.
@@ -4448,6 +4454,8 @@ built", and `pnpm accept:run` uses the same rule.
 | KWS1 (track TWS7) | `node tools/kpi/sites.mjs --only KWS1` (`--gate` exits 1 on a miss) | speed and weight of the example sites: Lighthouse on its simulated phone, five runs a page, the median, over the front page and the heaviest other page of each site in its default language (at least 95 points, largest content at most 1,800 ms), and the gzipped HTML, style sheet and script of every page (at most 60,000 bytes, the script at most 15,000) |
 | KWS2 (track TWS7) | `node tools/kpi/sites.mjs --only KWS2` | axe-core violations over every part, variant, design and direction, at 390 px, with the menu open and at 1,280 px (target 0) |
 | KWS3 (track TWS7) | `node tools/kpi/sites.mjs --only KWS3` | 8,000 hostile and 2,000 broken documents, rendered and read, 200 of the pages in Chromium too: `{ documents, exceptions, intrusions }` (target 10,000, 0, 0; each part in at least 200 pages) |
+| KIP1 (track TIP1) | `node tools/kpi/industry.mjs --only KIP1` (`--gate` exits 1 on a miss) | broken industry packs accepted and good ones refused (`tools/kpi/industry/KIP1.mjs`): 200 broken packs, the 40 attempts of the package and 160 made by one change each of a shipped pack (`tools/kpi/industry/packs/broken.mjs`), and the shipped packs as the good ones; broken accepted, good refused and refused with another answer than expected (target 0, 0, 0); `TIP1-KIP1` in `autobuild/kpi.json` |
+| KIP2 (track TIP1) | `node tools/kpi/industry.mjs --only KIP2` (`--gate` exits 1 on a miss) | places with an industry's word outside the packs that no exception names (`tools/kpi/industry/KIP2.mjs`): the output of `tools/checks/neutral-words.mjs`, after a probe that it still finds the word of its fixture, over at least 2,000 files (target 0); `TIP1-KIP2` in `autobuild/kpi.json` |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
@@ -14195,3 +14203,96 @@ calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, no
 
 **Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
 `detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).
+
+## Industry packs: the format (track TIP1)
+
+`packages/industry-packs` (`@erp/industry-packs`) holds industry packs: JSON that gives a company its industry's
+words, classes of units, fields and states. Nothing imports it yet. The package is pure: no Node built-in, no input
+or output, no clock, no randomness; it imports `zod` and nothing else, and plain `node` loads it by type stripping.
+`test/imports.test.ts` holds the import rule. A pack is data and can never be code, a formula, a tax rate, a price
+in force, an address the server calls, a permission or a reference to records; it cannot switch on a module that
+needs a person's consent (`market`). Every lookup by a key that a pack or a text brings asks for an own member.
+
+The files of `src`: `index.ts` (the public names, each by name), `types.ts`, `lists.ts` (closed lists, limits,
+issue codes), `icons.ts`, `path.ts` (the place of an issue), `words/` (`define`, `unit`, `index`, `resolve`,
+`capital`), `sections/` (`define`, `helpers`, `refs`, `issues`, `address`, `schema-rules`, `index`, `suppliers`),
+`check/` (`plain`, `shape`, `rules`, `versions`, `index`), `condition.ts`, `objects.ts`, `pattern.ts`,
+`registry.ts`, `packs.ts`, and for tests only `testing.ts` and `attempts.ts`.
+
+**Words.** Ten words (unit, seller, buyer, owner, branch, identifier, intake, usage, price, equipment), each with a
+neutral form in English and Swedish and five forms (`one`, `many`, `a`, `the`, `theMany`); code makes five more with
+a capital first letter. `wordsFor(pack, language)` answers all ten forms of every word, form by form from the first
+of: the pack's in the language and in ever shorter tags (`sv-FI`, `sv`, compared without case), the neutral word
+along the same tags, the pack's English, the neutral English. A text names a form as `$t(words:<word>.<form>)`;
+`resolveWords` replaces the known ones in one pass, so a text is resolved once, and `wordsIn` lists every such place
+and says whether it is known.
+
+**Sections.** A section is the part of a pack that belongs to a module: `defineSection(key, module, schema,
+neutral)` and one entry in `sections/index.ts`; today `suppliers`. A schema gets the pack's `PackRefs`. An amount
+enters only through `startingAmount` (minor units with a currency, once per currency), a percentage only through
+`startingPercent` (a decimal text), both proposals and never a tax rate; a link a person opens only through
+`outsideLink` (`https`, a plain host, only the placeholders `{maker}`, `{model}`, `{variant}`, `{year}`); a part
+another package judges through `checkedBy`; a class, field or identifier only through `classRef`, `fieldRef` and
+`identifierRef`. `schemaRules` proves it for every section and refuses: an object that is not strict; a kind of
+schema outside its list; a number under a name that says rate, price, amount, fee, cost, percent, interest, tax or
+vat; a free text whose own name says so; a number under a free record key; a starting value under tax or vat; and
+a default that its schema or a helper never checked.
+
+**What reads as an address.** `looksLikeAddress` reads a text after NFKC, in lower case and without hidden signs:
+`://`, a scheme or `//`, `\\`, `www.`, `x@y.z`, an IPv4 address, `localhost`, and a dotted name that reads as a host
+(by the length of its labels and what follows), with a short list of abbreviations (`reg.nr`, `org.nr` and others). Every text and record key
+of a pack is read, except values in a closed form that is good (such as a role `unit.<key>`) and the `url` of an
+accepted link. Known and not seen (`docs/DECISIONS.md`, `TIP1S03` and `TIP1S11`): one-letter hosts with a
+two-letter ending without a path (`t.me`), other schemes without `//` (`sip:bob`), encoded dots, a scheme behind `/`, a
+host made of symbols, an identifier in the host of a link, personal data in the query of a link, code-like text in
+names and `ai.about`, and Unicode tag characters in `ai.about`. Numbers written with separators pass in a link.
+
+**The check.** `checkPack(input, before?, refs?)` answers every issue with its `path` and a stable code
+(`PACK_ISSUE_CODES`), sorted and frozen, and never throws. Stages: (1) a plain copy under a budget
+(`not_plain_data`, `too_large`, limits in `PACK_LIMITS`); if it fails, only its issues are answered; (2) `before`
+and `refs` are copied, and what cannot be read or compared is told at `@before` or `@refs`; (3) the form of every member,
+words and sections; (4) the rules between places (prefix, duplicates, what a class lists, sizes); (5) with `refs`
+(`ModuleRef` per module), `unknown_role`, `unknown_type` and `not_extensible`; (6) the walk for addresses;
+(7) what differs from `before`. At most 1,000 different issues are told. `packRefs(pack)` gives a section's refs.
+
+**Versions.** Fields are matched by `id`, everything else by `key`. A later version may add, retire and take a
+retirement back, change names, words, icons, order, group, `indexed`, patterns, checks, the lists of a class,
+`required` and `publicFields`, and drop a word, module, role set, section or state word. It may not drop a field,
+class, identifier, piece of equipment or option (`removed_*`), change the pack's key or prefix or a field's key
+(`key_changed`), or change a field's type or `on`, or a class's `measure` or `measureUnit` (`type_changed`).
+
+**Patterns.** An identifier's pattern has a small grammar (literals, classes such as `[A-Z0-9]`, `{n}` and
+`{n,m}`, always the whole value). `parsePattern` turns it into data and `matchesPattern` walks it without
+backtracking, so text of a pack never becomes a regular expression of the language: a hostile pattern cannot cost
+more than its length allows. `check` names a check digit (`iso3779`, `iso10087`); the arithmetic is not here.
+
+**Objects of a pack.** `packObjects(pack, modules)` answers one frozen `field` object (`rev` 1, the shape of
+`ConfigObject`) for each field whose type a module has and opens to fields, with a `showWhen` of the form
+`IN(<class field>, ...)` made by `condition.ts` from the class keys; at most 10 per type keep `indexed`. Left out:
+a field of an unknown or closed type. Retired fields and options stay in, because records hold their values;
+`group`, `unitOf`, the classes' `required` and every `retired` mark are not in the objects, so who shows a unit
+asks the pack. No formula is counted. `publicUnitFields(pack, class)` is the class's `publicFields` without retired fields.
+
+**Registry.** `createPackRegistry(packs)` checks each pack alone, then keys, prefixes and field ids against each
+other (`duplicate` at the later pack), keeps frozen copies and throws one `PackRegistryError` with every issue.
+`shippedPacks()` is the registry of `PACKS`, made at the first call. `PACKS` is the unchecked list of the files.
+
+**The three packs** (`packs/*.json`, listed in `packs/index.ts`): `vehicles` (prefix `veh`) and `boats` (`bt`),
+each with 4 classes and 20 fields, and `services` (`srv`), which has no units and no fields. What the first two say
+about identification numbers rests on `docs/research/dealership/pack-facts.md`.
+
+**neutral-words** (`tools/checks/neutral-words.mjs`, list beside it) fails when an industry's word stands in code,
+catalogs, templates, migrations or online steps, in text or in a name. `packs/` and `fixtures/` are outside its
+areas. An exception (`neutral-words-allow.json`) names a file, each word with its exact number of places and a
+reason.
+
+**Figures of the industry parts.** `tools/kpi/industry.mjs` runs `tools/kpi/industry/KIP<n>.mjs`, judges each
+figure against its target itself and writes the reading `<track>-KIP<n>` to `autobuild/kpi.json` and a row to
+`docs/KPI_LOG.md`.
+
+**How each is proven.** `test/words.test.ts`, `resolve.test.ts`, `sections.test.ts`, `helpers.test.ts` and
+`address.test.ts` (words, sections, `schemaRules`, addresses); `check*.test.ts` and `versions.test.ts` (every code
+has a case); `pattern*.test.ts` (with a second matcher over random patterns); `objects.test.ts`,
+`condition.test.ts`, `registry*.test.ts`; `attempts.test.ts` (40 attempts to be more than data);
+`shipped.test.ts` and `test/packs/` (the three packs); KIP1 and KIP2 for the whole. Work that must stay linear is
+counted or compared at n and 4n, never timed against a clock.

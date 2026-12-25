@@ -1553,6 +1553,17 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
 
+### Part 48: the format of an industry pack
+
+- **TIP1-1** (a Swedish speaker): read the Swedish words of the three packs and of the neutral list once. The files: `packages/industry-packs/packs/vehicles.json`, `boats.json`, `services.json` and `packages/industry-packs/src/words/unit.ts`. Design 48 calls it 12.TIP-3; nothing waits for it.
+- **TIP1-2** (Claude, or a person who can open the source): the parts of the pack facts that were not confirmed; `docs/research/dealership/pack-facts.md` marks no whole row `confirmed: false`, so each is named with the fact it was left out of. Nothing waits for it.
+  VEH-1 (the number has 17 characters; used by `unit.identifiers[0].check` of vehicles): how countries other than the United States and the European Union number vehicles, and how motorcycles are numbered in the European Union.
+  VEH-2 (the ninth character is a check digit by law; same place): the same for other countries and for motorcycles in the European Union.
+  VEH-3 (17 characters from the model year 1981; `unit.identifiers[0].pattern` of vehicles): that numbers from before 1981 are shorter; the standard ISO 3779 was not read (paid).
+  VEH-5 (the DVLA format; `unit.identifiers[1].pattern`): that the DVLA format is that of Great Britain only, and the formats of other countries.
+  BT-1 (the parts of a European hull number; `unit.identifiers[0].pattern` of boats): that it has 14 characters, and the length of its parts (the harmonised standard was not read by the pack's step). `docs/DECISIONS.md` (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006: 14 characters (2 + 3 + 5 + 4). Left: confirm it at the source and enter it in pack-facts.md.
+  BT-2 (no law read names a check digit; `unit.identifiers[0].check` of boats): whether ISO 10087 has a check digit (paid, not read by the pack's step). `docs/DECISIONS.md` (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006: it fills all 14 characters, no check digit. Left: confirm it at the source and enter it in pack-facts.md.
+
 ### Part 49: buying and intake
 
 - **Accountant, Sweden** (before `buying.part_payment`, `buying.settlements` or `buying.consignment` is switched on for a customer): confirm in writing (1) that a unit taken in part payment is set off as a payment and the sale invoice shows full price and full tax; (2) what a self-made receipt for a purchase from a private person must contain, that such sellers may share one supplier record with the name on the bill and the receipt, and the tax code "purchase without tax"; (3) booking a loan larger than the value over a balance account, outside the scope of tax, and the text of that invoice; (4) consignment in own name with tax on the margin, in own name for a business owner, what the buyer's document must state when the unit is sold in the owner's name, and that an owner whose commission and costs are more than the price gets an invoice with tax over the rest. *Confirmed by:* the signed answer stored with the sources of the Swedish country pack, and its `version` raised.

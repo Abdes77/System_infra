@@ -642,6 +642,6 @@
     "value": 0,
     "target": "places with an industry word that no exception names at most 0",
     "pass": true,
-    "detail": "places with an industry word that no exception names 0; 2672 files, 15 exceptions"
+    "detail": "places with an industry word that no exception names 0; 3226 files, 19 exceptions"
   }
 }
