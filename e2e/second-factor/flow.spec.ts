@@ -106,18 +106,20 @@ test('the answer to the first code is lost: the codes are shown all the same', a
   await page.getByRole('button', { name: 'Set up' }).click();
   const secret = await keyOf(page);
   // The server's answer reaches the browser's cookies, but not the page.
-  const answered: number[] = [];
-  await page.route('**/api/auth/two-factor/verify-totp', async (route) => {
-    const response = await route.fetch();
-    answered.push(response.status());
-    await route.abort();
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      const response = await real(input, init);
+      if (!String(input).endsWith('/verify-totp')) return response;
+      document.documentElement.dataset.lost = String(response.status);
+      throw new TypeError('Failed to fetch');
+    };
   });
   await enter(page, totpCode(secret));
   await expect(view(page, 'codes')).toBeVisible();
-  expect(answered).toEqual([200]);
+  await expect(page.locator('html')).toHaveAttribute('data-lost', '200');
   const codes = await codesOf(page);
   expect(codes).toHaveLength(10);
-  await page.unrouteAll();
 
   // They work: a new sign-in with one of them.
   await page.getByLabel('I have saved these codes').click();
@@ -184,10 +186,9 @@ test('five wrong codes, and the sixth ends the sign-in; a new one works', async 
   await expect(page).toHaveURL(`http://${ACME}/login`);
 
   await signInOnPage(page, ACME, email);
+  await expect(view(page, 'code')).toBeVisible();
   // The step before is gone with its cookie.
-  const kept = (await page.context().cookies()).filter((c) => !/two_factor/.test(c.name));
   await page.context().clearCookies();
-  await page.context().addCookies(kept);
   await enter(page, totpCode(secret));
   await expect(view(page, 'ended')).toContainText('This sign-in has expired');
   await page.getByRole('button', { name: 'Sign in again' }).click();
