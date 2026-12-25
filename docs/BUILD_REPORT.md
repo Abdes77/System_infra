@@ -7609,7 +7609,8 @@ staff matrix.
   code and briefs, not run.
 - The page (TUI20).
 - Finding `TS10S-05-1` (503 after a committed staff change): read, not run, not repaired here.
-- The branch was 355 commits behind `origin/main`; the suites ran on the branch, not on a merge.
+- K3 to K7 were read on the branch 355 commits behind `origin/main`, not again on the merge. After the merges of
+  25 December `pnpm verify` (114,119 tests passed), K1 (0 leaks, 3,965 cases) and K2 (100 %, 23,904 cases) were run again.
 
 **Deferred.** The page (Q33.25), with its browser and accessibility tests, is built by track TUI20
 of part 59 (`autobuild/UI_DEFERRED.md`). The jobs that answer requests are track TS10B.
