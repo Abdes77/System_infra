@@ -96,8 +96,9 @@ function eachOnce(values: unknown[], max: number, length: number): string[] {
 
 function addressOf(value: unknown): BusinessProfileFacts['address'] {
   const from = objectOf(value);
+  // Whole lines: only the joined street is cut, or a later line would stand behind a cut one.
   const lines = listOf(from.addressLines)
-    .map((line) => cleanText(line, 200))
+    .map((line) => cleanText(line, Number.POSITIVE_INFINITY))
     .filter((line) => line !== null);
   const address = {
     country: cleanText(from.regionCode, 200),

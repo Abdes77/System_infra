@@ -39,6 +39,13 @@ describe('the rules without a case', () => {
     expect(cleanText('می\u200cرویم', 3)).toBe('می');
   });
 
+  it('a street over its limit is cut once, as a whole: no later line is joined to a cut one', () => {
+    const streetOf = (first: string) =>
+      factsOf({ storefrontAddress: { addressLines: [first, 'Suite 4'] } }).address?.street;
+    expect(streetOf(`${'a'.repeat(199)} b`)).toBe('a'.repeat(199));
+    expect(streetOf(`${'a'.repeat(192)}👨‍👩‍👧‍👦 b`)).toBe('a'.repeat(192));
+  });
+
   it('a half of a surrogate pair goes', () => {
     expect(cleanText('Harbour\ud800 Bikes', 200)).toBe('Harbour Bikes');
   });
@@ -88,6 +95,11 @@ describe('the rules without a case', () => {
   it('a website with a space inside is no fact', () => {
     expect(factsOf({ websiteUri: 'https://harbour-bikes.example/our shop' }).website).toBeNull();
     expect(factsOf({ websiteUri: 'https://harbour-bikes.example/\u200ashop' }).website).toBeNull();
+  });
+
+  it('a website with a user name alone, or with half of a surrogate pair, is no fact', () => {
+    expect(factsOf({ websiteUri: 'https://marta@harbour-bikes.example' }).website).toBeNull();
+    expect(factsOf({ websiteUri: 'https://harbour-bikes.example/\ud800' }).website).toBeNull();
   });
 
   it('a website with spaces around it is kept as written, trimmed', () => {

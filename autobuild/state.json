@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:43:44Z",
   "runner": "01LiNex4G8vra4gAcnGafEcB",
   "lean": true,
-  "current": {
-    "id": "TADQS03a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "39dacb46118c28c0256f79ea14abdce8db90d0cf",
-    "issued": false,
-    "issued_at": "2026-12-25T04:47:31Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADQS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TADQS03a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:36:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADQS03b": {
       "status": "todo",
@@ -106,5 +101,6 @@
     "TADQS14",
     "TADQS15"
   ],
-  "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE"
+  "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE",
+  "reason": "handover is written"
 }
