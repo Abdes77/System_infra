@@ -7189,7 +7189,7 @@ Track T15D added the foundations of posted documents: database guards, the regis
 | T15DS13 | Acceptance run of track T15D (KD1, KD2, K1 to K7, KA; full verify by the builder) | done |
 | T15DS14 | Documents: architecture, how-to, runbook, owner list, build report, decisions | done |
 
-Main was merged during the track; the fourth merge, of `main` 2e056ed73, has its own review (`autobuild/reports/T15Dmerge4.review.md`).
+Main was merged during the track; the fourth merge, of `main` 2e056ed73, has its own review (`autobuild/archive/T15D/reports/T15Dmerge4.review.md`).
 
 Readings at the start are of 73dab2b50 (`T15D-start` rows of `docs/KPI_LOG.md`); at the end, the last rows of T15DS13, `autobuild/kpi.json` and `docs/acceptance/suites.json`. These are later runs than some figures quoted in the T15DS13 report (for example K4 5118 requests there).
 
