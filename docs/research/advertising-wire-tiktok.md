@@ -627,3 +627,18 @@ budgets, and the spending in the reports is lower than the money that left.
 
 **Not confirmed:** whether a budget, `spend` or an account limit counts tax; which way holds for a business in the United States that is billed through
 our Business Center. TikTok's advertising terms could not be read (the page shows only a sign-in frame).
+
+## Spending by country
+
+Read on 25 December 2026 for orders 517 and 529 of the board, on TikTok's public documentation only. The numbers are pages of
+`https://business-api.tiktok.com/portal/docs?id=<number>`.
+
+- **The report can split spending by country:** dimension `country_code` of `GET /report/integrated/get/`, `report_type` `BASIC` (or `AUDIENCE`), at the
+  level of the account or the campaign, also with `stat_time_day` (1751443956638721; for `AUDIENCE` 1751454103714818). `spend` is supported with it
+  (1759239462689793). At most 30 days with `stat_time_day` (1740302848100353). It cannot be read by the hour.
+- **Whose country it is, is not said.** The field is explained as "Audience country or region code" (1740302848100353). No page says that it is the
+  country where the ad was shown, the one the person registered in or the one that was targeted.
+- **Unknown:** in `AUDIENCE` reports `None` means "Unknown" (1751454103714818). For `BASIC` no page names such a value.
+- **The sum:** no page says that the countries add up to the account's spending.
+- **Delay:** the pages differ: "30 minutes" (1738864894606337), about 11 hours (1738864850353154).
+- **Tax by country served:** nothing found. The one page that names a place for tax goes by the "contracting address" (`malaysia-dst`).

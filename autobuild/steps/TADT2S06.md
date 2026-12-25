@@ -73,6 +73,9 @@ Center stays shut out.
   `objects`, an empty list when it names nothing. For the two requests of a lead file the right `objects` are the form and the task (TADT2S16).
 - An entry changes nothing for Google, Meta, Microsoft and LinkedIn: their samples run unchanged.
 
+- **Spending by country** (contract 5.29): the request of `tiktokAds.readSpendByCountry` for a managed row. Its path is in the list; look whether the
+  dimension `country_code` passes. One attack test: the same request with another account's id.
+
 ## Done when
 
 - `cases --step TADT2S06` passes: every case of `attacks/door.json`

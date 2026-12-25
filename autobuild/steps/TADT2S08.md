@@ -50,7 +50,7 @@ name whether it raises, lowers, prepares or reads.
   `setBudget`, `setEndDay`, `manager.moveBalance`. `lowers`: `setStatus` paused and removed. `setup`: the three creates, **`createAd`** (no step may
   name it), `tiktokAds.createAdWithCallToAction`, `tiktokAds.createCallToAction`, `uploadImage`, `uploadVideo`, `setBid`, `createConversion`,
   `sendResults`, `manager.createAccount`, `managedExtras.closeAccount`. All others `read`, `managedExtras.listLinkedIdentities` and
-  `tiktokAds.readFixedBudget` among them.
+  `tiktokAds.readFixedBudget` and `tiktokAds.readSpendByCountry` among them.
 - `bindingReadiness('tiktok')`: `manager` true when `managerOf('tiktok')` has an id; `hardLimit` when, besides, `transfersPassed` is true; `differs`
   when a point says so. **How TADR's function learns `transfersPassed`:** `start.ts` exports the constant, and our line in `platforms/index.ts` hands
   it over in the member its entry type has for it (the report of TADT2S05 names it). When there is no such member: `STATUS: BLOCKED` with the need "an

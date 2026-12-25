@@ -524,6 +524,74 @@
    ]
   },
   {
+   "id": "TADT2S02b",
+   "title": "[after TADM] Spending by country",
+   "milestone": "M2",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Later it decides how much a surcharge by country may cost us, and a row left out makes that too low: opus on both sides. A step of its own, because TADT2S02 already holds the button, the budget and the digits.",
+   "depends_on": [
+    "TADT2S02"
+   ],
+   "covers": [
+    "Q41.1572"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tadm",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/ads-wire-tiktok packages/server/test/advertising/platforms/tiktok/speaker-countries.test.ts packages/server/test/advertising/platforms/tiktok/speaker.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S02b",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S02b 'Rule 14:' 'Provides:' 'Not confirmed:' 'Plan changes needed:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S02b",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
    "id": "TADT2S05",
    "title": "[after TADM, TADR] Check what was merged",
    "milestone": "M2",
@@ -534,6 +602,7 @@
    "depends_on": [
     "TADT2S01",
     "TADT2S02",
+    "TADT2S02b",
     "TADT2S04"
    ],
    "covers": [
@@ -608,6 +677,7 @@
    "why": "Tenant isolation in the only door out, shared by five platforms: opus, an independent opus review, then Fable review 1 on the same two files.",
    "depends_on": [
     "TADT2S02",
+    "TADT2S02b",
     "TADT2S05"
    ],
    "covers": [
@@ -779,6 +849,7 @@
    "why": "The second lock on transfers and the list of what raises: a mistake here moves money or hides a raise, so opus on both sides, and Fable review 2 reads it.",
    "depends_on": [
     "TADT2S02",
+    "TADT2S02b",
     "TADT2S05"
    ],
    "covers": [

@@ -66,7 +66,7 @@ one line `Changed after the full run:` that names every changed file by full pat
   node autobuild/steps/tadt2-checks.mjs needs <tracks>  # passes now
   node autobuild/ab.mjs resume && node autobuild/ab.mjs next
   ```
-  After TADT2S04: waits for `tadm`. After TADT2S02: waits for `tads tadh tadk tadm tadr`, then section 8, then `next`. `needs` fails for a name that
+  After TADT2S04: waits for `tadm`. After TADT2S02: straight on with TADT2S02b (`next`). After TADT2S02b: waits for `tads tadh tadk tadm tadr`, then section 8, then `next`. `needs` fails for a name that
   another track wrote differently though it is there: correct the word in `NEEDS` of the script before `replan`, never the rule. After each merge `C
   kinds` once 4198 exists.
 - **The branches since 24 December 2026**: names now end in `-c` or `-d`; where our texts say `[branch tadk]`, read today's branch. TADH is in `main`
@@ -265,6 +265,9 @@ No other pair: every later step uses the database, or needs the one before. At m
     `watchSpend` once more with the raise in `inFlight` before it sends one; a change leaves within 60 minutes of its verdict or is judged
     anew, and our waits (a video, an approval) can be longer: the raising step is judged after the wait, not before it. Over a limit even a cut can be
     refused; then the campaign is paused.
+29. **Spending by country** (order 529): `tiktokAds.readSpendByCountry` (TADT2S02b), a read beside the wire. It is on the same path as the figures.
+    TADT2S06 looks whether `transport/reach.ts` lets it through for a managed row, adds what is missing with an attack test, and TADT2S08 lists it as
+    `read`. TikTok calls the value the audience's country and does not say that the ad was shown there, so nobody may take it as proof of that.
 
 ## 6. Names and shapes
 
