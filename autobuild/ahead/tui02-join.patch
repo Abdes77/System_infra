@@ -1,191 +1,1071 @@
-diff --git a/packages/builder/src/forms/ExprEditor.tsx b/packages/builder/src/forms/ExprEditor.tsx
-index db26e0396..f20a91a85 100644
---- a/packages/builder/src/forms/ExprEditor.tsx
-+++ b/packages/builder/src/forms/ExprEditor.tsx
-@@ -27,6 +27,8 @@ export interface ExprEditorProps {
-   typeId?: string | undefined;
-   label?: string | undefined;
-   errors?: readonly string[];
-+  /** Ids of fields that are not offered. Keep it the same object while its content is. */
-+  omit?: ReadonlySet<string> | undefined;
- }
- 
- const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
-@@ -34,11 +36,15 @@ const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
- /** A filter offers what its own conversion reads; a new yes or no stands at "no", as before. */
- const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
- 
--export function ExprEditor({ value, onChange, typeId, label, errors = [] }: ExprEditorProps) {
-+export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
-   const { t } = useTranslation('builder');
-   const { recordTypes } = useLookups();
-   const scope = useTypeScope();
--  const type = recordTypes.find((r) => r.id === (typeId ?? scope));
-+  const found = recordTypes.find((r) => r.id === (typeId ?? scope));
-+  const type = useMemo(
-+    () => found && { ...found, fields: found.fields.filter((f) => !omit?.has(f.id)) },
-+    [found, omit],
-+  );
- 
-   const ruleFields: RuleField[] = useMemo(
-     () =>
-diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
-index 43500b288..d71a9c774 100644
---- a/tools/seed/index.mjs
-+++ b/tools/seed/index.mjs
-@@ -8,6 +8,9 @@
- //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
- //                 of that name, ten records per record type; acme also has sales2@acme.test
- //                 (for tests that change roles) and branding (logo and two colours)
-+//   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
-+//                 `core` and `org.units`, not public) without an override: the browser tests that
-+//                 need a workspace without a feature sign in here (e2e/README.md)
- //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
- //                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
- //                 network and the audit log
-@@ -188,6 +191,9 @@ export function valueFor(field, type, i, ctx) {
-     case 'orgUnit':
-       // A unit id must name a live unit of the tenant; the seed makes none.
-       return null;
-+    case 'legalEntity':
-+      // An entity id must name a legal entity of the tenant; the seed gives none.
-+      return null;
-     case 'user':
-       return ctx.ownerId;
-     case 'email':
-@@ -249,7 +255,7 @@ async function main({ storage, target }) {
-   const { loadDbEnv } = await import('../../packages/db/src/env.ts');
-   const db = await import('../../packages/db/src/index.ts');
-   const { newId } = await import('../../packages/db/src/id.ts');
--  const { seedPlatform } = await import('./platform.mjs');
-+  const { BASIC_PLAN, seedPlan, seedPlatform } = await import('./platform.mjs');
-   const { seedTemplate, templateFolders } = await import('./templates.mjs');
-   const server = await import('../../packages/server/src/auth/index.ts');
-   const { instanceOf } = await import('../../packages/server/src/auth/instance.ts');
-@@ -267,7 +273,8 @@ async function main({ storage, target }) {
-   const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
-   try {
-     const r = await seedPlatform(sql);
--    console.log(`seed: ${r.features} features, plan ${r.plan}`);
-+    await sql.begin((tx) => seedPlan(tx, BASIC_PLAN));
-+    console.log(`seed: ${r.features} features, plans ${r.plan} and ${BASIC_PLAN.key}`);
-     const conn = {
-       query: async (text, params = []) => (await sql.unsafe(text, params)).map((x) => ({ ...x })),
-     };
-@@ -306,7 +313,7 @@ async function main({ storage, target }) {
-     return id;
-   }
- 
--  async function ensureTenant(name, ownerId) {
-+  async function ensureTenant(name, ownerId, planKey = PLAN) {
-     const host = hostOf(name);
-     const found = await platform.resolve_host(host);
-     if (found) return found.tenantId;
-@@ -316,7 +323,7 @@ async function main({ storage, target }) {
-       userId: ownerId,
-       companyName: cap(name),
-       subdomain: name,
--      planKey: PLAN,
-+      planKey,
-       seats: SEATS,
-     });
-     return (await provision(signup.id, { domain: tenantHostDomain(), configStorage: storage }))
-@@ -394,9 +401,9 @@ async function main({ storage, target }) {
-     return made;
-   }
- 
--  async function seedCrmTenant(name, extraUsers) {
-+  async function seedCrmTenant(name, extraUsers, planKey = PLAN) {
-     const ownerId = await user(`admin@${name}.test`);
--    const tenantId = await ensureTenant(name, ownerId);
-+    const tenantId = await ensureTenant(name, ownerId, planKey);
-     await server.provisionOrganization(tenantId, cap(name), ownerId, undefined, hostOf(name));
-     await ensureConfig(tenantId, ownerId);
-     const people = [
-@@ -415,6 +422,7 @@ async function main({ storage, target }) {
- 
-   const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']]);
-   const globex = await seedCrmTenant('globex', []);
-+  await seedCrmTenant('basic', [], BASIC_PLAN.key);
- 
-   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
-   const acmeRef = await platform.resolve_host(hostOf('acme'));
-@@ -470,6 +478,17 @@ async function main({ storage, target }) {
-       console.log(
-         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
-       );
-+      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
-+      // each screen without them. No plan has them.
-+      await sql.unsafe(
-+        `insert into platform.tenant_overrides (tenant_id, features)
-+         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
-+         on conflict (tenant_id) do update
-+           set features = platform.tenant_overrides.features
-+             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
-+        [globex.tenantId],
-+      );
-+      console.log('seed: globex has views.core, records.formulas and ai.builder');
-     } finally {
-       await sql.end({ timeout: 5 });
-     }
-@@ -498,18 +517,20 @@ async function main({ storage, target }) {
-     const tenantId = await ensureTenant('gallery', ownerId);
-     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
-     await ensureConfig(tenantId, ownerId);
--    // The gallery shows the calendar block by override: no plan has `calendar.view`.
-+    // The gallery shows the calendar block and has the pages Settings, Navigation and Settings,
-+    // Design by override: no plan has `calendar.view`, `settings.module` or `design.packs`.
-     {
-       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
-       try {
-         await sql.unsafe(
-           `insert into platform.tenant_overrides (tenant_id, features)
--           values ($1::uuid, '{"calendar.view": true}'::jsonb)
-+           values ($1::uuid, '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb)
-            on conflict (tenant_id) do update
--             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
-+             set features = platform.tenant_overrides.features
-+               || '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb`,
-           [tenantId],
-         );
--        console.log('seed: gallery has calendar.view');
-+        console.log('seed: gallery has calendar.view, settings.module and design.packs');
-       } finally {
-         await sql.end({ timeout: 5 });
-       }
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 7d3a18480a..d91a00b56f 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -11961,3 +11961,12 @@ hidden page or block, or for a feature that is off.
+ The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
+ (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
+ than 10 s is not asked for again.
++
++## Org units in blocks (track TUI02)
++
++`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` and `searchUnits` (`packages/blocks/src/fields/units.ts`) are the pure functions behind them.
++
++- One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
++- The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
++- The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
++- `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.
 diff --git a/e2e/README.md b/e2e/README.md
-index aa2cb4def..8d6a62d06 100644
+index 2c83ceb1d4..ae88e7838a 100644
 --- a/e2e/README.md
 +++ b/e2e/README.md
-@@ -3,7 +3,10 @@
- Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/pwa/` runs only with `pnpm test:pwa`: it needs a production build (`pnpm preview:client`), so `pnpm test:e2e` skips it. `e2e/perf/` (K6 navigation speed) is the same: `pnpm test:perf`, or `pnpm kpi:k6` with the bundle size.
+@@ -18,6 +18,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
+   next key; the drag library listens for arrow keys only from the task after the lift.
+ - A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
+ - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
++- Tests of units, roles, access, the network list and the audit log run on `nordic`, which has the keys already, never with `withPlan` (it waits for the 30 s plan cache). A member's roles and units are cached for 30 s from their first request: set roles and units before the member's first request (before that member signs in), and nothing has to be waited for. Put back what a test changed.
+ - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
+ - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
  
- - Each run starts from a fresh `erp_e2e` (dropped, migrated and seeded), with its own servers.
--- A test never relies on rows a previous test changed; any test can run on its own.
-+- A test never relies on rows a previous test changed; any test can run on its own. GitHub runs the
-+  files in three parts, each on a fresh database (`tools/e2e/shard.mjs`): a file that needs one
-+  of another part fails there; one that needs a file of its own part fails only when a new file moves
-+  the borders, so read the rule above, do not trust the run.
- - A test that creates or changes data uses `unique()` names, and for signups `unique()` subdomains.
- - Requests from Node use `api(host, path)`; `*.localhost` only resolves in the browser. It
-   sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings.
-@@ -23,13 +26,16 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
+@@ -25,6 +26,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
  | --- | --- | --- |
- | acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+ | acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
  | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
-+| basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
- | nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
--| gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
-+| gallery (CRM + `item`, 30 items, has `calendar.view`, `settings.module` and `design.packs`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
++| nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
+ | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
+ | gallery (CRM + `item`, 30 items, has `calendar.view`, `settings.module` and `design.packs`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
  | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+@@ -33,6 +35,8 @@ acme and globex have the features `builder.role_preview` ("View as" in the build
  
--acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
-+acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
+ basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.units`: not public, so no sign-up and no workspace is offered it, and no override. The staff form "Create tenant" does offer it, and starts on it (the first plan by key): a test that creates a tenant there chooses its plan. The plan is there because the server keeps a workspace's plan for up to 30 s: a test that moves a workspace to another plan (`withPlan` in `e2e/plan.ts`) waits for that twice, there and back, up to a minute. A test that needs a workspace without a feature, or with `org.units`, signs in on basic instead, and first expects `me.get` to list exactly the three features, so a change of the plan or an override turns it red. (`e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` still move globex: track TUI02 changes them.) `settings.module` and `design.packs` are on in the gallery by override for the same reason: `navigation.spec.ts` and `design-pickers.spec.ts` need them on and put back the values they set, never the features. Never change basic's plan, features or overrides in a test, and add no feature to its plan. `withPlan` is for a test that needs the change itself or another set of features.
  
--Ten records per record type in acme, globex and nordic. The gallery has one page per file in
-+basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.units`: not public, so no sign-up and no workspace is offered it, and no override. The staff form "Create tenant" does offer it, and starts on it (the first plan by key): a test that creates a tenant there chooses its plan. The plan is there because the server keeps a workspace's plan for up to 30 s: a test that moves a workspace to another plan (`withPlan` in `e2e/plan.ts`) waits for that twice, there and back, up to a minute. A test that needs a workspace without a feature, or with `org.units`, signs in on basic instead, and first expects `me.get` to list exactly the three features, so a change of the plan or an override turns it red. (`e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` still move globex: track TUI02 changes them.) `settings.module` and `design.packs` are on in the gallery by override for the same reason: `navigation.spec.ts` and `design-pickers.spec.ts` need them on and put back the values they set, never the features. Never change basic's plan, features or overrides in a test, and add no feature to its plan. `withPlan` is for a test that needs the change itself or another set of features.
-+
-+Ten records per record type in acme, globex, basic and nordic. The gallery has one page per file in
+-Ten records per record type in acme, globex and basic; acme's leads, conversations, messages and
++Ten records per record type in acme, globex, nordic and basic; acme's leads, conversations, messages and
+ bookings are those of its inbox demo only. The gallery has one page per file in
  `e2e/fixtures/gallery/`; see the README there.
++
++`picture(page, name)` of `e2e/flow-picture.ts` is for pictures inside a flow: it fails when the open page scrolls sideways at 390 by 844 and puts the viewport back; with `PICTURES_DIR` set it also writes `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844) of the visible page. It does not replace the command `test:pictures` that track TUI01 brings.
+diff --git a/e2e/access-rules.spec.ts b/e2e/access-rules.spec.ts
+new file mode 100644
+index 0000000000..bf586be7d3
+--- /dev/null
++++ b/e2e/access-rules.spec.ts
+@@ -0,0 +1,72 @@
++// Access rules on `nordic` (track TUI02). The unit field (step TUI02S04b): chosen from the tree of
++// units by keyboard in the form, read by its name in the detail and the list, filtered by, and
++// still read by its name once the unit is archived.
++import { expect, type Page, test } from '@playwright/test';
++import { picture } from './flow-picture';
++import { signIn, unique } from './helpers';
++import { NORDIC, type UnitSetup, unitSetup } from './unit-field';
++
++let setup: UnitSetup | undefined;
++test.afterEach(async () => {
++  await setup?.restore();
++  setup = undefined;
++});
++
++const main = (page: Page) => page.getByRole('main');
++
++test('a unit field: choose, read, filter, archive', async ({ page }) => {
++  test.setTimeout(240_000);
++  const s = await unitSetup();
++  setup = s;
++  const lower = s.lower.name.en;
++  const deal = unique('Deal');
++  await signIn(page, 'admin@nordic.test', NORDIC);
++
++  // --- The form: the unit below is chosen by keyboard.
++  await page.goto(`http://${NORDIC}/p/${s.pages.create}`);
++  const form = main(page).locator('[data-slot="form-block"]');
++  await form.getByLabel('Name').fill(deal);
++  await form.getByLabel('Stage').selectOption({ index: 1 });
++  const box = form.getByRole('combobox', { name: 'Unit' });
++  await box.focus();
++  await box.pressSequentially(lower);
++  await expect(form.getByRole('listbox').getByRole('option')).toHaveCount(1);
++  await picture(page, 'unit-field');
++  await box.press('Enter');
++  await expect(form.locator('[data-slot="unit-selected"]')).toHaveText(lower);
++  // Cleared by keyboard: the focus is back on the input, the list stays closed, nothing is sent.
++  await form.getByRole('button', { name: 'Clear unit' }).press('Enter');
++  await expect(form.locator('[data-slot="unit-selected"]')).toHaveCount(0);
++  await expect(box).toBeFocused();
++  await expect(form.getByRole('listbox')).toHaveCount(0);
++  await box.pressSequentially(lower);
++  await box.press('Enter');
++  await expect(form.locator('[data-slot="unit-selected"]')).toHaveText(lower);
++  await form.getByRole('button', { name: 'Save' }).click();
++
++  // --- The detail, opened by the save, reads the name.
++  const value = `[data-field="${s.fieldId}"] [data-slot="field-value"]`;
++  await expect(page.locator(`[data-slot="detail-block"] ${value}`)).toHaveText(lower);
++
++  // --- The list: the name in the column, and a filter whose value is chosen from the tree.
++  await page.goto(`http://${NORDIC}/p/${s.pages.list}`);
++  const list = main(page).locator('[data-slot="list-block"]');
++  const row = list.locator('tbody tr').filter({ hasText: deal });
++  const cell = row.locator(`td[data-column="${s.fieldId}"]`);
++  await expect(cell).toHaveText(lower);
++  await list.getByRole('button', { name: 'Filter' }).click();
++  await list.getByRole('button', { name: 'Add condition' }).click();
++  await list.locator('select.rule-fields').selectOption(s.fieldId);
++  await list.locator('select.rule-operators').selectOption('eq');
++  const filter = list.getByRole('combobox', { name: 'Value' });
++  await filter.pressSequentially(lower);
++  await filter.press('Enter');
++  await expect(list.locator('tbody tr')).toHaveCount(1);
++  await expect(cell).toHaveText(lower);
++  await picture(page, 'unit-filter');
++
++  // --- Archived, the unit is still read by its name.
++  await s.archive(s.lower);
++  await page.reload();
++  await expect(cell).toHaveText(`${lower} (archived)`);
++});
+diff --git a/e2e/flow-picture.ts b/e2e/flow-picture.ts
+new file mode 100644
+index 0000000000..f21b642e7d
+--- /dev/null
++++ b/e2e/flow-picture.ts
+@@ -0,0 +1,49 @@
++// Pictures of a screen inside a browser flow, and the proof that it fits a phone: see
++// e2e/README.md. Nothing is written unless `PICTURES_DIR` is set.
++import { join } from 'node:path';
++import { expect, type Page } from '@playwright/test';
++
++const DESKTOP = { width: 1440, height: 900 };
++const PHONE = { width: 390, height: 844 };
++
++/** Two frames, so the page has laid itself out for the new viewport. */
++const settle = (page: Page) =>
++  page.evaluate(
++    () =>
++      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
++  );
++
++async function shoot(page: Page, path: string): Promise<void> {
++  await page.screenshot({ path, type: 'jpeg', quality: 75, animations: 'disabled' });
++}
++
++/**
++ * Fails when the open page scrolls sideways at 390 by 844. With `PICTURES_DIR` set it also writes
++ * the visible page as `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844). The
++ * viewport is put back afterwards, also after a failure.
++ */
++export async function picture(page: Page, name: string): Promise<void> {
++  const dir = process.env.PICTURES_DIR;
++  const before = page.viewportSize();
++  if (!before) throw new Error('picture: the page has no fixed viewport to put back');
++  try {
++    if (dir) {
++      await page.setViewportSize(DESKTOP);
++      await settle(page);
++      await shoot(page, join(dir, `${name}-desktop.jpg`));
++    }
++    await page.setViewportSize(PHONE);
++    await settle(page);
++    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
++      scrollWidth: document.documentElement.scrollWidth,
++      clientWidth: document.documentElement.clientWidth,
++    }));
++    if (dir) await shoot(page, join(dir, `${name}-phone.jpg`));
++    expect(
++      scrollWidth,
++      `picture ${name}: the page scrolls sideways at ${PHONE.width} px (${scrollWidth} px wide, ${clientWidth} px visible)`,
++    ).toBeLessThanOrEqual(clientWidth);
++  } finally {
++    await page.setViewportSize(before);
++  }
++}
+diff --git a/packages/blocks/src/blocks/form/Component.tsx b/packages/blocks/src/blocks/form/Component.tsx
+index df99767e6c..811d31f48b 100644
+--- a/packages/blocks/src/blocks/form/Component.tsx
++++ b/packages/blocks/src/blocks/form/Component.tsx
+@@ -42,6 +42,9 @@ function without<T>(values: Readonly<Record<string, T>>, keys: readonly string[]
+   return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
+ }
  
- `picture(page, name)` of `e2e/pictures.ts` is for pictures inside a flow: it fails when the open page scrolls sideways at 390 by 844 and puts the viewport back; with `PICTURES_DIR` set it also writes `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844) of the visible page. It does not replace the command `test:pictures` that track TUI01 brings.
++/** Refusals of a save that say which field they are about, shown at that field. */
++const FIELD_REFUSALS = new Set(['unknown_org_unit', 'archived_org_unit']);
++
+ export default function FormBlock(props: BlockProps<FormSettings>) {
+   const { t } = useTranslation('records');
+   const { recordTypes } = usePageScope();
+@@ -131,6 +134,7 @@ function FormBody({
+   const [frozen, setFrozen] = useState<RecordRow | null>(null);
+   const [invalid, setInvalid] = useState<Readonly<Record<string, true>>>({});
+   const [submitted, setSubmitted] = useState(false);
++  const [refused, setRefused] = useState<Readonly<Record<string, string>>>({});
+   const [status, setStatus] = useState<Status>(IDLE);
+   const [round, setRound] = useState(0);
+ 
+@@ -188,6 +192,7 @@ function FormBody({
+     if (!dirty) setFrozen(live);
+     setDraft((d) => ({ ...d, [field]: value }));
+     money.typed(field, value);
++    setRefused(({ [field]: _gone, ...rest }) => rest);
+     if (status.kind === 'saved' || status.kind === 'error' || status.kind === 'noCurrency')
+       setStatus(IDLE);
+   };
+@@ -216,6 +221,7 @@ function FormBody({
+     money.clear();
+     logic.reset();
+     setSubmitted(false);
++    setRefused({});
+     setRound((r) => r + 1);
+   };
+   const doReload = () => {
+@@ -237,6 +243,7 @@ function FormBody({
+       return;
+     }
+     setStatus({ kind: 'saving' });
++    setRefused({});
+     try {
+       const row =
+         editing && base
+@@ -248,8 +255,12 @@ function FormBody({
+     } catch (error) {
+       const err = error as Partial<BlockDataError>;
+       if (err.code === 'CONFLICT') setStatus({ kind: 'conflict', current: err.current ?? null });
+-      else if (logic.refused(err)) setStatus(IDLE);
+-      else setStatus({ kind: 'error', message: err.message ?? '' });
++      else {
++        const atFields = (err.issues ?? []).filter((i) => FIELD_REFUSALS.has(i.code));
++        setRefused(Object.fromEntries(atFields.map((i) => [i.path, i.code])));
++        if (logic.refused(err)) setStatus(IDLE);
++        else setStatus({ kind: 'error', message: err.message ?? '' });
++      }
+     }
+   };
+   const submit = (e: FormEvent) => {
+@@ -349,7 +360,11 @@ function FormBody({
+                         value={value}
+                         currency={money.currencyFor(shown, value)}
+                         readOnly={!canWrite}
+-                        describedBy={describedBy}
++                        describedBy={
++                          [describedBy, refused[ref] ? `${inputId}-refused` : undefined]
++                            .filter(Boolean)
++                            .join(' ') || undefined
++                        }
+                         onChange={(next) => edit(ref, next)}
+                         onIssue={(issue) => flag(ref, issue)}
+                       />
+@@ -374,6 +389,16 @@ function FormBody({
+                       {t('form.required')}
+                     </span>
+                   ) : null}
++                  {refused[ref] ? (
++                    <span
++                      id={`${inputId}-refused`}
++                      role="alert"
++                      data-slot="field-refused"
++                      className="text-destructive text-xs"
++                    >
++                      {t(`issue.${refused[ref]}`)}
++                    </span>
++                  ) : null}
+                   {differs.has(ref) ? (
+                     <span data-slot="field-differs" className="text-destructive text-xs">
+                       {t('form.differs')}
+diff --git a/packages/blocks/src/fields/FieldInput.tsx b/packages/blocks/src/fields/FieldInput.tsx
+index 87b7a66239..b4d0124177 100644
+--- a/packages/blocks/src/fields/FieldInput.tsx
++++ b/packages/blocks/src/fields/FieldInput.tsx
+@@ -8,7 +8,7 @@ import {
+   type ValueIssueCode,
+ } from '@erp/records/model';
+ import { useEffect, useId, useRef, useState } from 'react';
+-import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
++import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
+ import { FieldValue } from './FieldValue.tsx';
+ import {
+   instantToLocalInput,
+@@ -18,6 +18,7 @@ import {
+   sameValue,
+   type WidgetField,
+ } from './format.ts';
++import { UnitOff, UnitPicker } from './UnitPicker.tsx';
+ import { UserPicker } from './UserPicker.tsx';
+ 
+ export interface FieldInputProps {
+@@ -34,6 +35,8 @@ export interface FieldInputProps {
+   disabled?: boolean;
+   /** Id of the control, for a label's `htmlFor`. */
+   id?: string;
++  /** `orgUnit`: the control's name where no `<label>` points at it. */
++  label?: string;
+   /** Ids of messages about the value, for the control's `aria-describedby`. */
+   describedBy?: string;
+ }
+@@ -327,6 +330,7 @@ function ReferenceControl(props: FieldInputProps) {
+ export function FieldInput(props: FieldInputProps) {
+   const { field, value } = props;
+   const people = hasPeople();
++  const units = hasUnits();
+   if (props.readOnly || field.readonly) return <FieldValue field={field} value={value} />;
+   switch (field.type) {
+     case 'text':
+@@ -373,9 +377,11 @@ export function FieldInput(props: FieldInputProps) {
+         <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />
+       );
+     case 'orgUnit':
++      // Two components, so that the hook of the picker is never behind a branch.
++      return units ? <UnitPicker {...props} /> : <UnitOff {...props} />;
+     case 'legalEntity':
+-      // The unit picker (part 12) and the company picker (part 14) come later: the id as plain
+-      // text, like a user without the people lookup.
++      // The company picker (part 14) comes later: the id as plain text, like a user without the
++      // people lookup.
+       return <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />;
+     case 'longText':
+       return <DraftControl {...props} kind="textarea" format={asText} parse={identity} />;
+diff --git a/packages/blocks/src/fields/FieldValue.tsx b/packages/blocks/src/fields/FieldValue.tsx
+index fcb55877cf..9a495acb1e 100644
+--- a/packages/blocks/src/fields/FieldValue.tsx
++++ b/packages/blocks/src/fields/FieldValue.tsx
+@@ -2,7 +2,7 @@
+ import { text as pickText, useTranslation } from '@erp/i18n';
+ import type { FieldValue as StoredValue } from '@erp/records/model';
+ import { Badge } from '@erp/ui';
+-import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
++import { hasPeople, hasUnits, useLabels, usePeopleNames } from '../hooks.ts';
+ import {
+   formatDate,
+   formatDateTime,
+@@ -10,6 +10,7 @@ import {
+   formatNumber,
+   type WidgetField,
+ } from './format.ts';
++import { UnitValue } from './UnitPicker.tsx';
+ 
+ export interface FieldValueProps {
+   field: WidgetField;
+@@ -40,6 +41,7 @@ export function FieldValue({ field, value, choiceAs = 'text' }: FieldValueProps)
+   const { t, i18n } = useTranslation('records');
+   const lang = i18n.language;
+   const people = hasPeople();
++  const units = hasUnits();
+   const attrs = { 'data-slot': 'field-value', 'data-type': field.type };
+   if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+     return (
+@@ -135,9 +137,9 @@ export function FieldValue({ field, value, choiceAs = 'text' }: FieldValueProps)
+         </span>
+       );
+     case 'orgUnit':
++      return <span {...attrs}>{units ? <UnitValue id={String(value)} /> : t('unit.off')}</span>;
+     case 'legalEntity':
+-      // The name of the unit (part 12) or company (part 14) on screen comes later: its id, like a
+-      // user without people.
++      // The company's name (part 14) on screen comes later: its id, like a user without people.
+       return (
+         <span {...attrs} dir="ltr">
+           {String(value)}
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 8c482a0fc5..3b3858033a 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -4,8 +4,8 @@
+ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
+ import type { Plan } from '@erp/formula';
+ import type { Expr, Scope as ExprScope } from '@erp/records/expr';
+-import type { FieldValue, RecordRow, ValuesPatch } from '@erp/records/model';
+-import { createContext, useContext, useMemo } from 'react';
++import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
++import { createContext, useContext, useMemo, useState } from 'react';
+ import type {
+   Action,
+   EventPayload,
+@@ -429,6 +429,34 @@ export interface PeopleLookup {
+   useNames(ids: readonly string[]): Record<string, string>;
+ }
+ 
++/** One org unit of the workspace, as the unit fields show it. */
++export interface UnitOption {
++  id: string;
++  /** The name by language. */
++  name: Record<string, string>;
++  /** The names from the top of the tree down to this unit's own, in the reader's language. */
++  path: string[];
++  /** How many units stand above it: 0 at the top. */
++  depth: number;
++  archived: boolean;
++}
++/** The units of the workspace in tree order, archived ones too (`org.unitsList`). */
++export interface UnitsState {
++  /** `error` only while there are no units to show: a failed re-read keeps the last ones. */
++  status: LoadStatus;
++  units: UnitOption[];
++  /** Asks again (after an error). */
++  refetch(): void;
++}
++/**
++ * The tenant's unit lookup; absent without the feature `org.units` or when the runtime's client
++ * cannot call `org.unitsList`.
++ */
++export interface UnitsLookup {
++  /** One request serves every component that calls it. */
++  useUnits(): UnitsState;
++}
++
+ /** A member as a timeline names them. */
+ export interface TimelinePerson {
+   id: string;
+@@ -714,6 +742,8 @@ export interface BlockRuntime {
+   useMoney?(opts?: { rates?: boolean }): MoneyState;
+   /** Members by name (mentions, the `user` field, pickers). */
+   people?: PeopleLookup;
++  /** The units of the workspace (the `orgUnit` field); absent without the feature `org.units`. */
++  orgUnits?: UnitsLookup;
+   /** Comments and activity of a record; absent without the feature `records.comments`. */
+   timeline?: TimelineAccess;
+   /**
+@@ -901,6 +931,30 @@ export function usePeopleNames(ids: readonly string[]): Record<string, string> {
+ export function hasPeople(): boolean {
+   return useBlockRuntime('hasPeople').people !== undefined;
+ }
++const NO_UNITS: UnitsState = Object.freeze({
++  status: 'success',
++  units: [],
++  refetch: () => {},
++}) as UnitsState;
++
++/**
++ * The units of the workspace in tree order; empty when the runtime has no unit lookup. The lookup
++ * comes and goes with the feature `org.units` while blocks stay on screen, and a component must
++ * call the same hooks on every render. So one that was drawn with the lookup keeps calling it and
++ * gets no units once it is gone; one that was drawn without it gets units only when it is drawn
++ * anew: let the parent ask `hasUnits()` and draw a component of its own for each case.
++ */
++export function useUnits(): UnitsState {
++  const lookup = useBlockRuntime('useUnits').orgUnits;
++  const [first] = useState(lookup);
++  const called = first && (lookup ?? first);
++  const state = called ? called.useUnits() : NO_UNITS;
++  return lookup ? state : NO_UNITS;
++}
++/** Whether the runtime can look units up (the `orgUnit` field needs it). */
++export function hasUnits(): boolean {
++  return useBlockRuntime('hasUnits').orgUnits !== undefined;
++}
+ /** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
+ export type TimelineHook = TimelineState & {
+   post(input: TimelinePost): Promise<TimelineEntry>;
+diff --git a/packages/builder/src/forms/ExprEditor.tsx b/packages/builder/src/forms/ExprEditor.tsx
+index 8b887fac37..f20a91a858 100644
+--- a/packages/builder/src/forms/ExprEditor.tsx
++++ b/packages/builder/src/forms/ExprEditor.tsx
+@@ -1,19 +1,13 @@
+ // The expression editor: `react-querybuilder` over the fields of a record type, producing an
+ // expression of `@erp/records/expr`. An expression the rule editor cannot show faithfully (a page
+ // variable, say) is kept as it is and offered as JSON, never rewritten.
+-import { text as pickText, useTranslation } from '@erp/i18n';
++import { useTranslation } from '@erp/i18n';
+ import type { Expr } from '@erp/records/expr';
+ import { Textarea } from '@erp/ui';
+-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+-import {
+-  type Field,
+-  QueryBuilder,
+-  type RuleGroupType,
+-  ValueEditor,
+-  type ValueEditorProps,
+-  ValueSelector,
+-  type ValueSelectorProps,
+-} from 'react-querybuilder';
++import { useEffect, useMemo, useRef, useState } from 'react';
++import type { RuleGroupType } from 'react-querybuilder';
++import { ConditionLines, LineOptions } from '../condition/ConditionLines.tsx';
++import type { ConditionField, Lines } from '../condition/types.ts';
+ import { useLookups, useTypeScope } from './context.tsx';
+ import {
+   exprToQuery,
+@@ -22,7 +16,6 @@ import {
+   parseExprText,
+   queryToExpr,
+   type RuleField,
+-  type RuleOp,
+ } from './expr-rules.ts';
+ import { ErrorList } from './parts.tsx';
+ 
+@@ -40,57 +33,11 @@ export interface ExprEditorProps {
+ 
+ const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
+ 
+-/** The library names its controls with a `title` alone, which not every screen reader reads. */
+-function Named({ title, children }: { title: string | undefined; children: ReactNode }) {
+-  return (
+-    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child
+-    <label className="contents">
+-      <span className="sr-only">{title}</span>
+-      {children}
+-    </label>
+-  );
+-}
+-const NamedSelector = (props: ValueSelectorProps) => (
+-  <Named title={props.title}>
+-    <ValueSelector {...props} />
+-  </Named>
+-);
+-const NamedValue = (props: ValueEditorProps) => (
+-  <Named title={props.title}>
+-    <ValueEditor {...props} />
+-  </Named>
+-);
+-/** The text of a button that shows a cross: its name is what it does, not the sign. */
+-const remove = (title: string) => ({
+-  label: (
+-    <>
+-      <span aria-hidden="true">×</span>
+-      <span className="sr-only">{title}</span>
+-    </>
+-  ),
+-  title,
+-});
+-const CONTROLS = {
+-  combinatorSelector: NamedSelector,
+-  fieldSelector: NamedSelector,
+-  operatorSelector: NamedSelector,
+-  valueEditor: NamedValue,
+-};
+-
+-function inputTypeOf(type: string): string {
+-  return type === 'number'
+-    ? 'number'
+-    : type === 'date'
+-      ? 'date'
+-      : type === 'dateTime'
+-        ? 'datetime-local'
+-        : 'text';
+-}
++/** A filter offers what its own conversion reads; a new yes or no stands at "no", as before. */
++const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
+ 
+ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
+-  const { t, i18n } = useTranslation('builder');
+-  const { t: tr } = useTranslation('records');
+-  const lang = i18n.language;
++  const { t } = useTranslation('builder');
+   const { recordTypes } = useLookups();
+   const scope = useTypeScope();
+   const found = recordTypes.find((r) => r.id === (typeId ?? scope));
+@@ -108,30 +55,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
+       })),
+     [type],
+   );
+-  const qbFields: Field[] = useMemo(
+-    () =>
+-      (type?.fields ?? []).map((f) => {
+-        const options = (f.options ?? []).map((o) => ({
+-          name: o.id,
+-          value: o.id,
+-          label: o.label ? pickText(o.label, lang) || o.id : o.id,
+-        }));
+-        const operators = operatorsOf(f.type).map((op: RuleOp) => ({
+-          name: op,
+-          value: op,
+-          label: tr(`list.op.${op}`),
+-          ...(op === 'empty' || op === 'notEmpty' ? { arity: 'unary' as const } : {}),
+-        }));
+-        const base = { name: f.id, value: f.id, label: pickText(f.name, lang) || f.id, operators };
+-        if (f.type === 'boolean')
+-          return { ...base, valueEditorType: 'checkbox', defaultValue: false };
+-        if (f.type === 'choice') return { ...base, valueEditorType: 'select', values: options };
+-        if (f.type === 'multiChoice')
+-          return { ...base, valueEditorType: 'multiselect', values: options };
+-        return { ...base, inputType: inputTypeOf(f.type) };
+-      }),
+-    [type, lang, tr],
+-  );
++  const conditionFields: ConditionField[] = useMemo(() => [...(type?.fields ?? [])], [type]);
+ 
+   // What the editor last handed on: a value that equals it is the editor's own echo.
+   const sent = useRef<string | undefined>(JSON.stringify(value));
+@@ -164,28 +88,6 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
+     onChange(next);
+   };
+ 
+-  const translations = useMemo(
+-    () => ({
+-      addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
+-      addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
+-      removeRule: remove(tr('list.editor.removeRule')),
+-      removeGroup: remove(tr('list.editor.removeGroup')),
+-      fields: { title: tr('list.editor.fields') },
+-      operators: { title: tr('list.editor.operators') },
+-      value: { title: tr('list.editor.value') },
+-      combinators: { title: tr('list.editor.combinators') },
+-      notToggle: { label: tr('list.editor.not'), title: tr('list.editor.not') },
+-    }),
+-    [tr],
+-  );
+-  const combinators = useMemo(
+-    () => [
+-      { name: 'and', value: 'and', label: tr('list.editor.and') },
+-      { name: 'or', value: 'or', label: tr('list.editor.or') },
+-    ],
+-    [tr],
+-  );
+-
+   return (
+     <fieldset
+       data-slot="expr-editor"
+@@ -220,18 +122,18 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
+           {jsonError ? <ErrorList errors={[jsonError]} /> : null}
+         </>
+       ) : (
+-        <QueryBuilder
+-          fields={qbFields}
+-          query={query}
+-          onQueryChange={(q) => {
+-            setQuery(q);
+-            const next = queryToExpr(q as Group, ruleFields);
+-            if (JSON.stringify(next) !== sent.current) emit(next);
+-          }}
+-          combinators={combinators}
+-          translations={translations}
+-          controlElements={CONTROLS}
+-        />
++        <LineOptions.Provider value={LINE_OPTIONS}>
++          <ConditionLines
++            lines={query as unknown as Lines}
++            fields={conditionFields}
++            label=""
++            onLines={(lines) => {
++              setQuery(lines as unknown as RuleGroupType);
++              const next = queryToExpr(lines as Group, ruleFields);
++              if (JSON.stringify(next) !== sent.current) emit(next);
++            }}
++          />
++        </LineOptions.Provider>
+       )}
+       <ErrorList errors={errors} />
+     </fieldset>
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 1c9540e6d0..7587b68a9d 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1036,6 +1036,21 @@
+         "compose": "⟦Þéöþļé çáñ ŵŕíţé çöɱɱéñţš⟧",
+         "pageSize": "⟦Éñţŕíéš šĥöŵñ⟧"
+       }
++    },
++    "unit": {
++      "search": "⟦Šéáŕçĥ üñíţš…⟧",
++      "clear": "⟦Çļéáŕ üñíţ⟧",
++      "list": "⟦Ûñíţš⟧",
++      "loading": "⟦Ļöáðíñĝ üñíţš…⟧",
++      "none": "⟦Ţĥéŕé áŕé ñö üñíţš ýéţ.⟧",
++      "noMatches": "⟦Ñö üñíţš ɱáţçĥ⟧",
++      "more": "⟦Ţýþé ţö ƒíñð ɱöŕé⟧",
++      "failed": "⟦Ûñíţš çöüļð ñöţ ƀé ļöáðéð⟧",
++      "retry": "⟦Ţŕý áĝáíñ⟧",
++      "unknown": "⟦Å üñíţ ţĥáţ ñö ļöñĝéŕ éẋíšţš⟧",
++      "archived": "⟦{{name}} (áŕçĥíṽéð)⟧",
++      "off": "⟦Å üñíţ (üñíţš áŕé šŵíţçĥéð öƒƒ)⟧",
++      "switchedOff": "⟦Ûñíţš áŕé šŵíţçĥéð öƒƒ⟧"
+     }
+   },
+   "builder": {
+@@ -1723,6 +1738,95 @@
+         "other": "⟦öţĥéŕ šéţţíñĝš⟧",
+         "block": "⟦ƀļöçķ \"{{type}}\"⟧"
+       }
++    },
++    "condition": {
++      "op": {
++        "in": "⟦íš öñé öƒ⟧"
++      },
++      "var": {
++        "me": "⟦ɱé⟧",
++        "now": "⟦ñöŵ⟧",
++        "orgUnits": "⟦ɱý üñíţš⟧",
++        "orgUnitsBelow": "⟦ɱý üñíţš áñð ţĥé üñíţš ƀéļöŵ⟧",
++        "primaryOrgUnit": "⟦ɱý ɱáíñ üñíţ⟧",
++        "colleagues": "⟦ɱý çöļļéáĝüéš⟧",
++        "portalRecord": "⟦ţĥé þöŕţáļ üšéŕ'š öŵñ ŕéçöŕð⟧"
++      },
++      "sentence": {
++        "line": "⟦{{field}} {{op}} {{value}}⟧",
++        "unary": "⟦{{field}} {{op}}⟧",
++        "list": "⟦{{left}}, {{right}}⟧",
++        "and": "⟦{{left}} áñð {{right}}⟧",
++        "or": "⟦{{left}} öŕ {{right}}⟧",
++        "group": "⟦({{what}})⟧",
++        "not": "⟦ñöţ ({{what}})⟧",
++        "always": "⟦áļŵáýš⟧",
++        "never": "⟦ñéṽéŕ⟧",
++        "unknown": "⟦á çöñðíţíöñ ţĥíš þáĝé ðöéš ñöţ ķñöŵ⟧"
++      },
++      "value": {
++        "yes": "⟦ýéš⟧",
++        "no": "⟦ñö⟧",
++        "text": "⟦“{{text}}”⟧",
++        "date": "⟦{{at, datetime(dateStyle: medium; timeZone: UTC)}}⟧",
++        "dateTime": "⟦{{at, datetime(dateStyle: medium; timeStyle: short)}}⟧",
++        "dateTimeSeconds": "⟦{{at, datetime(dateStyle: medium; timeStyle: medium)}}⟧"
++      },
++      "hidden": {
++        "field": "⟦á ƒíéļð ýöü çáññöţ šéé⟧",
++        "record": "⟦á ŕéçöŕð ýöü çáññöţ šéé⟧",
++        "value": "⟦á ṽáļüé ýöü çáññöţ šéé⟧"
++      },
++      "gone": {
++        "field": "⟦á ƒíéļð ţĥáţ íš ñöţ ĥéŕé áñý ɱöŕé⟧",
++        "unit": "⟦á üñíţ ţĥáţ íš ñöţ ĥéŕé áñý ɱöŕé⟧",
++        "person": "⟦á þéŕšöñ ŵĥö íš ñöţ ĥéŕé áñý ɱöŕé⟧",
++        "record": "⟦á ŕéçöŕð ţĥáţ çáññöţ ƀé ñáɱéð⟧",
++        "file": "⟦á ƒíļé ţĥáţ çáññöţ ƀé ñáɱéð⟧",
++        "legalEntity": "⟦á ļéĝáļ éñţíţý ţĥáţ çáññöţ ƀé ñáɱéð⟧",
++        "option": "⟦áñ öþţíöñ ţĥáţ íš ñöţ ĥéŕé áñý ɱöŕé⟧",
++        "variable": "⟦á ṽáļüé ţĥíš þáĝé ðöéš ñöţ ķñöŵ⟧",
++        "value": "⟦á ṽáļüé ţĥáţ çáññöţ ƀé šĥöŵñ⟧"
++      },
++      "kept": "⟦Ţĥíš çöñðíţíöñ ŵáš ɱáðé éļšéŵĥéŕé áñð çáññöţ ƀé šĥöŵñ áš ļíñéš. Íţ šţáýš áš íţ íš üñţíļ ýöü ŕéþļáçé íţ.⟧",
++      "editText": "⟦Éðíţ áš ţéẋţ⟧",
++      "replace": "⟦Ŕéþļáçé⟧",
++      "text": "⟦Çöñðíţíöñ áš ţéẋţ⟧",
++      "reachAll": "⟦Šöɱéƀöðý ŵíţĥöüţ á üñíţ ŕéáçĥéš éṽéŕý ŕéçöŕð ŵíţĥ ţĥíš.⟧",
++      "reachAllPortal": "⟦Å þöŕţáļ üšéŕ ŵíţĥöüţ á ŕéçöŕð öƒ ţĥéíŕ öŵñ, áñð éṽéŕýƀöðý ŵĥö íš ñöţ á þöŕţáļ üšéŕ, ŕéáçĥéš éṽéŕý ŕéçöŕð ŵíţĥ ţĥíš.⟧",
++      "open_one": "⟦{{count}} ļíñé íš ñöţ ƒíñíšĥéð.⟧",
++      "open_other": "⟦{{count}} ļíñéš áŕé ñöţ ƒíñíšĥéð.⟧",
++      "none": "⟦Ñö çöñðíţíöñ.⟧",
++      "refused": "⟦Ţĥíš íš ñöţ áççéþţéð: {{reason}}⟧",
++      "remove": "⟦Ŕéɱöṽé: {{what}}⟧",
++      "removeOpen": "⟦Ŕéɱöṽé ţĥé üñƒíñíšĥéð çöñðíţíöñ áƀöüţ {{field}}⟧",
++      "compareWith": "⟦Çöɱþáŕé ŵíţĥ⟧",
++      "fixed": "⟦Å ƒíẋéð ṽáļüé⟧",
++      "choose": "⟦Çĥööšé⟧",
++      "chooseUnit": "⟦Çĥööšé á üñíţ⟧",
++      "addUnit": "⟦Åðð á üñíţ⟧",
++      "noUnits": "⟦Ţĥéŕé áŕé ñö üñíţš ýéţ.⟧",
++      "archived": "⟦{{name}} (áŕçĥíṽéð)⟧",
++      "person": "⟦Þéŕšöñ⟧",
++      "searchFailed": "⟦Ţĥé šéáŕçĥ ƒáíļéð.⟧",
++      "tryAgain": "⟦Ţŕý áĝáíñ⟧",
++      "namesFailed": "⟦á ñáɱé ţĥáţ çöüļð ñöţ ƀé ļöáðéð⟧",
++      "unitId": "⟦Ûñíţ íð⟧",
++      "personId": "⟦Þéŕšöñ íð⟧",
++      "recordId": "⟦Ŕéçöŕð íð⟧",
++      "fileId": "⟦Ƒíļé íð⟧",
++      "legalEntityId": "⟦Ļéĝáļ éñţíţý íð⟧",
++      "severalHint": "⟦Šéþáŕáţé šéṽéŕáļ ŵíţĥ çöɱɱáš.⟧",
++      "moneyExample": "⟦100.00 ÉÛŔ⟧",
++      "addValue": "⟦Åðð ṽáļüé⟧",
++      "valueAt": "⟦Ṽáļüé {{position}}⟧",
++      "removeValue": "⟦Ŕéɱöṽé ṽáļüé {{position}}⟧",
++      "removeChosen": "⟦Ŕéɱöṽé {{name}}⟧",
++      "words": {
++        "all": "⟦Åļļ öƒ ţĥéšé:⟧",
++        "any": "⟦Åñý öƒ ţĥéšé:⟧",
++        "not": "⟦Ñöţ:⟧"
++      }
+     }
+   },
+   "billing": {
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 3d9992971a..6390a7b3c8 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1036,6 +1036,21 @@
+         "compose": "People can write comments",
+         "pageSize": "Entries shown"
+       }
++    },
++    "unit": {
++      "search": "Search units…",
++      "clear": "Clear unit",
++      "list": "Units",
++      "loading": "Loading units…",
++      "none": "There are no units yet.",
++      "noMatches": "No units match",
++      "more": "Type to find more",
++      "failed": "Units could not be loaded",
++      "retry": "Try again",
++      "unknown": "A unit that no longer exists",
++      "archived": "{{name}} (archived)",
++      "off": "A unit (units are switched off)",
++      "switchedOff": "Units are switched off"
+     }
+   },
+   "builder": {
+@@ -1723,6 +1738,95 @@
+         "other": "other settings",
+         "block": "block \"{{type}}\""
+       }
++    },
++    "condition": {
++      "op": {
++        "in": "is one of"
++      },
++      "var": {
++        "me": "me",
++        "now": "now",
++        "orgUnits": "my units",
++        "orgUnitsBelow": "my units and the units below",
++        "primaryOrgUnit": "my main unit",
++        "colleagues": "my colleagues",
++        "portalRecord": "the portal user's own record"
++      },
++      "sentence": {
++        "line": "{{field}} {{op}} {{value}}",
++        "unary": "{{field}} {{op}}",
++        "list": "{{left}}, {{right}}",
++        "and": "{{left}} and {{right}}",
++        "or": "{{left}} or {{right}}",
++        "group": "({{what}})",
++        "not": "not ({{what}})",
++        "always": "always",
++        "never": "never",
++        "unknown": "a condition this page does not know"
++      },
++      "value": {
++        "yes": "yes",
++        "no": "no",
++        "text": "“{{text}}”",
++        "date": "{{at, datetime(dateStyle: medium; timeZone: UTC)}}",
++        "dateTime": "{{at, datetime(dateStyle: medium; timeStyle: short)}}",
++        "dateTimeSeconds": "{{at, datetime(dateStyle: medium; timeStyle: medium)}}"
++      },
++      "hidden": {
++        "field": "a field you cannot see",
++        "record": "a record you cannot see",
++        "value": "a value you cannot see"
++      },
++      "gone": {
++        "field": "a field that is not here any more",
++        "unit": "a unit that is not here any more",
++        "person": "a person who is not here any more",
++        "record": "a record that cannot be named",
++        "file": "a file that cannot be named",
++        "legalEntity": "a legal entity that cannot be named",
++        "option": "an option that is not here any more",
++        "variable": "a value this page does not know",
++        "value": "a value that cannot be shown"
++      },
++      "kept": "This condition was made elsewhere and cannot be shown as lines. It stays as it is until you replace it.",
++      "editText": "Edit as text",
++      "replace": "Replace",
++      "text": "Condition as text",
++      "reachAll": "Somebody without a unit reaches every record with this.",
++      "reachAllPortal": "A portal user without a record of their own, and everybody who is not a portal user, reaches every record with this.",
++      "open_one": "{{count}} line is not finished.",
++      "open_other": "{{count}} lines are not finished.",
++      "none": "No condition.",
++      "refused": "This is not accepted: {{reason}}",
++      "remove": "Remove: {{what}}",
++      "removeOpen": "Remove the unfinished condition about {{field}}",
++      "compareWith": "Compare with",
++      "fixed": "A fixed value",
++      "choose": "Choose",
++      "chooseUnit": "Choose a unit",
++      "addUnit": "Add a unit",
++      "noUnits": "There are no units yet.",
++      "archived": "{{name}} (archived)",
++      "person": "Person",
++      "searchFailed": "The search failed.",
++      "tryAgain": "Try again",
++      "namesFailed": "a name that could not be loaded",
++      "unitId": "Unit id",
++      "personId": "Person id",
++      "recordId": "Record id",
++      "fileId": "File id",
++      "legalEntityId": "Legal entity id",
++      "severalHint": "Separate several with commas.",
++      "moneyExample": "100.00 EUR",
++      "addValue": "Add value",
++      "valueAt": "Value {{position}}",
++      "removeValue": "Remove value {{position}}",
++      "removeChosen": "Remove {{name}}",
++      "words": {
++        "all": "All of these:",
++        "any": "Any of these:",
++        "not": "Not:"
++      }
+     }
+   },
+   "billing": {
+diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
+index db22711f1c..b42e494ef6 100644
+--- a/packages/runtime/src/data/RuntimeDataProvider.tsx
++++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
+@@ -2,7 +2,8 @@
+ // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
+ // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
+ // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
+-// people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
++// people lookup (`usePeople`, `useNames`); with `org.unitsList` and the feature `org.units` the
++// unit lookup of `org-units.ts`; with `comments` in its client and the feature
+ // `records.comments` also a record's timeline (`timeline.ts`); with `records.history` in its client
+ // and that feature the history of a record (`history.ts`); with `print.*` the printing of
+ // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+@@ -40,6 +41,7 @@ import {
+   type TimelineState,
+   type TotalsQuery,
+   type TotalsState,
++  type UnitsLookup,
+   type ViewRecordsQuery,
+   type ViewTotalsQuery,
+ } from '@erp/blocks';
+@@ -138,6 +140,7 @@ import {
+   type Snapshot,
+   snapshotType,
+ } from './optimistic.ts';
++import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
+ import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
+ import {
+   CURRENCIES_FEATURE,
+@@ -197,6 +200,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+   >;
+   /** Members by name (`people.list`); a client without it offers no people lookup. */
+   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
++  /**
++   * The org units (`org.unitsList`); with the feature `org.units` the runtime offers a unit
++   * lookup, a client without it offers none.
++   */
++  org?: OrgUnitsApi;
+   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
+   workflows?: Pick<ContractRouterClient<TenantContract>['workflows'], 'start'>;
+   /**
+@@ -885,6 +893,16 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
+ 
+ const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
+ 
++// ---------- org units ----------
++
++/** One object for every provider; `features` may lose the key while a component still calls it. */
++const unitsLookup: UnitsLookup = {
++  useUnits() {
++    const { api, tenantId, features } = useData();
++    return useOrgUnits(api.org, tenantId, features.includes(ORG_UNITS_FEATURE));
++  },
++};
++
+ // ---------- timeline ----------
+ 
+ function useTimelineImpl(
+@@ -1538,6 +1556,10 @@ function MeGate({
+   );
+   // The people lookup exists when the client can call `people.list` (feature `core`).
+   const hasPeopleList = api.people?.list !== undefined;
++  // The unit lookup exists for a tenant with `org.units` when the client can call `org.unitsList`;
++  // nothing is asked until a component calls `useUnits`.
++  const hasOrgUnits =
++    (features?.includes(ORG_UNITS_FEATURE) ?? false) && api.org?.unitsList !== undefined;
+   // The timeline exists for a tenant with `records.comments` when the client can call `comments`.
+   const comments = api.comments;
+   const hasTimeline = (features?.includes('records.comments') ?? false) && comments !== undefined;
+@@ -1618,6 +1640,7 @@ function MeGate({
+             ...(views ? { views } : {}),
+             ...(csv ? { csv } : {}),
+             ...(hasPeopleList ? { people: peopleLookup } : {}),
++            ...(hasOrgUnits ? { orgUnits: unitsLookup } : {}),
+             ...(timeline ? { timeline } : {}),
+             ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
+             ...(printer ? { print: printer } : {}),
+@@ -1670,6 +1693,7 @@ function MeGate({
+       hasChat,
+       asker,
+       hasPeopleList,
++      hasOrgUnits,
+       timeline,
+       hasRecordHistory,
+       printer,
+diff --git a/packages/runtime/test/device/persist.test.ts b/packages/runtime/test/device/persist.test.ts
+index a554514da1..34551a4aa7 100644
+--- a/packages/runtime/test/device/persist.test.ts
++++ b/packages/runtime/test/device/persist.test.ts
+@@ -12,6 +12,7 @@ import {
+   labelsKey,
+   listKey,
+   meetingsPrefix,
++  orgUnitsKey,
+   recordKey,
+   totalsKey,
+ } from '../../src/data/keys.ts';
+@@ -294,6 +295,21 @@ describe('persistQueries: what is written', () => {
+     expect(JSON.stringify(await rawRows())).not.toContain(MARKER);
+   });
+ 
++  it('the units of the workspace are never written, whatever else is', async () => {
++    start();
++    await client.fetchQuery({
++      queryKey: orgUnitsKey(TENANT),
++      queryFn: async () => [{ id: 'unit-1', parentId: null, name: { en: MARKER }, version: 1 }],
++    });
++    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
++    await flush();
++
++    expect(await storedKeys()).toEqual([keyText(recordKey(TENANT, DEAL, 'deal-1'))]);
++    const dump = JSON.stringify([await stored(), await rawRows(), calls.put]);
++    expect(dump).not.toContain(MARKER);
++    expect(dump).not.toContain('orgUnits');
++  });
++
+   it('writes me and config with null type, no items and the versions at the flush', async () => {
+     start();
+     const me = { userId: 'u', permissionsVersion: 3, configVersion: 7 };
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index 859e50134e..cd3ba2954e 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -11,6 +11,9 @@
+ //                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
+ //                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
+ //                 generic records
++//   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
++//                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
++//                 network and the audit log
+ //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
+ //                 `core` and `org.units`, not public) without an override: the browser tests that
+ //                 need a workspace without a feature sign in here (e2e/README.md)
+@@ -64,6 +67,28 @@ const PEOPLE = {
+   'sales2@acme.test': 'Elena Duarte',
+ };
+ 
++/** The features `nordic` has by override; no plan is asked for them. */
++export const NORDIC_FEATURES = [
++  'org.units',
++  'access.rules',
++  'access.explain',
++  'signin.network',
++  'audit.log',
++  'builder.role_preview',
++];
++
++/** Turns `NORDIC_FEATURES` on for one tenant by override; a second call changes nothing. */
++export async function overrideNordicFeatures(sql, tenantId) {
++  const features = JSON.stringify(Object.fromEntries(NORDIC_FEATURES.map((key) => [key, true])));
++  await sql.unsafe(
++    `insert into platform.tenant_overrides (tenant_id, features)
++     values ($1::uuid, $2::jsonb)
++     on conflict (tenant_id) do update
++       set features = platform.tenant_overrides.features || $2::jsonb`,
++    [tenantId, features],
++  );
++}
++
+ const pad = (n, w = 2) => String(n).padStart(w, '0');
+ 
+ /** `--storage 1|2` (or `--storage=1|2`) of the arguments; default 2. Anything else is refused. */
+@@ -519,6 +544,19 @@ async function main({ storage, target }) {
+     }
+   }
+ 
++  // nordic: the workspace of the browser tests that need units, access rules, the network list or
++  // the audit log, so none of them waits for the server to read another plan.
++  {
++    const nordic = await seedCrmTenant('nordic', [['branch@nordic.test', 'sales']]);
++    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
++    try {
++      await overrideNordicFeatures(sql, nordic.tenantId);
++      console.log(`seed: nordic has ${NORDIC_FEATURES.join(', ')}`);
++    } finally {
++      await sql.end({ timeout: 5 });
++    }
++  }
++
+   // multi@demo.test: a member of both workspaces.
+   const multiId = await user('multi@demo.test');
+   for (const t of [acme, globex]) await ensureMember(t.tenantId, multiId, [roleOf('viewer').id]);
