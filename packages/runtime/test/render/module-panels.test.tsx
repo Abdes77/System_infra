@@ -2,7 +2,8 @@
 // Q48.1403), drawn with the standard blocks and the configuration an admin gets. Without a
 // registered panel the page is as before: the same HTML and the same requests as without the block,
 // and the block's code is not loaded. With one registered panel the same page draws the block, so
-// the first test does not pass because the block could never be drawn.
+// the first test does not pass because the block could never be drawn. A panel that needs a field is
+// absent for a role the configuration hides that field from.
 import { readdirSync, readFileSync } from 'node:fs';
 import {
   type AnyBlockDefinition,
@@ -28,21 +29,24 @@ const objects = readdirSync(DIR).flatMap(
   (file) => JSON.parse(readFileSync(`${DIR}/${file}`, 'utf8')).objects,
 );
 const ADMIN = objects.find((o) => o.kind === 'role' && o.key === 'admin').id as string;
-const crm = resolveConfig(
-  {
-    layers: [
-      {
-        templateId: '0190f200-0000-7000-8000-000000000001',
-        version: 1,
-        doc: parseConfigDoc({ schemaVersion: 1, objects }),
-      },
-    ],
-    doc: { schemaVersion: 1, objects: [] },
-    features: ['core'],
-  },
-  [ADMIN],
-  { id: 'u1' },
-);
+/** What the server's configuration code gives a person with this role. */
+const configOf = (role: string, from = objects) =>
+  resolveConfig(
+    {
+      layers: [
+        {
+          templateId: '0190f200-0000-7000-8000-000000000001',
+          version: 1,
+          doc: parseConfigDoc({ schemaVersion: 1, objects: from }),
+        },
+      ],
+      doc: { schemaVersion: 1, objects: [] },
+      features: ['core'],
+    },
+    [role],
+    { id: 'u1' },
+  );
+const crm = configOf(ADMIN);
 
 const PLACES = [
   { key: 'company_detail', type: 'company', on: 'customer' },
@@ -67,6 +71,16 @@ function withoutBlock(key: string): ResolvedConfig {
   return cfg;
 }
 
+/** The configuration of a viewer from whom one field of the company type is hidden. */
+function viewerWithout(field: string): ResolvedConfig {
+  const from = structuredClone(objects);
+  const type = from.find((o) => o.kind === 'record_type' && o.key === 'company').id;
+  const { id } = from.find((o) => o.kind === 'field' && o.body.typeId === type && o.key === field);
+  const viewer = from.find((o) => o.kind === 'role' && o.key === 'viewer');
+  viewer.body.rules[type].fields = { [id]: 'hidden' };
+  return configOf(viewer.id, from);
+}
+
 /** The ids of `useId` depend on the place in the tree: each becomes its number in the text. */
 function plainIds(html: string): string {
   const seen: string[] = [];
@@ -83,6 +97,7 @@ afterEach(async () => {
   app = undefined;
   takeAway?.();
   takeAway = undefined;
+  window.history.replaceState(null, '', '/');
 });
 
 /** Draws the page of one record; answers its HTML, its requests and the loads of the block's code. */
@@ -143,5 +158,69 @@ describe('the block with panels on the pages of the CRM template', () => {
     expect(block?.textContent).toContain(`sample of ${RECORD}`);
     await app?.unmount();
     expect((await draw(withoutBlock(place.key), place)).html).not.toBe(html);
+  });
+
+  describe('a panel that needs a field of the company', () => {
+    const [company] = PLACES;
+    const fieldsOf = (cfg: ResolvedConfig) =>
+      cfg.recordTypes.find((t) => t.key === company.type)?.fields.map((f) => f.key);
+    const tabsOf = (host: HTMLElement) =>
+      [...host.querySelectorAll('[data-slot="module-panels-block"] [role="tab"]')].map((tab) =>
+        tab.getAttribute('data-tab-id'),
+      );
+    const openOf = (host: HTMLElement) =>
+      host.querySelector('[data-panel]')?.getAttribute('data-panel');
+
+    /** Registers a panel that needs `email`, before one without a need; answers their loaders. */
+    function samples() {
+      const loader = (text: string) => vi.fn(async () => ({ default: () => <p>{text}</p> }));
+      const needy = loader('needs the field');
+      const plain = loader('needs nothing');
+      const base = {
+        on: company.on,
+        feature: 'core',
+        labelKey: 'records:module_panels.settings.panel',
+      } as const;
+      const needs = { fields: ['email'] };
+      const away = [
+        registerRecordPanel({ ...base, key: 'needy', order: 10, needs, Component: needy }),
+        registerRecordPanel({ ...base, key: 'plain', order: 20, Component: plain }),
+      ];
+      takeAway = () => {
+        for (const take of away) take();
+      };
+      return { needy, plain };
+    }
+
+    it.each([
+      ['', 'needy'],
+      ['?panel.customer=needy', 'needy'],
+      ['?panel.customer=plain', 'plain'],
+    ])('an admin gets both tabs (address "%s")', async (query, open) => {
+      const { needy, plain } = samples();
+      window.history.replaceState(null, '', `/${query}`);
+      expect(fieldsOf(crm)).toContain('email');
+      const { host } = await draw(crm, company);
+      expect(tabsOf(host)).toEqual(['needy', 'plain']);
+      expect(openOf(host)).toBe(open);
+      expect(needy).toHaveBeenCalledTimes(open === 'needy' ? 1 : 0);
+      expect(plain).toHaveBeenCalledTimes(open === 'plain' ? 1 : 0);
+    });
+
+    it.each(['', '?panel.customer=needy'])(
+      'a role without the field gets no tab of it, and its code is never loaded (address "%s")',
+      async (query) => {
+        const { needy, plain } = samples();
+        window.history.replaceState(null, '', `/${query}`);
+        const cfg = viewerWithout('email');
+        // Only this one field is gone.
+        expect(fieldsOf(cfg)).toEqual(fieldsOf(crm)?.filter((key) => key !== 'email'));
+        const { host } = await draw(cfg, company);
+        expect(tabsOf(host)).toEqual(['plain']);
+        expect(openOf(host)).toBe('plain');
+        expect(plain).toHaveBeenCalledTimes(1);
+        expect(needy).not.toHaveBeenCalled();
+      },
+    );
   });
 });

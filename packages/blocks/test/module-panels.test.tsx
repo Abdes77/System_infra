@@ -306,6 +306,18 @@ describe('what is loaded', () => {
     for (const loader of loaders) expect(loader).toHaveBeenCalledTimes(0);
   });
 
+  it('keeps the tab and the tab panel of an allowed panel that draws nothing', async () => {
+    const empty = panel('empty', {}, async () => ({ default: () => null }));
+    panel('other', { order: 20 });
+    const { host } = await draw(block());
+    expect(empty).toHaveBeenCalledTimes(1);
+    expect(tabsOf(host)).toEqual(['empty', 'other']);
+    expect(activeOf(host)).toBe('empty');
+    expect(openOf(host)).toEqual(['empty']);
+    expect(isLoading(host)).toBe(false);
+    expect(tabPanel(host).innerHTML).toBe('');
+  });
+
   it('draws nothing without a record', async () => {
     const one = panel('one');
     for (const item of [null, 'no id']) {
