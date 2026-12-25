@@ -4,6 +4,8 @@
 
 The next tracks can build on the website server from the documents alone; what they say about speed and safety is what S13a measured on the final code.
 
+**Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** TWS18 goes on at `origin/claude/final-build-tws18-e`; its head ef5a4e4d43 is in the branch and only its acceptance TWS18S16c was open there. `report.mjs --extras` was red on main 9d38f8b310 itself with one line (kpi:k1), not eight. The `Deploy:` line also names platform migrations 4578 and 4579 if TWS18 is not deployed before.
+
 ## Needs from TWS7 and TWS18
 
 Nothing new. TWS7 is complete in `main`. The report says which commit of TWS18 is in the branch and which of its steps were still open then (at 18d94bb5c: TWS18S13b, S13c, S14, S14b, S15, S16), so that the chain session knows what has to come before this track lands.

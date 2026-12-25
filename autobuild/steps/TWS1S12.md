@@ -4,6 +4,8 @@
 
 Somebody who built none of it has tried to see, change or put online what is not theirs, and each hole found is closed at its cause with a case that failed before. The line owed to the stronger model is written.
 
+**Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** TWS18's review S14 is done (S14b holds its repairs); only its acceptance TWS18S16c was open. Tenant migrations 3811 to 3814 were not in main 9d38f8b310: look again. New to try: the public picture address after TWS1S08c (finding TWS1-F1), and finding TWS1-F2: private links of a website go on working after a restore of the tenant, while `packages/db/src/tenant-tables.ts` and DECISIONS say they are gone: make the links end with the restore, or the text true, with a test.
+
 ## Needs from TWS7 and TWS18
 
 Nothing new. The reviews of the parts these tracks own are theirs: TWS7S11 (`@erp/site`, done) and TWS18S14 (the door, open when this was written). A hole you find in their files is reported under `For the chain session:` with a way to repeat it, not repaired here.

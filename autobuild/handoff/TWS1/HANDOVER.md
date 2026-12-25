@@ -2,7 +2,7 @@
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for this session at its first wake after any stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed TWS1, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from this file, first merging main (8bd90d915 or later) between two steps.
 
-**Now (25 December, 06:55 UTC):** main 9d38f8b310 (428274813) and TWS18's final head ef5a4e4d43 (8c74dbd5c) are merged and type-check; their tests, the restore question (board orders 799, 810) and `autobuild/reports/TWS1-merge-3.md` are being done. What this file says below about merging them is therefore over. Then the steps S08a3, S08c, S08b (`NOTES.md`, top; briefs in `next/`).
+**Now (25 December, 07:20 UTC):** main 9d38f8b310 (428274813) and TWS18's final head ef5a4e4d43 (8c74dbd5c) are merged; checks and 24,756 chosen tests green, no full verify yet (`autobuild/reports/TWS1-merge-3.md`; the next review reads the merge). What this file says below about merging them is over. The plan has 20 steps now: S08a3 runs, then S08c, S08b (`NOTES.md`, top).
 
 **KWS9 (e) in `autobuild/kpi.json` came with TWS18 and counts for nothing until its S13c: the closing of TWS1 must not count it.**
 

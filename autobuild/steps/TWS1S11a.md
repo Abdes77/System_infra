@@ -4,6 +4,8 @@
 
 Two numbers that anybody can repeat: how often a page is served that nobody agreed to, and how long a page is still seen after it was switched off. Both must be 0 beyond their limits.
 
+**Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** A connection that a script under `tools/kpi` opens needs `types: JSON_TYPES`, last in the options written in the call (check `json-types`).
+
 ## Needs from TWS7 and TWS18
 
 All in the branch: `tools/kpi/sites.mjs` and `sites/lib.mjs`, `canonicalSite` of `@erp/site`, `EXAMPLE_SITES` of `@erp/site/examples` (`loadSite` of lib.mjs gives both). tools/kpi/sites/kws1 to kws3 and kws9* are of TWS7 and TWS18: patterns to read, never changed.

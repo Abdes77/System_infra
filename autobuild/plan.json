@@ -685,6 +685,129 @@
       ]
     },
     {
+      "id": "TWS1S08a3",
+      "title": "Rulings: style after a release, robots.txt, fixed picture widths",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three rulings that change what strangers and search engines may fetch, where a slip shows a page without pictures or lists a private link: opus at high, an independent opus review at high.",
+      "depends_on": [
+        "TWS1S08a2"
+      ],
+      "covers": [
+        "Q45.106",
+        "Q45.107",
+        "Q45.108",
+        "Q45.109",
+        "Q45.110",
+        "Q45.116"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS1S08a3.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08a3.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/routes.test.ts packages/server/test/sites/preview-pages.test.ts packages/server/test/sites/search.test.ts packages/server/test/sites/order.test.ts packages/server/test/sites/headers.test.ts packages/server/test/sites/keep.test.ts packages/server/test/sites/images.test.ts packages/server/test/sites/app.test.ts packages/server/test/isolation/sites.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps/client",
+        "packages/egress",
+        "packages/knowledge",
+        "packages/server/src/knowledge",
+        "packages/server/src/middleware/stage.ts",
+        "packages/site/src",
+        "packages/site/test",
+        "packages/server/src/sites/door",
+        "packages/server/test/sites/door",
+        "packages/server/src/images",
+        "packages/server/test/images",
+        "tools/build/site-script.mjs",
+        "tools/kpi/sites.mjs",
+        "tools/kpi/sites/lib.mjs"
+      ]
+    },
+    {
+      "id": "TWS1S08c",
+      "title": "Pictures only of versions that may be shown",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Who may see a tenant's picture, with a kept set where a wrong time outlives a withdrawn yes or hides a picture just agreed to: opus at high, an independent opus review at high.",
+      "depends_on": [
+        "TWS1S08a3"
+      ],
+      "covers": [
+        "Q45.107",
+        "Q45.109",
+        "Q45.110"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS1S08c.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08c.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/shown-pictures.test.ts packages/server/test/sites/routes.test.ts packages/server/test/sites/preview-pages.test.ts packages/server/test/sites/search.test.ts packages/server/test/sites/order.test.ts packages/server/test/sites/headers.test.ts packages/server/test/sites/keep.test.ts packages/server/test/sites/images.test.ts packages/server/test/sites/app.test.ts packages/server/test/isolation/sites.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps/client",
+        "packages/egress",
+        "packages/knowledge",
+        "packages/server/src/knowledge",
+        "packages/server/src/middleware/stage.ts",
+        "packages/site/src",
+        "packages/site/test",
+        "packages/server/src/sites/door",
+        "packages/server/test/sites/door",
+        "packages/server/src/images",
+        "packages/server/test/images",
+        "tools/build/site-script.mjs",
+        "tools/kpi/sites.mjs",
+        "tools/kpi/sites/lib.mjs"
+      ]
+    },
+    {
       "id": "TWS1S08b",
       "title": "The app apps/site: entry, build, health, local stack",
       "milestone": "M2",
@@ -693,7 +816,7 @@
       "effort": "high",
       "why": "A new hosted app across build, checks and local stack, where a mistake shows only after a deployment: opus at high, an independent opus review at high.",
       "depends_on": [
-        "TWS1S08a2",
+        "TWS1S08a3",
         "TWS1S03b"
       ],
       "covers": [
@@ -828,6 +951,7 @@
       "why": "Reads the steps before it as one and repairs what does not fit, proven in a browser: opus at high, an independent opus review at high.",
       "depends_on": [
         "TWS1S08b",
+        "TWS1S08c",
         "TWS1S09"
       ],
       "covers": [

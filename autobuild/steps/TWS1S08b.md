@@ -4,6 +4,8 @@
 
 The website server runs as a hosted app of its own, `apps/site`, built and checked like the portal's: it starts whatever is missing, says in `/api/health` what is wrong, and holds no key that does not belong there.
 
+**Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** The entry's 503 for a missing `SITES_DOMAIN` is answered before the app, so below `/_s/preview/` it carries `no-store` and `X-Robots-Tag: noindex, nofollow` itself (ruling of 25 December 2026). The list of secrets that `health.ts` refuses also holds main's `OAUTH_*_ADS_SECRET` (five), `ADS_MICROSOFT_DEVELOPER_TOKEN`, `ADS_MANAGER_PRIVATE_KEY`, `ADS_MANAGER_PUBLIC_KEY`, `FINDER_S3_ACCESS_KEY_ID`, `FINDER_S3_SECRET_ACCESS_KEY` and, named by hand, `FINDER_IMPORT_DATABASE_URL`. `secretsEnv(name)` in `tools/dev/lib.mjs` hands out or empties `TENANT_SECRETS_KEYS`; `NO_CLIENT_KEYS` there is a pattern for item 4. The door counts a sending in one call (`door_count_all`).
+
 ## Needs from TWS7 and TWS18
 
 All in the branch: `doorState`; `buildSiteScripts({ root, write })` of tools/build/site-script.mjs (called, never changed); `FUNCTION_FILES` in tools/build/functions.mjs, the list of files a function gets beside its bundle, each entry asked for by a module in that bundle. It knows two kinds, `threads` and `wasm`, and one entry, the pictures; `writeFunctionFiles` expects both in every entry and always makes a folder `wasm/`. The script and the fonts need a **third kind**. Take nothing of the pictures away: what is written for them and what the function returns of them stay as they are.

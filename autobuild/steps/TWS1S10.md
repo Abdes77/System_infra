@@ -4,6 +4,8 @@
 
 One browser test drives a website from the first procedure to the last switch against the real local stack, everything that did not fit between S03 and S09 is repaired.
 
+**Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** `minPassed` of `test:e2e` is 199 in main, so read "199 to 200" for "191 to 192"; the last recorded run took 1,960.8 s, so about 439 s are free, not 310. Read both again before you begin.
+
 ## Needs from TWS7 and TWS18
 
 In the branch: `EXAMPLE_SITES` of `@erp/site/examples` as the document. Its picture ids are made-up words, which `sites.saveVersion` refuses (`image_unknown`): take the consultancy (languages en and sv) or put ids of pictures added by `siteImages.add` in their place. Nothing else.

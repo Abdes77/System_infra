@@ -4,6 +4,8 @@
 
 The whole track is measured on its final code. You run the one full `pnpm verify`; **the gate of this step runs the slow suites, once, and you do not**. The readings land in files, from which S13b writes the documents.
 
+**Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** TWS18 goes on at `origin/claude/final-build-tws18-e`, not `claude/final-build-tws18`; its head ef5a4e4d43 is in the branch and only its acceptance TWS18S16c was open there. Ask that branch.
+
 ## Needs from TWS7 and TWS18
 
 Nothing new. TWS7 is complete in `main`. The report says which commit of TWS18 is in the branch (`git merge-base HEAD origin/claude/final-build-tws18`) and which of its steps were open there (at 18d94bb5c: TWS18S13b, S13c, S14, S14b, S15, S16), and whether tenant migrations 3811 to 3814 are in the branch: the chain session has to know what comes before this track.
