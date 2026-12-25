@@ -359,9 +359,11 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
   }
 
   for (const status of [500, 302, 408]) {
-    add(`a good body with status ${status} is unclear`, () =>
-      allUnclear((s) => response({ ...s, status })),
-    );
+    add(`a good body with status ${status} is unclear`, () => {
+      allUnclear((s) => response({ ...s, status }));
+      // Where `{}` is an answer too: a reader may ask for it before it looks at the status.
+      if (hasEmpty) checkUnclear(entry.read(response({ ...ordinary(), status, text: '{}' })), '{}');
+    });
   }
   add('a status 400 with a page of HTML is unclear', () => {
     const headers = { 'content-type': 'text/html' };

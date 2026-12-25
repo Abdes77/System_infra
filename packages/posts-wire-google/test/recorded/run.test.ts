@@ -205,6 +205,19 @@ describe('a request that is not the recorded one', () => {
     expect(failing(throws)).toEqual([BUILT]);
   });
 
+  it('a fourth host or a secret in the wrong place, also when the file says the same', () => {
+    const host = 'mybusiness.example.com';
+    const elsewhere = built((r) => ({ url: r.url.replace(POSTS_HOST, host) }));
+    const there = changed('request.json', { request: { ...REQUEST, host } });
+    expect(failing(elsewhere, there)).toEqual([BUILT]);
+
+    const x = '{{secret:clientId}}';
+    const leaking = built((r) => ({ headers: { ...r.headers, x } }));
+    const headers = { ...REQUEST.headers, x };
+    const leaked = changed('request.json', { request: { ...REQUEST, headers } });
+    expect(failing(leaking, leaked)).toEqual([BUILT]);
+  });
+
   it('a file with a member the form does not have', () => {
     const wrong = changed('request.json', { request: { ...REQUEST, account: '3001' } });
     expect(failing(right, wrong)).toEqual([BUILT]);
@@ -649,6 +662,10 @@ describe('a removal, whose answer is the empty object', () => {
 
   it('emptyOnly without emptyIs', () => {
     expect(failing(without(strict, 'emptyIs'), all)).toContain('has its files');
+    // Also when "needs" is not empty, which alone would fail the same case.
+    const named = { ...without(strict, 'emptyIs'), needs: ['name'] };
+    expect(failing(named, all)).toContain('has its files');
+    expect(failing(without(named, 'emptyOnly'), all)).not.toContain('has its files');
   });
 
   it('emptyIs does not excuse the other broken answers', () => {
@@ -681,6 +698,18 @@ describe('a list that may be empty', () => {
     const blind = { ...list, needs: ['data.0.id', 'state'], read: () => asGood() };
     expect(failing(blind)).toContain('answer.json without state is unclear');
     expect(failing(blind)).toContain('a body of {} is read as emptyIs');
+  });
+
+  it('fails when {} is believed whatever the status', () => {
+    const hasty: Recorded = {
+      ...list,
+      read: (r) => (new TextDecoder().decode(r.body) === '{}' ? { ok: true, value: [] } : read(r)),
+    };
+    expect(failing(hasty)).toEqual([
+      'a good body with status 500 is unclear',
+      'a good body with status 302 is unclear',
+      'a good body with status 408 is unclear',
+    ]);
   });
 
   it('fails when {} is still read as unclear', () => {

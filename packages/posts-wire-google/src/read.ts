@@ -61,7 +61,7 @@ export function postName(x: unknown): { account: string; place: string; post: st
  * token of this page, which would be read for ever.
  */
 export function pageToken(x: unknown, asked: string | null): string | null | undefined {
-  // JSON null is how Google's JSON writes a member that is not set.
+  // In Google's JSON null stands for a member that is not set.
   if (x === undefined || x === null || x === '') return null;
   if (typeof x !== 'string' || x.length > MAX_TOKEN || x === asked) return undefined;
   return hasHalfCharacter(x) || x.includes('{{') ? undefined : x;
