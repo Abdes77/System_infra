@@ -7,7 +7,7 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 ## Where it stands (07:18 UTC, 25 December)
 - Closed (gated, reviewed, pushed; 26 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b S24 S30. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 9d38f8b31 (f77cb9a3d; K1 --gate 0 leaks in 3,953 cases); TUI02S01 to S04b (162a21b79, merge 5b1a18792); TUI09S01 to S07 (a133c6562). Both of today's merges independently reviewed: sound (autobuild/reports/TUI05-merges.review.md); typecheck, lint, check 0; 10,704 tests of the touched packages and 16 browser tests green. A full verify on the merges has NOT run yet: it comes with S25.
-- At work (07:18): S25 (S25*.patch) and S13 (S13*.patch), side by side, no common file; one shared full verify for both, S13 before S31 by replan. Last full verify: exit 0, 98,217 passed (S24 and S30, before the merges).
+- At work (07:55): S25 and S13 built, each in independent review (S25*.patch, S13*.patch, .open = the reviewer's repairs); then ONE shared full verify for both and the gates (verify-and-close.sh in tools.tar.gz). Last full verify: exit 0, 98,217 passed (S24 and S30, before the merges).
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
 - Next three things: (1) S25 and S13 built, reviewed, one full verify, gates; (2) S31; (3) S16.
 - K1 for S11b and S11c is measured (25 Dec, exit 0, 0 leaks in 3,831 cases; docs/KPI_LOG.md); again at the closing.
