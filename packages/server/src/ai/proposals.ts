@@ -9,12 +9,17 @@
 // workflow of the person's roles, and its record only while the person may read the trigger's type.
 //
 // Confirm and dismiss (`confirmProposal`, `dismissProposal` of `./actions.ts`, T13BS03A) decide a
-// proposal in short writes here, each one `commitChange`. `beginProposal` sets `decided_at` before
+// proposal in short writes here, each one `commitChange`. `beginProposal` marks it as begun before
 // the action runs and `finishProposal` marks it after; the action itself is between the two, in a
 // transaction of its own. After a crash in between, the row is begun (`isBegun`) and the history of
 // the record says whether the action was carried out (`carriedOut`): the record's version with the
 // proposal's command id, which outlives the 14 days of the command log. Of a workflow start it is
 // the run the command id started for this person. Audit details and events hold ids, never values.
+//
+// Two ways to begin, one meaning (TAS1S06a): a proposal of the chat stays `proposed` and gets its
+// `decided_at`; one of a turn of the assistant becomes `running`, and older rows of a turn may have
+// the first form. Only `isBegun` tells them apart from an open one. Locks are taken in the order
+// conversation, turn, proposals by id (`../assistant/turns/store.ts`).
 import {
   commitChange,
   ForbiddenError,
@@ -25,6 +30,7 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { NotFoundError, type RecordRow, type ValuesPatch, versionOfCommand } from '@erp/records';
+import { type Lease, lockTurn, readTurn } from '../assistant/turns/store.ts';
 import { readable } from '../feed/filter.ts';
 import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
@@ -73,8 +79,26 @@ export interface ProposalRow {
   decided: boolean;
   /** What confirmed one of a turn: a press, the user's words or the switch. */
   decidedBy: 'user' | 'words' | 'switch' | null;
+  createdAt: string;
   expiresAt: string;
   pastExpiry: boolean;
+}
+
+/** Who confirms a proposal, and from where; a press of the button has no lease. */
+export interface ConfirmedBy {
+  decidedBy: 'user' | 'words' | 'switch';
+  /**
+   * The turn of the caller. It is the turn of the proposal while that has no conversation;
+   * otherwise it may be a later one. Nothing is started for a call that has lost it.
+   */
+  lease?: Lease;
+  /**
+   * The row is `running` already: `now` by this very call (its first run), `before` by an earlier
+   * one (a repeat). Nothing is started then: a row that is not begun after all is refused.
+   */
+  begun?: 'now' | 'before';
+  /** Runs in the transaction that begins the proposal, only when this call begins it. */
+  also?(tx: TenantWriteTx): Promise<void>;
 }
 
 const json = <T>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : value) as T;
@@ -164,18 +188,19 @@ interface RawProposal extends Record<string, unknown> {
   result: unknown;
   decided: boolean;
   decided_by: ProposalRow['decidedBy'];
+  created_at: string;
   expires_at: string;
   past_expiry: boolean;
 }
 
-const SELECT_PROPOSALS = `
-  select id, conversation_id, message_seq, turn_id, user_id, kind, type_id, record_id,
-         expected_version, "values", workflow_id, workflow_record_id, procedure, input, command_id,
-         to_jsonb(depends_on) as depends_on, state, result, decided_at is not null as decided,
-         decided_by,
-         to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at,
-         expires_at <= now() as past_expiry
-    from tenant.ai_proposals`;
+const stamp = (column: string) =>
+  `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
+const COLUMNS = `
+  id, conversation_id, message_seq, turn_id, user_id, kind, type_id, record_id,
+  expected_version, "values", workflow_id, workflow_record_id, procedure, input, command_id,
+  to_jsonb(depends_on) as depends_on, state, result, decided_at is not null as decided,
+  decided_by, ${stamp('created_at')}, ${stamp('expires_at')}, expires_at <= now() as past_expiry`;
+const SELECT_PROPOSALS = `select ${COLUMNS} from tenant.ai_proposals`;
 
 const rowOf = (r: RawProposal): ProposalRow => ({
   id: r.id,
@@ -198,6 +223,7 @@ const rowOf = (r: RawProposal): ProposalRow => ({
   result: json<ProposalRow['result']>(r.result),
   decided: r.decided,
   decidedBy: r.decided_by,
+  createdAt: r.created_at,
   expiresAt: r.expires_at,
   pastExpiry: r.past_expiry,
 });
@@ -234,7 +260,7 @@ export async function proposalsOfTurn(
     `${SELECT_PROPOSALS}
       where tenant_id = $1::uuid and user_id = $2::uuid and turn_id = $3::uuid
         and ($4::text is null or turn_key = $4)
-      order by created_at, id`,
+      order by ai_proposals.created_at, id`,
     [runner.tenantId, userId, turnId, turnKey],
   );
   return rows.map(rowOf);
@@ -253,6 +279,7 @@ export type ProposalRefusalCode =
   | 'answer_withheld'
   | 'not_open'
   | 'expired'
+  | 'confirm_first'
   | 'quota'
   | 'forbidden'
   | 'conflict'
@@ -285,56 +312,69 @@ export class ProposalRefusal extends Error {
 }
 
 /**
- * The place of a proposal in its conversation. One of a turn that has not ended has none: nobody can
- * say yet whether its answer may be shown, so it is refused with `not_open` and nothing is closed.
+ * Whether what the proposal was made from may still be read: its values may be copied from there.
+ * When the grounds overflowed they cannot be checked, so only a proposal without values holds (a
+ * workflow start: its own checks read its record again).
  */
-function placeOf(row: ProposalRow): { conversationId: string; messageSeq: number } {
-  const { conversationId, messageSeq } = row;
-  if (conversationId === null || messageSeq === null) throw new ProposalRefusal('not_open');
-  return { conversationId, messageSeq };
+async function groundsHold(
+  ctx: TenantContext,
+  row: ProposalRow,
+  of: { grounds: Grounds; overflow: boolean },
+): Promise<boolean> {
+  return of.overflow ? row.values === null : checkGrounds(readerOf(ctx), of.grounds);
 }
 
-/**
- * Whether the grounds of the answer that made the proposal still hold: its values may be copied
- * from what the answer read. When the grounds overflowed they cannot be checked, so only a
- * proposal without values holds (a workflow start: its own checks read its record again).
- */
-async function proposalHeld(ctx: TenantContext, row: ProposalRow): Promise<boolean> {
-  const { conversationId, messageSeq } = placeOf(row);
+/** The grounds of the answer the proposal stands in; null when the message is gone. */
+async function groundsOfMessage(ctx: TenantContext, row: ProposalRow) {
   const [message] = await ctx.db.read((tx) =>
     tx.query<{ grounds: unknown; grounds_overflow: boolean }>(
       `select grounds, grounds_overflow from tenant.ai_messages
         where tenant_id = $1::uuid and conversation_id = $2::uuid and seq = $3`,
-      [tx.tenantId, conversationId, messageSeq],
+      [tx.tenantId, row.conversationId, row.messageSeq],
     ),
   );
-  if (!message) return false;
-  if (message.grounds_overflow) return row.values === null;
-  return checkGrounds(readerOf(ctx), json<Grounds | null>(message.grounds) ?? {});
+  return message
+    ? { grounds: json<Grounds | null>(message.grounds) ?? {}, overflow: message.grounds_overflow }
+    : null;
 }
 
 /**
  * Whether the person may still act on the proposal: `closed` when its conversation is not theirs,
  * gone or closed, or its access digest is not the caller's (which closes it now); `withheld` when
- * the grounds of its answer no longer hold; otherwise `open`. A proposal without a conversation is
- * refused (`placeOf`).
+ * the grounds of its answer no longer hold; otherwise `open`.
+ *
+ * A proposal of a turn whose end is not written has no conversation. Only a call that was given the
+ * lease of that turn may act on it, by the access digest and the grounds of the turn; anyone else is
+ * refused with `not_open`, and nothing is closed. Whether the lease is still the call's is asked
+ * when the proposal is begun (`lockOpen`).
  */
 export async function scopeOf(
   ctx: TenantContext,
   row: ProposalRow,
+  lease?: Lease,
 ): Promise<'open' | 'closed' | 'withheld'> {
-  const { conversationId } = placeOf(row);
+  const { conversationId, turnId } = row;
+  if (conversationId === null) {
+    const turn =
+      lease && lease.turnId === turnId ? await readTurn(ctx.db, ctx.user.id, turnId) : null;
+    if (!turn) throw new ProposalRefusal('not_open');
+    if (turn.accessDigest !== digestOf(ctx)) return 'closed';
+    const { grounds, groundsOverflow: overflow } = turn;
+    return (await groundsHold(ctx, row, { grounds, overflow })) ? 'open' : 'withheld';
+  }
   const conversation = await findConversation(ctx.db, ctx.user.id, conversationId);
   if (!conversation || (await closedFor(ctx, conversation, digestOf(ctx)))) return 'closed';
-  return (await proposalHeld(ctx, row)) ? 'open' : 'withheld';
+  const of = await groundsOfMessage(ctx, row);
+  return of && (await groundsHold(ctx, row, of)) ? 'open' : 'withheld';
 }
 
 /**
- * Whether Confirm was pressed and the outcome may not be marked yet. A `failed` one counts: a call
- * may have marked it while another, which then died, wrote the record.
+ * Whether the proposal was begun and the outcome may not be marked yet, in either form (see the
+ * head of this file). A `failed` one counts: a call may have marked it while another, which then
+ * died, wrote the record.
  */
 export const isBegun = (row: ProposalRow): boolean =>
-  row.decided && (row.state === 'proposed' || row.state === 'failed');
+  row.state === 'running' || (row.decided && (row.state === 'proposed' || row.state === 'failed'));
 
 type TenantRunner = SqlRunner & Pick<TenantReadTx, 'tenantId'>;
 
@@ -394,10 +434,15 @@ export async function carriedOut(
 export const resultOf = (row: ProposalRow): ProposalResult | null =>
   row.state === 'confirmed' && row.result && !('code' in row.result) ? row.result : null;
 
-/** Refuses a proposal that is decided, or past its hour by the database's clock. */
+/**
+ * Refuses a proposal that is decided, or past its hour by the database's clock. The hour of a
+ * proposal of a turn counts only until it is begun; one of the chat is not performed again after it.
+ */
 export function refuseUnlessProposed(row: ProposalRow): void {
-  if (row.state !== 'proposed') throw new ProposalRefusal('not_open');
-  if (row.pastExpiry) throw new ProposalRefusal('expired');
+  if (row.state !== 'proposed' && row.state !== 'running') throw new ProposalRefusal('not_open');
+  if (row.pastExpiry && !(row.turnId !== null && isBegun(row))) {
+    throw new ProposalRefusal('expired');
+  }
 }
 
 /** The action of each write of a proposal, and the topic of its event. */
@@ -411,47 +456,50 @@ const TOPICS = {
 /** Thrown inside `decide`'s write when there is nothing to write; never leaves it. */
 class NothingToWrite extends Error {}
 
+/** What a write of a proposal answers: the row as written, and what the audit row adds to its ids. */
+interface Written {
+  row: ProposalRow;
+  detail?: Record<string, string | number>;
+}
+
 /**
- * One write of a proposal in one `commitChange`. `check` takes the locks, throws a refusal and
- * answers false when there is nothing to write; then nothing is, no audit row either. `set` is the
- * update of the row (none when it is gone); `detail` adds to the ids of the audit row.
+ * One write of a proposal in one `commitChange`. `write` takes the locks, throws a refusal and
+ * answers null when there is nothing to write; then nothing is, no audit row either.
  */
 async function decide(
   ctx: TenantContext,
-  row: ProposalRow,
+  id: string,
   action: keyof typeof TOPICS,
-  write: {
-    check(tx: TenantWriteTx): Promise<boolean>;
-    set: string;
-    result?: () => ProposalResult | { code: string };
-    detail?: () => Record<string, string | number>;
-  },
+  write: (tx: TenantWriteTx) => Promise<Written | null>,
 ): Promise<void> {
-  const { id, commandId, kind } = row;
-  const { conversationId } = placeOf(row);
+  /** The ids of a proposal of a turn name it; the others are written as they always were. */
+  const placeOf = ({ conversationId, turnId }: ProposalRow) => ({
+    conversationId,
+    ...(turnId === null ? {} : { turnId }),
+  });
   try {
     await commitChange(ctx.db, {
       actor: actorOf(ctx),
       action,
       object: { kind: 'ai_proposal', id },
       authorize: async () => {},
-      validate: async (tx) => {
-        if (!(await write.check(tx))) throw new NothingToWrite();
-      },
+      validate: async () => {},
       apply: async (tx) => {
-        const result = write.result?.();
-        await tx.query(
-          `update tenant.ai_proposals
-              set ${write.set}, result = $3::jsonb, decided_at = coalesce(decided_at, now())
-            where tenant_id = $1::uuid and id = $2::uuid`,
-          [tx.tenantId, id, result ? JSON.stringify(result) : null],
-        );
+        const written = await write(tx);
+        if (!written) throw new NothingToWrite();
+        return written;
       },
-      audit: () => ({ conversationId, proposalId: id, commandId, kind, ...write.detail?.() }),
-      events: () => [
+      audit: ({ row, detail }) => ({
+        ...placeOf(row),
+        proposalId: id,
+        commandId: row.commandId,
+        kind: row.kind,
+        ...detail,
+      }),
+      events: ({ row }) => [
         {
           topic: TOPICS[action],
-          payload: { conversationId, proposalId: id, userId: ctx.user.id },
+          payload: { ...placeOf(row), proposalId: id, userId: ctx.user.id },
         },
       ],
     });
@@ -460,58 +508,134 @@ async function decide(
   }
 }
 
-/** The caller's proposal as it is now, locked; null when it is gone. */
-async function lockProposal(tx: TenantWriteTx, row: ProposalRow): Promise<ProposalRow | null> {
+/** What an open proposal is to the statement that begins it; the hour by the database's clock. */
+const IS_OPEN = `state = 'proposed' and decided_at is null and expires_at > now()`;
+
+/**
+ * Sets the state of a proposal and answers the row as written; null when it is gone, or not as
+ * `only` says. A failed one gives its key in the turn up, so the same change can be proposed there
+ * again.
+ */
+async function setState(
+  tx: TenantWriteTx,
+  row: ProposalRow,
+  to: {
+    state: ProposalRow['state'];
+    result?: ProposalResult | { code: string };
+    /** Kept when the row has one already. */
+    decidedBy?: ProposalRow['decidedBy'];
+  },
+  only = 'true',
+): Promise<ProposalRow | null> {
   const [raw] = await tx.query<RawProposal>(
-    `${SELECT_PROPOSALS}
-      where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
-        for update`,
-    [tx.tenantId, row.id, row.userId],
+    `update tenant.ai_proposals
+        set state = $3::text, result = $4::jsonb, decided_at = coalesce(decided_at, now()),
+            decided_by = coalesce(decided_by, $5::text),
+            turn_key = case when $3::text = 'failed' then null else turn_key end
+      where tenant_id = $1::uuid and id = $2::uuid and ${only}
+      returning ${COLUMNS}`,
+    [
+      tx.tenantId,
+      row.id,
+      to.state,
+      to.result ? JSON.stringify(to.result) : null,
+      to.decidedBy ?? null,
+    ],
   );
   return raw ? rowOf(raw) : null;
 }
 
+/** The user's proposals `ids` as they are now, locked in the order of their ids. */
+async function lockProposals(
+  tx: TenantWriteTx,
+  userId: string,
+  ids: readonly string[],
+): Promise<Map<string, ProposalRow>> {
+  const rows = await tx.query<RawProposal>(
+    `${SELECT_PROPOSALS}
+      where tenant_id = $1::uuid and user_id = $2::uuid
+        and id in (select jsonb_array_elements_text($3::jsonb)::uuid)
+      order by id
+        for update`,
+    [tx.tenantId, userId, JSON.stringify(ids)],
+  );
+  return new Map(rows.map((r) => [r.id, rowOf(r)]));
+}
+
+/** The caller's proposal as it is now, locked; null when it is gone. */
+const lockProposal = async (tx: TenantWriteTx, row: ProposalRow): Promise<ProposalRow | null> =>
+  (await lockProposals(tx, row.userId, [row.id])).get(row.id) ?? null;
+
 /**
- * Locks the conversation, then the proposal (the order of `removeConversation` and its cascade),
- * and answers the proposal as it is now. Refuses `not_found` when it is gone and
- * `conversation_closed` when the conversation was closed or its digest is not the caller's.
+ * Locks the conversation of the proposal, if it has one, the turn of `lease`, if one is given, and
+ * then the proposal with those to confirm before it (`removeConversation` and its cascade take the
+ * same order). Answers the proposal as it is now, and whether all before it are confirmed.
+ *
+ * Refuses `not_found` when it is gone and `conversation_closed` when the conversation was closed, or
+ * when its digest or the one of the turn is not the caller's; `TurnLostError` when the call does not
+ * hold the turn any more.
  */
 async function lockOpen(
   tx: TenantWriteTx,
   ctx: TenantContext,
   row: ProposalRow,
-): Promise<ProposalRow> {
-  const { conversationId } = placeOf(row);
-  const [conversation] = await tx.query<{ closed: boolean; access_digest: string }>(
-    `select closed_at is not null as closed, access_digest
-       from tenant.ai_conversations
-      where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
-        for update`,
-    [tx.tenantId, conversationId, row.userId],
-  );
-  const now = await lockProposal(tx, row);
-  if (!conversation || !now) throw new ProposalRefusal('not_found');
-  if (conversation.closed || conversation.access_digest !== digestOf(ctx)) {
-    throw new ProposalRefusal('conversation_closed');
+  lease?: Lease,
+): Promise<{ now: ProposalRow; ready: boolean }> {
+  const digest = digestOf(ctx);
+  let open = true;
+  if (row.conversationId !== null) {
+    const [conversation] = await tx.query<{ closed: boolean; access_digest: string }>(
+      `select closed_at is not null as closed, access_digest
+         from tenant.ai_conversations
+        where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
+          for update`,
+      [tx.tenantId, row.conversationId, row.userId],
+    );
+    if (!conversation) throw new ProposalRefusal('not_found');
+    open = !conversation.closed && conversation.access_digest === digest;
   }
-  return now;
+  // By the caller's own user id: a lease of a colleague's turn finds none.
+  const turn = lease && (await lockTurn(tx, { ...lease, userId: ctx.user.id }));
+  if (turn && turn.accessDigest !== digest) open = false;
+  const locked = await lockProposals(tx, row.userId, [...row.dependsOn, row.id]);
+  const now = locked.get(row.id);
+  if (!now) throw new ProposalRefusal('not_found');
+  if (!open) throw new ProposalRefusal('conversation_closed');
+  return { now, ready: now.dependsOn.every((id) => locked.get(id)?.state === 'confirmed') };
 }
 
 /**
- * Marks that the action of the proposal starts (`decided_at`, audit `ai.action_start`), or refuses
- * it. Nothing is written when another call began it or finished it. Answers the row as it was found:
- * a `confirmed` one has its result and is not to be performed again.
+ * Marks that the action of the proposal starts (audit `ai.action_start`), or refuses it: `running`
+ * for one of a turn, `decided_at` alone for one of the chat. Nothing is written when another call
+ * began it or finished it, and the lease of the caller is not asked then: what was begun before a
+ * cancel is finished. Answers the row as it is now: a `confirmed` one has its result and is not to
+ * be performed again.
  */
-export async function beginProposal(ctx: TenantContext, row: ProposalRow): Promise<ProposalRow> {
+export async function beginProposal(
+  ctx: TenantContext,
+  row: ProposalRow,
+  by: ConfirmedBy = { decidedBy: 'user' },
+): Promise<ProposalRow> {
+  const begun = by.begun !== undefined || isBegun(row);
   let found = row;
-  await decide(ctx, row, 'ai.action_start', {
-    check: async (tx) => {
-      found = await lockOpen(tx, ctx, row);
-      if (found.state === 'confirmed') return false;
-      refuseUnlessProposed(found);
-      return !isBegun(found);
-    },
-    set: `state = 'proposed'`,
+  await decide(ctx, row.id, 'ai.action_start', async (tx) => {
+    const { now, ready } = await lockOpen(tx, ctx, row, begun ? undefined : by.lease);
+    found = now;
+    if (now.state === 'confirmed') return null;
+    refuseUnlessProposed(now);
+    if (isBegun(now)) return null;
+    // Opened again meanwhile: whoever came to finish it starts nothing.
+    if (begun) throw new ProposalRefusal('not_open');
+    if (!ready) throw new ProposalRefusal('confirm_first');
+    const ofTurn = row.turnId !== null;
+    const to = ofTurn
+      ? { state: 'running' as const, decidedBy: by.decidedBy }
+      : { state: 'proposed' as const };
+    const started = await setState(tx, row, to, IS_OPEN);
+    if (!started) throw new ProposalRefusal('not_open');
+    await by.also?.(tx);
+    found = started;
+    return { row: started, ...(ofTurn ? { detail: { decidedBy: by.decidedBy } } : {}) };
   });
   return found;
 }
@@ -520,7 +644,8 @@ export async function beginProposal(ctx: TenantContext, row: ProposalRow): Promi
  * Marks the outcome of a begun proposal; answers what the action gave, or null when it was refused
  * and is `failed`. A refused action whose command did write (`store.create` answers a repeat with
  * `NotFoundError` to a person who may create but not read) is done. The first result stays: a row
- * confirmed meanwhile keeps its own, and its one audit row.
+ * confirmed meanwhile keeps its own, and its one audit row. No lease is needed: a call that lost its
+ * turn may still say what it saved.
  */
 export async function finishProposal(
   ctx: TenantContext,
@@ -531,25 +656,19 @@ export async function finishProposal(
   return done && markConfirmed(ctx, row, done);
 }
 
-/**
- * Marks the proposal `failed`, unless its action was carried out: then what it gave. A failed one
- * gives its key in the turn up, so the same change can be proposed there again.
- */
+/** Marks the proposal `failed`, unless its action was carried out: then what it gave. */
 async function markFailed(
   ctx: TenantContext,
   row: ProposalRow,
   code: ProposalRefusalCode,
 ): Promise<ProposalResult | null> {
   let done: ProposalResult | null = null;
-  await decide(ctx, row, 'ai.action_fail', {
-    check: async (tx) => {
-      const now = await lockProposal(tx, row);
-      done = (now && resultOf(now)) ?? (await carriedOut(tx, row));
-      return done === null && now?.state === 'proposed';
-    },
-    set: `state = 'failed', turn_key = null`,
-    result: () => ({ code }),
-    detail: () => ({ code }),
+  await decide(ctx, row.id, 'ai.action_fail', async (tx) => {
+    const now = await lockProposal(tx, row);
+    done = (now && resultOf(now)) ?? (await carriedOut(tx, row));
+    if (done !== null || (now?.state !== 'proposed' && now?.state !== 'running')) return null;
+    const failed = await setState(tx, row, { state: 'failed', result: { code } });
+    return failed && { row: failed, detail: { code } };
   });
   return done;
 }
@@ -564,37 +683,38 @@ async function markConfirmed(
   row: ProposalRow,
   done: ProposalResult,
 ): Promise<ProposalResult> {
+  // One of a turn that was begun without a name for it was begun by a press.
+  const decidedBy = row.turnId === null ? null : (row.decidedBy ?? 'user');
   let result = done;
-  await decide(ctx, row, 'ai.action_confirm', {
-    check: async (tx) => {
-      const now = await lockProposal(tx, row);
-      const stored = now && resultOf(now);
-      result = stored ?? (await carriedOut(tx, row)) ?? done;
-      return now?.state !== 'confirmed';
-    },
-    set: `state = 'confirmed'`,
-    result: () => result,
-    detail: () => ({
-      ...(row.typeId === null ? {} : { typeId: row.typeId }),
-      ...(row.workflowId === null ? {} : { workflowId: row.workflowId }),
-      ...(row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId }),
-      ...result,
-    }),
+  await decide(ctx, row.id, 'ai.action_confirm', async (tx) => {
+    const now = await lockProposal(tx, row);
+    result = (now && resultOf(now)) ?? (await carriedOut(tx, row)) ?? done;
+    if (now?.state === 'confirmed') return null;
+    const marked = (await setState(tx, row, { state: 'confirmed', result, decidedBy })) ?? row;
+    const by = marked.decidedBy ?? decidedBy;
+    return {
+      row: marked,
+      detail: {
+        ...(row.typeId === null ? {} : { typeId: row.typeId }),
+        ...(row.workflowId === null ? {} : { workflowId: row.workflowId }),
+        ...(row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId }),
+        ...result,
+        ...(by === null ? {} : { decidedBy: by }),
+      },
+    };
   });
   return result;
 }
 
 /** Marks the proposal `dismissed`; nothing is written when it is already, a begun one is refused. */
 export async function markDismissed(ctx: TenantContext, row: ProposalRow): Promise<void> {
-  await decide(ctx, row, 'ai.action_dismiss', {
-    check: async (tx) => {
-      const now = await lockOpen(tx, ctx, row);
-      if (now.state === 'dismissed') return false;
-      if (isBegun(now)) throw new ProposalRefusal('not_open');
-      refuseUnlessProposed(now);
-      return true;
-    },
-    set: `state = 'dismissed'`,
+  await decide(ctx, row.id, 'ai.action_dismiss', async (tx) => {
+    const { now } = await lockOpen(tx, ctx, row);
+    if (now.state === 'dismissed') return null;
+    if (isBegun(now)) throw new ProposalRefusal('not_open');
+    refuseUnlessProposed(now);
+    const dismissed = await setState(tx, row, { state: 'dismissed' });
+    return dismissed && { row: dismissed };
   });
 }
 
@@ -681,14 +801,42 @@ function workflowPartOf(
   };
 }
 
-/** The part of one proposal as the person may see it now. */
+/** The proposals `ids` with those to confirm before them, and before these, by id. */
+async function withEarlier(
+  ctx: TenantContext,
+  ids: readonly string[],
+): Promise<Map<string, ProposalRow>> {
+  const rows = new Map<string, ProposalRow>();
+  let next = ids;
+  while (next.length > 0) {
+    const read = await readProposals(ctx.db, ctx.user.id, next);
+    for (const [id, row] of read) rows.set(id, row);
+    next = [...read.values()].flatMap((row) => row.dependsOn).filter((id) => !rows.has(id));
+  }
+  return rows;
+}
+
+/**
+ * The state as it is shown. `expired` is worked out here and never written: past its hour, or a
+ * proposal to confirm before it can no longer be confirmed. A begun one of a turn has no hour.
+ */
+function stateNow(row: ProposalRow, all: ReadonlyMap<string, ProposalRow>): ProposalRow['state'] {
+  if (row.state !== 'proposed' || (row.turnId !== null && isBegun(row))) return row.state;
+  const isOver = (id: string) => {
+    const first = all.get(id);
+    return !first || ['dismissed', 'failed', 'expired'].includes(stateNow(first, all));
+  };
+  return row.pastExpiry || row.dependsOn.some(isOver) ? 'expired' : 'proposed';
+}
+
+/** The part of one proposal as the person may see it now; `state` is that of `stateNow`. */
 function partOf(
   ctx: TenantContext,
   row: ProposalRow,
+  state: ProposalRow['state'],
   readableIds: ReadonlySet<string>,
   workflows: ReadonlyMap<string, ShownWorkflow>,
 ): ProposalPart {
-  const state = row.state === 'proposed' && row.pastExpiry ? 'expired' : row.state;
   const part: ProposalPart = {
     kind: 'proposal',
     proposalId: row.id,
@@ -732,22 +880,23 @@ export async function showParts(
   parts: readonly (readonly StoredPart[])[],
 ): Promise<AnswerPart[][]> {
   const ids = parts.flat().flatMap((p) => (p.kind === 'proposal' ? [p.proposalId] : []));
-  const rows = await readProposals(ctx.db, ctx.user.id, ids);
-  const begun = [...rows.values()].filter(isBegun);
+  const all = await withEarlier(ctx, ids);
+  const begun = [...all.values()].filter(isBegun);
   if (begun.length > 0) {
     const done = await ctx.db.read((tx) => allCarriedOut(tx, begun));
     for (const row of begun) {
       const result = done.get(row.id);
-      if (result) rows.set(row.id, { ...row, state: 'confirmed', result });
+      if (result) all.set(row.id, { ...row, state: 'confirmed', result });
     }
   }
-  const readableIds = await readableRecords(ctx, rows.values());
-  const workflows = await shownWorkflows(ctx, rows.values());
+  const rows = [...new Set(ids)].flatMap((id) => all.get(id) ?? []);
+  const readableIds = await readableRecords(ctx, rows);
+  const workflows = await shownWorkflows(ctx, rows);
   return parts.map((message) =>
     message.flatMap((p): AnswerPart[] => {
       if (p.kind !== 'proposal') return [p];
-      const row = rows.get(p.proposalId);
-      return row ? [partOf(ctx, row, readableIds, workflows)] : [];
+      const row = all.get(p.proposalId);
+      return row ? [partOf(ctx, row, stateNow(row, all), readableIds, workflows)] : [];
     }),
   );
 }

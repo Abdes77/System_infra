@@ -9,7 +9,8 @@
 // proposal, through the caller's own record store or the start path of `workflows.start`, between the
 // two writes `beginProposal` and `finishProposal` of `./proposals.ts`. Pressed twice, at the same time
 // or after a crash in between, it gives one record or one run, and one answer. No transaction is
-// open while the action runs.
+// open while the action runs. It is the only function that carries out a stored proposal, of the chat
+// or of a turn of the assistant (TAS1S06a), whoever confirms it (`ConfirmedBy`).
 import { schemas } from '@erp/api-contract';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -40,6 +41,7 @@ import { failure } from './parts.ts';
 import {
   actionOf,
   beginProposal,
+  type ConfirmedBy,
   carriedOut,
   finishProposal,
   isBegun,
@@ -53,6 +55,7 @@ import {
 } from './proposals.ts';
 
 export {
+  type ConfirmedBy,
   ProposalRefusal,
   type ProposalRefusalCode,
   type ProposalRefusalData,
@@ -513,18 +516,47 @@ function refusalOf(
   return null;
 }
 
+/** The most entries that `store.history` gives at once; a save further behind is refused anyway. */
+const HISTORY_PAGE = 100;
+
+/**
+ * Refuses an update when the record got the version it was proposed on only after `madeAt`. A
+ * workspace put back to an earlier moment keeps its proposals while its records go back to older
+ * versions, and a record can reach the same version again with other content. The store does not see
+ * that: it compares numbers.
+ */
+async function refuseOtherVersion(
+  ctx: TenantContext,
+  { typeId, recordId, expectedVersion }: UpdateAction,
+  madeAt: string,
+): Promise<void> {
+  const current = await ctx.store.get(typeId, recordId);
+  // One that is gone, out of reach or behind is refused by the store.
+  if (!current || current.version < expectedVersion) return;
+  let at = current.updatedAt;
+  if (current.version > expectedVersion) {
+    const limit = Math.min(HISTORY_PAGE, current.version - expectedVersion + 1);
+    const { entries } = await ctx.store.history(typeId, recordId, { limit });
+    at = entries.find(({ version }) => version <= expectedVersion)?.at ?? '';
+  }
+  // Both are UTC to the millisecond in one form.
+  if (at > madeAt) throw new ConflictError(current);
+}
+
 /**
  * Runs one action with a command id as the caller; knows no conversation and no proposal row. The
  * action is checked again first, as it was when it was proposed: the store drops a value the
  * caller may not set, and what runs is exactly what was shown or nothing. A workflow goes through
  * the start path of `workflows.start`, which makes every check of it again. What the store, the
  * check or the start refuses is a `ProposalRefusal` with `from: 'action'`; any other error is
- * thrown on.
+ * thrown on. With `madeAt`, the time of the proposal, an update is refused as a conflict when its
+ * version is a later one of the same number (`refuseOtherVersion`).
  */
 export async function performAction(
   ctx: TenantContext,
   commandId: string,
   action: ProposalAction,
+  madeAt?: string,
 ): Promise<ProposalResult> {
   try {
     if (action.kind === 'create') {
@@ -536,6 +568,7 @@ export async function performAction(
     if (action.kind === 'update') {
       const { typeId, recordId, expectedVersion, values } = action;
       await checkWrite(depsOf(ctx), { action: 'update', typeId, id: recordId, values });
+      if (madeAt !== undefined) await refuseOtherVersion(ctx, action, madeAt);
       const row = await ctx.store.update(typeId, recordId, { expectedVersion, values, commandId });
       return { recordId: row.id, version: row.version };
     }
@@ -584,52 +617,76 @@ async function settle(ctx: TenantContext, row: ProposalRow): Promise<ProposalRes
   return done && finishProposal(ctx, row, { done });
 }
 
-function refuseUnlessInScope(scope: Awaited<ReturnType<typeof scopeOf>>): void {
-  if (scope === 'closed') throw new ProposalRefusal('conversation_closed');
-  if (scope === 'withheld') throw new ProposalRefusal('answer_withheld');
+/** The refusal of a proposal the person may not act on any more; null when they may. */
+function refusalOfScope(scope: Awaited<ReturnType<typeof scopeOf>>): ProposalRefusal | null {
+  if (scope === 'open') return null;
+  return new ProposalRefusal(scope === 'closed' ? 'conversation_closed' : 'answer_withheld');
 }
 
 /**
  * Performs the caller's proposal `id` once and answers what it gave; a repeat answers the same,
  * also past its hour. Only `{}` when the proposal is done and its conversation is no longer open to
  * the person. Throws `ProposalRefusal`; one of the action itself leaves the proposal `failed`, but
- * `read_only` leaves it open. Any other error marks nothing, and confirming again finishes it.
+ * `read_only` leaves it as it is. Any other error marks nothing, and confirming again finishes it.
+ *
+ * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its
+ * turn; `confirm_first` while one that it depends on is not confirmed. A repeat that is refused
+ * leaves it `failed` too, for any reason but those given before it is read (`refuseUnlessAllowed`):
+ * the history says for certain that nothing was written.
  */
 export async function confirmProposal(
   ctx: TenantContext,
   id: string,
+  by: ConfirmedBy = { decidedBy: 'user' },
 ): Promise<{ typeId?: string; recordId?: string; version?: number; runId?: string }> {
   refuseUnlessAllowed(ctx);
   const row = await ownProposal(ctx, id);
-  const answer = (result: ProposalResult) => ({
-    ...(row.typeId === null ? {} : { typeId: row.typeId }),
-    ...result,
-  });
-  const scope = await scopeOf(ctx, row);
+  const scope = await scopeOf(ctx, row, by.lease);
+  const answer = (result: ProposalResult) =>
+    scope === 'closed' ? {} : { ...(row.typeId === null ? {} : { typeId: row.typeId }), ...result };
   const settled = await settle(ctx, row);
-  if (settled) return scope === 'closed' ? {} : answer(settled);
-  refuseUnlessInScope(scope);
+  if (settled) return answer(settled);
+  /** Marks it `failed`; when its action was carried out after all, the answer is what it gave. */
+  const fail = async (refused: ProposalRefusal, of = row) => {
+    const result = await finishProposal(ctx, of, { refused: refused.stored });
+    if (!result) throw refused;
+    return answer(result);
+  };
+  const repeat =
+    row.turnId !== null && by.begun !== 'now' && isBegun(row) && row.state !== 'failed';
+  const refuse = (refused: ProposalRefusal) => {
+    if (repeat) return fail(refused);
+    throw refused;
+  };
+  const outOfScope = refusalOfScope(scope);
+  if (outOfScope) return refuse(outOfScope);
   refuseUnlessProposed(row);
   if (row.kind === 'create') {
     const quota = await quotaRefusal(
       { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
       'records.count',
     );
-    if (quota) throw new ProposalRefusal('quota', quota);
+    if (quota) return refuse(new ProposalRefusal('quota', quota));
   }
-  const already = resultOf(await beginProposal(ctx, row));
+  // One before it that was saved by a call that then died is shown as confirmed: mark it so.
+  for (const first of (await readProposals(ctx.db, ctx.user.id, row.dependsOn)).values()) {
+    await settle(ctx, first);
+  }
+  const begun = await beginProposal(ctx, row, by);
+  const already = resultOf(begun);
   if (already) return answer(already);
   let refusal: ProposalRefusal | undefined;
-  const done = await performAction(ctx, row.commandId, actionOf(row)).catch((error: unknown) => {
-    if (!(error instanceof ProposalRefusal)) throw error;
-    refusal = error;
-  });
-  if (done) return answer((await finishProposal(ctx, row, { done })) ?? done);
+  const madeAt = row.turnId === null ? undefined : row.createdAt;
+  const done = await performAction(ctx, row.commandId, actionOf(row), madeAt).catch(
+    (error: unknown) => {
+      if (!(error instanceof ProposalRefusal)) throw error;
+      refusal = error;
+    },
+  );
+  if (done) return answer((await finishProposal(ctx, begun, { done })) ?? done);
   const refused = refusal as ProposalRefusal;
   if (refused.code === 'read_only') throw refused;
-  const result = await finishProposal(ctx, row, { refused: refused.stored });
-  if (!result) throw refused;
-  return answer(result);
+  return fail(refused, begun);
 }
 
 /**
@@ -642,7 +699,8 @@ export async function dismissProposal(ctx: TenantContext, id: string): Promise<v
   if (row.state === 'dismissed') return;
   const scope = await scopeOf(ctx, row);
   const settled = await settle(ctx, row);
-  refuseUnlessInScope(scope);
+  const outOfScope = refusalOfScope(scope);
+  if (outOfScope) throw outOfScope;
   if (settled || isBegun(row)) throw new ProposalRefusal('not_open');
   refuseUnlessProposed(row);
   await markDismissed(ctx, row);

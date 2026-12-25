@@ -4,13 +4,16 @@
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { collectGrounds } from '../../src/ai/grounds.ts';
+import { createConversation, digestOf } from '../../src/ai/conversations.ts';
+import { collectGrounds, type Grounds } from '../../src/ai/grounds.ts';
 import { callClock, STEP_MS } from '../../src/assistant/turns/budget.ts';
+import { turnProposals } from '../../src/assistant/turns/proposals.ts';
 import {
   insertTurn,
   type LastWrite,
   type Lease,
   type NewTurn,
+  readTurn,
   type TurnRow,
 } from '../../src/assistant/turns/store.ts';
 import { assistantTools, type EndReason, type ToolRun } from '../../src/assistant/turns/tools.ts';
@@ -164,6 +167,45 @@ export async function toldOf(user: TurnUser, turnId: string): Promise<void> {
       where tenant_id = $1::uuid and turn_id = $2::uuid`,
     [turnId, conversationId],
   );
+}
+
+/**
+ * The end of the turn as TAS1S03c will write it: one answer of the user of `ctx` with the grounds of
+ * the row, or with `overflow` as after a change of access.
+ */
+export async function endedOf(
+  ctx: TenantContext,
+  user: TurnUser,
+  turnId: string,
+  overflow = false,
+): Promise<{ conversationId: string; grounds: Grounds; groundsOverflow: boolean }> {
+  const row = await readTurn(user.db, user.userId, turnId);
+  if (!row) throw new Error('the turn was not found');
+  const { grounds } = row;
+  const groundsOverflow = overflow || row.groundsOverflow;
+  const proposals = await turnProposals(user.db, user.userId, turnId);
+  const { conversationId } = await createConversation(user.db, user.actor, {
+    accessDigest: digestOf(ctx),
+    messageId: newId(),
+    text: 'Please',
+    answer: {
+      parts: proposals.map(({ id }) => ({ kind: 'proposal', proposalId: id })),
+      stopped: 'done',
+      grounds,
+      groundsOverflow,
+      model: 'stand-in',
+      tokens: 1,
+      proposals: [],
+    },
+    keepDays: 1,
+  });
+  await asOwner(
+    user.tenantId,
+    `update tenant.ai_proposals set conversation_id = $3::uuid, message_seq = 2
+      where tenant_id = $1::uuid and turn_id = $2::uuid`,
+    [turnId, conversationId],
+  );
+  return { conversationId, grounds, groundsOverflow };
 }
 
 /** The audit rows and events of a turn, oldest first. */

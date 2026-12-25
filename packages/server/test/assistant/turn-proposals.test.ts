@@ -11,7 +11,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { modelHooks } from '../../src/adapters/model.ts';
 import type { ProposalAction, ProposalDraft } from '../../src/ai/actions.ts';
-import { answerShown, createConversation, digestOf } from '../../src/ai/conversations.ts';
+import { answerShown } from '../../src/ai/conversations.ts';
 import { collectGrounds } from '../../src/ai/grounds.ts';
 import { finishProposal, type ProposalRow } from '../../src/ai/proposals.ts';
 import { runCall } from '../../src/assistant/turns/call.ts';
@@ -48,6 +48,7 @@ import {
   caller,
   changeRow,
   dismissedOf,
+  endedOf,
   leasedTurn,
   storedRow,
   type TurnUser,
@@ -239,33 +240,7 @@ const named = (name: string) => ({
   root: { op: 'eq', left: { field: DEAL_NAME }, right: { value: name } },
 });
 
-/** The end of the turn as TAS1S03c will write it: one answer with the grounds of the row. */
-async function ended(run: ToolRun) {
-  const { grounds, groundsOverflow } = await stored(run);
-  const proposals = await rows(run);
-  const { conversationId } = await createConversation(ws.db, user.actor, {
-    accessDigest: digestOf(me),
-    messageId: newId(),
-    text: 'Please',
-    answer: {
-      parts: proposals.map(({ id }) => ({ kind: 'proposal', proposalId: id })),
-      stopped: 'done',
-      grounds,
-      groundsOverflow,
-      model: 'stand-in',
-      tokens: 1,
-      proposals: [],
-    },
-    keepDays: 1,
-  });
-  await asOwner(
-    ws.tenantId,
-    `update tenant.ai_proposals set conversation_id = $3::uuid, message_seq = 2
-      where tenant_id = $1::uuid and turn_id = $2::uuid`,
-    [idOf(run), conversationId],
-  );
-  return { grounds, groundsOverflow };
-}
+const ended = (run: ToolRun) => endedOf(me, user, idOf(run));
 
 // ---------- one transaction ----------
 
