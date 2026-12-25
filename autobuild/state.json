@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:36:50Z",
   "runner": "016RdqYkaZxWvJuVajQ6qRau",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10SS06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "558c8e25a1468d92e314745dfc5358a5589f23b2",
+    "issued": false,
+    "issued_at": "2026-12-25T02:37:29Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10SS01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TS10SS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10SS07": {
       "status": "todo",
@@ -71,6 +80,5 @@
   ],
   "watchdog": "trig_01TTfnUhVkR1qaUjYjAL1sCx",
   "runner_started_at": "2026-12-22T21:36:53Z",
-  "taken_over_at": "2026-12-24T23:14:45Z",
-  "reason": "briefs 06 to 08 fitted to TS10SS05"
+  "taken_over_at": "2026-12-24T23:14:45Z"
 }
