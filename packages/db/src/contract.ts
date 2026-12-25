@@ -876,7 +876,33 @@ export interface PlatformApi {
    * nothing and says nothing: a caller with more tables than that asks more than once.
    */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+  /**
+   * Whether staff switched posting off (true: off) for all, for this network or for this tenant;
+   * never which, why or by whom. A null and a network outside the list answer true. This and the next
+   * two are the client role's alone.
+   */
+  post_switch(tenantId: string, network: PostNetworkKey): Promise<boolean>;
+  /**
+   * Notes when data of the tenant with a life span is due; an entry that is there keeps the earlier
+   * time. Call it before the row is written. `TENANT_NOT_FOUND` for an unknown tenant; an unknown
+   * `what` fails too.
+   */
+  post_expiry_put(tenantId: string, what: PostExpiryKind, due: Date): Promise<void>;
+  /** Notes whether this process is set up for the network, for the staff page; the last call counts. */
+  post_network_note(network: PostNetworkKey, configured: boolean): Promise<void>;
 }
+
+/** The networks a company posts on: `NETWORKS` of `@erp/posts`, the closed list of 5800 and 5806. */
+export type PostNetworkKey =
+  | 'facebook'
+  | 'instagram'
+  | 'linkedin'
+  | 'google_business'
+  | 'tiktok'
+  | 'x'
+  | 'youtube';
+/** What `platform.post_expiries` keeps a time for. */
+export type PostExpiryKind = 'comments' | 'figures' | 'renditions';
 
 /** The advertising platforms, the closed list of `ads_managers` (migration 4101). */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';

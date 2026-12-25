@@ -298,6 +298,12 @@ export async function deleteTenant(
     // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
     await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
+    // Posting (TPO1S04): the tenant's off switch and its life spans, no foreign key. After the
+    // tenant's own row, whose lock `post_expiry_put` takes: a put under way has ended by now and its
+    // entry goes too, a later one finds no tenant.
+    for (const table of ['post_switches', 'post_expiries']) {
+      await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
+    }
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
       stripeSubscriptionIds: removed.stripeSubscriptionIds,

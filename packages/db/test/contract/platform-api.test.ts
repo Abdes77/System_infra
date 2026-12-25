@@ -24,7 +24,10 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
   signup_set_offer signup_mark_trial billing_subscription_attach
-  experiments_open experiment_unit_note experiment_index_put experiment_off`).sort();
+  experiments_open experiment_unit_note experiment_index_put experiment_off
+  post_switch post_expiry_put post_network_note`).sort();
+/** For `erp_client` alone (§3 marks them; migrations 5800, 5805, 5806). */
+const CLIENT_ONLY = words('post_switch post_expiry_put post_network_note');
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
   template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
@@ -154,8 +157,10 @@ describe('platform_api (§3, R30)', () => {
   describe('the functions and their grants (§3, §1.2)', () => {
     it('each exists once, SECURITY DEFINER, owned by erp_migrator, search_path fixed', async () => {
       const rows = (await sql(CATALOG)).filter((r) => FUNCTIONS.includes(String(r.name)));
-      const grantees = (n: string) =>
-        n === 'signup_create_staff' || n === 'branding_set' ? 'erp_admin' : 'erp_admin,erp_client';
+      const grantees = (n: string) => {
+        if (n === 'signup_create_staff' || n === 'branding_set') return 'erp_admin';
+        return CLIENT_ONLY.includes(n) ? 'erp_client' : 'erp_admin,erp_client';
+      };
       // pg_temp last (migration 0121, T01AS23): a temporary type of the caller shadows nothing.
       const config = 'search_path=pg_catalog,platform,pg_temp';
       const want = (name: string) => ({ name, definer: true, owner: 'erp_migrator', config });

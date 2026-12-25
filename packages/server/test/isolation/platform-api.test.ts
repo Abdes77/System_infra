@@ -151,6 +151,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_advance',
       'billing_notices_claim',
       'intake_profiles_by_signature',
+      'post_network_note',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -399,6 +400,30 @@ describe('the platform functions, as erp_client', () => {
       [`{${signature}}`],
     );
     expect(answer).toEqual({ rows: [], code: null });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `post_network_note` (migration 5806) takes no id. As erp_client, in a transaction
+  // that is rolled back (the whole test database shares the seven rows), it writes
+  // `platform.post_networks` alone, answers nothing, and changes nothing of B.
+  it('platform function post_network_note: in a rolled-back transaction, writes only post_networks and answers nothing', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('post_network_note');
+    expect(platformInputs.post_network_note?.args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      for (const configured of [true, false]) {
+        const rows = await c.query(
+          'select platform_api.post_network_note($1::text, $2::boolean)::text as answer',
+          ['facebook', configured],
+        );
+        expect(rows).toEqual([{ answer: null }]);
+      }
+      const what = written(was, await writesOf(c));
+      // An insert or an update for the first call: another process may have noted the network before.
+      expect(what.filter((t) => t !== 'platform.post_networks insert')).toEqual([
+        'platform.post_networks update',
+      ]);
+    });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 

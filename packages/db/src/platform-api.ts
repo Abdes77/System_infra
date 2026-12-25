@@ -1467,6 +1467,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         body: r.body as Json,
       }));
     },
+    async post_switch(tenantId, network) {
+      const r = await first('select platform_api.post_switch($1::uuid, $2::text) as off', [
+        tenantId,
+        network,
+      ]);
+      // Anything but a clear no counts as off.
+      return r?.off !== false;
+    },
+    async post_expiry_put(tenantId, what, due) {
+      await rows('select platform_api.post_expiry_put($1::uuid, $2::text, $3::timestamptz)', [
+        tenantId,
+        what,
+        iso(due),
+      ]);
+    },
+    async post_network_note(network, configured) {
+      await rows('select platform_api.post_network_note($1::text, $2::boolean)', [
+        network,
+        configured,
+      ]);
+    },
   };
 }
 

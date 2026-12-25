@@ -1191,6 +1191,13 @@ async function buildTenant(
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
     );
+    // The switch of posting (TPO1S04), not off. No entry in `platform.post_expiries`: the sweep of
+    // the staff side looks at the entries of every tenant and would change it beside this suite.
+    await c.query(
+      `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
+       values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
+      [seeded.tenantId, `${sentinel} posting`, newId()],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -2499,6 +2506,8 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
     ],
+    'platform.post_switches': ['x::text', 'platform.post_switches x where x.tenant_id = $1::uuid'],
+    'platform.post_expiries': ['x::text', 'platform.post_expiries x where x.tenant_id = $1::uuid'],
     'platform.intake_profile_offers': [
       'x::text',
       'platform.intake_profile_offers x where x.tenant_id = $1::uuid',

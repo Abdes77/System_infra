@@ -2,6 +2,7 @@
 // deletion of a tenant, `trials.extend` and a change of its overrides at the same time. A third
 // connection holds one row, so that each is stopped in the middle of its transaction while the
 // other begins; then the row is let go. None may end in a deadlock (40P01), whoever comes first.
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { deleteTenant } from '../../src/procedures/delete.ts';
@@ -114,6 +115,16 @@ describe('two staff transactions on one tenant', () => {
        values ('google', now() + interval '1 day', $1::uuid, 1)`,
       [tenantId],
     );
+    await sql(
+      `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
+       values ('tenant:' || $1::text, $1::uuid, true, 'off for a test', $2::uuid)`,
+      [tenantId, newId()],
+    );
+    await sql(
+      `insert into platform.post_expiries (tenant_id, what, due_at, rev)
+       values ($1::uuid, 'comments', now() + interval '1 day', 1)`,
+      [tenantId],
+    );
     // Every table that names a tenant, so that one a later deletion adds is looked at too.
     const tables = await sql<{ name: string }>(
       `select c.relname as name from pg_class c
@@ -135,6 +146,8 @@ describe('two staff transactions on one tenant', () => {
       expect.arrayContaining([
         'ads_alarms',
         'ads_pace_tenants',
+        'post_expiries',
+        'post_switches',
         'tenant_billing',
         'tenant_overrides',
       ]),
@@ -157,6 +170,8 @@ describe('two staff transactions on one tenant', () => {
     });
     expect(deleted).toBe(true);
     expect(await left(tenantId)).toBe(0);
+    const after = await rowsIn('');
+    expect([after.post_switches, after.post_expiries]).toEqual([undefined, undefined]);
   });
 
   it('a deletion holds off a row that would come to name the tenant', async () => {

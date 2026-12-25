@@ -1191,3 +1191,73 @@ export const intakeProfileOffers = platformSchema.table(
       .where(sql`${t.offeredBy} is not null`),
   ],
 );
+
+/**
+ * Where posting on social networks is switched off (track TPO1, migration 5800): scope `all`,
+ * `network:<network>` or `tenant:<id>`. Read by erp_client only through `platform_api.post_switch`.
+ */
+export const postSwitches = platformSchema.table(
+  'post_switches',
+  {
+    scope: text('scope').primaryKey(),
+    tenantId: uuid('tenant_id'),
+    off: boolean('off').notNull(),
+    reason: text('reason').notNull(),
+    setBy: uuid('set_by').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'post_switches_scope_check',
+      sql`${t.scope} in ('all', 'network:facebook', 'network:instagram', 'network:linkedin', 'network:google_business', 'network:tiktok', 'network:x', 'network:youtube') or ${t.scope} ~ '^tenant:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`,
+    ),
+    check(
+      'post_switches_tenant_check',
+      sql`case when ${t.scope} like 'tenant:%' then ${t.tenantId} is not null and ${t.scope} = 'tenant:' || ${t.tenantId}::text else ${t.tenantId} is null end`,
+    ),
+    check('post_switches_reason_len', sql`char_length(${t.reason}) between 3 and 500`),
+  ],
+);
+
+/**
+ * When data of a tenant with a life span must be gone, the earliest time per kind (migration 5805):
+ * where the sweep has to look, no content. Written by erp_client only through
+ * `platform_api.post_expiry_put`.
+ */
+export const postExpiries = platformSchema.table(
+  'post_expiries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    what: text('what').notNull(),
+    dueAt: at('due_at').notNull(),
+    rev: bigint('rev', { mode: 'number' }).notNull(),
+    putAt: at('put_at').notNull().default(sql`clock_timestamp()`),
+    lookedAt: at('looked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.what] }),
+    index('post_expiries_due_idx').on(t.dueAt),
+    check('post_expiries_what_check', sql`${t.what} in ('comments', 'figures', 'renditions')`),
+    check('post_expiries_due_at_check', sql`isfinite(${t.dueAt})`),
+    check('post_expiries_rev_check', sql`${t.rev} between 1 and 9007199254740991`),
+  ],
+);
+
+/**
+ * Which networks our app is set up for, as a client process last said (migration 5806); no row: not
+ * known yet. Written by erp_client only through `platform_api.post_network_note`.
+ */
+export const postNetworks = platformSchema.table(
+  'post_networks',
+  {
+    network: text('network').primaryKey(),
+    configured: boolean('configured').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'post_networks_network_check',
+      sql`${t.network} in ('facebook', 'instagram', 'linkedin', 'google_business', 'tiktok', 'x', 'youtube')`,
+    ),
+  ],
+);

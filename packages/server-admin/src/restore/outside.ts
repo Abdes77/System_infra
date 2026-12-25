@@ -78,6 +78,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
   'platform.ads_pace_tenants': { treatment: 'keep', reason: 'counts requests already sent to an advertising platform in the last hour; a restore cannot unsend them' },
   'platform.ads_alarms': { treatment: 'keep', reason: 'counts of what happened at an advertising platform, behind the staff alarm; a restore must not silence it' },
+  'platform.post_switches': { treatment: 'keep', reason: 'switching posting off is a staff decision a tenant moment does not change' },
+  'platform.post_expiries': { treatment: 'keep', reason: 'the hour by which data must be gone is set by the networks; an hour noted since must not be forgotten' },
   'platform.intake_profile_offers': { treatment: 'keep', reason: 'a withdrawal must survive a restore, and offers record what the workspace agreed to share' },
 };
 

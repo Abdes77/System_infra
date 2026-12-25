@@ -29,6 +29,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+  post_network_note:
+    'whether a client process is set up for a network (migration 5806): takes no id, writes one yes or no per network and answers nothing',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -1550,6 +1552,33 @@ export const functions: PlatformInputs = {
         id: 'intakeOfferId',
         swap: ['intakeOfferId'],
       },
+    ],
+  },
+  // Posting (TPO1S04, migrations 5800 and 5805). One yes or no by the tenant id the server passes
+  // (tenancy.md §3); the switch the world plants for each tenant is not off and carries the sentinel
+  // in its reason, which the answer never holds.
+  post_switch: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'facebook' },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Trusts the server with the tenant id, as `ads_alarm_note`; the ids of B that name no tenant are
+  // refused with TENANT_NOT_FOUND. What a put does: packages/db/test/post-platform.test.ts.
+  post_expiry_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'comments' },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts, rolled back, since the whole
+  // test database shares the seven rows.
+  post_network_note: {
+    args: [
+      { type: 'text', value: () => 'facebook' },
+      { type: 'boolean', value: () => true },
     ],
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
