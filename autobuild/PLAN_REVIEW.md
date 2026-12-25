@@ -107,3 +107,9 @@ compared with a recorded reading (319.73) that the merge-base does not build to 
 limit is not loosened: it stands unchanged in the new step S15c, after the merge, and in S16. S15b itself is held to 324 kB. (2) The checkout was shallow; it is
 whole now. (3) The brief asked for a change in files its own `protect` list held; that server half moved to S15c with the entries of `screen-refs.ts`.
 S15c also judges the merge of main, which the track session makes between S15b and S15c (chain C, difference 1: a step needs something in main).
+
+## S15d, and main merged again before the acceptance
+
+Main moved while S15c was reviewed, and with it the cache of one user at a time. It was merged (`88e5643c4`) before S16, so that the acceptance measures the
+tree that is reported as ready. Its rule meets the track's running imports, a question of one user's data under another's name: that join gets its own step and
+its own independent review. S16 runs the full verify on it.
