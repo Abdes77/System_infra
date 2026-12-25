@@ -18,7 +18,7 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
- * tests with real visitors of track TAB1, docs/DECISIONS.md).
+ * tests with real visitors of track TAB1, `advertising.money` of track TADH, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
@@ -27,6 +27,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.read',
   'experiments.manage',
   'experiments.limits',
+  'advertising.money',
 ];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
@@ -173,6 +174,17 @@ const GRANT_3901 = (() => {
   return file.slice(start);
 })();
 const ADVERTISING_NAMES = ['advertising.read', 'advertising.manage'];
+// Migration platform/4101 (track TADH): `advertising.read` for `support`. The file also makes a
+// table, so the tests run only its statement on `staff.roles`, cut out of it.
+const GRANT_4101 = (() => {
+  const file = readFileSync(
+    new URL('../../migrations/platform/4101_ads_managers.sql', import.meta.url),
+    'utf8',
+  );
+  const found = file.match(/^update staff\.roles\b[^;]*;/gm) ?? [];
+  if (found.length !== 1) throw new Error('migration 4101 does not update staff.roles once');
+  return String(found[0]);
+})();
 
 describe('staff.roles after the merge of main (migration 1201)', () => {
   it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
@@ -244,6 +256,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         await c.query(MIGRATION_1201);
         await c.query(MIGRATION_1205);
         await c.query(GRANT_3901);
+        await c.query(GRANT_4101);
         await c.query(MIGRATION_4302);
         return await c.query(
           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
@@ -253,7 +266,8 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
       }
     });
     // What 1200 wrote lacks exactly the four names of 1201, the two of 1205, the two of 3901 (`support`:
-    // one) and, for `support`, the one of 4302, so this case reaches every update of the four files.
+    // one) and, for `support`, the one of 4302, so this case reaches every update of these four files.
+    // 4101 gives `support` the name 3901 gave it before, so it changes nothing here.
     expect(twelve).toHaveLength(
       OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length - ADVERTISING_NAMES.length,
     );
@@ -568,5 +582,63 @@ describe('staff.roles and the advertising names (migration 3901)', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(ADVERTISING_NAMES));
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.manage');
+  });
+});
+
+// Migration platform/4101 (TADHS07): `advertising.read` reaches the row `support`, only added, once;
+// `advertising.money` reaches no row (`owner` holds it by definition).
+describe('staff.roles and the advertising names (migration 4101)', () => {
+  it('adds advertising.read to support once, keeps an edit and changes no other role', async () => {
+    const custom = `tadh-custom-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // `support` as 1205 left it, edited by staff: `audit.read` taken away.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 7 where key = 'support'`,
+          [STAFF_ROLES.support.filter((p) => p !== 'advertising.read' && p !== 'audit.read')],
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version)
+           values ($1, $1, '{tenants.read}', 2)`,
+          [custom],
+        );
+        const read = () =>
+          c.query<{ key: string; permissions: string[]; version: number }>(
+            `select key, permissions, version, updated_at from staff.roles
+              where key = any($1::text[]) order by key`,
+            [['owner', 'support', custom]],
+          );
+        const before = await read();
+        await c.query(GRANT_4101);
+        const once = await read();
+        await c.query(GRANT_4101);
+        return { before, once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.twice).toEqual(result.once);
+    const others = (rows: { key: string }[]) => rows.filter((r) => r.key !== 'support');
+    expect(others(result.once)).toHaveLength(2);
+    expect(others(result.once)).toEqual(others(result.before));
+    const support = result.once.find((r) => r.key === 'support');
+    expect(sorted(support?.permissions ?? [])).toEqual(
+      sorted(STAFF_ROLES.support.filter((p) => p !== 'audit.read')),
+    );
+    expect(support?.version).toBe(8);
+  });
+
+  it('the test database gives support advertising.read, and advertising.money to neither row', async () => {
+    const rows = await sql(
+      `select key, 'advertising.read' = any(permissions) as read,
+              'advertising.money' = any(permissions) as money
+         from staff.roles where key in ('owner', 'support') order by key`,
+    );
+    expect(rows).toEqual([
+      { key: 'owner', read: true, money: false },
+      { key: 'support', read: true, money: false },
+    ]);
   });
 });

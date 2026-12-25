@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 51 findings, 42 closed by a test, 6 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 52 findings, 42 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -392,6 +392,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-3731 | low | TSCH2: the calendar connectors asked for wider OAuth scopes than their operations need (Google `calendar.readonly`, Microsoft `User.Read`) | closed by TSCH2S08b (`packages/server/test/connectors/registry.test.ts`) |
 | F-3732 | low | TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted | closed by TSCH2S08b (`packages/server/test/schedule/calendars.test.ts`) |
 | F-T12E-1 | medium | A directory token outlives its maker's roles and membership | open: medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6) |
+| F-TADH-1 | low | An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced | accepted: low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential. |
 
 ## Skipped live checks
 
@@ -6824,3 +6825,102 @@ Left to the chain session: the merge into `main` and its gate; the line for
 `docs/HUMAN_TODO.md` (39.TLFC-1 to 39.TLFC-4). For TLFM and TLFP: a search by region alone does not find places
 without a region, and of two cities of one name the second can be hidden (`docs/DECISIONS.md`, TLFCS08). Only a
 GitHub environment limited to `main` keeps the repository's secrets from somebody who can write to it.
+
+## Final build, track TADH
+
+Track TADH built the one door to the advertising platforms (`packages/server/src/advertising/transport/`): sign-in for five platforms, our manager credentials, the request, account and secret checks, pacing and stops, a fake, and staff procedures. Every `advertising.*` key is off and no screen was built, so nothing changes for people using the app. No call was made to any advertising platform; no platform application exists. See `docs/ARCHITECTURE.md`, "The door to the advertising platforms (track TADH)".
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADHS01 | Vendor facts, reuse and the shared files | done |
+| TADHS02 | Golden tests of every sign-in and of the body limit | done |
+| TADHS03 | Sign-in dialects | done |
+| TADHS04 | TikTok's token exchange | done |
+| TADHS05 | Five connectors, seven keys, the variables | done |
+| TADHS06 | Pacing, stop and alarm tables (migration 4100) | done |
+| TADHS07 | Manager table, functions, staff permissions (migration 4101) | done |
+| TADHS08 | Staff procedures for a manager credential | done |
+| TADHS09 | Manager credentials on the client side | done |
+| TADHS10 | The manager sign-in tool | done |
+| TADHS11 | A larger request body in the gate, for the transport only | done |
+| TADHS12, TADHS12a | Whose account, which request, which secrets; samples | done |
+| TADHS13 | Pacing, stops and the alarm rule | done |
+| TADHS14a, TADHS14b | `sendWire` for connections; discovery and the fake | done |
+| TADHS15 | The managed door, `sendManager`, Page tokens | done |
+| TADHS16, TADHS16b | Attack on the whole door; second look | done |
+| TADHS16c | What the bindings need: pace key of Google's results, the reserve for pauses | done |
+| TADHS16d | What an account under our manager may ask besides | done |
+| TADHS16e | A pause leaves at every billing stage (`reduces.ts`) | done |
+| TADHS17 | Licences and acceptance | done |
+| TADHS18 | Documents | this section |
+
+| Command (TADHS17 unless said) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0: 1,608 test files passed and 26 skipped, 64,304 tests passed and 48 skipped, 1500.2 s |
+| `pnpm db:migrate` twice | exit 0 both, 0 files applied |
+| `pnpm check:licences` (TADHS07 to 09) | 808 packages ok |
+| `pnpm rehearse:upgrade` (gate, K4, 23 December 2026) | 0 failed of 5104, 0 jobs lost or run twice |
+| `e2e/perf/navigation.spec.ts` (gate, K6) | target met |
+
+Suite without a row until now, from `docs/acceptance/suites.json` (reading of 22 December 2026, not run by this track):
+
+| Suite | Result |
+| --- | --- |
+| `kpi:ai` | pass |
+
+| Measure | Target | Before (main, `869ea4c4d`) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 2510 cases, procedures 225 of 225 | 0 leaks, 2673 cases, tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | met |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 13003 of 13003 | 100 %, 13003 of 13003 | met |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5111, p50 1964 ms, p95 5800 ms | 0 failed of 5104, p50 35 ms, p95 1183 ms, migrations 4100 and 4101 applied under load | met |
+| K6 navigation and shell | p95 <= 150 ms, shell <= 350 kB gzip | 80.3 ms, 319.71 kB | 65.8 ms, 319.89 kB | target met; the shell is 0.18 kB larger, so "not worse" is not claimed for it |
+
+No file was copied and no package added; `jose` became a runtime dependency of `packages/server` and `packages/server-admin`.
+
+**Not solved.** A connected account whose token has run out cannot be paused once the plan has no advertising, because the refresh in `connectors/` asks for the features (TADH-F8, the most important open point). A Google keyword and a Microsoft insertion order keep the feature check. Lower ones: F-TADH-1 (accepted), a few spellings and members the door does not compare (see the reports of TADHS16b and 16d), a "check" asked during a re-seal is lost, the sign-in tool gives a wrong redirect address on test hosting with `APP_DOMAIN` alone.
+
+**Not verified.** No live call: the facts in `docs/HUMAN_TODO.md`, 41-TADH-1 to 9 and 15, are open. The wire fixtures of Google, TikTok, Microsoft and LinkedIn are not on this branch (some were copied in for one run by TADHS16 and 16e). The browser suites and the GitHub checks of the track's pull request (the track session runs them). The independent reviews owed to Fable ran on Opus at high (`autobuild/FABLE_OWED.md`).
+
+**After the merge of `main` (21abb65dc), 23 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,883 test files and 78,114 tests passed, 27 files and 50 tests skipped, 1,809 s); `pnpm test:e2e` exit 0, 190 passed; `pnpm check:licences` exit 0; K1 0 leaks in 3,174 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,052 of 19,052; K4 0 failed of 5,110 (p50 40 ms, p95 2,052 ms), 0 jobs lost or run twice; K6 navigation p95 60.8 ms, shell 321.44 kB gzip, target met, the shell 1.71 kB larger than `main`'s last recorded reading (319.73 kB).
+
+**After the second merge of `main` (0f71ee659) and the repair of the first hop of a sign-in, 24 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,928 test files and 79,653 tests passed, 28 files and 51 tests skipped, 1,894 s); K1 0 leaks in 3,181 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,063 of 19,063. K4, K6 and `pnpm test:e2e` were not repeated after this merge: their readings are those above.
+
+## Keeper's repairs 1b: one JSON encoding (24 December 2026)
+
+The fault, the repair and the open proposal: `autobuild/FINDINGS.md`; the rulings: `docs/DECISIONS.md`; the review:
+`autobuild/reports/keeper-repairs-1b.review.md`. No hosted database was read.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+- Order with migration 5984 (track TUI08, turns the old rows into objects; not pushed when this was written):
+  either order is safe. The new servers read both forms. An old server reads objects right, and only its staff
+  screens read the string form right, so 5984 run first repairs old servers too.
+- Best order: this release first, then 5984 once the last old server (client and admin) has stopped. Until it
+  stops, an old admin server still stores a string when staff save a plan's description or a trial offer's limits.
+  If 5984 ran before that, a row saved in between stays a string. A migration runs once, so its statement then
+  has to be sent again in a later migration.
+- Side by side: a new server stores objects, an old one strings. A public, active plan saved as a string gives a
+  500 from `billing.plans` on the old client servers only (where `billing.self_service` is on), as today. A trial
+  on an offer in the old form gets the offer's limits from a new client server and the plan's from an old one,
+  until the last old one stops.
+- What changes for customers: the limits staff set on a trial offer start to hold for the trials that run on it,
+  from the first new client server on, or from 5984 if that runs first. Every key of the offer wins over the plan:
+  a lower limit, a higher one, and one the plan does not have. Ended offers count too, because a running trial
+  keeps its offer. The offers this touches, before 5984 (superuser or migrator, platform database; `tenants`
+  counts every workspace that started on the offer, also those no longer in trial):
+
+  ```sql
+  select o.id, o.scope, o.code, o.plan_key, o.status, o.limits #>> '{}' as limits,
+         count(*) as tenants
+    from platform.trial_offers o
+    join platform.tenant_billing b on b.trial_offer_id = o.id
+   where jsonb_typeof(o.limits) = 'string'
+   group by o.id;
+  ```
+
+- The tolerant reads may go when both counts are 0 after the last old server stopped:
+  `select count(*) from platform.plans where jsonb_typeof(description) = 'string'` and
+  `select count(*) from platform.trial_offers where jsonb_typeof(limits) = 'string'`.
+- Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
+  for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
+  again, so 5984's statement has to be sent again after the next release.
