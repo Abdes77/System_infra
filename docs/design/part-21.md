@@ -9,8 +9,8 @@ what they build.
 
 | Track | Holds | Needs | Steps | Migrations (tenant) | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T21A | The queue engine: queued changes, their order and merging, sending again, conflicts, local answers, the "changes not sent" view; pure browser code with no storage of its own | none | 11 | none | `autobuild/specs/T21A/SPEC.md` |
-| T21B | Offline settings and device grants on the server: the tenant's consent, the working sets, enrolled devices, revocation, the admin settings page | none | 8 | `2100` | `autobuild/specs/T21B/SPEC.md` |
+| T21A | The queue engine: queued changes, their order and merging, sending again, conflicts, local answers, the "changes not sent" view; pure browser code with no storage of its own | none | 11 | none | `autobuild/archive/T21A/SPEC.md` |
+| T21B | Offline settings and device grants on the server: the tenant's consent, the working sets, enrolled devices, revocation, the admin settings page | none | 8 | `2100` | `autobuild/archive/T21B/SPEC.md` |
 | T21C | Offline use in the app: the offline key, the offline start, the queue on the device, working sets fed by the change feed, `offline.check`, the wipe rules, the screens | T13A, T03, T06A, T21A, T21B | 17 | none | `autobuild/specs/T21C/SPEC.md` |
 
 Requirement ids per track: T21A `Q21.1` to `Q21.14`, T21B `Q21.15` to `Q21.29`, T21C `Q21.30` to
@@ -252,7 +252,9 @@ while offline. **Rejected:** trusting `navigator.onLine` alone (it says "online"
 portal or a dead Wi-Fi).
 
 **2.15 The start without a connection.** `startDevice()` (T13A) skips `device.open` when the
-browser says offline; otherwise it waits for it as T13A does (2 seconds). Then, when the answer
+browser says offline and the grant opens the copy (without a usable grant it is asked all the same:
+a browser may say offline although the server answers; keeper's repairs 4, K4R1); otherwise it
+waits for it as T13A does (2 seconds). Then, when the answer
 did not come and the profile holds an active grant whose window is open: `bootOffline` opens
 `wrap`, reads the stored `me`, configuration and branding, seeds the query client (with
 `updatedAt` now, so the router's loaders do not fetch), and renders with the offline banner.

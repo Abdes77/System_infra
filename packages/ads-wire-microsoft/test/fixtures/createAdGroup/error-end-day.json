@@ -1,0 +1,66 @@
+{
+  "operation": "createAdGroup",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdGroupIds": [null],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1204,
+          "ErrorCode": "CampaignServiceAdGroupEndDateShouldBeAfterStartDate",
+          "Message": "The ad group end date must be later than the ad group start date.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "1204",
+      "message": "The ad group end date must be later than the ad group start date.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

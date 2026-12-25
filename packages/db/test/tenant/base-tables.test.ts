@@ -56,13 +56,18 @@ describe('the database role erp_admin in a tenant database', () => {
   // (docs/design/part-01.md §3.2, migration 0111). The tenant's device setting is the tenant's
   // own choice: staff only read it (docs/design/part-13.md §3, migration 1300); so are the three
   // tables of offline use (docs/design/part-21.md §3.1, migration 2100), its design pack (QDSN.3,
-  // migration 0060) and its sign-in policy (docs/design/part-05.md §3.4, tenant migration 0500).
+  // migration 0060) its sign-in policy (docs/design/part-05.md §3.4, tenant migration 0500) and its network
+  // allow-list (docs/design/part-12.md §3.2, tenant migration 1215).
   const ADMIN_READ_ONLY = [
     'record_index',
     'record_index_v2',
     'record_index_fields',
     'device_settings',
     'signin_policy',
+    'network_policy',
+    'ai_conversations',
+    'ai_messages',
+    'ai_proposals',
     'design_settings',
     'offline_settings',
     'offline_working_sets',
@@ -81,21 +86,19 @@ describe('the database role erp_admin in a tenant database', () => {
     'ads_reads',
   ].map((t) => `DELETE on tenant.${t}`);
 
-  it('holds on tenant tables what erp_client holds, plus SELECT on audit_log, minus writes to the record index and deletes of the advertising journal and figures (§1.7)', async () => {
+  it('holds on tenant tables what erp_client holds, minus writes to the record index and deletes of the advertising journal and figures (§1.7)', async () => {
     for (const db of tenantDatabases()) {
       const rows = await withConn('migrator', db.target, (c) => c.query(HELD));
       const of = (role: string) =>
         rows.filter((r) => r.role === role).map((r) => String(r.privilege));
       const client = of('erp_client');
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
+      expect(client, db.id).toContain('SELECT on tenant.audit_log');
+      expect(client, db.id).toContain('SELECT on tenant.audit_log_v2');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
       expect(client, db.id).toEqual(expect.arrayContaining(ADMIN_NO_DELETE));
       expect(of('erp_admin').sort(), db.id).toEqual(
-        [
-          ...client.filter((p) => !readOnlyForAdmin(p) && !ADMIN_NO_DELETE.includes(p)),
-          'SELECT on tenant.audit_log',
-          'SELECT on tenant.audit_log_v2',
-        ].sort(),
+        client.filter((p) => !readOnlyForAdmin(p) && !ADMIN_NO_DELETE.includes(p)).sort(),
       );
       expect(
         of('erp_admin')
@@ -103,8 +106,12 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual([
+        'SELECT on tenant.ai_conversations',
+        'SELECT on tenant.ai_messages',
+        'SELECT on tenant.ai_proposals',
         'SELECT on tenant.design_settings',
         'SELECT on tenant.device_settings',
+        'SELECT on tenant.network_policy',
         'SELECT on tenant.offline_devices',
         'SELECT on tenant.offline_settings',
         'SELECT on tenant.offline_working_sets',
@@ -126,10 +133,10 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual(['INSERT on tenant.audit_log_v2', 'SELECT on tenant.audit_log_v2']);
-      expect(
-        client.filter((p) => p.endsWith(' on tenant.audit_log_v2')),
-        db.id,
-      ).toEqual(['INSERT on tenant.audit_log_v2']);
+      expect(client.filter((p) => p.endsWith(' on tenant.audit_log_v2')).sort(), db.id).toEqual([
+        'INSERT on tenant.audit_log_v2',
+        'SELECT on tenant.audit_log_v2',
+      ]);
     }
   });
 

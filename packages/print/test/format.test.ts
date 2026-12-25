@@ -8,6 +8,7 @@ import {
   formatNumber as sNumber,
 } from '../../blocks/src/fields/format.ts';
 import { printValue } from '../../blocks/src/fields/printValue.ts';
+import { withOtherDigits } from '../../money/test/other-digits.ts';
 import { FIELD_TYPE_KEYS } from '../../records/src/model/index.ts';
 import {
   formatDate,
@@ -90,6 +91,32 @@ describe('helpers', () => {
     expect(la).toContain('Dec 31');
   });
 
+  it('names a company as the screen does: a known id, an unknown id and no lookup', () => {
+    const opts = { lang: 'en', timeZone: zone, empty: '—', yes: 'Yes', no: 'No' };
+    const field = { id: 'f', key: 'company', type: 'legalEntity' };
+    const entity = (id: string) => (id === 'e1' ? 'Acme GmbH' : undefined);
+    const ctx = (lookup?: typeof entity) =>
+      ({
+        lang: 'en',
+        t: (k: string) => (k === 'money:unknownEntity' ? 'Unknown company' : k),
+        ...(lookup ? { entity: lookup } : {}),
+      }) as unknown as PrintContext;
+    for (const [id, lookup, want] of [
+      ['e1', entity, 'Acme GmbH'],
+      ['e2', entity, 'Unknown company'],
+      ['e1', undefined, 'e1'],
+    ] as const) {
+      expect(printValue(field as never, id, ctx(lookup))).toBe(want);
+      expect(
+        formatValue(field, id, {
+          ...opts,
+          unknownEntity: 'Unknown company',
+          ...(lookup ? { entity: lookup } : {}),
+        }),
+      ).toBe(want);
+    }
+  });
+
   it('uses person for a user and falls back without throwing', () => {
     const opts = { lang: 'en', timeZone: zone, empty: '—', yes: 'Yes', no: 'No' };
     const person = (id: string) => (id === 'u1' ? 'Ada Lovelace' : undefined);
@@ -101,5 +128,21 @@ describe('helpers', () => {
       '12.34 nope',
     );
     expect(formatValue({ type: 'date' }, 'not-a-date', opts)).toBe('not-a-date');
+  });
+});
+
+describe('money where the own currency digits of Intl differ (RSD in Chromium 159)', () => {
+  it('is read and shown with the digits it was written with, on paper as on the screen', () => {
+    for (const [currency, want] of [
+      ['RSD', 'RSD 1,234.56'],
+      ['KWD', 'KWD 123.456'],
+      ['JPY', '¥123,456'],
+    ] as const) {
+      const m = { amount: 123_456, currency };
+      const [paper, screen] = withOtherDigits(() => [formatMoney(m, 'en'), sMoney(m, 'en')]);
+      expect(paper?.replace(/\s/g, ' '), currency).toBe(want);
+      expect(screen, currency).toBe(paper);
+    }
+    expect(withOtherDigits(() => ['RSD', 'KWD', 'JPY'].map(minorDigits))).toEqual([2, 3, 0]);
   });
 });

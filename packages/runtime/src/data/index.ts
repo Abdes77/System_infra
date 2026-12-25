@@ -4,11 +4,17 @@ export {
   FEED_ME_POLL_MS,
   FRESH_MS,
   feedPolling,
+  followConnection,
+  followOwner,
+  leaveTo,
+  onOtherUser,
+  ownCache,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,
 } from './cache.ts';
-export { RuntimeDataError, toDataError } from './errors.ts';
+export type { DataSourcesApi } from './data-sources.ts';
+export { OFFLINE_CODE, OfflineError, RuntimeDataError, toDataError } from './errors.ts';
 export {
   dependentsFromTypes,
   type FeedAnswer,
@@ -26,6 +32,7 @@ export {
   RuntimeDataProvider,
   type RuntimeDataProviderProps,
   type RuntimeExtension,
+  useOwnerOf,
   useRecordChanges,
 } from './RuntimeDataProvider.tsx';
 export { createReportsRuntime, type ReportsApi } from './reports.ts';

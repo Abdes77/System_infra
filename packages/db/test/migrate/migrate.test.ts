@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MigrationChangedError, migrate, PoolerUrlError } from '../../src/migrate.ts';
-import { holdTableLock, scratch } from './support.ts';
+import { databaseName, MigrationChangedError, migrate, PoolerUrlError } from '../../src/migrate.ts';
+import { holdTableLock, scratch, url } from './support.ts';
 
 const quiet = () => {};
 let current: ReturnType<typeof scratch> | undefined;
@@ -19,6 +19,9 @@ const options = (s: ReturnType<typeof scratch>) => ({
   schema: s.meta,
   log: quiet,
   retryPauseMs: 50,
+  // The files of a scratch folder alone: the generated phase would act on every tenant of `test`
+  // (a test runs it only for its own tenants, packages/db/test/generated/apply.test.ts).
+  generated: 'skip' as const,
 });
 
 describe('db:migrate', () => {
@@ -76,6 +79,52 @@ describe('db:migrate', () => {
     expect(a.applied.length + b.applied.length).toBe(7);
     const rows = await s.sql.unsafe(`select n from ${s.schema}.log order by n`);
     expect(rows.map((r) => r.n)).toEqual(['2', '3', '4', '5', '6', 't']);
+  });
+
+  it('builds an index concurrently while a second runner waits, and both end without an error', async () => {
+    const s = make();
+    await s.sql.unsafe(`create schema ${s.schema}; create table ${s.schema}.t (a text)`).simple();
+    for (const n of [1, 2, 3]) {
+      s.write(
+        'tenant',
+        `000${n}_index.sql`,
+        `-- erp:no-transaction\ncreate index concurrently if not exists t_${n} on $S.t (a);\n`,
+      );
+    }
+    const [a, b] = await Promise.all([migrate(options(s)), migrate(options(s))]);
+    expect(a.applied.length + b.applied.length).toBe(3);
+    expect(a.retries + b.retries, 'no runner stood in the way of the other').toBe(0);
+    const made = await s.sql.unsafe(
+      `select x.relname as name, i.indisvalid as valid from pg_index i
+         join pg_class x on x.oid = i.indexrelid
+        where i.indrelid = '${s.schema}.t'::regclass order by 1`,
+    );
+    expect(made.map((r) => [r.name, r.valid])).toEqual([
+      ['t_1', true],
+      ['t_2', true],
+      ['t_3', true],
+    ]);
+  });
+
+  it('waits for the migration lock as long as another session holds it, and says so once', async () => {
+    const s = make();
+    s.write('platform', '0001_schema.sql', 'create schema $S;');
+    const lock = `hashtextextended('erp:migrate:${s.meta}', 0)`;
+    await s.sql.unsafe(`select pg_advisory_lock(${lock})`);
+    const lines: string[] = [];
+    let ended = false;
+    const run = migrate({ ...options(s), log: (line) => lines.push(line) }).finally(() => {
+      ended = true;
+    });
+    // Several tries of the runner.
+    await new Promise((r) => setTimeout(r, 700));
+    expect(ended).toBe(false);
+    expect(lines).toEqual([
+      `migrate: ${databaseName(url)}: another run holds the migration lock; waiting for it`,
+    ]);
+    await s.sql.unsafe(`select pg_advisory_unlock(${lock})`);
+    expect((await run).applied).toHaveLength(1);
+    expect(lines.filter((line) => line.includes('waiting'))).toHaveLength(1);
   });
 
   it('retries a file that hits the lock timeout', async () => {
@@ -147,6 +196,84 @@ describe('db:migrate', () => {
       `select indexname from pg_indexes where schemaname = '${s.schema}'`,
     );
     expect(idx.map((r) => r.indexname)).toContain('t_a');
+  });
+
+  it('builds an index again that a lock timeout left invalid, instead of recording it (T09FS05)', async () => {
+    const s = make();
+    await s.sql.unsafe(`create schema ${s.schema}; create table ${s.schema}.t (a text)`).simple();
+    s.write(
+      'tenant',
+      '0001_index.sql',
+      '-- erp:no-transaction\ncreate index concurrently if not exists t_a on $S.t (a);\n',
+    );
+    const indexes = async () =>
+      (
+        await s.sql.unsafe(
+          `select x.relname as name, i.indisvalid as valid from pg_index i
+             join pg_class x on x.oid = i.indexrelid
+            where i.indrelid = '${s.schema}.t'::regclass`,
+        )
+      ).map((r) => ({ name: r.name, valid: r.valid }));
+    const recorded = async () =>
+      (await s.sql.unsafe(`select name from ${s.meta}.schema_migrations`)).map((r) => r.name);
+    // The build waits for the writers of the table; one that stays ends every attempt.
+    const lock = await holdTableLock(`${s.schema}.t`, 'row exclusive');
+    try {
+      await expect(
+        migrate({ ...options(s), lockTimeoutMs: 100, retries: 2, retryPauseMs: 10 }),
+      ).rejects.toMatchObject({ code: '55P03' });
+    } finally {
+      await lock.release();
+    }
+    expect(await recorded()).toEqual([]);
+    expect(await indexes()).toEqual([{ name: 't_a', valid: false }]);
+    const again = await migrate(options(s));
+    expect(again.applied.map((a) => a.name)).toEqual(['0001_index.sql']);
+    expect(await indexes()).toEqual([{ name: 't_a', valid: true }]);
+  });
+
+  it('drops no valid index and no invalid one of another table or schema (T09FS05)', async () => {
+    const s = make();
+    await s.sql
+      .unsafe(
+        `create schema ${s.schema}; create schema ${s.meta};
+         create table ${s.schema}.t (a text); create table ${s.schema}.u (a text);
+         create table ${s.meta}.t (a text); create index t_a on ${s.schema}.t (a);`,
+      )
+      .simple();
+    // Invalid ones: `t_a` of the other schema, `u_a` of the other table.
+    const lock = await holdTableLock(`${s.schema}.u, ${s.meta}.t`, 'row exclusive');
+    try {
+      await s.sql.unsafe('set lock_timeout = 100');
+      for (const [index, table] of [
+        ['t_a', `${s.meta}.t`],
+        ['u_a', `${s.schema}.u`],
+      ]) {
+        await expect(
+          s.sql.unsafe(`create index concurrently ${index} on ${table} (a)`).simple(),
+        ).rejects.toMatchObject({ code: '55P03' });
+      }
+    } finally {
+      await s.sql.unsafe('reset lock_timeout');
+      await lock.release();
+    }
+    const indexes = async () =>
+      (
+        await s.sql.unsafe(
+          `select x.oid::text as oid, x.relname as name, i.indisvalid as valid from pg_index i
+             join pg_class x on x.oid = i.indexrelid
+            where i.indrelid = any(array['${s.schema}.t', '${s.schema}.u', '${s.meta}.t']::regclass[])
+            order by x.oid`,
+        )
+      ).map((r) => ({ oid: r.oid, name: r.name, valid: r.valid }));
+    const before = await indexes();
+    expect(before.map((i) => i.valid).sort()).toEqual([false, false, true]);
+    const build = (name: string) =>
+      `-- erp:no-transaction\ncreate index concurrently if not exists ${name} on $S.t (a);\n`;
+    s.write('tenant', '0001_valid.sql', build('t_a'));
+    s.write('tenant', '0002_other_table.sql', build('u_a'));
+    await migrate(options(s));
+    expect(await indexes()).toEqual(before);
   });
 
   it('rejects a no-transaction file with two statements', async () => {

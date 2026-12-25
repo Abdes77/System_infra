@@ -22,7 +22,10 @@ test('owner: workers, queues and failures; Retry and Discard', async ({ page }) 
   await expect(page.locator('[data-worker-kind="worker"]').first()).toBeVisible();
   await expect(page.locator('[data-worker-kind="staff"]').first()).toBeVisible();
   await expect(page.locator('[data-slot="no-worker"]')).toHaveCount(0);
-  await expect(page.locator('[data-slot="operations-queues"] tbody tr')).toHaveCount(6);
+  await expect(page.locator('[data-slot="operations-queues"] tbody tr')).toHaveCount(7);
+  await expect(
+    page.locator('[data-slot="operations-queues"] [data-queue="webhooks"]'),
+  ).toContainText('webhooks');
   await expect(page.locator('[data-slot="operations-due"]')).toContainText('waiting');
 
   // The two seeded failures are open, with both buttons.

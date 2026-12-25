@@ -1,0 +1,96 @@
+{
+  "id": "ads.text.hvac-spring-tune-up",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Tamsin Air Heating and Cooling",
+      "what": "AC repair, furnace repair, spring tune-ups, heat pump installation, maintenance plans",
+      "where": "Knoxville, Tennessee",
+      "tone": "friendly neighbor"
+    },
+    "offer": "Spring AC tune-up for $89",
+    "audience": "Homeowners with a unit older than ten years",
+    "keywords": [
+      "ac repair knoxville",
+      "ac tune up",
+      "furnace repair",
+      "heat pump installation cost",
+      "Norvale heat pump dealer",
+      "hvac maintenance plan"
+    ],
+    "facts": {
+      "proven": [
+        "Spring AC tune-up for $89",
+        "NATE certified technicians",
+        "Rated 4.8 stars by 612 customers",
+        "Financing available"
+      ],
+      "brands": ["Tamsin Air", "Norvale", "Carrowind"],
+      "otherBrands": ["Heliquist"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Spring AC tune-up for $89",
+              "AC repair in Knoxville",
+              "Is the AC blowing warm?",
+              "Book an AC tune-up",
+              "AC and furnace repair",
+              "NATE certified technicians",
+              "Tamsin Air Heating",
+              "Air care from a neighbor"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Spring AC tune-up for $89. Pick a day and book your visit online.",
+              "NATE certified technicians for AC repair and tune-ups in Knoxville.",
+              "We check the unit, tell you what we see and talk through the next step."
+            ],
+            "primaryTexts": [],
+            "paths": ["ac-repair", "tune-up"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Heat pump installation",
+              "Norvale heat pumps",
+              "Carrowind and Norvale",
+              "Furnace repair",
+              "Maintenance plans",
+              "Plan a new heat pump",
+              "Financing available",
+              "Ask Tamsin Air for a quote"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Thinking about a heat pump? Ask us for a quote for your Knoxville home.",
+              "Rated 4.8 stars by 612 customers. Tell us about your heating and cooling.",
+              "Heat pumps, furnaces and maintenance plans, explained in plain words."
+            ],
+            "primaryTexts": [],
+            "paths": ["heat-pumps", "heating"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: heating and cooling. Sells the units of two makers; one maker it does not sell is listed."
+}
