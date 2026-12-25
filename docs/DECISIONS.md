@@ -11208,3 +11208,10 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TIMPVH
+
+- TIMPVHS01: the 67 attack cases of Q40.229 are data (`packages/server/test/connectors/account-cases.ts`), not failing tests: no red state is committed, so each case lands, green, in the step that makes it pass, with its id in the test's name.
+- TIMPVHS01: `fable` is not among the plan's models; the independent review the track owes on isolation and sign-in runs beside S07 as a read-only agent (`autobuild/reviews/TIMPVH-fable-brief.md`), and S07b repairs what it finds. A sonnet step that failed once runs again on sonnet at high, and on opus after that.
+- TIMPVHS01: the stop between a refresh's first read and its claim (`stopBeforeClaim`) is a pre-commit check of the claim's own change (`registerPreCommitCheck`), not a wrapper of `TenantDb`: `commitChange` refuses every handle `getTenantDb` did not make. The claim's transaction is open while it waits, with nothing of the connection read, written or locked in it.
+- TIMPVHS01: `account-today.test.ts` compares the JSON's own keys: a new connector or operation needs no entry. A setting or secret added to a connector that has an entry does fail it, because the forms of the settings page would change. The staff list keeps its `import_*` operations in the JSON, `connections.types` has none.
