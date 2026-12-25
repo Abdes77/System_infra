@@ -95,8 +95,15 @@ describe('the rows', () => {
 
   it('name only pages the client has', () => {
     const router = readFileSync('apps/client/src/router.tsx', 'utf8');
-    const routes = [...router.matchAll(/\bpath: '([^']+)'/g)].map((m) => m[1]);
+    // The routes whose address stands in a file of its own, which the router takes.
+    const dataIn = readFileSync('apps/client/src/views/settings/data-in-pages.tsx', 'utf8');
+    const routes = [
+      ...router.matchAll(/\bpath: '([^']+)'/g),
+      ...dataIn.matchAll(/\brouteOf\(\s*'([^']+)'/g),
+    ].map((m) => m[1]);
     expect(routes).toContain('/settings/members');
+    expect(routes).toContain('/settings/imports');
+    expect(router).toContain('...importsRouteOptions');
     for (const [path, rule] of rules) {
       if (rule.class === 'never' && rule.page !== undefined) {
         expect(routes, path).toContain(rule.page);

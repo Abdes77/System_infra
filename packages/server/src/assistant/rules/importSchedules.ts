@@ -5,6 +5,8 @@ import { defineRules } from './registry.ts';
 const WRITES =
   'It lets an outside system write thousands of records, more than a person can check on a card.';
 
+const PAGE = '/settings/imports';
+
 defineRules('importSchedules', {
   // The input of a definition is the customer's own JSON, which can hold the id of a record.
   list: {
@@ -27,12 +29,13 @@ defineRules('importSchedules', {
     repeat: 'safe',
     ids: { id: 'importSchedule' },
   },
-  create: { class: 'never', why: WRITES },
-  resume: { class: 'never', why: WRITES },
-  runNow: { class: 'never', why: WRITES },
-  update: { class: 'never', why: WRITES },
+  create: { class: 'never', why: WRITES, page: PAGE },
+  resume: { class: 'never', why: WRITES, page: PAGE },
+  runNow: { class: 'never', why: WRITES, page: PAGE },
+  update: { class: 'never', why: WRITES, page: PAGE },
   preview: {
     class: 'never',
     why: 'It calls the outside system to try a definition while a person sets up an import.',
+    page: PAGE,
   },
 });

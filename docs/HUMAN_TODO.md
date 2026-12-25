@@ -922,7 +922,7 @@ the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients
 runs no online steps.
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
-   moved from `docs/ci/`. It runs `pnpm verify` (split over four machines, gathered by the job `verify`) and the browser suite
+   moved from `docs/ci/`. It runs `pnpm verify` (split over six machines, gathered by the job `verify`) and the browser suite
    on pull requests and on pushes to `main`; a push to any other branch starts nothing.
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
@@ -1021,6 +1021,17 @@ asks (decision 025).
 
 11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
    - Confirm: the library accepts the signature, or you wrote down the difference.
+
+11.TUI06-1 (from TUI06S17a, track TUI06; Claude at go-live, not owner work) **Put the features of the setup and data
+screens in the plans** whose customers should see them: `money.entities`, `money.currencies`, `money.packs`, `records.csv`,
+`datasources.core`, `imports.scheduled`, with `connectors.core` and a connector (`connectors.http`, for example). The keys
+start off. No menu entry leads to the three settings pages yet: open `/settings/legal-entities`, `/settings/currencies` and
+`/settings/imports` by address. Connecting an outside account (`connectors.oauth`) was tried with a stand-in only. The
+calendar and advertising connectors sign in that way: check "Connect" on the Connections page with the first of them whose
+client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Microsoft).
+   - Confirm: in a workspace of such a plan, an admin with `customize` sees the company and currencies pages, one with
+     `config.edit.workflows` sees the imports page, and a list's import of a file with more than 200 rows shows its
+     progress.
 
 ## 12. Before the first paying customer
 
@@ -1221,8 +1232,8 @@ asks (decision 025).
 - [ ] Autobuild could not build step T06CS11b "Acceptance: run the track's commands and record the readings": its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the "T06C: plan" commit). Left out because they depend on it: T06CS12. Brief: autobuild/steps/T06CS11b.md. Its partial work is saved as autobuild/failed/T06CS11b.patch (apply with "git apply").
    - Closed at the track's closing (owner, 18 December 2026: a step stopped only by timing is closed with a note): every target was met; the documents of T06CS12 were written and K3, K5, K6 and K7 were measured again against main (`docs/BUILD_REPORT.md`, "Final build, track T06C"). The paths above are now under `autobuild/archive/T06C/`.
 
-12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives.
-   - Confirm: the made-up value never shows; what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
+12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
+   - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
 12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 

@@ -113,7 +113,12 @@ describe('support.start with TENANT_DOMAIN', () => {
     });
     const support = await signInStaff('support');
     const app = staffApp();
-    const input = { tenantId: tenant.tenantId, userId: tenant.users[email], reason: 'Ticket 1' };
+    const input = {
+      tenantId: tenant.tenantId,
+      userId: tenant.users[email],
+      reason: 'Ticket 1',
+      staffId: support.staffId,
+    };
     const res = await app.call('support.start', input, support.cookie);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(new URL((res.data as { url: string }).url).hostname).toBe(tenant.host);

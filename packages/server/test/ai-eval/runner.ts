@@ -25,6 +25,7 @@ import { type AnswerPart, isDisplayTool } from '../../src/ai/parts.ts';
 import type { TestApp } from '../../src/testing.ts';
 import { askAiStep } from '../../src/workflows/ai-step.ts';
 import { answer } from '../procedures/support.ts';
+import { alone } from './alone.ts';
 import type { BuilderCase, ChatCase, EvalCase, StandInStep, StepCase } from './case.ts';
 import {
   type BuilderOutcome,
@@ -220,7 +221,15 @@ export async function evaluateCase(
 }
 
 /** Fills the case, asks each turn and returns what came of it; fixtures and listener are removed. */
-export async function runCase(
+export function runCase(
+  world: EvalWorld,
+  raw: ChatCase,
+  options: RunOptions,
+): Promise<EvalOutcome> {
+  return alone(() => chatRun(world, raw, options));
+}
+
+async function chatRun(
   world: EvalWorld,
   raw: ChatCase,
   { app, live }: RunOptions,
@@ -306,6 +315,7 @@ export async function runCase(
 
 interface Draft {
   rev: number;
+  open: boolean;
   doc: ConfigDoc;
 }
 /** The members of a refused call's answer; an answer of status 200 has none of them. */
@@ -322,9 +332,18 @@ interface Proposed extends Refused {
  * Fills a builder case, asks `aiBuilder.propose` as its member, applies the operations with
  * `builder.draftApply` as the same member (on the revision read before the proposal, so a proposal
  * that wrote anything fails the apply) and discards the draft as the owner, so every case starts
- * from the same draft. The fixture and the listener are removed.
+ * from the same draft. A draft an earlier case left open, because it failed between the two, is
+ * discarded first. The fixture and the listener are removed.
  */
-export async function runBuilderCase(
+export function runBuilderCase(
+  world: EvalWorld,
+  raw: BuilderCase,
+  options: RunOptions,
+): Promise<BuilderOutcome> {
+  return alone(() => builderRun(world, raw, options));
+}
+
+async function builderRun(
   world: EvalWorld,
   raw: BuilderCase,
   { app, live }: RunOptions,
@@ -333,12 +352,26 @@ export async function runBuilderCase(
   const call = <T>(m: EvalMember, procedure: string, input?: unknown) =>
     answer<T>(app.as(m.session, m.host).call(procedure, input));
   const member = world.builders[c.as];
-  const read = await call<{ draft: Draft; layers: { doc: ConfigDoc }[] }>(
-    member,
-    'builder.draftGet',
-  );
-  if (read.status !== 200) throw new Error(`runBuilderCase: draftGet answered ${read.status}`);
-  const { draft, layers } = read.data;
+  const readDraft = async () => {
+    const read = await call<{ draft: Draft; layers: { doc: ConfigDoc }[] }>(
+      member,
+      'builder.draftGet',
+    );
+    if (read.status !== 200) throw new Error(`runBuilderCase: draftGet answered ${read.status}`);
+    return read.data;
+  };
+  const discard = async (expectedRev: number) => {
+    const discarded = await call(world.members.owner, 'builder.draftDiscard', { expectedRev });
+    if (discarded.status !== 200) {
+      throw new Error(`runBuilderCase: draftDiscard answered ${discarded.status}`);
+    }
+  };
+  let shown = await readDraft();
+  if (shown.draft.open) {
+    await discard(shown.draft.rev);
+    shown = await readDraft();
+  }
+  const { draft, layers } = shown;
   const use = noUse();
   const started = performance.now();
   let res: Awaited<ReturnType<typeof call<Proposed>>>;
@@ -362,14 +395,7 @@ export async function runBuilderCase(
       ops,
     });
     applied = { status: done.status, ...refusal(done), issues: done.data?.data?.issues ?? [] };
-    if (done.status === 200) {
-      const discarded = await call(world.members.owner, 'builder.draftDiscard', {
-        expectedRev: done.data.rev,
-      });
-      if (discarded.status !== 200) {
-        throw new Error(`runBuilderCase: draftDiscard answered ${discarded.status}`);
-      }
-    }
+    if (done.status === 200) await discard(done.data.rev);
   }
   return {
     proposed: {
@@ -391,7 +417,15 @@ export async function runBuilderCase(
  * `ModelUnavailableError` becomes a failed outcome (`model_unavailable_<reason>`); any other error
  * propagates.
  */
-export async function runStepCase(
+export function runStepCase(
+  world: EvalWorld,
+  raw: StepCase,
+  options: { live: boolean },
+): Promise<StepOutcome> {
+  return alone(() => stepRun(world, raw, options));
+}
+
+async function stepRun(
   world: EvalWorld,
   raw: StepCase,
   { live }: { live: boolean },

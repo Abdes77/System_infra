@@ -2787,6 +2787,23 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 320.7 s) |
 | 2026-12-25 | T02AS18 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
 | 2026-12-25 | T02AS18 | KJ3 | p95 0.86 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 102.3 ms; shell 320.81 kB gzip | target met; visited p95 102.3 ms, hovered p95 63.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 80.4 ms; shell 320.82 kB gzip | target met; visited p95 80.4 ms, hovered p95 58 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 63.6 ms; shell 321.96 kB gzip | target met; visited p95 63.6 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 83.5 ms; shell 321.96 kB gzip | target met; visited p95 83.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TUI06S15b | K6 | navigation p95 75 ms; shell 323.89 kB gzip | target met; visited p95 75 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 62 ms; shell 323.88 kB gzip | target met; visited p95 62 ms, hovered p95 38 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 58.2 ms; shell 323.89 kB gzip | target met; visited p95 58.2 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 54.5 ms; shell 323.89 kB gzip | target met; visited p95 54.5 ms, hovered p95 29.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI06S15c | K6 | navigation p95 62.4 ms; shell 320.17 kB gzip | target met; visited p95 62.4 ms, hovered p95 43.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 72.1 ms; shell 320.17 kB gzip | target met; visited p95 69.1 ms, hovered p95 72.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 90.4 ms; shell 320.17 kB gzip | target met; visited p95 90.4 ms, hovered p95 56.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 74.7 ms; shell 321.21 kB gzip | target met; visited p95 74.7 ms, hovered p95 55.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 63.7 ms; shell 321.2 kB gzip | target met; visited p95 63.7 ms, hovered p95 56.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 80.3 ms; shell 321.21 kB gzip | target met; visited p95 80.3 ms, hovered p95 51.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 64.5 ms; shell 321.2 kB gzip | target met; visited p95 64.5 ms, hovered p95 63.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 97.3 ms; shell 321.21 kB gzip | target met; visited p95 97.3 ms, hovered p95 54.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 56.6 ms; shell 325.57 kB gzip | target met; visited p95 56.6 ms, hovered p95 30.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.125 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
 | 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
 | 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
@@ -2828,3 +2845,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TAS8S12r | KTAS8F | findActions p95 1.321 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
 | 2026-12-25 | TAS8S12r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
 | 2026-12-25 | TAS8S12r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8closing | KTAS8F | findActions p95 1.55 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8closing | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8closing | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8closing | K6 | navigation p95 100.9 ms; shell 326.96 kB gzip | target met; visited p95 100.9 ms, hovered p95 98.6 ms; browser test e2e/perf/navigation.spec.ts |
