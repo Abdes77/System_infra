@@ -610,3 +610,4 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-25 (keeper's repairs 8, K8-F3, low, OPEN): a refused read ahead of the inbox (`readPagesAhead`, `packages/runtime/src/data/inbox/pages.ts`) or of the meetings (`readUpcoming`, `meetings/access.ts`) is asked again at every hover; `refusedWithin` guards only `prefetchNeed`. Main does the same.
 - 2026-12-25 (keeper's repairs 10, K10-F1, sign-in, low, OPEN; older than the repair, by reading): area: printing a page. The steps are with chain E's session until it is repaired.
 - 2026-12-25 (keeper's repairs 10, K10-F2, sign-in, low, OPEN; older than the repair, by reading): area: the billing page. The steps are with chain E's session until it is repaired.
+- 2026-12-25 (keeper's repairs 10, K10-F3, permissions, low, OPEN; older than the repair, by reading): area: the stored row errors of an import whose field was deleted since.
