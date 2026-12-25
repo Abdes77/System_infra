@@ -9,6 +9,8 @@ Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain
 
 ## What comes next
 
+**Order of the chain session, 25 December 20:45 UTC:** when TIMPVA's head comes before about 21:05 UTC, do point 3 at once; else nothing more is started, no agent either, until Thursday 31 December 13:00 UTC (weekly limit), and point 3 is the first thing then. Do not merge main alone. A check-in before that time answers with one line.
+
 1. Done: the repairs are reviewed, committed and pushed (b24c3e96e5). **GitHub did not run on that commit**: main moved on, the pull request conflicts, and GitHub starts nothing for a conflicting one. Its first run on the repairs comes with the push of point 3.
 2. Done on b24c3e96e5: K1 0 leaks of 4,438, K2 24,356 of 24,356 (`--gate`, both exit 0; `kpi.json` not committed, it takes main's side); intake, restore, isolation and matrix 4,648 tests; registration, export, closed account, accounts and the restore command 58; the three `--only` phases exit 0. No whole `pnpm verify` and no `pnpm test:e2e` here on the join: the chain session leaves them to GitHub.
 3. Merge the ONE branch `claude/final-build-timpva` at the head the chain session names: it holds main c235e15c79 (267 with 260), 266 (Jobber) and 264. Both sides stay everywhere; `autobuild/kpi.json` and `docs/acceptance/suites.json` take main's side.
