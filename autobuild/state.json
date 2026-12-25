@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-23T13:20:45Z",
-  "runner": "01LiNewzovX6wQkFXm4Ry8ym",
-  "lean": true,
+  "runner": "016RdqYk7t7NTR2h1juE6eRR",
+  "lean": false,
   "current": {
     "id": "TIMPU2S08Ba",
     "phase": "review",
     "attempt": 1,
     "base": "6f86a7ac33c27f638ac841a7e95ac15929970480",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T14:45:46Z",
     "idle": 0,
     "review_try": 1,
@@ -132,7 +132,7 @@
     "TIMPU2S08Ba",
     "TIMPU2S09"
   ],
-  "watchdog": "trig_01XwXCWbz2sTgJcYovX3siNj",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T13:20:47Z",
   "last_failure": {
     "id": "TIMPU2S08B",
@@ -142,5 +142,5 @@
     "log": null,
     "at": "2026-12-25T07:06:09Z"
   },
-  "taken_over_at": "2026-12-25T13:37:37Z"
+  "taken_over_at": "2026-12-25T15:25:59Z"
 }
