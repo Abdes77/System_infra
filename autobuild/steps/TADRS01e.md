@@ -1,0 +1,38 @@
+# TADRS01e · [free] Cases first: errors, the live check, leads, results
+
+## Outcome
+
+The last part of the shared cases, in the form of TADRS01b: what the core does for each class of error, what the live check may and may not do, and what goes in and comes out for leads and results.
+
+## Read
+
+- `autobuild/steps/TADR-common.md` (section 1, "five facts"); `PS/cases.ts` and one file of `PS/cases/`; `PS/speaker.ts` (`SayResult`), `PS/kit.ts` (traits)
+- `C req Q41.1510 Q41.1511 Q41.1513 Q41.1519.3 Q41.1519.7`; `autobuild/specs/TADS/SPEC.md` Q41.1154, Q41.1155 (`grep -n "^\*\*Q41.115[45]"`)
+
+## Owns
+
+- `PS/cases/errors.json`, `PS/cases/live.json`, `PS/cases/leads/*.json`, `PS/cases/results/*.json`
+- `PS/cases.ts`, `PS/cases.test.ts` (added words and their tests only)
+
+## Interfaces and what is settled
+
+- **`errors.json`** (Q41.1510): one case for each class of `WireErrorClass`, for a create, a pause and a read where they differ; a limit of one object while a pause of the same account leaves; pauses before anything else; `quota` at the platform's limit.
+- **`live.json`** (Q41.1511): `--send` missing; every point confirmed; one that differs; a kill half-way and the tidy-up of the next run; an attempt of each forbidden operation; an account with a stranger's campaign. **An object that comes out active although it was asked for paused**: it is paused, removed, its point is `differs`, and the run stops.
+- **`leads/`, `results/`** (Q41.1513): as its two lists say, with the traits `batchNamesNothing` and `repeatCountsTwice`, and a count for the whole request that differs from what was sent (`received`).
+- Not in a case: whether the core has these behaviours today. They are planned by TADS, TADI and TADC; TADRS04 compares.
+
+## Done when
+
+- `PS/cases.test.ts` reads all files; every point of Q41.1510, Q41.1511 and Q41.1513 has a case, and the test names the points it looked for
+- each error case says class **and** outcome, and what the core does; no case lets a lost answer be sent again without a look
+- no case of TADRS01b and 01c changed (`git diff` shows added words only)
+- `C quick PS/`, `C types`, `C free`, `C scope TADRS01e` pass; the full verify ended with exit 0
+- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Not clear in the spec:`
+
+## Out of scope
+
+- Playing them (TADRS03 the live cases, TADRS06d the others). Codes of one platform.
+
+## Review
+
+By an agent that did not see the work: for each class of error write down what the core must do for a create, a pause and a read before you open `errors.json`, and compare; look for a result or a lead that would be sent or stored twice.

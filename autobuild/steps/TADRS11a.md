@@ -32,7 +32,7 @@ Staff can set how many accounts a platform holds; a tenant that connects an acco
 - `settings.test.ts`: `managedSettings.set` takes the key `capacity` with its audit row, refuses a broken value; a value that is broken in the table is the default and one log line; a change acts with the next call
 - `connect.test.ts`: taken, full, the turn kept and used, a route in use, a commit that fails, a reconnect after a disconnect, `passes`, `on: false`, two tenants for the last place at once
 - a tenant whose platform's keys are off never asks for a place
-- `C quick CT/ packages/server/test/advertising packages/api-contract packages/server-admin/test`, `C types`, `C needs`, `C scope TADRS11a` pass; `pnpm check` in it accepts the contract record; the full verify ended with exit 0
+- `C apart CT/ packages/server/test/advertising packages/api-contract packages/server-admin/test/advertising packages/server-admin/test/boundary packages/server-admin/test/contract`, `C types`, `C needs`, `C scope TADRS11a` pass; `pnpm check` in it accepts the contract record; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`, `Contract:` (clause and record line)
 
 ## Out of scope

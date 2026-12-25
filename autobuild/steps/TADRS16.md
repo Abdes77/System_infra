@@ -9,7 +9,7 @@ A written answer to two questions: can a raise pass on an old or unread fact abo
 ## Read
 
 - `autobuild/steps/TADR-common.md`; `C req Q41.1502 Q41.2202 Q41.2208`
-- `packages/server/src/advertising/changes/{claim,money-facts}.ts`, `packages/server/src/advertising/managed/deposit-job.ts`, `P/{index,live-file,managed-places,places-guard}.ts`; `P/facts-rule.ts` and the core's function that says a change lowers; `tools/ads/live/{refusals,live-json}.mjs`
+- `packages/server/src/advertising/changes/{claim,money-facts}.ts`, `packages/server/src/advertising/managed/deposit-job.ts`, `P/{index,live-file,managed-places,places-guard}.ts`; `P/facts-rule.ts` and the export of `@erp/ads` that says a change lowers; `tools/ads/live/{run,refusals,live-json}.mjs`
 - `PS/cases-facts/*.json`, `PS/cases/spending.json`
 - **not** the reports of the builders
 
@@ -20,7 +20,7 @@ A written answer to two questions: can a raise pass on an old or unread fact abo
 ## Done when
 
 - the report has `Reviewed on:`, `Read:`, `Findings:` (as in TADRS15; or "none"), `Looked at and found sound:` (at least eight ways tried in thought)
-- answered one by one: every way a raise reaches the door (claim, joined, read-back, again, undo, approval, staff, the runner); every kind of change that lowers, with the facts gone and with places abroad; an entry without `isUsPlace`; `everPassed` true beside an open point; a new version of a wire; what a local environment opens; the deposit before and after a lost answer; the fee and the tax in `bookSpend`; whether
+- answered one by one: every way a raise reaches the door (claim, joined, read-back, again, undo, approval, staff, the runner); every kind of change that lowers, with the facts gone and with places abroad; an entry without `isUsPlace`; a start in doubt while its plan turned abroad; the flags of the live check and the smallest budget; `everPassed` true beside an open point; a new version of a wire; what a local environment opens; the deposit before and after a lost answer; the fee and the tax in `bookSpend`; whether
   `live-json.mjs` can write `everPassed` too early
 - `C tests PS/ packages/server/test/advertising/changes` and `C scope TADRS16` pass
 

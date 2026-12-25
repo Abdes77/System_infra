@@ -29,7 +29,7 @@ A managed account is opened only when the platform has a place for it; the reque
 ## Done when
 
 - `managed.test.ts`: full, passed over after 24 hours, the place renewed in `sending` and `unknown` at a lowered limit, a refused slot gives it back, a mixed queue of connections and requests by age, the task put once and ended, both switches; with a limit below what runs every request, pause and read of the running accounts leaves
-- `node tools/kpi/ads-managed.mjs --only KAD17 --gate` in full, once, by the builder, nothing beside it, recorded with this step's id (`C kpis TADRS11b KAD17`)
+- KAD17 in full: `C start TADRS11b KAD17`, recorded with this step's id (`C kpis TADRS11b KAD17`)
 - `C quick CT/ packages/server/test/advertising/managed packages/server/test/advertising/accounts`, `C types`, `C needs`, `C scope TADRS11b` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`, `Lists that grew:`
 

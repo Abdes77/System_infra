@@ -26,7 +26,7 @@ The tool counts the requests of one account in seven simulated days and works ou
 
 ## Done when
 
-- both commands with `--platform sample --gate` end with exit 0; a planted reader that asks one object at a time is below 1,000 and fails; one that loads 30 MB fails KAD31
+- `C start TADRS08b sample-KAD30 sample-KAD31` ends with exit 0 for both; a planted reader that asks one object at a time is below 1,000 and fails; one that loads 30 MB fails KAD31
 - the arithmetic of `tenants` is checked in the test against two sums worked out by hand in the test's comment
 - `C quick tools/kpi/test/ads-bindings-size.test.ts tools/kpi/test/ads-bindings.test.ts PS/`, `C needs`, `C scope TADRS08b` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`

@@ -2,7 +2,7 @@
 
 ## Outcome
 
-One test function for all five wires finds a wire that sends or reads an amount with the wrong number of decimals, and a split of spending by country that loses or invents money. Later the start of the server's test list runs it over every registered binding: none is registered whose wire lacks its repair.
+One test function for all five wires finds a wire that sends or reads an amount with the wrong number of decimals, and a split of spending by country that loses or invents money. Later a test (TADRS05b) runs it over every registered binding: none is registered whose wire lacks its repair.
 
 ## Read
 

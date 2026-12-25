@@ -10,13 +10,13 @@ The database gives out the places of a platform one at a time, to the oldest fir
 
 - `autobuild/steps/TADR-common.md`; "TADR: names that differ from the specs"; `C req Q41.2210 Q41.2214`; `CT/cases.ts`, `CT/cases/places.json`
 - `docs/HOWTO.md`: "Add a migration", "How to add a definer function", "Add a table that names a tenant outside schema tenant" (`grep -n "^## "`)
-- `packages/db/migrations/platform/4100_ads_pace.sql` (style), the merged migration of `platform.ads_routes`; the ads parts of `packages/db/src/{contract,platform-api}.ts`, `packages/db/src/schema/platform.ts`, `packages/db/test/{ads-pace.test.ts,client-role.extras.json}`, `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server-admin/src/lifecycle/delete.ts`, `packages/server-admin/src/restore/outside.ts`
+- `packages/db/migrations/platform/4100_ads_pace.sql` (style), the merged migration of `platform.ads_routes`; the ads parts of `packages/db/src/{contract,platform-api}.ts`, `packages/db/src/schema/platform.ts`, `packages/db/test/{ads-pace.test.ts,client-role.extras.json}`, `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/{whole,world}.ts` (`grep -n ads_pace`: every platform table with a `tenant_id` needs an entry), `packages/server-admin/src/lifecycle/delete.ts`, `packages/server-admin/src/restore/outside.ts`
 
 ## Owns
 
 - `packages/db/migrations/platform/4196_ads_capacity.sql`
 - `packages/db/src/contract.ts`, `packages/db/src/platform-api.ts`, `packages/db/src/schema/platform.ts`, `packages/db/test/client-role.extras.json`, `packages/db/test/ads-capacity.test.ts`
-- `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/client-functions.test.ts`
+- `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/client-functions.test.ts`, `packages/server/test/isolation/world.ts` (one entry for the table, as `platform.ads_pace_tenants` has)
 - `packages/server-admin/src/lifecycle/delete.ts`, `packages/server-admin/src/restore/outside.ts`, `packages/server-admin/test/export-delete/export-delete.test.ts`
 - `autobuild/kpi.json`, `docs/KPI_LOG.md`
 
@@ -34,9 +34,9 @@ The database gives out the places of a platform one at a time, to the oldest fir
 ## Done when
 
 - `ads-capacity.test.ts` plays every case of `places.json`; 50 callers at once for the last place, 20 rounds: exactly one gets it; the same call twice, one row; a deleted tenant leaves none; another tenant's row is neither freed nor told
-- with 5,000 live routes one call takes at most 20 ms (p95 of 200, printed); the plan of the count uses an index
-- `pnpm db:migrate`, then `C quick packages/db packages/server/test/isolation packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete CT/` passes
-- `pnpm kpi:k1 --gate`, then `pnpm kpi:k4 --gate`, each alone, once, by the builder and recorded with this step's id (`C kpis TADRS10 K1 K4`)
+- with 5,000 live routes the plan of the count uses an index (asserted), and the p95 of 200 calls is **printed, not asserted**: a limit of time in a shared test goes red on a busy machine. The 20 ms are KAD48's, run alone (TADRS12b)
+- `pnpm db:migrate`, then `C apart packages/db packages/server/test/isolation packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete CT/` passes
+- K1 and K4: `C start TADRS10 K1 K4`, recorded with this step's id (`C kpis TADRS10 K1 K4`)
 - `C needs`, `C scope TADRS10` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Milliseconds:`
 

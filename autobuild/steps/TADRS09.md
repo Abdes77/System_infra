@@ -9,7 +9,7 @@ While a fact about money at a platform is unconfirmed, nothing there raises spen
 ## Read
 
 - `autobuild/steps/TADR-common.md`; "TADR: names that differ from the specs"; `C req Q41.1502 Q41.2208 Q41.2213`
-- `packages/server/src/advertising/changes/claim.ts` (whole), the core's function that says a change lowers; `P/facts-rule.ts`; `packages/server/src/advertising/managed/deposit-job.ts` (whole); `P/index.ts`; `PS/facts-cases.ts`, `PS/cases-facts/claim.json`
+- `packages/server/src/advertising/changes/claim.ts` (whole), the export of `@erp/ads` that says a change lowers; `P/facts-rule.ts`; `packages/server/src/advertising/managed/deposit-job.ts` (whole); `P/index.ts`; `PS/facts-cases.ts`, `PS/cases-facts/claim.json`
 - `packages/server-admin/src/fleet/ads-capacity-rules.ts` and its test; `KB/kad28.mjs`
 
 ## Owns
@@ -21,19 +21,20 @@ While a fact about money at a platform is unconfirmed, nothing there raises spen
 
 ## Settled
 
-- **The check** stands after `guardChanges`, the funds and the stops, and can only refuse: `waiting`, reason `account`, `next_at` in one hour. What waits says `heldByFacts` (TADRS02a, frozen cases): `set_status` `active`, `set_budget` and `set_end_day` that do not lower, and **every** `set_account_cap` (a cap in a wrong unit is no net). Whether a change lowers is the core's word (the function TADRS04 names), never worked out here a second time. A joined change counts as its own kind.
+- **The check** stands after `guardChanges`, the funds and the stops, and can only refuse: `waiting`, reason `account`, `next_at` in one hour. What waits says `heldByFacts` (TADRS02a, frozen cases): `set_status` `active`, `set_budget` and `set_end_day` that do not lower, and **every** `set_account_cap` (a cap in a wrong unit is no net). `lowers` is the one export of `@erp/ads` that `guard.ts` uses too (the chain session names file and commit), asked in the claim with what the guard was given; never worked out here a second time. A joined change counts as its own kind.
 - Pauses, lower budgets, nearer end days and creates pass; the watchdog's pause, the stop switch and `endPlan` pass with the facts gone.
 - **The deposit**: `moneyFactsHold('tiktok')` before money in is claimed; false: asked again an hour later. Money back is never held. A deposit in doubt is still looked up and never sent twice.
-- **The alert** `ads_money_unconfirmed` (critical), `subjectKind` `platform`, key by platform, every 300 s: open while a *registered* platform's facts do not hold. Its text names the way out: a live check and a commit (HOWTO). It reads code, no table; how the staff process learns it is `moneyFactsHold` through `@erp/server`.
+- **The alert** `ads_money_unconfirmed` (critical), `subjectKind` `platform`, key by platform, every 300 s: open while a *registered* platform's facts do not hold. Its text names the way out: a live check and a commit (HOWTO). It reads code, no table; the staff process asks `registeredAdsPlatforms()` and `moneyFactsHold()`, which `@erp/server` exports since TADRS05b.
 - There is no switch for the rule.
 - Tests set the facts with `setMoneyFactsForTests`.
 
 ## Done when
 
 - every case of `claim.json` through the real claim; 5,000 waiting changes (rows planted) give one alert; the order of the locks is unchanged (TADS's test of it passes)
-- KAD28 has two more faults, `facts_ignored` and `facts_hold_pause`, and 100 histories in which the facts go away in the middle: 0 raising requests afterwards, 0 pauses held: `node tools/kpi/ads-bindings.mjs --platform sample --only KAD28 --gate`, `--plant all --gate`
-- `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` in full, once, by the builder, one after another with nothing beside them (long: the targets are TADS's), recorded with this step's id; the gate compares the records (`C kpis TADRS09 KAD2 KAD3`)
-- `C quick packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test/ads-bindings-histories.test.ts`, `C needs`, `C scope TADRS09` pass; the full verify ended with exit 0
+- **the watchdog's pause, the stop switch and `endPlan`, each through its real entry point** with `setMoneyFactsForTests(platform, false)`: every campaign reads back paused; a planted check that holds a pause turns this red
+- KAD28 has two more faults, `facts_ignored` and `facts_hold_pause`, and 100 histories in which the facts go away in the middle: 0 raising requests afterwards, 0 pauses held: `C start TADRS09 sample-KAD28 sample-KAD28-plant`
+- KAD2 and KAD3 in full: `C start TADRS09 KAD2 KAD3` (long: TADS allows KAD2 45 minutes), recorded with this step's id; the gate asks for the runs and the readings (`C kpis TADRS09 KAD2 KAD3`)
+- `C apart packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test/ads-bindings-histories.test.ts`, `C needs`, `C scope TADRS09` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`, `Diff:` (the diff of `claim.ts` and `deposit-job.ts`), `Seconds:`
 
 ## Out of scope

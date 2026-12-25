@@ -12,15 +12,17 @@
     "fable"
   ],
   "notes": [
-    "No BUILD attempt ever runs on Fable. A build that the retry ladder sends to fable runs on opus at high effort; the track session passes that model instead. The tool does not enforce this. The same holds for the third try of a review that is not named in the next note.",
-    "Fable at high effort is for the two reviews TADRS15 and TADRS16 and for the review of their repairs, TADRS17. The last runs on opus at high effort when TADRS17 changed none of the files the two reviews name under \"Read\". While the account's weekly Fable usage is 70 % or more, such a review runs on opus at high effort with a line in autobuild/FABLE_OWED.md and is repeated on Fable after the reset.",
-    "Should the free half be merged into main before the rest, TADRS15 runs first over the door's three files, because TADRS06a changes tenant isolation; it runs again after TADRS14 for PS/connect.ts.",
-    "Before TADRS05a the proposal in autobuild/PLAN_NOTES.md goes to the chain session. Its answer is given to the builder; without an answer the step is built as its brief says.",
-    "After the last free step (TADRS05a) the run pauses until origin/main holds TADS and TADM (TADK and TADH are there since fccd63fb6); then main is merged into the branch, and \"node autobuild/steps/tadr-checks.mjs needs\" must pass before TADRS04 starts.",
-    "TADRS04 ends its report with \"Plan changes needed:\" and \"Cases to correct:\". The briefs from TADRS05b on, the NEEDS table of tadr-checks.mjs and the plan are corrected from it and replanned before TADRS05b starts.",
-    "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder runs it to its end (start, wait); the gate asks for the line \"Verify: exit 0\" and reads the log and the record of that run (verified).",
-    "The gate's command \"quick\" runs exactly verify.mjs --only typecheck, --only lint, --only check and one vitest process side by side: the same checks in half the time.",
-    "Long runs of other tracks' proofs (KAD2, KAD3, KAD17, K1, K2, K4, K6) are run once by the builder, alone, and recorded; the gate compares the records (kpis)."
+    "No BUILD attempt ever runs on Fable. ab.mjs cannot be told so while the plan also names Fable reviews (it takes the strongest tier of \"models\" from the third attempt of an opus build, the fourth of any build, and the third try of any review, and refuses a review on a tier that is not in \"models\"). So the track session, by order of the chain session, starts an action of kind build that is printed for fable on opus at high effort, and the third try of a review that is not named in the next note too.",
+    "Reviews on Fable at high effort: TADRS05a and TADRS05b (the rule that guards our money), the review steps TADRS15 and TADRS16, and the review of their repairs, TADRS17. The last runs on opus at high effort when TADRS17 changed none of the files the two reviews name under \"Read\". While the account's weekly Fable usage is 70 % or more, such a review runs on opus at high effort with a line in autobuild/FABLE_OWED.md and is repeated on Fable after the reset.",
+    "Should the free half be merged into main before the rest, TADRS15 runs first over the door's three files, because TADRS06a changes tenant isolation; it runs again after TADRS14.",
+    "HOW TO STOP BETWEEN TWO STEPS: the gate that closes a step issues the next one in the same call. So run \"node autobuild/ab.mjs pause <reason>\" while the LAST REVIEW of the step before runs; its gate then closes the step and answers \"paused\". Work, replan, then \"resume\".",
+    "After TADRS03 (pause while its review runs): the chain session's last word on the rule of the United States goes into the brief TADRS05a; replan; resume. Without a change just resume.",
+    "After TADRS05a (pause while its review runs): wait until origin/main holds TADS and TADM; correct the NEEDS table of tadr-checks.mjs where a file has another name there (git ls-tree -r origin/main); merge main; pnpm install; \"tadr-checks.mjs needs\" must pass; commit; replan; resume. Only then is TADRS04 issued, so that the merge is not part of its diff.",
+    "After TADRS04 (pause while its review runs): \"Missing behaviour:\" goes to the chain session, and the run stays paused until it is answered. The briefs from TADRS05b on and the plan are corrected from \"Plan changes needed:\". When \"Cases to correct:\" is not \"none\", a step TADRS04b is inserted before TADRS05b; it owns shared/cases, shared/cases-facts and capacity/cases, corrects exactly the named cases with the clause of the spec for each, on opus at high with an opus review and a full verify. Then replan, resume.",
+    "After TADRS18 (pause while its review runs): merge main, pnpm install, commit, resume: the readings of TADRS19 are then those of the merged tree. The closing runs of autobuild/CHAIN.md, step 6, stay as well.",
+    "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder of EVERY step runs it to its end, alone (start, wait); a reviewer who changed code runs it again; the gate (verified) asks for a record of exit 0 over exactly the code that stands there. No run is shared between steps (decided by the track session, 25 December 2026).",
+    "The gate's commands \"quick\" and \"apart\" run exactly verify.mjs --only typecheck, --only lint, --only check and one vitest process: \"quick\" side by side, \"apart\" one after the other where tests fail on a busy machine.",
+    "Long runs of other tracks' proofs (KAD2, KAD3, KAD17, K1, K2, K4, K6) are run once by the builder with \"start\", alone, and recorded; the gate (kpis) asks for the runs and compares the readings."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1XBibiRR4LcrD1CsJ",
   "requirements": {
@@ -211,7 +213,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/transport/importers.test.ts",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -253,7 +255,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -268,7 +270,7 @@
     },
     {
       "id": "TADRS01c",
-      "title": "[free] Cases first: the conformance run, spending, errors, live check, leads, results",
+      "title": "[free] Cases first: a running plan, spending, figures",
       "milestone": "M1",
       "kind": "test",
       "model": "opus",
@@ -280,9 +282,6 @@
       "covers": [
         "Q41.1507",
         "Q41.1508",
-        "Q41.1510",
-        "Q41.1511",
-        "Q41.1513",
         "Q41.1515"
       ],
       "checks": [
@@ -296,7 +295,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -310,6 +309,53 @@
         "packages/server/test/advertising/platforms/shared/cases/managed.json",
         "packages/server/test/advertising/platforms/shared/cases/attacks.json",
         "packages/server/test/advertising/platforms/shared/cases/switching-off.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADRS01e",
+      "title": "[free] Cases first: errors, the live check, leads, results",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "What the core does with a lost or refused answer decides whether something is sent twice, and the live cases say what may never be sent: opus at high, and an unseen opus writes the answers down first.",
+      "depends_on": [
+        "TADRS01c"
+      ],
+      "covers": [
+        "Q41.1510",
+        "Q41.1511",
+        "Q41.1513"
+      ],
+      "checks": [
+        "node autobuild/steps/tadr-checks.mjs free",
+        "node autobuild/steps/tadr-checks.mjs scope TADRS01e",
+        "node autobuild/steps/tadr-checks.mjs report TADRS01e 'Rule 14:' 'Provides:' 'Not clear in the spec:'",
+        "node autobuild/steps/tadr-checks.mjs verified TADRS01e",
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs types",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadr-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/shared/cases/connected.json",
+        "packages/server/test/advertising/platforms/shared/cases/managed.json",
+        "packages/server/test/advertising/platforms/shared/cases/attacks.json",
+        "packages/server/test/advertising/platforms/shared/cases/switching-off.json",
+        "packages/server/test/advertising/platforms/shared/cases/changes.json",
+        "packages/server/test/advertising/platforms/shared/cases/spending.json",
+        "packages/server/test/advertising/platforms/shared/cases/figures.json"
       ],
       "skip_verify": true
     },
@@ -341,7 +387,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -381,7 +427,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -421,7 +467,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -461,7 +507,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -501,7 +547,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -540,7 +586,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -573,7 +619,7 @@
         "node autobuild/steps/tadr-checks.mjs verified TADRS06a",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/transport packages/server/test/connectors",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -606,8 +652,8 @@
         "node autobuild/steps/tadr-checks.mjs report TADRS12a 'Rule 14:' 'Provides:' 'For the screens:'",
         "node autobuild/steps/tadr-checks.mjs verified TADRS12a",
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server-admin/test/fleet packages/server/test/advertising/transport/importers.test.ts",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server-admin/test/fleet packages/server/test/advertising/transport/importers.test.ts",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -641,7 +687,7 @@
         "node autobuild/steps/tadr-checks.mjs verified TADRS07a",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/kpi/test/ads-bindings.test.ts",
-          "timeout_s": 1800
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --only selftest --gate",
@@ -671,7 +717,7 @@
       "effort": "high",
       "why": "It will act with real money later; what it refuses has to be right before it can send: opus at high, and an unseen opus tries to make it spend.",
       "depends_on": [
-        "TADRS01c",
+        "TADRS01e",
         "TADRS02a",
         "TADRS02d"
       ],
@@ -686,7 +732,7 @@
         "node autobuild/steps/tadr-checks.mjs verified TADRS03",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/test/ads-live-run.test.ts packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -708,7 +754,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One pure file whose every rule and border the brief settles, with its cases written first: sonnet at medium; an unseen opus looks for a place abroad that passes and a pause that is held.",
+      "why": "One pure file whose every rule and border the brief settles, with its cases written first and planted faults that must be found: sonnet at medium. It guards our money, so its review runs on Fable at high (the chain session, 25 December 2026).",
       "depends_on": [
         "TADRS01d"
       ],
@@ -718,7 +764,7 @@
       "checks": [
         "node autobuild/steps/tadr-checks.mjs free",
         "node autobuild/steps/tadr-checks.mjs scope TADRS05a",
-        "node autobuild/steps/tadr-checks.mjs report TADRS05a 'Rule 14:' 'Provides:' 'Replaces:' 'Free half:'",
+        "node autobuild/steps/tadr-checks.mjs report TADRS05a 'Rule 14:' 'Provides:' 'Replaces:' 'Conditions:' 'Free half:'",
         "node autobuild/steps/tadr-checks.mjs verified TADRS05a",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs types",
@@ -726,11 +772,11 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [
@@ -746,9 +792,9 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "It decides whether nineteen briefs and the frozen cases fit the merged core of two tracks: opus at high, and a second opus looks up the four points on money and isolation again.",
+      "why": "It decides whether twenty briefs and the frozen cases fit the merged core of two tracks: opus at high, and a second opus looks up the four points on money and isolation again.",
       "depends_on": [
-        "TADRS01c",
+        "TADRS01e",
         "TADRS02a",
         "TADRS02e",
         "TADRS03",
@@ -769,8 +815,8 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/ packages/server/test/advertising/transport packages/server-admin/test/fleet tools/kpi/test/ads-bindings.test.ts tools/test/ads-live-run.test.ts",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/ packages/server/test/advertising/transport packages/server-admin/test/fleet tools/kpi/test/ads-bindings.test.ts tools/test/ads-live-run.test.ts",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -793,13 +839,14 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Three processes, the registration and the wrapper that keeps every binding inside one money rule: opus at high; the reviewer registers a binding that should not pass.",
+      "why": "Three processes, the registration and the wrapper that keeps every binding inside one money rule: opus at high. It guards our money, so its review runs on Fable at high over nine named conditions (the chain session, 25 December 2026).",
       "depends_on": [
         "TADRS04"
       ],
       "covers": [
         "Q41.1501",
         "Q41.1502",
+        "Q41.1508",
         "Q41.1512",
         "Q41.2201",
         "Q41.2208"
@@ -807,25 +854,26 @@
       "checks": [
         "node autobuild/steps/tadr-checks.mjs needs",
         "node autobuild/steps/tadr-checks.mjs scope TADRS05b",
-        "node autobuild/steps/tadr-checks.mjs report TADRS05b 'Rule 14:' 'Provides:' 'Shared types changed:' 'For the screens:'",
+        "node autobuild/steps/tadr-checks.mjs report TADRS05b 'Rule 14:' 'Provides:' 'Shared types changed:' 'Conditions:' 'For the screens:'",
         "node autobuild/steps/tadr-checks.mjs verified TADRS05b",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs types",
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising tools/kpi/test/ads-bindings.test.ts packages/server-admin/test/gate",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server/test/advertising/platforms/shared/ packages/server/test/advertising tools/kpi/test/ads-bindings.test.ts packages/server-admin/test/gate",
+          "timeout_s": 2400
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [
         "autobuild/steps/tadr-checks.mjs",
         "autobuild/specs",
-        "packages/server/test/advertising/platforms/shared/cases-facts"
+        "packages/server/test/advertising/platforms/shared/cases-facts",
+        "packages/server/src/advertising/platforms/managed-places.ts"
       ],
       "skip_verify": true
     },
@@ -855,7 +903,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/sim",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -871,27 +919,26 @@
     },
     {
       "id": "TADRS06c",
-      "title": "[after TADS, TADM] The runner of the shared cases",
+      "title": "[after TADS, TADM] The runner: accounts, managed accounts, attacks, switching off",
       "milestone": "M2",
-      "kind": "integrate",
+      "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It drives the real jobs and compares money to the last minor unit over all tracks' code, and closes the seams of the frame: opus at high.",
+      "why": "It drives the real jobs and procedures of two tracks for the first time and judges whose account a request named: opus at high.",
       "depends_on": [
         "TADRS06b"
       ],
       "covers": [
         "Q41.1505",
         "Q41.1506",
-        "Q41.1507",
-        "Q41.1510",
-        "Q41.1513",
+        "Q41.1509",
+        "Q41.1517",
         "Q41.2203"
       ],
       "checks": [
         "node autobuild/steps/tadr-checks.mjs needs",
         "node autobuild/steps/tadr-checks.mjs scope TADRS06c",
-        "node autobuild/steps/tadr-checks.mjs report TADRS06c 'Rule 14:' 'Provides:' 'Left out:' 'For other tracks:' 'Plan changes needed:'",
+        "node autobuild/steps/tadr-checks.mjs report TADRS06c 'Rule 14:' 'Provides:' 'Left out:' 'For other tracks:'",
         "node autobuild/steps/tadr-checks.mjs verified TADRS06c",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs types",
@@ -899,7 +946,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -908,7 +955,51 @@
       },
       "protect": [
         "autobuild/steps/tadr-checks.mjs",
-        "autobuild/specs"
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/shared/cases"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADRS06d",
+      "title": "[after TADS, TADM] The runner: a running plan, spending, figures, errors, leads, results",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "It compares money to the last minor unit with a fate at every request, and closes the seams of the list, the frame and the runner: opus at high.",
+      "depends_on": [
+        "TADRS06c"
+      ],
+      "covers": [
+        "Q41.1507",
+        "Q41.1508",
+        "Q41.1510",
+        "Q41.1513",
+        "Q41.2203"
+      ],
+      "checks": [
+        "node autobuild/steps/tadr-checks.mjs needs",
+        "node autobuild/steps/tadr-checks.mjs scope TADRS06d",
+        "node autobuild/steps/tadr-checks.mjs report TADRS06d 'Rule 14:' 'Provides:' 'Left out:' 'For other tracks:' 'Seams:' 'Plan changes needed:'",
+        "node autobuild/steps/tadr-checks.mjs verified TADRS06d",
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs types",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadr-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/shared/cases"
       ],
       "skip_verify": true
     },
@@ -921,7 +1012,7 @@
       "effort": "high",
       "why": "A generator of histories over the real pipeline, on databases and in parallel: opus at high.",
       "depends_on": [
-        "TADRS06c"
+        "TADRS06d"
       ],
       "covers": [
         "Q41.1507",
@@ -935,7 +1026,7 @@
         "node autobuild/steps/tadr-checks.mjs verified TADRS07b",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/kpi/test/ads-bindings.test.ts tools/kpi/test/ads-bindings-histories.test.ts packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD26 --gate",
@@ -986,8 +1077,8 @@
         "node autobuild/steps/tadr-checks.mjs report TADRS07c 'Rule 14:' 'Provides:' 'Seconds:'",
         "node autobuild/steps/tadr-checks.mjs verified TADRS07c",
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/kpi/test packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart tools/kpi/test packages/server/test/advertising/platforms/shared/",
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD28 --gate",
@@ -996,7 +1087,8 @@
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD28 --plant all --gate",
           "timeout_s": 7200
-        }
+        },
+        "node autobuild/steps/tadr-checks.mjs kpis TADRS07c --if tools/kpi/ads-server.mjs KAD2"
       ],
       "review": {
         "model": "opus",
@@ -1032,14 +1124,22 @@
         "node autobuild/steps/tadr-checks.mjs verified TADRS08a",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/kpi/test/ads-bindings-kills.test.ts tools/kpi/test/ads-bindings.test.ts packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD29 --gate",
           "timeout_s": 7200
         },
         {
+          "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD29 --plant all --gate",
+          "timeout_s": 7200
+        },
+        {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD43 --gate",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD43 --plant all --gate",
           "timeout_s": 7200
         }
       ],
@@ -1059,9 +1159,9 @@
       "title": "[after TADS, TADM] KAD30 and KAD31: how many tenants our pace carries, and what a binding costs at the start",
       "milestone": "M2",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Counting and timing after four KPIs as patterns, with the formula settled and two sums by hand: sonnet at medium with an opus review of the arithmetic.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seven simulated days through the real pipeline on scratch databases, over the tool and the server, and a number that later limits tenants: opus at high (COORDINATION section 13).",
       "depends_on": [
         "TADRS08a"
       ],
@@ -1077,7 +1177,7 @@
         "node autobuild/steps/tadr-checks.mjs verified TADRS08b",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/kpi/test/ads-bindings-size.test.ts tools/kpi/test/ads-bindings.test.ts packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD30 --gate",
@@ -1124,8 +1224,8 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test/ads-bindings-histories.test.ts",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test/ads-bindings-histories.test.ts",
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD28 --gate",
@@ -1174,8 +1274,8 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/db packages/server/test/isolation packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete packages/server/test/advertising/capacity/",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/db packages/server/test/isolation packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete packages/server/test/advertising/capacity/",
+          "timeout_s": 2400
         },
         "node autobuild/steps/tadr-checks.mjs kpis TADRS10 K1 K4"
       ],
@@ -1217,8 +1317,8 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/capacity/ packages/server/test/advertising packages/api-contract packages/server-admin/test",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server/test/advertising/capacity/ packages/server/test/advertising packages/api-contract packages/server-admin/test/advertising packages/server-admin/test/boundary packages/server-admin/test/contract",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -1258,7 +1358,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/capacity/ packages/server/test/advertising/managed packages/server/test/advertising/accounts",
-          "timeout_s": 1800
+          "timeout_s": 2400
         },
         "node autobuild/steps/tadr-checks.mjs kpis TADRS11b KAD17"
       ],
@@ -1299,8 +1399,8 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server-admin/test/fleet tools/kpi/test/ads-bindings-capacity.test.ts tools/kpi/test/ads-bindings.test.ts packages/server/test/advertising/capacity/",
-          "timeout_s": 1800
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server-admin/test/fleet tools/kpi/test/ads-bindings-capacity.test.ts tools/kpi/test/ads-bindings.test.ts packages/server/test/advertising/capacity/",
+          "timeout_s": 2400
         },
         {
           "cmd": "node tools/kpi/ads-bindings.mjs --only KAD48 --plant all --gate",
@@ -1329,7 +1429,7 @@
       "why": "It handles a real token and will talk to real platforms later: opus at high with an unseen review that searches for the token.",
       "depends_on": [
         "TADRS03",
-        "TADRS06c"
+        "TADRS06d"
       ],
       "covers": [
         "Q41.1511",
@@ -1347,7 +1447,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/test/ads-live-run.test.ts tools/test/ads-manager-sign-in.test.ts packages/server/test/advertising/platforms/shared/",
-          "timeout_s": 1800
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -1391,9 +1491,11 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/ packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test tools/test/ads-live-run.test.ts",
-          "timeout_s": 1800
-        }
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/ packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test tools/test/ads-live-run.test.ts",
+          "timeout_s": 2400
+        },
+        "node autobuild/steps/tadr-checks.mjs kpis TADRS14 --if packages/db/migrations K1 K4",
+        "node autobuild/steps/tadr-checks.mjs kpis TADRS14 --if packages/server/src/advertising/changes KAD2 KAD3"
       ],
       "review": {
         "model": "opus",
@@ -1492,9 +1594,11 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/ packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test tools/test/ads-live-run.test.ts",
-          "timeout_s": 1800
-        }
+          "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server/test/advertising/platforms/shared/ packages/server/test/advertising/capacity/ packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test tools/test/ads-live-run.test.ts",
+          "timeout_s": 2400
+        },
+        "node autobuild/steps/tadr-checks.mjs kpis TADRS17 --if packages/db/migrations K1 K4",
+        "node autobuild/steps/tadr-checks.mjs kpis TADRS17 --if packages/server/src/advertising/changes KAD2 KAD3"
       ],
       "review": {
         "model": "fable",
@@ -1525,6 +1629,7 @@
         "node autobuild/steps/tadr-checks.mjs needs",
         "node autobuild/steps/tadr-checks.mjs scope TADRS18",
         "node autobuild/steps/tadr-checks.mjs report TADRS18 'Rule 14:' 'Provides:' 'Checked names:' 'For the screens:'",
+        "node autobuild/steps/tadr-checks.mjs verified TADRS18",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs phases",
           "timeout_s": 1200

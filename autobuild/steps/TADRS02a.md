@@ -17,9 +17,11 @@ Small pure pieces that later steps only call: reading and judging a platform's `
 
 ## Interfaces
 
+**There is one definition of "this change lowers", and it is not here**: TADS exports it from `@erp/ads`. These files take the word as an argument.
+
 ```ts
-// P/facts-rule.ts (pure): the rule of Q41.2208, 1; TADRS09 only calls it. `lowering`: the core's word that the change lowers.
-export function heldByFacts(action: { kind: string; status?: string }, lowering: boolean): boolean;
+// P/facts-rule.ts (pure): the rule of Q41.2208, 1; TADRS09 only calls it. `lowers`: the kernel's word, null when nobody gave it.
+export function heldByFacts(action: { kind: string; status?: string }, lowers: boolean | null): boolean;
 
 // P/live-file.ts (pure)
 export type PointState = 'open' | 'confirmed' | 'differs';
@@ -48,7 +50,7 @@ export function accountLimit(setting: CapacityNumbers): number;
 **Settled**
 
 - `mayRegister` takes `local` as a value, not the environment: `auth/instance.ts`, which holds `LOCAL_ENVS`, loads the whole sign-in; the caller (TADRS05b) looks there. `readLive` does not take the wire's version (the spec's second argument): the version is asked only by `factsHold` and `liveCheckOf`.
-- `heldByFacts`: true for `set_status` `active`, for `set_budget` and `set_end_day` that do not lower, for **every** `set_account_cap`, and for a kind nobody knows; false for creates, `set_bid`, keywords, lead forms, pauses, removals.
+- `heldByFacts`: true for `set_status` `active`, for `set_budget` and `set_end_day` unless `lowers` is exactly true, for **every** `set_account_cap`, and for a kind nobody knows; false, whatever `lowers` says, for creates, `set_bid`, keywords, lead forms, pauses, removals.
 - `liveCheckOf`: `checkedOn` null is `never`; a point `differs` wins over an old version; another `apiVersion` is `live_check_old`.
 - The reasons beside each default: whose estimate it is and that a fifth for `safety` is taken off, as the table of Q41.2209 says.
 

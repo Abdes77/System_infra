@@ -30,8 +30,8 @@ Somebody who never saw this track finds in the shared documents what is built, w
 
 - each document has its section or lines, and `git diff` shows no line removed or changed
 - every command and path in them exists; every alert, setting, code and reason is spelled as in the code (`grep` in the report)
-- `C phases` and `C scope TADRS18` pass; no code changed, so no full verify is run here: TADRS19 runs it
-- the report has `Rule 14:`, `Provides:`, `Checked names:`, `For the screens:`
+- `C phases`, `C needs` and `C scope TADRS18` pass; the full verify ended with exit 0
+- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Checked names:`, `For the screens:`
 
 ## Out of scope
 

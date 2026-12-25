@@ -14,7 +14,8 @@ The stand-in for the platforms gets a third argument that says as which Page a r
 
 - `packages/server/src/advertising/transport/fake.ts`, `packages/server/src/advertising/transport/page.ts`, `packages/server/src/advertising/transport/index.ts`
 - `packages/server/src/advertising/transport/connected.ts`, `packages/server/src/advertising/transport/managed.ts`, `packages/server/src/advertising/transport/discovery.ts` (only where a call of `fakeAnswer` stands)
-- `packages/server/test/advertising/transport/fake.test.ts`
+- `packages/server/test/advertising/transport/fake.test.ts`, `packages/server/test/advertising/transport/managed.test.ts` (only the expectation of `fake.mock.calls` near line 1133)
+- `packages/server/src/index.ts` (the one export below)
 
 ## Interfaces
 
@@ -27,6 +28,8 @@ export function fakeAnswer(platform: BuiltAdsPlatform, request: WireRequest, at?
 // index.ts: one more re-export beside `noteRate`, and the type
 export { ADS_APP_RATE, noteRate } from './pacing.ts';
 export type { FakeAt } from './fake.ts';
+// packages/server/src/index.ts, for the staff's alert of TADRS12a
+export { ADS_APP_RATE } from './advertising/transport/index.ts';
 ```
 
 **Settled**
@@ -35,7 +38,7 @@ export type { FakeAt } from './fake.ts';
 - `at` is a new frozen object for each request. Fakes with two arguments work on, by type and at run time.
 - `setFakeWire` still throws outside `APP_ENV=test`, and a fake that was set does not outlive it.
 - `ADS_APP_RATE` is a frozen constant; the import rules of `importers.test.ts` allow it through `index.ts` and still refuse `pacing.ts`.
-- Expectations of existing tests that compare **all** arguments of the fake get the third one (`{ asPage: null }`, and the Page's id in the Page case). No other line of an existing test changes, and none is removed.
+- Expectations of existing tests that compare **all** arguments of the fake get the third one (`{ asPage: null }`, and the Page's id in the Page case): two places in `fake.test.ts`, one in `managed.test.ts`. No other line of an existing test changes, and none is removed.
 
 ## Done when
 

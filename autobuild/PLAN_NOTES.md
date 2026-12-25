@@ -1,19 +1,19 @@
 # TADR: notes on the plan
 
-Written by the planning agent on 25 December 2026, for the track session and the chain session. **Base commit: `fccd63fb6`** (`main` with TADH, the five wires and, since that commit, TADK's kernel `@erp/ads`). Missing are TADS and TADM. Short paths as in `autobuild/steps/TADR-common.md`: `P/` = `packages/server/src/advertising/platforms/`,
+Written by the planning agent on 25 December 2026, for the track session and the chain session; corrected the same day after three critics (`autobuild/PLAN_REVIEW.md`) and the chain session's answer on the United States. **Base commit: `fccd63fb6`** (`main` with TADH, the five wires and, since that commit, TADK's kernel `@erp/ads`). Missing are TADS and TADM. Short paths as in `autobuild/steps/TADR-common.md`: `P/` = `packages/server/src/advertising/platforms/`,
 `PS/` = `packages/server/test/advertising/platforms/shared/`, `CAP/`, `CT/` the two folders `capacity/`, `KB/` = `tools/kpi/ads-bindings/`.
 
 ## Shape
 
-34 steps, 14 of them free. The spec's outline has 19.
+36 steps, 15 of them free. The spec's outline has 19.
 
 | Spec | Here | Why |
 | --- | --- | --- |
-| S01 | 01a, 01b, 01c, 01d | the shared types first, because five tracks import them; then the cases in three parts of a step's size |
+| S01 | 01a, 01b, 01c, 01d, 01e | the shared types first, because five tracks import them; then the cases in four parts of a step's size |
 | S02 | 02a, 02b, 02c, 02d, 02e | pure pieces; one reader for five forms of fixtures; the check in two halves (heard, said); what every wire must hold about money |
 | S03, S13 | 03, 13 | as in the spec |
 | S05 | 05a [free], 05b | the rule of the United States as a pure file; the list, the start and the wrapper |
-| S06 | 06a [free], 06b, 06c | the door's edit; the frame with the sample; the runner of the cases |
+| S06 | 06a [free], 06b, 06c, 06d | the door's edit; the frame with the sample; the runner in two halves |
 | S07, S08 | 07a [free], 07b, 07c, 08a, 08b | the tool's frame; KAD26 and 27; KAD28; KAD29 and 43; KAD30 and 31 |
 | S11, S12 | 11a, 11b; 12a [free], 12b | the setting and connecting; managed accounts; `ads_pace_near`; the other alert with KAD48 |
 | S04, S09, S10, S14 to S19 | same numbers | |
@@ -26,7 +26,7 @@ Free means: it needs only what is in `main` on 25 December 2026 (TADH, TADK and 
 | --- | --- |
 | The fake's third argument (06a) | **Free.** `transport/{fake,page,index}.ts` are in `main`. The review on Fable stays where it is, TADRS15: one reading, over the state that will be merged and together with `connect.ts`; an unseen Opus reviews the step at once, and nothing uses the argument before TADRS06b. If the free half should be merged earlier, TADRS15 runs before that (notes of `plan.json`) |
 | `capacity/defaults.ts` and the limit (02a) | **Free**, with the schema of the stored value. The key in TADM's `settingSchemas`, reading and logging are not (11a) |
-| `ads_pace_near` (12a) | **Free**: it reads `platform.ads_pace` only. It needs `ADS_APP_RATE` outside the transport: one re-export in the door's `index.ts` (06a) and one in `packages/server/src/index.ts` (12a) |
+| `ads_pace_near` (12a) | **Free**: it reads `platform.ads_pace` only. It needs `ADS_APP_RATE` outside the transport: one re-export in the door's `index.ts` and one in `packages/server/src/index.ts`, both in 06a |
 | `live-file.ts` (02a) | **Free as a whole**, not only its pure halves: it never touches a file or a binding |
 | The KPI tool's frame (07a) | **Free**: arguments, a KPI by one file, seeds, children with databases of their own, shrinking, planted faults, names of readings, proven by a small KPI of its own. No KPI of a binding is |
 | The rule of the United States (05a) | **Free as a pure file**, see the proposal. The wrapper needs `AdsBinding`, `defaultStep` and `refuse` (05b) |
@@ -34,22 +34,24 @@ Free means: it needs only what is in `main` on 25 December 2026 (TADH, TADK and 
 | What TADK's landing frees (fccd63fb6) | **No further step, but stronger free ones.** The real `ChangeAction`, `PlanPlace` and `guardChanges` stand behind the cases of 01b to 01d and the rule of 05a: whatever the kernel lets pass under a stop is never asked and never waits. The pure half of the money rule, `P/facts-rule.ts`, comes into 02a. The histories of KAD1 (`packages/ads/test/kad1/`) are played by its own `pipeline.ts` inside the kernel; ours need TADS's tables and jobs, so 07b and 07c stay after the pause. `createSimPlatform` is wrapped by TADS's simulated platforms, which `connect.ts` needs |
 | **Not free** | `platforms/index.ts` and its entry type (needs `AdsBinding`), `connect.ts` and the runner (TADS's simulated platforms), the claim's line, the deposit, `accounts.connect`, migration 4196 (it counts `ads_routes`), `ads_capacity_near` |
 
-**Order and gates.** Steps run one after another in one checkout. After TADRS05a the run pauses until `origin/main` holds TADS and TADM. The gate is TADF2's arrangement: `skip_verify` everywhere, the builder runs the full `pnpm verify` alone and to its end (`start`, `wait`), and the gate reads its log and its record (`verified`). `quick` runs the three `--only` phases and one vitest process side by side: the
-same checks in half the time (measured here: 89 s against 190 s).
+**Order and gates.** Steps run one after another in one checkout. After TADRS05a the run pauses until `origin/main` holds TADS and TADM; how a pause is made between two steps stands in the notes of `plan.json`. The gate is TADF2's arrangement: `skip_verify` everywhere, the builder runs the full `pnpm verify` alone and to its end
+(`start`, `wait`), and the gate asks for its record (`verified`), which holds a mark of the whole code before and after the run, so that it counts only for exactly the code that stands at the gate. A reviewer who changed code runs it again. `quick` runs the three `--only` phases and one vitest process side by side (measured here: 89 s against 190 s); `apart` runs them one after
+the other where tests fail on a busy machine.
 
-## Proposal: the rule of the United States, held once (for the chain session, before TADRS05a)
+**Decided by the track session, 25 December 2026: every step keeps a full `pnpm verify` of its own, run alone, as often as planned.** No run is shared between steps, although order 159 of the board would allow it.
 
-1. The shared ground can hold the rule for all five bindings. TADRS05a builds one pure file, `platforms/managed-places.ts`: one constant (`MANAGED_PLACES`), the boxes of the 48 states, Alaska and Hawaii, and the widest radius as data (Google and Microsoft 100 km, Meta 80, TikTok and LinkedIn none).
-2. Planned places: `country` exactly `US`; a radius only with its centre in a box and within the limit. An empty list, no plan, or a value nobody can read is refused.
-3. Each binding keeps one thing: `isUsPlace(place)`, its platform's own word for a place by id. The entry of a binding cannot be written without it (a required member of its type).
-4. The shared ground asks, not the binding: at the start it wraps `nextStep`. For a managed row it judges the plan's places before the binding's first step, and the found places in every step that names some. So no binding can forget the rule, and a connected account is never asked.
-5. Never asked: pause, removal, an equal or lower budget, an equal, nearer or first end day. Asked: creating a campaign, an ad group or an ad, a start, a higher budget, a later end day, and any kind of change nobody knows.
-6. The refusal is `place_not_allowed`; nothing is sent. Only the chain session lifts the rule, by one constant, once TADS holds the dated table of rates.
-7. Accepted as coarse, as at TADF2: Toronto, Vancouver, Monterrey, Tijuana or Nassau pass as the centre of a circle; no fee is named there today.
-8. TADF2's file can later be an import: its boxes, constant and question "does it raise" are the same; its reading of Meta's ids becomes `isUsPlace`. One difference: creating an ad is asked here (TADT2's stricter reading), not at TADF2.
-9. Question: is it right that the shared ground wraps every binding, so that TADF2S08, TADT2S09 and TADL2 drop their own check? Without an answer it is built so.
+## The rule of the United States, held once
 
-**`us-only.ts` of TADF2.** It is not on `origin/claude/final-build-tadf2` at `4f7b1490a` (fetched 25 December 2026): there stands the brief of TADF2S04c only, which was read instead. If the file is built by now, TADRS05a's report compares it (`Replaces:`).
+The proposal (one pure file, one constant, one wrapper of `nextStep` for every binding, `isUsPlace` as the one thing a binding gives) was **agreed by the chain session on 25 December 2026** with nine conditions, N1 to N9 in the brief TADRS05a. TADRS05a and TADRS05b build it, both reviewed on Fable at high effort. All nine can be built. Three things about them:
+
+1. **N4, a bare registration.** `registerAdsBinding` is TADS's file. That it refuses a bare binding by itself would need a change there, which is asked of TADS below; the plan does not depend on it. What holds is a test over all callers (only `P/index.ts` calls it, with the result of `withPlaces`) and a look at run time.
+2. **N3, places by their id, and TikTok.** At TikTok, LinkedIn and Microsoft an id does not show its country. The word of the platform about that id exists only in the answer of its `findTargets`, which the core stores with the id (`ads_assets`). So the wrapper never hands over the label of the plan or of the request: it looks up the platform's stored answer **by the id** and gives that as `label`, or `''`, which refuses. TikTok's
+   `isUsPlace` reads the `region_code` its wire wrote into that answer. If TADS stores no such answer, no managed campaign can start at these three platforms; it fails closed.
+3. **N5, the step in doubt.** The refusal is the binding's own step with `build` replaced by the refusal. So it is found by its key and read back, and cannot be sent. This needs no flag from the core, but it needs that the core's read-back never calls `build` of the step in doubt (TADRS04, point 6).
+
+**"This change lowers" has one definition**, exported by TADS from `@erp/ads` and used by `guard.ts` itself. TADRS02a, 05a and 01d take the word as an argument (`true`, `false`, `null`); null is always the strict side: a budget or an end day is asked for its places, and waits for the facts. A pause and a removal pass whatever the word says.
+
+**TADF2's `us-only.ts`** can become an import: `plannedRefusal` and `foundRefusal` take its place, its reading of Meta's ids becomes `isUsPlace`, and its `raisesSpending` goes away for `asksForPlaces(change, lowers)`. Two differences: creating an ad or keywords is asked here too, and an empty list beside excluded places in a request of its own is not judged (Microsoft). The file itself was not on `origin/claude/final-build-tadf2` at `4f7b1490a`; its brief was read.
 
 ## Asks of the bindings
 
@@ -78,7 +80,7 @@ F: Meta (TADF2), L: LinkedIn (TADL2), T: TikTok (TADT2). All 30 are taken: 25 in
 | L7 `changed`, `alike`, `lost` beside `unheard` | 02c, 02d free | the three lists as they are. The rules stay functions of the platform, given by name (`rules`), not a closed list in the shared file |
 | L8 nested paths in all lists | 02c free | `.` into objects, `[]` into lists; the same for T3 |
 | L9 outcome as well as class; a point id with a dot | 02d, 02a free | `errors: { operation, code, class, outcome }[]`, a 5xx read as `not_applied` is a finding; ids of `live.json` are `[A-Za-z][A-Za-z0-9_.]{0,79}` |
-| T1 `hardLimit` | 05b, not free (the entry type needs TADS's `AdsBinding`) | optional `hardLimit?(): boolean` in the entry of `platforms/index.ts`; true in `bindingReadiness` only together with what staff set |
+| T1 `hardLimit` | 05b, not free (the entry type needs TADS's `AdsBinding`) | optional `hardLimit?(): boolean` in the entry of `platforms/index.ts`; true in `bindingReadiness` only together with what staff set. **Changed on 25 December 2026**: the entry is `{ binding, live, raising, isUsPlace, start?, hardLimit? }`; `raising` is new, and `isUsPlace({ id, label })` gets as `label` the platform's own stored answer for that id, never a text of the plan |
 | T2 an answer as CSV, once in an archive | 02d free | `csvForm(text, own)` compares the names of the header; `formOf` of the platform unpacks |
 | T3 dotted paths, a name for one fixture | 02c free | as L8 and F9 |
 | T4 sent only as a whole value | 02c free | whole text or number, or a whole segment of a path or an id; and not when another fixture with another value has the same text there (LinkedIn's rule) |
@@ -87,6 +89,8 @@ F: Meta (TADF2), L: LinkedIn (TADL2), T: TikTok (TADT2). All 30 are taken: 25 in
 | T7 a new speaker for each world | 01a free | `makeSpeaker` is a function, called for every world |
 | T8 operations beside the wire | 01a, 02c free | `kit.operations` holds them as `<object>.<name>`; fixtures in folders of that name |
 | T9 a KPI by one file, with its own `--plant` | 07a free | `tools/kpi/ads-bindings/kad22.mjs` with `id`, `platforms: ['tiktok']`, `faults` |
+
+**Changed since the first draft, beside T1:** a `kit.ts` hands over `entry` (the entry of `platforms/index.ts`) in place of `binding` and `isUsPlace` apart; a binding never registers itself; `asksForPlaces(change, lowers)` reads no amounts or days any more. Nothing else in the table changed its form. F5, F7, F8, F11 and T1 stay after the pause.
 
 What stays in the bindings: their rules and lists, their look at TikTok's `shortPages` and `seen()`, Meta's `parts`, LinkedIn's table of codes, their own planted faults.
 
@@ -99,11 +103,11 @@ What stays in the bindings: their rules and lists, their look at TikTok's `short
 3. **`readLive(value)`** without the wire's version, `mayRegister(live, { local })` without the environment: only `factsHold` needs the version, and `LOCAL_ENVS` lives in the file that loads the whole sign-in.
 4. **`raising.ts`**: the spec gives no shape. Taken is the one TADL2 has built, `{ is, why }`; TADT2's plan says `{ kind, why }` and Meta's frozen list has bare words: both turn into this. `setStatus:paused` gives a word for one value.
 5. **The wrapper of `nextStep`** (05b) is not in the spec; it comes from the decision of 25 December 2026.
-6. **The entry of a binding** has two more members, `live` and `isUsPlace`, and the optional `hardLimit`.
+6. **The entry of a binding** has three more members, `live`, `raising` and `isUsPlace`, and the optional `hardLimit`. An entry with `everPassed: false` is skipped outside a local environment and is no failure (Q41.2201 can be read otherwise).
 7. **The live frame hears the finished request again** with the platform's speaker, for the second look at the closed list of refusals.
 8. **Currencies are tested by behaviour**, not by comparing tables: every wire keeps its table under another name. One shared test function, run over the toy now and over every entry of the list from 05b on. That is the answer to "one shared test for all wires".
 9. **Step kinds**: S04 is `integrate`, S15 and S16 are `harden`; the plan tool knows no `review`.
-10. **S18 and S19 on Sonnet at medium** (the spec: S19 on Opus): `COORDINATION.md` section 13; so are the other steps of one package with named tests.
+10. **S18 and S19 on Sonnet at medium** (the spec: S19 on Opus): `COORDINATION.md` section 13; so are the other steps of one package with named tests. 08b went back to Opus after the review.
 
 ## What does not fit the code in `main`
 
@@ -126,7 +130,11 @@ To be asked of the chain session, each as a file and a commit. The order is that
 | TADS | `advertising/binding.ts`: `AdsBinding`, `ApplyStep`, `StepDone`, `ApplyFacts`, `ApplyEnv`, `ErrorVerdict`, `registerAdsBinding`, `adsBinding` | 05b, 06b, 13 |
 | TADS | `core/steps.ts`: `defaultStep`, `isRaising`, `assertOrder`; `refuse(code, field?)` with its error class | 05b |
 | TADS | what `ApplyFacts` holds before the first step: `campaign.targeting.places`, `account.origin`; that the input of the create steps holds `targeting.places` | 05b (the rule of the United States) |
-| TADS | the function that says **a change lowers**, with its signature | 09, 05b |
+| TADS | the export of `@erp/ads` that says **a change lowers**, used by `guard.ts` itself: its arguments, and how the claim and the pure `nextStep` get the answer (a function over `facts`, or `facts.lowers`); the end days of all ad groups count | 09, 05b |
+| TADS | the platform's stored answer for a place by its id (`ads_assets`: kind, key, label, platform id) as `nextStep` can read it, and that its label is what the wire answered, never the plan's | 05b (N3) |
+| TADS | `changes/read-back.ts`: a step in doubt is found by its key and read back without calling its `build`; a `build` that throws a refusal ends the change with that code | 05b (N5) |
+| TADS | a test-only way to replace or remove a registered binding; and, if TADS wants it, that `registerAdsBinding` refuses one the wrapper did not make | 06b, 05b (N4) |
+| TADS | how a test reads what is in flight: the journal row in `sending`, its account, its open step with `objectIds` | 06b |
 | TADS | `changes/claim.ts`: the list of checks that may only refuse: the type of a check, what it is given, what it answers (`waiting`, reason, `next_at`), and whether pauses, `endPlan` and the watchdog pass through it | 09 |
 | TADS | `test/advertising/sim/`: `startSim`, `startWorld` (input, result, the set clock, fates, a second tenant, a person's change, lists without a marker, the spending of an account), and the simulated wires of Google and Meta | 06b, 06c, 07b |
 | TADS | `core/clock.ts` (`adsNow` and its setter for tests); the names of the jobs (`advertising.apply`, `.pause`, `.read-structure`, `.figures`, `.sweep`) and how a test runs one | 06c, 08a |
@@ -158,6 +166,8 @@ Beside the spec's table: **TADS**: what 04 looks for, above all the found places
 
 ## Warnings of `validate`, and what was tried
 
-- 15 warnings, all of one kind: "protect names paths that do not exist now". Right: earlier steps create these frozen cases, and `ab.mjs` guards a path that is absent. No errors.
-- Tried on 25 December 2026: every command of `tadr-checks.mjs`, also with a planted report, a planted file outside a step and code changed after a run. `needs` fails today, as it must. The commands of tools that do not exist yet (`ads-bindings.mjs`, `ads-server.mjs`, `ads-managed.mjs`) could not be tried.
-- **A full `pnpm verify` took 2,726 s here** (exit 0; 2,489 test files, 106,177 tests), about twice the 1,150 to 1,400 s of other containers. TADK landed in the checkout while it ran and light commands ran beside it, so it is no clean reading of `fccd63fb6`. If it stays so, the full runs of the 14 free steps alone take about 10 hours. No step leaves it out; whether the free half may share runs is for the chain session.
+- 18 warnings, all of one kind: "protect names paths that do not exist now". Right: earlier steps create these frozen cases, and `ab.mjs` guards a path that is absent. No errors.
+- `tadr-checks.mjs` was tried in this checkout and in a scratch clone with a stand-in for `pnpm`: a run beside another refused; `phases` and `tests` refused beside a full verify; a red run; code changed after a run, and during it; the same code committed (still counts); a run that was killed; a reading without its run, and without its row; a review without and with changed code; a frozen case changed by a reviewer (allowed) and by a
+  builder (refused); an import that stands only in a text, and a real one. `needs` fails today, as it must. The commands of tools that do not exist yet could not be tried.
+- **No fable tier for builds**: `ab.mjs` cannot do that and print Fable reviews at once; the first note of `plan.json` says what the session does.
+- **A full `pnpm verify` took 2,726 s here** (exit 0; 2,489 test files, 106,177 tests), about twice the 1,150 to 1,400 s of other containers. TADK landed in the checkout while it ran and light commands ran beside it, so it is no clean reading. At that speed the full runs of the 15 free steps take about 11 hours.

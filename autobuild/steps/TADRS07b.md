@@ -26,8 +26,8 @@ Brief to be corrected from TADRS04.
 
 ## Done when
 
-- `node tools/kpi/ads-bindings.mjs --platform sample --only KAD26 --gate`, `--plant all --gate`, `--only KAD27 --gate` and `--plant all --gate` end with exit 0, run by the builder one after another in one command with nothing beside it; the lines stand in the report with the seconds
-- a failing history found by a plant is shrunk and kept, and `--seed` plays it again
+- `node tools/kpi/ads-bindings.mjs --platform sample --only KAD26 --gate`, `--plant all --gate`, `--only KAD27 --gate` and `--plant all --gate` end with exit 0, run by the builder with `C start TADRS07b sample-KAD26 sample-KAD26-plant sample-KAD27 sample-KAD27-plant`; the lines stand in the report with the seconds
+- a failing history found by a plant is shrunk and kept in `.tmp/ads-bindings/`, `--seed` plays it again, and `git status` is as before the planted runs
 - `tools/kpi/test/ads-bindings-histories.test.ts` runs three histories and one attack through the tool's own functions in under 5 s each
 - `C quick tools/kpi/test/ads-bindings.test.ts tools/kpi/test/ads-bindings-histories.test.ts PS/`, `C needs`, `C scope TADRS07b` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Seconds:`

@@ -25,9 +25,9 @@ TADS's proof KAD2 runs over a kit's wire: no history spends past a limit or the 
 
 ## Done when
 
-- `node tools/kpi/ads-bindings.mjs --platform sample --only KAD28 --gate` and `--plant all --gate` end with exit 0; lines and seconds in the report
-- when `tools/kpi/ads-server.mjs` was touched: `node tools/kpi/ads-server.mjs --only KAD2 --gate` in full, once, by the builder, with nothing beside it
-- `C quick tools/kpi/test PS/`, `C needs`, `C scope TADRS07c` pass; the full verify ended with exit 0
+- `C start TADRS07c sample-KAD28 sample-KAD28-plant` ends with exit 0 for both; lines and seconds in the report
+- when `tools/kpi/ads-server.mjs` was touched: KAD2 in full, once, by the builder: `C start TADRS07c KAD2`, recorded with this step's id
+- `C apart tools/kpi/test PS/`, `C needs`, `C scope TADRS07c` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Seconds:`
 
 ## Out of scope

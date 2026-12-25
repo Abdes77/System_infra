@@ -21,7 +21,7 @@ Brief to be corrected from TADRS04.
 - The token comes from the code of `manager-sign-in.mjs`, given to the frame by a function, and stays in that process. The tool's own command, its texts and its test do not change.
 - `send` goes through the gate of `@erp/egress` with the platform's hosts and the placeholders filled in the last moment, as the door does it; nothing else in the tool opens a connection; the check `egress-only` covers it.
 - It opens no database: a test runs it with every database variable pointing nowhere.
-- `Q41.1511`: the same `nextStep`, wire and hosts as the server; so the frame takes the entry of `BINDINGS` and adds only `points`, `extraFlags` and the speaker.
+- `Q41.1511`: the same `nextStep`, wire and hosts as the server; so the frame takes the entry of `BINDINGS`, runs **`withPlaces(entry).nextStep`** (which exists also for a binding that relies on `defaultStep`), and adds only `points`, `extraFlags` and the speaker.
 - **HOWTO, "Add a platform binding"**: the files in order (`live.json`, `raising.ts`, the binding, `isUsPlace`, the entry in `P/index.ts`, `kit.ts` with the speaker, the lists and the rules, the fixtures' markers, faults, cases of its own, KPIs of its own, the row in `CAP/defaults.ts`), the commands in order, what each failing gate means, what is never edited, and where the merged names stand.
   **"Run a live check and commit its result"**: who, with which account, the commands without and with `--send`, `--record`, what the output means, the commit, and what the alert `ads_money_unconfirmed` wants.
 

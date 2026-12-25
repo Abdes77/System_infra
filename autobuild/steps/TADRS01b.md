@@ -60,7 +60,7 @@ export function casesFor(kit: SpeakerKit): { play: SharedCase[]; leftOut: { id: 
 
 ## Out of scope
 
-- Playing a case (TADRS06c). What only one platform has. Changes of a running campaign, figures, leads, results (TADRS01c).
+- Playing a case (TADRS06c). What only one platform has. Changes of a running campaign, figures, leads, results (TADRS01c, 01e).
 
 ## Review
 

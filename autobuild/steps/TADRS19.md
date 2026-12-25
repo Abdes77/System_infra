@@ -1,6 +1,6 @@
 # TADRS19 · [after TADS, TADM] Licences and acceptance
 
-Brief to be corrected from TADRS04.
+Brief to be corrected from TADRS04. `main` is merged into this branch directly before this step starts (notes of `plan.json`), so its readings are those of the merged tree.
 
 ## Outcome
 
@@ -17,8 +17,8 @@ Every number of the track was measured once more on the finished code, the whole
 
 ## Settled
 
-- **The builder runs each number once, alone**, one after another, before the full verify, and records it with this step's id: `node tools/kpi/ads-bindings.mjs --only KAD48 --gate`; `node tools/kpi/ads-server.mjs --only KAD2 --gate`, `--only KAD3 --gate`; `node tools/kpi/ads-managed.mjs --only KAD17 --gate`; `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate`, `pnpm kpi:k6 --gate`. The gate compares the records (`kpis`) and runs none again.
-- With the sample, not recorded: `--platform sample` for KAD26 to KAD31 and KAD43 with `--gate`, and `--plant all --gate` for KAD26, KAD27, KAD28, KAD48. Their lines stand in the report. `--platform all --only KAD26 --gate` must fail with "no binding".
+- **The builder runs each number once, alone, before the full verify**: `C start TADRS19 KAD48 KAD2 KAD3 KAD17 K1 K2 K4 K6`, recorded with this step's id. The gate asks for the runs and compares the readings (`kpis`).
+- With the sample, not recorded: `C start TADRS19 sample-KAD26 sample-KAD27 sample-KAD28 sample-KAD29 sample-KAD30 sample-KAD31 sample-KAD43 sample-KAD26-plant sample-KAD27-plant sample-KAD28-plant sample-KAD29-plant sample-KAD43-plant KAD48-plant`. Their lines stand in the report. `node tools/kpi/ads-bindings.mjs --platform all --only KAD26 --gate` must fail with "no binding".
 - K6 and K4 are not worse than on `origin/main` (`git show origin/main:autobuild/kpi.json`); both readings stand in the report.
 - `pnpm check:licences`; every copied file has its row in `THIRD_PARTY.md` (none is expected).
 - The full verify comes last.
@@ -33,4 +33,4 @@ Every number of the track was measured once more on the finished code, the whole
 
 ## Out of scope
 
-- The browser suite and the merge of `main`: the track session does them when it closes. Switching anything on.
+- The browser suite and the closing runs of `autobuild/CHAIN.md`, step 6: the track session does them when it closes. Switching anything on.

@@ -109,7 +109,7 @@ export function bindingImportProblems(file: string, text: string): string[];
 - `BuiltAdsPlatform`, `WireOperation` and `WireContext` come from `transport/` as types. No copy of `wire.ts` is made.
 - **The import rule** (Q41.1508, 1): a file below `P/<folder>/` imports no *value* of `advertising/transport/`, nothing of `core/send.ts`, `changes/`, `managed/door.ts` or `@erp/egress`; types are free (`import type`, `{ type X }`). A namespace, `export *`, `require` and a dynamic import count as values. Files directly in `P/` may
   take exactly the values `platformAvailable` and `managerOf` of `transport/index.ts` (readiness, TADRS05b), nothing else. The test walks every file that is there, and future folders with it.
-- `importsOf` of `importers.test.ts` is not exported; write a small reader with `@swc/core` in `PS/imports.ts`, or move the function to a file both tests import, as you judge smaller. That test must keep every case.
+- `importsOf` of `importers.test.ts` is not exported; write a small reader with `@swc/core` in `PS/imports.ts`; that test is not touched.
 
 ## Done when
 

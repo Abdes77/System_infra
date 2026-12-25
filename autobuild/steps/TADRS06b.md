@@ -19,12 +19,14 @@ Brief to be corrected from TADRS04.
 
 ```ts
 /** What a binding's kit.ts exports once TADS is there. */
-export interface BindingKit extends SpeakerKit { binding: AdsBinding; isUsPlace: BindingEntry['isUsPlace']; faults: readonly PlantedFault<BindingKit>[]; subject?: SayingSubject }
+export interface BindingKit extends SpeakerKit { entry: BindingEntry; faults: readonly PlantedFault<BindingKit>[]; subject?: SayingSubject }
 export function runWith(kit: BindingKit, world: SimWorld, traits?: SpeakerTraits): RunningWith;   // sets the fake, gives the requests heard, `undo()`
 ```
 
+- **The binding that runs is the held one**: `runWith` puts `withPlaces(kit.entry)` in the place of what is registered for the platform, by the test-only way TADRS04 names, and `undo()` takes it back. So every case, every KPI and the live check run with the rule of the United States; a run without it calls `setPlacesRuleForTests('any')` and says why. A sample never collides with a real entry of its platform.
 - **It takes the kit and not a speaker** (the spec says `speaker`): the world comes first, then `kit.makeSpeaker(look, traits)`, new for each world.
-- For one request: `hear` (with `{ asPage, now }`, the world's clock) → the door's two looks over the finished request, `checkAccount` and `staysInAccount`, for the row it was sent for; every request of a managed row without `objects` is a finding → `refusalOf`: a code ends here, the simulated platform does **not** act → the simulated platform acts, with TADS's fate → `dress` → `say`. A `lost_after` acts and answers nothing.
+- For one request: `hear` (with `{ asPage, now }`, the world's clock) → the door's two looks over the finished request, `checkAccount` and `staysInAccount`; every request of a managed row without `objects` is a finding → `refusalOf`: a code ends here, the simulated platform does **not** act → the simulated platform acts, with TADS's fate → `dress` → `say`. A `lost_after` acts and answers nothing.
+- **The row and the `objectIds` come from what is being sent, never from the ids in the request**: the journal row in `sending` and its open step, or the account of the procedure that runs (TADRS04 names how a test reads it). A request with no such source is a finding. Looked up through the request, tenant B's object would be compared with B's row and pass.
 - **What is not there is unknown**: a member absent from `Heard.input` is never handed on as null or as a default; the simulated platform gets what is there, and `connect.ts` throws when it cannot act without the rest, naming the member.
 - **Lists without a marker**: `findByMarker` and `manager.findAccounts` heard without one are answered with all objects of that kind (all accounts), archived ones too, deleted ones never.
 - **A cap** is set to `moreMinor + spentMinor` as heard, and nothing is added. **An account's real spending** goes into every value of an account as an extra member `spentMinor`, also without a cap.
@@ -36,7 +38,8 @@ export function runWith(kit: BindingKit, world: SimWorld, traits?: SpeakerTraits
 ## Done when
 
 - `connect.test.ts`: a launch of a small plan, connected and managed, with both samples: what stands in our tables is what the simulated platform has; each fate once; each point above once, with a speaker that provokes it; the two looks run over every request; a world with two tenants never mixes speakers
-- a planted request without `objects` for a managed row leaves nothing and is reported
+- a managed plan abroad, played through `runWith`, sends nothing; the same with the rule lifted runs
+- a planted request without `objects` for a managed row leaves nothing and is reported; **the door's `owned` answering always true, with a swapped object id, is found by the frame**
 - `C quick PS/ packages/server/test/advertising/sim`, `C types`, `C needs`, `C scope TADRS06b` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Shared types changed:`
 

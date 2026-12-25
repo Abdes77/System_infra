@@ -1,19 +1,19 @@
-# TADRS01c · [free] Cases first: the conformance run, spending, errors, live check, leads, results
+# TADRS01c · [free] Cases first: a running plan, spending, figures
 
 ## Outcome
 
-The second half of the shared cases, in the form of TADRS01b: everything a platform must do with a running plan, and what must never be spent, sent twice or booked.
+The second part of the shared cases, in the form of TADRS01b: what a platform must do with a running plan, and what must never be spent, made twice or booked.
 
 ## Read
 
 - `autobuild/steps/TADR-common.md` (section 1, "five facts"); `PS/cases.ts` and one file of `PS/cases/`
-- `C req Q41.1507 Q41.1508 Q41.1510 Q41.1511 Q41.1513 Q41.1515 Q41.1519.2 Q41.1519.4 Q41.1519.8 Q41.1519.9`
+- `C req Q41.1507 Q41.1508 Q41.1515 Q41.1519.2 Q41.1519.4 Q41.1519.8 Q41.1519.9`
 - `autobuild/specs/TADS/SPEC.md` Q41.1104, Q41.1109, Q41.1154, Q41.1155 (`grep -n "^\*\*Q41.1155"`); `docs/design/part-41.md`, `FundsPort` (`grep -n "interface FundsPort"`)
 - `P/by-country.ts`
 
 ## Owns
 
-- `PS/cases/changes.json`, `PS/cases/spending.json`, `PS/cases/figures.json`, `PS/cases/errors.json`, `PS/cases/live.json`, `PS/cases/leads/*.json`, `PS/cases/results/*.json`
+- `PS/cases/changes.json`, `PS/cases/spending.json`, `PS/cases/figures.json`
 - `PS/cases.ts`, `PS/cases.test.ts` (added words and their tests only)
 
 ## Interfaces and what is settled
@@ -24,10 +24,7 @@ The second half of the shared cases, in the form of TADRS01b: everything a platf
   no `our_mistake`; a refused change that lowers ends in a pause.
 - **Fee and tax:** two cases in `spending.json`. The platform bills 2 % on top of a day's 100.00 (a fee by country) and 19 % (a tax by address); the figures say 100.00. Expected: `bookSpend` gets exactly 100.00 for that day, once; what the customer has left falls by 100.00; the 2.00 and the 19.00 appear in no booking against the customer.
 - **`figures.json`** (Q41.1507, 5): `watch`, `daily`, `corrections`, a late day, a corrected day, a read that breaks off. **By country** (`needs: ['extra:readSpendByCountry']`): rows with `known` true and false, one without a country, a day without rows: known countries keep their amounts, everything else is `unassignedMinor`, the account's own figure stays what was spent, rows that are more than it set `differs` and take nothing off.
-- **`errors.json`** (Q41.1510): one case for each class of `WireErrorClass`, for a create, a pause and a read where they differ; a limit of one object while a pause of the same account leaves; pauses before anything else; `quota` at the platform's limit.
-- **`live.json`** (Q41.1511): `--send` missing; every point confirmed; one that differs; a kill half-way and the tidy-up of the next run; an attempt of each forbidden operation; an account with a stranger's campaign.
-- **`leads/`, `results/`** (Q41.1513): as its two lists say, with the traits `batchNamesNothing` and `repeatCountsTwice`, and a count for the whole request that differs from what was sent (`received`).
-- Not in a case: whether the simulated platform or the core has these behaviours today. They are planned by TADS, TADM, TADI and TADC; TADRS04 compares.
+- Not in a case: whether the simulated platform or the core has these behaviours today. They are planned by TADS and TADM; TADRS04 compares.
 
 ## Done when
 
@@ -39,7 +36,7 @@ The second half of the shared cases, in the form of TADRS01b: everything a platf
 
 ## Out of scope
 
-- Playing them (TADRS06c). Capacity and the facts about money (TADRS01d). The rule of the United States (TADRS05a).
+- Playing them (TADRS06d). Errors, the live check, leads, results (TADRS01e). Capacity and the facts about money (TADRS01d). The rule of the United States (TADRS05a).
 
 ## Review
 

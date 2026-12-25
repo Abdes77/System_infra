@@ -40,7 +40,8 @@ Short paths in all briefs: **`P/`** = `packages/server/src/advertising/platforms
 The machine has 4 CPUs, 15 GB and one shared test database. Start it with `pg_ctlcluster 16 main start`. Measured here on 25 December 2026:
 
 - `C phases` runs `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` **side by side** (about 100 s instead of about 180). They share only the folder `.tmp/verify`, into which none of the three writes.
-- `C quick <test paths>` runs the three phases **and one vitest process** side by side (89 s instead of 190 s). Vitest starts 5 seconds later, because its setup may rebuild a grown test database while the phases look at it. This is what you run before you report, and what the gate runs.
+- `C quick <test paths>` runs the three phases **and one vitest process** side by side (89 s instead of 190 s). Vitest starts 5 seconds later, because its setup may rebuild a grown test database while the phases look at it. **`C apart <test paths>`** runs the phases first and the tests alone after them: for folders with tests that fail when the processor is busy (isolation, the fleet's rules, starts of a process). Your brief names the one that your gate runs; run that one before you report.
+- All of these refuse while a full verify or a long command runs.
 - **One vitest process at a time.** Give it all folders at once (`pnpm test a b c`, `C tests a b c`): two processes would each take all CPUs and trip the 5 s limit of single tests.
 - `pnpm test <file>` for one file while you write. Format with `pnpm exec biome check --write <your paths>`. `C types` checks the types of the track's tests, which no command of the repository does.
 - **KPI tools** make databases of their own, so one of them may run beside `C phases`; never two of them together, never one beside vitest, and a reading of *time or memory* (KAD30, KAD31, the 20 ms of KAD48, K6) with nothing beside it. Several KPIs that a brief wants run one after another in one command (`a && b`).
@@ -51,23 +52,25 @@ The machine has 4 CPUs, 15 GB and one shared test database. Start it with `pg_ct
 
 ## 3. The gate, and the full verify
 
-The gate runs the commands of the step in the plan. It does not run `pnpm verify`, which takes long (1,150 to 1,400 s on other containers; 2,726 s in the one run measured here on 25 December 2026, with light work beside it: 2,489 files, 106,177 tests, exit 0): **the builder runs it, once, last, to its end, with nothing beside it** (no test, no check, no server, no second agent):
+The gate runs the commands of the step in the plan. It does not run `pnpm verify`, which takes long (1,150 to 1,400 s on other containers; 2,726 s in the one run measured here on 25 December 2026, with light work beside it: 2,489 files, 106,177 tests, exit 0): **the builder runs it for every step, once, last, to its end, with nothing beside it** (no test, no check, no server, no second agent):
 
 ```
 node autobuild/steps/tadr-checks.mjs start <step id>
 node autobuild/steps/tadr-checks.mjs wait <step id>      # tool timeout 600,000 ms; repeat while it prints STILL RUNNING; never end your turn meanwhile
 ```
 
-`start` runs `pnpm verify` in the background with its log at `.tmp/tadr-verify-<step id>.log`, refuses while another heavy command runs, and keeps the run's record. `wait` prints what was red.
+`start` works in the background, refuses while another heavy command runs, and records exit code, times and what code it ran over. `wait` prints what was red, and fails when the run died.
 
-- Exit 0: the report has the line `Verify: exit 0`, alone on its line, once, and only then. The gate (`verified`) reads the end of the log and the record, and refuses a run older than the newest change of code: format first, then run; after a later change of code run it again.
+**Long commands of a brief go the same way**, because a tool call ends after 10 minutes: `C start <step id> KAD2 KAD3 K1` runs the named ones one after another, each alone, with a log and a record of its own; `C start <step id> list` prints the names there are. For the sample of the KPI tool: `sample-KAD26`, `sample-KAD26-plant`. Do them **before** the full verify, and nothing of the code after either: a record counts only for exactly the code that stands at the gate.
+
+- Exit 0: the report has the line `Verify: exit 0`, alone on its line, once, and only then. The gate (`verified`) reads the record and refuses a run over other code than what stands there: format first, then run; after a later change of code run it again.
 - Red in this track's code, in typecheck, lint or check: repair the cause, run again.
 - **Red only outside the track:** run the test alone. If it passes, it was load: one line at the end of `autobuild/FINDINGS.md` (`- <date> (track TADR, finding TADR-<step>-<n>): <file>, "<test>", red in <n> of <m> full runs, passes alone.`), the same in the report, and the full run again. Never change such a test.
 - **The two known ones:** when `packages/records/test/rollup/store-answer.test.ts` or `packages/records/test/owner/stored-totals.test.ts` time out, exactly these two files, and nothing else, may be taken from commit `9bd16328a` of `claude/keeper-repairs-2-c`:
   `git fetch origin claude/keeper-repairs-2-c && git checkout 9bd16328a -- packages/records/test/rollup/store-answer.test.ts packages/records/test/owner/stored-totals.test.ts && git reset -q -- packages/records/test`, with a line in `docs/DECISIONS.md` and in the report. The gate's `scope` lets these two through.
 - An outside test that also fails alone, or no green run after four: `STATUS: BLOCKED` with tests and runs.
 
-**A reviewer** did not see the work: judge the diff, not the reasons. Run the step's commands (`C quick ...`). No full `pnpm verify`, unless you changed a code file outside `P/`, `PS/`, `CAP/`, `CT/`, `KB/` and `tools/ads/live/`; then `start` and `wait` with the step's id.
+**A reviewer** did not see the work: judge the diff, not the reasons. Run the step's commands (`C quick ...` or `C apart ...`). **When you changed any code file, also a test, the full verify is run again, by you**: `start` and `wait` with the step's id, last; the gate asks for its record. A frozen case that is wrong may be corrected by you, with the reason in your report. When you changed nothing but documents, no full verify is needed.
 
 ## 4. The report
 
