@@ -42,6 +42,12 @@ into a new branch, look at it, and only then switch to it.
 6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
    it in the console.
 
+If any plan or tenant has had `ai.overage`: switch the client project's cron off before step 5 and
+follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before
+switching it on again, or AI use is lost or billed twice.
+"Cron off" means every caller of the client project's `/api/internal/cron`: the Vercel cron, or with
+`CRON_MODE=external` the external monitor.
+
 ## Export one tenant
 
 Use this when a customer asks for their data. In the staff application (the admin app), sign
@@ -231,6 +237,12 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 8. (track T11F) **A condition of the next hosted release:** `OPS_S3_BUCKET` exists before this
    release, else staff exports stop with `no_store` (today they work) and automatic deletions wait.
    The bucket and its variables: [docs/HUMAN_TODO.md, item 2.T11F-1](HUMAN_TODO.md).
+9. (track TWS5) Deploy the job workers before the web apps. An old worker knows neither the audience of a
+   fact nor `ai.sends`: it would send what an administrator has just held back.
+10. (track TWS5) Before a rollback to a build older than TWS5, switch off `knowledge.core` and `knowledge.crawl` for
+   the tenants that have an internal fact or a setting other than `public` (the old extraction runs under
+   `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public. Archiving
+   does not help a tenant whose setting is not `public`: the old code does not know the setting.
 
 ## Extend a tenant's grace period
 
@@ -419,10 +431,14 @@ no code is shown.
 | `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+| `client-address-missing` | A sign-in request reached the client app without a usable client address and its count still runs (ten minutes for an emailed code, one minute for a password). Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). Let no automation act on this code: whoever can reach the app past the proxy can raise it. |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
 counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+Not seen by any code: a second proxy in front while `TRUSTED_PROXY_HOPS` is still 1. Then everybody
+behind it has that proxy's address and one count. Whenever a proxy is put in front, repeat the
+check of `docs/HUMAN_TODO.md` 12.T12F-1 with a second network.
 
 The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
 database role, and this track adds no grant. `migrations-pending` therefore appears only where a
@@ -458,6 +474,13 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 `x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
 any address header is not counted.
+
+The sign-in limits of the client and the staff project take the client address by the same two
+settings (`countedAddress`, `packages/server/src/network.ts`), with one difference: no `x-real-ip`,
+and requests without a usable address share one count. If nobody can ask for a sign-in code and
+every refusal is a `429`, the settings do not fit the proxies in front of the project: with too few
+hops everybody is one client. Set both settings on the admin project too when a proxy stands in
+front of it.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
@@ -688,6 +711,11 @@ it uses a second local database as the other host, restores the copy into it, st
 against it, signs in and reads a record, checks that `/api/health` answers `503
 database-unavailable` once that database is gone, and prints how long the restore took
 (`pnpm rehearse:recovery --log` also writes the time into `docs/KPI_LOG.md`).
+
+If any plan or tenant has had `ai.overage`: the copy knows what was reported to Stripe only up to its
+`takenAt` time. Switch the client project's cron off before step 7 and follow "After a restore of the
+platform database" under "Billed AI use beyond the allowance" before switching it on again (step 8
+checks that the cron runs: do that check only then), or AI use is lost or billed twice.
 
 1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
    an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
@@ -1569,7 +1597,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
    - `access`: members removed (added after `at`), members not restored, roles lowered, roles
      kept live, invitations removed, sessions ended, and `tenantRolesChanged` (user ids whose
-     rows in the tenant's own role, group and unit tables change).
+     rows in the tenant's own role, group and unit tables change). `roleDefinitionsChanged`: the
+     roles whose rights differ now from what they were at `at`, or that were removed since. Each
+     comes back as it was at `at`, which may be wider: a role somebody cut down since gets its
+     old rights again. `apiKeys`, `portalUsers` and `webhookEndpoints` count what is bound to the
+     role now; the restore leaves those bound to it. Beside it, everybody who holds the role. The
+     command prints the number of these roles as `rolesChanged`.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -1597,8 +1630,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    preview must be a finished dry run of the same tenant, at most 24 hours old
    (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
    (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
-   `access.tenantRolesChanged` is not empty, give `confirmAccessChanges: true` after you have
-   looked at those users, else `access_review_required`. Memberships are only narrowed: members
+   `access.tenantRolesChanged` or `access.roleDefinitionsChanged` is not empty, give
+   `confirmAccessChanges: true` after you have looked at those users and roles, else
+   `access_review_required`. The run ends `failed` with the same code when a user or role changed
+   after the preview, or the preview is older than the list of roles: make a new preview. When a
+   role must not get its old rights back, cut it down again right after the restore, or revoke
+   its keys before. Memberships are only narrowed: members
    added after `at` are removed and roles are lowered to the snapshot's. A member removed
    after `at` stays removed, and a role lowered after `at` stays lowered, unless
    `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
@@ -1627,13 +1664,20 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
    is not available.
 8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
-   began. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
+   replaced the rows. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
    back to just before the first one, while the host's history window still reaches `undoAt`.
    Files uploaded after the first `at` kept their bytes, so the second run finds them.
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   A change that began before `at` and was saved after it is undone too: the restore point is what
+   had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
+   fail and nothing of them is saved. A form that was open before the restore cannot be saved
+   over the restored record (it is told that the record changed), also
+   after an undo: every restored record has a new, higher version number. The audit entry
+   `tenant.restore.applied` names that number per table (`versions`), so a jump in a record's
+   history is explained there.
    The configuration is published again as a new version above every earlier one, so version
    numbers never go back.
 
@@ -1740,6 +1784,8 @@ Correction (review of TINB3S12): past the limit the conversation is not held. Th
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
 
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
+
 ## Inbox AI: a stuck lease or an unanswered conversation
 
 Use this when a customer wrote and the AI did not answer, though the channel is in mode `auto`.
@@ -1825,6 +1871,12 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
   `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
   yesterday (UTC) is above 0.
+- `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
+  that decide it never came, a week after they were due. The test names no winner until then. Find out
+  why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
+  test ends (looked at every hour).
+  For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
+  test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
@@ -1940,8 +1992,10 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 | `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
 | `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
 | `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_ai_month_limit` | page | The workspace's AI tokens of the month (`ai.tokens_month`) are used up; the page is read again by the first crawl after the month's end (UTC) or after the limit is raised. No crawl starts by itself: press "Read the site now". |
 | `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
 | `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
+| `ai_off` | page and source | No fault: an administrator set "What the AI may be sent" (`ai.sends` of the module `knowledge`) to off, or the stored value is not one of `off`, `public`, `all` and counts as off (log `knowledge.ai_sends.invalid`). The website is read, no model is called; the source stays `ready`. To get facts again, set the setting to `public` or `all`, then press "Read the site now": the marked pages are read and turned into facts. |
 
 `knowledge_crawl_limit` is not a failure: 3 crawls of one site in a UTC day; tell the tenant to wait for the next day. A site that forbids `VanyreBot` in robots.txt has its pages in state `disallowed`; this is correct and is not worked around.
 
@@ -2193,7 +2247,7 @@ procedures below are.
 
 1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
    `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
-   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
+   `storage.bytes`, `ai.tokens_month`, `import.rows`, `portal.users`, `portal.links` and a whole number above zero (a `storage.bytes`
    value above 2 GiB is accepted).
 2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
    at the tenant's next run.
@@ -2203,8 +2257,8 @@ procedures below are.
 tenant's limits, `0` keeps it in `observe` even after `LIMITS_ENFORCE=1`; `null` leaves it to
 `LIMITS_ENFORCE` again.
 
-**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API and the worker hosting
-projects and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
+**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API, the worker and the portal project
+(see "Portal fair use (track T20C)" below) and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
 of readings, the import dialog, the front-door decision). What then changes, for each tenant
 without its own `limits.enforce`:
 
@@ -2214,11 +2268,43 @@ without its own `limits.enforce`:
   (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
 - a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
   `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- a job that would ask a model past `ai.tokens_month` does not: a workflow's AI step fails with
+  `ai_monthly_limit`, an inbox reply is not sent (turn `limit`, one `inbox.handoff` notice a UTC
+  day), a web page of the knowledge base waits with `knowledge_ai_month_limit`;
 - `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
   (`records.importStart` must be used);
 - the client app retries a refused read twice and shows one toast for a refused write.
 
 To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
+
+## Portal fair use (track T20C)
+
+Requests on portal hosts and the ceilings on portal users and public links (`docs/ARCHITECTURE.md`,
+"Portal fair use (track T20C)"). There is no portal screen for a refusal yet (`autobuild/UI_DEFERRED.md`).
+
+**Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
+with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
+a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
+the default.
+
+**Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
+`over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
+`portal.users` with the count and `portal.links` with no count until T20D. It does not show the portal
+process's request buckets.
+
+**Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces, `0` keeps
+the tenant in `observe`, `null` leaves it to `LIMITS_ENFORCE`.
+
+**Switch on.** The portal is a process of its own: `LIMITS_ENFORCE=1` must also be set on the portal's
+hosting project, then redeploy. What then changes:
+
+- from the portal project's variable: a portal visitor over `rate.portal`, or any request once the
+  tenant is over `rate.tenant` there, gets `429 RATE_LIMITED` with `Retry-After` and the `RateLimit-*`
+  headers (the portal has no screen for it yet: nothing retries); work over `db.concurrent` waits up to
+  2 s, then gets `429 TENANT_BUSY` (a sign-in step answers as for an unknown address or a wrong code
+  instead; the visitor asks again);
+- from the client API project's variable, not the portal's (invitations are made in the client app): an
+  admin who invites a portal user at `portal.users` gets `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
 
 ## Rollouts: step by step (track T11E)
 
@@ -2345,7 +2431,7 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 2. A workspace admin sets the company's country with `money.entities.update`. A provisioned company has none. Check it: it cannot be changed after step 4.
 3. Switch `money.packs` on.
 4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
-5. Switch on the finance keys of parts 15, 17 and 18, when they exist.
+5. Switch on `finance.tax` (part 15), and the finance keys of parts 17 and 18 when they exist.
 
 **Refusals**, and what to tell the customer:
 
@@ -2579,6 +2665,8 @@ sealed them they cannot be opened.
 A lost key: write each credential again with `pnpm db:databases set-credential` (`docs/HOWTO.md`,
 "Register a database and its credentials"). A leaked key together with a copy of the platform
 database opens every stored URL, so change the database passwords at the host too.
+Track TS6C: once the copy job runs with `BACKUP_DATABASES=registry` it holds the list too, in the
+secret of the parameter `DatabaseKeysSecretArn`. Change it there in step 2 and again in step 4.
 
 ## What TENANT_MOVING and db.mismatch mean
 
@@ -2602,6 +2690,96 @@ ids and fix the URL (the environment variable, then deploy; or `pnpm db:database
 --id <routed> --role <role>`, which the next transaction reads). Never change the
 `hosting.settings` row to make the error go away.
 
+## A dedicated database is asleep
+
+Sleeping is meant: an idle dedicated database is left alone so that its host can suspend it
+(`docs/ARCHITECTURE.md`, "Worker, copies and capacity over the registry (track TS6C)").
+
+1. See it. The worker's log has `db.sleep {"databaseId","until","reason"}` and `db.wake`
+   (`reason`: `due`, `check`, `touched`, `off`; the staff side adds `"kind":"staff"`). Without a
+   worker the same lines are in the log of the cron route. `pnpm db:databases list` shows
+   `sleep=asleep until <time>` by the client worker's note, the job cursor
+   `jobs.sleep:worker:<id>` on the platform (the staff worker's is `jobs.sleep:staff:<id>`).
+2. Wake it. Any write through the app wakes it within about 10 s of a worker (a minute in drain
+   mode), and so does a staff member who opens the tenant's data. Or restart nothing and wait: it
+   wakes after an hour at the latest. `pnpm db:databases sleep off --id <id>` wakes it and keeps
+   it awake.
+3. A feature or plan changed by staff is not a write to the tenant's database, so it can take an
+   hour to be noticed there.
+4. When it is a fault: the alert `worker_down`. It is also raised for a database of the registry
+   without a usable `dispatch` credential (log line `db.credential_unusable` with a code): store it
+   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1). A dead worker of a sleeping database that nobody
+   writes to is reported after about 65 minutes at the latest; one that is written to, about 5
+   minutes after the first write.
+5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):
+   no worker serves it and no alert says so (for a retired one, or an id the registry does not hold,
+   the log line is `queue.database_unlisted`), but `/api/health/ready` still reads its queue
+   figures, so remove the variable. The same call also queries a sleeping database that a variable
+   names, so its host wakes it.
+6. Run a worker before many databases are registered. Without one the cron route's first pass can
+   use its whole time every minute when many databases are awake, and the pass over `webhooks` is
+   not reached (finding TS6C-M2-1).
+
+After a switch to the standby the sealed `dispatch` and `backup` credentials still name the old
+address. Set `DISPATCH_TENANT_DATABASE_URL_<ID>` for the workers and the two projects, and
+`BACKUP_DATABASE_URL_<ID>` and `BACKUP_PLATFORM_URL` for the copy job (the environment wins), or
+seal them anew with `pnpm db:databases set-credential` (`dispatch` of a hosted database not yet:
+`docs/HOWTO.md`, finding TS6C-L2-1). Read in the code, not tried; track TS7C
+owns the rest.
+
+## Switch sleeping on or off
+
+Sleeping is off for everybody until an operator switches it on. Switch it on only once the job
+workers and the staff app run the code of this track (TS6CS10: the alert rules know sleep), or a
+sleeping database raises `worker_down`. No deployment is needed.
+
+Do not switch it on for a customer yet: until finding TS6C-L2-2 is repaired, some background jobs on a
+sleeping database (quotas, record counts, the clean-up of stuck messages and bookings) can run up to
+two hours late.
+
+1. Set `MIGRATOR_PLATFORM_DATABASE_URL` as for the other `db:databases` commands
+   (`docs/HOWTO.md`, "Register a database and its credentials"), or pass `--target <t>`.
+2. All dedicated databases: `pnpm db:databases sleep on`, and `pnpm db:databases sleep off`.
+3. One database: add `--id <id>`. `sleep off --id <id>` keeps it awake also while the others
+   sleep; `sleep on --id <id>` takes it off that list, and does nothing while sleeping is off for
+   all.
+4. A worker reads the switch within 10 s; in drain mode the next pass does. Confirm with
+   `pnpm db:databases list` (`sleep=on`, `off` or `asleep until <time>`).
+
+## Open a closed shared database to new tenants again
+
+Once an hour the admin cron route measures the tenant databases and closes a shared one at 90 % of
+`max_tenants` or `max_bytes` (log line `db.capacity_full {"databaseId","reason","value","limit"}`).
+
+1. Either raise the limit (`pnpm db:databases set --id <id> --max-tenants <n>` or `--max-bytes
+   <n>`) or make room, then `pnpm db:databases set --id <id> --accepts-new true`. The command
+   needs the database's migrator URL (from the environment or stored), as at registration.
+2. The next look closes it again while it is still over 90 %.
+3. The last shared database of a region that takes new tenants is never closed: the line has
+   `"lastOpen":true` and the alert `database_last_open` is open. It needs a new database
+   (`docs/HOWTO.md`, "Register a database and its credentials") before it is full.
+
+## The nightly copy over the registry
+
+With `BACKUP_DATABASES=registry` the copy job copies the platform database and every tenant
+database of the registry (`shared` or `dedicated`, `active` or `draining`); a newly registered one
+needs no change of the job, only its `backup` credential.
+
+1. The job's variables: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL` (the direct address of
+   the platform database as `erp_backup`), `DATABASE_SECRET_KEYS`, and as before `BACKUP_STORE`
+   and the rest. `BACKUP_DATABASE_URL_<ID>` wins over a sealed credential. In
+   `tools/backup/aws/backup.yml` the secret of `DatabasesSecretArn` holds the word `registry`, and
+   `PlatformSecretArn` and `DatabaseKeysSecretArn` are given. These are secrets of the copy job:
+   the credential of `erp_backup` never goes into a hosting project.
+2. The names of the copies in the store: `platform` for the platform database, else the database
+   id with `_` written as `-`. Restore with `pnpm backup:restore --name <name> --to
+   "<DIRECT_URL>"` ("Come back at another host from the nightly copy", step 4). While the platform
+   and `main` are one database it is copied twice.
+3. `pnpm backup:verify --registry` (the template's daily task at 12:00 UTC) names every database
+   without a copy younger than 26 hours. It restores nothing, needs `BACKUP_STORE` and
+   `BACKUP_PLATFORM_URL`, and requests `BACKUP_HEARTBEAT_URL` only when all are fresh.
+4. A line `verify <name>: FAILED` or a failed night: look at the job's log. A database without an
+   address needs `BACKUP_DATABASE_URL_<ID>` or `set-credential --role backup`.
 ## Set up the standby
 
 A standby is a second PostgreSQL 16 database per primary, in another region, filled by logical replication (`docs/ARCHITECTURE.md` section 15). Nothing is switched on until `STANDBY_URLS` is set. The owner's part comes first: `docs/HUMAN_TODO.md` items `9.TS7A-3` to `9.TS7A-9` (the database, logical replication on the primary's host, the roles and the database ownership, the watcher). The standby's database is new and empty, and has the roles of the primary and `erp_replicator`.
@@ -2637,6 +2815,8 @@ The uptime alert `standby-lag` fires when the watcher's heartbeat stops for two 
 ## Switch to the standby (lost region)
 
 Use this when the primary's region is lost. Changes made after the standby's data-up-to time may be lost. Nobody is signed out. If the database itself can be restored in its region, see "Restore a backup or a point in time"; without a standby, "Come back at another host from the nightly copy".
+
+If any plan or tenant has had `ai.overage`: the standby knows what was reported to Stripe only up to its data-up-to time. Switch the client project's cron off before step 4 (the switch redeploys, and the cron would run at once) and follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before switching it on again, or AI use is lost or billed twice. A planned switch loses nothing and needs none of this.
 
 1. In a clone with `pnpm install` done, export the variables of "Set up the standby" step 1 and:
    - `SWITCH_CLIENT_<VARIABLE>` and `SWITCH_ADMIN_<VARIABLE>`: the new values of `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every `TENANT_DATABASE_URL_<ID>` of each project, the pooled addresses at the standby's host of `erp_client` (client) and `erp_admin` (admin);
@@ -3271,3 +3451,450 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Tax setup and VAT checks (track T15K)
+
+Migrations `1500`, `1501` and `1502` add the three tax tables. They run with the other migrations and there is nothing else to run. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+**To make a workspace ready**, in this order:
+
+1. Switch `money.entities` on.
+2. A workspace admin sets the company's country, and its VAT number, with `money.entities.update`.
+3. Switch `money.packs` on.
+4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
+5. Switch `finance.tax` on.
+
+**`pack_not_applied` after this release.** A company whose pack was applied before this release lacks the part `tax`. Call `money.packs.apply` once for each company.
+
+**A changed rate** comes with a new pack version. It is live from its `validFrom` day, with no apply. A code that the new version no longer has is named in `dropped` of `finance.tax.settings.get`. New codes of a company with a limited list are offered after `money.packs.apply`.
+
+**VIES answers `unavailable`.** Nothing is stored and the call counts against the day's cap. Ask again later. What posting does then is decided in T15I (design D13: a valid check up to 365 days old is accepted, otherwise posting is refused).
+
+**`VIES_SOURCE`** is `vies`, `fixture` or `off`. Unset, a hosted environment asks VIES. `off` asks nobody; stored answers still serve. A wrong value fails the VAT check call, never the start of a server.
+
+**`too_many`.** The workspace has used the day's `finance.vatChecksPerDay` calls (default 200). `finance.vat.check` needs no grant, so any member can use them up; each call names the member in the audit log. Stored answers still serve. The count starts again at midnight UTC. Staff can raise `finance.vatChecksPerDay` for a tenant or a plan.
+
+## Review an offered profile (track TIMPL1)
+
+A workspace can offer how the columns of a known system's file map to fields. Staff decide whether that
+becomes a profile every workspace may read (`docs/ARCHITECTURE.md`, "The shelf of learned import profiles
+(track TIMPL1)"). There is no screen yet: these are procedures of the staff API, and they need the staff
+permission `intake.profiles`, which only the role `owner` has. Until track TIMPL is built no workspace can
+make an offer, so the list is empty.
+
+The name of a profile is the name of the system, for example `Known CRM contacts export`, and
+**never a customer**, a person or a workspace: every workspace that uses the profile reads it, and the
+staff audit keeps the name as you typed it.
+
+**Find the offers.** `staff.intakeProfiles.offers {}` lists the open ones, oldest first, 50 a page
+(`nextCursor` goes into `cursor` for the next page). `state` can be `offered`, `published`, `rejected` or
+`withdrawn`. No answer says which workspace an offer came from: judge the columns, not the customer.
+
+**Read one.** `staff.intakeProfiles.offer { offerId }` gives:
+
+- `body`: the tables, each header with the field it goes to. `readable: false` on an open offer means that
+  its text does not fit the format; it cannot be published, so reject it.
+- `unfamiliar`: the headers that are in no dictionary and are no word of the template.
+- `hidden`: how many entries of the offer's own list look like data or are not written as a header is
+  stored. They are not shown. Above 0 the offer cannot be published: reject it with `looks_like_data`.
+- `profiles`: the published profiles that share a table with this offer.
+
+**What `confirmHeaders` means.** With it you say, for each word in `unfamiliar`, "this is the name of a
+column in that system". It must be exactly that list, no word missing and none added. Do **not** confirm a word
+that is the name of a person, a customer, a company, a product or a place, a street, a number in words, or a word
+you cannot explain. This is the only thing that stops such a word: the format refuses e-mail addresses, web addresses,
+phone numbers, dates and long numbers, but not a name. If one word is wrong, reject the whole offer; a
+single header cannot be taken out.
+
+**Publish.** `staff.intakeProfiles.publish { offerId, name, confirmHeaders }` makes a new profile and answers
+with its `profileId` and `version` 1.
+
+**Join a profile that is there.** When `profiles` shows the same system, add `profileId`:
+
+- without `replace` the profile keeps its text and its name; the offer only stands behind it. `name` may be
+  empty. Do this when both texts are the same: the profile then stays when one of the two workspaces withdraws. With
+  a different text the offer does not keep it.
+- with `replace: true` the offer's text, signatures and `name` take the place of the old ones, and `version` goes up by
+  one. The offers that stood behind it before keep the state `published`.
+
+**When `publish` refuses.** `VALIDATION` lists where and a code:
+
+| Code | Meaning |
+| --- | --- |
+| `header_not_confirmed`, `header_not_in_offer` | `confirmHeaders` is not exactly the list: read the offer again |
+| `unknown_template`, `unknown_type`, `unknown_field` | there is no published template of that key, or its newest published version has no such type or field |
+| `signatures_differ`, or any other code at a path that starts with `unfamiliar` or `body` | the offer itself is wrong: reject it |
+| `required`, `too_long`, `invalid_character`, `email`, `url`, `phone` at `name` | choose another name (at most 80 characters; `monday.com` is written `monday`) |
+| `profile_required`, `no_shared_signature` | `replace` without `profileId`; the profile and the offer share no table |
+
+`CONFLICT` with `offer_not_open` means somebody else decided it or the workspace withdrew it, and
+`profile_not_published` that the profile is retired or withdrawn.
+
+**Reject.** `staff.intakeProfiles.reject { offerId, reason }` deletes the offer's text; the workspace can read the
+reason. It cannot be undone. The four reasons:
+
+- `not_a_known_system`: the table is a company's own list, not the export of a system others use;
+- `looks_like_data`: a header is or may be somebody's data;
+- `duplicate`: a published profile says the same already, and you do not let the offer join it;
+- `wrong_mapping`: columns go to the wrong fields.
+
+**Rename.** `staff.intakeProfiles.rename { profileId, name }` works in every state, also for a withdrawn
+profile, because a workspace still sees the name beside its own offer.
+
+**Retire.** `staff.intakeProfiles.retire { profileId }` takes a published profile off the shelf: no workspace gets
+it any more. There is no way back for that profile, and its text stays in the table until its offer is withdrawn or the workspace that made it is deleted. Find
+profiles with `staff.intakeProfiles.list { state }` and read one with `staff.intakeProfiles.get { profileId }`.
+
+**When a workspace withdraws.** Its offer's text is gone at once, and staff have nothing to do. If the offer was
+published, the profile is withdrawn too and its text deleted, unless a published offer of another workspace has the same
+text. The other offers behind a withdrawn profile come back to the open list: judge and publish them again. Deleting
+a workspace does the same for each offer it had published, and then removes all its offers. A restore of a workspace does not
+bring an offer or a withdrawn text back, also not when a deleted workspace is put back from a backup.
+
+**When the deletion of a workspace says `SHELF_BUSY`.** Another change of the shelf held its lock. While the
+operation is `running` (`lifecycle.operations { tenantId }`, `errorCode` `SHELF_BUSY`, `progress.phase` `platform`) there is nothing to do: the
+tick tries again after a minute, five times in all. When it is `failed` with `SHELF_BUSY` (also the alert `lifecycle_failed`), the subscriptions are cancelled and the
+workspace's files and records are gone, and only its platform and sign-in rows are left, so it still stands in the list as closed. Do not
+leave it at that: send `tenants.delete { tenantId, confirmSubdomain }` again. That makes a new operation, which finishes what is left. Its certificate counts only the rows
+and files that the new operation removed; the counts of the first one are in its `progress`. See "Delete a tenant".
+
+Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
+confirmed headers.
+
+## Large record types: prepare, confirm, cancel, retry (track TS10S)
+
+A very large record type can be moved to a table of its own. Staff handle this through the admin
+API (`recordTypeMoves.*`, `docs/ARCHITECTURE.md`, "Large record types: the staff side"); there is no
+page yet. **A request is only recorded until the jobs of track TS10B are in place.** Afterwards it
+starts within about 10 minutes (the refusal of an unknown or small type can take an hour). What the
+rows do after a click, described below, is those jobs' work.
+
+**Who.** `owner` and `support` can look (`recordTypeMoves.list`, `recordTypeMoves.settings`). Only
+`owner` can change anything. A change without the permission is refused with 403.
+
+**See what is flagged.** `recordTypeMoves.list`, with `states: ["flagged"]`, `["ready"]`,
+`["failed"]` or a `tenantId`. It shows at most 50 rows a page (up to 200 with `limit`), last changed
+first; pass `next` back as `cursor`. The list moves while you page it, because every report sets
+`updatedAt`, so filter by state or workspace.
+
+**Ask for and steer a move.** Each takes `{ tenantId, typeId }`.
+
+- `recordTypeMoves.prepare`: asks for the move of one type. Allowed when the type has no row, or
+  its row is `cancelled` or `reverted`. The table itself is made by the generated migrations, which
+  run every hour.
+- `recordTypeMoves.confirm`: in `ready`, switches the type. It does not wait for quiet hours.
+- `recordTypeMoves.cancel`: stops a move that has not switched.
+- `recordTypeMoves.retry`: tries a `failed` move again. The type has to be confirmed again when it
+  is `ready`.
+
+A wrong state answers `invalid_state` (also `confirm`, `cancel` or `retry` for a type with no row).
+
+**What you see, and what to do.**
+
+- *The row did not change after your click.* The job answers later. After a request the row also
+  shows the old `lastError` and counts until the next report.
+- *A cancel is waiting* (`cancelRequestedAt` set, state still one that allows a cancel). The cancel
+  wins: a later confirm or retry does not undo it. Wait for `cancelled`, then `prepare` again.
+- *You cancelled and the row ends `moved`.* The switch had already begun; a cancel cannot stop it.
+- *`retryRequestedAt` is set on a row that is `failed` again.* It is only the time of the last
+  click. Fix the cause and click `retry` again.
+- *After `prepare` or `retry`, `confirmedAt` is empty.* The old confirmation no longer counts;
+  confirm again when the row is `ready`. `prepare` also clears the old cancel and retry.
+- *A row stays `requested` with no error.* The workspace is not in the split record layout yet
+  (`recordStorage.tenant`, `records` is not `split`; see `pnpm db:storage status`). It waits until
+  it is, or `cancel` it.
+- *`NOT_FOUND`.* The workspace does not exist or is not active. All four requests are refused. A
+  request made before it was closed stays, and is acted on if the workspace is opened again.
+- *An error after about 3 seconds.* The row was held by a report, or the workspace was being
+  changed. Nothing was changed: click again.
+- *A 503 ("try again").* Look at the list first: the change may have been made (finding
+  `TS10S-05-1` in `autobuild/FINDINGS.md`).
+
+**`lastError` codes.**
+
+| Code | What it means | What to do |
+| --- | --- | --- |
+| `value_not_castable` | A value of the record and field named does not fit its column; nothing was changed or dropped | Have that value corrected in the workspace, then `retry` |
+| `check_failed` | The copy could not be made to match (full check, or a third abandoned switch) | `retry`; if it fails again, a developer has to look at the job's log |
+| `index_failed` | An index build failed three times; the table works without the index | `docs/RUNBOOK.md`, "Generated tables of large record types", "An index request is `failed`" |
+| `table_cap` | The database already holds the most generated tables allowed; the row stays `flagged` | Raise `maxTablesPerDatabase` with `recordTypeMoves.settingsSet` |
+| `too_small` | A staff request for a type with fewer than 25,000 records | Nothing; `prepare` again when it has grown |
+| `unknown_type` | The workspace has no such type | Check the type id and `prepare` again |
+
+**The settings** (`recordTypeMoves.settings`, changed with `recordTypeMoves.settingsSet`, all four
+values together).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `autoSwitch` | off | A `ready` type switches by itself in the quiet hours, without a confirm |
+| `quietFrom`, `quietTo` | 2 and 5 | Hours in **UTC**, from the start hour up to, not including, the end hour, also across midnight. The same start and end mean **never switch**, not all day |
+| `maxTablesPerDatabase` | 200 | Most generated tables per database (1 to 1000) |
+
+For the number of generated tables use `pnpm db:typemoves status`. The `tablesInDatabase` that
+`platform_api.record_type_moves_for` returns counts reported rows, refused requests included, not
+tables.
+
+## Revenue from Stripe (track TAB2)
+
+What each company paid is kept in `platform.revenue_entries`: one row for each line of a paid invoice, and rows with the other sign for refunds and disputes. The amounts are **without tax** and in whole minor units of the invoice's currency. Only money that went through Stripe for a subscription counts: an invoice marked as paid outside Stripe, one paid by a credit, and invoices that are not of a subscription give no row. A row is written once and never changed.
+
+**How rows get there.** The webhook stores them at once. The first invoice of a new company arrives before the company exists, so the daily reading stores it. The part `revenue` of the staff tick does that reading once a day (UTC): it goes over the payment events of Stripe of the last 3 days (30 days the first time, and further back than 3 days when an event is still open or the worker was away) and stores what is missing. When the webhook misses something, the figures are complete a day later.
+
+**See that it ran.** As the migrator, on the platform database:
+
+```sql
+select updated_at, cursor from platform.job_cursors where name = 'fleet.revenue';
+```
+
+`day` is the day of the last pass and `done` says that it reached its end; a pass that ran out of time goes on with the next tick. The counts are those of that pass: `read` events gone over, `added` rows that are new, `givenUp` events given up, `cleared` rows the person was taken off (400 days after the payment), `signupsCleared` times of signups of deleted companies that are older than the 180 days the baseline of a test reads, and `gap` days nobody read, when no worker ran for more than 30 days: then run the command below from the first of those days. `open` lists, by event type and code, the times (seconds since 1970) of events that could not be stored yet; each pass tries them again. In the report of a tick (`detail` of the part) `open` is their number, and `stopped: budget` means that the time was up. `skipped: no_stripe` means that `STRIPE_SECRET_KEY` is not set in the staff process.
+
+**The codes.** `unknown_company`: no company has the subscription yet (a signup under way, or a company that was deleted). `not_final`: a refund is still under way, or no money of a dispute has moved. A charge whose refunds were all cancelled answers `canceled` and is not kept open. Any other code is that of an error of Stripe or of the database.
+
+**"Given up".** An error report `revenue: <event type> could not be stored for 30 days (<code>)` means that Stripe no longer has the event. With `unknown_company` or `not_final` there is usually nothing to do: the company never came to be, or no money moved. With another code, repair its cause (the key, the database), then run the command from a day before that time.
+
+**Run the command for the past.** Events are gone after 30 days, so what was paid before this was built is read from Stripe's lists, once:
+
+```sh
+pnpm billing:revenue --from 2026-01-01
+```
+
+It needs the environment of the staff process: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` of the admin role, and `STRIPE_SECRET_KEY`. (`--target dev` runs it against a local database.) `--from` is a day in UTC: invoices paid, and refunds made, on that day or later count; disputes are read from 120 days before it. An invoice made more than 90 days before the day is not found. It may be run again at any time and stores nothing twice; that is also the way to go on after it was stopped.
+
+It prints one line: `read` (invoices, refunds and disputes gone over), `added` (rows that are new), `skipped` (nothing to store: no subscription, a company that is not known or was deleted, no money moved) and `failed`, a list of ids of Stripe (`in_…`, `re_…`, `du_…`) with a code. The exit code is 1 when `failed` is not empty or the command could not run (`error`: `bad_arguments`, `db_env_missing`, `stripe_key_missing`, or the code of the error). After a `failed`, run it again: `rate_limit` and connection errors pass by themselves. When the same id fails again, look the object up in the Stripe dashboard. The code `Error` on a refund or dispute can mean that its charge paid several invoices, which the product does not divide up.
+
+**Deleting a company.** After its subscriptions are cancelled, and right before its platform and sign-in rows go (phase `platform` of the deletion, "Delete a tenant"), its paid invoices that have no rows yet are read once more, by staff's deletion and by the automatic one. Its rows then stay without the company's id, so what it paid still counts for the person who signed up. This reading has 10 seconds in all, over one or more ticks, and never stops a deletion. When it did not finish, an error report says `revenue: the last reading before a tenant was deleted did not finish (<code>), subscriptions left: <n>`; `out_of_time` means that Stripe was slow, `cut_off` that the process died twice during the reading. That report is sent once per code in 10 minutes; which deletions went without a whole reading is in the operations themselves (`lifecycle.operations`, `result.revenue`, also in the staff audit row `lifecycle.delete`):
+
+```sql
+select tenant_id, finished_at, result->'revenue' as revenue from platform.tenant_operations
+ where kind = 'delete' and result->'revenue'->>'complete' = 'false' order by finished_at desc;
+```
+
+What was not stored then stays out of the figures: once the company is gone, neither the daily reading nor the command can tell whose money it was. Of the signups that go with the company only their times stay (`platform.deleted_signups`), so that who paid nothing still counts in the baseline of a test. The table holds no id, name or address; whoever has staff rights on the database could still join a row to the deletion's certificate and audit row through the transaction number the database keeps beside each row, so it is not anonymous in the strict sense. Rows older than 180 days are cleared, except the newest of them, which stays.
+
+## Billed AI use beyond the allowance
+
+A tenant with `ai.overage` = 1 and an `ai.tokens_month` allowance is not stopped at the allowance:
+the use above it is reported to Stripe once an hour and billed (`docs/ARCHITECTURE.md`, "Billed AI
+use (track T06D)"). Nothing is on until staff set the limit. There is no screen; call the staff API
+procedures named here with a staff session.
+Setting a limit needs `plans.write` (the owner role). The existing plan tab of a tenant in the staff
+application also sets an override limit, with the key typed by hand.
+
+**Before switching on** (in Stripe; `docs/HUMAN_TODO.md` item 5.3, the "from T06D" bullet):
+
+1. The meter: event name `ai_tokens`, aggregation sum, customer key `stripe_customer_id`, value key
+   `value`, active. One unit is one AI token. A meter set up in another way is not used.
+2. The price: for each plan that will have `ai.overage`, a metered price on that meter, in the
+   currency and with the interval (month or year) of the plan's seat price, with the lookup key
+   `<plan key>.ai`. Price it per token (decimal unit amount) or per package of tokens.
+3. The grace period: finalization of invoices with a metered price waits 72 hours.
+4. Seats: see (j) below.
+
+**Yearly plans.** The metered price has the interval of the plan's seat price; one with another
+interval is refused, nothing is added to the subscription and nothing billed (`meter.wrong_interval`).
+
+- So a yearly plan needs a yearly metered price. As Stripe describes it, use is invoiced at the end of
+  the billing period: the customer gets the AI use of the whole year on the invoice of the renewal, up
+  to 12 months after it was used. Until then it is not paid, and lost when the tenant is deleted (l).
+  Is that not wanted, leave `ai.overage` off for the plan (0 or no value): with it on and no usable
+  price the tenant is neither stopped nor billed, see (f).
+- Invoicing the use monthly beside yearly seats is not supported. Stripe can do it (mixed intervals), but
+  only with flexible billing mode, and the preview in the app would be wrong: in 11 of 12 months the
+  next invoice holds the AI use only, and the app would show 0 at the end of the month in place of the
+  yearly amount at the end of the year. Never make such a subscription by hand. It would need: the
+  preview reckoned from the seat item's own period, flexible billing mode made sure of at Checkout, a
+  cancellation date of its own (Stripe's "at period end" takes the earliest item), a change of plan
+  that changes both items at once, and a stand-in that bills each item by its period.
+- With both items by the year the preview was checked on the stand-in only, never against Stripe itself:
+  take it as unproven until one was looked at in test mode (`docs/HUMAN_TODO.md` item 5.3).
+- A customer with a metered item cannot change in the app between a monthly and a yearly plan
+  (`metered_interval`), because the old metered item would stay behind. Staff do it in Stripe: in one
+  update of the subscription give the seat item and the metered item their prices of the new plan. Do not
+  remove the metered item: Stripe then drops its use that is not invoiced yet. The app takes the plan over
+  from the seat item.
+
+**Switch it on.**
+
+1. For a plan: `plans.setLimit { key, limitKey: "ai.tokens_month", value }` (the allowance, a whole
+   number above zero), then `plans.setLimit { key, limitKey: "ai.overage", value: 1 }`. Here `key` is
+   the plan key. For one tenant: `overrides.setLimit { tenantId, key, value }` with the same two keys.
+   Only the number 1 switches it on. A trial offer's limits are not read by the meter: use of a trial
+   is never billed, see (g).
+2. It can be done at any time: the use of the running month so far is free, it is not billed and takes
+   nothing of the allowance. Only use after the change counts. The same holds when overage was
+   switched off and comes back: the use in between is free.
+3. To switch one tenant off, `overrides.setLimit` with `ai.overage` and `value: 0` (`null` returns it
+   to the plan's value). What was used until then is still billed.
+
+Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription, or whose newest one
+has no Stripe customer or subscription id in `auth.subscription`, is not billed (and in `enforce` is
+stopped at the allowance).
+
+**What counts.** All AI use of the tenant, also that of workflows, the inbox and the reading of
+knowledge files. Those never ask the quota: they are not stopped at the allowance, with or without
+`ai.overage`, and beyond it they are billed, in `past_due` too, where the chat is refused. Questions
+that staff ask in a support session count as the tenant's use.
+
+**Allowance changed in mid-month.** The database notes the use of the tenant (for a plan's limit: of every
+tenant on the plan) at the moment of the change, so it does not matter when the hourly pass runs.
+Lowered, also by a plan change: only use made after it
+is billed beyond the new allowance; use that was inside the old one is not, and what was already owed
+stays owed (allowance 1,000, use 700, lowered to 100: nothing; at a use of 900: 200).
+Raised: it counts at once, also for a pass that is under way; what was reported stays reported,
+nothing is credited. Lowered and raised again (a plan changed and changed back): the use made inside
+the old allowance fills the new one first, so nothing is given away and nothing billed that was inside
+(allowance 1,000, use 1,000, to 100 and back to 1,000: a use of 1,100 owes 100). A past month is never worked out anew: it is billed by the allowance noted last.
+Do not raise an allowance for a short time unless that is meant: a raise counts at once (T06D-O2). To move a tenant from an override to a plan of
+the same size, change the plan first and remove the override after it. Changing a limit of a plan with
+thousands of tenants takes seconds (about 2 s for 5,000).
+The noting takes one lock for all tenants and keeps it until the transaction of the change ends
+(T06DR03 review). So a change made by hand (`psql`) is committed at once: while such a transaction stays
+open, every change of a plan, a limit, a trial or a subscription of a tenant that is billed beyond its
+allowance waits for it, the Stripe webhook and the hourly pass included, and an app process with four
+such calls waiting serves nothing else. A call that ended with `40P01` is done again.
+After a failed webhook event compare the tenant's subscription, plan and overdue date with Stripe.
+
+**Restricted tenants.** While a tenant's state is `restricted` (or anything but `active` or
+`past_due`) nothing is sent, a pending total included. It is reported when the tenant is `active` or
+`past_due` again, in that month or the next one; after that it is not billed. The same holds while a
+tenant has no current subscription.
+
+**Read what was reported.** `usage.daily { tenantId, from, to }` returns `meter`: `reported` per
+month. Compare it with Stripe: the meter `ai_tokens`, filtered to the tenant's customer, the same
+UTC month. The customer is
+`select distinct stripe_customer_id from auth.subscription where reference_id = '<tenant id>';`
+(platform database, staff role). The sum itself:
+
+```
+curl -G https://api.stripe.com/v1/billing/meters/<meter id>/event_summaries -u "$STRIPE_SECRET_KEY:" \
+  -d customer=<cus_...> -d start_time=$(date -u -d 2027-01-01 +%s) -d end_time=$(date -u -d 2027-02-01 +%s)
+```
+
+The sum is `aggregated_value` of the entry in `data` (no entry: 0). When the first query answers more
+than one customer, read each and add the sums: `reported` is per tenant, not per customer.
+
+The meter id is in `GET /v1/billing/meters?status=active`. Stripe counts a little after it takes an
+event, and while a total is pending Stripe may already hold it; wait an hour before calling a
+difference real. `select platform_api.job_cursor_get('billing.meter');` shows when the last pass
+began. If it is old, see "When the scheduled job stops".
+
+**Log codes** (client project; a line carries at most the plan key, tenant id, month or error code):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `meter.no_price` | No active price `<plan key>.ai`; the tenants of that plan that need one are skipped | Create the price; the next pass adds the item and reports. See (e) and (f) |
+| `meter.wrong_interval` | The metered price of the plan is not billed for the same interval as the tenant's seats; no item is added and nothing reported for the tenant | Create the price with the seats' interval and move the lookup key to it, see "Yearly plans". Only one tenant of the plan: compare its subscription in Stripe with the plan |
+| `meter.wrong_meter` | The price with that lookup key is not metered, or on another meter | Create a metered price on `ai_tokens` and move the lookup key to it |
+| `meter.no_meter` | No active meter `ai_tokens` that can be used; the pass ends, nothing is claimed, no tenant is billed | Create or reactivate the meter; after `meter.wrong_setup` see there |
+| `meter.wrong_setup` | The active meter `ai_tokens` does not sum `value` per `stripe_customer_id`; it is not used (`meter.no_meter` follows) | Stripe cannot change it: deactivate it, create one as above and give each metered price a successor on it (move the lookup key) |
+| `meter.wrong_customer` | The subscription at Stripe belongs to another customer than `auth.subscription` says; nothing is reported for the tenant | Check the row against Stripe and that the key is the right account and mode. A new change of the subscription at Stripe (`customer.subscription.updated`) rewrites the row |
+| `meter.failed` | A Stripe request failed (`code`). Without a tenant id the meter could not be read and the pass is tried again within a minute; with one, the tenant is tried again in the next pass | `two_metered_items`: the subscription has two items of the meter, each billing all use; remove one in Stripe and check the invoices. `no_metered_item`: an item removed in Stripe within the minute it was added; nothing, unless it stays. `call_timeout`: Stripe did not answer in 4 s; nothing, unless it stays. `idempotency_key_in_use`: nothing, unless it stays. Otherwise check `STRIPE_SECRET_KEY` and Stripe's status |
+| `meter.slow` | A slice of the job ended before it finished any tenant (the tenant id is where it stands); the next minute goes on there | Nothing when it is rare: the job gets on also with a slow Stripe. When it comes every minute for an hour, check Stripe's status and the time the cron call has left |
+| `meter.unresolved` | A total has been pending for 23 hours and Stripe's sum is neither it nor `reported`, or part of `reported` went to another customer (`reported_customer` is not `pending_customer`), so the sum does not tell; the row is left as it is | See below. Until it is settled nothing more is reported for that tenant and month |
+
+A database function that fails is reported by the cron route like any failed job.
+
+**Settle `meter.unresolved`.** Read `reported`, `pending` and `pending_customer` of the row
+(`select * from platform.meter_reports where tenant_id = '<tenant id>' and month = '<YYYY-MM-01>';`)
+and the Stripe sum S of that customer for that month.
+
+The points on S hold only for a tenant with one customer. With more than one (query above)
+`reported` counts all of them, so the job never sends such a total again by itself, and an event of
+`reported - S` would bill use twice. Then take T, the sum of all its customers for that month:
+
+- T equals `pending`: the event arrived. Call `meter_reported` (form below) with `pending`.
+- T equals `reported`: it did not arrive. Send one event of `pending - reported` for
+  `pending_customer` by hand (form below); when T equals `pending`, call `meter_reported` with it.
+- Anything else: find out why first.
+
+With one customer:
+
+- S equals `pending` or `reported`: do nothing; the next pass settles it. Only when
+  `reported_customer` is empty although `reported` is above 0 (it was set by hand after a restore)
+  does the pass leave it: then act as under T above.
+- S is above `reported` but not `pending`: find out why first (an event sent by hand, two items, a
+  second process of another environment on the same account). Then
+  `select platform_api.meter_reported('<tenant id>', 'ai_tokens', '<YYYY-MM-01>', <S>);`. If S is
+  below `pending`, the next pass sends the rest.
+- S is below `reported`: Stripe rejected or cancelled an earlier event (see (c)). `meter_reported`
+  never lowers, so it cannot help. To bill that use, send one meter event of `reported - S` for the
+  customer by hand (`POST /v1/billing/meter_events`, `event_name=ai_tokens`, an identifier of your
+  own, a `timestamp` inside that month); once S equals `reported` the job sends the pending total. To
+  waive it, leave the row: that month's pending use is then not billed.
+  Send a hand-made event once, and read S again before you ever repeat it. Its `timestamp` may be at
+  most 35 days old and not in the future; for a period whose invoice is final it is on no invoice,
+  see (a). Leaving the row waives more than the pending use: no later use of that month is billed
+  either, and `meter.unresolved` is logged every hour until the month is no longer the previous one.
+
+**What cannot be guaranteed.**
+
+- (a) An event that arrives after Stripe finalised the invoice of its period is in Stripe's sum and
+  on no invoice: set the grace period to 72 hours.
+- (b) Use older than the previous month, when the job stood still for a whole month, is not billed.
+- (c) Stripe checks events after taking them; one it later rejects counts as reported here
+  (`v1.billing.meter.error_report_triggered` tells).
+- (d) Settling a stale total relies on Stripe's summary showing an event within a day.
+- (e) Use of a period that ended before the metered item existed, and with classic billing mode any
+  use before the item was added or its price swapped, is on no invoice. The item is added at the
+  first pass after overage is switched on, so this needs a tenant that passes its allowance within
+  that hour, or a price made later.
+- (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan key>.ai` price, or one of another
+  interval than its seats, is not stopped and not billed; `meter.no_price` or `meter.wrong_interval`
+  says so every hour. Without a usable meter, or without Stripe, that holds for every tenant. Only the
+  log tells (`meter.no_meter`, `meter.failed`): look at it after switching on.
+- (g) Use of a trial is never billed and takes nothing of the plan's allowance; neither does the use
+  between the end of the trial and the next pass (up to an hour).
+- (h) Use is judged when it is stored, at the end of the request that made it: a request under way while
+  the limits change counts as made after the change. A change counts from its own moment, also in the
+  last minutes of a month and while cron stands still. A change made with the triggers switched off
+  (`alter table ... disable trigger`, a restore of single tables) is seen only by the next pass: call
+  `select platform_api.meter_open();` before and after it.
+- (i) After a restore of the platform database `reported` and `pending` are older than what Stripe
+  holds: before cron runs again, `reported` must be set from Stripe's sum (below), or use is lost or
+  billed twice. A switch to the standby after a lost region and a database made from the nightly
+  copy are such a restore too: the rows are as old as the standby's data-up-to time or the copy.
+  From older rows the job sends an event under an identifier Stripe has already taken: for at least
+  a day Stripe drops it, and the use it should have carried is lost; later Stripe may count it, and
+  the use reported before is billed a second time.
+- (j) Seats of a subscription with a metered item are changed in the app: Stripe's customer portal
+  does not offer it. In the app that needs the feature `billing.self_service`, which no plan has by
+  default; give it to the plans with `ai.overage` (`plans.setFeature`), or change the seats for the
+  customer in the Stripe dashboard.
+- (k) A tenant whose overage was just switched on is billed only for use after that moment; a new one
+  from its first token. Free until the job's next pass, also beyond the allowance, stay: the first month of
+  a tenant that had `ai.overage` before migration 0670, the use after a trial that ended by its date, and
+  the first use of a month when the job ran not once in the month before. A raise
+  counts at once, bounded by the highest allowance of the month (T06D-O2).
+- (l) Use that is on no invoice yet when a tenant is deleted is dropped: the subscription ends at once
+  and no last invoice is made, so nobody gets a charge after the deletion. To bill it, cancel the
+  subscription through Stripe's API with `invoice_now=true` before you delete the tenant.
+- (m) With a yearly plan the use is invoiced once a year, see "Yearly plans".
+- (n) The app reads seats, plan and period from the one item that is not metered. Never add a second
+  one (an add-on) in Stripe, and never remove the seat item: the seats would then be read from the
+  wrong item, or as 1.
+
+**After a restore of the platform database** (see "Restore a backup or a point in time").
+The same steps after "Switch to the standby (lost region)" with `--disaster` and after "Come back
+at another host from the nightly copy"; "the restored database" is then the standby that was opened
+or the database made from the copy, and "the restore point" its data-up-to or `takenAt` time.
+
+1. Cron stays off: disable the Cron Jobs of the client project in Vercel before the apps are pointed
+   at the restored database, and do not call `/api/internal/cron` by hand.
+   With `CRON_MODE=external` Vercel has no cron to disable: pause the external monitor that calls the
+   route. Check after the redeploy that nothing calls it. Do step 4 only when cron has been off for
+   an hour: Stripe counts an event a little after it takes it, and a sum read too early bills the
+   missing part twice.
+2. Set again any `ai.tokens_month` or `ai.overage` limit changed after the restore point. Then, on
+   the restored database with the staff role: `select platform_api.meter_open();`
+3. List the rows:
+   `select tenant_id, month, reported, pending from platform.meter_reports where month >= date_trunc('month', now() at time zone 'utc') - interval '1 month' order by 1, 2;`
+4. For every row of the running and the previous month read the customer's sum of that month at
+   Stripe (above) and call
+   `select platform_api.meter_reported(tenant_id, 'ai_tokens', month, sum);` with the row's values
+   and that sum.
+   For a tenant with more than one customer it is the sum of all of them. A sum at or below
+   `reported` changes nothing, and that is right.
+5. Switch cron on again.
+
+Use recorded after the restore point is gone from `platform.usage_daily`, so such a tenant is billed
+again only once its recorded use passes what Stripe already holds.

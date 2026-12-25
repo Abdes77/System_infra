@@ -3,9 +3,13 @@
 import { createHash } from 'node:crypto';
 import { ValidationError } from '@erp/db';
 import type { Expr, Sort } from '../contract.ts';
+import { fits } from '../expr/check.ts';
 import { UUID } from './get.ts';
 
-/** Where a page ended: the sort key values of its last row in stored form, and its id. */
+/**
+ * Where a page ended: the sort key values of its last row, and its id. A value is in stored form,
+ * except a time, which is `exactTime`: what the cursor carries is what `afterSql` compares.
+ */
 export interface CursorPosition {
   k: unknown[];
   id: string;
@@ -80,4 +84,47 @@ export function decodeCursor(cursor: unknown, q: string, keys: number): CursorPo
     throw invalidCursor();
   }
   return { k: c.k, id: c.id };
+}
+
+const EXACT_TIME = /^(.{19}\.\d{3})\d{3}Z$/;
+
+/**
+ * Whether `k` is a time as a cursor carries it: `utcText(sql, 'US')`, six decimals. A cursor made
+ * before cursors held the whole value has three and cannot say which rows of its millisecond the
+ * page had, so it is no position (`invalid_cursor`): the caller starts the list again.
+ */
+export function exactTime(k: unknown): k is string {
+  const shown = typeof k === 'string' ? EXACT_TIME.exec(k)?.[1] : undefined;
+  return shown !== undefined && fits('dateTime', `${shown}Z`);
+}
+
+/** One column of the order: a sort key is one, a money key two (currency, then amount). */
+export interface Atom {
+  sql: string;
+  cast: string;
+  dir: 'asc' | 'desc';
+}
+
+/**
+ * The rows strictly after a cursor position in the order of the atoms, then `id` ascending. Each
+ * value must be the whole value of its column (`exactTime` for a time): a rounded one is never
+ * equal to the column, and rows would come twice or be left out.
+ */
+export function afterSql(atoms: Atom[], values: unknown[], id: string, params: unknown[]): string {
+  params.push(id);
+  let tail = `r.id > $${params.length}::uuid`;
+  for (let i = atoms.length - 1; i >= 0; i--) {
+    const { sql, cast, dir } = atoms[i] as Atom;
+    const value = values[i];
+    if (value === null || value === undefined) {
+      // No value sorts last in both directions: only rows without a value can follow.
+      tail = `(${sql} is null and ${tail})`;
+      continue;
+    }
+    params.push(value);
+    const p = `$${params.length}::${cast}`;
+    const beyond = dir === 'asc' ? '>' : '<';
+    tail = `(${sql} is null or ${sql} ${beyond} ${p} or (${sql} = ${p} and ${tail}))`;
+  }
+  return tail;
 }

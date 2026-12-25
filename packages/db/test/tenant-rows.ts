@@ -397,6 +397,30 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       pack_version: '2026-01-01',
     },
   }),
+  tax_entity_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, legal_entity_id: newId(), pack_id: 'xa' },
+  }),
+  tax_registrations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      legal_entity_id: newId(),
+      country: 'SE',
+      scheme: 'vat',
+      valid_from: '2026-01-01',
+    },
+  }),
+  tax_vat_checks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      country: 'SE',
+      number: '556000000001',
+      status: 'valid',
+      source: 'fixture',
+      checked_at: '2026-12-22T10:00:00.000Z',
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
@@ -812,6 +836,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   experiment_events: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
   }),
+  // The figures of a test (TAB2, migration 4311).
+  experiment_totals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      goal: 'booked_14d',
+      stage: 1,
+      version: 'a',
+      source: 'units',
+      n: 10,
+      sum: 4,
+      squares: 4,
+      hits: 4,
+    },
+  }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
   }),
@@ -846,6 +885,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       content: 'We repair gas boilers of every brand.',
     },
   }),
+  // The business profile and its pictures (TWS5, migrations 4541 and 4542).
+  knowledge_profile: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  knowledge_images: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        source: 'website',
+        page_url: 'https://example.test/',
+        object_key: `knowledge/${id}`,
+        sha256: createHash('sha256').update(id).digest('hex'),
+        width: 400,
+        height: 120,
+        role: 'logo',
+      },
+    };
+  },
   knowledge_crawl_pages: (tenantId) => {
     const url = `https://example.test/${newId()}`;
     return {
@@ -990,6 +1047,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       version: 1,
       bucket: '2026-12-22T00:00:00.000Z',
       ...TOTALS_KEYS,
+    },
+  }),
+  // A kept voice recording (track TAS3, migration 4620).
+  voice_recordings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      file_id: newId(),
+      seconds: 12,
+      language: 'en',
     },
   }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any

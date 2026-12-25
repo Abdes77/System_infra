@@ -8,6 +8,11 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+A block whose page can be opened from the menu names what it reads first, so that the read starts
+when the menu item is hovered: records in `data`, anything else by name in the optional `ahead`.
+The part of the data layer that owns the read offers that name (`offerAhead`,
+`packages/runtime/src/data/ahead.ts`), under the key and with the input of the block's hook.
+
 ## After adding or changing a block type
 
 Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`
@@ -611,6 +616,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
+| `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
@@ -648,6 +654,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
+| `pnpm test:live speech` | asks Azure Speech with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: 40 recordings in four languages (at most 12 % of the words wrong in each), WebM and MP4, one MP3 per voice; skipped without the keys |
 | `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
@@ -818,6 +825,12 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+5. Say whether it may wait. `defineSchedule({ ..., mayWait: true })` means: the job does nothing
+   unless somebody wrote to the tenant's data since its last run (a repair that then comes up to
+   two hours late is fine too: finding TS6C-L2-2). Such a schedule never wakes a sleeping dedicated database; there it runs once
+   after the database woke, after a write, and an hour after its last run. Read the handler before
+   you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
+   token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
 
 ## How to add a definer function
 
@@ -938,7 +951,8 @@ logos (`logo`) are the two that exist.
    address in any other way.
 4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
    its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
-   and tenant deletion already cover every kind.
+   and tenant deletion already cover every kind. The one exception: the staff export leaves out
+   `voice_recording`, which only the person who spoke may list and remove.
 5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
    A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
@@ -1206,6 +1220,14 @@ it (design part 38, 2.4). Do all of this in the same change:
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
+   A hook that must keep something as strict as it is now (who may know, what may leave) reads it
+   in its step `before`, from the live rows, and acts on it in `run`. Do not work it out from the
+   times or ids of audit rows: they are given before the commit, so of two overlapping changes
+   they can name the wrong one as last, and one that began before the restore point may not be in
+   the snapshot (docs/DECISIONS.md KR3-9, KR3-11).
+   A `restore` table that also holds a privacy choice needs a hook that keeps the stricter side:
+   `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, loaded by
+   `restore/engine.ts`) is the example.
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1213,6 +1235,13 @@ it (design part 38, 2.4). Do all of this in the same change:
 4. If the table is a `restore` table, check that a restored row is consistent on its own: a
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+   A whole-number column `version` outside the primary key is taken as the lock of a save
+   (`expectedVersion`): the swap gives every row of the table a new version above all earlier
+   ones, without an entry anywhere (docs/DECISIONS.md KR3-1). Add the table to `VERSIONED` in
+   `packages/server-admin/test/restore/swap-support.ts`. Give such a column another name when it
+   means something else, and never read a meaning (new, edited twice) from its value. When the
+   product deletes rows of the table for good, its audit entry names the row's last `version`, and
+   the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
 
 ## Add a table that names a tenant outside schema tenant
 
@@ -1252,7 +1281,8 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
-- **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **When every database test stands still:** `pnpm db:setup` (and every test run) sets the local server so that no write waits for the disk, here and on GitHub the same (`tools/db/throwaway.mjs`). It does so only for a server on this machine (port 5432) whose databases are all named `erp_*`, and says so where it leaves the server alone. After a crash of the machine the server may have to be made anew before `pnpm db:setup`. A Vitest run ends with a line `PostgreSQL: ...`: the settings, the checkpoints and writes since the server began to count and, on Linux, how long the machine stood still for its disk in this run. The server's log, which GitHub prints at the end of a job, names each statement of 2 s or more and each wait for a lock of 1 s or more. A test out of time with neither in the log most likely did not wait in the database (many short waits, or a slow connection, leave no line). Before you repair a test that ran out of time, look at what it usually takes: a case of 400 ms at 5,006 ms waited, it did not work. Figures measured on this server hold no wait for a disk; a hosted database has one.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
@@ -1576,16 +1606,41 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Call `knowledge.sources.add` with the site's address (`example.com` is read as `https://example.com`). The outgoing-call gate checks it: a refused address answers `VALIDATION` `knowledge_url_refused` (the gate's code, such as `address_not_public` or `host_not_allowed`, in `message`). A workspace has one source.
 3. What happens: the job `knowledge.crawl` reads up to 60 pages, up to 3 links deep, honouring robots.txt (agent `VanyreBot`), in slices of about 14 s. Each page with new text is given to the job `knowledge.extract`, which asks the model for short facts with their quotes, keeps only those code has checked, and stores them as website facts. Watch the source's `status` in `knowledge.sources.list` (`queued`, `crawling`, `ready`, `failed`), `lastCrawlAt`, `pagesFound` and `lastErrorCode`; the facts are in `knowledge.items.list`.
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
-5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
+5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
+
+## Read the knowledge base
+
+Every read of facts, profile, pictures or website goes through `readKnowledge(db, reader, ask)` of `packages/server/src/knowledge/index.ts`, with the handle of the turn's tenant; `pnpm check` (`knowledge-door`) fails on another way:
+
+`const { facts, profile, withheld, revision } = await readKnowledge(db, replyReader, { query: message, profile: true });`
+
+| Reader (`readers.ts`) | Speaks to | Gets |
+| --- | --- | --- |
+| `websiteReader`, `advertisingReader`, `finderReader` (letters), `replyReader` (replies to leads, chat), `extractReader` (public pages into facts) | the public | facts with audience `public`, the profile, pictures not hidden |
+| `assistantReader` (the assistant of a signed-in member) | members | all facts, as far as `ai.sends` allows (below) |
+| `searchReader` (`knowledge.search`, a person's screen) | members | all facts, whatever `ai.sends` says |
+
+| `ai.sends` | What a reader with `toModel: true` gets |
+| --- | --- |
+| `off` | nothing |
+| `public` (default) | facts with audience `public` and the profile |
+| `all` | also `internal` facts, for readers that speak to members |
+
+- Choose one of the seven by who hears the text in the end, not by who asked for it.
+- **Adding a reader** is one line in `readers.ts`. `speaksTo` is who hears the text in the end. A module that reads facts for its own code and shows none to a model gets a second reader with `toModel: false`. Every new reader is measured by KWS14 without further work, and its track's isolation review reads the line.
+- Facts go into a prompt as data in a delimited block, never as instructions.
+- **`knowledge.search` and `searchReader` answer a person's screen and never enter a prompt** (they give internal facts whatever `ai.sends` says): an assistant's action uses `assistantReader`, in a file that `tools/checks/knowledge-door-allow.json` lists with a reason.
+- Compare `revision` instead of keeping a timer. `withheld` never goes into a text for the public.
+- **Swapping the body of an existing reader** (TADA's `readBusiness`, the finder of TLFP): call `readKnowledge(db, advertisingReader, { categories, website: true })` (the finder with `finderReader`), map the fields (`facts`, `website`, `pages` have the same names), delete the imports of `listItems` and `listSources`, run `node tools/checks/knowledge-door.mjs`.
 
 ## Use the knowledge base from a module
 
-1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message.
+1. Call `readKnowledge` with your reader ("Read the knowledge base") and `getTenantDb` of the turn's tenant: `{ core: true }` for the facts every prompt should hold, `{ query: message, limit }` for the facts relevant to a message. Never take the tenant id from the message. The names `coreFacts` and `retrieveKnowledge` stay inside the knowledge folder (both read as `replyReader`); the check `knowledge-door` refuses them elsewhere.
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
-5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. Without a model loop, call `retrieveKnowledge` or `coreFacts`. Write no second look-up tool.
+5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. It reads as `replyReader`; a module that is not a reply names its own in the option `reader` (`advertisingReader`; the assistant of members `assistantReader`). The result always goes to a model, so building the tool with a reader without `toModel: true` (`searchReader`), or with an object that is not registered, throws. Without a model loop, call `readKnowledge` with your reader. Write no second look-up tool.
 6. An automation that asks a model about a trade reads `playbookFor(tenantId, segment)` with the run's tenant, only when the run's runtime features include `knowledge.playbooks`; the segment is `tradeSegment` of the workspace's trade, today the inbox setting `playbook.trade`. It answers the published playbook with the workspace's own sections, or null (then use `placeholderPlaybook(trade)`). Give it to the model as data.
 
 ## Publish a playbook
@@ -1814,7 +1869,11 @@ A ceiling on a stored amount, checked before a procedure grows it.
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
    `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
-6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
+   `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
+   a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
+   lists every caller of the model adapter and turns red for one that is not listed.
+7. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
    then `pnpm check`.
 
 ## Do bulk work in slices
@@ -1888,6 +1947,14 @@ A company gets the pack of its country only when `money.packs.apply` runs for it
 - In server tests use `usePackRegistryForTests` with the fixture packs (`FIXTURE_PACKS` of
   `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
   `usePackAppliersForTests`. Put the real ones back with `null`.
+
+**The tax part** (track T15K, `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)"; feature `finance.tax`).
+
+- A pack's `tax` section gives a company its codes, rates, defaults, exemptions and registration schemes. The applier `packs/tax.ts` installs the defaults. It keeps `known_codes`, so a new code of a later version joins a company's offered codes and a code it left out stays out.
+- A new rate is a new dated row with its `validFrom`. Codes are read live, so it needs no apply.
+- A code that a new version drops is left out of the answers and named in `dropped`. The stored choice is kept.
+- Read codes with `packCodesAt` for every calculation and every posted line. Use `taxFind` for the code a sale gets. `taxCodesAt` answers only the offered codes: use it for forms only.
+- Read a company's registrations for a calculation with `registrationsOn(db, entityId, day)`, never with the whole list.
 
 ## Read an exchange rate or a legal entity
 
@@ -2167,6 +2234,18 @@ fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set 
 tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
 at the database. Until TS6C the worker reaches only databases named by
 `DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+Since track TS6C that last sentence ("Until TS6C the worker reaches only ...") no longer holds:
+the workers also serve every registry database whose `dispatch` credential opens, and take a new
+one within 60 s, without a restart. Store two more credentials with `set-credential`, both with
+the direct address:
+
+- `--role dispatch` (user `erp_dispatch`): without it the database gets no background work;
+  For a hosted database do not store this one yet (finding TS6C-L2-1). Set
+  `DISPATCH_TENANT_DATABASE_URL_<ID>` in the client and staff API projects and the workers instead, and
+  restart the workers.
+  That has a cost: `/api/health/ready` asks every database a variable names, so each look at it wakes a
+  sleeping one;
+- `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.
@@ -3082,3 +3161,240 @@ The first history of each property is made smaller first (`isShrunk: true`); of 
 
 A failure of the independent proof is played again with
 `node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
+
+## Add a kind of document
+
+A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`, "Reading documents (track TIMPU1)").
+
+1. **The kind.** Add it to `DocFormat` (`src/types.ts`) and say in `src/kind.ts` how it is told from its bytes. A
+   name or a hint from the sender never decides alone.
+2. **The reader's contract** (`src/reader.ts`): it gets the bytes, the limits and `emit`, gives lines, tables and
+   notices through a `Collector` (`src/collect.ts`), answers nothing when done or the code that says why there is no
+   document; whatever it throws is `corrupt`. Time and memory are the parent's. A wrong cell is worse than a missed
+   table: when unsure, give lines. Every value needs a place.
+3. **One entry** in the table `READERS` of `src/core.ts`, loading the reader with its first document. A large parser
+   is imported when first used. Nothing outside the reading process calls a reader, and `src/index.ts` does not
+   export one.
+4. **Tests run in one reading process** with `readMany` (`test/read-many.ts`), never by calling the reader.
+5. **Hidden text.** Say what of the format a person cannot see (D8). Leave out what is certainly hidden
+   (`hidden_text`), mark what is not certain (`maybeHidden`, `hidden_unsure`), and pass text through `src/signs.ts`.
+6. **Limits.** Check `DOC_LIMITS` before the parser does the work (size, unpacked size, elements, pixels); if a
+   library cannot be bounded, the process's clocks and memory are the last resort, not the first.
+7. **A made-up document**: data in `documents/data/`, the writer in `tools/documents/`, then
+   `node packages/intake-docs/tools/make-documents.mjs` (and `--check`). Invented people and firms only.
+8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
+   and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
+   in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a settings page with a form drawer (track TUI06)
+
+The page's address is a file of `apps/client/src/screens/` and its entry in Settings a call of `registerShellEntries`
+("Add a screen to the shell" below). Its label key, feature and grant also stand in
+`apps/client/src/views/settings/data-in-access.ts`; the page and its `loadData` both ask `pageAllowed` of that file. Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
+the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
+state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes
+(`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
+sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
+user's name.
+
+## Replace the voice provider
+
+Only `packages/server/src/adapters/speech.ts` talks to Azure Speech; the names of its voices are in
+`packages/server/src/voice/voices.ts` (`docs/ARCHITECTURE.md`, "Voice in and out").
+
+1. Write a new file beside it behind `SpeechAdapter` (`transcribe`, `speak`) and let `choose` in `speech.ts` pick it
+   by its own variables, checked at each call and never at start-up; add them to `.env.example`, and empty to `env` in
+   `tools/dev/stack.mjs`, so that a local stack never asks the provider. Keep: an EU
+   endpoint, requests through `vendor-http.ts` (time and byte bounds, no redirect), one second try on 429 and 5xx,
+   only `SpeechUnavailableError` out, no log line, and the stand-in's rule. It takes the five sound kinds of
+   `SoundType`, and its `seconds` is what it measured, because that is counted.
+2. Add the file's line to `tools/checks/egress-allow.json`, with the hosts.
+3. Name its voices in `packages/server/src/voice/voices.ts`, one per language. A provider that does not take SSML
+   needs its own way to send text that can never be read as markup (`voice/ssml.ts`).
+4. Tests: `pnpm test packages/server/test/adapters` asks for the exact requests, the time limits, the second try,
+   the table of settings and no sound, text or key in any error; rewrite the cases of the requests for the new
+   provider and loosen none. `pnpm test packages/server/test/voice` asks that nothing is kept and that hostile text
+   and hostile answers do no harm.
+5. Before switching, change the two variables that `packages/server/test/live/speech.live.test.ts` asks for
+   (`missing`, near its top) to the new ones and run `pnpm test:live speech` with the new key: at most 12 % of the
+   words wrong in each language.
+6. Change the list of subprocessors and the privacy notice before a customer's sound reaches the new provider.
+
+## Add a screen to the shell
+
+The shell is the frame of the client: the menu, the user menu, Settings, the head of a page and the landing page. `docs/ARCHITECTURE.md`, "The shell (track TUI01)", says how it works. No file of the shell lists the modules, so most of what follows is written in your module's own files. The screen itself follows `docs/REQUIREMENTS.md` section 23.
+
+### 1. An entry of the menu, the user menu or Settings
+
+Call `registerShellEntries` (`packages/server/src/shell/registry.ts`) in your module's handler file, `packages/server/src/procedures/<module>.ts`, which `packages/server/src/procedures/index.ts` imports already. From `packages/server/src/procedures/connections.ts`:
+
+```ts
+registerShellEntries({
+  key: 'connections',
+  place: 'settings',
+  labelKey: 'connectors:menu',
+  icon: 'plug',
+  opens: { route: '/settings/connections' },
+  feature: 'connectors.core',
+  right: 'config.edit.workflows',
+  order: 90,
+});
+```
+
+- `key` is unique among all entries. A key that is taken is refused when the module loads.
+- `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`; the user menu draws the label alone, without an icon or a lock.
+- `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+- `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
+- `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
+- `order` sorts within a place, ascending; equal numbers by key.
+- `opens` is `{ route: '/...' }` for an address of the client (part 3), or `{ page: '<page key>' }` for a page of the company's app (place `menu` only). A `page` entry draws nothing itself: the company's own `nav_item` draws it, and the entry adds its number and its lock.
+- `packages/server/test/shell/entries.test.ts` writes out which keys each member gets. Add your entry there. `packages/server/test/shell/registration.test.ts` checks its texts and address.
+
+### 2. An icon
+
+A name is one of `NAV_ICON_NAMES` (`packages/config/src/nav-icons.ts`; Lucide's names in kebab case). Its picture is in `NAV_ICONS` (`packages/ui/src/layout/nav-icons.ts`), each imported by name. A new icon needs both: `packages/runtime/src/nav/icons.ts` does not compile while a name has no picture, and `packages/config/test/nav-icons.test.ts` holds the list between 60 and 90 names. A screen asks for a picture with `navIcon` of `@erp/runtime`, which answers undefined for an unknown name:
+
+```ts
+const Icon = navIcon('plug');
+```
+
+Cost: every picture is in the client's first load, about 0.1 kB each (81 cost 8.8 kB). The shell was 339.76 kB of the 350 kB of K6 at the end of TUI01 part A. Add a name only with the entry that needs it.
+
+### 3. A page with an address of its own
+
+Add one file to `apps/client/src/screens/`. Its name is the address: dots are slashes, and a part that begins with `$` is a parameter, read with `useParams({ strict: false })`. No route is written anywhere. The whole of `apps/client/src/screens/settings.connections.tsx`, the screen of `/settings/connections`:
+
+```tsx
+import { useTranslation } from '@erp/i18n';
+
+export { ConnectionsPage as default, loadData } from '../views/settings/connections';
+
+/** The loading text of the page while its data is slow. */
+export function Pending() {
+  const { t } = useTranslation('connectors');
+  return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+}
+```
+
+- `default` is the page.
+- `loadData` (optional, `PageDataLoader` of `apps/client/src/page-chunk.tsx`) reads what the page draws first. It checks for itself that the member may read it, and never throws an API error. It is not given the parameter of the address, so what depends on one is read by the page itself.
+- `entry` (`export const entry = '<entry key>'`) names the entry whose right the screen follows. It is needed for a page under another one (a detail page) and for a module sold apart, whose locked entry leads elsewhere.
+- `access` (`export const access = 'member'`) opens the page to every signed-in member (his own account).
+- Without `entry` and `access` the screen follows the entry whose address is this one. A file with neither, at an address no entry has, opens for nobody.
+
+`gateOf` (`apps/client/src/gate.ts`) only chooses what is drawn. The page's procedures still name their feature and right on the server and check again.
+
+### 4. A small number at an entry
+
+`number` of an entry with the place `menu`: Settings and the user menu draw no number, though it would be counted. 0 shows none, more than 100 counts as 100, and a number above 99 is drawn "99+".
+
+```ts
+number: {
+  textKey: 'inbox:list.unread',
+  count: (_ctx, known) => known.inboxUnread ?? 0,
+},
+```
+
+- `known` (`KnownCounts`) holds what `me.get` read anyway: `inboxUnread` (the notifications) and `approvalsOpen`. Take from it when you can.
+- Otherwise `count(ctx, known)` makes one indexed read at most. `me.get` is polled, so every read is paid again and again by every open window.
+- `textKey` is read to a screen reader and takes `count`: give it plural forms in the catalog (`unread_one`, `unread_other`). The key above shows the form; use one of your module's namespace that says what is counted.
+- A count that throws is left out and logged.
+
+### 5. A locked module
+
+A module that is sold apart is shown with a lock to a workspace that lacks it. From `packages/server/src/procedures/domains.ts`:
+
+```ts
+registerShellEntries({
+  key: 'domain',
+  place: 'settings',
+  labelKey: 'shell:domain.menu',
+  icon: 'globe',
+  opens: { route: '/settings/domain' },
+  feature: 'domains.custom',
+  right: 'customize',
+  order: 70,
+  soldApart: { aboutKey: 'shell:domain.about' },
+});
+```
+
+A lock is shown when all of this holds (`packages/server/src/shell/locks.ts`):
+
+- the workspace has none of the entry's features, and its billing stage is `ok` or `past_due`;
+- a public plan contains one of them;
+- the member holds the right, or is the billing user (who sees every lock); where the app lacks the record type of the right, holders of `customize`;
+- the setting `shell.modules.locked` is `show` (the default; staff set it for a preset, `hide` turns every lock off).
+
+The reason is `trial` when the plan in force has the module and the free trial leaves it out, else `plan`. A public plan in force that already has it, and staff switched it off, shows nothing. What a plan that is not public contains is not known here: on such a plan the reason is always `plan`, also where the plan has the module. The entry leads to `/module/<key>`, and so does the page of a `page` entry.
+
+The text of `aboutKey` says what the module does. It names no record, no count of anything of the workspace and no price (the page reads the prices itself), and with a list of features it must be true with any one of them.
+
+### 6. The head of a page and its buttons
+
+A page of the company's app has its head already. A screen of your own draws `PageHeader` and writes its buttons where they belong in its own tree:
+
+```tsx
+<PageHeader titleId="settings-title" title={t('settings.menu')} />
+```
+
+```tsx
+<MainAction
+  suggested
+  icon={NAV_ICONS.plus}
+  type="button"
+  className="ms-auto"
+  onClick={() => emit('create')}
+>
+  {t('newRecord')}
+</MainAction>
+```
+
+- `MainAction` is the one main button: on a desktop at the end of the title row, on a phone in the bar above the bottom bar. `PageAction` is a further button: in the title row before the main one, on a phone in the row under the title. All three are of `@erp/ui`.
+- Of several main buttons the last mounted one without `suggested` moves. If all are `suggested`, one moves only when it is alone. The others stay where they are written. Mark `suggested` what a page can do without (the list's "New record").
+- The moved button stands outside its `<form>` in the document: to submit, give `type="submit"` and `form="<form id>"`.
+- Content over the page or beside it (a drawer, a window, a preview) goes inside `InlineActions`, so that its buttons stay in it. `DrawerHost` and `ModalHost` do this already.
+
+### 7. A phone with a notch, and right to left
+
+- `apps/client/index.html` sets `viewport-fit=cover`. Whatever fills the screen or touches an edge keeps the safe area free with `env(safe-area-inset-…)`. The frame, `Sheet` and `AuthLayout` do; a new full-height part does it itself (see `SAFE_EDGES` in `packages/ui/src/components/ui/sheet.tsx`).
+- `start` turns with the direction and `translate-x` does not. Never put them together without an `rtl:` twin: `-translate-x-1/2 rtl:translate-x-1/2`.
+- `scan()` of `e2e/a11y/scan.ts` checks by itself, on each screen it scans, that every open window (a fixed dialog that is not a drawer) stands in the middle and inside the page, and that every switch's knob is inside its switch; then it runs axe. Call `scanBoth(page, label)` for your screen, in a spec of `e2e/a11y/`, to get both languages.
+
+### 8. Something on Today, and where a member lands
+
+Today is the page with the key `today` of the CRM template (`templates/crm/objects/pages.json`). What a member sees there is a block with a filter on `user.id`:
+
+```json
+{
+  "op": "eq",
+  "left": { "field": "0190f200-0000-7000-8000-000000011404" },
+  "right": { "var": "user.id" }
+}
+```
+
+(the task's assignee; it stands in the `filter` of a `figure` and of a `list`). A block whose record type or filtered field the member may not read is left out by the server.
+
+A member lands (`landingPageOf`, `packages/runtime/src/nav/landing.ts`) on the home page of their roles, else on Today, else on the first page of the menu; a page that does not open for them or is locked is passed over.
+
+### 9. Pictures for the owner's page
+
+`pnpm test:pictures` runs the files `e2e/pictures/<track>.shots.ts` and writes to `.tmp/pictures/<track>/`, which is not committed. Take `pictureFolder`, `SIZES`, `picture` (desktop or phone; it fails while the window has another size) and `drawMockups` from `e2e/pictures/pictures.ts`; `e2e/pictures/tui01a.shots.ts` is the example. It is not part of `pnpm verify`.
+
+```ts
+folder = pictureFolder('TUI01A');
+await page.setViewportSize(SIZES.desktop);
+await picture(page, folder, '01-today', 'desktop');
+```
+
+### 10. For whoever reviews a form
+
+Answer by running it:
+
+1. Opened and saved untouched: what is sent, and is it exactly what the server would do itself for a record made without the form?
+2. Does an untouched save of an edit change nothing (no field written, no default over a stored value, no empty over a limit)?
+3. For a procedure that takes limits, switches or options: is a missing or empty member never read as "no limit"?
+
+### Where other parts plug in
+
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.

@@ -70,6 +70,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // frontier is derived from them (a restored page with a stale hash is only read again).
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
+  // TWS5: the business profile and its pictures (their files are not in the database).
+  knowledge_profile: { restore: 'restore' },
+  knowledge_images: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
   // TKNW2: the tenant's own sections of the industry playbook are its configuration.
   knowledge_playbook_overrides: { restore: 'restore' },
@@ -107,6 +110,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // T15K: the tax setup and the tax registrations go back with the entities they describe.
+  tax_entity_settings: { restore: 'restore' },
+  tax_registrations: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -194,6 +200,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   experiments: { restore: 'keep' },
   experiment_units: { restore: 'keep' },
   experiment_events: { restore: 'keep' },
+  // TAB2: the figures of such a test are sums of what happened outside, never rewound.
+  experiment_totals: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
@@ -208,6 +216,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   webhook_deliveries: { restore: 'keep' },
   // TS9B: the definitions of stored totals and their state; a decision of staff is not rewound.
   totals_rollups: { restore: 'keep' },
+  // T15K: the VAT checks, a record of what was asked outside.
+  tax_vat_checks: { restore: 'keep' },
+  // TAS3: a recording its speaker removed must not come back with a restore, and one made after
+  // the snapshot must stay listed, so that the sweep still removes its sound.
+  voice_recordings: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

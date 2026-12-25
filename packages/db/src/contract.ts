@@ -185,6 +185,47 @@ export interface BillingNotice {
   key: string;
   kind: BillingNoticeKind;
 }
+/** The metric of `platform.meter_reports` (migration 0670): the AI tokens of a UTC month. */
+export type MeterMetric = 'ai_tokens';
+/** What the meter job has to do for one tenant and month (`platform_api.meter_due`). */
+export interface MeterDue {
+  tenantId: string;
+  metric: MeterMetric;
+  /** The first day of the UTC month, `YYYY-MM-DD`. */
+  month: string;
+  /** The use of the month. */
+  used: number;
+  /** The allowance as last noted; null when the row is stopped. */
+  allowance: number | null;
+  /** What should be reported: the use beyond the allowance, or what a stopped row is settled up to. */
+  owed: number;
+  reported: number;
+  /** The total an event under way reports up to; null when none is. */
+  pending: number | null;
+  planKey: string;
+  /** The row is open: its month runs and the tenant is billed beyond its allowance. */
+  live: boolean;
+  /** The metered item is known to be there for this subscription and plan. */
+  itemKnown: boolean;
+  /** The Stripe customer and subscription of the tenant's newest current subscription. */
+  customerId: string;
+  subscriptionId: string;
+}
+/** What is under way for a tenant and month (`platform_api.meter_claim`). */
+export interface MeterClaim {
+  reported: number;
+  /** The total to report up to; null: nothing to send. */
+  pending: number | null;
+  /** The customer the pending total is for; null when nothing is pending. */
+  customerId: string | null;
+  /** Pending for 23 hours or more: the event's identifier no longer protects a repeat. */
+  stale: boolean;
+  /**
+   * Part of `reported` went to another customer than the pending total is for, or to one that is
+   * not known: that customer's sum does not tell whether the event arrived.
+   */
+  otherCustomer: boolean;
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -361,6 +402,47 @@ export interface PlatformApi {
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
+  /**
+   * Brings the meter rows of the running UTC month in line with the limits of every active tenant:
+   * the only function that creates them (tenancy.md §3).
+   */
+  meter_open(): Promise<void>;
+  /**
+   * The meter rows of the running and the previous month with something to do, for at most `limit`
+   * tenants with an id above `after`, by tenant, then month. `INVALID_LIMIT`.
+   */
+  meter_due(limit: number, after?: string | null): Promise<MeterDue[]>;
+  /**
+   * Whether `meter_due` could list the tenant for its subscription: the newest current one has a
+   * customer and a subscription id at the payment provider.
+   */
+  meter_subscribed(tenantId: string): Promise<boolean>;
+  /** Notes the metered item (`<subscription id>:<plan key>`) that is there; no row: nothing. */
+  meter_item_noted(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    itemFor: string,
+  ): Promise<void>;
+  /**
+   * Fixes the total an event reports up to before it is sent, in the running month never above what
+   * the limits in force now allow, and answers what is pending now; null without a row and for a
+   * month before the previous one. `INVALID_METER`.
+   */
+  meter_claim(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    total: number,
+    customerId: string,
+  ): Promise<MeterClaim | null>;
+  /** The use up to `reported` was reported: never lowers, settles a pending total at or below it. */
+  meter_reported(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    reported: number,
+  ): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -399,6 +481,23 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * Stores what companies paid (`platform.revenue_entries`, migration 4312): at most 500 rows, each
+   * written once and never changed. The database finds the company and the person of a row itself.
+   * `added`: the rows that are new. `unknown`: rows of a subscription no company has; nothing is
+   * written for them. `INVALID_BATCH` refuses all.
+   */
+  revenue_put(rows: readonly RevenueRowInput[]): Promise<{ added: number; unknown: number }>;
+  /**
+   * `erp_admin` only. The entries of these persons and of these companies, each once, the oldest
+   * payment first; at most 500 ids of each (`INVALID_BATCH`).
+   */
+  revenue_of(userIds: readonly string[], tenantIds: readonly string[]): Promise<RevenueEntry[]>;
+  /**
+   * `erp_admin` only. When these persons made a workspace, those of deleted companies that paid
+   * included; at most 500 ids (`INVALID_BATCH`).
+   */
+  revenue_workspaces_of(userIds: readonly string[]): Promise<RevenueWorkspace[]>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
@@ -489,6 +588,11 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
+   * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -773,6 +877,17 @@ export interface PlatformApi {
    */
   database_endpoint(databaseId: string): Promise<string | null>;
   /**
+   * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
+   * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
+   */
+  database_touch(databaseId: string): Promise<void>;
+  /**
+   * The sealed `dispatch` credential of a database, for a process that runs the queue
+   * (`erp_dispatch` itself reads nothing here, tenancy.md §1.8); null when it has none and for a
+   * database of kind `restore`.
+   */
+  dispatch_endpoint(databaseId: string): Promise<string | null>;
+  /**
    * Takes requests from a bucket of an advertising platform and from the tenant's share of it, both
    * or neither: 0 when taken, else the milliseconds until the caller may ask again (at least 1).
    * `ADS_PACE_INPUT` for a cost below 1 or above `max`, a window outside 1 to 3,600 seconds, a
@@ -829,6 +944,37 @@ export interface PlatformApi {
   ads_manager_release(platform: AdsPlatformKey, leaseId: string): Promise<boolean>;
   /** Notes the first accepted request of a `ready` credential; false when nothing was to note. */
   ads_manager_verified(platform: AdsPlatformKey): Promise<boolean>;
+  /**
+   * Offers how a file of the tenant was read to the shelf of learned import profiles (migration
+   * 4030, track TIMPL1). `body` is a checked `LearnedBody` of `@erp/server`; `unfamiliar` its
+   * headers no dictionary knows. The same id again does nothing. `INVALID_OFFER` for anything
+   * out of its limits, `TENANT_NOT_FOUND` for an unknown or closed tenant, `TOO_MANY_OFFERS`
+   * when the tenant has 50 open ones or made 1,000 in all.
+   */
+  intake_profile_offer(
+    tenantId: string,
+    offerId: string,
+    offeredBy: string,
+    signatures: string[],
+    body: Json,
+    unfamiliar: string[],
+  ): Promise<void>;
+  /** The tenant's offers, newest first, also those of a closed tenant. */
+  intake_profile_offers_of(tenantId: string): Promise<IntakeProfileOffer[]>;
+  /**
+   * Withdraws the tenant's offer: its text goes, and the profile made from it too, unless another
+   * tenant offered the same text. An id nobody has is remembered, so that the offer is not taken
+   * when it comes later (`TOO_MANY_OFFERS` after 200 of them). An offer of another tenant:
+   * nothing, no error. `SHELF_BUSY` when the tenant's row is held for more than 5 seconds: nothing
+   * was changed, and the same call may be made again.
+   */
+  intake_profile_withdraw(tenantId: string, offerId: string): Promise<void>;
+  /**
+   * The published profiles that share a signature, the best match first; at most 20. Asked with
+   * more than 20 signatures, or with one that is not 64 lower-case hexadecimal characters, it finds
+   * nothing and says nothing: a caller with more tables than that asks more than once.
+   */
+  intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
 }
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
@@ -943,6 +1089,30 @@ export interface ExperimentUnitRow {
   seenAt: string;
   /** This call stored the row. */
   added: boolean;
+}
+
+/** An offer to the shelf of learned import profiles, as its own tenant sees it. */
+export interface IntakeProfileOffer {
+  id: string;
+  state: 'offered' | 'published' | 'rejected' | 'withdrawn';
+  /** The person of the tenant who offered it. */
+  offeredBy: string;
+  offeredAt: Date;
+  reviewedAt: Date | null;
+  reason: 'not_a_known_system' | 'looks_like_data' | 'duplicate' | 'wrong_mapping' | null;
+  /** The name staff gave the profile it stands behind. */
+  profileName: string | null;
+  /** Only while the state is `offered`. */
+  body: Json | null;
+}
+
+/** A published profile: nothing in it says who offered it, how many did, or when. */
+export interface IntakeProfile {
+  id: string;
+  name: string;
+  version: number;
+  signatures: string[];
+  body: Json;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -1157,6 +1327,51 @@ export interface EmailTenantInfo {
   resumedAt: Date | null;
 }
 
+/** What a row of `revenue_put` stands for; the last four take money back or return it. */
+export type RevenueSource = 'invoice' | 'refund' | 'refund_failed' | 'dispute' | 'dispute_won';
+
+/** One paid invoice line, or the part of a refund or dispute that falls on it (`revenue_put`). */
+export interface RevenueRowInput {
+  source: RevenueSource;
+  /** The id of the Stripe invoice (then the same as `invoice`), refund or dispute. */
+  sourceId: string;
+  /** The id of the invoice line. */
+  line: string;
+  /** The Stripe invoice the row belongs to. */
+  invoice: string;
+  /** The Stripe subscription of that invoice. */
+  subscription: string;
+  /** Signed, in minor units, without tax; a whole number other than 0. */
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  /** ISO times with their zone, as `periodFrom` and `periodTo`. */
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** One stored row of `platform.revenue_entries` (`revenue_of`); times are ISO in UTC. */
+export interface RevenueEntry {
+  source: RevenueSource;
+  /** Null once the company is deleted. */
+  tenantId: string | null;
+  userId: string | null;
+  /** When the company's oldest signup was made. */
+  signedUpAt: string | null;
+  amountMinor: number;
+  currency: string;
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** A workspace a person made (`revenue_workspaces_of`); the time is ISO in UTC. */
+export interface RevenueWorkspace {
+  userId: string;
+  signedUpAt: string;
+}
+
 /** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */
 export interface FxRateItem {
   /** `YYYY-MM-DD`. */
@@ -1224,6 +1439,7 @@ export type PlatformErrorCode =
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
+  | 'INVALID_METER'
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
   | 'DATABASE_NOT_ACTIVE'
@@ -1235,7 +1451,11 @@ export type PlatformErrorCode =
   | 'INVALID_COUNT'
   | 'INVALID_RANGE'
   | 'ADS_PACE_INPUT'
-  | 'ADS_MANAGER_INPUT';
+  | 'ADS_MANAGER_INPUT'
+  | 'TOO_MANY_OFFERS'
+  | 'INVALID_OFFER'
+  /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
+  | 'SHELF_BUSY';
 
 // ---------- write path (tenancy.md §5) ----------
 

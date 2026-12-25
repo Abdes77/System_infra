@@ -13,6 +13,8 @@ const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 /** The start of the current UTC hour. */
 const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The first day of the running UTC month, as the meter's rows are keyed. */
+const thisMonth = (): string => `${new Date().toISOString().slice(0, 7)}-01`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -27,6 +29,10 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  intake_profiles_by_signature:
+    'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+  meter_due:
+    'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -170,6 +176,49 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'k1:notice' },
     ],
   },
+  // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
+  // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on
+  // (ACROSS_TENANTS): its own case there. `meter_subscribed` trusts the tenant id, as
+  // `auth_subscription_seats`, and answers yes or no. The other three take the tenant id the meter job read
+  // from `meter_due`, as `billing_notice_sent`; B's ids of another kind name no row, and none is
+  // created.
+  meter_open: { args: [] },
+  meter_due: {
+    args: [
+      { type: 'int', value: () => 0 },
+      { type: 'uuid', value: () => null },
+    ],
+  },
+  meter_subscribed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  meter_item_noted: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'text', value: () => 'sub_k1:isolation' },
+    ],
+  },
+  meter_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+      { type: 'text', value: () => 'cus_k1' },
+    ],
+  },
+  meter_reported: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+    ],
+  },
   handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -249,6 +298,15 @@ export const functions: PlatformInputs = {
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
     trusted: FOREIGN,
   },
+  // The tenants of one database (migration 3022): as `sweep_tenants`, for one tenant database.
+  database_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    trusted: FOREIGN,
+  },
   job_cursor_get: {
     args: [
       {
@@ -269,6 +327,33 @@ export const functions: PlatformInputs = {
     args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
+  },
+  // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
+  // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
+  // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
+  // id. B's ids of another kind name no subscription and no stored invoice: both rows are counted
+  // as unknown and nothing is written.
+  revenue_put: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) =>
+          (['invoice', 'refund'] as const).map((source) => ({
+            source,
+            source_id: source === 'invoice' ? t.subscriptionId : `k1-re-${newId()}`,
+            line: 'k1-line',
+            invoice: t.subscriptionId,
+            subscription: t.subscriptionId,
+            amount_minor: source === 'invoice' ? 100 : -100,
+            currency: 'EUR',
+            paid_at: '2026-01-02T00:00:00.000Z',
+            period_from: '2026-01-02T00:00:00.000Z',
+            period_to: '2026-02-02T00:00:00.000Z',
+          })),
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+    ],
   },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
@@ -1274,6 +1359,20 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The touch of a dedicated database (migration 3020) sets one time on a database row and answers
+  // nothing. A's tenant id rides in that argument, which names no database: each swap changes nothing.
+  database_touch: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The sealed `dispatch` credential of one database (migration 3023), nothing of any tenant. A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  dispatch_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The advertising transport (TADHS06). The stops and the app's buckets belong to no tenant, so a
   // call carries A's id inside the bucket or account name and swaps it. `ads_pace_take` and
   // `ads_alarm_note` trust the server with the tenant id, like `usage_add`; the ids of B that name
@@ -1488,5 +1587,47 @@ export const functions: PlatformInputs = {
         swap: ['tenantId', ...FOREIGN],
       },
     ],
+  },
+  // The shelf of learned import profiles (TIMPL1S03, migration 4030, docs/design/part-40-changes.md
+  // section 7). The tenant id is the one the server passes, as for `billing_notice_sent`: with B's
+  // own id `_offer` and `_withdraw` act for B by contract, so only B's ids of another kind are
+  // swapped in there, which name no tenant. The offer id is swapped for that of B's open offer:
+  // offered again or withdrawn by A it does nothing and says nothing. `_offers_of` answers the
+  // tenant named its own offers.
+  intake_profile_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'uuid',
+        value: (t) => t.intakeOfferId,
+        id: 'intakeOfferId',
+        swap: ['intakeOfferId'],
+      },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId'] },
+      { type: 'text[]', value: () => `{${sha256('k1 signature')}}` },
+      { type: 'jsonb', value: () => ({ version: 1 }) },
+      { type: 'text[]', value: () => '{"k1 header"}' },
+    ],
+  },
+  intake_profile_offers_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  intake_profile_withdraw: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'uuid',
+        value: (t) => t.intakeOfferId,
+        id: 'intakeOfferId',
+        swap: ['intakeOfferId'],
+      },
+    ],
+  },
+  // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  intake_profiles_by_signature: {
+    args: [{ type: 'text[]', value: () => `{${sha256('k1 signature')}}` }],
   },
 };

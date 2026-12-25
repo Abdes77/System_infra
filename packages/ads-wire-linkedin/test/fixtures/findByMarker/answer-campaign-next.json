@@ -1,0 +1,43 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The page's sample of the search has a token for the next page. No group of this one is ours.",
+  "ctx": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "ab12",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "id": 610000002,
+          "name": "Winter",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "status": "DRAFT",
+          "runSchedule": {
+            "start": 1798761600000
+          },
+          "servingStatuses": ["STOPPED"]
+        }
+      ],
+      "metadata": {
+        "nextPageToken": "DgExampleToken_2"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}

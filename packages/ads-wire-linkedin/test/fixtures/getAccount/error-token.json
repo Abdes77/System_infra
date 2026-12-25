@@ -1,0 +1,30 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the code and the form of the body. The page has \"Invalid access token\" in its table for 401.",
+  "ctx": {},
+  "input": {},
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Invalid access token",
+      "status": 401,
+      "code": "INVALID_ACCESS_TOKEN"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "INVALID_ACCESS_TOKEN",
+      "message": "Invalid access token",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

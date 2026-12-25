@@ -111,6 +111,9 @@ const allowedMajor = {
   '@aws-sdk/s3-request-presigner': '3',
   // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
   'file-type': '22',
+  // Finds the tracks and the length of a sound, packages/server/src/voice/sound.ts only (TAS3S03a,
+  // design part 46 section 4.4; MIT).
+  'music-metadata': '13',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
   // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
@@ -147,6 +150,10 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Word files of @erp/intake-docs (TIMPU1S01; MIT), its text recognition left out by an override.
+  officeparser: '8',
+  // Draws PDF pages and re-encodes pictures in @erp/intake-docs (TIMPU1S01; MIT).
+  '@napi-rs/canvas': '1',
   // Zone offsets (only tzOffset) of @erp/intake (TIMPKS01; MIT, no dependencies).
   '@date-fns/tz': '1',
   // UTC context for date-fns parsing in @erp/intake, free of the process's zone (TIMPKS01; MIT).
@@ -157,6 +164,8 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // Registered domain of a host name, for the business keys of @erp/finder (TLFKS01a; MIT).
+  tldts: '7',
   // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
   // Guesses the encoding of a text file.
   chardet: '2',

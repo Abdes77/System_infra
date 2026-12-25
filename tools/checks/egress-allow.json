@@ -36,6 +36,10 @@
     "reason": "Peppol access point Storecove (track T15V): calls the fixed vendor host api.storecove.com, or the operator's STORECOVE_URL (environment), with the platform's own key, carrying UBL the platform built; no tenant setting chooses the host; redirects are refused"
   },
   {
+    "file": "packages/server/src/adapters/speech.ts",
+    "reason": "Azure Speech (track TAS3): POST of a sound or of a text to speak to the fixed vendor hosts <region>.api.cognitive.microsoft.com and <region>.tts.speech.microsoft.com, the region taken from the operator's AZURE_SPEECH_REGION (environment) only when it is on the adapter's list of EU regions, with the platform's own key only in a header; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },
@@ -66,5 +70,9 @@
   {
     "file": "packages/inbox-widget-client/src/browser.ts",
     "reason": "the entry of the website chat's script (TWEMS04): it runs in the visitor's browser, never on the server, and calls only the given API through the page's own fetch"
+  },
+  {
+    "file": "packages/intake-docs/src/process/host.ts",
+    "reason": "the reading process of documents (design part 40 D14; allowed by the owner on 22 December 2026): starts one Node child process from a fixed list of arguments, with an empty environment; host.ts itself makes no call. In the child, Node's permission model refuses JavaScript writing to files, reading others, processes and workers, but not native code; the canvas's own functions that open files by path, loading other native code, and connecting (net, tls, http, fetch, WebSocket) are closed in JavaScript only, so code that gets around it or takes over the canvas's native code has the rights of the server's user, its files and keys included; UDP (dgram), DNS questions (dns), listening and raw handles stay open; memory is looked at from outside and can pass maxMemory while the server is busy (492 MB measured with the server free, 645 MB with it held for 50 ms at a time, of 512); the time limit is counted in the child too, but does not reach native code that does not return"
   }
 ]

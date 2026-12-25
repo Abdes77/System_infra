@@ -32,7 +32,8 @@ type ThreatRow =
   | 'CF-7'
   | 'CF-8'
   | 'CF-10'
-  | 'CF-TS6A-1';
+  | 'CF-TS6A-1'
+  | 'CF-TS6C-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -56,6 +57,15 @@ const SURFACE: Record<string, Surface> = {
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
   portal_domain_resolve: at('CF-2'),
+  // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
+  // part of what `sweep_tenants` answers.
+  database_tenants: at('CF-TS6C-1'),
+  // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
+  // pg_temp last): sets one time, reads nothing.
+  database_touch: at('CF-TS6C-2'),
+  // CF-TS6C-3: the sealed `dispatch` credential of one database (track TS6C, migration 3023; pg_temp
+  // last): of no other role, and of no restored copy.
+  dispatch_endpoint: at('CF-TS6C-3'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
@@ -108,6 +118,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7: billing, signup and provisioning state of any tenant.
   billing_set_past_due: at('CF-7', 'recommended'),
   billing_event_once: at('CF-7', 'recommended'),
+  // CF-7 too: what a company paid (track TAB2, migration 4312; pg_temp last): rows written once,
+  // for the company the database finds by the Stripe subscription id the webhook passes.
+  revenue_put: at('CF-7', 'recommended'),
   signup_create: at('CF-7'),
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
@@ -135,6 +148,17 @@ const SURFACE: Record<string, Surface> = {
   billing_advance: at('CF-8'),
   billing_notices_claim: at('CF-8', 'recommended'),
   billing_notice_sent: at('CF-8', 'recommended'),
+  // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
+  // last): the rows of the month kept in line with the limits, and what is due per tenant with its
+  // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
+  // the tenant id the job passes, which the row recommends narrowing (a caller can make the job
+  // send too little or too much); `meter_subscribed` answers yes or no for the id the quota passes.
+  meter_open: at('CF-8'),
+  meter_due: at('CF-8', 'recommended'),
+  meter_subscribed: at('CF-8', 'recommended'),
+  meter_item_noted: at('CF-8', 'recommended'),
+  meter_claim: at('CF-8', 'recommended'),
+  meter_reported: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -276,6 +300,13 @@ const SURFACE: Record<string, Surface> = {
   ads_manager_store: at('CF-8'),
   ads_manager_release: at('CF-8'),
   ads_manager_verified: at('CF-8'),
+  // CF-8 too: the shelf of learned import profiles of track TIMPL1 (migration 4030; pg_temp last):
+  // offers made, listed and withdrawn by the tenant id the server passes; published profiles read
+  // by signature, which name no tenant. None of them publishes.
+  intake_profile_offer: at('CF-8'),
+  intake_profile_offers_of: at('CF-8'),
+  intake_profile_withdraw: at('CF-8'),
+  intake_profiles_by_signature: at('CF-8'),
 };
 
 /**
@@ -449,8 +480,10 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3)
-    // and the writers of the place catalogue (track TLFC, migrations 3900 and 3902).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
+    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
+    // nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -462,6 +495,9 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_database_id',
       'finder_removal_add',
       'finder_removal_take_back',
+      'meter_limits_changed',
+      'revenue_of',
+      'revenue_workspaces_of',
       'signup_create_staff',
     ]);
   });
@@ -1139,6 +1175,41 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(marked ?? {})).toEqual([false]);
       const [paid] = await rowsOf(q, 'signup_mark_paid', ['uuid'], [signupId]);
       expect(paid?.status).toBe('paid');
+      // What a company paid (migration 4312): a row is stored for B by B's Stripe subscription id;
+      // the answer is two counts, and the stored rows cannot be read.
+      const sub = `cf-sub-${newId()}`;
+      await rowsOf(
+        q,
+        'auth_subscription_save',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            plan: 'k1',
+            reference_id: w.b.ids.tenantId,
+            stripe_subscription_id: sub,
+            status: 'active',
+            seats: 1,
+          }),
+        ],
+      );
+      const invoice = `cf-in-${newId()}`;
+      const entry = {
+        source: 'invoice',
+        source_id: invoice,
+        line: 'cf-line',
+        invoice,
+        subscription: sub,
+        amount_minor: 100,
+        currency: 'EUR',
+        paid_at: '2026-01-02T00:00:00Z',
+        period_from: '2026-01-02T00:00:00Z',
+        period_to: '2026-02-02T00:00:00Z',
+      };
+      expect(await rowsOf(q, 'revenue_put', ['jsonb'], [JSON.stringify([entry])])).toEqual([
+        { added: 1, unknown: 0 },
+      ]);
+      expect((await q('select 1 from platform.revenue_entries')).code).toBe('42501');
     });
   });
 
