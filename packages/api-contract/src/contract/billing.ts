@@ -51,9 +51,15 @@ export const billingStatusSchema = z.object({
   portal: z.boolean().optional(),
   /**
    * The workspace has a current subscription; while it has none `billing.checkout` sells one, also
-   * after one that ended. Given only to the billing user.
+   * after one that ended. Given to the billing user; to anyone else only as `false`, when the
+   * workspace has a payment customer and pays for nothing any more.
    */
   subscribed: z.boolean().optional(),
+  /**
+   * The current subscription, a trial with a card too, is cancelled and ends at this time (ISO date);
+   * nothing is charged after it. Absent while it goes on and without one.
+   */
+  endsAt: z.string().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
 });

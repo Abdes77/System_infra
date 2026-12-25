@@ -1,6 +1,6 @@
 // The overview of a tenant: its addresses, plan, billing state, pinned template version and the
 // buttons that close it, export it and (once closed) delete it.
-import type { TenantDetail } from '@erp/api-contract-admin';
+import type { SubscriptionEnd, TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -40,6 +40,9 @@ async function downloadArchive(tenantId: string, fallbackName: string): Promise<
 
 const when = (iso: string | null, lang: string): string =>
   iso ? new Date(iso).toLocaleString(lang) : '';
+
+const subscriptionKey = ({ ended, at }: SubscriptionEnd) =>
+  ended ? (at ? 'overview.ended' : 'overview.endedNoDate') : 'overview.endsOn';
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -103,7 +106,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
             ? t('overview.locked')
             : billing.pastDueSince
               ? t('overview.pastDue', { since: when(billing.pastDueSince, i18n.language) })
-              : t('overview.paid')}
+              : billing.subscription
+                ? t(subscriptionKey(billing.subscription), {
+                    date: when(billing.subscription.at, i18n.language),
+                  })
+                : t('overview.paid')}
         </Fact>
         <Fact label={t('overview.template')}>
           {tenant.config && tenant.config.pins.length > 0

@@ -74,7 +74,7 @@ export {
   lockExemptFeaturesOf,
   tenantAllowance,
 } from './state.ts';
-export { customerOfTenant, subscriptionSeats } from './store.ts';
+export { customerOfTenant, subscriptionEndsAt, subscriptionSeats } from './store.ts';
 export {
   type CancelOutcome,
   type ChangePreview,

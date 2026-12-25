@@ -1,5 +1,6 @@
 // The trial as `/billing` shows it (TUI08, QU08.10): which kind it is, how many days are left and,
-// with a card, when it is charged. The days are the only thing counted here; no amount, no right.
+// with a card that was not cancelled, when it is charged. The days are the only thing counted here; no
+// amount, no right.
 import { useTranslation } from '@erp/i18n';
 import type { api } from '../../api';
 
@@ -55,7 +56,9 @@ export function TrialLines({ status }: { status: Status }) {
       <p className="m-0">
         {today ? t('trial.endsToday') : t('trial.daysLeft', { count: days, date })}
       </p>
-      {trial === 'card' ? <p className="m-0">{t('trial.charged', { date })}</p> : null}
+      {trial === 'card' && !status.endsAt ? (
+        <p className="m-0">{t('trial.charged', { date })}</p>
+      ) : null}
     </div>
   );
 }

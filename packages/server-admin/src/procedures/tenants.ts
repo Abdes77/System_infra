@@ -9,6 +9,7 @@ import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
+import { subscriptionEnd } from '../auth/subscription-end.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
@@ -248,6 +249,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     graceDays: row.grace_days,
     shutDays: row.shut_days,
   });
+  const subscription = await subscriptionEnd(id);
   const members = await listTenantMembers(id);
   const published = await getPublished(getTenantDb(id, 'admin'));
   const templates = published?.pins.length
@@ -269,6 +271,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       graceUntil: iso(runtime?.graceUntil),
       locked: stage === 'shut',
       billingUserId: runtime?.billingUserId ?? null,
+      ...(subscription ? { subscription } : {}),
     },
     features: runtime?.features ?? [],
     limits: runtime?.limits ?? {},

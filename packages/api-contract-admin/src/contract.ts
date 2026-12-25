@@ -45,6 +45,17 @@ export const tenantSummarySchema = z.object({
     .optional(),
 });
 
+/**
+ * A workspace's subscription that is over (`ended`, since `at`), or that is cancelled and runs until `at`
+ * with nothing charged after it. Absent in an answer: it goes on, there never was one, or the server is
+ * an older one. The billing state says `active` for all of these.
+ */
+export const subscriptionEndSchema = z.object({
+  ended: z.boolean(),
+  at: z.string().nullable(),
+});
+export type SubscriptionEnd = z.infer<typeof subscriptionEndSchema>;
+
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
 export const tenantDetailSchema = tenantSummarySchema.extend({
   planName: z.string(),
@@ -60,6 +71,7 @@ export const tenantDetailSchema = tenantSummarySchema.extend({
     graceUntil: z.string().nullable(),
     locked: z.boolean(),
     billingUserId: z.string().nullable(),
+    subscription: subscriptionEndSchema.optional(),
   }),
   features: z.array(z.string()),
   limits: z.record(z.string(), z.number()),
@@ -622,6 +634,7 @@ export const overridesSchema = z.object({
     billingState: z.enum(['trialing', 'active', 'past_due', 'restricted', 'shut', 'closed']),
     /** The end of a trial (a card-less trial's, or a trialing subscription's); null otherwise. */
     trialEndsAt: z.string().nullable(),
+    subscription: subscriptionEndSchema.optional(),
     /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
     policy: z.string().nullable(),
     /** The policy the tenant follows: its override, else its plan's, else `default`. */
