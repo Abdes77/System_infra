@@ -6924,3 +6924,63 @@ Deploy: no migration, no variable, no start-up check, no online step.
 - Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
   for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
   again, so 5984's statement has to be sent again after the next release.
+
+## Final build, track TIMPVJ
+
+Reading from Jobber: the connector `jobber` and the source `jobber`
+(`docs/ARCHITECTURE.md`, "Reading from Jobber (track TIMPVJ)"). Nothing changes for people using the app:
+`intake.jobber` is off and nothing starts a read. No migration, no procedure, no job, no screen. No file was
+copied; one development dependency, `graphql` (MIT), for the made-up Jobber and its checker.
+
+| Step | What | Result |
+| --- | --- | --- |
+| TIMPVJS01 | What exists, the facts of Jobber and where each comes from | done, reviewed |
+| TIMPVJS02 | The documents as text, their cost, a schema that refuses a wrong name | done, reviewed |
+| TIMPVJS03 | The made-up Jobber | done, reviewed |
+| TIMPVJS04 | Fields, cells and notices | done, reviewed |
+| TIMPVJS05 | The connector, the feature key, the texts | done, reviewed |
+| TIMPVJS05b | Repairs of fields and cells (added) | done, reviewed |
+| TIMPVJS06 | The source: plain lists, users, fields, failures, waits | done, reviewed |
+| TIMPVJS07a | The source: quote lines and client notes | done, reviewed |
+| TIMPVJS07b | The source: what changed, and the kit | done, reviewed; full `pnpm verify` exit 0 in 3648 s |
+| TIMPVJS08 | Harden | done, independently reviewed; full `pnpm verify` exit 0 in 2945 s; TIMPVJ-P1 open at high in shared code |
+| TIMPVJS09 | Acceptance and the live test file | done, reviewed; full `pnpm verify` exit 0 in 3897 s |
+| TIMPVJS10 | Documents | this section |
+
+| Measure | Target | Reading (TIMPVJS09, against the made-up Jobber only) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 915 rows, 0 missing, 0 repeated; 34 pages, 34 stops | target met |
+| KIMP21: only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | 0 and 0 (1,633 requests) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted; the JSON `\u` form not covered | target met, see "Open" |
+| K6 bundle | not worse than at the start | start: shell 321.44 kB; merge base b069e2035: 319.8 kB; end: 319.83 kB, navigation p95 94.4, 86.6 and 82 ms in three runs | target met |
+
+Commands that prove it: `pnpm verify`; `pnpm test packages/server/test/intake/sources`;
+`pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; `pnpm kpi:k6 --gate`;
+`pnpm test:live intake-jobber` (skipped: no token).
+
+**Not verified.** Nothing was checked against Jobber. Open facts, above all: every name of a field, type and
+argument; whether an unfiltered list holds archived rows and leads; whether the filter and the sort by
+`updatedAt` work as written; the scope names; the form of ids and cursors; the words for a hidden object and the
+codes of errors; the token answer and its rotation.
+
+**Q40.237 narrowed:** notes are read on clients only; the others are only counted, as an upper bound.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_JOBBER_CLIENT_ID`, `OAUTH_JOBBER_CLIENT_SECRET`);
+intake.jobber is granted to no workspace before the terms are answered and TIMPVH and TIMPVGS10a are in main, and
+TIMPVJ-P1 is repaired there.
+
+Frozen clauses changed: none
+
+**Tests that failed once, outside the track.** `packages/server-admin/test/audit-usage/audit-usage.test.ts`
+(TIMPVJS07b) and `packages/server/test/background/totals-plan.test.ts` (TIMPVJS09) each failed in one full run and
+passed alone and in the next full run. Neither was tried on `origin/main`.
+
+**Open:**
+
+- TIMPVJ-P1, high, shared code: one odd answer of a token address, or a wrong client secret of ours, marks
+  connections as signed out for good (`autobuild/FINDINGS.md`, with TIMPVJ-P3 to P15 at medium and low).
+- The JSON `\u` form of a token, medium (TIMPVGS10a). The workflow gap (TIMPVH).
+- The terms of Jobber, the developer app, the test account and the live check: `docs/HUMAN_TODO.md`, 12.TIMPVJ-1
+  to 12.TIMPVJ-7.
+- For TIMPVW: ask `fields` anew in every run, compare the account before each slice, bound restarts and pages.
+- No screen: the list is in `autobuild/reports/TIMPVJS10.md`.

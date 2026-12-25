@@ -11241,3 +11241,72 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Reading from Jobber (track TIMPVJ)
+
+The second vendor of "Reading from a connected platform (track TIMPV1)", which says how a source and its runner
+work. Nothing in the app starts a read yet, and `intake.jobber` is off. **Nothing here was checked against
+Jobber**: names, paths and numbers come from `autobuild/reports/TIMPVJS01.md` and `TIMPVJS02.md`, and every proof
+runs against a made-up Jobber.
+
+| File in `packages/server/src/` | Holds |
+| --- | --- |
+| `connectors/types/jobber.ts` | the connector: the sign-in, the constant documents, the reading of an answer |
+| `intake/sources/jobber.ts` | the source: the order of reading, the cursors, changes, long lists, users |
+| `intake/sources/jobber-fields.ts` | the columns of each object, the cells and the notices about them; pure |
+
+**Connector and sign-in.** One host, `api.getjobber.com`. Every operation (`import_page`, `import_rest`,
+`import_fields`, `import_account`, and `current_account` for the test of a connection) is a POST to `/api/graphql`
+whose `query` is one of the constant texts of `JOBBER_DOCUMENTS`. An input chooses among them through closed sets
+or goes, checked, into a variable (cursor, page size, time, the id of one parent); none becomes part of a text.
+The sign-in is the platform's OAuth 2 code flow with PKCE (`/api/oauth/authorize`, `/api/oauth/token`), client id
+and secret in the body, no scope sent and no revoke address. Jobber reportedly rotates the refresh token; the
+platform keeps the new one, and the old one when an answer brings none. There is no secret a person can paste.
+
+**Ten objects**, in the order they are read: `clients`, `properties`, `requests`, `quotes`, `quote_lines`, `jobs`,
+`visits`, `invoices`, `users` (the activated list, then the deactivated one) and `client_notes`. Custom fields are
+asked by object and kind, one call a page. A page asks 50 rows, one call, at least 150 ms apart.
+
+**Long lists.** A page of parents carries the first 20 lines of each quote (20 quotes a page at size 50) or the
+first 10 notes of each client. A parent with more waits in the cursor and is read on by itself, one call a page,
+until its list ends, before the next page of parents. Tags of a client (20), assigned users of a visit (10) and
+jobs of an invoice (10) are not followed; a cut list is counted (`list_cut`).
+
+**What changed.** `clients`, `requests`, `quotes` and `invoices`: Jobber filters by `updatedAt`, asked from one
+second before the time of the last read. `jobs` have no such filter: they are asked newest first and the read
+stops after the first page that holds an older row. The other five objects are read whole each time.
+
+**Waits.** Each page of rows reckons from `extensions.cost` how long Jobber's pool needs until it holds what the
+query asked for again, and hands it to the runner as `waitMs`. `THROTTLED` inside a good answer is `rate_limited`,
+or `too_large` when the query costs more than the whole pool; HTTP 429 is `rate_limited` too. `fields` and `users`
+hand on no wait. At 250,000 clients, the runner's limit for one object, a read is 5,000 pages of 3,350 points at
+500 points a second: about 9.3 hours, if Jobber charges what we reckon. This is reckoned, not measured. Other
+objects of the account and the job's own pauses come on top.
+
+**Errors inside a good answer.** An answer that holds errors never gives rows: `UNAUTHENTICATED` is `signed_out`,
+`INTERNAL_SERVER_ERROR` `unavailable`, the words "hidden due to permissions" `not_allowed`, anything else
+`refused`; `errors` that is no list is `bad_answer`. A refusal by Jobber of a request that carried a cursor is
+`cursor_expired`, and the object is read anew. A readable body with a status other than 200 is no answer.
+
+**Left out.** Notes are read on clients only; those of requests, quotes, jobs, invoices and visits are counted.
+Lines are read of quotes only; those of jobs, invoices and visits are counted. The value of a custom field of kind
+LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/reports/TIMPVJS10.md`.
+
+**Known limits** (`autobuild/reports/TIMPVJS08.md` and its review):
+
+- Whether an unfiltered list holds archived rows and leads is not known. If not, they are missing without a number.
+- A row that joins and one that goes between the same two pages hide each other, and a row already read that moves
+  behind our place hides an unchanged one. Only a full read brings it.
+- The same holds for `fields`: a definition that goes and one that joins in one gap keep the sum, so an untouched
+  one can be left out without a notice.
+- `order_unsure` compares the rows within one page only. Should Jobber ignore the sort, a read of changes of jobs
+  can lose changed jobs without a word.
+- A custom value names its field by the label only. **TIMPVW must ask `fields` anew at the start of every run, one
+  of changes too**; a list saved by an earlier run can put a value into another field's column.
+- One row or nested object the app may not read ends that object with `not_allowed`; nothing says which row.
+- `parent_gone` is no proof of a deletion; no caller may delete a record because of it.
+- TIMPVW must also compare `account` before each slice, and bound the restarts after `cursor_expired`.
+- Two cursors in turn, or new ones for ever, end only at the runner's limits (`fields` and `users` end at 200 and
+  1,000 pages of their own). More than 6,000 parents in a row without a line or note, at size 1, are `bad_answer`.
+- A refresh whose answer is lost after a rotation needs a new sign-in. A removed connection leaves the grant at
+  Jobber. A workflow step can call the operations until TIMPVH.
