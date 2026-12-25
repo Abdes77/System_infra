@@ -1,9 +1,19 @@
 // What is judged against the recorded answers of `test/recorded/<key>/`. The step that builds a request
 // adds it here and takes its key out of `open.json`.
-import type { WireAnswer, WireRequest, WireResponse } from '@erp/posts';
+import type {
+  Prepared,
+  SendMedia,
+  SendPlan,
+  WireAnswer,
+  WireRequest,
+  WireResponse,
+} from '@erp/posts';
 import { NO_ACCOUNT_FACTS } from '@erp/posts';
+import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
 import { accounts, facts, readAccounts, readFacts } from '../../src/accounts.ts';
 import { figures } from '../../src/figures.ts';
+import { prepare, readPrepare } from '../../src/picture.ts';
+import { publish, readPublish } from '../../src/post.ts';
 import type { RequestKey } from './keys.ts';
 
 export interface Recorded {
@@ -29,6 +39,47 @@ const counted = (ids: readonly string[], needs: readonly string[]): Recorded => 
   build: () => figures.request(ACCOUNT, ids),
   read: (r) => figures.read(r, ids),
   needs,
+});
+
+const image = (n: number) => `urn:li:image:EXAMPLE${n}`;
+const UPLOAD = 'https://www.linkedin.com/dms-uploads/EXAMPLE1/uploaded-image/0?ut=EXAMPLE';
+const doneWith = (more: Partial<Prepared>): Prepared => ({
+  kind: 'prepared',
+  values: {},
+  draftId: null,
+  addresses: {},
+  keptUntil: null,
+  ...more,
+});
+const planned = (more: Partial<SendPlan>): SendPlan =>
+  planOf('1000001', { text: 'Example text', ...more });
+const pictures = (...alts: string[]): SendMedia[] =>
+  alts.map((alt, i) => mediaOf({ mediaId: `m${i + 1}`, alt }));
+const uploaded = (count: number): Record<string, string> =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [
+      [`image.${i}`, image(i + 1)],
+      [`sent.${i}`, '1'],
+    ]).flat(),
+  );
+
+const prepared = (t: SendPlan, done: Prepared, needs: readonly string[]): Recorded => ({
+  build: () => prepare(t, done),
+  read: (r) => readPrepare(r, t, done),
+  needs,
+});
+const posted = (t: SendPlan, done: Prepared): Recorded => ({
+  build: () => publish(t, done, 'attempt-1'),
+  read: (r) => readPublish(r, t, done),
+  needs: ['headers.x-restli-id'],
+});
+const ready = (count: number): Prepared => doneWith({ values: { ...uploaded(count), ready: '1' } });
+const THREE = planned({ media: pictures('First', 'Second', 'Third') });
+const ONE = planned({ media: pictures('First') });
+const STARTED = doneWith({
+  values: { 'image.0': image(1) },
+  addresses: { 'image.0': UPLOAD },
+  keptUntil: '2027-01-15T08:00:00.000Z',
 });
 
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
@@ -60,4 +111,21 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     ['urn:li:share:7000000000000000001', 'urn:li:ugcPost:7000000000000000004'],
     ['body.elements', 'body.elements.0.share', 'body.elements.1.ugcPost'],
   ),
+  'image.start': prepared(ONE, doneWith({}), ['body.value.uploadUrl', 'body.value.image']),
+  'image.upload': prepared(ONE, STARTED, []),
+  'image.status': prepared(
+    THREE,
+    doneWith({ values: uploaded(3) }),
+    [1, 2, 3].flatMap((n) => [`body.results.${image(n)}.id`, `body.results.${image(n)}.status`]),
+  ),
+  'post.text': posted(planned({ text: 'Example text (one) #MyTestTag' }), doneWith({})),
+  'post.article': posted(
+    planned({
+      link: { url: 'https://example.com/page?ref=abc', title: 'Example title' },
+      media: pictures('Example alternative text'),
+    }),
+    ready(1),
+  ),
+  'post.picture': posted(ONE, ready(1)),
+  'post.pictures': posted(planned({ media: pictures('First', 'Second') }), ready(2)),
 };

@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/version/article-ads-integrations?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The sample of the page has a description, which we do not send, and no thumbnailAltText, which its table names.",
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/posts",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0",
+      "content-type": "application/json"
+    },
+    "body": {
+      "author": "urn:li:organization:1000001",
+      "commentary": "Example text",
+      "visibility": "PUBLIC",
+      "distribution": {
+        "feedDistribution": "MAIN_FEED",
+        "targetEntities": [],
+        "thirdPartyDistributionChannels": []
+      },
+      "lifecycleState": "PUBLISHED",
+      "isReshareDisabledByAuthor": false,
+      "content": {
+        "article": {
+          "source": "https://example.com/page?ref=abc",
+          "title": "Example title",
+          "thumbnail": "urn:li:image:EXAMPLE1",
+          "thumbnailAltText": "Example alternative text"
+        }
+      }
+    }
+  }
+}

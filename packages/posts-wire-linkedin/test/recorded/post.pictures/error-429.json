@@ -1,0 +1,21 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows this body or a retry-after header.",
+  "answer": {
+    "status": 429,
+    "headers": {
+      "retry-after": "60"
+    },
+    "body": {
+      "message": "Too many requests",
+      "status": 429
+    }
+  },
+  "error": {
+    "class": "later",
+    "code": "rate",
+    "retryAfterMs": 60000
+  }
+}
