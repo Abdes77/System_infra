@@ -2534,7 +2534,10 @@ The workspace needs the feature key `signin.sso`. There is no screen yet: an adm
 
 A person whose account exists already gets a six-digit code by mail at their first sign-on. To make
 company sign-on the only way in, `signin.policySet` with `policy.ssoRequired` and
-`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`).
+`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`). The rule and its connection
+then stay in force also when the plan loses `signin.policy` or `signin.sso`; without the keys the
+connection can be listed and removed (`signin.ssoList`, `signin.ssoRemove`) and the rule loosened
+(`signin.policyLoosen`), not edited.
 
 ## Give a tenant a SCIM token
 

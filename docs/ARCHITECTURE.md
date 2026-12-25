@@ -3310,9 +3310,8 @@ also not by a link made just before or by a call already running.
 
 - Network allow-list (track T12F): a tenant may limit the ranges its members use the workspace from
   (`docs/contracts/tenancy.md` §6.2). The list is one row per tenant in `tenant.network_policy`
-  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies only while
-  the tenant holds the feature key `signin.network` (off by default; billing stages never take it
-  away). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
+  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies whatever
+  the plan says: the feature key `signin.network` only opens its editor (J-3). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
   `network.ts` reads addresses and ranges, and the address comes from `trustedClientIp`
   (`middleware/client-ip.ts`: the configured header or hop count, no fallback; an unreadable address
   is in no range). Order of checks in `authenticate` (`middleware/session.ts`): no session `401`,
@@ -3330,8 +3329,8 @@ also not by a link made just before or by a call already running.
   `/api/v1` (signed file links, webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
   (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
-  With the key off a stored list is kept and both procedures still work, so it can be repaired; with
-  the key off and no list they answer `NOT_FOUND`.
+  With the key off, in a read-only or shut workspace and from a support session (which gives a reason) a
+  stored list can only be emptied; with the key off and no list both answer `NOT_FOUND`.
 
 Company sign-on (OpenID Connect and SAML) and the directory feed (SCIM) are in "Company sign-on and
 directory provisioning (track T12E)" below. Every OpenID Connect connection has a redirect address
@@ -6954,9 +6953,10 @@ replaces its statements where they differ.
 - `BUILT_METHODS` (`packages/server/src/auth/signin-methods.ts`): what the code can serve. A name in
   `SIGNIN_METHODS` that is not built is dropped with a warning. `deployedMethods()` is the two
   together.
-- Feature keys `signin.methods` (a tenant's host accepts the deployed first factors) and
-  `signin.policy` (the tenant's stored policy row counts). Both start off. With neither, a tenant
-  stays on the emailed code.
+- Feature keys `signin.methods` (the host of a tenant without a stored policy accepts the deployed
+  first factors) and `signin.policy` (the editor of the policy). Both start off. With neither and
+  without a stored policy, a tenant stays on the emailed code. A stored policy counts whatever the
+  keys say (J-3).
 
 **`effectivePolicy(row, features, deployed)`** (`packages/server/src/auth/signin-policy.ts`) is the
 one function that says what a host accepts:
@@ -6964,16 +6964,21 @@ one function that says what a host accepts:
 | Host | Features | Result |
 | --- | --- | --- |
 | platform address | (none) | deployment dormant: legacy (emailed code, 30 days). Otherwise `email-code` plus the deployed first factors, default limits, second factor optional |
-| tenant host | neither key | legacy policy |
-| tenant host | `signin.methods` only | default policy; methods cut to `email-code` plus the deployed first factors |
-| tenant host | `signin.policy` only | the stored row, cut to `email-code` alone (no first factor is deployed for it) |
-| tenant host | both keys | the stored row, cut to `email-code` plus the deployed first factors; an empty result becomes `email-code` |
+| tenant host, no stored row | neither key | legacy policy |
+| tenant host, no stored row | `signin.methods` | default policy; methods cut to `email-code` plus the deployed first factors |
+| tenant host, no stored row | `signin.policy` only | default policy, cut to `email-code` alone |
+| tenant host, stored row | any | the stored row, its methods cut to those deployed. None left: nobody can sign in, except that a row of `sso` alone without an active connection accepts `email-code` |
 
-`required` second factor falls back to `optional` unless `totp` or `passkey` is deployed. The method
-cut is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a session (T05S14a F1):
-`signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session proven only by a method
-that was since switched off (or whose tenant lost `signin.methods`), without an extra statement. The
-row is kept: switching the method back on revives the session within its own limits. A support
+A stored `required` second factor stays `required`, also where no second factor is deployed. Such a rule
+cannot be saved (`totp` must be deployed; an accepted method must be); one that exists already is reported
+by readiness (`signin-rule-unmet`, `auth/unmet-rules.ts`), named by `pnpm signin:rules`, and loosened with
+`signin.policyLoosen`, by an admin still signed in or by a support session with a reason. The method
+cut of a host without a row is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a
+session (T05S14a F1): `signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session
+proven only by a method that was since switched off (or whose tenant lost `signin.methods`). It asks with
+the plan's features also where a billing state takes them away, and, where the keys refuse the session, the
+stored row (`savedPolicyRow`, 30 s per process, `acceptedByRow`); an ordinary request sends no statement
+more. The row is kept: switching the method back on revives the session within its own limits. A support
 session is never cut. The part of the policy kept in the tenant's row is applied by
 `signin_sessions_apply_policy` after `signin.policySet` (outbox event `signin.policy_changed`,
 `packages/server/src/cron.ts`).
@@ -7015,7 +7020,7 @@ and every procedure answers `SIGNIN_REQUIRED` until the first correct code repla
 (403, `packages/api-contract/src/errors.ts`) has reason `second-factor`, `fresh` or `policy`.
 
 **Procedures** (`packages/server/src/procedures/signin.ts`, contract `signin.ts`): `signin.policyGet`,
-`signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
+`signin.policyLoosen`, `signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
 `signin.sessionsEnd`, `signin.account`, `signin.devices`, `signin.deviceEnd`,
 `signin.devicesEndOthers`; `GET /api/signin/options`; `me.get` carries `signIn` (optional).
 Staff: admin `signin.authenticatorRemove` (`packages/server-admin/src/procedures/signin.ts`), for
@@ -10150,13 +10155,13 @@ record of the workspace, and no uncached read on the platform database. Every re
 lock, a feature switched off or a closed workspace acts on the next request of a key (a feature switched on may
 take the 30 s of the cache); the key's row, the role and the configuration version are read on every request.
 **Networks:** an accepted credential, of whatever kind, is held to the allow-list of track T12F by the same
-`networkRefuses`, feature key, cached reader and client address as a member's session (tenancy.md §6.8), and in the
+`networkRefuses`, cached reader and client address as a member's session (tenancy.md §6.8), and in the
 same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller's own rate, the role, the path, the
 payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
 was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
 call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
 metric or quota, and not in the key's rate. A failed read of the list ends the request with an error. A workspace
-without `signin.network` pays no statement.
+pays one read of its list per process in 30 s.
 **A moving workspace or a lost database** answers as on `/api/rpc` (sections 4 and 11), in the plain shape:
 `503 TENANT_MOVING` when the tenant's database refuses the request (a write while it is `read_only`; everything
 while it is `moved`, `incoming` or `restored`), `503 SERVICE_UNAVAILABLE` when a connection fails, whichever read
@@ -10406,7 +10411,8 @@ Everything below is the code as built. No screen exists (`autobuild/UI_DEFERRED.
 - Every outgoing call of OpenID Connect goes through `ssoFetch` (`sso/fetch.ts`), bound to the
   egress gate: https, port 443, public addresses, no redirect, 10 seconds, the issuer's host and the
   hosts its discovery document names. SAML makes no outgoing call.
-- Routes on a workspace's own host while the tenant holds `signin.sso`, else 404
+- Routes on a workspace's own host while the tenant holds `signin.sso`, or its stored policy requires
+  company sign-on or accepts nothing else (`reliesOnSso`, J-3), else 404
   (`routes/sso.ts`): `GET /api/sso/start`, `GET /api/sso/oidc/callback/<connection id>`,
   `POST /api/sso/saml/acs`, `GET /api/sso/saml/metadata/<id>` and `POST /api/sso/confirm`.
   `/api/sso/*` is limited to 60 requests a minute per address and hostname.
@@ -10469,10 +10475,11 @@ answer goes to the workspace only, never to a provider. Design 2.18 still names 
   host of the request, and looks at the connection again once the row exists. Such a session is never
   handed over and cannot change the authenticator.
 - `sso` is in `SIGNIN_FIRST_FACTORS`, not in `SIGNIN_METHODS`: the deployment does not switch it. A
-  tenant accepts it while it holds `signin.sso` and has an active connection, and it counts as the
-  second factor too.
-- The policy may require it (`sso_required`, counted only with `signin.policy` and an active
-  connection): `mustUseSso` names the members of a verified domain other than the break-glass member
+  tenant accepts it while it has an active connection and holds `signin.sso` or a stored policy that
+  relies on it (above), and it counts as the second factor too. Without the key the daily look at the
+  domains goes on for such a policy, and a directory token not revoked still keeps people from joining
+  by themselves (`ensureMembership`).
+- The policy may require it (`sso_required`, counted with an active connection, whatever the keys): `mustUseSso` names the members of a verified domain other than the break-glass member
   (`breakGlassUserId`), and `satisfies(policy, methods, user?)` refuses their sessions without `sso`.
   The policy reads the tenant's features with `tenantFeaturesOf`.
 

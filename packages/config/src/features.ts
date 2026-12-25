@@ -222,17 +222,17 @@ export const FEATURES = [
   {
     key: 'signin.methods',
     description:
-      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; a saved sign-in policy keeps its own methods without it; off unless granted",
   },
   {
     key: 'signin.policy',
     description:
-      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; a saved policy stays in force without it; off unless granted',
   },
   {
     key: 'signin.sso',
     description:
-      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; a saved policy that relies on it keeps it; off unless granted',
   },
   {
     key: 'signin.scim',
@@ -353,7 +353,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; a saved list stays in force without it; off unless granted',
   },
   {
     key: 'ai.history',

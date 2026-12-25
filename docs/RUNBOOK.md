@@ -420,6 +420,7 @@ no code is shown.
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 | `client-address-missing` | A sign-in request reached the client app without a usable client address and its count still runs (ten minutes for an emailed code, one minute for a password). Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). Let no automation act on this code: whoever can reach the app past the proxy can raise it. |
+| `signin-rule-unmet` | A workspace has a saved sign-in rule this deployment cannot meet: it accepts only methods that are not in `SIGNIN_METHODS`, or requires a second factor without `totp`. The rule stays in force, so people cannot sign in there. Until a process has looked at every workspace it gives no code. | Run `pnpm signin:rules` to see which workspaces; put the method back, or help them as in "A workspace whose sign-in rule nobody can meet". |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
@@ -1723,8 +1724,15 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
 - **Never remove `totp` from `SIGNIN_METHODS` once anyone has enrolled an authenticator**, and going
   back to dormant (an empty `SIGNIN_METHODS`) counts as removing it. The authenticator routes then
   answer 404 while the rule that a person with an authenticator needs the second factor still holds,
-  so that person can sign in only with a passkey. The API logs a warning at start when
+  so that person can sign in only with a passkey. A workspace that requires a second factor goes on
+  requiring it too: whoever has none yet stays outside. The API logs a warning at start when
   `SIGNIN_METHODS` is set without `totp`.
+- **Before removing any method**, run `pnpm signin:rules --methods <the new list>` (or `none`): it names
+  the workspaces whose saved rule the new list cannot meet. A saved rule never becomes a looser one by
+  itself, so agree a change with those workspaces first.
+- **Taking `signin.policy`, `signin.methods`, `signin.sso` or `signin.network` away** locks the editor
+  only. What a workspace saved stays in force: its policy, its network list, and company sign-on where its
+  policy requires it or accepts nothing else. An override `false` releases nobody.
 - **`AUTH_SECRET` changed:** everyone is signed out and every authenticator becomes unusable (its
   secret is encrypted with it); people need a staff removal (below) and enrol again. Change it only
   if it leaked, and announce it.
@@ -2430,8 +2438,8 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 
 ## Network allow-lists (track T12F)
 
-A workspace with the feature key `signin.network` and a saved list is reachable for its members only
-from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
+A workspace with a saved list is reachable for its members only from the listed ranges, also when its
+plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
 stop. There is no screen yet: the admin of the
 workspace calls `signin.networkGet` and `signin.networkSet` through the API.
@@ -2440,19 +2448,27 @@ workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 
 1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
    know (their account's address), not on an unverified message: this removes a protection.
-2. In the staff application (permission `plans.write`) look up the tenant's override of
-   `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
-   `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
-3. After at most 30 s the list is kept but not checked, for its API keys neither. The admin signs in, calls `signin.networkGet`,
-   reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
-   `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
-   the caller's own address is refused, also now.
-4. Set the override back to what step 2 showed: `overrides.setFeature` with `enabled: true` if it
-   was on, or `enabled: null` if there was none (the plan holds the key). While no plan holds the
-   key, `null` leaves the list unchecked and the workspace open to every network. After at most
-   30 s the `active` of `signin.networkGet` is `true` again.
+2. Open a support session of that admin in the staff application. It is not checked against the list.
+   There is no screen yet: in it, call `signin.networkGet`, note the ranges it shows, then
+   `signin.networkSet` with `{ cidrs: [], version, reason }`: the `version` it showed and why you do it, in
+   words the workspace may read (it stands in the workspace's own audit log, beside your name). A support
+   session can only empty the list, never save one.
+3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, calls
+   `signin.networkGet`, reads the `address` it shows and saves the corrected list (a sign-in no older than
+   15 minutes). A list that does not hold the caller's own address is refused. This needs the key
+   `signin.network`; without it the workspace stays without a list.
 
-A support session is not checked against the list, and may not save it.
+Switching the key off for the tenant does not help: the list stays in force.
+
+### A workspace whose sign-in rule nobody can meet
+
+`pnpm signin:rules` names it (`methods`, `second-factor` or `no-method`), or an admin reports it. Check who
+asks as above. Then, in a support session of an admin, call `signin.policyGet`, note what it shows, and
+`signin.policyLoosen` with `{ version, drop, reason }`. `drop` holds only what is needed: `methods` (the
+emailed code is accepted too), `secondFactor` (no longer required), `ssoRequired` (nobody has to use company
+sign-on) or `limits` (the usual session limits, where longer). It never makes a rule stricter and ends no
+session, and the reason stands in the workspace's audit log. It works without the key `signin.policy` and in
+a read-only or shut workspace; an admin who is still signed in can do the same without a reason.
 
 ### The trusted header
 
@@ -2938,7 +2954,7 @@ A key that is in a repository, a log, a mail or a screen share is leaked. Act in
 5. **Make a new key** for the program that needs one, with the narrowest role that does its job, and replace the
    old one there.
 
-**Limit where keys work from.** A workspace with the feature `signin.network` and a saved list accepts its keys,
+**Limit where keys work from.** A workspace with a saved network list (the feature `signin.network` opens its editor) accepts its keys,
 like its members, only from the listed ranges ("Network allow-lists (track T12F)" above). A key that leaks is then
 of no use elsewhere. It does not replace revoking the key.
 
@@ -3027,12 +3043,11 @@ is sealed with the new key when its connection is saved with the client secret e
 ### A tenant locked out by its identity provider or by `sso_required`
 
 Either the break-glass member signs in their usual way (they are not bound by `sso_required`) and,
-if they hold `manageMembers`, switches the connection or the policy off, or staff switch the feature off for the tenant with the
-existing override: `overrides.setFeature` with `{ tenantId, key: "signin.sso", enabled: false }`
-(permission `plans.write`; note first what `overrides.get` shows). That stops offering and requiring
-company sign-on; after at most 30 s sessions made by it stop working, and people sign in with the
-emailed code or their other methods. Set the override back afterwards (`enabled: true`, or `null`
-if there was none).
+if they hold `manageMembers`, switches the connection or the policy off, or staff open a support session of
+an admin and call `signin.policyLoosen` with `drop: ["ssoRequired"]`, or `["ssoRequired", "methods"]` where
+`sso` is the only method (see "A workspace whose sign-in rule nobody can meet" above). Removing the
+connection there (`signin.ssoRemove`) also ends the rule's hold, and every session made by it. Switching
+the key `signin.sso` off does not help: a rule that relies on company sign-on keeps it.
 
 ### A sign-on from outside the network allow-list
 
