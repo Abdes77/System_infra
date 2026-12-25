@@ -62,8 +62,8 @@ export function clientAddress(request: Pick<Request, 'headers'>): string | null 
  * The address of the request the sign-in limits of both instances count by, or null when none can
  * be used: such a request is counted too, together with every other one without an address
  * (`./auth/rate-limit.ts`). It is the address an access decision takes, else what `clientIp` finds
- * in `x-forwarded-for` alone: a limit needs some address our proxies wrote, so a missing edge
- * header, a chain shorter than the hops and a blank entry are read past. `clientIp` is not asked
+ * in `x-forwarded-for` alone: a missing edge header, a chain shorter than the hops and a blank entry
+ * (no proxy we know writes one) are read past, because a limit works best with some address. `clientIp` is not asked
  * about the whole request, because it falls back to `x-real-ip` and takes the first entry of a list
  * in the edge header, and a client can write both.
  */

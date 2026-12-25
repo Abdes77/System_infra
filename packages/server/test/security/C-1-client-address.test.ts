@@ -6,7 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyUuid } from '../../src/auth/adapter.ts';
 import { AUTH_BASE_PATH, authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
-import { rateLimitStorage } from '../../src/auth/rate-limit.ts';
+import { instanceOf } from '../../src/auth/instance.ts';
+import { CLIENT_ADDRESS_HEADER, rateLimitStorage } from '../../src/auth/rate-limit.ts';
 import { addressKey } from '../../src/middleware/route-limiter.ts';
 import { countedAddress } from '../../src/network.ts';
 import { sql, unique } from '../auth/support.ts';
@@ -91,7 +92,7 @@ describe('C-1: the limits per client address behind proxies that append', () => 
     expect(got[10]).toBe(429);
   });
 
-  it('a header the client sends under a guessed name of ours changes nothing', async () => {
+  it('a header the client sends under the name of ours changes nothing', async () => {
     const client = fresh();
     const got = await statuses(6, () =>
       post(
@@ -99,7 +100,7 @@ describe('C-1: the limits per client address behind proxies that append', () => 
         { email: newEmail('c1name'), type: 'sign-in' },
         {
           'x-forwarded-for': client,
-          'x-erp-client-address': fresh(),
+          [CLIENT_ADDRESS_HEADER]: fresh(),
           'x-real-ip': fresh(),
           forwarded: `for=${fresh()}`,
         },
@@ -118,7 +119,7 @@ describe('C-1: the limits per client address behind proxies that append', () => 
       {},
       { 'x-forwarded-for': 'unknown' },
       { 'x-forwarded-for': ', ,' },
-      { 'x-real-ip': fresh() },
+      { 'x-real-ip': fresh(), [CLIENT_ADDRESS_HEADER]: fresh() },
       { 'x-forwarded-for': 'not an address, at all' },
       {},
     ];
@@ -128,6 +129,29 @@ describe('C-1: the limits per client address behind proxies that append', () => 
     await sql('delete from auth.verification where id = $1::uuid', [
       keyUuid(`rate-limit:no-trusted-ip|${SEND}`),
     ]);
+    expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+
+  it('one address asked for codes without a client address is counted too', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
+    const email = newEmail('c1edge');
+    const got = await statuses(6, () =>
+      post(SEND, { email, type: 'sign-in' }, { 'cf-connecting-ip': fresh() }),
+    );
+    expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(mailed).toEqual(Array(5).fill(email));
+  });
+
+  it('one IPv6 client has one count, whichever address of its /64 it uses', async () => {
+    const net = `2001:db8:${octet().toString(16)}:${octet().toString(16)}`;
+    const got = await statuses(6, (i) =>
+      post(
+        SEND,
+        { email: newEmail('c1six'), type: 'sign-in' },
+        { 'x-forwarded-for': `${net}::${i + 1}` },
+      ),
+    );
     expect(got).toEqual([200, 200, 200, 200, 200, 429]);
   });
 
@@ -157,6 +181,14 @@ describe('C-1: the limits per client address behind proxies that append', () => 
     vi.stubEnv('APP_DOMAIN', 'localhost:3001');
     expect(await both()).toEqual([]);
     vi.stubEnv('APP_ENV', 'production');
+    expect(await both()).toEqual(counted);
+    // Nor is a reachable host one that calls itself a test, or that names no domain.
+    vi.stubEnv('APP_ENV', 'staging');
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('APP_DOMAIN', 'erp.example');
+    expect(await both()).toEqual(counted);
+    vi.stubEnv('NODE_ENV', '');
+    vi.stubEnv('APP_DOMAIN', '');
     expect(await both()).toEqual(counted);
   });
 
@@ -261,6 +293,37 @@ describe('C-2: a request that mails nothing uses up none of a person’s codes',
     );
     expect(own).toEqual([200, 200, 200, 200, 200, 429]);
     expect(mailed).toEqual(Array(5).fill(email));
+  });
+
+  it('refused by the library as a navigation from another site', async () => {
+    const from = {
+      origin: '',
+      'sec-fetch-site': 'cross-site',
+      'sec-fetch-mode': 'navigate',
+    };
+    const auth = createAuth({
+      sendCode: async ({ email }) => {
+        mailed.push(email);
+      },
+    });
+    // The library leaves this check out in a software test; a deployment has it.
+    const context = (await instanceOf(auth).$context) as unknown as { skipOriginCheck: boolean };
+    context.skipOriginCheck = false;
+    const over = authRouter(auth);
+    const email = newEmail('c2from');
+    const send = async (headers: Record<string, string>) => {
+      const request = post(SEND, { email, type: 'sign-in' }, { 'x-forwarded-for': fresh() });
+      for (const [name, value] of Object.entries(headers)) {
+        if (value === '') request.headers.delete(name);
+        else request.headers.set(name, value);
+      }
+      return (await over.fetch(request)).status;
+    };
+    for (let i = 0; i < 6; i += 1) expect(await send(from)).toBe(403);
+    expect(mailed).toEqual([]);
+    for (let i = 0; i < 5; i += 1) expect(await send({})).toBe(200);
+    expect(await send({})).toBe(429);
+    expect(mailed).toHaveLength(5);
   });
 
   it('stores no code either, so a password code on its way to the person stays good', async () => {

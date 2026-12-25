@@ -4,7 +4,7 @@
 // (198.18.<random>.<random>), so counts left by an earlier run do not interfere.
 import { withConn } from '@erp/db/testing';
 import { keyUuid } from '@erp/server/auth/adapter';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStaffAuth, STAFF_AUTH_BASE_PATH, staffAuthRouter } from '../../src/auth/index.ts';
 import { ADMIN_TEST_HOST, createStaffUser } from '../../src/testing.ts';
 
@@ -46,6 +46,10 @@ const staffEmails = async (n: number) =>
   Promise.all(Array.from({ length: n }, async () => (await createStaffUser('support')).email));
 const sql = (text: string, params: unknown[]) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('F-03: staff sign-in codes are rate limited across instances', () => {
   it('F-03: the 6th staff code requested from one address answers 429, 5 codes are sent, and the count is shared by two instances', async () => {
@@ -106,18 +110,40 @@ describe('F-03: staff sign-in codes are rate limited across instances', () => {
     const silent = [
       { email, type: 'email-verification' },
       { email, type: 'forget-password' },
+      { email, type: 'change-email' },
+      { email, type: 'x' },
       { email },
       { email: ` ${email}`, type: 'sign-in' },
     ];
-    for (const body of [...silent, ...silent]) {
+    const refused = [200, 200, 400, 400, 400, 400];
+    for (const [i, body] of [...silent, ...silent].entries()) {
       const request = post('/email-otp/send-verification-otp', body, freshAddress());
-      expect((await routerA.fetch(request)).status).not.toBe(429);
+      expect((await routerA.fetch(request)).status).toBe(refused[i % refused.length]);
     }
     expect(codesFor([email])).toBe(0);
+    // Nor is a code stored: it would take the place of one that is on its way.
+    expect(
+      await sql('select identifier from staff.verification where identifier like $1', [
+        `%-otp-${email}`,
+      ]),
+    ).toEqual([]);
     for (let i = 0; i < 5; i++) {
       expect((await routerA.fetch(sendTo(email, freshAddress()))).status).toBe(200);
     }
     expect(codesFor([email])).toBe(5);
+  });
+
+  it('C-1: in production staff requests without a client address share one count', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const id = keyUuid('rate-limit:no-trusted-ip|/email-otp/send-verification-otp');
+    const clear = () => sql('delete from staff.verification where id = $1::uuid', [id]);
+    await clear();
+    const statuses: number[] = [];
+    for (const email of await staffEmails(6)) {
+      statuses.push((await routerA.fetch(sendTo(email))).status);
+    }
+    await clear();
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
   });
 
   it('F-03: staff requests without x-forwarded-for are not counted', async () => {

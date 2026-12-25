@@ -150,21 +150,60 @@ describe('the reason of a support sign-in', () => {
   });
 
   it('a form opened by the first stays the first one’s when the console holds another name by then', async () => {
+    // The tab alone, with the name handed to it: whoever opened the form is who it is sent for.
+    const draw = (staffId: string) =>
+      act(async () => {
+        root.render(
+          <QueryClientProvider client={queryClient}>
+            <I18nextProvider i18n={i18n}>
+              <MembersTab tenant={tenant} canSignInAs staffId={staffId} />
+            </I18nextProvider>
+          </QueryClientProvider>,
+        );
+      });
+    await draw('s1');
     await openForm();
     await type('Typed by the first');
-    // After a sign-out the page is not drawn anew at once (`staff-session.ts`).
-    await act(async () => {
-      forgetSession();
-      signedIn = 's2';
-      queryClient.setQueryData(['me'], meOf('s2'));
-    });
-    if (reason()) await submit();
+    signedIn = 's2';
+    await draw('s2');
+    expect(reason()?.value).toBe('Typed by the first');
+    await submit();
     await settle();
-    for (const [input] of fake.api.support.start.mock.calls) expect(input.staffId).toBe('s1');
+    expect(fake.api.support.start.mock.calls.map(([input]) => input.staffId)).toEqual(['s1']);
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('a link answered after somebody else signed in is not opened in their browser', async () => {
+  it('what was typed is gone when the form is closed, also for the next member', async () => {
+    await openForm();
+    await type('Typed by the first');
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    });
+    await settle();
+    expect(reason()).toBeNull();
+    await openForm();
+    expect(reason()?.value).toBe('');
+  });
+
+  it('nobody known to be signed in: the form does not open', async () => {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <I18nextProvider i18n={i18n}>
+            <MembersTab tenant={tenant} canSignInAs staffId={null} />
+          </I18nextProvider>
+        </QueryClientProvider>,
+      );
+    });
+    expect(host.querySelector<HTMLButtonElement>('[data-member] button')?.disabled).toBe(true);
+  });
+
+  it.each([
+    ['this page knows it', true],
+    ['in another tab, unknown to this page', false],
+  ])('a link answered after somebody else signed in is not opened: %s', async (_name, known) => {
     let answer = (_link: { url: string }) => {};
     fake.api.support.start.mockImplementation(
       () =>
@@ -176,9 +215,11 @@ describe('the reason of a support sign-in', () => {
     await type('Typed by the first');
     await submit();
     signedIn = 's2';
-    await act(async () => {
-      queryClient.setQueryData(['me'], meOf('s2'));
-    });
+    if (known) {
+      await act(async () => {
+        queryClient.setQueryData(['me'], meOf('s2'));
+      });
+    }
     await act(async () => answer({ url: 'https://acme.test/link' }));
     await settle();
     expect(open).not.toHaveBeenCalled();

@@ -16,9 +16,11 @@
 // - `limitPasswordTries(...)` and `clearPasswordTries(...)` cap the wrong passwords tried for one
 //   address (design 2.12): after `PASSWORD_TRIES_PER_ADDRESS.max` in the window, `/sign-in/email`
 //   gives the library's own wrong-password answer without checking the password.
+// - `limitSessionTries(...)` and `clearSessionTries(...)` cap the wrong passwords and second-step
+//   codes tried inside a session, per person.
 import { randomUUID } from 'node:crypto';
 import type { SqlRunner } from '@erp/db';
-import { APIError } from 'better-auth/api';
+import { APIError, formCsrfMiddleware } from 'better-auth/api';
 import { appDomain, refusalApplies } from '../domain.ts';
 import { countedAddress } from '../network.ts';
 import { keyUuid } from './adapter.ts';
@@ -60,13 +62,13 @@ const UNADDRESSED: ReadonlySet<string> = new Set(['127.0.0.1', NO_CLIENT_ADDRESS
 /**
  * Whether this process is a local run or a software test, where no proxy names the client and a
  * request without an address is not counted. Never in production, and never on a host that only
- * forgot to say what it is: without `NODE_ENV=test` the app must serve `localhost`.
+ * says or forgot what it is: the app must serve `localhost`, in a test also a reserved `.test` name.
  */
 function localRun(): boolean {
   const mode = (process.env.NODE_ENV ?? '').trim().toLowerCase();
   if (mode === 'production' || refusalApplies()) return false;
-  const domain = appDomain('localhost');
-  return mode === 'test' || domain === 'localhost' || domain.endsWith('.localhost');
+  const domain = `.${appDomain()}`;
+  return domain.endsWith('.localhost') || (mode === 'test' && domain.endsWith('.test'));
 }
 
 /**
@@ -75,12 +77,16 @@ function localRun(): boolean {
  */
 export const CLIENT_ADDRESS_HEADER = `x-erp-client-address-${randomUUID()}`;
 
-/** `request` as the library gets it: with the client address the limits count by, if it has one. */
+/**
+ * `request` as the library gets it: with the client address the limits count by, if it has one, and
+ * never with a header of that name it brought itself.
+ */
 export function withClientAddress(request: Request): Request {
   const address = countedAddress(request);
-  if (address === null) return request;
+  if (address === null && !request.headers.has(CLIENT_ADDRESS_HEADER)) return request;
   const headers = new Headers(request.headers);
-  headers.set(CLIENT_ADDRESS_HEADER, address);
+  if (address === null) headers.delete(CLIENT_ADDRESS_HEADER);
+  else headers.set(CLIENT_ADDRESS_HEADER, address);
   return new Request(request, { headers });
 }
 
@@ -219,7 +225,9 @@ function codeRequestEmail(ctx: CodeRequestContext): string | null {
  * `CODES_PER_ADDRESS`, before the library creates or sends a code. Both kinds count against the one
  * key of the address. An unknown address is counted and answered exactly as a known one. A request
  * that mails nothing whatever the address (`codeRequestEmail`) is not counted: it would use up the
- * codes of the person it names. Nor is one of a local run that carries no `x-forwarded-for`.
+ * codes of the person it names. Nor is one the library refuses for the page it comes from: the code
+ * route checks that after this hook, so the same check runs here first. Nor is one of a local run
+ * that carries no `x-forwarded-for`.
  */
 export async function limitCodeRequests(
   ctx: CodeRequestContext,
@@ -228,6 +236,7 @@ export async function limitCodeRequests(
 ): Promise<void> {
   const email = codeRequestEmail(ctx);
   if (email === null) return;
+  if (ctx.path === SEND_CODE_PATH) await formCsrfMiddleware(ctx as never);
   const headers = ctx.request?.headers ?? ctx.headers;
   if (!headers?.get('x-forwarded-for') && localRun()) return;
   const decision = await countCodeRequest(db, schema, email);
@@ -293,4 +302,67 @@ export async function clearPasswordTries(
   const returned = ctx.context?.returned;
   if (returned === undefined || returned instanceof Error) return;
   await forgetCount(db, schema, passwordKey(email));
+}
+
+/** The wrong passwords, and the wrong codes, one person's sessions may try between two right ones. */
+export const SESSION_TRIES_PER_PERSON: RateLimitRule = { window: 3600, max: 10 };
+
+/** The routes that ask for the current password inside a session, of a person who has one. */
+const SESSION_PASSWORD_PATHS: readonly string[] = [
+  '/two-factor/enable',
+  '/two-factor/disable',
+  '/two-factor/generate-backup-codes',
+];
+/** The routes that check a second-step code; at a sign-in the library counts, in a session it does not. */
+const SESSION_CODE_PATHS: readonly string[] = [
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+];
+
+/** What a request inside a session tries to guess, or null when it carries no such value. */
+function sessionTryKind(ctx: CodeRequestContext): 'password' | 'code' | null {
+  if (ctx.path === undefined) return null;
+  const { password, code } = (ctx.body ?? {}) as { password?: unknown; code?: unknown };
+  if (SESSION_PASSWORD_PATHS.includes(ctx.path)) return password ? 'password' : null;
+  return SESSION_CODE_PATHS.includes(ctx.path) && code ? 'code' : null;
+}
+
+/**
+ * The before hook's count of the passwords and second-step codes tried inside a session, per
+ * person, whatever the client address: above `SESSION_TRIES_PER_PERSON` 429, before anything is
+ * checked. `sessionUser` finds the person of the request's session; without one nothing is counted
+ * here (the library refuses, or counts the tries of its own sign-in step). The counts are not the one
+ * of the password sign-in, which a stranger can use up: only who holds a session of the person can
+ * reach these, so nobody else can keep the person from their authenticator.
+ */
+export async function limitSessionTries(
+  ctx: CodeRequestContext,
+  db: SqlRunner,
+  schema: RateLimitSchema,
+  sessionUser: () => Promise<string | null>,
+): Promise<void> {
+  const kind = sessionTryKind(ctx);
+  if (kind === null) return;
+  const userId = await sessionUser();
+  if (userId === null) return;
+  const key = `session-${kind}:${userId}`;
+  const decision = await countRequest(db, schema, key, SESSION_TRIES_PER_PERSON);
+  if (!decision.allowed) {
+    throw new APIError('TOO_MANY_REQUESTS', { message: 'too many wrong tries; try again later' });
+  }
+}
+
+/** The after hook: a try the library did not refuse was right; the person's count is forgotten. */
+export async function clearSessionTries(
+  ctx: CodeRequestContext & {
+    context?: { returned?: unknown; session?: { user?: { id?: string } } | null };
+  },
+  db: SqlRunner,
+  schema: RateLimitSchema,
+): Promise<void> {
+  const kind = sessionTryKind(ctx);
+  const userId = ctx.context?.session?.user?.id;
+  const returned = ctx.context?.returned;
+  if (kind === null || !userId || returned === undefined || returned instanceof Error) return;
+  await forgetCount(db, schema, `session-${kind}:${userId}`);
 }

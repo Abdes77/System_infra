@@ -59,14 +59,22 @@ export function MembersTab({
         void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
       }
     },
-    onSuccess: ({ url }, _form, isMine) => {
-      // Answered after somebody else signed in: the link is the first one's, not theirs to open.
+    onSuccess: async ({ url }, form, isMine) => {
+      // Answered after somebody else signed in, here or in another tab: the link is the first
+      // one's, not theirs to open. So who is signed in is asked again, not read from the page.
       if (!isMine()) return;
+      const now = await queryClient.fetchQuery({ ...meQuery(), staleTime: 0 });
+      if (now.staffId !== form.staffId) return;
       window.open(url, '_blank', 'noopener');
-      setTarget(null);
-      setReason('');
+      show(null);
     },
   });
+
+  /** Opens the form of a member, or closes it; what was typed before is gone either way. */
+  function show(next: typeof target) {
+    setTarget(next);
+    setReason('');
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -96,9 +104,10 @@ export function MembersTab({
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={staffId === null}
                     onClick={() => {
                       start.reset();
-                      if (staffId !== null) setTarget({ member, staffId });
+                      if (staffId !== null) show({ member, staffId });
                     }}
                   >
                     {t('members.signInAs')}
@@ -109,7 +118,7 @@ export function MembersTab({
           ))}
         </TableBody>
       </Table>
-      <Dialog open={target !== null} onOpenChange={(open) => (open ? null : setTarget(null))}>
+      <Dialog open={target !== null} onOpenChange={(open) => (open ? null : show(null))}>
         <DialogContent closeLabel={t('common:close')}>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
