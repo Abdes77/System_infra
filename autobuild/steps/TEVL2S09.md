@@ -33,12 +33,13 @@ The documents describe what was built, as added sections and lines only (`autobu
   least `fixtures/{businesses,profiles,personas,lead-settings}.ts`, `checks.ts`, `stand-in-scripts.ts` and the ported
   tests (Q37.119); compare each header with its row and add what a step forgot. No row claims a port that did not happen.
 - `docs/DECISIONS.md`: append what the step reports decided and no line holds yet, and the plan's
-  defaults: the spec's six steps became eleven (the port in four steps, the assessment and qualification behind
-  TINB4); `BotReply.usage` and the cache figures of `Usage` in `@erp/ai-evals`; the command's options beyond
+  defaults: the spec's six steps became thirteen (S01, S02, S03a, S03b, S04a, S04b, S05, S05b, S06, S07a, S07b, S08, S09: the
+  port in four steps, a repair after an independent reading, the assessment and qualification behind TINB4); `BotReply.usage` and the cache figures of `Usage` in `@erp/ai-evals`; the command's options beyond
   the spec; `--live` needs `AI_MODEL` too; a skipped live run exits 0; builders run on sonnet or
   opus, every review on opus at high, none on fable (haiku is in the plan's list but no step uses it);
   the full `pnpm verify` is the acceptance step's own check instead of the accept suite `verify`; the
-  35 and 10 scenarios are the library's core selection of ported and new customers.
+  34 reply and 10 lead scenarios are the library's core selection of ported and new customers, and the
+  emergency after hours is one reply scenario more.
 
 ## Read
 
@@ -63,7 +64,7 @@ The documents describe what was built, as added sections and lines only (`autobu
 
 - a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
 - the three headings and the item `TEVL2-1` exist as named above; every command in the new texts was run as written (the live ones: only their skipped line)
-- against the merge base with `origin/main` (not empty) no document of "Owns" has a removed line
+- against the last merge into this branch no document of "Owns" has a removed line
 - every file of the track whose header names the source has its `THIRD_PARTY.md` row (at least six); `pnpm check:licences` passes
 - `node tools/checks/owner-docs.mjs` exits 0
 

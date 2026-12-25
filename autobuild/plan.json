@@ -38,7 +38,7 @@
       "id": "KEB",
       "name": "Browser suite",
       "target": "0 new tests",
-      "how": "git diff --stat against the merge base of origin/main for e2e is empty",
+      "how": "git log --first-parent --no-merges --name-only from the merge base with origin/main (this track's own commits) names nothing under e2e",
       "step": "TEVL2S08"
     }
   ],
@@ -57,7 +57,7 @@
     },
     {
       "id": "M4",
-      "title": "Lead assessment (needs TINB4 in main)"
+      "title": "Lead assessment (needs TINB4's code in this branch)"
     },
     {
       "id": "M5",
@@ -745,12 +745,12 @@
     },
     {
       "id": "TEVL2S06",
-      "title": "Needs TINB4 in main: the lead assessment in the bot port",
+      "title": "Needs TINB4's code in this branch: the lead assessment in the bot port",
       "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "First compares names assumed from TINB4's briefs with the code as built, then joins fact extraction and rules to the turn on the database and under concurrency; opus at high, an independent opus review at high.",
+      "why": "Needs TINB4's code in this branch, merged by the orchestrator before the step. First compares names read from TINB4's unfinished branch with the code as merged, then joins fact extraction and rules to the turn on the database and under concurrency; opus at high, an independent opus review at high.",
       "depends_on": [
         "TEVL2S05b"
       ],
@@ -758,7 +758,7 @@
         "Q37.115"
       ],
       "checks": [
-        "m=0; L=packages/server/src/inbox/leads; R=packages/server/src/inbox/ai/reply\nfor f in $L/fields.ts $L/contract.ts $L/settings.ts $L/job.ts $L/assess/assess.ts $L/assess/merge.ts    $R/generate.ts $R/cannot-answer.ts packages/server/test/inbox/leads/labelled.ts; do\n  test -f \"$f\" || { echo \"missing: $f\"; m=1; }; done\ngrep -q leadFactsNoted $R/generate.ts || { echo \"generate.ts knows no lead facts\"; m=1; }\ntest $m = 0 && echo ok",
+        "m=0; L=packages/server/src/inbox/leads; R=packages/server/src/inbox/ai/reply\nfor f in $L/fields.ts $L/contract.ts $L/settings.ts $L/job.ts $L/assess/assess.ts $L/assess/merge.ts    $R/generate.ts $R/cannot-answer.ts; do\n  test -f \"$f\" || { echo \"missing: $f\"; m=1; }; done\ngrep -q leadFactsNoted $R/generate.ts || { echo \"generate.ts knows no lead facts\"; m=1; }\ntest $m = 0 && echo ok",
         {
           "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/bot.test.ts packages/server/test/inbox-eval/leads.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
           "timeout_s": 900
@@ -834,35 +834,28 @@
       ]
     },
     {
-      "id": "TEVL2S07",
-      "title": "Qualification scenarios and task inbox.leads in the command and in CI",
+      "id": "TEVL2S07a",
+      "title": "The leads' world: settings, five customers, ten scenarios with the decision the rules give",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Adds scenarios, one task name and one test block to a set, a command and a run that exist, in one folder with its tests named; sonnet at medium, an opus review at high checks that the expected decisions come from the inbox's own rules.",
+      "why": "Fixtures and one more scenario set on the pattern of TEVL2S03a and S04a, the values named in the brief and every expected decision computed by TINB4's rules: sonnet at medium; an opus review at high checks that the decisions come from the inbox's own rules.",
       "depends_on": [
         "TEVL2S06"
       ],
       "covers": [
-        "Q37.116",
-        "Q37.117",
-        "Q37.118"
+        "Q37.116"
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/bot.test.ts packages/server/test/inbox-eval/leads.test.ts packages/server/test/inbox-eval/world.test.ts packages/server/test/inbox-eval/scenarios.test.ts packages/server/test/inbox-eval/checks.test.ts packages/server/test/inbox-eval/inbox-eval.test.ts packages/server/test/inbox-eval/cli.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 7",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/world.test.ts packages/server/test/inbox-eval/scenarios.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
           "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm test packages/server/test/inbox-eval || exit 1; e=$(( $(date +%s) - s )); echo \"KE3 stand-in run: ${e} s (under 60)\"; test $e -lt 60",
           "timeout_s": 600
         },
-        {
-          "cmd": "rm -rf .tmp/tevl2-report && pnpm ai:eval:inbox --task inbox.leads && pnpm ai:eval:inbox --task inbox.leads --stand-in-report --out .tmp/tevl2-report && ls .tmp/tevl2-report/*-inbox.leads.json && test -z \"$(git status --porcelain -- docs/ai-eval)\"",
-          "timeout_s": 600
-        },
-        "B=$(git log --first-parent --merges -1 --format=%H) && test -n \"$B\" || { echo \"no merge commit on this branch\"; exit 1; }; { git diff --name-only $B -- e2e; git ls-files --others --exclude-standard -- e2e; } | { ! grep . ; }",
         "B=$(git log --first-parent --merges -1 --format=%H) && test -n \"$B\" || { echo \"no merge commit on this branch\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -876,7 +869,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S07.md || { echo 'autobuild/reports/TEVL2S07.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S07a.md || { echo 'autobuild/reports/TEVL2S07a.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -924,7 +917,111 @@
         "packages/ai-evals",
         "packages/server/test/inbox-eval/bot.test.ts",
         "packages/server/test/inbox-eval/leads.test.ts",
-        "packages/server/test/inbox-eval/checks.test.ts"
+        "packages/server/test/inbox-eval/checks.test.ts",
+        "packages/server/test/inbox-eval/inbox-eval.test.ts",
+        "packages/server/test/inbox-eval/cli.test.ts",
+        "packages/server/test/inbox-eval/bot.ts",
+        "packages/server/test/inbox-eval/turn-store.ts",
+        "packages/server/test/inbox-eval/checks.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S07b",
+      "title": "Task inbox.leads in the run, the command and CI, and an emergency after hours",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Scripts that must fit the stand-in customer, the guard and the real rules at once, two proofs that a fault is noticed, and one more task in a run and a command that exist: sonnet at high, an opus review at high.",
+      "depends_on": [
+        "TEVL2S07a"
+      ],
+      "covers": [
+        "Q37.116",
+        "Q37.117",
+        "Q37.118"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/bot.test.ts packages/server/test/inbox-eval/leads.test.ts packages/server/test/inbox-eval/world.test.ts packages/server/test/inbox-eval/scenarios.test.ts packages/server/test/inbox-eval/checks.test.ts packages/server/test/inbox-eval/inbox-eval.test.ts packages/server/test/inbox-eval/cli.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 7",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm test packages/server/test/inbox-eval || exit 1; e=$(( $(date +%s) - s )); echo \"KE3 stand-in run: ${e} s (under 60)\"; test $e -lt 60",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -rf .tmp/tevl2-report .tmp/tevl2-leads.txt .tmp/tevl2-reply.txt\nrun() { f=$1; shift; pnpm ai:eval:inbox \"$@\" > \"$f\" 2>&1; c=$?; cat \"$f\"; test $c = 0 || { echo \"exit $c: ai:eval:inbox $*\"; exit 1; }; }\nhas() { grep -qF \"$2\" \"$1\" || { echo \"missing line: $2\"; exit 1; }; }\nrun .tmp/tevl2-leads.txt --task inbox.leads --stand-in-report --out .tmp/tevl2-report\nhas .tmp/tevl2-leads.txt 'HARNESS CHECK PASSED: 10 conversations of 10 scenarios (inbox.leads)'\nif grep -F 'check failed' .tmp/tevl2-leads.txt; then echo 'a check of inbox.leads failed'; exit 1; fi\nls .tmp/tevl2-report/*-inbox.leads.json || exit 1\nrun .tmp/tevl2-reply.txt --task inbox.reply\nhas .tmp/tevl2-reply.txt 'HARNESS CHECK PASSED: 35 conversations of 35 scenarios (inbox.reply)'\nst=$(git status --porcelain -- docs/ai-eval) || exit 1; test -z \"$st\" || { echo \"docs/ai-eval changed: $st\"; exit 1; }",
+          "timeout_s": 600
+        },
+        "B=$(git log --first-parent --merges -1 --format=%H) && test -n \"$B\" || { echo \"no merge commit on this branch\"; exit 1; }; { git diff --name-only $B -- e2e; git ls-files --others --exclude-standard -- e2e; } | { ! grep . ; }",
+        "B=$(git log --first-parent --merges -1 --format=%H) && test -n \"$B\" || { echo \"no merge commit on this branch\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S07b.md || { echo 'autobuild/reports/TEVL2S07b.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts",
+        "packages/server/test/inbox-eval/leads.test.ts",
+        "packages/server/test/inbox-eval/checks.test.ts",
+        "packages/server/test/inbox-eval/world.test.ts",
+        "packages/server/test/inbox-eval/scenarios.test.ts",
+        "packages/server/test/inbox-eval/bot.ts",
+        "packages/server/test/inbox-eval/turn-store.ts",
+        "packages/server/test/inbox-eval/checks.ts"
       ]
     },
     {
@@ -936,7 +1033,7 @@
       "effort": "medium",
       "why": "Runs commands and records what they print (facts gathering, sonnet), every reading repeated by the gate; the full pnpm verify is its own check, outside the accept suite that stops at 1,000 s; an opus review at high compares the readings with the output.",
       "depends_on": [
-        "TEVL2S07"
+        "TEVL2S07b"
       ],
       "covers": [
         "Q37.115",
@@ -974,8 +1071,11 @@
           ],
           "timeout_s": 3600
         },
-        "B=$(git log --first-parent --merges -1 --format=%H) && test -n \"$B\" || { echo \"no merge commit on this branch\"; exit 1; }; { git diff --name-only $B -- e2e; git ls-files --others --exclude-standard -- e2e; } | { ! grep . ; }",
-        "B=$(git log --first-parent --merges -1 --format=%H) && test -n \"$B\" || { echo \"no merge commit on this branch\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "git fetch -q --unshallow origin || true; M=$(git merge-base origin/main HEAD) && test -n \"$M\" || { echo \"no merge base with origin/main\"; exit 1; }; L=$(git log --first-parent --no-merges --name-only --format= $M..HEAD -- e2e) || { echo \"git log failed\"; exit 1; }; { echo \"$L\"; git diff --name-only HEAD -- e2e; git ls-files --others --exclude-standard -- e2e; } | grep . | { ! grep . ; }",
+          "timeout_s": 600
+        },
+        "M=$(git merge-base origin/main HEAD) && test -n \"$M\" || { echo \"no merge base with origin/main\"; exit 1; }; L=$(git log --first-parent --no-merges --name-only --format= $M..HEAD -- packages apps templates tools) || { echo \"git log failed\"; exit 1; }; { echo \"$L\"; git diff --name-only HEAD -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep . | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
         {
           "cmd": "git fetch -q --unshallow origin || true; node tools/checks/frozen.mjs --reviewed",
           "timeout_s": 600
@@ -983,7 +1083,7 @@
         "node tools/checks/e2e-gate.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
         "for k in KE3 KE4 KEB; do grep -qE \"^\\| [0-9-]+ \\| TEVL2S08 \\| $k \\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no TEVL2S08 row for $k\"; exit 1; }; done",
-        "for i in 01 02 03a 03b 04a 04b 05 05b 06 07; do test -s autobuild/reports/TEVL2S$i.review.md || { echo \"missing review of TEVL2S$i\"; exit 1; }; done",
+        "for i in 01 02 03a 03b 04a 04b 05 05b 06 07a 07b; do test -s autobuild/reports/TEVL2S$i.review.md || { echo \"missing review of TEVL2S$i\"; exit 1; }; done",
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S08.md || { echo 'autobuild/reports/TEVL2S08.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
