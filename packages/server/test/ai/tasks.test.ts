@@ -28,7 +28,13 @@ describe('the task settings', () => {
       'intake.map',
       'assistant',
       'assistant.permit',
+      'ads.text',
     ]);
+    expect(AI_TASK_SETTINGS['ads.text']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 8000,
+    });
     expect(AI_TASK_SETTINGS.chat).toEqual({
       model: 'default',
       effort: 'high',

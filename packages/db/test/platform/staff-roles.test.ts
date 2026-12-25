@@ -18,7 +18,8 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
- * tests with real visitors of track TAB1, `advertising.money` of track TADH, docs/DECISIONS.md).
+ * tests with real visitors of track TAB1, `advertising.money` of track TADH, `intake.profiles` of
+ * TIMPL1, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
@@ -28,6 +29,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.manage',
   'experiments.limits',
   'advertising.money',
+  'intake.profiles',
 ];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));

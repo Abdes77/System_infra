@@ -566,7 +566,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         ...plan.invitations,
       ];
       expect(named.filter((id) => bIds.has(id))).toEqual([]);
-      const applied = await applyTenantAccess(authDb('admin'), m.a, at, plan);
+      const applied = await applyTenantAccess(authDb('admin'), m.a, plan);
       // Control: A's own changes were made.
       expect(applied.membersRemoved).toEqual([people.newA]);
       expect(applied.rolesChanged).toEqual([people.dual]);
@@ -592,11 +592,12 @@ describe('the tenant restore, attacked from tenant A', () => {
         })),
         invitations: ofB.invitations,
         notRestored: [],
+        gone: [],
         keptLive: [],
         sessionUsers: ofB.members.map((x) => x.userId),
         ownerAfter: true,
       };
-      const again = await applyTenantAccess(authDb('admin'), m.a, new Date(0), forged);
+      const again = await applyTenantAccess(authDb('admin'), m.a, forged);
       expect(again.membersRemoved).toEqual([]);
       expect(again.rolesChanged).toEqual([]);
       expect(again.invitationsRemoved).toEqual([]);

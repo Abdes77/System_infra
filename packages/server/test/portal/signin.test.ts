@@ -8,7 +8,13 @@
 import { createHash } from 'node:crypto';
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  createTestTenant,
+  purgeTenant,
+  setTenantWorkWaitMs,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { createPortalApp } from '../../src/portal/app.ts';
@@ -24,9 +30,11 @@ import {
   startSignIn,
 } from '../../src/portal/signin.ts';
 import { portalApp, seedPortalUser } from '../../src/testing.ts';
+import { holdPlace, setLimits } from './limits-support.ts';
 
 // Undone after each case, so the file shares its worker with other files.
 afterEach(() => {
+  setTenantWorkWaitMs(null);
   vi.restoreAllMocks();
 });
 
@@ -1088,5 +1096,364 @@ describe('signin verify', () => {
       expect(JSON.stringify(await audits(t))).not.toContain('@');
       expect(JSON.stringify(await outbox(t))).not.toContain('@');
     }
+  });
+});
+
+// ---------- the attacks of T20CS03 (docs/THREAT_MODEL.md, "Portal fair use") ----------
+
+describe('attacks on the sign-in throttles', () => {
+  it('T20C attack 7: every spelling of one address shares its 5 codes, and no other spelling finds anybody', async () => {
+    const t = await tenant();
+    const tag = newId().slice(-8);
+    // Letters with another spelling each: k (the Kelvin sign), i (dotted capital), e with an accent.
+    const own = `kiki.andr\u00e9.${tag}@example.test`;
+    const { portalUserId } = await seedPortalUser({ tenantId: t.tenantId, email: own });
+    const neighbour = `kiki.andre.${tag}@example.test`;
+    const { portalUserId: other } = await seedPortalUser({
+      tenantId: t.tenantId,
+      email: neighbour,
+    });
+    const since = Date.now();
+
+    // While the count is still free: none of these is the address, so none gets or uses a code.
+    const foreign = [
+      own.normalize('NFD'),
+      own.replace('kiki', '\uff4biki'),
+      own.replace('@', '\uff20'),
+      own.replace('kiki', 'k\u0130ki'),
+      own.replace('kiki', 'k\u0131k\u0131'),
+      own.replace('kiki', 'ki\u200bki'),
+      own.replace('kiki', 'ki ki'),
+      `\u200b${own}`,
+      `<${own}>`,
+      `${own},${neighbour}`,
+      `${own}.`,
+    ];
+    for (const email of foreign) {
+      expect((await start(t, email)).status, JSON.stringify(email)).toBe(200);
+    }
+    expect(await tenantCodeCount(t)).toBe(0);
+
+    // Each of these is the address.
+    const spellings = (email: string): string[] => [
+      email.toUpperCase(),
+      ` ${email} `,
+      `\t${email}\r\n`,
+      `\u00a0${email}\u3000`,
+      `\ufeff${email}\u2028`,
+      email.replace('kiki', '\u212ai\u212ai'),
+      `\u2003${email.toUpperCase()}\n`,
+      email,
+    ];
+    // One after another each finds the user, until five codes are out (two users, so that every
+    // spelling is asked while its user still has some left).
+    for (const [email, userId, asked] of [
+      [own, portalUserId, spellings(own)],
+      [neighbour, other, spellings(neighbour).reverse()],
+    ] as const) {
+      for (const [i, sent] of asked.entries()) {
+        const res = await start(t, sent);
+        expect(res.status).toBe(200);
+        expect(Object.keys((await res.json()) as object)).toEqual(['challengeId']);
+        const rows = await codeRows(t, userId);
+        expect(rows.length, JSON.stringify(sent)).toBe(Math.min(i + 1, PORTAL_CODES_PER_HOUR));
+      }
+      // Every code went to the address as the row holds it.
+      expect(await readFakeInboxSince(email, since)).toHaveLength(PORTAL_CODES_PER_HOUR);
+    }
+    // All at once they get no more.
+    const third = `kiki.third.${tag}@example.test`;
+    const { portalUserId: last } = await seedPortalUser({ tenantId: t.tenantId, email: third });
+    await Promise.all(spellings(third).map((sent) => start(t, sent)));
+    expect(await codeRows(t, last)).toHaveLength(PORTAL_CODES_PER_HOUR);
+    expect(await tenantCodeCount(t)).toBe(3 * PORTAL_CODES_PER_HOUR);
+  });
+
+  it('T20C attack 8: an address the database cannot hold is nobody, answered like any unknown one', async () => {
+    const email = address('unstorable');
+    await seedPortalUser({ tenantId: main.tenantId, email });
+    const before = await writes(main);
+    const report = vi.fn();
+    const strict = portalApp({
+      startMinMs: 60_000,
+      sleep: async (ms) => void waits.push(ms),
+      reportError: report,
+    });
+    for (const sent of [`${email}\u0000`, `\u0000${email}`, `\ud800${email}`, '\u0000']) {
+      waits.length = 0;
+      const res = await start(main, sent, strict);
+      expect(res.status, JSON.stringify(sent)).toBe(200);
+      expect(Object.keys((await res.json()) as object)).toEqual(['challengeId']);
+      expect(waits).toHaveLength(1);
+    }
+    expect(report).not.toHaveBeenCalled();
+    expect(await writes(main)).toEqual(before);
+  });
+
+  it("T20C attack 9: the tenant's 200 codes an hour stay counted when the code rows are deleted", async () => {
+    const t = await tenant();
+    const email = address('deleted');
+    const { portalUserId } = await seedPortalUser({ tenantId: t.tenantId, email });
+    // What 199 codes of this hour leave once their users were disabled, removed or given another
+    // address, and codes of an earlier hour, which no longer count.
+    const issued = (minutes: number, n: number) =>
+      tsql(
+        t,
+        `insert into tenant.outbox_v2 (tenant_id, id, topic, payload, created_at, processed_at)
+         select $1::uuid, id, 'portal.signin.code_issued', $2::jsonb,
+                now() - make_interval(mins => $3), now()
+           from unnest($4::uuid[]) as id`,
+        [
+          t.tenantId,
+          JSON.stringify({ portalUserId: newId() }),
+          minutes,
+          Array.from({ length: n }, () => newId()),
+        ],
+      );
+    await issued(61, 5);
+    await issued(5, PORTAL_TENANT_CODES_PER_HOUR - 1);
+    expect((await start(t, email)).status).toBe(200);
+    expect(await codeRows(t, portalUserId)).toHaveLength(1);
+    const since = Date.now();
+    expect((await start(t, email)).status).toBe(200);
+    expect(await codeRows(t, portalUserId)).toHaveLength(1);
+    expect(await readFakeInboxSince(email, since)).toEqual([]);
+  });
+});
+
+describe('attacks on what a challenge id tells', () => {
+  it('T20C attack 23: a challenge id is made before anything is known of the address, so its time tells nobody from a portal user', async () => {
+    const t = await tenant();
+    const known = address('id-known');
+    const disabled = address('id-disabled');
+    const spent = address('id-spent');
+    await seedPortalUser({ tenantId: t.tenantId, email: known });
+    await seedPortalUser({ tenantId: t.tenantId, email: disabled, status: 'disabled' });
+    const { portalUserId } = await seedPortalUser({ tenantId: t.tenantId, email: spent });
+    await insertCodes(t, portalUserId, PORTAL_CODES_PER_HOUR);
+    const cases = [known, address('id-unknown'), disabled, spent];
+
+    // Ids are in the order they were made, and hold their time: one made after the floor tells it
+    // to a visitor, who reads the start of the request in the `x-request-id` of the same answer.
+    const floor: string[] = [];
+    const on = portalApp({ startMinMs: 60_000, sleep: async () => void floor.push(newId()) });
+    for (const email of [...cases, `${known}\u0000`]) {
+      floor.length = 0;
+      const res = await start(t, email, on);
+      expect(res.status, email).toBe(200);
+      const { challengeId } = (await res.json()) as { challengeId: string };
+      const requestId = (res.headers.get('x-request-id') as string).slice('p-'.length);
+      expect([requestId, challengeId, ...floor].sort(), email).toEqual([
+        requestId,
+        challengeId,
+        ...floor,
+      ]);
+      expect(floor, email).toHaveLength(1);
+    }
+
+    // Made before the first read as well, so not even the time of the work of a known one is told.
+    // The start is one write transaction for every address, and reads nothing outside it; the
+    // tenant's hosting lock, held here as a move holds it, stops it before its first read.
+    const db = getTenantDb(t.tenantId);
+    const read = vi.spyOn(db, 'read');
+    for (const email of cases) {
+      let starting: ReturnType<typeof startSignIn> | undefined;
+      let beforeReads = '';
+      await withConn('migrator', t.target, async (c) => {
+        await c.query('begin');
+        try {
+          await c.query(
+            `select pg_advisory_xact_lock(hashtextextended('erp:hosting:' || $1::uuid::text, 0))`,
+            [t.tenantId],
+          );
+          starting = startSignIn({
+            tenant: {
+              id: t.tenantId,
+              name: 'Ids',
+              subdomain: t.subdomain,
+              host: hostOf(t),
+              databaseId: t.databaseId,
+              region: 'eu',
+              branding: {},
+            },
+            db,
+            requestId: 'p-challenge-ids',
+            email,
+            minMs: 0,
+            sleep: async () => {},
+            send: async () => {},
+          });
+          // Still waiting for the lock, so nothing of the tenant was read for this address yet.
+          await vi.waitFor(
+            async () => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where pg_backend_pid() = any(pg_blocking_pids(pid))`,
+              );
+              expect(row?.n, email).toBe(1);
+            },
+            { timeout: 3000, interval: 10 },
+          );
+          beforeReads = newId();
+        } finally {
+          await c.query('rollback');
+        }
+      });
+      const { challengeId } = (await starting) as { challengeId: string };
+      expect(challengeId < beforeReads, email).toBe(true);
+    }
+    expect(read).not.toHaveBeenCalled();
+    // The known address really got its codes, under the ids answered.
+    expect(await tenantCodeCount(t)).toBe(PORTAL_CODES_PER_HOUR + 2);
+  });
+});
+
+describe('attacks on what a busy tenant answers', () => {
+  /** What a visitor sees of an answer. */
+  const seen = async (res: Response) => ({
+    status: res.status,
+    headers: [...res.headers.keys()].sort(),
+    keys: Object.keys((await res.json()) as object),
+  });
+
+  /** The answers of `whileBusy`; `refused` is the index of the request of the pair that was. */
+  interface Busy {
+    refused: 0 | 1;
+    answer: Response;
+    unknown: Response;
+    /** The other request of the pair, once the row was free. */
+    admitted: Response;
+  }
+
+  /**
+   * A tenant with one database place, and requests sent at once while another transaction holds its
+   * settings row: the unknown one is done with the place at once, then one of the `pair`, which have
+   * something to write, takes the place and waits for the row, and the other finds the tenant busy.
+   */
+  async function whileBusy(
+    t: TestTenant,
+    on: ReturnType<typeof portalApp>,
+    send: () => { unknown: Promise<Response>; pair: [Promise<Response>, Promise<Response>] },
+  ): Promise<Busy> {
+    await setLimits(t.tenantId, { 'limits.enforce': 1, 'db.concurrent': 1 });
+    expect((await on.as(null, hostOf(t)).get('/api/portal/bootstrap')).status).toBe(200);
+    setTenantWorkWaitMs(400);
+    return withConn('migrator', t.target, async (c) => {
+      let sent: ReturnType<typeof send>;
+      let first: { refused: 0 | 1; answer: Response };
+      let unknown: Response;
+      await c.query('begin');
+      try {
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+        await c.query(
+          'select 1 from tenant.portal_settings where tenant_id = $1::uuid for update',
+          [t.tenantId],
+        );
+        sent = send();
+        const [zero, one] = sent.pair;
+        first = await Promise.race([
+          zero.then((answer) => ({ refused: 0 as const, answer })),
+          one.then((answer) => ({ refused: 1 as const, answer })),
+        ]);
+        unknown = await sent.unknown;
+      } finally {
+        await c.query('rollback');
+      }
+      const admitted = await sent.pair[first.refused === 0 ? 1 : 0];
+      return { ...first, unknown, admitted };
+    });
+  }
+
+  it('with every database place taken, each start answers 200 and each verify CODE_INVALID after the floor, whoever is asked for, and nothing is written', async () => {
+    const t = await tenant();
+    const email = address('busy-all');
+    const { portalUserId } = await seedPortalUser({ tenantId: t.tenantId, email });
+    const challengeId = await plant(t, portalUserId);
+    await setLimits(t.tenantId, { 'limits.enforce': 1, 'db.concurrent': 1 });
+    const report = vi.fn();
+    const on = portalApp({
+      startMinMs: 60_000,
+      sleep: async (ms) => void waits.push(ms),
+      reportError: report,
+    });
+    const client = on.as(null, hostOf(t));
+    expect((await client.get('/api/portal/bootstrap')).status).toBe(200);
+    const before = await writes(t);
+    setTenantWorkWaitMs(50);
+    const held = await holdPlace(t.tenantId);
+    waits.length = 0;
+    const starts = [];
+    for (const sent of [email, address('busy-nobody'), `${email}\u0000`]) {
+      starts.push(await seen(await start(t, sent, on)));
+    }
+    const verifies = [];
+    for (const id of [challengeId, newId()]) {
+      const res = await client.post(VERIFY, { challengeId: id, code: RIGHT });
+      verifies.push({ text: await res.clone().text(), ...(await seen(res)) });
+    }
+    await held.release();
+    expect(starts.map((a) => a.status)).toEqual([200, 200, 200]);
+    for (const a of starts) expect(a).toEqual(starts[0]);
+    expect(verifies.map((a) => a.status)).toEqual([400, 400]);
+    expect(verifies[1]).toEqual(verifies[0]);
+    expect(waits).toHaveLength(5);
+    expect(report).not.toHaveBeenCalled();
+    expect(await writes(t)).toEqual(before);
+    expect(await attemptsOf(t, challengeId)).toBe(0);
+  });
+
+  it('T20C attack 10: a start refused by the database cap after it found its user answers as for an unknown address', async () => {
+    const t = await tenant();
+    const emails = [address('busy'), address('busy')] as const;
+    const ids: string[] = [];
+    for (const email of emails) {
+      ids.push((await seedPortalUser({ tenantId: t.tenantId, email })).portalUserId);
+    }
+    const on = portalApp({
+      startMinMs: 60_000,
+      sleep: async (ms) => void waits.push(ms),
+    });
+    waits.length = 0;
+    const { refused, answer, unknown, admitted } = await whileBusy(t, on, () => ({
+      unknown: start(t, address('busy-unknown'), on),
+      pair: [start(t, emails[0], on), start(t, emails[1], on)],
+    }));
+    const nobody = await seen(unknown);
+    expect(nobody.status).toBe(200);
+    expect(await seen(answer)).toEqual(nobody);
+    // All waited for the floor; the refused one wrote nothing, the other its code.
+    expect(waits).toHaveLength(3);
+    expect(admitted.status).toBe(200);
+    expect(await codeRows(t, ids[refused] as string)).toEqual([]);
+    expect(await codeRows(t, ids[1 - refused] as string)).toHaveLength(1);
+  });
+
+  it('T20C attack 11: a verify refused by the database cap after it found its challenge answers as for an invented one, and its code still works', async () => {
+    const t = await tenant();
+    const challenges: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const { portalUserId } = await seedPortalUser({
+        tenantId: t.tenantId,
+        email: address('busy'),
+      });
+      challenges.push(await plant(t, portalUserId));
+    }
+    const on = portalApp();
+    const verifyOn = (challengeId: string | undefined) =>
+      on.as(null, hostOf(t)).post(VERIFY, { challengeId, code: RIGHT });
+    const { refused, answer, unknown, admitted } = await whileBusy(t, on, () => ({
+      unknown: verifyOn(newId()),
+      pair: [verifyOn(challenges[0]), verifyOn(challenges[1])],
+    }));
+    const text = await answer.clone().text();
+    expect(await unknown.clone().text()).toBe(text);
+    const invented = await seen(unknown);
+    expect(invented.status).toBe(400);
+    expect(await seen(answer)).toEqual(invented);
+    expect(admitted.status).toBe(200);
+    // The refused try was not counted: the same code signs its user in afterwards.
+    expect(await attemptsOf(t, challenges[refused] as string)).toBe(0);
+    setTenantWorkWaitMs(null);
+    expect((await verifyOn(challenges[refused])).status).toBe(200);
   });
 });

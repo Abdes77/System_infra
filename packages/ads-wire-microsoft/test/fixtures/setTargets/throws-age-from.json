@@ -1,0 +1,28 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/agecriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "In a search campaign this only changes the bid; it shuts nobody out.",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "43000001",
+          "label": "Springfield, Massachusetts, United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": 25,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": false
+  },
+  "code": "not_supported",
+  "field": "targeting.ageMin"
+}

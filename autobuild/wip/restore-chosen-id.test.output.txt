@@ -1,0 +1,6 @@
+npx vitest run packages/server-admin/test/restore/record-version.test.ts, with the patch applied:
+     × a record made again under the id its caller chose refuses the version from before the restore 2724ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: promise resolved "{ …(9) }" instead of rejecting
+ Test Files  1 failed (1)
+      Tests  1 failed | 16 passed (17)
