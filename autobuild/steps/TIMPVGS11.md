@@ -18,7 +18,7 @@ docs/THREAT_MODEL.md are there: point to them and do not repeat them.
 
 ## Read
 
-- autobuild/SPEC.md; autobuild/reports/TIMPVGS01.md to TIMPVGS10.md with 05a, 08a, 10a and 10b, and the `.review.md` of each; docs/DECISIONS.md section "Final build, track TIMPVG"
+- autobuild/SPEC.md; autobuild/reports/TIMPVGS01.md to TIMPVGS10.md with 05a, 08a, 10a, 10b and 10c, and the `.review.md` of each; docs/DECISIONS.md section "Final build, track TIMPVG"
 - packages/server/src/connectors/types/google.ts, packages/server/src/intake/sources/google-sheets-cells.ts, google_sheets.ts and
   google_contacts.ts: the code wins over a report
 - docs/HUMAN_TODO.md section "Part 40: switching in (imports)"; the last sections of docs/ARCHITECTURE.md and docs/BUILD_REPORT.md
@@ -45,7 +45,7 @@ Everything else.
      sensitive scopes, and published: while it is in testing a sign-in ends after 7 days; `OAUTH_GOOGLE_CLIENT_ID` and `_SECRET` set. No restricted scope in the same project.
      The calendar track TSCH2 is to use the same project and the same two variables, not a second pair (Q40.246).
   2. (owner) nobody has read Google's terms for these APIs (our notes name no clause against it): have them read before a customer connects
-  3. a test sheet and a test address book, then `pnpm test:live intake-google` with its two variables; what it must settle is the list "Not confirmed"; with the first real customer sheet look also at number formats over 1,000 characters (a judgement, no real sheet was seen)
+  3. a test sheet and a test address book, then `pnpm test:live intake-google` with its two variables; what it must settle is the list "Not confirmed"; with the first real customer sheet look also at number formats over 1,000 characters (a judgement, no real sheet was seen). One line of its own, word for word: "whether the real Google answers a stretch of 64,000 rows within 6 s and 4 MiB is unknown; the reader then falls back to smaller questions", to look at in the first real trial, with the figures to read: calls and seconds for a sheet of 100,000 filled rows
   4. after 12.TIMPVG-1: with a test account connect Google Sheets and Google Contacts, remove one: the other still reads, and Google still lists our app until the person
      takes the access away there (we ask Google for no revoke, on purpose); so the last words of 12.TIMP-7 do not hold for Google
   5. a sheet with hyperlinks or person chips: only the shown text is read, not the address behind it; look whether a customer needs it

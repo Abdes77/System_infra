@@ -4,14 +4,14 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Where it stands
 
-- Steps 01 to 09, 05a, 08a and 10a (12 of 15): built, each reviewed by an agent that did not see the build, gate passed, pushed. The last four: S08 e112fbc03 / review 6fa03c817, S08a 983fe7d7d / 6007dd8d2, S09 39a1f182c / 4f41d90f3, S10a 126806750 / eef7fe02c.
-- S07, S08a and S10a changed `connectors/call.ts` (another chain's file) by the chain's ruling; S10a is with the chain for a second reading of it on the stronger model (base 7348dc482). For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`.
+- Steps 01 to 09, 05a, 08a, 10a and 10b (13 of 16): built, each reviewed by an agent that did not see the build, gate passed, pushed. The last four: S08a 983fe7d7d / 6007dd8d2, S09 39a1f182c / 4f41d90f3, S10a 126806750 / eef7fe02c, S10b ff4cee3b2 / cf058e7f8.
+- S07, S08a and S10a changed `connectors/call.ts` (another chain's file) by the chain's ruling; S10a was read again on the stronger model (`git show d2c0a59bc:autobuild/handoff/reviews/timpvg-fable-s10a.md`): S10c is the answer. For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`.
 - Merged on 24 December: main 72a6fb265 (749d49d43, has pull request 210), before S10b.
 
 ## Next, in order
 
-1. TIMPVGS10b: reading faults S1 S2 S3 S6, catalog texts, NOTICES.md; the list is `git show 80fe906a5:autobuild/handoff/reviews/timpvg-fable-s09.md` (branch of chain D). Then what the second reading of call.ts asks for.
-2. TIMPVGS10 (acceptance): its files exist, its first full run was red. The new run covers 10a and 10b. Before it prune, `vacuum analyze`, restart the database. Red ONLY by time in KINB9 (line 215) or T10B case 3, each green alone three times:
+1. TIMPVGS10c on call.ts (the placeholder is not cleaned again, holes in the tests, the threat model). Tell the chain its build and review ids and WAIT for its word on the line of `cleanOf` before the full run of S10.
+2. TIMPVGS10 (acceptance): its files exist, its first full run was red. The new run covers 10a, 10b and 10c. Before it prune, `vacuum analyze`, restart the database. Red ONLY by time in KINB9 (line 215) or T10B case 3, each green alone three times, or in intake/decide/speed.test.ts by its CPU figure, green alone five of five:
    it counts by the chain's rule, with exit 1 and the cases named in the pull request. Any other red does not. Then TIMPVGS11 (documents).
 3. Closing: archive to `autobuild/archive/TIMPVG/`, last checks, "ready" to the chain.
 
