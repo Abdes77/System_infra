@@ -37,7 +37,7 @@ which part no page shows, or which part was put together.
 | marketing-errors | https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2025-10-16 | 2026-12-24 | nothing |
 | versioning | https://learn.microsoft.com/en-us/linkedin/marketing/versioning?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-11-16 | 2026-12-24 | nothing |
 | overview | https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-05-15 | 2026-12-24 | nothing |
-| L8 | https://www.linkedin.com/help/linkedin/answer/a528176 | no date on the page | 2026-12-24 | nothing |
+| L8 | https://www.linkedin.com/help/linkedin/answer/a528176 | "Last updated: 3 months ago", no date | 2026-12-24 | nothing |
 | L9 | https://www.linkedin.com/legal/l/api-terms-of-use | last revised December 13th, 2022 | 2026-12-24 | nothing |
 | L10 | https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-01-14 | 2026-12-24 | nothing |
 | L11 | https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-02-02 | 2026-12-24 | nothing |
@@ -49,14 +49,16 @@ The names in the first column are used below. The pages that are now read under 
 
 ## Terms
 
-Each quotation is a whole line of the page as fetched (the fetch puts a blank where a page has a link or markup).
+Each quotation is a whole line or a whole sentence of the page as fetched (the fetch puts a blank where a page has a link or markup).
 
 ### L8
 
-Page: https://www.linkedin.com/help/linkedin/answer/a528176 (no date on the page). Read: 2026-12-24.
+Page: https://www.linkedin.com/help/linkedin/answer/a528176 ("Last updated: 3 months ago", no date). Read: 2026-12-24.
 
-Help article "a528176" (posting on LinkedIn). It names no number for the posting limit.
+Help article "Post and share updates". It names no number for the posting limit.
 
+> Posts can contain up to 3,000 characters.
+>
 > Members and LinkedIn Pages can disable comments on their posts. This will prevent you from commenting.
 >
 > Members can limit commenting on their posts to connections only. This will prevent you from commenting if you aren’t their 1st-degree connection.
@@ -77,9 +79,23 @@ Help article "a528176" (posting on LinkedIn). It names no number for the posting
 
 Page: https://www.linkedin.com/legal/l/api-terms-of-use (last revised December 13th, 2022). Read: 2026-12-24.
 
-LinkedIn API Terms of Use. The first quotation stands in section 3.1 ("General Restrictions"); the storage sentences in section 4.
+LinkedIn API Terms of Use. Section 3.1, "General Restrictions", is a list of what is **forbidden**. It begins:
+
+> In addition to the other terms and conditions in these Terms, except as expressly set forth herein, you agree not to, nor to authorize your Users to, do the following:
+
+and names, among others:
 
 > Use the Content or the APIs to automate posting on the LinkedIn Services.
+>
+> Pre-fill content for a User (such as in a form) unless you provide a clear and prominent notice that any pre-filled content is subject to your privacy policy and you give Users the ability to edit such pre-filled content;
+>
+> Use, distribute, or transfer the Content for any purpose other than to allow your Users to use the Content in your Application;
+>
+> Use any Content in any advertisements or for purposes of targeting advertisements specifically to any individual User (whether such advertisements appear in the Application or elsewhere), or to generate mass messages, promotions or offers;
+>
+> Try to exceed or circumvent limitations on API calls and use. This includes creating multiple Applications for identical, or largely similar, usage;
+>
+> Combine any Content with any other LinkedIn content (including Non-Official Content); or
 >
 > Use, distribute, or transfer the APIs or Content for any illegal purposes, or in any manner which would violate these Terms, or breach any laws or regulations regarding privacy or data protection, or violate the rights of third parties or expose LinkedIn or its Members to legal liability;
 >
@@ -88,7 +104,9 @@ LinkedIn API Terms of Use. The first quotation stands in section 3.1 ("General R
 > Request or obtain more Content than is minimally required by the Application to provide a high quality experience to Users;
 >
 > Access, store, display, or facilitate the transfer of any LinkedIn content obtained through the following methods: scraping, crawling, spidering or using any other technology or software to access LinkedIn content outside the APIs (such content, collectively, “ Non-Official Content ”). This restriction applies (1) whether the Non-Official Content was obtained directly or indirectly through a third party, such as a customer or third party developer, and (2) whether or not the Non-Official Content is stored or displayed in the Application or some other resource, product or service;
->
+
+Section 4, "Storage of Content":
+
 > You may not store any Content, except in the specific circumstances outlined.
 >
 > You must not capture, copy, cache, or store any Content or any information expressed by the Content (such as hashed or transformed data), except to the extent expressly permitted by these Terms or any applicable Additional Terms.
@@ -99,35 +117,86 @@ LinkedIn API Terms of Use. The first quotation stands in section 3.1 ("General R
 >
 > If you want to refresh a Member’s Profile Data that was stored pursuant to this Section, you may only do so when the Member is actually using your Application and not on an automated schedule.
 >
+> You must immediately delete all Content collected through the APIs on behalf of a User, including the Member Token and the OAuth Access Token, upon request by that User,or when the User closes their account with you, except when doing so would cause you to violate any law or obligation imposed by a governmental authority.
+>
 > If we notify you that you have breached these Terms, or if you no longer operate your Application or otherwise no longer use the Content, you must delete all stored LinkedIn data.
 
 ### L10
 
 Page: https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy?view=li-lms-2026-11 (last updated 2026-01-14). Read: 2026-12-24.
 
-Developer AI Policy. Section II.B (content of pages and members that are not users of the application) reads besides:
+Developer AI Policy, in the order of the page. "Required Design Principles", III (Transparency):
 
+> III. Transparency: Explainability helps end users make informed, responsible decisions around the use of AI functionality. Developers must clearly describe to end users of their applications:
+>
+> A. That: (1) users are interacting with an AI system (e.g., using a prominent “AI-powered” label); and (2) output is partly or fully generated by an AI system.
+>
+> To support the above transparency efforts, developers should also:
+>
 > A. Restrict automated posting of AI-generated content to external sites (including LinkedIn) or automated execution of generated code, without end user involvement.
 >
 > 1. If generated text, image, or other content will be published, distributed, or otherwise attributed to the end user, the end user should be provided tools to first edit the generated content.
->
+
+"Use of LinkedIn data in AI functionality", I:
+
 > I. GENERALLY PROHIBITED: LinkedIn page and member data obtained via our Marketing APIs may not be used to train AI functionality or as a prompt/input to AI functionality, except as specified in Section II. This prohibition applies to all data fields available via these APIs, such as:
 >
+> A. Posts, comments, reactions, messages, or other content created by members, pages, or third parties
+>
+> B. Member profile data
+>
+> C. Company page profile data (e.g., logo, location, size)
+
+II.A, "Posts, Comments, and Messages Created by Users of Developer Application" (**our users' own** content):
+
 > 1. Scope of Permitted Data: Content of posts, articles, comments, reactions, or messages created by (or on behalf of) Page admins or members that are current users of the developer’s application and that have consented to the use of their data for these AI use cases
+>
+> 2. Excluded Data:
 >
 > a) Posts, articles, comments, reactions, messages, or other content created by other members, pages, or third parties (other than as permitted under Section III), regardless of whether:
 >
-> a) AI functionality that creates or modifies posts, comments, messages, or other content
+> (3) The relevant member/page engaged with the application user’s post (e.g., commented on a post) or messaged the application user
 >
-> A. That: (1) users are interacting with an AI system (e.g., using a prominent “AI-powered” label); and (2) output is partly or fully generated by an AI system.
-
-> 2. Nature of Permitted Use: Input/prompt to AI functionality (no training use cases)
+> 3. Nature of Permitted Use: Training or as an input/prompt to AI functionality.
+>
+> 4. Permitted AI Use Cases: AI Functionality that supports the following use cases:
 >
 > a) Prioritize content (such as posts, comments, messages) for application users’ review/response
+>
+> b) Sentiment analysis and other tools that categorize content (e.g. by topic)
+>
+> c) Speech-to-text, text-to-speech, and visual recognition technology for accessibility purposes
+>
+> d) Modifications to posts, comments, messages, or other content
+>
+> e) Creating posts, comments, messages, or other content
+
+II.B, "Posts, Comments, and Messages Created by Pages or Members that are not Users of Developer Application" (**everybody
+else's**, so also a stranger's comment under our post), whole:
+
+> 1. Scope of Permitted Data: Content of any posts, articles, comments, reactions, or messages by any organization or member
+>
+> 2. Nature of Permitted Use: Input/prompt to AI functionality (no training use cases)
+>
+> 3. Permitted AI Use Cases:
+>
+> a) Prioritize content (such as posts, comments, messages) for application users’ review/response
+>
+> b) Sentiment analysis and other tools that categorize content (e.g. by topic)
+>
+> c) Speech-to-text, text-to-speech, and visual recognition technology for accessibility purposes
+>
+> 4. Prohibited AI Use Cases:
+>
+> a) AI functionality that creates or modifies posts, comments, messages, or other content
+>
+> b) AI functionality that's not intended specifically for one or more of the use cases listed in preceding Section 3.
+>
+> c) AI functionality that's unrelated to the approved use cases for the relevant LinkedIn Marketing API(s)
 
 ### L11
 
-Page: https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements?view=li-lms-2026-11 (last updated 2026-02-02). Read: 2026-12-24. A table: data field, description, allowed duration. Each row below is quoted cell by cell.
+Page: https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements?view=li-lms-2026-11 (last updated 2026-02-02). Read: 2026-12-24. A table: data field, description, "Allowed Storage/Caching Duration". Each row below is quoted cell by cell: first the description, last the duration.
 
 > Please consult the LinkedIn Marketing API Program Terms for other restrictions, conditions, and data deletion obligations relating to this data. For example, the LinkedIn Marketing API Program Terms require that you obtain an authenticated member’s consent to store their profile data and delete data upon the member’s request. If there's any conflict between these requirements and the requirements in the terms, the requirements that are more restrictive or more protective of the data apply. Similarly, if a given data field is encompassed by two or more of the following requirements, the shortest storage/caching duration shall apply.
 
@@ -135,61 +204,61 @@ Row "Authenticated Members' Person ID and Person URN":
 
 > Person ID and Person URN for a LinkedIn member (e.g. organization page admin or advertising account manager) who has authenticated into your application
 >
-> Allowed: No Restriction on Duration
+> No Restriction on Duration
 
 Row "Authenticated Members' Profile Data":
 
 > Basic Profile Information for a LinkedIn member (e.g. organization page admin or advertising account manager) who has authenticated into your application
 >
-> Allowed: No Restriction on Duration
+> No Restriction on Duration
 
 Row "Other Members' Person ID and Person URN":
 
 > Person ID and Person URN retrieved for a LinkedIn member, other than in connection with the member authenticating into your application. For example, Person ID and Person URN for a LinkedIn member who has taken a social action (e.g. like, comment) on an organization post managed by your application.
 >
-> Allowed: No Restriction on Duration
+> No Restriction on Duration
 
 Row "Other Members' Profile Data":
 
 > Basic Profile Information retrieved for a LinkedIn member, other than in connection with the member authenticating into your application or completing a lead gen form. For example, profile information for a LinkedIn member who has taken a social action (e.g. like, comment) on an organization post managed by your application. For clarity, nothing in these requirements or the LI MDP Terms shall permit you to cache this data in excess of 24 hours or store this data.
 >
-> Allowed: 24 Hour Caching
+> 24 Hour Caching
 
 Row "IDs and URNs associated with Managing Advertising and Organization Activity":
 
 > ID and URN identifiers for organizations, posts/shares, social actions (e.g. likes, comments), ad accounts, ad campaigns, ad creatives, lead gen forms, ad targeting, and other IDs and URNs for managing advertising and organization activity on LinkedIn.
 >
-> Allowed: No Restriction on Duration
+> No Restriction on Duration
 
 Row "Members' Social Activity Data":
 
 > Data relating to social activity by LinkedIn members, including articles, posts/shares, likes, comments, mentions, and the metadata relating thereto (e.g. time of creation, content, visibility, etc.). For clarity, this restriction shall not limit your ability to store data relating to social activity by organizations, provided such data doesn’t relate to LinkedIn members. For example, if an organization comments on a member’s share, the organization’s comment is not subject to this restriction but the content of the member’s share is.
 >
-> Allowed: 48 Hours
+> 48 Hours
 
 Row "Organizations’ Social Activity Data":
 
 > Data relating to social activity by organizations on LinkedIn, including articles, posts/shares, likes, reshares, mentions, and comments, and the metadata relating thereto (e.g. time of creation, content, visibility, etc.). For clarity, if a social activity by an organization includes member content or results in a social action by a member, the member content can only be stored for 48 hours and the member profile data can only be cached for 24 hours as specified by the preceding requirements.
 >
-> Allowed: Six Weeks. If content is being pulled that relates to an organization that has authenticated into your application, you may store it for six months.
+> Six Weeks. If content is being pulled that relates to an organization that has authenticated into your application, you may store it for six months.
 
 Row "Organization Profile Data":
 
 > Profile data retrieved from an organization's LinkedIn page (e.g. name, size, industry, description, etc.).
 >
-> Allowed: If organization profile data is being pulled that relates to an organization that has authenticated into your application, you may store it for eight weeks. Otherwise, storing/caching is not allowed, except organization name and logo URL for 30 days.
+> If organization profile data is being pulled that relates to an organization that has authenticated into your application, you may store it for eight weeks. Otherwise, storing/caching is not allowed, except organization name and logo URL for 30 days.
 
 Row "Organization Pages' Admin and Reporting Data":
 
 > Data relating to administration and reporting for an organization’s LinkedIn page (e.g. number of followers, summary of social actions, visitor information). Does not include individual member level data.
 >
-> Allowed: One Year
+> One Year
 
 ### L12
 
 Page: https://learn.microsoft.com/en-us/linkedin/marketing/restricted-use-cases?view=li-lms-2026-11 (last updated 2025-08-29). Read: 2026-12-24.
 
-Restricted uses. About comments and names: member data (comments and profiles) as follows.
+Restricted uses. The first six stand under "Restrictions on Member Data" (profiles, posts, comments, reactions), the last two under "Additional use cases we don't permit:".
 
 > Data Usage Limitations: Accessing, using, or storing member data for any use case other than to manage LinkedIn Pages or Profiles via your application is a violation of our Marketing API Terms. In particular, member data shouldn't be used for advertising, sales, or recruiting use cases (including to identify sales or marketing prospects or prospective talent for hire, for lead creation, to enhance customer data in a CRM or marketing automation platform, to build an audience list, or for ad targeting purposes)..
 >
@@ -243,6 +312,7 @@ Pages: protocol, paging, versioning, limits, overview, posts, notices (addresses
 
 - **Host and path**: `https://api.linkedin.com/rest/` (versioning page). The Profile API alone is shown under `/v2/`.
 - **Version header**: `Linkedin-Version: 202611` (header names have no case). Latest version on the page: `202611`.
+  Every page under `M` says when an old one ends: "The Marketing Version 202601 (Marketing January 2026) will be sunset on January 15, 2027."
 > Our versioned API releases follow a monthly cycle. These API versions are supported and stable for a minimum of one year before sunset. The LinkedIn Marketing API Program supports versioning so API partners can release changes over time. This document explains how to use versioned APIs.
 >
 > LinkedIn expects every versioned API call to specify a version; the latest version is not applied by default. It is important to us that customers have the best possible experience with LinkedIn integrations. It is likely that customers have a great experience when the integration is being regularly maintained (at least once per year).
@@ -276,11 +346,18 @@ Pages: protocol, paging, versioning, limits, overview, posts, notices (addresses
 >
 > Rate limited requests will receive a 429 response. In rare cases, LinkedIn may also return a 429 response as part of infrastructure protection. API service will return to normal automatically.
 
-- **Permissions** named by the pages: posts, images, videos `w_organization_social`, `r_organization_social` with the page roles
-  `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `CONTENT_ADMIN`; comments `w_organization_social_feed` (roles
-  `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `RECRUITING_POSTER`) and `r_organization_social_feed`
-  (`ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`); roles, notices and figures `rw_organization_admin`
-  (`ADMINISTRATOR`); the access control page also names `r_organization_admin`.
+- **Permissions** named by the pages:
+  - posts: `w_organization_social`, `r_organization_social`, both with the page roles `ADMINISTRATOR`,
+    `DIRECT_SPONSORED_CONTENT_POSTER`, `CONTENT_ADMIN`;
+  - images: "The permissions required for rest/images access are: rw_ads , w_member_social , w_organization_social , and w_power_creators ."
+    and "For images with company URN owners, the caller must have ADMIN or DSC permissions for the company page.": no content
+    administrator is named there;
+  - videos: `w_organization_social`, "Restricted to the company admin, DSC poster, or content admin", and on the same page
+    "For videos with company URN owners, the caller needs to have ADMIN or DSC permissions for the company page.";
+  - comments: `w_organization_social_feed` (`ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `RECRUITING_POSTER`),
+    `r_organization_social_feed` (`ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`);
+  - roles, notices, figures: `rw_organization_admin` (`ADMINISTRATOR`); the access control page also names `r_organization_admin`;
+  - names of organisations (`lookup`): `rw_organization_admin`, `r_compliance`.
 
 ## Error texts
 
@@ -604,8 +681,8 @@ portal), `user` (the Person URN of the authenticated user), `entity` (`urn:li:or
 
 So there is one subscription for each administrator and organisation. **The webhook address** is the body's `webhook`; it must be
 registered and validated in the developer portal (`webhook` page: HTTPS only, a GET with `challengeCode` answered within 3
-seconds with `challengeCode` and `challengeResponse`, the hex HMAC-SHA256 of the code under the client secret; checked again
-every 2 hours, blocked after 3 failures in a row; "This functionality is only available for applications with an approved use
+seconds by 200, `Content-Type: application/json` and a body with `challengeCode` and `challengeResponse`, the HMAC-SHA256 of the
+code under the client secret as "a lowercase hex string"; checked again every 2 hours, blocked after 3 failures in a row; "This functionality is only available for applications with an approved use
 case for webhooks.").
 
 **Read** (`GET` by key, the same key, encoded; or all of the signed-in member:
@@ -661,8 +738,9 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Answer: `results`, `statuses` and `errors`, keyed by the number.
 
 ```json
-{ "results": { "1000001": { "id": 1000001, "localizedName": "Example Company", "vanityName": "examplecompany", "primaryOrganizationType": "NONE", "locations": [], "name": { "localized": { "en_US": "Example Company" }, "preferredLocale": { "country": "US", "language": "en" } } } },
-  "statuses": { "1000001": 200 }, "errors": {} }
+{ "results": { "1000001": { "id": 1000001, "localizedName": "Example Company", "vanityName": "examplecompany", "primaryOrganizationType": "NONE", "locations": [], "name": { "localized": { "en_US": "Example Company" }, "preferredLocale": { "country": "US", "language": "en" } } },
+    "1000002": { "id": 1000002, "localizedName": "Other Example Company", "vanityName": "otherexamplecompany", "primaryOrganizationType": "NONE", "locations": [], "name": { "localized": { "en_US": "Other Example Company" }, "preferredLocale": { "country": "US", "language": "en" } } } },
+  "statuses": { "1000001": 200, "1000002": 200 }, "errors": {} }
 ```
 
 - Must be there: `results`; for each asked number a `results.<id>.localizedName` or an entry in `errors`.
@@ -700,11 +778,18 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### image.status
 
 - Method and path: `GET https://api.linkedin.com/rest/images/<urn>` (the sample writes `urn:li:image:...` unencoded in the path)
-- Fields: the path only. `status`, not required: "PROCESSING Asset is processing to generate missing artifacts. PROCESSING_FAILED - Processing failed due to client error such as file size too large, unsupported file format, internal error (e.g., performance issue, database error, network failure), or other issue. AVAILABLE - All of the recipe's required artifacts are ready. The asset is available to be served. WAITING_UPLOAD Waiting for client to upload source file or uploading process to be completed." `downloadUrl` "Is empty if the media asset isn't available, failed processing, etc." Permissions: `w_organization_social` among them; a token with only `w_member_social` cannot GET. Batch: `?ids=List(<urn>,<urn>)`, and `results`, `statuses` are keyed by the plain (unencoded) URN.
+- Fields: the path only. `status`, not required: "PROCESSING Asset is processing to generate missing artifacts. PROCESSING_FAILED - Processing failed due to client error such as file size too large, unsupported file format, internal error (e.g., performance issue, database error, network failure), or other issue. AVAILABLE - All of the recipe's required artifacts are ready. The asset is available to be served. WAITING_UPLOAD Waiting for client to upload source file or uploading process to be completed." `downloadUrl` "Is empty if the media asset isn't available, failed processing, etc." Permissions: `w_organization_social` among them; a token with only `w_member_social` cannot GET. Batch: `?ids=List(<urn>,<urn>)`, and `results`, `statuses` are keyed by the plain (unencoded) URN; how a missing image is told is not shown (for videos: `statuses` 404 and an entry in `errors`). Whether a post must wait for `AVAILABLE` the page does not say; the `vector` page says of the older Assets API: "If the post is created before confirming image upload success and the image upload fails to process, the post won't be visible to members."
 - Answer: 
 
 ```json
 { "owner": "urn:li:organization:1000001", "id": "urn:li:image:EXAMPLE1", "downloadUrlExpiresAt": 1800000000000, "downloadUrl": "https://media.example.invalid/image/EXAMPLE1", "status": "AVAILABLE" }
+```
+  The batch, `GET https://api.linkedin.com/rest/images?ids=List(<urn>,<urn>)`:
+
+```json
+{ "results": { "urn:li:image:EXAMPLE1": { "owner": "urn:li:organization:1000001", "id": "urn:li:image:EXAMPLE1", "status": "AVAILABLE" },
+    "urn:li:image:EXAMPLE2": { "owner": "urn:li:organization:1000001", "id": "urn:li:image:EXAMPLE2", "status": "WAITING_UPLOAD" } },
+  "statuses": { "urn:li:image:EXAMPLE1": 200, "urn:li:image:EXAMPLE2": 200 }, "errors": {} }
 ```
 
 - Must be there: `status`; `id` equal to the one asked for.
@@ -734,8 +819,8 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### post.article
 
 - Method and path: `POST https://api.linkedin.com/rest/posts`
-- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.article` (`article` page): `source` (URL, required), `title` (required, "The length must be less than 400 characters."), `description` (optional, "The length must be less than 4,086 characters.", "If empty, there's none."), `thumbnail` (image URN, optional, "If empty, there's none."), `thumbnailAltText` (optional, "The length must be less than 4,086 characters."). "The Posts API does not support URL scraping for article post creation".
-- Answer: status 201, the id of the post in the header `x-restli-id`: "You should get a 201 response and the response header x-restli-id contains the Post ID such as urn:li:share:6844785523593134080 or urn:li:ugcPost:68447855235931240 ." No body is shown.
+- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.article` (`article` page): `source` (URL, required), `title` (required, "The length must be less than 400 characters."), `description` (optional, "The length must be less than 4,086 characters.", "If empty, there's none."), `thumbnail` (image URN, optional, "If empty, there's none."), `thumbnailAltText` (optional, "The length must be less than 4,086 characters."). The `posts` page: "The Posts API does not support URL scraping for article post creation, as it introduces unpredictability in how a post will appear when created by API partners. Instead, API partners must set article fields such as thumbnail, title, and description within the post when creating an article post."
+- Answer: status 201, the id of the post in the header `x-restli-id`: "A successful response returns a 201 Created HTTP status code and the ID in the x-restli-id response header." No body is shown.
 
 ```json
 { "author": "urn:li:organization:1000001", "commentary": "Example text", "visibility": "PUBLIC",
@@ -752,8 +837,8 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### post.picture
 
 - Method and path: `POST https://api.linkedin.com/rest/posts`
-- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.media`: `id` (the image URN), `altText` ("The alternate text for the media. None if empty. Optional."), `title` ("The media title (Required field for Documents API).").
-- Answer: status 201, the id of the post in the header `x-restli-id`: "You should get a 201 response and the response header x-restli-id contains the Post ID such as urn:li:share:6844785523593134080 or urn:li:ugcPost:68447855235931240 ." No body is shown.
+- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.media`: `id` (the image URN), `altText` (`schema`: "The alternate text for the media. None if empty. Optional."; `images`, on `altText`: "Maximum length is 4,086 characters, recommended length is less than 120 characters."), `title` ("The media title (Required field for Documents API).").
+- Answer: status 201, the id of the post in the header `x-restli-id`: "A successful response returns a 201 Created HTTP status code and the ID in the x-restli-id response header." No body is shown.
 
 ```json
 { "author": "urn:li:organization:1000001", "commentary": "Example text", "visibility": "PUBLIC",
@@ -770,7 +855,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### post.pictures
 
 - Method and path: `POST https://api.linkedin.com/rest/posts`
-- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.multiImage.images[]`: `id` (only `urn:li:image:...`), `altText` optional ("Maximum length is 4,086 characters, recommended length is less than 120 characters."). "Minimum of 2 images and maximum of 20 images." "API partners can only create non-sponsored multiImage posts."
+- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.multiImage.images[]`: `id` (only `urn:li:image:...`), `altText` optional ("Maximum length is 4,086 characters, recommended length is less than 120 characters."). "Minimum of 2 images and maximum of 20 images." "Please ensure that all images being used are owned by the author or organization." "API partners can only create non-sponsored multiImage posts."
 - Answer: "A successful response returns a 201 Created HTTP status code and the ID in the x-restli-id response header."
 
 ```json
@@ -835,7 +920,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### video.status
 
 - Method and path: `GET https://api.linkedin.com/rest/videos/<urn>`
-- Fields: the path only. `status`: `PROCESSING`, `PROCESSING_FAILED`, `AVAILABLE`, `WAITING_UPLOAD` (the words of `image.status`); `processingFailureReason` only when `PROCESSING_FAILED`; `duration`, `downloadUrl`, `thumbnail`, aspect ratios are "empty if the media asset isn't available, failed processing". Batch: `?ids=List(...)`.
+- Fields: the path only. `status`: `PROCESSING`, `PROCESSING_FAILED`, `AVAILABLE`, `WAITING_UPLOAD` (the words of `image.status`); `processingFailureReason` only when `PROCESSING_FAILED`; `duration` and the aspect ratios: "It is empty if the media asset isn't available, failed processing, or there's another issue."; `downloadUrl` is empty then too. Batch: `?ids=List(...)`.
 - Answer: 
 
 ```json
@@ -850,7 +935,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### post.video
 
 - Method and path: `POST https://api.linkedin.com/rest/posts`
-- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.media`: `id` (the video URN), `title` (in the sample), `altText` (schema of `Media`: "The URN of the media such as image or video.").
+- Fields: `author` (create-only required), `commentary` ("little text", required, see `little`), `visibility` (required: `CONNECTIONS`, `PUBLIC`, `LOGGED_IN`, `CONTAINER`), `distribution` (create-only required: `feedDistribution` `NONE` or `MAIN_FEED`, `targetEntities`, `thirdPartyDistributionChannels`), `lifecycleState` (required; "PUBLISHED is the only accepted field during creation."), `isReshareDisabledByAuthor` (optional, default false); `content.media`: `id` (the video URN), `title` (in the sample), `altText` (not in the sample; `schema`, `Media`, whose `id` is "The URN of the media such as image or video.": "The alternate text for the media. None if empty. Optional.").
 - Answer: status 201, the id of the post in the header `x-restli-id`: "You should get a 201 response and the response header x-restli-id contains the Post ID such as urn:li:share:6844785523593134080 or urn:li:ugcPost:68447855235931240 ." No body is shown.
 
 ```json
@@ -868,7 +953,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### look.one
 
 - Method and path: `GET https://api.linkedin.com/rest/posts/<urn>?viewContext=AUTHOR` (`urn:li:share:` or `urn:li:ugcPost:`)
-- Fields: `viewContext`: "By default, viewContext is READER , which specifies the version of the post that has been published and is viewable to a general audience." "The AUTHOR viewContext can be used to retrieve the latest version of a post, which has not yet been published; it can be in a number of possible states such as: PUBLISHED , DRAFT or PROCESSING ." The schema instead names `DRAFT`, `PUBLISHED`, `PUBLISH_REQUESTED` ("has been submitted for publishing but is not yet ready for rendering. The content will be published asynchronously once the processing has successfully completed.") and `PUBLISH_FAILED` ("was not processed. An edit is required in order to re-attempt publishing."); the `ugc` page names `DRAFT`, `PUBLISHED`, `PROCESSING`, `PROCESSING_FAILED`, `DELETED`, `PUBLISHED_EDITED`, `ARCHIVED`. `lifecycleStateInfo`: `isEditedByAuthor`, optional `contentStatus` and `reviewStatus` (`PENDING`, `PROCESSING`, `FAILED`; "PUBLISH_REQUESTED and PUBLISHED_FAILED only" for `reviewStatus`). Address of a published post: "an authorized member can view the post using the follow URL structure: https://www.linkedin.com/feed/update/urn:li:ugcPost:<id>/" (only the `ugcPost` form is shown).
+- Fields: `viewContext`: "By default, viewContext is READER , which specifies the version of the post that has been published and is viewable to a general audience." "The AUTHOR viewContext can be used to retrieve the latest version of a post, which has not yet been published; it can be in a number of possible states such as: PUBLISHED , DRAFT or PROCESSING ." The schema instead names `DRAFT`, `PUBLISHED`, `PUBLISH_REQUESTED` ("has been submitted for publishing but is not yet ready for rendering. The content will be published asynchronously once the processing has successfully completed.") and `PUBLISH_FAILED` ("was not processed. An edit is required in order to re-attempt publishing."); the `ugc` page names `DRAFT`, `PUBLISHED`, `PROCESSING`, `PROCESSING_FAILED`, `DELETED`, `PUBLISHED_EDITED`, `ARCHIVED`. `lifecycleStateInfo`: `isEditedByAuthor`, optional `contentStatus` and `reviewStatus` (`PENDING`, `PROCESSING`, `FAILED`; "PUBLISH_REQUESTED and PUBLISHED_FAILED only" for `reviewStatus`). Address of a published post: "an authorized member can view the post using the follow URL structure: https://www.linkedin.com/feed/update/urn:li:ugcPost:<id>/" (only the `ugcPost` form is shown). **The text does not always come back as it was sent:** the page sends `"commentary": "Follow best practices #coding"` and reads `"commentary": "Follow best practices {hashtag|\\#|coding}"`; "The commentary field hashtag data is returned with a template." The sample of the `images` page writes the author of a post read back as `urn:li:company:5515715`, although it was sent as `urn:li:organization:5515715`; the `posts` page writes `urn:li:organization:` both times.
 - Answer: `content` may be `{}` or missing for a text post; `publishedAt` is optional in the schema.
 
 ```json
@@ -885,7 +970,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### look.list
 
 - Method and path: `GET https://api.linkedin.com/rest/posts?author=<organization urn>&q=author&count=10&sortBy=LAST_MODIFIED` with `X-RestLi-Method: FINDER`
-- Fields: `author` (required), `viewContext` (`READER` default, or `AUTHOR`), `start` (default 0), `count` ("The default is 10 and maximum allowed count is 100."), `sortBy` (`LAST_MODIFIED` default, or `CREATED`; descending). "isDsc parameter has been deprecated. ... Now, by default, it will return both organic and sponsored posts together". "Receive less than the count number of results in a page, when there are more posts available in the subsequent paginated requests. The links field in the response will provide a link to the next page for more posts." A reshare carries `reshareContext`; a sponsored post carries `adContext`.
+- Fields: `author` (required), `viewContext` (`READER` default, or `AUTHOR`), `start` (default 0), `count` ("The default is 10 and maximum allowed count is 100."), `sortBy` (`LAST_MODIFIED` default, or `CREATED`; descending). "isDsc parameter has been deprecated. ... Now, by default, it will return both organic and sponsored posts together". "Receive less than the count number of results in a page, when there are more posts available in the subsequent paginated requests. The links field in the response will provide a link to the next page for more posts." A reshare carries `reshareContext`; a sponsored post carries `adContext`. In the sample one entry has `content` `{}` and the other has no `content`, and `commentary` may be `""`. Hashtags come back as a template, see `look.one`.
 - Answer: `paging` with `start`, `count`, `links`; no `total`.
 
 ```json
@@ -932,7 +1017,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### comments.notice
 
 - Method and path: LinkedIn sends `POST <our webhook address>` with the header `X-LI-Signature`
-- Fields: signature (`webhook` page): `stringToSign = "hmacsha256=" + <raw JSON POST body>`, `X-LI-Signature = Hex-encoded(HMACSHA256(stringToSign, clientSecret))`; "The X-LI-Signature header contains only the hex digest."; "Use the request body exactly as received."; compare in constant time; lowercase hex is named for the challenge and for the signature. Body: `type` `ORGANIZATION_SOCIAL_ACTION_NOTIFICATIONS`, `notifications[]` (optional), batch size 10. Each: `notificationId` (long), `organizationalEntity`, `action` (`LIKE`, `COMMENT`, `SHARE`, `SHARE_MENTION`, `ADMIN_COMMENT`, `COMMENT_EDIT`, `COMMENT_DELETE`), `sourcePost` ("The activity or article URN"), `generatedActivity` ("It exists for COMMENT, ADMIN_COMMENT, COMMENT_EDIT, COMMENT_DELETE, and SHARE_MENTION."), `decoratedSourcePost` and `decoratedGeneratedActivity` (each "may not be populated if there was an error"), `lastModifiedAt`, `subscriber`. Comment schema: `entity`, `owner`, `object` ("for comments on a share, the object of both the nested and top level comments is the share URN"). The sample writes `generatedActivity` as `urn:li:comment:(activity:63434434348, 12345)` (no `urn:li:` inside, a blank after the comma) and the decorated `entity` as `urn:li:comment:(urn:li:activity:63434434348, 12345)` (blank too). "Webhook events for LIKE , COMMENT , and SHARE actions are only triggered for posts with visibility set to PUBLIC ." "A notification can occasionally be delivered multiple times". One event is sent for each subscriber, with the same `notificationId`. We answer 2xx.
+- Fields: signature (`webhook` page): `stringToSign = "hmacsha256=" + <raw JSON POST body>`, `X-LI-Signature = Hex-encoded(HMACSHA256(stringToSign, clientSecret))`; "The X-LI-Signature header contains only the hex digest."; "Use the request body exactly as received."; compare in constant time; lowercase hex is named for the challenge and for the signature. Body: `type` `ORGANIZATION_SOCIAL_ACTION_NOTIFICATIONS`, `notifications[]` (optional), batch size 10. Each: `notificationId` (long), `organizationalEntity`, `action` (`LIKE`, `COMMENT`, `SHARE`, `SHARE_MENTION`, `ADMIN_COMMENT`, `COMMENT_EDIT`, `COMMENT_DELETE`), `sourcePost` ("The activity or article URN"), `generatedActivity` ("It exists for COMMENT, ADMIN_COMMENT, COMMENT_EDIT, COMMENT_DELETE, and SHARE_MENTION."), `decoratedSourcePost` (a share: `entity` "The unique URN of the share", `owner`, `text`, `title`, `description`, `landingPageUrl`, `mediaCategory`; in the sample its `entity` is a `urn:li:share:` while `sourcePost` is a `urn:li:activity:`) and `decoratedGeneratedActivity` (the same members one level deeper, under `share` or `comment`); each "may not be populated if there was an error", and one entry of the sample has neither, `lastModifiedAt`, `subscriber`. Comment schema: `entity`, `owner`, `object` ("for comments on a share, the object of both the nested and top level comments is the share URN"); `text` stands in the sample only, not in the schema, and no member gives the time of the comment. "Notifications contain only URNs of entities related to the notification." The three entries of the sample, for different events, carry the same `notificationId`. The sample writes `generatedActivity` as `urn:li:comment:(activity:63434434348, 12345)` (no `urn:li:` inside, a blank after the comma) and the decorated `entity` as `urn:li:comment:(urn:li:activity:63434434348, 12345)` (blank too). "Webhook events for LIKE , COMMENT , and SHARE actions are only triggered for posts with visibility set to PUBLIC ." "A notification can occasionally be delivered multiple times". One event is sent for each subscriber, with the same `notificationId`. We answer 2xx.
 - Answer: 
 
 ```json
@@ -940,6 +1025,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
   "notificationId": 1000, "action": "COMMENT", "organizationalEntity": "urn:li:organization:1000001", "subscriber": "urn:li:person:aB3dEf",
   "sourcePost": "urn:li:activity:7000000000000000002", "generatedActivity": "urn:li:comment:(activity:7000000000000000002, 7000000000000000003)",
   "decoratedGeneratedActivity": { "comment": { "entity": "urn:li:comment:(urn:li:activity:7000000000000000002, 7000000000000000003)", "owner": "urn:li:person:zZ9yXw", "object": "urn:li:activity:7000000000000000002", "text": "Example comment" } },
+  "decoratedSourcePost": { "entity": "urn:li:share:7000000000000000001", "owner": "urn:li:organization:1000001", "text": "Example text", "landingPageUrl": "www.example.com", "mediaCategory": "ARTICLE" },
   "lastModifiedAt": 1800000000000 } ] }
 ```
 
@@ -969,7 +1055,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### figures.shares
 
 - Method and path: `GET https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=<urn>&shares=List(<share urn>,<share urn>)`
-- Fields: `organizationalEntity` (required, "urn:li:organization:{id}"); `timeIntervals` omitted gives the lifetime figures, and "Time-bound statistics is not supported for specific share queries." "The /organizationalEntityShareStatistics endpoint doesn't support pagination." (the samples carry `paging.count` 10). "returns share data only within the past 12 months, using a rolling 12-month window." "This endpoint returns organic statistics only." `likeCount` "can become negative when members who liked a sponsored share later unlike it." Figures: `clickCount`, `commentCount`, `engagement` (double), `impressionCount`, `likeCount`, `shareCount`, `uniqueImpressionsCount` (the samples per post leave `uniqueImpressionsCount` out; the time-bound sample writes `uniqueImpressionsCounts` once). `shares`: "References to one or more shares for which statistics are returned." No largest number is named. "Shares with no actions or impressions are not included in the list of elements. Shares that are not returned in the list of elements can be assumed to have counts of 0 for all statistics."
+- Fields: `organizationalEntity` (required, "urn:li:organization:{id}"); `timeIntervals` omitted gives the lifetime figures, and "Time-bound statistics is not supported for specific share queries." "The /organizationalEntityShareStatistics endpoint doesn't support pagination." (the samples carry `paging.count` 10). "returns share data only within the past 12 months, using a rolling 12-month window." "This endpoint returns organic statistics only." `likeCount` "can become negative when members who liked a sponsored share later unlike it." Figures: `clickCount`, `commentCount`, `engagement` (double), `impressionCount`, `likeCount`, `shareCount`, `uniqueImpressionsCount` (the samples per post leave `uniqueImpressionsCount` out; the time-bound sample writes `uniqueImpressionsCounts` once). `shares`: "References to one or more shares for which statistics are returned." No largest number is named. "Shares with no actions or impressions are not included in the list of elements. Shares that are not returned in the list of elements can be assumed to have counts of 0 for all statistics." The comma between two shares is plain in the page's http sample and `%2C` in its curl sample.
 - Answer: "Elements with share fields indicate each requested share." 
 
 ```json
@@ -984,7 +1070,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### figures.ugc
 
 - Method and path: `GET https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=<urn>&ugcPosts=List(<ugcPost urn>,<ugcPost urn>)`
-- Fields: `organizationalEntity` (required, "urn:li:organization:{id}"); `timeIntervals` omitted gives the lifetime figures, and "Time-bound statistics is not supported for specific share queries." "The /organizationalEntityShareStatistics endpoint doesn't support pagination." (the samples carry `paging.count` 10). "returns share data only within the past 12 months, using a rolling 12-month window." "This endpoint returns organic statistics only." `likeCount` "can become negative when members who liked a sponsored share later unlike it." Figures: `clickCount`, `commentCount`, `engagement` (double), `impressionCount`, `likeCount`, `shareCount`, `uniqueImpressionsCount` (the samples per post leave `uniqueImpressionsCount` out; the time-bound sample writes `uniqueImpressionsCounts` once). `ugcPosts`: "References to one or more UGC Posts for which statistics are returned." The page's only sample writes `organizationalEntity=urn:li:organization:2414183&ugcPosts[0]=urn:li:ugcPost:1000000&ugcPosts[1]=urn:li:ugcPost:1000001` (unencoded, an older form of writing, though it sends the 2.0.0 header). "UGC Posts with no actions or impressions are not included in the list of elements."
+- Fields: `organizationalEntity` (required, "urn:li:organization:{id}"); `timeIntervals` omitted gives the lifetime figures, and "Time-bound statistics is not supported for specific UGC Post queries." "The /organizationalEntityShareStatistics endpoint doesn't support pagination." (the samples carry `paging.count` 10). "returns share data only within the past 12 months, using a rolling 12-month window." "This endpoint returns organic statistics only." `likeCount` "can become negative when members who liked a sponsored share later unlike it." Figures: `clickCount`, `commentCount`, `engagement` (double), `impressionCount`, `likeCount`, `shareCount`, `uniqueImpressionsCount` (the samples per post leave `uniqueImpressionsCount` out; the time-bound sample writes `uniqueImpressionsCounts` once). `ugcPosts`: "References to one or more UGC Posts for which statistics are returned." The page's only sample writes `organizationalEntity=urn:li:organization:2414183&ugcPosts[0]=urn:li:ugcPost:1000000&ugcPosts[1]=urn:li:ugcPost:1000001` (unencoded, an older form of writing, though it sends the 2.0.0 header). "UGC Posts with no actions or impressions are not included in the list of elements. UGC Posts that are not returned in the list of elements can be assumed to have counts of 0 for all statistics."
 - Answer: "Elements with ugcPost fields indicate each requested UGC Post."
 
 ```json
@@ -1019,8 +1105,8 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### comments.list
 
 - Method and path: `GET https://api.linkedin.com/rest/socialActions/<share, ugcPost or comment urn>/comments`
-- Fields: Comment members: `actor` (`urn:li:person:`, `urn:li:organization:`, `urn:li:organizationBrand:`), `agent` and `created.impersonator` when a member writes for an organisation, `commentUrn` (in the samples of a list and of one comment), `id`, `object`, `parentComment` (nested only), `message.text`, `created.time`, `lastModified`, `content`, `likesSummary`. Neither page names an order, `start` or `count` for this address; the `actions` page says "Setting the page `count` to less than 200 when you fetch shares to prevent timeouts." and "If no comments or likes are available for a share, a request to fetch comments or shares returns `404 - Not Found`."
-- Answer: `elements`; the sample shows no `paging`.
+- Fields: Comment members: `actor` (`urn:li:person:`, `urn:li:organization:`, `urn:li:organizationBrand:`), `agent` and `created.impersonator` when a member writes for an organisation, `commentUrn` (in the samples of a list and of one comment), `id`, `object`, `parentComment` (nested only), `message.text`, `created.time`, `lastModified`, `content`, `likesSummary`. Neither page names an order, or `start` and `count` as parameters, for this address; the `actions` page says "Setting the page `count` to less than 200 when you fetch shares to prevent timeouts." and "If no comments or likes are available for a share, a request to fetch comments or shares returns `404 - Not Found`."
+- Answer: `elements`. The sample of the `comments` page has no `paging`, that of the `actions` page has `"paging": { "start": 0, "count": 10, "links": [], "total": 1 }`. The thread in `commentUrn`, and `object`, is an `urn:li:activity:` on the `comments` page and an `urn:li:ugcPost:` on the `actions` page, whose request names a `ugcPost` too (another number, so the sample does not prove that `object` is the post asked for).
 
 ```json
 { "elements": [ { "actor": "urn:li:person:zZ9yXw", "commentUrn": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000003)", "id": "7000000000000000003", "object": "urn:li:activity:7000000000000000002",
@@ -1031,7 +1117,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: the order, `start`, `count` and the paging of this answer.
+- Not confirmed: the order, `start` and `count` as parameters, and how a next page is told (the one sample with `paging` has a single comment and empty `links`).
 - Careful behaviour: never stop at the first old comment, for the newest first is not certain; only a readable 404 for the post itself, on the first page, is an empty list; anything else that cannot be read is unclear.
 
 ### comments.under
@@ -1055,7 +1141,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### comments.one
 
 - Method and path: `GET https://api.linkedin.com/rest/socialActions/<share, ugcPost or comment urn>/comments/<comment id>`
-- Fields: Comment members: `actor` (`urn:li:person:`, `urn:li:organization:`, `urn:li:organizationBrand:`), `agent` and `created.impersonator` when a member writes for an organisation, `commentUrn` (in the samples of a list and of one comment), `id`, `object`, `parentComment` (nested only), `message.text`, `created.time`, `lastModified`, `content`, `likesSummary`. The addresses the page lists are a share, a ugcPost and a comment URN, not an activity; a comment URN is "constructed using the ID of the comment and the URN of the thread", and notices and samples name an `activity` thread. Error: 400 "Syntax exception in path variables", "Indicates an invalid URN was requested. Try again with a share or ugcPost URN." The batch form is written `.../comments/ids=List({commentId})` in the sample line and `.../comments?ids=List({commentId})` in the curl.
+- Fields: Comment members: `actor` (`urn:li:person:`, `urn:li:organization:`, `urn:li:organizationBrand:`), `agent` and `created.impersonator` when a member writes for an organisation, `commentUrn` (in the samples of a list and of one comment), `id`, `object`, `parentComment` (nested only), `message.text`, `created.time`, `lastModified`, `content`, `likesSummary`. The addresses the page lists are a share, a ugcPost and a comment URN, not an activity; a comment URN is "constructed using the ID of the comment and the URN of the thread", and notices and the samples of the `comments` page name an `activity` thread, those of the `actions` page a `ugcPost`. "An accurate key for a comment can always be constructed from the comment's object field (which may differ from the target in the request URL) and its ID." Error: 400 "Syntax exception in path variables", "Indicates an invalid URN was requested. Try again with a share or ugcPost URN." The batch form is written `.../comments/ids=List({commentId})` in the sample line and `.../comments?ids=List({commentId})` in the curl.
 - Answer: 
 
 ```json
@@ -1073,8 +1159,8 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### comments.answer
 
 - Method and path: `POST https://api.linkedin.com/rest/socialActions/<comment urn>/comments`
-- Fields: `actor` (required, "organization URN or person URN"), `message.text` (required), `object` (in the sample `urn:li:share:...` although `parentComment` is under `urn:li:activity:...`; "Use the object field in the request body to specify the share or the ugcPost which contains the comment."), `parentComment` ("For nested comments, this is the URN of the parent comment."), `content` optional ("currently not supported" for an image in an inline comment, 403). The samples' `message.text` is plain text; mentions go in `message.attributes`.
-- Answer: "Use the ID returned in the response header to take further action on the newly created comment." Header `x-restli-id: 6643206422739898368` (the bare id), and a body with `commentUrn`, `id`, `object`. No status code is named for this creation.
+- Fields: `actor` (required, "organization URN or person URN"), `message.text` (required), `object` (in the sample `urn:li:share:...` although `parentComment` is under `urn:li:activity:...`; "Use the object field in the request body to specify the share or the ugcPost which contains the comment. Specify the share or the ugcPost in the request URL, and represent it as an URN."; the samples of a first-level comment send an `urn:li:activity:` as `object` all the same, and the nested sample has the comment's URN in the address), `parentComment` ("For nested comments, this is the URN of the parent comment."), `content` optional ("currently not supported" for an image in an inline comment, 403). The samples' `message.text` is plain text; mentions go in `message.attributes`.
+- Answer: "Use the ID returned in the response header to take further action on the newly created comment." Header `x-restli-id: 6643206422739898368` (the bare id), and a body with `commentUrn`, `id`, `object`. No status code is named for this creation, and no answer to a nested comment is shown (these two samples answer a first-level one). Of the header `x-resourceidentity-urn` of an edit, not of this one, the page says "the URN in this header is not a reliable identifier for the comment"; the key made of `object` and `id` always is one (`comments.one`).
 
 ```json
 { "status": 201, "headers": { "x-restli-id": "7000000000000000006" },
@@ -1084,7 +1170,9 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Must be there: `body.commentUrn` or `body.id` with `body.object`.
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
 - Read: 2026-12-24
-- Confirmed: yes
+- Confirmed: no
+- Not confirmed: the status of the answer (no page names one; the 201 above is ours), the answer to a nested comment, and which `object` it takes when the post is known only as an `activity`. Address and fields of the request stand on the page.
+- Careful behaviour: it is an answer in public, so it is never sent twice: done only with 200 or 201 and an id that can be read; anything else that is no readable refusal is unclear, and the answer is looked for with `comments.under`.
 
 ### names.people
 
@@ -1110,7 +1198,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Answer: 
 
 ```json
-{ "results": { "1000002": { "id": 1000002, "localizedName": "Other Example Company" } }, "statuses": { "1000002": 200 }, "errors": {} }
+{ "results": { "1000001": { "id": 1000001, "localizedName": "Example Company" }, "1000002": { "id": 1000002, "localizedName": "Other Example Company" } }, "statuses": { "1000001": 200, "1000002": 200 }, "errors": {} }
 ```
 
 - Must be there: `results`, for each found organisation `localizedName`.
