@@ -126,16 +126,20 @@ function useTold(alert: AlertEntry, rule: BillingRule): Told {
     const state = param(alert, 'state');
     const knownState = STATES.find((known) => known === state);
     const pending = !settled && knownState === 'not_cancelled_yet';
+    // Closed without word of the cancellation: nobody tries it again, so that is not claimed, and
+    // the state is shown as it came.
+    const unsettled = settled && knownState !== 'cancelled' && knownState !== 'kept';
     return {
       what: [
         t(`alerts.billing.billing_duplicate.cause.${kind ?? 'other'}`),
         ...unknown(cause, kind),
-        knownState
+        knownState && !unsettled
           ? t(`alerts.billing.state.${knownState}`)
           : t('alerts.billing.state.other', { state: state ?? '?' }),
       ],
-      next:
-        settled || knownState === 'kept'
+      next: unsettled
+        ? [...(closedByStaff(alert) ? closed : []), t('alerts.billing.closedUnsettled')]
+        : settled || knownState === 'kept'
           ? closed
           : [
               ...(pending ? [t('alerts.billing.cancelFirst')] : []),

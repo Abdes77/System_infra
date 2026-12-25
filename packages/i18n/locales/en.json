@@ -2658,6 +2658,7 @@
         },
         "thenAcknowledge": "Then acknowledge this alert.",
         "nothingToDo": "There is nothing left to do at this alert.",
+        "closedUnsettled": "This alert is closed, but it does not say that the extra subscription was cancelled. Look in Stripe whether it still runs: if it does, it goes on charging.",
         "closedByStaff": "Staff closed this alert. What was returned to the payer stands in Stripe.",
         "stays": {
           "not_cancelled_yet": "Nobody can close this alert by hand while the subscription is not reported as cancelled, also not after cancelling it in Stripe: it stays open and can only be acknowledged.",

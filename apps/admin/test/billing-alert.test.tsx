@@ -174,6 +174,33 @@ describe('a second subscription', () => {
   });
 
   it.each(['second_checkout', 'late_payment'])(
+    'that is cancelled and closed (%s) orders no second refund',
+    async (kind) => {
+      const alert = duplicate({ kind });
+      await draw(byStaff(alert));
+      expect(slot('billing-next')).toBe(b('closedByStaff'));
+      await draw({ ...alert, ...CLOSED });
+      expect(slot('billing-next')).toBe(b('nothingToDo'));
+    },
+  );
+
+  it.each(['not_cancelled_yet', 'brand_new'])(
+    'that is closed as %s is not called settled: look in Stripe whether it still charges',
+    async (state) => {
+      const alert = duplicate({ state });
+      await draw({ ...alert, ...CLOSED });
+      // Nobody tries it again once the alert is closed, and nobody is told to acknowledge it.
+      expect(slot('billing-what')).toBe(
+        `${b('billing_duplicate.cause.second_checkout')} ${b('state.other', { state })}`,
+      );
+      expect(slot('billing-next')).toBe(b('closedUnsettled'));
+      expect(slot('billing-stays')).toBe('');
+      await draw(byStaff(alert));
+      expect(slot('billing-next')).toBe(`${b('closedByStaff')} ${b('closedUnsettled')}`);
+    },
+  );
+
+  it.each(['second_checkout', 'late_payment'])(
     'says "refund by hand" whenever it is cancelled (%s), open or closed, with an invoice or not',
     async (kind) => {
       for (const invoiceId of ['in_7', 'none']) {

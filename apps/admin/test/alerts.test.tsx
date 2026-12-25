@@ -790,6 +790,8 @@ describe('the isolation check', () => {
     expect(shown).toContain('no_policy · tenant.records · no policy');
     expect(shown).toContain(tx('alerts.check.notChecked', { code: 'ECONNREFUSED' }));
     expect(staff.count('alerts.list')).toBe(2);
+    // The defect raised an alert: the number in the menu is read again too.
+    expect(staff.count('fleet.overview')).toBe(2);
   });
 
   it('says in words that a check is already running', async () => {
