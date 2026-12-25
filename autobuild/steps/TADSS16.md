@@ -81,6 +81,7 @@ state the spec names.
 - `facts.effect` is `guard.effect` of the row (contract section 13), null for a `set_end_day` later than the end day of one of the campaign's ad groups. `guard.spentMinor` and the instant of an applied cap stay on the row: the cap's
   rule reads them (section 12). When a cap ends, `end_days` is made due.
 - The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- **A lost answer of a pause** (Q41.1154, 25 December 2026): the row is `unknown`, its first repeat is due at once, and its money counts.
 
 ## Done when
 

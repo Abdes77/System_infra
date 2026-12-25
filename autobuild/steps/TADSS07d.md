@@ -47,9 +47,11 @@ TADY, TADR, TADM, TADI, TADP and TADX can write against the money's view, the cl
   `refresh(tx: TenantWriteTx, accountId: string): Promise<void>` asks its filler for a new reading: it only makes the filler's job due, may be called as often as we like, and the filler holds its own bound (one reading of an account in 10 minutes). One filler per platform, a second one throws; none: unknown. TADM fills it for TikTok.
 - **From 25a:** `ReportRow` becomes `schemas.AdvertisingResultsRow` and `report.test.ts` checks against `advertisingResultsAnswerSchema`; `needLink` takes its hosts from `ADVERTISING_LINK_HOSTS`; `amountMinor` of `openCharge` and `chargeMinor` hold the tax as soon as it is known. Our fee in `results` that nobody knows is never 0: as the review of 25a left the form.
 - **From the review of 25a:** `feeBpOf` answers null, not 0, when a managed account is there and the port or its `summary` is not; a row's `feeMinor` is null where a managed account spent and 0 where only connected ones did; `ReportTotal.feeMinor` is `number | null`: `convertedTotal` answers null for the fee as soon as one row's is null, keeps `spendMinor`, and null as a whole when no row has a figure. Cases: no port with managed spending, with connected alone, with both; one unknown among known rows. It replaces "no port: 0" of TADSS25b.
+- **`adsReport` is the one function behind every report** (TADV, 25 December 2026): from this step on it answers the whole rows by itself (`feeMinor` null when nobody knows it, never 0; `known`; `customersKnown`; `total`; `figuresReadAt`), so that a caller adds and corrects nothing.
 
 ## Done when
 
+- `adsReport` alone, asked as TADV asks it: no money port and managed spending: `feeMinor` null in the row and in the total, never 0; a day not read: `known` false
 - `funds-view-port.test.ts`: registered twice, not registered; a fake port that satisfies the type; a type test: `maxTotalMinor` cannot be left out, a tax that is null has its reason
 - `checks.test.ts`: every action kind with each effect: what is given to a check and what never is (a table over `ChangeAction`); two checks that both hold: the first; a check that throws: the change waits, never passes
 - `checks.test.ts` also plants both: a raised cap that is not held, a lowered one that is

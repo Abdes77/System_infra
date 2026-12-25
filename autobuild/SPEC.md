@@ -623,6 +623,11 @@ step:
   group. All as wanted: applied. Some: the missing steps are sent again. An object that a person
   changed meanwhile: `failed`, `changed_outside`.
 - `repeat`: send again; the operation only sets a state (places at Microsoft).
+- **A pause whose answer was lost is sent again without a look first** (chain session, ruling TADR-E1,
+  25 December 2026): once at once, then every minute without an end (Q41.1176), alarm after the third
+  try. Only a read that shows it paused makes it done, never the lost answer, and the money counts
+  until then; only while the pause is still wanted. Everything that creates, starts, raises or sets a
+  budget, an end day or a cap keeps the look before a repeat.
 
 Not done: `ready` with the same key and the steps already finished. At most 5 attempts in all, then
 `failed`, alarm `gave_up`. A read-back that fails is tried after 1, 2, 5, 10, then every 30 minutes;

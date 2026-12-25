@@ -1,7 +1,16 @@
 # TADS, lane 2: a second session for six steps
 
 Written by the planner on 25 December 2026. For two readers: the session of lane 2, which reads this file first, and the session of lane 1, which joins the two. Lane 1 is
-`claude/final-build-tads-e`, lane 2 is `claude/final-build-tads-e2`. **Begin:** the commit of lane 1 that closes TADSS07b (`git log --grep '^TADSS07b: review' -1`); not before, because every step below needs `binding.ts`.
+`claude/final-build-tads-e`, lane 2 is `claude/final-build-tads-e2`. **Begin:** the commit lane 1 names to the chain session: the `autobuild: replan` right after TADSS07b was closed, so that the plan edits made with it are in; not before, because every step below needs `binding.ts`.
+
+## Read this first (as of 25 December 2026, after 07b)
+
+- **The cap rule of contract section 12 is NOT proven** and will change (`autobuild/reports/cap-models/README.md`). 08c builds what the **platform** does (a limit, a counter that can begin anew, figures that lag), never our rule; 09a and 09c take `facts.cap` as the type gives it. The names in `binding.ts` marked "may change until TADSS13b" are used nowhere else. A step that
+  cannot be built without the rule ends BLOCKED and says so.
+- **Models:** no agent runs on Fable while the account's week is at 70 % or more (coordinator's orders 871 and 872): the three reviews marked fable then run on opus/high, with the reason after `Review model:` and the line in `autobuild/FABLE_OWED.md`. Nothing is ever **built** on Fable, whatever the tool names.
+- **The tool's guard:** commit nothing (plan, brief, check, merge) while a step is issued; the gate would count it as the builder's. Before the gate that closes a step: `node autobuild/ab.mjs pause "plan edits"`; then edit, `replan`, `resume`, `next`. A stop hook that asks for a commit in the middle of a step is answered, not followed.
+- **The machine:** a full verify takes 41 to 61 minutes and must be alone. Everything else that computes runs as `flock .tmp/machine.lock ...`. A single case just over its 5 s limit in a file that is not yours: contract section 1 (known reds), a finding, and the run again.
+- **Reports go to** the chain session `session_01LiNex3EWvEKm6pVDSwp3dq`; what concerns lane 1 to the session its hand-over names.
 
 ## The steps, in this order
 

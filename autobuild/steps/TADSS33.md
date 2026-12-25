@@ -66,7 +66,7 @@ Who works on the next tracks, runs the system or must decide something finds it 
 
 **The money port's kit** (chain session, 25 December 2026): the report has a line `Money port:` that says for each of the six cases of `funds-view-kit.ts` by whom it was proven: our stand-in, or TADY's real ledger; and that managed charging is closed in code (`no_money_port`) until a filler is registered.
 - The hand-over (docs/BUILD_REPORT.md, our section) has the value `account` of each job (contract section 8), and names no steps of an attack on a fault that is not repaired in `main`.
-- **From 02c:** `docs/design/part-41.md` 14.7 still says 2,200 for Meta's main text and 25 for LinkedIn's business name; the code says 1,024 and 100, from the platforms' pages (25 December 2026). Correct the design with a dated note, or name it for the chain session if the file is not this track's.
+- **From 02c:** the two numbers of `docs/design/part-41.md` 14.7 (1,024 and 100) are corrected by the chain session with the early landing (25 December 2026): check that they came back with `main`.
 
 ## Done when
 

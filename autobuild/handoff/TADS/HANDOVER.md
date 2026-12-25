@@ -24,8 +24,9 @@ For the session that goes on from this branch (`claude/final-build-tads-e`). Kep
 - **Waiting on others:** TADY (the three functions and the six cases of "Ask of TADY"; until then `no_money_port` keeps managed
   charging closed), TADR (`registerCapUnits`: until its live check is true no cap leaves, so no managed start at a platform with a
   cap), TADM (`registerBalance` for TikTok), chain F (`defineJob({ account })`; our eight jobs say `records`).
-- **Early landing:** 25a, 02d, 02c touch nothing else each and are cut out as one small pull request by the chain session. Merge `main`
-  when that head is prepared, not before; the review of step 01 names the files that will conflict.
+- **Early landing: done** (pull request 244, in `main` since 25 December 2026): 25a's ten files and nine of packages/ads (02d, 02c), the same there as here. `main` is merged at closing; the review of step 01 names the files that will conflict.
+- **What others build on** is the table "For the waiting tracks" of `autobuild/PLAN_REVIEW.md`. Named here at the chain session's wish, for TADV (TADVS06): `adsReport` in `packages/server/src/advertising/report/report.ts` is the one
+  server function behind `results`; the public report reads it, so both show the same numbers. It answers the whole rows (`feeMinor` null when nobody knows it, `known`) and `customersKnown` from step **07d** on, and no longer an unknown fee as 0; the procedure `results` over it is step 25c.
 - **Second session:** `autobuild/LANE_2.md`; it starts from the commit that closes 07b.
 - **Rules from the board:** the repository is public (no attack steps of a fault not repaired in `main` in any pushed text); no
   `URL.canParse`; no new suite in the acceptance core; no first production caller of `ads.text` before the monthly AI limit is

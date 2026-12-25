@@ -84,9 +84,11 @@ right it needs, and nothing by an API key.
   bindings `dearestRatePpm`, `mostWithFee` and the types of binding.ts. `runnerBasis` is not exported: the basis `runner` stays ours.
 - **From 25a:** `results` answers `advertisingResultsAnswerSchema`; refusals are of `advertisingErrors`; `total_changed` and `DAYS_NOT_KEPT` carry their figure in `message`.
 - **From the review of 25a:** the null of an unknown fee is passed on, never `?? 0`; a total worked out from the rows by day for another view keeps the rule over both. A case without the money port belongs to its five states.
+- **`results` hands on what `adsReport` answers** and works out no amount of its own: the public report (TADV) reads the same function, and the two must show the same numbers.
 
 ## Done when
 
+- `results` and `adsReport` for the same tenant and days give the same rows, fees and totals, also with an unknown fee and an unread day
 - `status.accounts[].protection` comes from `protectionOf`; one case for each of its answers
 - each member of TADSS25a's forms is filled from real rows on a simulated tenant in five states: nothing yet, running, stopped by staff,
   not paid, one account never read; nothing unknown is 0; the payment address: an admin sees it, twice in a row, a holder of the grant who is no admin, a removed
