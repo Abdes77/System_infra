@@ -11,7 +11,19 @@ import { autoDeletions } from '../../src/lifecycle/auto.ts';
 import { createOperation, type OperationKind } from '../../src/lifecycle/operations.ts';
 import { servedElsewhere, servedHere } from '../../src/lifecycle/other-region.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
-import { auditLog, newTenant, operationRow, plantAudit, stubStores } from './delete-support.ts';
+import {
+  auditLog,
+  giveBillingUser,
+  newTenant,
+  operationRow,
+  plantAudit,
+  setAutoDelete,
+  stubStores,
+  useFakeInbox,
+} from './delete-support.ts';
+
+// Without a mail provider the hourly part makes nothing for anybody.
+useFakeInbox();
 
 const DAY = 86_400_000;
 const sql = (text: string, params: unknown[] = []) =>
@@ -82,12 +94,27 @@ describe('a tenant another region serves', () => {
       new Date(now.getTime() - 100 * DAY).toISOString(),
     ]);
     const run = () =>
-      autoDeletions({ now, left: () => 60_000, cursorPrefix: 'ts7e', tenantIds: [tenantId] });
-    for (const region of ['na', 'ca']) {
-      await inRegion(tenantId, region);
-      expect((await run()).detail).toMatchObject({ created: 0, noticesSent: 0, noBillingUser: 0 });
-    }
-    await inRegion(tenantId, 'eu');
+      autoDeletions({
+        now,
+        left: () => 60_000,
+        cursorPrefix: 'ts7e',
+        tenantIds: [tenantId],
+        databaseNow: async () => now,
+      });
+    const nothingElsewhere = async () => {
+      for (const region of ['na', 'ca']) {
+        await inRegion(tenantId, region);
+        const { detail } = await run();
+        expect(detail).toMatchObject({ created: 0, noticesSent: 0, noBillingUser: 0 });
+      }
+      await inRegion(tenantId, 'eu');
+    };
+    await setAutoDelete(tenantId);
+    // Nobody can be told: counted in the EU only.
+    await nothingElsewhere();
+    expect((await run()).detail).toMatchObject({ created: 0, noBillingUser: 1 });
+    await giveBillingUser(tenantId);
+    await nothingElsewhere();
     expect((await run()).detail).toMatchObject({ created: 1 });
   });
 });
