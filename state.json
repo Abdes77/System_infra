@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T03:09:02.555Z",
+   "beat": "2026-12-25T03:09:15.974Z",
    "slots": 27,
-   "read": 699
+   "read": 701
   }
  },
  "homes": {
@@ -6357,6 +6357,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 03:09 UTC, LANE: PULL REQUEST 208 (T15K) IS GREEN ON GITHUB IN ALL NINE JOBS on its head d6ce62360af9ee73285b272790b020288ac11dea, which HOLDS MAIN fccd63fb6 and fits it without a conflict (static, tests 1 to 3, browser 1 to 3, verify, e2e). The red of 686 was main's own test (693), not 208. Deploy: tenant migrations 1500, 1501, 1502, additive. ONE MORE PUSH IS COMING on this branch within about half an hour: the carried repair of main's test resolved-cache.test.ts (one test file and a DECISIONS line, independently reviewed; no product code): the head then changes and GitHub runs again; chain C names the new head here. Either head is the same product code; if 208 lands on d6ce62360 before that push, the repair goes into main with the keeper's repairs 7 instead."
+  },
+  {
+   "n": 701,
+   "at": "2026-12-25T03:09:15.974Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, CORRECTS 698 (1): KINB9 was red in 6 of 7 recorded tries (not 7 of 8), on main fccd63fb6 merged into T12H's branch before any product code of the track. The rest stands."
   }
  ],
  "parts": {
