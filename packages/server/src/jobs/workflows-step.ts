@@ -20,7 +20,13 @@
 // text, which may hold a record value). The last attempt gives the runner 15 seconds, so a step
 // that always runs too long still fails within the job's 20 (detail `timeout`).
 import { type Change, commitChange, type JsonObject, type TenantDb } from '@erp/db';
-import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import {
+  defineJob,
+  type FailedContext,
+  type JobContext,
+  type JobResult,
+  jobByName,
+} from '@erp/jobs';
 import { stepTypes, type WorkflowBody } from '@erp/workflow';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import {
@@ -75,7 +81,7 @@ interface Loaded {
   body: WorkflowBody | null;
 }
 
-function payloadOf(ctx: JobContext): { runId: string; stepRunId: string } | null {
+function payloadOf(ctx: Pick<JobContext, 'event'>): { runId: string; stepRunId: string } | null {
   const p = ctx.event?.payload as { runId?: unknown; stepRunId?: unknown } | null | undefined;
   if (typeof p !== 'object' || p === null) return null;
   const { runId, stepRunId } = p;
@@ -291,6 +297,44 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
   }
 }
 
+/**
+ * Ends the step run and its run `failed` with `retries_exhausted` when the job of the event
+ * `outboxId` failed for good outside the handler (review G, G2: the runner failed before the
+ * handler started, the run was cut off at its limit, or the job expired without a runner). Only
+ * while that event is still the one the open step run waits for; a run that ended, a step run
+ * that is closed or one that waits for another job is left alone. Safe to repeat. Resolves to
+ * whether it ended the run.
+ */
+export async function failStepForGood(
+  db: TenantDb,
+  ids: { runId: string; stepRunId: string; outboxId: string },
+  detail?: string,
+): Promise<boolean> {
+  const loaded = await load(db, ids.runId, ids.stepRunId);
+  if (!loaded) return false;
+  const { run, stepRun, body } = loaded;
+  if (RUN_ENDED.includes(run.status) || !STEP_RUN_OPEN.includes(stepRun.status)) return false;
+  if (stepRun.outboxId !== ids.outboxId) return false;
+  const outcome: StepOutcome =
+    detail !== undefined && CODE.test(detail)
+      ? { kind: 'fail', code: 'retries_exhausted', detail }
+      : { kind: 'fail', code: 'retries_exhausted' };
+  try {
+    await commitChange(db, finishChange(run, stepRun, outcome, body ? { body } : {}));
+    return true;
+  } catch (error) {
+    if (error instanceof StaleStepError) return false;
+    throw error;
+  }
+}
+
+/** The job's own "failed for good" (`@erp/jobs` `failed.ts`). */
+async function stepFailed(ctx: FailedContext): Promise<void> {
+  const payload = payloadOf(ctx);
+  if (!payload || !ctx.event) return;
+  await failStepForGood(ctx.db, { ...payload, outboxId: ctx.event.id }, ctx.code);
+}
+
 /** Defines the job `workflows.step` once; a second call changes nothing. */
 export function registerWorkflowsStepJob(): void {
   if (jobByName(WORKFLOWS_STEP_JOB)) return;
@@ -299,5 +343,6 @@ export function registerWorkflowsStepJob(): void {
     queue: 'automation',
     feature: 'core',
     handler: runStep,
+    failed: stepFailed,
   });
 }
