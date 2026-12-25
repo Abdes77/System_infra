@@ -42,13 +42,18 @@ const big = (value: number, bytes: number) =>
   Array.from({ length: bytes }, (_, i) => Math.floor(value / 256 ** (bytes - 1 - i)) % 256);
 const small = (value: number, bytes: number) => big(value, bytes).reverse();
 
-const png = (width: number, height: number) => [
+const part = (name: string, body: number[]) => [
+  ...big(body.length, 4),
+  ...text(name),
+  ...body,
+  ...[0, 0, 0, 0],
+];
+const png = (width: number, height: number, before: number[] | null = null) => [
   ...text('\x89PNG\r\n\x1a\n'),
-  ...big(13, 4),
-  ...text('IHDR'),
-  ...big(width, 4),
-  ...big(height, 4),
-  ...[8, 2, 0, 0, 0],
+  ...part('IHDR', [...big(width, 4), ...big(height, 4), 8, 2, 0, 0, 0]),
+  ...part('gAMA', [0, 0, 0, 1]),
+  ...(before ? part('eXIf', before) : []),
+  ...part('IDAT', [1, 2, 3]),
 ];
 const segment = (marker: number, body: number[]) => [
   0xff,
@@ -59,27 +64,35 @@ const segment = (marker: number, body: number[]) => [
 const sof = (width: number, height: number, marker = 0xc0) =>
   segment(marker, [8, ...big(height, 2), ...big(width, 2), 1, 1, 0x11, 0]);
 /** Notes of a photo with its orientation, and in them a small preview, a whole JPEG of its own. */
-const exif = (orientation: number, little = false) => {
+const notes = (orientation: number, little = false, kind = 3) => {
   const n = little ? small : big;
-  return segment(0xe1, [
-    ...text('Exif\0\0'),
+  return [
     ...text(little ? 'II' : 'MM'),
     ...n(42, 2),
     ...n(8, 4),
     ...n(2, 2),
     ...[...n(0x0100, 2), ...n(3, 2), ...n(1, 4), ...n(7, 2), 0, 0],
-    ...[...n(0x0112, 2), ...n(3, 2), ...n(1, 4), ...n(orientation, 2), 0, 0],
+    ...[...n(0x0112, 2), ...n(kind, 2), ...n(1, 4), ...n(orientation, 2), 0, 0],
     ...n(0, 4),
     ...[0xff, 0xd8, ...sof(160, 120), 0xff, 0xd9],
-  ]);
+  ];
 };
-const jpeg = (width: number, height: number, before: number[] = [], marker = 0xc0) => [
+const exif = (...about: Parameters<typeof notes>) =>
+  segment(0xe1, [...text('Exif\0\0'), ...notes(...about)]);
+const jpeg = (
+  width: number,
+  height: number,
+  before: number[] = [],
+  marker = 0xc0,
+  behind: number[] = [],
+) => [
   ...[0xff, 0xd8],
   ...segment(0xe0, text('JFIF\0')),
   ...before,
   ...segment(0xc4, [0, 1, 2]),
   0xff,
   ...sof(width, height, marker),
+  ...behind,
   ...segment(0xda, [1, 1, 0]),
 ];
 const gif = (width: number, height: number, first = [width, height]) => [
@@ -134,13 +147,18 @@ const KINDS: [string, (width: number, height: number) => number[]][] = [
   ['WebP, lossy', webpLossy],
 ];
 
+/** 1,300 × 200, and the same turned by a quarter. */
+const LYING = { resizeWidth: 1280, resizeHeight: 197 };
+const UPRIGHT = { resizeWidth: 197, resizeHeight: 1280 };
+
 describe('the size before the picture', () => {
   it.each(KINDS)('%s: scaled only down, by the longer side', async (_name, make) => {
     for (const [width, height, options] of [
       [300, 200, undefined],
       [1280, 960, undefined],
-      [4000, 3000, { resizeWidth: 1280 }],
-      [3000, 4000, { resizeHeight: 1280 }],
+      [4000, 3000, { resizeWidth: 1280, resizeHeight: 960 }],
+      [3000, 4000, { resizeWidth: 960, resizeHeight: 1280 }],
+      [9000, 2, { resizeWidth: 1280, resizeHeight: 1 }],
     ] as const) {
       const [picture, asked] = [file(make(width, height)), reader([CODE])];
       expect(await readPicture(picture, asked)).toEqual({ ok: true, code: CODE });
@@ -151,15 +169,44 @@ describe('the size before the picture', () => {
 
   it('a photo turned on its side by its notes is as wide as it is shown', async () => {
     for (const [orientation, little, options] of [
-      [1, false, { resizeWidth: 1280 }],
-      [3, true, { resizeWidth: 1280 }],
-      [6, false, { resizeHeight: 1280 }],
-      [8, true, { resizeHeight: 1280 }],
+      [1, false, LYING],
+      [3, true, LYING],
+      [6, false, UPRIGHT],
+      [8, true, UPRIGHT],
     ] as const) {
       await readPicture(file(jpeg(1300, 200, exif(orientation, little))), reader([]));
       expect(bitmaps.calls.at(-1)?.options, `orientation ${orientation}`).toEqual(options);
+      await readPicture(file(png(1300, 200, notes(orientation, little))), reader([]));
+      expect(bitmaps.calls.at(-1)?.options, `PNG, orientation ${orientation}`).toEqual(options);
     }
   });
+
+  // Each as Chromium 159 does it.
+  it.each([
+    ['behind the size', jpeg(1300, 200, [], 0xc0, exif(6)), UPRIGHT],
+    ['twice: the first counts', jpeg(1300, 200, [...exif(6), ...exif(1)]), UPRIGHT],
+    ['twice, the other way round', jpeg(1300, 200, [...exif(1), ...exif(6)]), LYING],
+    ['a number of another kind', jpeg(1300, 200, exif(6, true, 4)), LYING],
+    ['in a PNG behind the picture', [...png(1300, 200), ...part('eXIf', notes(6))], LYING],
+  ])('the notes %s', async (_name, bytes, options) => {
+    expect(await readPicture(file(bytes), reader([CODE]))).toMatchObject({ ok: true });
+    expect(bitmaps.calls.at(-1)?.options).toEqual(options);
+  });
+
+  it.each([0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9])(
+    'a JPEG with a marker without a length, %i, before its size is not decoded',
+    async (marker) => {
+      // A browser reads the size behind the marker; a walk that takes two bytes for a length, the other.
+      const real = sof(20_000, 20_000);
+      const hidden = [0xff, 0xd8, 0xff, marker, ...big(real.length + 2, 2), ...real];
+      const bytes = [...hidden, ...sof(64, 48), ...segment(0xda, [1, 1, 0])];
+      expect(await readPicture(file(bytes), reader([CODE]))).toEqual({
+        ok: false,
+        reason: 'wrongFile',
+      });
+      expect(bitmaps.calls).toEqual([]);
+    },
+  );
 
   it.each(KINDS)('%s: too large is said without decoding it', async (name, make) => {
     // 48 million pixels pass; the lossless and the lossy WebP cannot be over a side of 16,384.
@@ -222,6 +269,37 @@ describe('a file that is no picture', () => {
     expect(bitmaps.calls).toEqual([]);
   });
 
+  it.each(['read', 'decoded'])('a file that is never %s: wrongFile after 20 s', async (what) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const picture = file(png(300, 200));
+      let release = () => {};
+      const never = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      if (what === 'read') {
+        vi.spyOn(picture, 'arrayBuffer').mockReturnValue(never.then(() => new ArrayBuffer(0)));
+      } else bitmaps.wait = never;
+      const answers: unknown[] = [];
+      const asked = reader([CODE]);
+      const reading = readPicture(picture, asked).then((answer) => answers.push(answer));
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(answers).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await reading;
+      expect(answers).toEqual([{ ok: false, reason: 'wrongFile' }]);
+      expect(vi.getTimerCount()).toBe(0);
+      // It comes after all.
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(bitmaps.made).toHaveLength(what === 'read' ? 0 : 1);
+      expect(bitmaps.allEnded()).toBe(true);
+      expect(asked.asked).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('half a file whose first bytes are whole: the browser refuses it, wrongFile', async () => {
     bitmaps.refuse = true;
     expect(await readPicture(file(png(300, 200)), reader([]))).toEqual({
@@ -238,6 +316,17 @@ describe('the picture and the reader', () => {
     expect(await readPicture(file(png(300, 200)), asked)).toEqual({ ok: false, reason: 'noCode' });
     expect(asked.detect).toHaveBeenCalledTimes(1);
     expect(bitmaps.allEnded()).toBe(true);
+  });
+
+  it('of several codes the first that can be used counts, else the first', async () => {
+    const empty: FoundCode = { text: '', format: 'qr' };
+    const beside: FoundCode = { text: 'GOOD-1', format: 'code_128' };
+    const picture = file(png(300, 200));
+    expect(await readPicture(picture, reader([empty, beside, CODE]))).toEqual({
+      ok: true,
+      code: beside,
+    });
+    expect(await readPicture(picture, reader([empty]))).toEqual({ ok: true, code: empty });
   });
 
   it('a reader that fails is not "no code": it rejects, and the picture is closed', async () => {

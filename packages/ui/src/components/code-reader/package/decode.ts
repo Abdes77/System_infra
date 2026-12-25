@@ -5,15 +5,18 @@
 import BarcodeFormat from '@zxing/library/esm/core/BarcodeFormat';
 import BinaryBitmap from '@zxing/library/esm/core/BinaryBitmap';
 import BitArray from '@zxing/library/esm/core/common/BitArray';
+import CharacterSetECI from '@zxing/library/esm/core/common/CharacterSetECI';
 import HybridBinarizer from '@zxing/library/esm/core/common/HybridBinarizer';
+import StringUtils from '@zxing/library/esm/core/common/StringUtils';
 import DecodeHintType from '@zxing/library/esm/core/DecodeHintType';
 import DataMatrixReader from '@zxing/library/esm/core/datamatrix/DataMatrixReader';
 import Code128Reader from '@zxing/library/esm/core/oned/Code128Reader';
 import MultiFormatOneDReader from '@zxing/library/esm/core/oned/MultiFormatOneDReader';
 import PDF417Reader from '@zxing/library/esm/core/pdf417/PDF417Reader';
 import QRCodeReader from '@zxing/library/esm/core/qrcode/QRCodeReader';
-import type Result from '@zxing/library/esm/core/Result';
+import Result from '@zxing/library/esm/core/Result';
 import RGBLuminanceSource from '@zxing/library/esm/core/RGBLuminanceSource';
+import StringEncoding from '@zxing/library/esm/core/util/StringEncoding';
 import type { CodeFormat, DetectOptions, FoundCode } from '../types.ts';
 import { isLines } from './turns.ts';
 
@@ -47,6 +50,9 @@ export type DecodeOnce = (image: Pixels, formats: readonly CodeFormat[], one: Tr
  * A bar code of lines has its own ink (`inkOfLines`), brought out in `lifted` and in `sharp`.
  */
 type Light = 'plain' | 'lifted' | 'clipped' | 'sharp';
+
+/** Whether the narrow bars of a bar code of lines are brought out. */
+const bringsOut = (light: Light) => light === 'lifted' || light === 'sharp';
 
 export interface Try {
   /** Degrees by which the picture is turned back. */
@@ -103,6 +109,8 @@ export function createDecoder(): Decode & { once: DecodeOnce } {
   const lit = createGray();
   /** By how much `turned` is turned; null for a new picture. */
   let turnedBy: number | null = null;
+  // The package has one place for this, for all its readers.
+  StringEncoding.customDecoder = textOfBytes;
 
   function turnBack(degrees: number) {
     if (turnedBy !== degrees) turnGray(whole, degrees, turned);
@@ -116,7 +124,7 @@ export function createDecoder(): Decode & { once: DecodeOnce } {
   /** The bar codes in the picture turned back by `turn`; without a second look they are not sure. */
   function readLines(turn: number, light: Light, formats: readonly CodeFormat[]) {
     turnBack(turn);
-    const sharp = light === 'lifted' || light === 'sharp';
+    const sharp = bringsOut(light);
     return ask(readerOfLines(formats), inkOfLines(turned, sharp ? 6 : 4, sharp), formats);
   }
 
@@ -143,12 +151,14 @@ export function createDecoder(): Decode & { once: DecodeOnce } {
   /**
    * The second look at a bar code. Stripes, letters and half of another code give a wrong one now
    * and then, and a picture that lies still gives the same one every time. Seen from a little
-   * aside, to the one side or to the other, a code is still there and a wrong one is gone.
+   * aside, to the one side or to the other, a code is still there and a wrong one is gone. Where the
+   * narrow bars are brought out, bars come out of the grain too: there both sides have to see it.
    */
   function isSure(code: FoundCode, { turn, light }: Try): boolean {
-    return [SECOND_LOOK, -SECOND_LOOK].some(
-      (aside) => readLines(turn + aside, light, [code.format])?.text === code.text,
-    );
+    const isThere = (aside: number) =>
+      readLines(turn + aside, light, [code.format])?.text === code.text;
+    const sides = [SECOND_LOOK, -SECOND_LOOK];
+    return bringsOut(light) ? sides.every(isThere) : sides.some(isThere);
   }
 
   const decode: Decode = (image, formats, options) => {
@@ -346,11 +356,13 @@ type Hints = Map<DecodeHintType, unknown>;
 /**
  * Only the wanted formats, or an EAN-13 that begins with 0 comes back as a UPC-A of 12 digits. And
  * the separators between the fields of a GS1 code, which the package else leaves out without a word.
+ * And that the package does not guess on its own in which letters a QR code is written.
  */
 const hintsOf = (formats: readonly CodeFormat[]): Hints =>
   new Map<DecodeHintType, unknown>([
     [DecodeHintType.POSSIBLE_FORMATS, formats.map((format) => PACKAGE_NAMES[format])],
     [DecodeHintType.ASSUME_GS1, true],
+    [DecodeHintType.CHARACTER_SET, UNSAID],
   ]);
 
 /**
@@ -369,16 +381,43 @@ function readerOfLines(formats: readonly CodeFormat[]): MultiFormatOneDReader | 
   reader.decodeRow = (y: number, line: BitArray, hints?: Hints) => {
     for (const start of code128 ? beginningsOf(line) : []) {
       try {
-        return (code128 as Code128Reader).decodeRow(y, lineFrom(line, start), hints);
+        return readCode128(code128 as Code128Reader, y, lineFrom(line, start), hints);
       } catch {
         // Not here.
       }
     }
     const other = decodeOther?.(y, line, hints);
-    if (other && hasMargins(line, other)) return other;
+    if (other && hasMargins(line, other) && hasNoHole(line, other)) return other;
     throw new Error('code reader: nothing in this line');
   };
   return reader;
+}
+
+/**
+ * With the separators of GS1 the package (0.23.0) also takes a check sign of 102 for one and puts it
+ * behind the text: one code in 103 would get a U+001D that is not in it, the same one every time.
+ * Read without separators the text ends as it is printed. One that is printed there and has nothing
+ * behind it goes too: it separates nothing.
+ */
+function readCode128(reader: Code128Reader, y: number, line: BitArray, hints?: Hints): Result {
+  const code = reader.decodeRow(y, line, hints);
+  const text = code.getText();
+  if (!text.endsWith(SEPARATOR)) return code;
+  const added = separatorsAtEnd(text) - separatorsAtEnd(reader.decodeRow(y, line).getText());
+  return new Result(
+    text.slice(0, text.length - added),
+    code.getRawBytes(),
+    code.getNumBits(),
+    code.getResultPoints(),
+    code.getBarcodeFormat(),
+  );
+}
+
+const SEPARATOR = '\u001D';
+function separatorsAtEnd(text: string): number {
+  let count = 0;
+  while (text.charAt(text.length - 1 - count) === SEPARATOR) count += 1;
+  return count;
 }
 
 /**
@@ -400,6 +439,25 @@ function hasMargins(line: BitArray, code: Result): boolean {
     isPaper(first.getX() - away, first.getX() - near) &&
     isPaper(last.getX() + near, last.getX() + away)
   );
+}
+
+/**
+ * Whether a Code 39 is there from end to end. The package takes any width of paper between two of
+ * its signs, and the code has no check sign: with a sticker, a finger or a gleam of light over one
+ * sign the rest would count as the whole code. The gap its norm allows is a third of a sign.
+ */
+function hasNoHole(line: BitArray, code: Result): boolean {
+  const [first, last] = code.getResultPoints();
+  if (code.getBarcodeFormat() !== BarcodeFormat.CODE_39 || !first || !last) return true;
+  // From the middle of the sign at the beginning to the middle of the one at the end.
+  const sign = (last.getX() - first.getX()) / (code.getText().length + 1);
+  let bar = line.getNextSet(Math.round(first.getX()));
+  while (bar < last.getX()) {
+    const paper = line.getNextUnset(bar);
+    bar = line.getNextSet(paper);
+    if (bar - paper > sign / 2) return false;
+  }
+  return true;
 }
 
 /** Where a Code 128 can begin: a bar of 2, a gap of 1 and a bar of 1 module, and paper before them. */
@@ -436,7 +494,29 @@ function lineFrom(line: BitArray, start: number): BitArray {
 
 function readerOfSquares(format: CodeFormat) {
   if (format === 'qr') return new QRCodeReader();
-  return format === 'data_matrix' ? new DataMatrixReader() : new PDF417Reader();
+  return format === 'data_matrix' ? new DataMatrixReader() : readerOfPdf417();
+}
+
+/**
+ * The package looks up in which letters a PDF417 is written and then takes it for Latin ones all the
+ * same. Only while it reads one, the letters that this makes wrong are refused.
+ */
+function readerOfPdf417(): PDF417Reader {
+  const reader = new PDF417Reader();
+  const decode = reader.decode.bind(reader);
+  reader.decode = (ink, hints) => {
+    const lookUp = CharacterSetECI.getCharacterSetECIByValue;
+    CharacterSetECI.getCharacterSetECIByValue = (letters) => {
+      refuseLetters(letters);
+      return lookUp.call(CharacterSetECI, letters);
+    };
+    try {
+      return decode(ink, hints);
+    } finally {
+      CharacterSetECI.getCharacterSetECIByValue = lookUp;
+    }
+  };
+  return reader;
 }
 
 /** What the package says of this ink; it throws whenever it reads nothing. */
@@ -453,8 +533,10 @@ function ask(
     const result = reader.decode(new BinaryBitmap(ink), hintsOf(formats));
     const format = formats.find((one) => PACKAGE_NAMES[one] === result.getBarcodeFormat());
     if (!format) return null;
-    const text = result.getText();
-    return { format, text: format === 'code_128' ? withoutMark(text, result.getRawBytes()) : text };
+    if (format === 'pdf417' && NOTHING.test(result.getText())) return null;
+    const printed = withoutMark(format, result.getText(), result.getRawBytes());
+    const text = format === 'qr' ? printed : textOfSigns(printed);
+    return { format, text };
   } catch {
     return null;
   } finally {
@@ -462,8 +544,72 @@ function ask(
   }
 }
 
-/** The package's mark of a GS1 code, `]C1`, is not in the code, unless it begins with a `]`. */
-function withoutMark(text: string, symbols: Uint8Array): string {
-  const bracket = 61;
-  return text.startsWith(']C1') && symbols[1] !== bracket ? text.slice(3) : text;
+/**
+ * What says that a code is a GS1 code is not in the code. For a Code 128 the package puts `]C1`
+ * before the text, unless the code itself begins with a `]`; for a Data Matrix a separator that has
+ * nothing before it, unless the code itself begins with U+001D.
+ */
+function withoutMark(format: CodeFormat, text: string, signs: Uint8Array): string {
+  const [bracket, functionSign] = [61, 232];
+  if (format === 'code_128' && text.startsWith(']C1') && signs[1] !== bracket) return text.slice(3);
+  if (format === 'data_matrix' && signs[0] === functionSign) return text.slice(1);
+  if (format === 'data_matrix' && signs[0] === LETTERS) return withoutLetters(text, signs);
+  return text;
+}
+
+/**
+ * What the package reads in a PDF417 of which it saw nothing: all numbers 0, whose check numbers are
+ * 0 too, so it finds no error. The bars of another code can give that.
+ */
+const NOTHING = /^A+$/;
+
+/** The sign of a Data Matrix that says in which letters the rest is written; its number follows. */
+const LETTERS = 241;
+
+/** The package takes the number of the letters for a sign of the text. */
+function withoutLetters(text: string, signs: Uint8Array): string {
+  refuseLetters((signs[1] ?? 0) - 1);
+  return text.slice(1);
+}
+
+/** All but Latin letters (1, 3), UTF-8 (26) and ASCII (27): a wrong text is worse than none. */
+function refuseLetters(letters: number) {
+  if (![1, 3, 26, 27].includes(letters)) throw new Error('code reader: unknown letters');
+}
+
+/** What the package is told to call the letters of a QR code that does not say them. */
+const UNSAID = 'unsaid';
+const LATIN = StringUtils.ISO88591;
+
+/**
+ * The text of the bytes in a code. It throws when they are not what they are said to be: the package
+ * puts U+FFFD for each wrong byte, which makes one text out of many codes.
+ */
+function textOfBytes(bytes: Uint8Array, letters: string): string {
+  // Each byte as a sign of its own; `textOfSigns` sees the whole text.
+  if (letters === LATIN) return String.fromCharCode(...bytes);
+  if (letters !== UNSAID) return new TextDecoder(letters, { fatal: true }).decode(bytes);
+  const guess = StringUtils.guessEncoding(bytes, new Map());
+  // For the package a single `°` or `½` is half of a Japanese word.
+  const latin = guess === LATIN || (guess === StringUtils.SHIFT_JIS && standAlone(bytes));
+  return new TextDecoder(latin ? LATIN : guess, { fatal: true }).decode(bytes);
+}
+
+/** Whether no two bytes beyond ASCII stand together, and each can be a Latin sign. */
+const standAlone = (bytes: Uint8Array) =>
+  bytes.every((byte, i) => byte < 0x80 || (byte >= 0xa0 && (bytes[i + 1] ?? 0) < 0x80));
+
+/**
+ * A code other than a QR code is written in Latin letters, says its norm, but most printers send
+ * UTF-8. A text of Latin letters that is UTF-8 all through is no word in any language.
+ */
+function textOfSigns(text: string): string {
+  const signs = Array.from(text, (sign) => sign.charCodeAt(0));
+  if (signs.every((sign) => sign < 0x80) || signs.some((sign) => sign > 0xff)) return text;
+  const bytes = Uint8Array.from(signs);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder(LATIN).decode(bytes);
+  }
 }

@@ -140,6 +140,69 @@ describe('the answer', () => {
     ]);
   });
 
+  it('leaves the mark of a GS1 code out of a Data Matrix too', () => {
+    const at = { format: 'data_matrix', module: 6, seed: 5, width: 240, height: 240 } as const;
+    for (const [printed, text] of [
+      ['^FNC110ABC^FNC121X7', '10ABC\u001D21X7'],
+      ['\u001D10ABC', '\u001D10ABC'],
+    ] as const) {
+      const picture = drawCode({ ...at, text: printed }, true);
+      expect(decodePixels(picture, ['data_matrix'], { kind: 'camera', attempt: 0 })).toEqual([
+        { format: 'data_matrix', text },
+      ]);
+    }
+  });
+
+  it.each([
+    // The check sign of the first four is 102, which is also the sign of a separator.
+    ['C4`szG?L', 'C4`szG?L'],
+    ['+:)?#1&_)-@', '+:)?#1&_)-@'],
+    ['^FNC110ABC^FNC1XCO', '10ABC\u001DXCO'],
+    // This one ends with a real U+001D.
+    ['QCJ\u001D', 'QCJ\u001D'],
+    ['AB12\u001D', 'AB12\u001D'],
+    ['^FNC110ABC^FNC1', '10ABC'],
+  ])('puts no separator behind a Code 128 that has none there: %j', (printed, text) => {
+    const at = { module: 3, seed: 5, width: 800, height: 240 };
+    const picture = drawCode({ ...at, format: 'code_128', text: printed }, true);
+    expect(decodePixels(picture, ['code_128'], { kind: 'camera', attempt: 0 })).toEqual([
+      { format: 'code_128', text },
+    ]);
+  });
+
+  const bytes = (values: Iterable<number>) =>
+    Array.from(values, (value) => `^${String(value).padStart(3, '0')}`).join('');
+  const utf8 = (text: string) => bytes(new TextEncoder().encode(text));
+  const latin = (text: string) => bytes(Array.from(text, (sign) => sign.charCodeAt(0)));
+  const SQUARES = ['qr', 'data_matrix', 'pdf417'] as const;
+
+  it.each<[string, string, string | null, readonly CodeFormat[]]>([
+    ['UTF-8', utf8('مرحبا 中 ß'), 'مرحبا 中 ß', SQUARES],
+    // So short that a Data Matrix and a PDF417 hold each byte on its own.
+    ['one letter in UTF-8', utf8('é'), 'é', [...SQUARES, 'code_128']],
+    ['UTF-8 that says so', `^ECI000026${utf8('é中')}`, 'é中', SQUARES],
+    ['Latin letters', latin('Größe ü'), 'Größe ü', [...SQUARES, 'code_128']],
+    ['Latin letters that say so', `^ECI000003${latin('25 °C')}`, '25 °C', SQUARES],
+    ['Latin signs that stand alone', latin('25 °C ½ £5'), '25 °C ½ £5', SQUARES],
+    ['Japanese', bytes([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]), 'テスト', ['qr']],
+    ['half Japanese signs', bytes([0xb1, 0xb2, 0xb3]), 'ｱｲｳ', ['qr']],
+    // These look like UTF-8 on the way, but are not.
+    ['Chinese that says so', `^ECI000029${bytes([0xc4, 0xa3, 0xd6, 0xd0])}`, '模中', ['qr']],
+    ['Chinese that does not', bytes([0xd6, 0xd0, 0xce, 0xc4]), null, ['qr']],
+    ['bytes that are no text', bytes([1, 2, 0xff, 0xfe, 0x80, 9]), null, ['qr']],
+    ['Arabic of a kind not read', `^ECI000024${bytes([0xe3, 0xd1])}`, null, SQUARES.slice(1)],
+  ])('a text in %s is right or not there', (_name, printed, text, formats) => {
+    for (const format of formats) {
+      const module = format === 'qr' || format === 'data_matrix' ? 4 : 2;
+      const picture = drawCode(
+        { format, text: printed, module, seed: 5, width: 400, height: 200 },
+        true,
+      );
+      const codes = decodePixels(picture, [format], { kind: 'camera', attempt: 0 });
+      expect(codes, format).toEqual(text === null ? [] : [{ format, text }]);
+    }
+  });
+
   it('takes no EAN from between bars that stand close to it', () => {
     const at = { module: 4, seed: 5, width: 640, height: 240 };
     const straight = { kind: 'camera', attempt: 0 } as const;
@@ -152,6 +215,18 @@ describe('the answer', () => {
         picture.data.fill(25, (y * 640 + x) * 4, (y * 640 + x) * 4 + 3);
     }
     expect(decodePixels(picture, ['ean_8'], straight)).toEqual([]);
+  });
+
+  it('reads no Code 39 with a sign covered: the rest is another code', () => {
+    const picture = drawCode({ ...entryOf('code_39'), height: 90 });
+    expect(decodePixels(picture, ['code_39'], PICTURE)).toHaveLength(1);
+    // A sign and the gap behind it are 16 modules; before the third letter stand three signs.
+    const module = 3;
+    const from = Math.floor(320 - ((16 * 9 - 1) / 2) * module + 3 * 16 * module) - 1;
+    for (let y = 0; y < 90; y += 1) {
+      picture.data.fill(235, (y * 640 + from) * 4, (y * 640 + from + 16 * module) * 4);
+    }
+    expect(decodePixels(picture, ['code_39'], PICTURE)).toEqual([]);
   });
 
   it('uses the same few buffers for every frame', () => {
@@ -217,9 +292,45 @@ describe('a scene that lies still', () => {
     }
   });
 
-  it.each([0, 47, 100, 160])('an EAN-13 turned by %i degrees counts within 1.5 s', (turn) => {
+  // Each a small and grainy Code 128 that the other formats are looked for in.
+  it.each([
+    ['lifted', 2, 4, '18442021', { text: '99371882', module: 1.4, seed: 8, turn: 6 }, 300],
+    ['sharp', 10, -4, '50214921', { text: 'K625601-1', module: 1.5, seed: 79, turn: 3 }, 360],
+  ] as const)(
+    'a wrong bar code that %s sees from one side only does not count either',
+    (light, attempt, aside, text, code, width) => {
+      const entry: CodeEntry = { ...code, format: 'code_128', noise: 35, width, height: 110 };
+      const picture = drawCode(entry);
+      const wrong: FoundCode[] = [{ format: 'ean_8', text }];
+      const [, one] = triesOf(attempt);
+      expect(one.light).toBe(light);
+      expect(decodeOnce(picture, NUMBERS, one)).toEqual(wrong);
+      expect(decodeOnce(picture, NUMBERS, { ...one, turn: one.turn + aside })).toEqual(wrong);
+
+      for (const { attempt: now, counts } of sceneOf(entry, NUMBERS)) {
+        expect(counts).toBeNull();
+        if (now === 2 * ATTEMPTS - 1) break;
+      }
+    },
+  );
+
+  it('a PDF417 of which nothing was seen, which the package calls AAAA, does not count', () => {
+    const entry = { ...entryOf('pdf417'), height: 200 };
+    const [one] = triesOf(0);
+    expect(decodeOnce(drawCode({ ...entry, text: 'AAAA' }), ['pdf417'], one)).toEqual([]);
+    expect(decodeOnce(drawCode({ ...entry, text: 'AAAB' }), ['pdf417'], one)).toHaveLength(1);
+  });
+
+  it.each([
+    [0, 0],
+    [47, 0],
+    [100, 0],
+    [160, 0],
+    // It comes into view when the likely angles have just been looked at.
+    [0, 3],
+  ])('an EAN-13 turned by %i degrees counts within 1.5 s, from attempt %i', (turn, from) => {
     const entry = { ...entryOf('ean_13'), module: 3, turn };
-    for (const { at, counts } of sceneOf(entry, ['ean_13'])) {
+    for (const { at, counts } of sceneOf(entry, ['ean_13'], from)) {
       expect(at).toBeLessThanOrEqual(1500);
       if (!counts) continue;
       expect(counts).toEqual({ format: 'ean_13', text: '0212345678909' });

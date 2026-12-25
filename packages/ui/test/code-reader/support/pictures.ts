@@ -91,7 +91,7 @@ const bwip = (writer as unknown as { default: Pick<typeof writer, 'raw'> }).defa
 
 /** The dark squares of a code, without its margin; `tall`: how many modules high a row is. */
 function squaresOf(format: CodeFormat, text: string, functions: boolean) {
-  const [drawn] = bwip.raw(WRITERS[format].bcid, text, { parsefnc: functions });
+  const [drawn] = bwip.raw(WRITERS[format].bcid, text, { parsefnc: functions, parse: functions });
   if (!drawn) throw new Error(`No picture of ${format}`);
   if ('pixs' in drawn) {
     const rows = drawn.pixs.length / drawn.pixx;
@@ -289,7 +289,10 @@ function blurred(light: Float32Array, width: number, height: number, deviation: 
   return along(along(light, 1, width, width, height), width, height, 1, width);
 }
 
-/** The picture of a code. `functions`: a `^FNC1` in the text is that sign of a Code 128, not letters. */
+/**
+ * The picture of a code. `functions`: `^FNC1` in the text is that sign, `^ECI000026` says in which
+ * letters the rest is written, and `^233` is one byte; without it they are letters like others.
+ */
 export function drawCode(entry: CodeEntry, functions = false): Pixels {
   return photograph(sheetOfCode(entry, functions), entry);
 }
