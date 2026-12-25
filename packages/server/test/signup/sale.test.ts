@@ -533,6 +533,43 @@ describe('a plan that is not public, with an offer', () => {
     expect(await from(next, '198.51.100.8', { ...tries, offer: code })).toBe('started');
   }, 60_000);
 
+  it('a try whose address the caller named himself is counted for the user, not for an address', async () => {
+    const buckets: string[] = [];
+    const counts = memoryRateStore();
+    const app = testApp({
+      rateStore: {
+        hit: (key, limit) => {
+          buckets.push(key.split(':')[0] ?? '');
+          return counts.hit(key, limit);
+        },
+      },
+    });
+    const who = await visitor();
+    const tried = async (headers: Record<string, string>) => {
+      buckets.length = 0;
+      const res = await app.fetch(
+        new Request(`https://${APP_HOST}/api/rpc/signup/start`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${APP_HOST}`,
+            cookie: who.session.cookie,
+            'content-type': 'application/json',
+            ...headers,
+          },
+          body: JSON.stringify({
+            json: { workspaceName: 'Sale Ltd', subdomain: '-', seats: 2, offer: 'wrong-code' },
+          }),
+        }),
+      );
+      expect(res.status).toBe(422);
+      return [...buckets];
+    };
+    const user = ['signup.start', 'signup.offer'];
+    expect(await tried({ 'x-real-ip': '9.9.9.9' })).toEqual(user);
+    expect(await tried({ 'x-forwarded-for': ' , ', 'x-real-ip': '9.9.9.9' })).toEqual(user);
+    expect(await tried({ 'x-forwarded-for': '198.51.100.9' })).toEqual([...user, 'signup.address']);
+  });
+
   it('signups without a code are counted too, refused ones as well', async () => {
     const app = testApp({ rateStore: memoryRateStore() });
     const who = await visitor();

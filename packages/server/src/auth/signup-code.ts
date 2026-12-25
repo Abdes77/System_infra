@@ -222,14 +222,27 @@ export async function trialWasRefused(
 }
 
 /**
+ * The client address of a request as our own proxies wrote it, or null: `clientIp`
+ * (`TRUSTED_PROXY_HOPS`, `CLIENT_IP_HEADER`) without its last resort. An `x-real-ip` no proxy of ours
+ * is configured to set is whatever the caller wrote, so on a way that misses the proxies it would give
+ * him a fresh count with each made-up address.
+ */
+export function proxiedClientIp(headers: Headers): string | null {
+  const written = new Headers(headers);
+  if ((process.env.CLIENT_IP_HEADER ?? '').trim().toLowerCase() !== 'x-real-ip') {
+    written.delete('x-real-ip');
+  }
+  return clientIp({ headers: written });
+}
+
+/**
  * The hash `signup_mark_trial` counts trials per network address by: hex HMAC-SHA-256 under
- * AUTH_SECRET of the client address our own proxies wrote (`clientIp`: `TRUSTED_PROXY_HOPS`,
- * `CLIENT_IP_HEADER`), never an entry the caller put before it, else the sign-in library's key of a
- * request without one. An IPv6 address counts by its /64 (`addressKey`). The address itself is never
- * stored.
+ * AUTH_SECRET of the client address our own proxies wrote (`proxiedClientIp`), else of the sign-in
+ * library's key of a request without one, so all of those share one count. An IPv6 address counts by
+ * its /64 (`addressKey`). The address itself is never stored.
  */
 export function clientAddressHash(headers: Headers): string {
-  const ip = clientIp({ headers });
+  const ip = proxiedClientIp(headers);
   const address = ip === null ? 'no-trusted-ip' : addressKey(ip).toLowerCase();
   return createHmac('sha256', authSecret()).update(address, 'utf8').digest('hex');
 }
