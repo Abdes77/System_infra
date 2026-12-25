@@ -379,3 +379,9 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   A first version of the tick test was red for a wrong reason (called wrongly); corrected and seen red on the old code.
   Lifecycle, export-delete and isolation/lifecycle passed; typecheck, lint, check 0. Independent look: running.
 - Part 2 is being built in the main working copy, branch `claude/chain-f-second-factor`; its record is on that branch.
+- 05:22 UTC. **Independent look at 6b716d485 and 8078fe818 (opus, read only): PASS.** New head for bundle 2: `8078fe818`.
+  Left, older than these commits, for the chain session to place: (1) the export takes every column of the tenant tables but
+  `files.bytes`, by reading also sealed `secret_box` values and token hashes (api_keys, portal, scim), not reproduced;
+  (2) `actor_staff_id` in audit_log, command_log, record_versions and `experiments.staff_id`; (3) `exportAuthRows` with
+  `select *`; (4) `usage_daily` with `api_errors` and `over.*`. Archives made before the deploy keep the note up to 7 days.
+  `cancelOperation` writes a lease with microseconds: a cleanup asked in that millisecond waits one tick (harmless).
