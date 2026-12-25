@@ -4,6 +4,7 @@
 // statuses and tenant names only, never a message, an address or a record. `pause` and `resume`
 // each run in one transaction with their `platform.staff_audit` row (the reason is in its detail).
 import { authDb } from '@erp/db';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -123,10 +124,9 @@ function checkInput(errors: unknown, input: { tenantId: string; reason: string }
 export const emailOpsPause = impl.emailOps.pause.handler(async ({ input, context, errors }) => {
   const reason = checkInput(errors, input);
   await authDb('admin').transaction(async (tx) => {
-    const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
-      input.tenantId,
-    ]);
-    if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+    if (!(await lockTenant(tx, input.tenantId, 'no key update'))) {
+      throw (errors as Raise).NOT_FOUND?.();
+    }
     // A tenant paused already keeps its first pause and its reason.
     await tx.query(
       `insert into platform.email_tenant_state as s (tenant_id, paused_at, paused_reason, updated_at)
@@ -147,10 +147,9 @@ export const emailOpsPause = impl.emailOps.pause.handler(async ({ input, context
 export const emailOpsResume = impl.emailOps.resume.handler(async ({ input, context, errors }) => {
   const reason = checkInput(errors, input);
   await authDb('admin').transaction(async (tx) => {
-    const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
-      input.tenantId,
-    ]);
-    if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+    if (!(await lockTenant(tx, input.tenantId, 'no key update'))) {
+      throw (errors as Raise).NOT_FOUND?.();
+    }
     await tx.query(
       `update platform.email_tenant_state
           set paused_at = null, resumed_at = now(), resumed_by = $2::uuid, updated_at = now()
