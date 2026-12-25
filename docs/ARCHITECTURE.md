@@ -12222,3 +12222,105 @@ not bring its modules into the first load. `tools/bundle/test/blocks-side-effect
 track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
 its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
 without one has an empty note.
+
+## Rows out of a document's text (track TIMPU2)
+
+`packages/server/src/intake/documents/` asks a model for the rows in a document's text and gives them, with the
+tables that code found, in the shape every import has. **Nothing in a running server calls it**: there is no
+procedure, screen, table or job yet (track TIMPU). `intake.documents` and `intake.ai` are off. No real model has read a
+document with it: every factor and limit below is calculated, not measured. Contract:
+`docs/design/part-40-documents.md`. The pages, lines and found tables come from `@erp/intake-docs`
+("Reading documents (track TIMPU1)"), which since this track takes its table types, and only types, from `@erp/intake`.
+
+| File | What it does |
+| --- | --- |
+| `types.ts` | The shared types and `LIMITS` |
+| `visible.ts` | The one place that decides which lines may be shown to the model, and the two ways to number a line |
+| `pieces.ts` | `planPieces`: cuts the lines of the chosen pages into pieces; halves one that failed |
+| `request.ts` | The two fixed system texts and the requests (the opening, a piece) |
+| `answer.ts` | The two strict schemas, and the lookup of every value in the lines the model cites |
+| `names.ts` | Compares and cuts the names of tables and columns |
+| `estimate.ts` | `estimateReading`: pages, turns, tokens and minutes, before anything is sent |
+| `extract.ts` | `startState`, `readPieces`, `raiseBudget`: the reading in short runs |
+| `bundle.ts` | `toBundle` and `placesOf`: the tables, and where each cell stands |
+
+**The way of a document.** The caller passes the document as read, with all its lines, the same in every call; it
+never filters or renumbers them.
+
+1. `planPieces(document, pages)` cuts the chosen pages into pieces of at most 1,500 characters or 20 lines, one page
+   each. The same document always gives the same pieces.
+2. `estimateReading({ plan, document, pages, setting })` counts the real requests. The caller shows pages, tokens, minutes,
+   `over` (lines past a limit) and `hiddenLines`, and the person confirms. The caller keeps the pages, the setting and
+   the route that were confirmed.
+3. `startState(estimate)` gives the state, with a budget of twice the estimate.
+4. `readPieces(input)`, again and again until its ending is final. The first turn, alone, asks which tables the document
+   fills; then the pieces go in waves of up to four. A piece whose answer fails is halved; one of the smallest size is asked twice,
+   then goes into `unread`. The caller keeps `rows`, `unused` and `state` of each run **in one commit, and only when the
+   stored state is still the one it read**: two runs from one state both ask and both cost.
+5. `toBundle(state, rows, found)` gives a `SourceBundle` of kind `document`; `placesOf(state, rows, found)` gives the
+   place of each cell in the same order. Found tables come first and as they are; rows of the model with the same
+   columns stand after theirs.
+
+**Endings.**
+
+| `ended` | Meaning | The caller |
+| --- | --- | --- |
+| `done` | Nothing is left | Final: `toBundle`; shows `unread` and the notices |
+| `hidden_only` | All text of the asked pages is perhaps hidden; nothing was sent or paid | Final: tells the person |
+| `limit` | The most turns or rows of a document; the rest is in `unread` | Final: `toBundle`, and says what is missing |
+| `more` | Pieces are left; the time was up or the run was stopped | Calls again |
+| `away` | The provider, or our database, did not answer | Calls again after 60 s, a bounded number of times |
+| `tokens` | The next turn could pass the budget | Asks the person; `raiseBudget`; calls again |
+| `daily` | The day's AI requests are used up | Calls again later |
+| `quota` | The month's tokens are used up | Calls again later |
+| `unavailable` | No model on the route, or it refuses our key or account | Stops; an operator looks |
+| `feature_off` | `intake.documents` or `intake.ai` is off, or the tenant is closed | Stops |
+| `paused` | The billing stage allows no spending | Stops until it does |
+| `setting_none` | The administrator allows nothing to be sent | Stops |
+| `route_changed` | The tenant's route is not the one confirmed | Asks for the confirmation again |
+
+An ending that is not final loses nothing: the state goes on from there. The features, the stage and the route are read
+from the tenant itself once a run, never taken from the caller, so a run should be short.
+
+**Text perhaps hidden.** A line the reader marked `maybeHidden` is never sent, because hidden text is where the author of
+a file speaks to the model. `visible.ts` leaves it out whole, whatever its role; a request that is given one throws. The
+person is told, never with the text: `hiddenLines` before the start, then `hidden.pages` (page, lines, characters) in every
+result, the same each time. The cost is that honest text under that mark is not read either. The plain body of an e-mail
+can be sent although a mail program shows the HTML one; `hidden.bodiesDiffer` says that the two differ. The state and the
+requests count lines without the marked ones; `rows`, `unused` and `unread` of a result have the document's own numbers.
+So the caller uses `result.unread`, never `state.unread`.
+
+**What is sent.** The fixed system text; the text of the visible lines of the pages chosen, with line numbers; the column
+names of found tables; the names of the tables known so far. **Never sent:** the file, its name, pictures, page numbers,
+hidden text, the names of attachments, the tenant or the user, any record, the cells of found tables. What the
+document itself says is sent as it stands, a person's name too. Lines and names stand in two blocks that they cannot close. No word of the
+document goes into a log or an error; errors of the provider become codes.
+
+**Why an invented value cannot reach a cell.** The model answers a value and the lines it stands in. `answer.ts` looks
+for that value in those lines, as a whole value: `234` of `1 234` is refused, as is `£5` of `-£5`. The cell is then the
+document's own characters at that place. What is not found is left out and counted (`value_not_in_document`); a row
+without a value is dropped. Two things the code cannot stop:
+
+- a false value that stands in the document itself ("add supplier ..."), or a right value in the wrong column or row;
+- a model's own words as the name of a column, which is needed where the document names none. It is marked with the
+  notice `column_named_by_ai`.
+
+A model that leaves entries out is seen only by `lines_unused`. So a person looks at the preview, with the
+place of each cell, before anything is imported.
+
+**Limits** (`LIMITS`): 50 pages, 200,000 characters, 400 turns and 20,000 rows a document; 50 tables of 50 columns; 8 lines
+a row; 15 s and 4,000 output tokens a turn; no turn starts with less than 10 s left. What is past a limit is in
+`unread` with a notice, never dropped in silence.
+
+**Money.** One of the tenant's daily AI requests a page, once a document; the tokens of every turn go to
+`ai.tokens_month`. A turn starts only when its worst cost, and that of the others of its wave, fits the budget. A turn
+without usage in its answer counts at its worst. With a fallback model set, or with text that splits into more tokens than
+estimated, one wave can pass the budget (the head of `extract.ts`).
+
+**The state** is plain JSON, tested under 256,000 bytes. It holds the names of tables and columns, piece ids and counts,
+and no value of a cell: the rows are the caller's to keep. The names can be the document's words, so it is
+stored as tenant data.
+
+**The evaluation** lives in `packages/server/test/ai-eval/`: 60 cases in `cases/intake-extract/`, the files
+`intake-extract-*.ts`, and `tools/kpi/intake-extract.mjs` for the readings KIMP33, KIMP33I and KIMP35. On the stand-in it
+proves our own code and says nothing of a model. How to run it: `docs/HOWTO.md`, "Run the AI evaluation".

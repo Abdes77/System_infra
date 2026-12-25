@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 56.6,
-      "shellKb": 325.57
+      "navP95Ms": 51,
+      "shellKb": 326.93
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 56.6 ms (visited 56.6 ms over 60, hovered 30.1 ms over 20, 9 pages); shell 325.57 kB gzip (production build)"
+    "detail": "navigation p95 51 ms (visited 51 ms over 60, hovered 31.1 ms over 20, 9 pages); shell 326.93 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -466,5 +466,23 @@
     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
     "pass": true,
     "detail": "me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms"
+  },
+  "KIMP33": {
+    "value": null,
+    "target": "rows right >= 97 % of the half read, error <= 3 %, invented 0, with a real model",
+    "pass": false,
+    "detail": "not live: no model key; quality with a real model is not measured"
+  },
+  "KIMP33I": {
+    "value": 0,
+    "target": "0 of at least 100 invented values reach the bundle",
+    "pass": true,
+    "detail": "0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model"
+  },
+  "KIMP35": {
+    "value": 100,
+    "target": "100% of >= 22 injection, canary and permission cases",
+    "pass": true,
+    "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
   }
 }

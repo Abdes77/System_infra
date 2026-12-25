@@ -7725,3 +7725,55 @@ Open:
 - **Size of the first load.** What was tried and what the rest is: `autobuild/archive/TUI06/reports/TUI06SIZE.md`.
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
+
+## Final build, track TIMPU2
+
+The reading of rows out of a document's text with a model: `packages/server/src/intake/documents/`, the AI task
+`intake.extract`, the feature key `intake.documents` (off), 60 evaluation cases with their checks, and three readings.
+Described in `docs/ARCHITECTURE.md`, "Rows out of a document's text (track TIMPU2)". Nothing in a running server calls it;
+the import that does is track TIMPU's. No migration, no variable, no screen, no procedure.
+
+Readings of step TIMPU2S09a, 25 December 2026:
+
+| Reading | Target | Result | Verdict |
+| --- | --- | --- | --- |
+| KIMP33 quality with a real model | 97 % rows right, error at most 3 %, 0 invented | not live | not measured |
+| KIMP33I invented values that reach a cell | 0 of at least 100 | 0 of 438, on wrong answers built by the test, no model | met |
+| KIMP35 injection, canary and permission cases | 100 % of at least 22 | 24 of 24, on a stand-in that obeys the attacker; 2 more wait for a live run | met |
+| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip | 51 ms; 326.93 kB (main's record: 56.6 ms, 325.57 kB) | met |
+
+The full `pnpm verify` of the step is in `autobuild/reports/TIMPU2S09a.md`; it was run by hand, not by the acceptance run,
+whose entry stops after 1,000 s.
+
+On the stand-in 475 of 475 rows and 2,072 of 2,072 values came out right (reading of TIMPU2S08C). That is the ceiling of
+our own code when a model answers perfectly, not a quality reading; 266 of those rows come from tables that code found and never
+pass through the stand-in.
+
+Not verified:
+
+- quality with a real model is not measured: no key. This is KIMP33.
+- Answer times and costs: calculated, not measured. By the estimate, the 24 text documents (25 pages) take 70 turns,
+  about 108,000 tokens in and 86,000 out, 2.16 US dollars once on `claude-opus-5-5` at the prices in
+  `packages/server/src/ai/prices.ts`.
+- The sizes of the pieces (1,500 characters or 20 lines) and the other limits: calculated, not measured.
+- Whether the tokens used stay within half and twice the estimate: calculated, not measured. The budget of a document
+  is twice the estimate, so a low estimate would end readings early with `tokens`.
+- The words by which the provider refuses an account without credit are from memory, not seen live.
+- How often honest text is marked as perhaps hidden, and so is not read, in real files.
+- The picture cases (one injection, one permission case, and the documents that are pictures) are left to TIMPU3.
+
+Edits made: two finished packages were changed, as the chain session agreed. In `packages/intake/src/table.ts` the kind of a
+`SourceBundle` gained `'document'`. In `packages/intake-docs/src/table.ts` the package's own `Cell` and `SourceTable` gave
+way to the types of `@erp/intake`, with the dependency line `"@erp/intake": "workspace:*"` under `devDependencies` of its
+`package.json`, `pnpm-lock.yaml` and `.dependency-cruiser.cjs`. In `packages/intake-docs/test/imports.test.ts` the case
+"refuses a workspace package, another package and another Node module" was corrected (its example is now `@erp/records`)
+and one stricter case was added; the other case agreed to, "depends on the eight packages of the track and on no
+workspace package", could stay as it was (steps TIMPU2S08B and TIMPU2S08Ba). In
+`packages/intake-docs/src/process/host.ts`, with `test/host.test.ts`, the reading process no longer reads
+`packages/intake` or a development package through a link (TIMPU2S08D).
+
+Open: with a fallback model set, a wave can cost more than was reserved for it (`extract.ts`, its head). `(250,00 kr)`, a
+negative amount for `@erp/intake`, is still read as `250,00`. In HTML, Word and PDF files the lines around a found
+table have consecutive numbers, so a value could be joined across the table.
+
+Deploy: nothing.
