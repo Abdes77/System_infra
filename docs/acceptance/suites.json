@@ -14,8 +14,8 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2243.1,
-    "at": "2026-12-25T14:42:56.592Z",
+    "seconds": 2197.1,
+    "at": "2026-12-25T16:15:22.568Z",
     "counts": {
       "passed": 212,
       "failed": 0,
@@ -23,7 +23,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n  ✓  211 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (7.9s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n  ✓  212 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (2.7s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad85-944d-727f-ae06-8aa29d0144e2\",\"key\":\"db.concurrent\"}\n\n  212 passed (37.1m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n  ✓  211 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (8.3s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n  ✓  212 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.4s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adda-df95-74e8-aa0f-8917b70b1bc8\",\"key\":\"db.concurrent\"}\n\n  212 passed (36.4m)"
   },
   {
     "id": "test:a11y",
@@ -65,8 +65,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 17.3,
-    "at": "2026-12-25T14:43:13.930Z",
+    "seconds": 18.3,
+    "at": "2026-12-25T16:15:40.904Z",
     "tail": "selftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest: experiments-imports/computed-path fails as expected\nselftest: experiments-imports/dynamic-import fails as expected\nselftest: experiments-imports/export-from fails as expected\nselftest: experiments-imports/handed-on fails as expected\nselftest: experiments-imports/package-name fails as expected\nselftest: experiments-imports/relative-path fails as expected\nselftest: site-script/foreign-import fails as expected\nselftest: site-script/inner-html fails as expected\nselftest: site-script/over-limit fails as expected\nselftest ok: 219 fixtures of 41 checks"
   },
   {
