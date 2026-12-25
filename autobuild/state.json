@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-18T19:20:46Z",
-  "runner": "01LiNex1Tj7KCKFWGy2U5Cao",
+  "runner": "016RdqYkkaU3bgKjbv57uUch",
   "lean": true,
   "current": {
     "id": "TINB4S08i",
     "phase": "review",
     "attempt": 1,
     "base": "d8930436a599b143dbbc6beadd2d1d2e56ac61f5",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T13:46:57Z",
     "idle": 0,
     "review_try": 1,
@@ -212,8 +212,8 @@
     "TINB4S10",
     "TINB4S11"
   ],
-  "watchdog": "trig_01Kvc4pQUp9jyD5DzkCQAn4e",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:20:50Z",
-  "taken_over_at": "2026-12-24T21:18:11Z",
+  "taken_over_at": "2026-12-25T19:44:28Z",
   "reason": "parked by chain E at its weekly limit; see autobuild/PAUSED.md"
 }
