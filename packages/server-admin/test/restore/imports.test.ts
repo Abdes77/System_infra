@@ -22,6 +22,7 @@ import {
   IMPORTS_STOP,
   restoreReplays,
   TOTALS_REBUILD,
+  VERSIONS_RAISE,
 } from '../../src/restore/replay.ts';
 import {
   type RestoreStaff,
@@ -202,6 +203,7 @@ describe('a tenant restore and the imports of the restore point', () => {
 
       const [detail] = (await appliedEntries(a.tenantId, runId)) as JsonObject[];
       expect(detail?.replays).toEqual([
+        VERSIONS_RAISE,
         'config.republish',
         IMPORTS_STOP,
         TOTALS_REBUILD,

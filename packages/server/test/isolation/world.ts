@@ -2503,8 +2503,8 @@ const uuidLiteral = (id: string): string => {
 
 /**
  * Everything of tenant B a caller could change, as text: its rows in every tenant table, its
- * organization, members, invitations, subscriptions and sessions, and its platform rows. The
- * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
+ * organization, members, invitations, subscriptions and sessions, and its platform rows. Of
+ * `usage_daily` the request counters are left out: every request to B's host counts, refused or not.
  */
 async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -2614,6 +2614,20 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.experiment_units x where x.user_id = $1::uuid',
       'owner',
+    ],
+    'platform.trial_uses': ['x::text', 'platform.trial_uses x where x.tenant_id = $1::uuid'],
+    'platform.billing_notices': [
+      'x::text',
+      'platform.billing_notices x where x.tenant_id = $1::uuid',
+    ],
+    'platform.funnel_events': ['x::text', 'platform.funnel_events x where x.tenant_id = $1::uuid'],
+    // What a request to B's host counts, refused or not, and what the sweep over every tenant sets
+    // are left out; what B used of anything else is compared.
+    'platform.usage_daily': [
+      'x::text',
+      `platform.usage_daily x
+         where x.tenant_id = $1::uuid and x.metric not like 'over.%'
+           and x.metric not in ('api_calls', 'api_errors', 'records', 'storage_bytes', 'seats')`,
     ],
     'platform.ads_pace_tenants': [
       'x::text',

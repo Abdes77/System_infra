@@ -52,6 +52,7 @@ import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './error
 // Registers the replay hook `intake.stop`: every way into a restore passes this file.
 import './intake.ts';
 import { checkRestoreGuards } from './replay.ts';
+import { accessToReview } from './roles.ts';
 import {
   PLATFORM_DATABASE,
   type RestoreSource,
@@ -223,6 +224,7 @@ export function reportTotals(report: JsonObject): JsonObject {
     objectsMissing: 0,
     objectsNewer: 0,
     usersChanged: 0,
+    rolesChanged: 0,
   };
   const tables = asObject(report.tables);
   for (const value of Object.values(tables)) {
@@ -245,6 +247,8 @@ export function reportTotals(report: JsonObject): JsonObject {
   }
   const changed = asObject(report.access).tenantRolesChanged;
   if (Array.isArray(changed)) totals.usersChanged = changed.length;
+  const roles = asObject(report.access).roleDefinitionsChanged;
+  if (Array.isArray(roles)) totals.rolesChanged = roles.length;
   return totals;
 }
 
@@ -409,8 +413,8 @@ export async function requestRun(
     if (confirm.trim().toLowerCase() !== tenant.subdomain.toLowerCase()) {
       throw refuse('subdomain_mismatch');
     }
-    const changed = asObject(preview.report.access).tenantRolesChanged;
-    if (Array.isArray(changed) && changed.length > 0 && input.confirmAccessChanges !== true) {
+    const changed = accessToReview(asObject(preview.report.access));
+    if (changed.length > 0 && input.confirmAccessChanges !== true) {
       throw refuse('access_review_required');
     }
     at = preview.at;
