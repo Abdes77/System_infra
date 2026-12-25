@@ -108,8 +108,16 @@ export function Builder({
     features,
     userId,
     saving: store.saving,
+    error: store.error,
+    reload: store.reload,
     openPageId: section?.key === 'pages' ? pageId : null,
     texts: assistTexts,
+    onApplied(firstPageId) {
+      if (firstPageId === null || !shown.some((s) => s.key === 'pages')) return;
+      setPreviewing(false);
+      setSectionKey('pages');
+      setPageId(firstPageId);
+    },
   });
 
   // While a proposal is open nothing else of the builder is usable: an edit on its way would
@@ -193,6 +201,7 @@ export function Builder({
               </>
             ) : null}
           </header>
+          {assist.status}
 
           {section && shown.length > 1 ? (
             <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
@@ -212,7 +221,7 @@ export function Builder({
             </nav>
           ) : null}
 
-          {store.error ? (
+          {store.error && !assist.saysError ? (
             <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
               {store.error}
             </p>
@@ -259,7 +268,7 @@ export function Builder({
               inert={proposed}
               className={proposed ? 'invisible relative h-0 overflow-hidden' : 'contents'}
             >
-              <section.Component />
+              <section.Component key={assist.written} />
             </div>
           ) : null}
           {assist.drawer}

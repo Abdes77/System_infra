@@ -1671,10 +1671,13 @@
         "page": "Page",
         "none": "This proposal changes no page, so there is nothing to show here.",
         "hidden": "Your roles do not see this page, so it cannot be shown here.",
-        "unlinked": "No menu item or button opens this page yet."
+        "unlinked": "No menu item or button opens this page yet.",
+        "unpublished": "New or changed fields and saved views of this proposal are not shown here. Only someone who may publish sees them before they are published.",
+        "less": "This can show less than the preview of your draft will show after you apply."
       },
       "stale": "The draft was changed after this proposal was made, so it cannot be applied.",
       "refused": "The proposal was not applied. {{reason}}",
+      "unsure": "It is not certain whether the proposal was applied. Your draft may already hold it.",
       "applied": "Applied to your draft. Nobody else sees it before you publish.",
       "problemsText": "Problems with the last proposal:",
       "unknownType": "unknown type",

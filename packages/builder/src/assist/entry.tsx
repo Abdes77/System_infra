@@ -14,6 +14,7 @@ import {
 } from 'react';
 import type { BuilderApi, DraftSource, DraftState } from '../source.ts';
 import type { AssistPanelProps, AssistTexts, KeptRequest, OpenProposal } from './AssistPanel.tsx';
+import type { ApplyPhase } from './apply.tsx';
 import { focusesOf } from './focus.ts';
 import type { ProposalViewProps } from './ProposalView.tsx';
 
@@ -72,13 +73,20 @@ export interface AssistEntry {
   /** The signed-in user as `me.get` said when the builder was opened; null: not known. */
   userId: string | null;
   saving: boolean;
+  /** The store's last problem. */
+  error?: string | null;
+  /** Loads the draft again, which clears that problem. */
+  reload?(): Promise<void>;
   /** The page open in the Pages section. */
   openPageId: string | null;
   texts?: Partial<AssistTexts> | undefined;
+  /** A proposal is in the draft; `firstPageId`: the first page it adds or changes. */
+  onApplied?(firstPageId: string | null): void;
 }
 
 export function useAssist(entry: AssistEntry) {
-  const { api, source, state, features, userId, saving, openPageId, texts } = entry;
+  const { api, source, state, features, userId, saving, error = null, reload } = entry;
+  const { openPageId, texts, onApplied } = entry;
   const { t } = useTranslation('builder');
   // The panel's component is picked when the drawer opens: it stays the same while it is open.
   const [drawer, setDrawer] = useState<{ Panel: typeof Panel } | null>(null);
@@ -88,7 +96,12 @@ export function useAssist(entry: AssistEntry) {
     View: typeof View;
     /** A newer answer is another view: it starts anew. */
     n: number;
+    /** Who asked, as `me.get` said then. */
+    userId: string | null;
   } | null>(null);
+  const [phase, setPhase] = useState<ApplyPhase>('open');
+  const [applied, setApplied] = useState(false);
+  const [written, setWritten] = useState(0);
   const answers = useRef(0);
   /** Where the focus goes when the drawer closes: nowhere when the view takes it. */
   const returnTo = useRef<HTMLButtonElement | null>(null);
@@ -108,22 +121,55 @@ export function useAssist(entry: AssistEntry) {
     setAnswer(null);
     if (before === null) return true;
     setDrawer(null);
+    setApplied(false);
     return false;
   }, []);
   useEffect(() => {
     see(userId);
   }, [see, userId]);
 
-  const stillMine = useCallback(
-    async () =>
-      see(
-        await api.me.get().then(
-          (me) => me.user?.id ?? null,
-          () => null,
-        ),
+  /** The one signed in now; null: no answer. */
+  const signedIn = useCallback(
+    () =>
+      api.me.get().then(
+        (me) => me.user?.id ?? null,
+        () => null,
       ),
-    [api, see],
+    [api],
   );
+  const stillMine = useCallback(async () => see(await signedIn()), [signedIn, see]);
+  /** For a write, no answer is not enough: `null` then, and nothing is sent. */
+  const isAsker = async (): Promise<boolean | null> => {
+    const id = await signedIn();
+    if (id === null) return null;
+    if (see(id) && id === answer?.userId) return true;
+    setKept(null);
+    setAnswer(null);
+    return false;
+  };
+
+  // Published or discarded: "nobody else sees it" is over.
+  useEffect(() => {
+    if (state && !state.open) setApplied(false);
+  }, [state]);
+  // The reason of a refused apply stands in the store until its next successful call. It is about
+  // that proposal alone: neither a later one nor an editor stands under it.
+  const [said, setSaid] = useState<string | null>(null);
+  const applying = answer !== null && phase === 'applying';
+  const refused = answer !== null && phase === 'refused';
+  useEffect(() => {
+    if (refused) setSaid(error);
+    // Another save: what it says is its own, in the same words too.
+    else if (error === null || (saving && !applying)) setSaid(null);
+  }, [refused, applying, error, saving]);
+
+  // After an apply the button is on again only once the store has said that it is done.
+  const toButton = useRef(false);
+  useEffect(() => {
+    if (!toButton.current || saving || answer) return;
+    toButton.current = false;
+    button.current?.focus();
+  });
 
   // Another one signs in in another tab: asked again as soon as somebody comes back to this one,
   // so that what is on the screen or kept does not wait for the app to notice.
@@ -149,10 +195,14 @@ export function useAssist(entry: AssistEntry) {
   const offered =
     source.propose !== undefined && state !== null && focusesOf(state.grants, features).length > 0;
 
-  const openDrawer = async () => {
+  const openDrawer = async (words?: string) => {
     // What was kept is shown only to the one who typed it: not when it was not known by then who
     // that was.
     if (kept || owner.current === null) await stillMine();
+    if (words !== undefined) {
+      setKept((k) => k && { ...k, request: { ...k.request, description: words } });
+    }
+    setApplied(false);
     returnTo.current = button.current;
     setDrawer({ Panel });
   };
@@ -170,10 +220,24 @@ export function useAssist(entry: AssistEntry) {
         <answer.View
           key={answer.n}
           open={answer.open}
-          onEdit={() => void openDrawer()}
+          userId={answer.userId}
+          phase={phase}
+          onPhase={setPhase}
+          isAsker={isAsker}
+          onUnsure={() => setWritten((n) => n + 1)}
+          onApplied={(firstPageId) => {
+            setAnswer(null);
+            setKept(null);
+            setApplied(true);
+            setWritten((n) => n + 1);
+            toButton.current = true;
+            onApplied?.(firstPageId);
+          }}
+          onEdit={(words) => void openDrawer(words)}
           onDiscard={() => {
             setAnswer(null);
             button.current?.focus();
+            if (error !== null && error === said) void reload?.().then(() => setSaid(null));
           }}
         />
       </Suspense>
@@ -184,12 +248,29 @@ export function useAssist(entry: AssistEntry) {
         type="button"
         variant="outline"
         data-slot="assist-open"
-        disabled={saving}
+        disabled={saving || applying}
         onClick={() => void openDrawer()}
       >
         {t('assist.open')}
       </Button>
     ) : null,
+    /** Kept in the page, so that what appears in it is announced. */
+    status: offered ? (
+      <p
+        role="status"
+        data-slot="assist-status"
+        className={applied ? 'm-0 text-sm text-muted-foreground' : 'sr-only'}
+      >
+        {applied ? t('assist.applied') : null}
+      </p>
+    ) : null,
+    /**
+     * Another number once a proposal is in the draft, or may be: a form of the section that was
+     * open behind it still holds what stood there before, and would save that over the proposal.
+     */
+    written,
+    /** The store's error is that of an apply: the view says it, or said it. */
+    saysError: applying || refused || (error !== null && error === said),
     // Stays while open even if the button goes (a right taken away): the refusal is said there.
     drawer: drawer ? (
       <Suspense
@@ -209,7 +290,8 @@ export function useAssist(entry: AssistEntry) {
             returnTo.current = null;
             answers.current += 1;
             setKept(keep);
-            setAnswer({ open: p, View, n: answers.current });
+            setPhase('open');
+            setAnswer({ open: p, View, n: answers.current, userId: owner.current });
             setDrawer(null);
           }}
           onClose={(keep) => {

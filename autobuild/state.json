@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI05S24",
+    "phase": "review",
+    "attempt": 1,
+    "base": "4c4c8166d0504202d871281572731bb3a5910489",
+    "issued": false,
+    "issued_at": "2026-12-25T05:09:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -200,7 +209,7 @@
     },
     "TUI05S24": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI05S25": {
       "status": "todo",
@@ -295,6 +304,5 @@
     "TUI05S28"
   ],
   "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
-  "runner_started_at": "2026-12-23T21:04:05Z",
-  "reason": "merge of main"
+  "runner_started_at": "2026-12-23T21:04:05Z"
 }

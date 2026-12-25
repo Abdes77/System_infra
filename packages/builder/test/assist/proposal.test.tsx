@@ -373,8 +373,8 @@ describe('the proposal view', () => {
     expect(view().textContent).toContain(o.t('assist.proposal.changes'));
     expect(get('button', o.t('assist.proposal.discard'))).toBeTruthy();
     expect(get('button', o.t('assist.proposal.edit'))).toBeTruthy();
-    // Nothing to apply in this build, and no problems: no heading for them.
-    expect(all('button', o.t('assist.proposal.apply'))).toHaveLength(0);
+    // "Apply" is offered (apply.test.tsx), and no problems: no heading for them.
+    expect(all('button', o.t('assist.proposal.apply'))).toHaveLength(1);
     expect(slot('assist-issues')).toBeNull();
   });
 
@@ -789,6 +789,7 @@ describe.each([
     expect(order()).toEqual([
       `button ${o.t('assist.proposal.discard')}`,
       `button ${o.t('assist.proposal.edit')}`,
+      `button ${o.t('assist.proposal.apply')}`,
       `summary ${o.t('assist.proposal.detail')}`,
     ]);
 

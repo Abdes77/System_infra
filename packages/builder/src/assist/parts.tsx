@@ -2,7 +2,7 @@
 // object, and the words for names and block types that the proposal's view shares. Every name,
 // code and message comes from a model or a server: text only, never markup.
 import { text, useTranslation } from '@erp/i18n';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, isValidElement, type ReactNode, useMemo } from 'react';
 import { useBuilder } from '../context.tsx';
 import type { DraftIssue, DraftState, Proposal } from '../source.ts';
 import { type IssueGroup, issueGroup } from './issues.ts';
@@ -54,20 +54,19 @@ export function useBlockName(): (type: string) => string {
     registry.get(type) ? t(`pages.block.${type}`, { defaultValue: type }) : t('assist.unknownType');
 }
 
-export interface IssuesProps {
-  issues: readonly DraftIssue[];
-  base: DraftState;
-  doc: Proposal['doc'];
-}
-
-export function Issues({ issues, base, doc }: IssuesProps) {
+/** A problem in words, with the name of its object. */
+export function useIssueLine(
+  base: DraftState,
+  doc: Proposal['doc'],
+): (issue: DraftIssue) => ReactNode {
   const { t, i18n } = useTranslation('builder');
   const blockName = useBlockName();
   const sentence = useSentence();
-  if (issues.length === 0) return null;
-  const before = liveObjects(base.layers, base.doc);
-  const after = liveObjects(base.layers, doc as DraftState['doc']);
-  const line = (issue: DraftIssue) => {
+  const [before, after] = useMemo(
+    () => [liveObjects(base.layers, base.doc), liveObjects(base.layers, doc as DraftState['doc'])],
+    [base, doc],
+  );
+  return (issue) => {
     // `objects.<id>` or `objects.<page>.nodes.<node>`
     const [, id = '', , node = ''] = issue.path.split('.');
     const entry = after.get(id) ?? before.get(id);
@@ -100,6 +99,25 @@ export function Issues({ issues, base, doc }: IssuesProps) {
       )),
     });
   };
+}
+
+/** The words of a line without its elements, for a text field. */
+export function plainText(node: ReactNode): string {
+  if (Array.isArray(node)) return node.map(plainText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return plainText(node.props.children);
+  return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
+}
+
+export interface IssuesProps {
+  issues: readonly DraftIssue[];
+  base: DraftState;
+  doc: Proposal['doc'];
+}
+
+export function Issues({ issues, base, doc }: IssuesProps) {
+  const { t } = useTranslation('builder');
+  const line = useIssueLine(base, doc);
+  if (issues.length === 0) return null;
   return (
     <div data-slot="assist-issues" className="flex flex-col gap-2">
       <p className="m-0 font-medium">{t('assist.proposal.problems')}</p>
