@@ -1,0 +1,1042 @@
+// The line of a deletion (autobuild/reports/chain-f-lifecycle-1.md, step S2): `mayDelete` asked in
+// `check` and again by `beginRemoval` in one transaction with the tenant's lock and the mark
+// `cursor.removalStartedAt`; past it the deletion runs to its end. The races are held at the lock by a
+// second connection in both orders, never by a sleep. "Untouched" is a stored file and its row still
+// there and no mark. Deletions of staff run on the real time; automatic ones around T0, more than a
+// year ahead, with the database's time from the seam. Every run is of one operation, by its id.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { authDb, type SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rowCounts } from '../../../db/test/lifecycle/support.ts';
+import '../../src/index.ts';
+import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
+import {
+  createDeleteRunner,
+  type DeletePhase,
+  type DeleteRunnerOptions,
+  type DeletionLook,
+  mayDelete,
+  removalBegun,
+} from '../../src/lifecycle/delete.ts';
+import { createOperation, getOperation, type Operation } from '../../src/lifecycle/operations.ts';
+import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
+import { lockTenant } from '../../src/tenant-lock.ts';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import {
+  closedAtOf,
+  giveBillingUser,
+  newTenant,
+  operationRow,
+  plantAudit,
+  platformCount,
+  quietly,
+  type RunToEndOptions,
+  registered,
+  runToEnd,
+  setAutoDelete,
+  setStatus,
+  storeTenantFile,
+  stubStores,
+  unique,
+  useFakeInbox,
+  waiterFor,
+} from './delete-support.ts';
+
+useFakeInbox();
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const T0 = new Date(Math.floor((Date.now() + 400 * DAY) / DAY) * DAY + 10 * HOUR);
+const at = (ms: number): Date => new Date(T0.getTime() + ms);
+const PREFIX = unique('t11f_line');
+const app = staffApp({ lifecycleTick: false });
+const made: string[] = [];
+let stores: ReturnType<typeof stubStores>;
+let owner: StaffTestSession;
+
+const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query<T>(text, params));
+
+beforeAll(async () => {
+  stores = stubStores();
+  owner = await signInStaff('owner');
+}, 30_000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await sql('delete from platform.tenant_operations where tenant_id = any($1::uuid[])', [made]);
+  await sql('delete from platform.tenant_restore_runs where tenant_id = any($1::uuid[])', [made]);
+  await sql('delete from platform.job_cursors where name like $1', [`${PREFIX}.%`]);
+});
+
+interface World {
+  id: string;
+  subdomain: string;
+  op: Operation;
+  automatic: boolean;
+}
+
+/** A closed tenant with a stored file and a deletion that staff asked for, on the real time. */
+async function byStaff(): Promise<World> {
+  const t = await newTenant('lns');
+  made.push(t.tenantId);
+  await storeTenantFile(stores.objects, t.tenantId, 'bytes');
+  const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
+  return { id: t.tenantId, subdomain: t.subdomain, op, automatic: false };
+}
+
+/** The same with an automatic deletion that may delete at T0: closed 40 days, told 8 days ago. */
+async function byItself(): Promise<World> {
+  const t = await newTenant('lna');
+  made.push(t.tenantId);
+  await storeTenantFile(stores.objects, t.tenantId, 'bytes');
+  await closeAt(t.tenantId, at(-40 * DAY));
+  await setAutoDelete(t.tenantId);
+  await giveBillingUser(t.tenantId);
+  const op = await createOperation(t.tenantId, 'delete', { reason: 'automatic' });
+  await sql(
+    `update platform.tenant_operations
+        set created_at = $2::timestamptz, notice_sent_at = $3::timestamptz,
+            not_before = $4::timestamptz
+      where id = $1::uuid`,
+    [op.id, iso(-10 * DAY), iso(-8 * DAY), iso(-DAY)],
+  );
+  return { id: t.tenantId, subdomain: t.subdomain, op, automatic: true };
+}
+const worlds = { staff: byStaff, automatic: byItself };
+
+const iso = (ms: number): string => at(ms).toISOString();
+const closeAt = (id: string, time: Date | null) =>
+  sql(`update platform.tenants set status = 'closed', closed_at = $2 where id = $1::uuid`, [
+    id,
+    time?.toISOString() ?? null,
+  ]);
+/** The tenant closed at `time`, and the request made for that closing. */
+const askedFor = async (w: World, time: Date | null) => {
+  await closeAt(w.id, time);
+  await sql(
+    `update platform.tenant_operations
+        set cursor = jsonb_build_object('closing', $2::text::jsonb) where id = $1::uuid`,
+    [w.op.id, JSON.stringify({ at: time?.toISOString() ?? null, by: w.op.requestedBy })],
+  );
+};
+const keepDays = (id: string, days: number) =>
+  sql(
+    `insert into platform.tenant_retention (tenant_id, closed_keep_days, reason, updated_by)
+     values ($1::uuid, $2, 'asked by the tenant', $3::uuid)
+     on conflict (tenant_id) do update set closed_keep_days = excluded.closed_keep_days`,
+    [id, days, owner.staffId],
+  );
+const openRestore = async (id: string, c: SqlRunner | null = null): Promise<string> => {
+  const run = newId();
+  const text = `insert into platform.tenant_restore_runs
+       (id, tenant_id, at, dry_run, reason, requested_by, via)
+     values ($1, $2, now(), true, 'line test', $3, 'api')`;
+  await (c ? c.query(text, [run, id, owner.staffId]) : sql(text, [run, id, owner.staffId]));
+  return run;
+};
+const endRestore = (run: string) =>
+  sql(`update platform.tenant_restore_runs set state = 'cancelled' where id = $1`, [run]);
+/** The audit row that `overrides.setFeature` leaves when staff switch the key off, at `time`. */
+const switchedOffAt = (id: string, time: Date) =>
+  sql(
+    `insert into platform.staff_audit (id, at, staff_id, action, target, detail)
+     values ($1, $2::timestamptz, $3, 'overrides.setFeature', $4, $5::text::jsonb)`,
+    [
+      newId(),
+      time.toISOString(),
+      owner.staffId,
+      `tenant:${id}`,
+      JSON.stringify({ input: { tenantId: id, key: 'lifecycle.auto_delete', enabled: false } }),
+    ],
+  );
+/** An export of the tenant that is running; answers how to end it. */
+const runningExport = async (id: string) => {
+  const exp = await createOperation(id, 'export');
+  await sql(
+    `update platform.tenant_operations
+        set state = 'running', lease_until = now() + interval '900 days' where id = $1`,
+    [exp.id],
+  );
+  return () =>
+    sql(
+      `update platform.tenant_operations set state = 'cancelled', lease_until = null where id = $1`,
+      [exp.id],
+    );
+};
+
+const runnerOf = (options: DeleteRunnerOptions = {}) =>
+  createDeleteRunner({ onlyTables: ['file_objects'], cancelSubscriptions: false, ...options });
+/** The options of a runner that stops (a throw) the first time `phase` comes next, after `then`. */
+const stopAt = (phase: DeletePhase, then?: () => Promise<unknown>): DeleteRunnerOptions => {
+  let stopped = false;
+  return {
+    async afterPhase(next) {
+      if (next !== phase || stopped) return;
+      stopped = true;
+      await then?.();
+      throw new Error(`test stop before ${next}`);
+    },
+  };
+};
+/** The same right after the mark was committed. */
+const stopAfterLine = (then?: () => Promise<unknown>): DeleteRunnerOptions => {
+  let stopped = false;
+  return {
+    async afterLine() {
+      if (stopped) return;
+      stopped = true;
+      await then?.();
+      throw new Error('test stop after the line');
+    },
+  };
+};
+/** Later than every run before it, on the tick's time line of the world. */
+let runs = 0;
+const go = (w: World, options: DeleteRunnerOptions = {}, more: Partial<RunToEndOptions> = {}) => {
+  runs += 1;
+  const from = w.automatic ? T0.getTime() : Date.now();
+  return quietly(() =>
+    runToEnd(w.op.id, {
+      runner: runnerOf(options),
+      base: new Date(from + runs * HOUR),
+      ...(w.automatic ? { databaseNow: async () => T0 } : {}),
+      ...more,
+    }),
+  );
+};
+
+const mark = async (w: World) => (await operationRow(w.op.id))?.cursor.removalStartedAt ?? null;
+/** The file and its row are there, and the deletion did not pass the line. */
+async function expectUntouched(w: World) {
+  expect(existsSync(join(stores.objectsDir, 't', w.id))).toBe(true);
+  expect((await rowCounts('tenant', w.id, ['file_objects'])).file_objects).toBe(1);
+  expect(await mark(w)).toBeNull();
+  expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(1);
+}
+async function expectEnd(w: World, state: string, code: string | null) {
+  expect(await operationRow(w.op.id)).toMatchObject({ state, error_code: code });
+  if (state === 'done') {
+    expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(0);
+    expect(existsSync(join(stores.objectsDir, 't', w.id))).toBe(false);
+  } else await expectUntouched(w);
+}
+/** Brings the deletion to `objects`, right before the line. */
+async function toLine(w: World) {
+  await go(w, stopAt('objects'), { maxRuns: 1 });
+  expect((await operationRow(w.op.id))?.cursor.phase).toBe('objects');
+  await expectUntouched(w);
+}
+
+const pidOf = async (c: SqlRunner): Promise<number> =>
+  (await c.query<{ pid: number }>('select pg_backend_pid() as pid'))[0]?.pid as number;
+/** Runs `fn` in a transaction of a connection of its own; rolled back on a throw or without a commit. */
+const inTransaction = <T>(fn: (c: SqlRunner, pid: number) => Promise<T>): Promise<T> =>
+  withConn('migrator', 'platform', async (c) => {
+    const pid = await pidOf(c);
+    await c.query('begin');
+    try {
+      return await fn(c, pid);
+    } finally {
+      await c.query('rollback');
+    }
+  });
+
+/**
+ * `change` under way on another connection, not committed, when the deletion comes to the line: it
+ * waits, nothing is removed; then the change commits and the deletion goes on.
+ */
+async function otherFirst(w: World, change: (c: SqlRunner) => Promise<unknown>) {
+  await toLine(w);
+  await inTransaction(async (c, pid) => {
+    await change(c);
+    const deletion = go(w);
+    deletion.catch(() => {});
+    await waiterFor(pid);
+    await expectUntouched(w);
+    await c.query('commit');
+    await deletion;
+  });
+}
+const lock = (c: SqlRunner, id: string) =>
+  c.query('select 1 from platform.tenants where id = $1::uuid for update', [id]);
+
+describe('the line, held at the lock', () => {
+  it.each(['staff', 'automatic'] as const)(
+    'reopened first: the %s deletion waits, then ends not_closed and removes nothing',
+    async (kind) => {
+      const w = await worlds[kind]();
+      await otherFirst(w, async (c) => {
+        await lock(c, w.id);
+        await c.query(
+          `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
+          [w.id],
+        );
+      });
+      await expectEnd(w, 'cancelled', 'not_closed');
+    },
+  );
+
+  it('the deletion first: a reopening waits for it, finds removalBegun and refuses; the tenant goes', async () => {
+    const w = await byStaff();
+    let answered: () => void = () => {};
+    const reopenAnswered = new Promise<void>((resolve) => {
+      answered = resolve;
+    });
+    await inTransaction(async (c, pid) => {
+      const deletion = go(w, {
+        // c holds the operation's row, so the deletion stops at its mark, the tenant locked.
+        async afterPhase(next) {
+          if (next === 'objects') {
+            await c.query(
+              'select 1 from platform.tenant_operations where id = $1::uuid for update',
+              [w.op.id],
+            );
+          }
+        },
+        afterLine: () => reopenAnswered,
+      });
+      deletion.catch(() => {});
+      try {
+        const holder = await waiterFor(pid);
+        const reopened = inTransaction(async (d) => {
+          await lockTenant(d, w.id);
+          return removalBegun(w.id, d);
+        });
+        reopened.catch(() => {});
+        const reopening = await waiterFor(holder);
+        expect(reopening).not.toBe(pid);
+        await expectUntouched(w);
+        await c.query('commit');
+        expect(await reopened).toBe(true);
+      } finally {
+        await c.query('rollback');
+        answered();
+        await deletion;
+      }
+    });
+    await expectEnd(w, 'done', null);
+  });
+
+  /** A staff procedure under way, held at the row of `table`, when the deletion comes to the line. */
+  async function procedureFirst(w: World, table: string, path: string, input: object) {
+    await toLine(w);
+    await inTransaction(async (c, pid) => {
+      const held = await c.query(
+        `select 1 from platform.${table} where tenant_id = $1::uuid for update`,
+        [w.id],
+      );
+      expect(held).toHaveLength(1);
+      const changed = app.call(path, { tenantId: w.id, ...input }, owner.cookie);
+      changed.catch(() => {});
+      const procedure = await waiterFor(pid);
+      const deletion = go(w);
+      deletion.catch(() => {});
+      await waiterFor(procedure);
+      await expectUntouched(w);
+      await c.query('commit');
+      const answer = await changed;
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      await deletion;
+    });
+  }
+
+  it('the key switched off first, by overrides.setFeature: switched_off', async () => {
+    const w = await byItself();
+    await procedureFirst(w, 'tenant_overrides', 'overrides.setFeature', {
+      key: 'lifecycle.auto_delete',
+      enabled: false,
+    });
+    await expectEnd(w, 'cancelled', 'switched_off');
+  });
+
+  it('the retention lengthened first, by lifecycle.setRetention: extended', async () => {
+    const w = await byItself();
+    await keepDays(w.id, 30);
+    await procedureFirst(w, 'tenant_retention', 'lifecycle.setRetention', {
+      closedKeepDays: 60,
+      reason: 'asked by the tenant',
+    });
+    await expectEnd(w, 'cancelled', 'extended');
+  });
+
+  it('a restore run under way first: restore_open; once it ended a new deletion deletes', async () => {
+    const w = await byStaff();
+    let run = '';
+    await otherFirst(w, async (c) => {
+      run = await openRestore(w.id, c);
+    });
+    await expectEnd(w, 'failed', 'restore_open');
+    await endRestore(run);
+    const next = {
+      ...w,
+      op: await createOperation(w.id, 'delete', { requestedBy: owner.staffId }),
+    };
+    await go(next);
+    await expectEnd(next, 'done', null);
+  });
+
+  it.each(['staff', 'automatic'] as const)(
+    'reopened and closed again first: the %s deletion ends not_closed',
+    async (kind) => {
+      const w = await worlds[kind]();
+      // For the automatic one still before it was made and 30 days ago: only the closing differs.
+      const again = w.automatic ? at(-35 * DAY) : new Date(Date.now() + 1_000);
+      await otherFirst(w, async (c) => {
+        await lock(c, w.id);
+        await c.query('update platform.tenants set closed_at = $2 where id = $1::uuid', [
+          w.id,
+          again.toISOString(),
+        ]);
+      });
+      await expectEnd(w, 'cancelled', 'not_closed');
+    },
+  );
+
+  it('a holder that lost its lease while it waited stops at the mark, with nothing removed', async () => {
+    const w = await byStaff();
+    await toLine(w);
+    await inTransaction(async (c, pid) => {
+      await lock(c, w.id);
+      const tick = quietly(() =>
+        runLifecycleTick({
+          budgetMs: 60_000,
+          now: new Date(Date.now() + 500 * HOUR),
+          clock: () => 0,
+          seams: {
+            tenantIds: [w.id],
+            runners: { delete: runnerOf() },
+            cursorPrefix: PREFIX,
+            perTick: [],
+            hourly: {},
+          },
+        }),
+      );
+      tick.catch(() => {});
+      await waiterFor(pid);
+      // As the claim of another tick after the lease ended.
+      await c.query(
+        `update platform.tenant_operations set lease_until = lease_until + interval '1 hour'
+          where id = $1::uuid`,
+        [w.op.id],
+      );
+      await c.query('commit');
+      expect((await tick).operation).toEqual({ kind: 'delete', outcome: 'lease_lost' });
+    });
+    expect((await operationRow(w.op.id))?.state).toBe('running');
+    await expectUntouched(w);
+  });
+});
+
+describe('the request, bound to the closing it was made for', () => {
+  const ask = (w: { id: string; subdomain: string }) =>
+    app.call('tenants.delete', { tenantId: w.id, confirmSubdomain: w.subdomain }, owner.cookie);
+  const deletions = (id: string) =>
+    sql<{ state: string; requested_by: string | null; cursor: Record<string, unknown> }>(
+      `select state, requested_by::text as requested_by, cursor
+         from platform.tenant_operations where tenant_id = $1::uuid and kind = 'delete'`,
+      [id],
+    );
+  /** `request` while a reopening of the tenant is not committed yet; it waits for it. */
+  const beforeReopening = <T>(id: string, request: () => Promise<T>): Promise<T> =>
+    inTransaction(async (c, pid) => {
+      await lock(c, id);
+      await c.query(
+        `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
+        [id],
+      );
+      const asked = request();
+      asked.catch(() => {});
+      await waiterFor(pid);
+      await c.query('commit');
+      return asked;
+    });
+
+  it('made in the instant before a reopening commits: refused, nothing written', async () => {
+    const t = await newTenant('lnr');
+    made.push(t.tenantId);
+    const w = { id: t.tenantId, subdomain: t.subdomain };
+    const res = await beforeReopening(w.id, () => ask(w));
+    expect(res.status).toBe(422);
+    expect(res.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+    expect(await deletions(w.id)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(1);
+
+    await setStatus(w.id, 'closed');
+    await expect(
+      beforeReopening(w.id, () => createOperation(w.id, 'delete')),
+    ).rejects.toMatchObject({ code: 'not_closed' });
+    expect(await deletions(w.id)).toEqual([]);
+  });
+
+  it('a takeover in that instant: refused, the waiting deletion as it was', async () => {
+    const w = await byItself();
+    const before = await deletions(w.id);
+    const res = await beforeReopening(w.id, () => ask(w));
+    expect(res.status).toBe(422);
+    expect(await deletions(w.id)).toEqual(before);
+    await expectUntouched(w);
+  });
+
+  it('asked for, not run yet, then reopened and closed again: not_closed, untouched', async () => {
+    const w = await byStaff();
+    expect((await operationRow(w.op.id))?.cursor).toEqual({
+      closing: { at: await closedAtOf(w.id), by: owner.staffId },
+    });
+    await setStatus(w.id, 'active');
+    // Even before the request by the clock: the closing is compared, not the times.
+    await closeAt(w.id, new Date(Date.now() - HOUR));
+    await go(w);
+    await expectEnd(w, 'cancelled', 'not_closed');
+  });
+
+  it('a takeover under the new closing carries that one, and deletes', async () => {
+    const w = await byItself();
+    await setStatus(w.id, 'active');
+    await setStatus(w.id, 'closed');
+    // A running export keeps the request from running it to its end.
+    const endExport = await runningExport(w.id);
+    const res = await ask(w);
+    expect(res.data).toMatchObject({ deleted: false, operationId: w.op.id });
+    expect((await operationRow(w.op.id))?.cursor.closing).toEqual({
+      at: await closedAtOf(w.id),
+      by: owner.staffId,
+    });
+    await endExport();
+    await go({ ...w, automatic: false });
+    await expectEnd(w, 'done', null);
+  });
+
+  it('one of an earlier release, without a closing: not_closed when closed since, else deletes', async () => {
+    const bare = async () => {
+      const w = await byStaff();
+      await sql(`update platform.tenant_operations set cursor = '{}' where id = $1::uuid`, [
+        w.op.id,
+      ]);
+      return w;
+    };
+    const [again, same] = [await bare(), await bare()];
+    await closeAt(again.id, new Date(Date.now() + 1_000));
+    await go(again);
+    await expectEnd(again, 'cancelled', 'not_closed');
+    await go(same);
+    await expectEnd(same, 'done', null);
+  });
+});
+
+describe('the lock order of a reopening', () => {
+  /**
+   * As `tenants.reopen` (track TUI08): the tenant's row, and last the whole table of the operations
+   * until its commit. Whoever held a row of that table while it waits for the tenant would close a ring.
+   */
+  const reopening = <T>(id: string, other: () => Promise<T>): Promise<T> =>
+    inTransaction(async (c, pid) => {
+      await c.query("set local lock_timeout = '10s'");
+      await lock(c, id);
+      const waits = other();
+      waits.catch(() => {});
+      await waiterFor(pid);
+      await c.query('lock table platform.tenant_operations in share row exclusive mode');
+      await c.query(
+        `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
+        [id],
+      );
+      await c.query('commit');
+      return waits;
+    });
+
+  it('a deletion at the line waits holding nothing of the table: no deadlock', async () => {
+    const w = await byStaff();
+    await toLine(w);
+    // In one run: a deadlock would throw, and a second run would hide it.
+    expect((await reopening(w.id, () => go(w))).runs).toBe(1);
+    await expectEnd(w, 'cancelled', 'not_closed');
+  });
+
+  it('so does a new deletion, and a takeover', async () => {
+    const t = await newTenant('lno');
+    made.push(t.tenantId);
+    await expect(
+      reopening(t.tenantId, () => createOperation(t.tenantId, 'delete')),
+    ).rejects.toMatchObject({ code: 'not_closed' });
+    const w = await byItself();
+    const res = await reopening(w.id, () =>
+      app.call('tenants.delete', { tenantId: w.id, confirmSubdomain: w.subdomain }, owner.cookie),
+    );
+    expect(res.status).toBe(422);
+  });
+});
+
+describe('mayDelete', () => {
+  const [week, hour] = [7 * DAY, HOUR];
+  type Look = [code: string, until?: number | null];
+  type Case = [
+    what: string,
+    plant: (w: World) => Promise<unknown>,
+    automatic: Look,
+    staff: Look,
+    closing?: { at: string | null },
+    now?: Date,
+  ];
+  const nothing = async () => {};
+  const change = (set: string, params: unknown[] = []) => {
+    return (w: World) =>
+      sql(`update platform.tenant_operations set ${set} where id = $1::uuid`, [w.op.id, ...params]);
+  };
+  const active = (w: World) =>
+    sql(`update platform.tenants set status = 'active' where id = $1::uuid`, [w.id]);
+  const paused = change(`progress = '{"paused":"switched_off"}'`);
+  const cases: Case[] = [
+    ['closed, told and due', nothing, ['ok'], ['ok']],
+    ['open again', active, ['not_closed'], ['not_closed']],
+    ['another closing', nothing, ['not_closed'], ['not_closed'], { at: iso(-41 * DAY) }],
+    ['the same closing', nothing, ['ok'], ['ok'], { at: iso(-40 * DAY) }],
+    ['dated since', nothing, ['ok'], ['ok'], { at: null }],
+    ['never dated', (w) => closeAt(w.id, null), ['not_closed'], ['ok'], { at: null }],
+    // Without a closing of its own it is of an earlier release: staff ask again.
+    [
+      'closed after it was made',
+      (w) => closeAt(w.id, at(-9 * DAY)),
+      ['not_closed'],
+      ['not_closed'],
+    ],
+    [
+      'closed after it was made, by its own closing',
+      (w) => closeAt(w.id, at(-9 * DAY)),
+      ['not_closed'],
+      ['ok'],
+      { at: iso(-9 * DAY) },
+    ],
+    ['marked paused, key on', paused, ['switched_off', -DAY], ['ok']],
+    ['the key off', (w) => setAutoDelete(w.id, false), ['switched_off', -DAY], ['ok']],
+    [
+      'the key off and on since it was made',
+      (w) => switchedOffAt(w.id, at(-9 * DAY)),
+      ['switched_off', -DAY],
+      ['ok'],
+    ],
+    ['the key off before', (w) => switchedOffAt(w.id, at(-11 * DAY)), ['ok'], ['ok']],
+    ['kept 60 days', (w) => keepDays(w.id, 60), ['extended', null], ['ok']],
+    ['kept 45 days', (w) => keepDays(w.id, 45), ['extended', 5 * DAY], ['ok']],
+    ['kept until this moment', (w) => keepDays(w.id, 40), ['ok'], ['ok']],
+    ['nobody told', change('notice_sent_at = null'), ['not_due', hour], ['ok']],
+    [
+      'told less than 7 days ago',
+      change('notice_sent_at = $2::timestamptz', [iso(1 - week)]),
+      ['not_due', 1],
+      ['ok'],
+    ],
+    ['told 7 days ago', change('notice_sent_at = $2::timestamptz', [iso(-week)]), ['ok'], ['ok']],
+    [
+      'its own day still to come',
+      change('not_before = $2::timestamptz', [iso(2 * DAY)]),
+      ['not_due', 2 * DAY],
+      ['ok'],
+    ],
+    ['a restore open', (w) => openRestore(w.id), ['restore_open'], ['restore_open']],
+    ['no time to compare', nothing, ['extended', null], ['ok'], undefined, new Date(Number.NaN)],
+    // The order, two at once.
+    [
+      'open again with the key off',
+      async (w) => {
+        await active(w);
+        await setAutoDelete(w.id, false);
+      },
+      ['not_closed'],
+      ['not_closed'],
+    ],
+    [
+      'the key off and kept 60 days',
+      async (w) => {
+        await keepDays(w.id, 60);
+        await setAutoDelete(w.id, false);
+      },
+      ['switched_off', -DAY],
+      ['ok'],
+    ],
+    [
+      'kept 60 days and nobody told',
+      async (w) => {
+        await keepDays(w.id, 60);
+        await change('notice_sent_at = null')(w);
+      },
+      ['extended', null],
+      ['ok'],
+    ],
+    [
+      'nobody told and a restore open',
+      async (w) => {
+        await openRestore(w.id);
+        await change('notice_sent_at = null')(w);
+      },
+      ['not_due', hour],
+      ['restore_open'],
+    ],
+  ];
+
+  const shown = (look: DeletionLook): Look =>
+    look.ok ? ['ok'] : [look.code, look.until ? look.until.getTime() - T0.getTime() : null];
+  const expected = ([code, until = null]: Look): Look => (code === 'ok' ? ['ok'] : [code, until]);
+
+  it.each(cases)('%s', async (_what, plant, automatic, staff, closing, now = T0) => {
+    const w = await byItself();
+    await plant(w);
+    const op = (await getOperation(w.op.id)) as Operation;
+    const ask = (o: Operation) => mayDelete(authDb('admin'), o, closing ?? null, now);
+    expect(shown(await ask(op))).toEqual(expected(automatic));
+    // The same one taken over by staff, and one staff asked for.
+    expect(shown(await ask({ ...op, requestedBy: owner.staffId }))).toEqual(expected(staff));
+    expect(shown(await ask({ ...op, reason: null }))).toEqual(expected(staff));
+  });
+
+  it('a tenant that is gone', async () => {
+    const op = { ...(await byStaff()).op, tenantId: newId() };
+    expect(await mayDelete(authDb('admin'), op, null, new Date())).toEqual({
+      ok: false,
+      code: 'tenant_gone',
+      tenant: null,
+      until: null,
+    });
+  });
+});
+
+describe('the first look, in check', () => {
+  it('a running deletion with the mark is put back to wait with the key on, then replaced', async () => {
+    const w = await byItself();
+    // Marked while it was queued, claimed since.
+    await sql(
+      `update platform.tenant_operations
+          set state = 'running', progress = '{"paused":"switched_off"}' where id = $1::uuid`,
+      [w.op.id],
+    );
+    expect((await go(w)).state).toBe('queued');
+    const row = await operationRow(w.op.id);
+    expect(row).toMatchObject({ not_before: at(-DAY), progress: { paused: 'switched_off' } });
+    await expectUntouched(w);
+    // It stays there, and the hourly part replaces it.
+    expect((await go(w)).state).toBe('queued');
+    const report = await createAutoDeletions()({
+      now: T0,
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [w.id],
+      databaseNow: async () => T0,
+    });
+    expect(report.detail).toMatchObject({ replaced: 1, created: 1, noticesSent: 1 });
+    await expectEnd(w, 'cancelled', 'switched_off');
+  });
+
+  it('the key off, not marked yet: marked and put back to wait, and Stripe is not asked', async () => {
+    const w = await byItself();
+    await setAutoDelete(w.id, false);
+    // A subscription and no key for Stripe: asking it would end or throw.
+    await sql(
+      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+       values ($1, 'standard', $2::uuid, $3, 'active')`,
+      [newId(), w.id, unique('sub_')],
+    );
+    await sql(`update platform.tenant_operations set state = 'running' where id = $1::uuid`, [
+      w.op.id,
+    ]);
+    const { state } = await go(w, { cancelSubscriptions: true });
+    await sql('delete from auth.subscription where reference_id = $1::uuid', [w.id]);
+    expect(state).toBe('queued');
+    expect(await operationRow(w.op.id)).toMatchObject({
+      error_code: null,
+      not_before: at(-DAY),
+      progress: { phase: 'check', paused: 'switched_off' },
+    });
+    await expectUntouched(w);
+  });
+
+  it('judges the day and the notice by the database, 8 days behind this process', async () => {
+    const w = await byItself();
+    await askedFor(w, at(-365 * DAY));
+    await sql(
+      `update platform.tenant_operations set notice_sent_at = $2::timestamptz where id = $1::uuid`,
+      [w.op.id, iso(0)],
+    );
+    expect((await go(w, {}, { base: at(8 * DAY) })).state).toBe('queued');
+    expect(await operationRow(w.op.id)).toMatchObject({
+      not_before: at(7 * DAY),
+      cursor: { phase: 'check' },
+    });
+    // Kept with the wait: it goes behind the others in the order of the claims.
+    const [row] = await sql<{ kept: boolean }>(
+      'select checkpoint_at is not null as kept from platform.tenant_operations where id = $1::uuid',
+      [w.op.id],
+    );
+    expect(row?.kept).toBe(true);
+  });
+
+  it('staff take over one that waited under an earlier closing: their request deletes', async () => {
+    const w = await byItself();
+    const endExport = await runningExport(w.id);
+    expect((await go(w)).state).toBe('queued');
+    expect((await operationRow(w.op.id))?.cursor.closing).toEqual({ at: iso(-40 * DAY), by: null });
+    await endExport();
+    await setStatus(w.id, 'active');
+    await setStatus(w.id, 'closed');
+    const res = await app.call(
+      'tenants.delete',
+      { tenantId: w.id, confirmSubdomain: w.subdomain },
+      owner.cookie,
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({ operationId: w.op.id });
+    if (!(res.data as { deleted: boolean }).deleted) await go({ ...w, automatic: false });
+    await expectEnd(w, 'done', null);
+  });
+
+  it('a deletion of staff that waited for an export while the tenant was reopened and closed again: not_closed', async () => {
+    const w = await byStaff();
+    const endExport = await runningExport(w.id);
+    expect((await go(w)).state).toBe('queued');
+    await setStatus(w.id, 'active');
+    await closeAt(w.id, new Date(Date.now() + 1_000));
+    await endExport();
+    await go(w);
+    await expectEnd(w, 'cancelled', 'not_closed');
+  });
+
+  it('a closing dated while the deletion waited is no new closing; the certificate has the date', async () => {
+    const w = await byStaff();
+    await askedFor(w, null);
+    const endExport = await runningExport(w.id);
+    expect((await go(w)).state).toBe('queued');
+    const dated = new Date();
+    await closeAt(w.id, dated);
+    await endExport();
+    await go(w);
+    await expectEnd(w, 'done', null);
+    const [cert] = await sql<{ closed_at: Date }>(
+      'select closed_at from platform.deletion_certificates where tenant_id = $1::uuid',
+      [w.id],
+    );
+    expect(cert?.closed_at).toEqual(dated);
+  });
+
+  it('lifecycle.setRetention moves a paused one, which stays paused, or ends it extended', async () => {
+    // On the real time: the procedure reads the clock of the database.
+    const ago = (days: number) => new Date(Date.now() - days * DAY);
+    const w = await byItself();
+    await closeAt(w.id, ago(40));
+    await sql(
+      `update platform.tenant_operations
+          set created_at = $2::timestamptz, notice_sent_at = $3::timestamptz,
+              progress = '{"paused":"switched_off"}'
+        where id = $1::uuid`,
+      [w.op.id, ago(10).toISOString(), ago(8).toISOString()],
+    );
+    const keep = async (closedKeepDays: number) => {
+      const res = await app.call(
+        'lifecycle.setRetention',
+        { tenantId: w.id, closedKeepDays, reason: 'asked by the tenant' },
+        owner.cookie,
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return operationRow(w.op.id);
+    };
+    const closing = Date.parse((await closedAtOf(w.id)) as string);
+    expect(await keep(45)).toMatchObject({
+      state: 'queued',
+      not_before: new Date(closing + 45 * DAY),
+      progress: { paused: 'switched_off' },
+    });
+    expect(await keep(60)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
+  });
+
+  it('a paused one that staff cancel is held until the tenant is closed again', async () => {
+    const w = await byItself();
+    await setAutoDelete(w.id, false);
+    const hourly = () =>
+      createAutoDeletions()({
+        now: T0,
+        left: () => 60_000,
+        cursorPrefix: PREFIX,
+        tenantIds: [w.id],
+        databaseNow: async () => T0,
+      });
+    expect((await hourly()).detail).toMatchObject({ paused: 1 });
+    const res = await app.call(
+      'lifecycle.cancel',
+      { operationId: w.op.id, reason: 'asked by the tenant' },
+      owner.cookie,
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    await expectEnd(w, 'cancelled', 'staff');
+    await setAutoDelete(w.id);
+    expect((await hourly()).detail).toMatchObject({ created: 0 });
+  });
+});
+
+describe('between the two looks', () => {
+  const changes: [string, (w: World) => Promise<unknown>, string, string][] = [
+    ['the key off', (w) => setAutoDelete(w.id, false), 'cancelled', 'switched_off'],
+    ['the key off and on', (w) => switchedOffAt(w.id, at(-HOUR)), 'cancelled', 'switched_off'],
+    ['kept 60 days', (w) => keepDays(w.id, 60), 'cancelled', 'extended'],
+    ['kept 45 days', (w) => keepDays(w.id, 45), 'cancelled', 'extended'],
+    ['a restore open', (w) => openRestore(w.id), 'failed', 'restore_open'],
+  ];
+  it.each(
+    changes.flatMap(([what, plant, state, code]) =>
+      (['retain', 'objects'] as const).map((phase) => [what, phase, plant, state, code] as const),
+    ),
+  )('%s before phase %s stops an automatic deletion', async (_what, phase, plant, state, code) => {
+    const w = await byItself();
+    await plantAudit(w.id, [{ table: 'audit_log_v2', id: newId(), at: '2025-03-05T10:00:00Z' }]);
+    await go(
+      w,
+      stopAt(phase, () => plant(w)),
+    );
+    await expectEnd(w, state, code);
+    // `retain` looks before it writes: no file for a deletion that ends.
+    expect((await registered(w.id)).length > 0).toBe(phase === 'objects');
+  });
+
+  it('a notice that is not 7 days old by the database stops it at the line', async () => {
+    const w = await byItself();
+    await toLine(w);
+    await sql(
+      `update platform.tenant_operations set notice_sent_at = $2::timestamptz where id = $1::uuid`,
+      [w.op.id, iso(0)],
+    );
+    await go(w, {}, { base: at(8 * DAY) });
+    await expectEnd(w, 'cancelled', 'not_due');
+  });
+});
+
+describe('past the line', () => {
+  const everything = async (w: World) => {
+    await setAutoDelete(w.id, false);
+    await keepDays(w.id, 60);
+    await openRestore(w.id);
+    await setStatus(w.id, 'active');
+  };
+  it.each([
+    ['right after the mark', (then: () => Promise<unknown>) => stopAfterLine(then)],
+    ['before purge', (then: () => Promise<unknown>) => stopAt('purge', then)],
+    ['before the platform rows', (then: () => Promise<unknown>) => stopAt('platform', then)],
+  ])('%s nothing stops it: reopened, key off, kept longer, a restore open', async (_what, stop) => {
+    const w = await byItself();
+    await go(
+      w,
+      stop(() => everything(w)),
+    );
+    await expectEnd(w, 'done', null);
+  });
+
+  it('one that failed there keeps removalBegun; the next asks in full', async () => {
+    const w = await byStaff();
+    const begun = () => removalBegun(w.id, authDb('admin'));
+    expect(await begun()).toBe(false);
+    await go(w, stopAfterLine(), { maxRuns: 1 });
+    expect(await mark(w)).not.toBeNull();
+    // Staff read it in the progress, too.
+    expect((await operationRow(w.op.id))?.progress.removalStartedAt).toBe(await mark(w));
+    expect(await begun()).toBe(true);
+    await sql(
+      `update platform.tenant_operations
+          set state = 'failed', error_code = 'other', lease_until = null where id = $1::uuid`,
+      [w.op.id],
+    );
+    expect(await begun()).toBe(true);
+    const run = await openRestore(w.id);
+    const next = async () => ({
+      ...w,
+      op: await createOperation(w.id, 'delete', { requestedBy: owner.staffId }),
+    });
+    const refused = await next();
+    await go(refused);
+    await expectEnd(refused, 'failed', 'restore_open');
+    expect(await begun()).toBe(true);
+    await endRestore(run);
+    const last = await next();
+    await go(last);
+    await expectEnd(last, 'done', null);
+  });
+
+  // `cursor.closing` and the mark are missing: written by the release before them.
+  const old = [
+    ['retain', {}, 'cancelled'],
+    ['objects', {}, 'cancelled'],
+    ['objects', { filesRemoved: 0 }, 'done'],
+    ['purge', {}, 'done'],
+    ['platform', {}, 'done'],
+  ] as const;
+  it.each(
+    old.flatMap(([phase, more, state]) =>
+      (['reopened', 'closed again'] as const).map((how) => [phase, more, how, state] as const),
+    ),
+  )('one that ran at the release, in %s %j, %s: %s', async (phase, more, how, state) => {
+    const w = await byStaff();
+    const cursor = {
+      phase,
+      tenant: {
+        name: 'Old',
+        subdomain: w.subdomain,
+        databaseId: (
+          await sql<{ id: string }>(
+            'select database_id as id from platform.tenants where id = $1::uuid',
+            [w.id],
+          )
+        )[0]?.id,
+        closedAt: await closedAtOf(w.id),
+      },
+      retainBefore: new Date(Date.now() - 60_000).toISOString(),
+      keepYears: 7,
+      retain: { source: 0, after: null, file: null },
+      retained: [],
+      filesRemoved: null,
+      purge: {
+        tables: ['file_objects', 'audit_log', 'audit_log_v2'],
+        index: 0,
+        tail: { source: 0, after: null, file: null },
+        tailDone: false,
+      },
+      rows: {},
+      ...more,
+    };
+    await sql(
+      `update platform.tenant_operations set state = 'running', cursor = $2::text::jsonb
+        where id = $1::uuid`,
+      [w.op.id, JSON.stringify(cursor)],
+    );
+    if (how === 'reopened') await setStatus(w.id, 'active');
+    else await closeAt(w.id, new Date(Date.now() + 1_000));
+    expect(await removalBegun(w.id, authDb('admin'))).toBe(state === 'done');
+    await go(w);
+    if (state === 'cancelled') await expectEnd(w, 'cancelled', 'not_closed');
+    else {
+      expect(await operationRow(w.op.id)).toMatchObject({ state: 'done' });
+      expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(0);
+    }
+  });
+
+  it('removalBegun: each sign of it, of its own not cancelled deletions only', async () => {
+    const plant = async (kind: string, state: string, cursor: object | null) => {
+      const id = newId();
+      made.push(id);
+      await sql(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, not_before, cursor)
+         values ($1, $2, $3, $4, now() + interval '900 days', $5::text::jsonb)`,
+        [newId(), id, kind, state, cursor === null ? null : JSON.stringify(cursor)],
+      );
+      return removalBegun(id, authDb('admin'));
+    };
+    const none = { phase: 'objects', removalStartedAt: null, filesRemoved: null };
+    const marked = { ...none, removalStartedAt: T0.toISOString() };
+    expect(await plant('delete', 'failed', marked)).toBe(true);
+    expect(await plant('delete', 'failed', { ...none, phase: 'purge' })).toBe(true);
+    expect(await plant('delete', 'failed', { ...none, phase: 'platform' })).toBe(true);
+    expect(await plant('delete', 'failed', { ...none, filesRemoved: 0 })).toBe(true);
+    expect(await plant('delete', 'running', marked)).toBe(true);
+    expect(await plant('delete', 'failed', none)).toBe(false);
+    expect(await plant('delete', 'failed', {})).toBe(false);
+    expect(await plant('delete', 'cancelled', marked)).toBe(false);
+    expect(await plant('export', 'failed', marked)).toBe(false);
+    expect(await removalBegun(newId(), authDb('admin'))).toBe(false);
+  });
+});

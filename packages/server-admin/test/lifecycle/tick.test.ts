@@ -2,6 +2,7 @@
 // fresh tenant id of this file (no foreign key: the history outlives the tenant), every tick is
 // limited to them (`tenantIds`), uses this file's cursor prefix and gets its runners and parts
 // through the seams; time is the injected `now` and a fake `clock` moved by the runners.
+import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +113,41 @@ describe('operations', () => {
 });
 
 describe('runLifecycleTick: the operation slice', () => {
+  it("hands the database's time to the slice and to every part: the seam, else the database's own", async () => {
+    const t = tenant();
+    const seen: number[] = [];
+    const runner: LifecycleRunner = {
+      async run(_op, ctx) {
+        seen.push((await ctx.databaseNow()).getTime());
+        return { done: {} };
+      },
+      cleanup: async () => {},
+    };
+    const part = async (ctx: LifecyclePartContext) => {
+      seen.push((await ctx.databaseNow?.())?.getTime() ?? Number.NaN);
+      return { ran: true, units: 0 };
+    };
+    const tick = async (n: number, more: Partial<LifecycleSeams>) => {
+      await createOperation(t, 'export');
+      // The tick's own clock is a day ahead.
+      const now = later(new Date(), 86_400_000 + n * 3_600_000);
+      const seams = seamsOf(
+        [t],
+        { export: runner },
+        { hourly: { asks: part }, perTick: [{ name: 'asks', run: part }], ...more },
+      );
+      expect((await runLifecycleTick({ budgetMs: 10_000, now, seams })).errors).toEqual({});
+      return seen.splice(0);
+    };
+    const given = new Date('2031-02-03T04:05:06.789Z');
+    expect(await tick(0, { databaseNow: async () => given })).toEqual(
+      Array(3).fill(given.getTime()),
+    );
+    const asked = await tick(1, {});
+    expect(asked).toHaveLength(3);
+    for (const time of asked) expect(Math.abs(time - Date.now())).toBeLessThan(60_000);
+  });
+
   it('two ticks at once on one due operation run it once', async () => {
     const t = tenant();
     const op = await createOperation(t, 'export');
@@ -491,6 +527,73 @@ describe('runLifecycleTick: the operation slice', () => {
     expect(cut.stoppedEarly).toBe(true);
     expect(perTick).not.toHaveBeenCalled();
     expect(hourly).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkpointOn: the position in a transaction of the runner', () => {
+  /** One slice of `run`; how it ended, the row after it and how often the runner ran. */
+  const slice = async (run: LifecycleRunner['run'], fake: ReturnType<typeof fakeClock>) => {
+    const t = tenant();
+    const op = await createOperation(t, 'delete');
+    let calls = 0;
+    const runner: LifecycleRunner = {
+      run: (operation, ctx) => {
+        calls += 1;
+        return run(operation, ctx);
+      },
+      cleanup: async () => {},
+    };
+    const state = await runOperationInline(op.id, 60_000, {
+      now: soon(),
+      clock: fake.clock,
+      seams: seamsOf([t], { delete: runner }),
+    });
+    return { state, row: await rowOf(op.id), calls };
+  };
+  const inTx = authDb('admin').transaction;
+
+  it('rolled back with it: the holder keeps its lease and goes on from the position before', async () => {
+    const fake = fakeClock();
+    const ended = await slice(async (_op, ctx) => {
+      await ctx.checkpoint({ n: 1 }, {});
+      fake.advance(1_000);
+      await expect(
+        inTx(async (tx) => {
+          await ctx.checkpointOn(tx, { n: 2 }, {});
+          throw new Error('the decision was no');
+        }),
+      ).rejects.toThrow('the decision was no');
+      fake.advance(1_000);
+      await ctx.checkpoint({ n: 3 }, {});
+      return { done: {} };
+    }, fake);
+    expect(ended).toMatchObject({ state: 'done', row: { cursor: { n: 3 } } });
+  });
+
+  it('committed and taken over: the next write holds the renewed lease', async () => {
+    const fake = fakeClock();
+    const ended = await slice(async (_op, ctx) => {
+      fake.advance(1_000);
+      const kept = await inTx((tx) => ctx.checkpointOn(tx, { n: 1 }, {}));
+      kept();
+      fake.advance(1_000);
+      await ctx.checkpoint({ n: 2 }, {});
+      return { done: {} };
+    }, fake);
+    expect(ended).toMatchObject({ state: 'done', row: { cursor: { n: 2 } } });
+  });
+
+  it('rolled back it counts as nothing kept: the inline run does not go round again', async () => {
+    const fake = fakeClock();
+    const ended = await slice(async (_op, ctx) => {
+      fake.advance(1_000);
+      await inTx(async (tx) => {
+        await ctx.checkpointOn(tx, { n: 1 }, {});
+        throw new Error('no');
+      }).catch(() => {});
+      return { more: true };
+    }, fake);
+    expect(ended).toMatchObject({ state: 'running', row: { cursor: {} }, calls: 1 });
   });
 });
 

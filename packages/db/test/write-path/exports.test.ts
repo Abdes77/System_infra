@@ -117,6 +117,9 @@ const ENTRY_FUNCTIONS = [
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
+  // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
+  // for a caller's own read; reaches no database.
+  'pausedDeletionSql',
   'pingDb',
   'planHash',
   'platformApi',
@@ -212,7 +215,13 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
 // expressions for the select list of a caller's own read; strings too.
-const STATEMENT_TEXT = ['FEED_EPOCH_SQL', 'FEED_HORIZON_SQL', 'RESTORE_SWAP_SQL'];
+// `pausedDeletionSql` answers such a text for the alias it is given.
+const STATEMENT_TEXT = [
+  'FEED_EPOCH_SQL',
+  'FEED_HORIZON_SQL',
+  'RESTORE_SWAP_SQL',
+  'pausedDeletionSql',
+];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
 
@@ -233,6 +242,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
     expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
+    expect(typeof entry.pausedDeletionSql('o')).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
     expect(entry.setTransactionLimitMs.length).toBe(1);

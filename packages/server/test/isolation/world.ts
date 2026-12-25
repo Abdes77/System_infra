@@ -250,9 +250,11 @@ export interface World {
   };
 }
 
-/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
+/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core`, `staff` or `lifecycle.auto_delete` (it deletes). */
 async function ensurePlan(): Promise<void> {
-  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
+  const features = FEATURE_KEYS.filter(
+    (key) => key !== 'admin.core' && key !== 'staff' && key !== 'lifecycle.auto_delete',
+  );
   await onHeld('platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',

@@ -55,6 +55,10 @@
     "deletion_due": {
       "title": "A tenant is due for automatic deletion",
       "body": "Tenant {{tenantId}} will be deleted automatically on {{day}}. If it must be kept, cancel the deletion, change its retention or reopen the tenant before that day."
+    },
+    "deletion_untold": {
+      "title": "A closed tenant was not deleted: nobody could be told",
+      "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
     }
   },
   "reasons": {

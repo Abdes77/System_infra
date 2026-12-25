@@ -82,6 +82,13 @@ export function emailRegion(): string {
   return process.env.EMAIL_REGION?.trim() || 'eu-west-1';
 }
 
+/**
+ * Whether an email can leave this process: a Resend key or a fake inbox that was asked for. Without
+ * either, `emailProvider()` still answers "sent" while the mail only lands in a local folder.
+ */
+export const canSendEmail = (): boolean =>
+  Boolean(process.env.RESEND_API_KEY || process.env.FAKE_INBOX_DIR);
+
 /** Resend when RESEND_API_KEY is set, else the fake. */
 export function emailProvider(): EmailProvider {
   const apiKey = process.env.RESEND_API_KEY;

@@ -3,12 +3,18 @@
 // after the rules of T11D (`fleet/tick.ts`, `defaultFleetParts`).
 //
 //   lifecycle_failed  warning, operation   300 s  a failed operation of the last 7 days, not
-//                                                 followed by a done one of its tenant and kind
+//                                                 followed by a done one of its tenant and kind;
+//                                                 a deletion that failed past its first removal
+//                                                 stays until a later one is done: staff finish it
 //   archive_refused   critical, database   300 s  the drop of an archived month was refused
 //                                                 for unexpected rows
 //   partitions_short  warning, database   3600 s  the dated parts end too soon
 //   default_rows      warning, database   3600 s  rows in a default part
 //   deletion_due      info, tenant        3600 s  an automatic deletion within 7 days
+//   deletion_untold   warning, tenant     3600 s  a closed tenant's day passed, but nobody could be
+//                                                 told (no usable address, or the notice does not
+//                                                 go out), so it is not deleted by itself;
+//                                                 never open together with deletion_due
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
@@ -21,6 +27,7 @@ import {
   datedPartsReport,
   datedPartsStatus,
 } from '@erp/db';
+import { canBeToldSql } from '../auth/tenant-data.ts';
 import {
   type AlertCondition,
   type AlertRule,
@@ -28,11 +35,14 @@ import {
   defineAlertRule,
   fitsParamKind,
 } from '../fleet/alerts.ts';
+import { DELETE_AT_SQL, heldSql } from './auto.ts';
+import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
+import { autoDeleteOnSql, removalBegunSql, switchedOffSql } from './operations.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
 
-/** `lifecycle_failed`: a failed operation counts this many days. */
+/** `lifecycle_failed`: a failed operation counts this many days (a half-done deletion until it is done). */
 export const LIFECYCLE_FAILED_DAYS = 7;
 /** `deletion_due`: an automatic deletion counts from this many days before its `not_before`. */
 export const DELETION_DUE_DAYS = 7;
@@ -83,7 +93,8 @@ export const LIFECYCLE_FAILED_RULE: AlertRule = defineAlertRule({
     }>(
       `select o.id::text as id, o.tenant_id::text as tenant_id, o.kind, o.error_code
          from platform.tenant_operations o
-        where o.state = 'failed' and coalesce(o.finished_at, o.created_at) >= $1::timestamptz
+        where o.state = 'failed'
+          and (coalesce(o.finished_at, o.created_at) >= $1::timestamptz or ${removalBegunSql('o')})
           and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
           and not exists (
                 select 1 from platform.tenant_operations d
@@ -199,6 +210,13 @@ export const DEFAULT_ROWS_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/**
+ * The day an automatic deletion `o` was made for: its tenant's, at least 7 days after it was made.
+ * Not `not_before`, which moves on by an hour each time the deletion finds its notice not sent.
+ */
+const firstDaySql = (): string => `greatest(${DELETE_AT_SQL},
+  o.created_at + make_interval(secs => ${NOTICE_LEAD_MS / 1000}))`;
+
 export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
   code: 'deletion_due',
   severity: 'info',
@@ -207,19 +225,70 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
   params: { tenantId: 'uuid', day: 'day' },
   async evaluate(ctx) {
     const until = new Date(ctx.now.getTime() + DELETION_DUE_DAYS * DAY_MS);
-    // Automatic: no staff member asked for it. An overdue one still queued counts.
+    // Automatic: no staff member asked for it. An overdue one still queued counts. Not
+    // one its switch holds, nor one nobody was told about whose address is gone or whose first day
+    // passed: they delete nothing, and `deletion_untold` speaks of the latter.
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
-      `select tenant_id::text as tenant_id,
-              to_char(not_before at time zone 'UTC', 'YYYY-MM-DD') as day
-         from platform.tenant_operations
-        where kind = 'delete' and state = 'queued' and requested_by is null
-          and not_before <= $1::timestamptz
-          and ($2::uuid[] is null or tenant_id = any($2::uuid[]))
-        order by tenant_id`,
-      [until.toISOString(), restriction(ctx.tenantIds)],
+      `select o.tenant_id::text as tenant_id,
+              to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
+         from platform.tenant_operations o
+         left join platform.tenants t on t.id = o.tenant_id
+         left join platform.tenant_retention r on r.tenant_id = o.tenant_id
+        where o.kind = 'delete' and o.state = 'queued' and o.requested_by is null
+          and not ${switchedOffSql('o')}
+          and (o.notice_sent_at is not null
+               or (${canBeToldSql('o.tenant_id')} and ${firstDaySql()} > $3::timestamptz))
+          and o.not_before <= $1::timestamptz
+          and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
+        order by o.tenant_id`,
+      [until.toISOString(), restriction(ctx.tenantIds), ctx.now.toISOString()],
     );
     return rows.map((r) => ({
       key: `deletion_due:${r.tenant_id}`,
+      subjectId: r.tenant_id,
+      params: { tenantId: r.tenant_id, day: r.day },
+    }));
+  },
+});
+
+export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
+  code: 'deletion_untold',
+  severity: 'warning',
+  subjectKind: 'tenant',
+  everySeconds: 3600,
+  params: { tenantId: 'uuid', day: 'day' },
+  async evaluate(ctx) {
+    // Without a usable address, or with a deletion whose notice still did not go out on the first
+    // day it could have run. Only what this holds back: not a tenant whose deletion staff cancelled, nor
+    // one with a deletion that is under way, that staff asked for or whose notice went out.
+    const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
+      `select t.id::text as tenant_id,
+              to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
+         from platform.tenants t
+         left join platform.tenant_retention r on r.tenant_id = t.id
+        where t.status = 'closed' and t.closed_at is not null
+          and ${DELETE_AT_SQL} <= $1::timestamptz
+          and ($2::uuid[] is null or t.id = any($2::uuid[]))
+          and ${autoDeleteOnSql('t.id')}
+          and (not ${canBeToldSql('t.id')}
+               or exists (
+                select 1 from platform.tenant_operations o
+                 where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
+                   and o.requested_by is null and o.reason = '${AUTOMATIC_REASON}'
+                   and o.notice_sent_at is null and not ${switchedOffSql('o')}
+                   and ${firstDaySql()} <= $1::timestamptz))
+          and not exists (
+                select 1 from platform.tenant_operations o
+                 where o.tenant_id = t.id and o.kind = 'delete'
+                   and (o.state in ('running', 'done')
+                        or (o.state = 'queued' and not ${switchedOffSql('o')}
+                            and (o.requested_by is not null or o.notice_sent_at is not null))
+                        or ${heldSql('o', 't')}))
+        order by t.id`,
+      [ctx.now.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((r) => ({
+      key: `deletion_untold:${r.tenant_id}`,
       subjectId: r.tenant_id,
       params: { tenantId: r.tenant_id, day: r.day },
     }));
@@ -233,4 +302,5 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   PARTITIONS_SHORT_RULE,
   DEFAULT_ROWS_RULE,
   DELETION_DUE_RULE,
+  DELETION_UNTOLD_RULE,
 ]);

@@ -141,3 +141,21 @@ export async function userEmail(conn: SqlRunner, userId: string): Promise<string
   );
   return row?.email ?? null;
 }
+
+/** What an address may not hold beside its one `@`: `plausibleAddress`'s refusals, for a regex. */
+const NOT_IN_ADDRESS =
+  '@<>\\u0001-\\u0020\\u007f-\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
+
+/** The SQL condition, never null, that the text `email` is an address as `plausibleAddress` says. */
+export const usableAddressSql = (email: string): string =>
+  `((char_length(${email}) <= 254
+     and ${email} ~ '^[^${NOT_IN_ADDRESS}]+@[^${NOT_IN_ADDRESS}]+$') is true)`;
+
+/**
+ * The SQL condition that somebody can be told about a deletion of the tenant (an SQL expression of
+ * its id): it has a person responsible for payment with a usable address.
+ */
+export const canBeToldSql = (tenantId: string): string =>
+  `exists (select 1 from platform.tenant_billing tb
+             join auth."user" bu on bu.id = tb.billing_user_id
+            where tb.tenant_id = ${tenantId} and ${usableAddressSql('bu.email')})`;
