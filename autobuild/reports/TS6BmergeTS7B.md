@@ -94,6 +94,6 @@ Not run after the merges: `pnpm test:e2e`, K3 to K8, `pnpm accept`.
 ## Look at twice
 
 - Findings to close before North America opens: TS6B-F6 (automatic deletion and archive files of another region's tenants) and TS6B-F7 (`oauthForward`, review F2). TS6B-F7 is not yet in `OPENING_WAITS_FOR`; a later step does that.
-- TS6B-F8 (review F3): main's `tools/standby/test/pg-local.slow.test.ts` expects six roles; the suite `standby` is red with it, here and by the same files on main.
+- TS6B-F8 (review F3): main's `tools/standby/test/pg-local.slow.test.ts` expects six roles; seen red here. On main it was not seen: the try in a worktree of b069e2035 stopped at `initdb` (no access to the scratch folder), so "main's own" rests on the test and `tools/standby/pg-local.mjs` being unchanged from main. The suite `standby` holds this file, so it is red until the list is repaired.
 - Tests of main that depend on the date or on the order of files, none repaired here: TS6B-F9 (`stack.slow.test.ts`, last week of a month) and TS6B-F11 (`logs.test.ts` after `id.test.ts` in one worker). Both were seen red on main b069e2035. TS6B-F10 (`all.slow.test.ts`, a scratch template of an earlier day) is this track's.
 - `madeByTenantDb` in `packages/db/test/regions/recording.ts` reads the call stack: renaming `newPool` would make "no connection" pass for nothing, but the cases that expect a tenant pool would then fail.
