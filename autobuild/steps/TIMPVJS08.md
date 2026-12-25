@@ -4,7 +4,7 @@
 
 `pg_ctlcluster 16 main start` first, then `node tools/db/ensure.mjs`. The gate runs these, and so do you before you report:
 - `node autobuild/steps/timpvj-checks.mjs tests TIMPVJS08`
-- `node autobuild/steps/timpvj-checks.mjs harden`
+- `node autobuild/steps/timpvj-checks.mjs harden` (after `tests`, whose results it reads)
 - `node autobuild/steps/timpvj-checks.mjs types TIMPVJS08`
 - `node autobuild/steps/timpvj-checks.mjs figures`
 - `pnpm test packages/server/test/intake/sources packages/server/test/connectors`
@@ -27,7 +27,7 @@ whose run covers this step too, and let the step pass on the rest. A test that i
 
 **Reviewer** (an agent that saw neither this step nor the build; it stands in for the Fable review of a sign-in). Read the entry of the sign-in, the connector and the source first and the report after. Run the tests, follow each call to everyone who can make it, feed each rule an input it was
 not written for, and plant faults one at a time (a check taken out, a queue forgotten, an error list ignored): each must turn a test red. Say what you ran, read and tried. After a change of yours: the gate's commands above but no new full run, TIMPVJS09 has one; name each code file you
-changed, with its whole path. Complete the line in autobuild/FABLE_OWED.md with your verdict.
+changed, with its whole path. Hold each number of each row under `## Looked at` against its test: the command `harden` only looks whether a named test passed, not whether it shows the attack. Complete the line in autobuild/FABLE_OWED.md with your verdict.
 
 ## Outcome
 
@@ -37,7 +37,7 @@ Someone with a Jobber account and with names, notes, ids and cursors of their ow
 
 - docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md "Data from a connected platform (track TIMPV1)" and the rows on connectors and OAuth
 - connectors/types/jobber.ts, intake/sources/jobber-fields.ts, jobber.ts and run.ts; the Jobber tests and fakes; packages/server/test/intake/sources/harden.test.ts (the pattern; what it shows of the runner is not shown again)
-- autobuild/steps/TIMPVJS04.md to TIMPVJS07b.md; autobuild/reports/TIMPVJS01.md "Not confirmed"
+- autobuild/steps/TIMPVJS04.md to TIMPVJS07b.md (TIMPVJS05b among them); autobuild/reports/TIMPVJS01.md "Not confirmed"
 
 ## Owns
 
@@ -51,10 +51,13 @@ The runner, the kit, connectors/call.ts and oauth/, tools/checks. A fault there 
 
 ## Interfaces
 
-Look at each row, try it, and give the report a table `| J1 | what was tried | what shows it |`, J1 to J16. What shows it is a describe `J1` in jobber-harden.test.ts, or a test that exists already, as `` `jobber-connector.test.ts > <its full name, describes included>` ``: write nothing twice.
+Look at each row, try it, and give the report a table `| J1 | what was tried | what shows it |`, J1 to J16. What shows it is a describe `J1` in jobber-harden.test.ts, or a test that exists already, as `` `jobber-connector.test.ts > <describe> <title>` `` (joined by one space as in vitest's JSON; shorten the name before a `|`): write nothing twice.
+- The second cell lists every attack of the row as `(1) ...`, `(2) ...`. The third names the test for each number, `(1) ...`, or says `(2) not tried: <why>`. No `|` inside a cell: write "a pipe". A test that would still pass with the check taken out does not count
+- A test another row names already is named again only with the words `as in J3: <why>`
+- Only the Jobber test files, `registry.test.ts` and `contract.test.ts` count in that form. A test of main such as `oauth-refresh.test.ts` or `harden.test.ts` is named in words, and the row still needs a Jobber test
 
 - J1 requests: no input, answer or cursor changes the host, path, header or text of a document; a document with text in it that looks like a variable; `{{secret:oauthAccessToken}}` in every input and id; `query`, `variables`, `operationName` and `extensions` as input names; a 307 to another path makes no second request
-- J2 cursors changed by hand: another object, another `since`, a queue of 10,000 parents, a foreign id in `more`, `total` and `seen` that are negative, huge or text, `__proto__`, valid JSON of another source; none holds a name or a text of the customer's
+- J2 cursors changed by hand: another object, another `since`, a queue of 10,000 parents, a foreign id in `more`, `total` and `seen` that are negative, huge or text, `__proto__`, valid JSON of another source; a second made-up account (another id in the fake) signed in on the same connection after page 1: `askSource('account')` gives the other id, which TIMPVW relies on (Q40.339), and what the old cursor then gives is written down, not expected by a test; none holds a name or a text of the customer's
 - J3 errors in a good answer: rows beside an error, an empty list of errors, errors that are no list, a code in another case, a customer's own text with "hidden due to permissions" in it (must not stop a read), an error on a later page
 - J4 answers of the wrong kind at every member that is read: missing, null, number for text, list for object, 1e308, deep, empty; 204 and 304 in the middle of every kind of read
 - J5 reads that never end: new cursors for ever, `hasNextPage` for ever in one nested list, a parent whose list grows, two cursors in turn: each ends with a code or by the runner's limits, the questions `fields` and `users` by the source's own; how many calls it took
@@ -75,21 +78,22 @@ Look at each row, try it, and give the report a table `| J1 | what was tried | w
 J13 to J16 confirm what TIMPVJS04, 06 and 07a built: name their tests first and write a describe only for what they leave open.
 
 **`## Shared code` in the report.** Suspicions about main's own code, from reading only. Prove or refute each with throwaway tests in packages/server/test/connectors/jobber-throwaway.test.ts, deleted before the full run. Repair nothing there, commit no test that expects a defect. A table
-`| P1 | what was tried | proved, refuted or not tried: <why> | file and line, severity, proposal |`; only P3 and P8 may be left untried:
+`| P1 | what was tried | proved, high: <what came out> | file and line, proposal |`; the third cell begins with `proved, high`, `proved, medium`, `proved, low`, `refuted` or `not tried: <why>`, the last for P3 and P8 only. `proved` always means: the fault exists. `refuted`: main behaves safely:
 - P1 `oauth/refresh.ts`: every answer of the token address but 429 and 5xx marks a code-flow connection as failed until a person signs in. Try 403 and 200 with HTML, an empty 404, 401 `invalid_client` (our own wrong secret), 400 `temporarily_unavailable`, then a good answer: does the next call work without a new sign-in?
 - P3 `run.ts`: the size never grows again after `too_large`: five refusals, then 163 clients; count the calls
 - P4 `define.ts`: `Paged` has no `waitMs`, and `askSource` puts no end to a list
 - P5 `oauth/flow.ts`, `store.ts`: a token the vendor repeats in `scope` reaches `integration_oauth`, the audit row and `connections.oauth.status`
 - P6 the same: 101 scopes in a refresh answer throw after the old token is dead. Is the connection signed out at the next refresh?
 - P8 `call.ts`: a token refreshed between reading the box and sending: is a 401 `signed_out` though a good token is stored?
-- P14 `store.ts`, `oauth/revoke.ts`: the connection removed while a page, and while a refresh, is being answered: no error thrown, no row, box or token left? The audit row says `none` for a grant that lives on
+- P14 `oauth/revoke.ts`, `store.ts`: the audit row of a removal says `none` for a grant that lives on at Jobber. Also remove the connection while a page, and while a refresh, is being answered: an error thrown, or a row, box or token left, is a second fault, named in the same row
 
-`Known limits:` also names: another Jobber account signed in on the same connection in the middle of a read is not noticed by the source (owner TIMPVW, Q40.339: it compares `account` before each slice); two custom fields whose names are exchanged between `fields` and `read` change places without a word (F31);
+`Known limits:` also names: another Jobber account signed in on the same connection in the middle of a read is not noticed by the source (owner TIMPVW, Q40.339: it compares `account` before each slice); two custom fields whose names are exchanged, or a second one of a name made, between `fields` and `read` put a value into the other's column without a word (F31; owner TIMPVW: it asks `fields` anew at the start of every run, one of changes too);
+  `custom_value_unsure` counts what may stand wrong where the list of fields was cut at 500;
 an unknown error after a used cursor starts the object anew, so a vendor that repeats it can make a read start again without end; TIMPVW must bound the restarts. An empty `assignedUsers` may be a missing scope. Removing a connection leaves the grant at Jobber.
 
 ## Done when
 
-- the report has `## Looked at` with rows J1 to J16, `## Shared code` with P1, P3, P4, P5, P6, P8 and P14, `## Findings` (severity, repair, test), `Known limits:` and `Open at high: 0`
+- the report has `## Looked at` with rows J1 to J16, `## Shared code` with P1, P3, P4, P5, P6, P8 and P14, `## Findings` (severity, repair, test), `Known limits:`, `Open at high: 0`, which counts this track's own files only, and the next line `Open at high in shared code: <the P rows proved at high, or none>`
 - each row has its describe or names a test that passes; every test of the two folders passes; the figures stay at 0
 - autobuild/FABLE_OWED.md has the line; `vi.setConfig({ testTimeout: 60_000 })` is allowed in the new file only
 - the type check, the phases; last, the full run

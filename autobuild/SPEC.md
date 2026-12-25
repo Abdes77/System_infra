@@ -3,7 +3,7 @@
 Reading clients, requests, quotes, jobs and invoices from Jobber, a platform of the service trades.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVJS01` to `TIMPVJS10`, TIMPVJS07 in two parts (`a` and `b`). No migration, no online step. Branch
+`TIMPVJS01` to `TIMPVJS10`, TIMPVJS07 in two parts (`a` and `b`), TIMPVJS05b added after TIMPVJS05. No migration, no online step. Branch
 `claude/final-build-timpvj`. **Needs in `main`:** TIMPV1. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
@@ -76,6 +76,7 @@ house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates
 | TIMPVJS03 | The made-up Jobber | test | The fake and its data | sonnet, medium | opus, high | Q40.241 |
 | TIMPVJS04 | Fields and cells | build | The columns, cells and notices of each object | sonnet, medium | opus, high | Q40.237 |
 | TIMPVJS05 | The connector | build | The connector file, feature, labels, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.236, Q40.240 |
+| TIMPVJS05b | Fields and cells, repairs | build | What an adversarial reading and mutations of the built module found: wrong shapes, `null` lists, two definitions of one name, whole rows typed by hand | sonnet, medium | opus, high | Q40.237 |
 | TIMPVJS06 | The source, first half | build | Plain lists, users, fields, failures, waits | sonnet, medium | opus, high | Q40.237, Q40.238, Q40.240 |
 | TIMPVJS07a | The source, quote lines and client notes | build | The queue of long lists, a parent too big for one answer, lines passed over | sonnet, medium | opus, high | Q40.237, Q40.238 |
 | TIMPVJS07b | The source, what changed, and the kit | build | What changed, the kit; KIMP20 to KIMP22 pass; the first full `pnpm verify`, for TIMPVJS01 to TIMPVJS07b | sonnet, medium | opus, high | Q40.238, Q40.239, Q40.241 |

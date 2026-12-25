@@ -93,7 +93,7 @@ A security reading of 25 December 2026 gave 14 suspicions; each was compared wit
 | 9 a customer's text in notices | Applied in TIMPVJS04: no `column` for a custom field. The field's key in its place was tried by reading and does not work: the kit refuses a `column` that is no column |
 | 10, 11, 12 totals, names, ids | Applied in TIMPVJS04, 05 and 06. An impossible `totalCount` of a list stays `bad_answer` (R5); only nested counts never cost a row. Exchanged names of two custom fields are a known limit (F31) |
 | 13 what a cell carries | A test in TIMPVJS04, J16, and a note for TIMPVW |
-| 7 another account in the middle of a read | Known limit in TIMPVJS08, owner TIMPVW; no test |
+| 7 another account in the middle of a read | Known limit in TIMPVJS08, owner TIMPVW; since the fifth round J2 shows that `account` gives the other id |
 | 1, 3, 5, 6, 8, 14 main's own code | `## Shared code` in the report of TIMPVJS08: tried with a throwaway test that the check wants gone, nothing repaired. TIMPVJS10 writes the proved ones into autobuild/FINDINGS.md, a named exception to builder rule 11 as other tracks had it (TIMPV1-F2) |
 
 ## Fourth round: briefs 03 to 07 against the code
@@ -102,6 +102,31 @@ One reader compared them with the code, the kit and the reports of TIMPVJS01 and
 and the same contradiction in 08 and 09; 11 in 06. TIMPVJS02's documents of `quote_lines` and `client_notes` ask no nested `totalCount`; TIMPVJS05 adds it and says that it wins. In finding 1 an answer with `gone` has no `total`, and `left` never falls below 0.
 
 **TIMPVJS07 is split.** With the counter of lines it had grown past what one step of its tier should carry: TIMPVJS07a has the long lists, all objects still `full`; TIMPVJS07b what changed, the kit and the first full run. "TIMPVJS07" in the earlier rounds, and in the briefs of TIMPVJS01 and 02, means both, and for the full run 07b.
+
+## Fifth round: briefs 08 to 10 and the check script
+
+One adversarial reader. All twelve findings were checked and applied:
+
+| No. | Result |
+| --- | --- |
+| 1 high | `Open at high: 0` counts this track's files only. A second line names the rows of main's code proved at high; `harden` fails when it and the table differ, and `documents` wants their ids in items 2 and 7 of the owner's list and in the threat model, as conditions for granting the key |
+| 2 high | Attacks are numbered and each number has its test or `not tried: <why>`; jobber-harden.test.ts must exist with passing tests; a test another row names needs `as in J3: <why>`. Whether a test shows the attack no script can tell: the reviewer holds each number against its test |
+| 3, 4 | How a test is named, as vitest joins it; `proved` always means that the fault exists, with the severity beside it; P14 asks one thing |
+| 5 | No false 403: the Developer Center's own terms were never asked for |
+| 6, 7, 8 | The live test's body runs once on the fake in a throwaway test; `quote_lines` never above 40 parents; how to get the token |
+| 9, 10, 12 | The duration as reckoned; the shell also beside the merge base; `notes_not_read` as an upper bound |
+| 11 | J2 signs in a second account |
+
+## Sixth round: the built module of TIMPVJS04
+
+An adversarial reader ran the module and mutated it. The rules of TIMPVJS05b were tried on a copy of it before they were written: all tests of TIMPVJS02 to 04 stay green, unchanged.
+
+| No. | Result |
+| --- | --- |
+| 1 twin cut at 500 fields | TIMPVJS05b, not 06: `joinFields` cuts in the caller, so the source sees neither the cut nor the names on its earlier pages. Only the kind of the last saved field can be concerned; its values are placed and counted `custom_value_unsure` |
+| 2 renamed or added after the saving | No notice is possible, since a value carries the name only. Asking the definitions before each read was refused: five calls more for every object and read, and a rename during the read still passes. TIMPVJS06 proves that a fresh list places rightly; known limit in TIMPVJS08 and 10, owner TIMPVW (Q40.337 has "fields first") |
+| 3 definition without an id | TIMPVJS06: the page is `bad_answer`, as for a row without an id; the two wrong sentences in TIMPVJS05b |
+| 4 to 8 and the test gaps | TIMPVJS05b. For 4 the text of a wrong parent stays in columns of text, which an existing test wants; money and numbers stay empty and count `value_not_read` |
 
 ## One reading of a decision, for the coordinator
 

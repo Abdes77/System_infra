@@ -60,6 +60,9 @@ only on a first page; after a cursor it is `bad_answer`. The place just used, gi
 
 **`fields`**: standard ones first, then the six kinds of custom fields in the order `TEXT`, `NUMERIC`, `TRUE_FALSE`, `AREA`, `DROPDOWN`, `LINK`, one call a page; requests and visits make no call. For `users` the same six calls with `team`: no field, but `custom_fields_not_read`, object `users`, the number of definitions on each page that has any
 (no source shows custom values on a `User`, F32). A `team` call that answers `refused` or `not_allowed` gives the notice `custom_fields_hidden`, object `users`, count 1, once, asks no further kind and leaves the standard fields: `TEAM` is known from the 2022 schema only, and a count must not stop an object.
+A definition without an id (empty after `cleanText`, or an entry that is `null`) makes the page `bad_answer`, as a row without an id does: its values name their definition by the label only and would fall to another of that name. Not for `team`, which is only counted.
+**A custom value carries the name of its definition, not its id (F31)**, so `read` cannot see that a definition was renamed or a second one of its name added since `fields` was asked, and no notice can say it. Asking the definitions again before each read was weighed and left out: five calls more for every object and read,
+and a rename during the read would still pass. The head of the file says it, and what follows for the caller (TIMPVW): ask `fields` anew at the start of every run, one of changes too, and never use a list saved by an earlier run.
 **`users`**: both states; `name` is `name.full`, `email` is `email.raw` or null, `active` for ACTIVATED, `role` `owner`, `admin` or null.
 
 The head of the file says what is not confirmed and what follows if it is wrong, above all F12: if a list leaves archived rows or leads out without a filter, they are missing here until the live check shows it. The bare words deal, contact, company and companies are refused in src.
@@ -67,7 +70,7 @@ The head of the file says what is not confirmed and what follows if it is wrong,
 ## Done when
 
 - describe `plain lists`: each of the eight objects read whole and stopped between any two pages; the columns typed by hand; the `query` of **every** request the fake received is in the set the connector exports; two ids that differ by U+0000 are one row and `row_repeated`; with `shift()` a row deleted between two pages gives `rows_fewer`, and without a deletion there is none
-- describe `users`: both states, more than a page, new cursors for ever and two in turn; describe `fields`: every kind, the notices, a definition added between two reads, a custom field named `title` whose values stand in its own column `title_2`, a `team` call refused and one hidden, new cursors for ever and two in turn
+- describe `users`: both states, more than a page, new cursors for ever and two in turn; describe `fields`: every kind, the notices, a definition added between two reads, a definition without an id, `fields` asked again after two definitions exchanged their names (each value stands in its own column) and after a second one of a name was added (no value of that name is placed, each is counted), a custom field named `title` whose values stand in its own column `title_2`, a `team` call refused and one hidden, new cursors for ever and two in turn
 - describe `failures`: every code on a first page and later; `refused` at the first page of DEACTIVATED and of the second kind of field stays `refused`; describe `waits`; `version_old` once with `oldVersion()`
 - `vi.setConfig({ testTimeout: 60_000 })` is allowed in this new test file; no other limit is raised
 - the type check, the tests of the two folders and the phases pass

@@ -34,7 +34,7 @@ const SOURCES = `${T}registry.test.ts`;
 const TESTS = [
   { file: `${T}jobber-schema.test.ts`, from: 2, want: { 2: ['the schema', 'documents', 'cost'] } },
   { file: `${T}jobber-fake.test.ts`, from: 3, want: { 3: ['answers', 'refusals', 'limits', 'data', 'world', 'edit', 'asked'] } },
-  { file: `${T}jobber-fields.test.ts`, from: 4, want: { 4: ['columns', 'cells', 'choices', 'lists', 'custom fields', 'notices', 'hostile values'] } },
+  { file: `${T}jobber-fields.test.ts`, from: 4, want: { 4: ['columns', 'cells', 'choices', 'lists', 'custom fields', 'notices', 'hostile values'], 5.5: ['whole rows', 'types and options', 'two definitions', 'wrong shapes'] } },
   {
     file: `${T}jobber-connector.test.ts`,
     from: 5,
@@ -97,10 +97,11 @@ const json = (file) => {
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const lines = (value) => value.split('\n').filter((line) => line !== '');
 const report = (step) => text(`autobuild/reports/${step}.md`);
-/** TIMPVJS07a is 7, TIMPVJS07b 7.5: the step was split after the others had their numbers. */
+/** TIMPVJS07a is 7, TIMPVJS07b 7.5 and TIMPVJS05b 5.5: split or added after the others had their numbers. */
 const numberOf = (step) => {
   const [, digits, half] = /^TIMPVJS(\d\d)([ab]?)$/.exec(step ?? '') ?? [];
-  if ((digits === '07') !== (half !== '' && half !== undefined)) throw new Error(`no step ${step}`);
+  const known = digits === '07' ? ['a', 'b'] : digits === '05' ? ['', 'b'] : [''];
+  if (!known.includes(half)) throw new Error(`no step ${step}`);
   const n = Number(digits) + (half === 'b' ? 0.5 : 0);
   if (!(n >= 1 && n <= 10)) throw new Error(`no step ${step}`);
   return n;
@@ -261,10 +262,16 @@ function full(step, known) {
   want(exit.test(report(step)), `the report has no line Verify: exit ${known.length === 0 ? '0' : '<n>'} in <s> s`);
 }
 
+/** The third cell of a row under `## Shared code` whose fault exists and is grave. */
+const HIGH = /^proved, high\b/;
+
 function harden() {
   const r = report('TIMPVJS08');
   for (const w of ['## Looked at', '## Findings', 'Known limits:', 'Open at high: 0']) want(r.includes(w), `the report lacks ${w}`);
   const j = json('.tmp/jobber-TIMPVJS08.json');
+  want(inFile(j, `${T}jobber-harden.test.ts`).some((a) => a.status === 'passed'), 'jobber-harden.test.ts has no passing test or does not exist');
+  /** The full name of a test -> the first row that named it. */
+  const namedBy = new Map();
   const rows = section(r, '## Looked at').map(cellsOf);
   for (const id of J) {
     const row = rows.find((cells) => cells[0] === id);
@@ -272,17 +279,32 @@ function harden() {
       want(false, `no row ${id}`);
       continue;
     }
+    const attacks = [...(row[1] ?? '').matchAll(/\(\d+\)/g)].map(([n]) => n);
+    want(attacks.length > 0, `${id}: the second cell numbers no attack (1), (2)`);
+    for (const n of attacks) want((row[2] ?? '').includes(n), `${id}: the third cell has nothing for attack ${n}`);
     const own = inFile(j, `${T}jobber-harden.test.ts`).some((a) => a.status === 'passed' && a.ancestorTitles.includes(id));
     const named = [...row.join(' ').matchAll(/`([\w-]+\.test\.ts) > ([^`]+)`/g)].map(([, file, name]) => [file, name.trim()]);
     const found = named.filter(([file, name]) => inFile(j, file).some((a) => a.status === 'passed' && a.fullName.includes(name)));
     want(found.length === named.length, `${id} points to a test that did not pass or does not exist`);
+    for (const [file, name] of found) {
+      for (const a of inFile(j, file).filter(({ status, fullName }) => status === 'passed' && fullName.includes(name))) {
+        const key = `${file} > ${a.fullName}`;
+        const first = namedBy.get(key) ?? id;
+        namedBy.set(key, first);
+        want(first === id || new RegExp(`as in ${first}: \\S`).test(row.join(' ')), `${id} names "${key}" as ${first} does and does not say "as in ${first}: <why>"`);
+      }
+    }
     want(own || found.length > 0, `${id} has no describe and points to no test (\`<file>.test.ts > <full name>\`)`);
   }
   const shared = section(r, '## Shared code').map(cellsOf);
+  const open = /^Open at high in shared code: (.+)$/m.exec(r)?.[1];
+  want(open !== undefined, 'the report has no line Open at high in shared code: <rows, or none>');
   for (const id of ['P1', 'P3', 'P4', 'P5', 'P6', 'P8', 'P14']) {
     const said = shared.find((cells) => cells[0] === id)?.[2] ?? '';
-    const may = id === 'P3' || id === 'P8' ? /^(proved|refuted|not tried: .+)/ : /^(proved|refuted)\b/;
-    want(may.test(said), `no row ${id} with "proved" or "refuted" in its third cell under ## Shared code`);
+    const may = id === 'P3' || id === 'P8' ? /^(proved, (high|medium|low)|refuted|not tried: .+)/ : /^(proved, (high|medium|low)|refuted)\b/;
+    want(may.test(said), `no row ${id} that begins with "proved, <high, medium or low>" or "refuted" in its third cell under ## Shared code`);
+    const named = new RegExp(`\\b${id}\\b`).test(open ?? '');
+    want(named === HIGH.test(said), `${id} is ${named ? '' : 'not '}named under "Open at high in shared code:", and its row says "${said.slice(0, 40)}"`);
   }
   want(!existsSync(`${S}test/connectors/jobber-throwaway.test.ts`), 'the throwaway test is still there');
   want(/^.*TIMPVJ.*review runs on Opus at high/m.test(text('autobuild/FABLE_OWED.md')), 'no line for TIMPVJ in autobuild/FABLE_OWED.md with "review runs on Opus at high"');
@@ -299,6 +321,7 @@ function readings() {
   const now = Number(/shell ([0-9.]+) kB/.exec(log.filter((line) => line.includes('| K6 |')).at(-1) ?? '')?.[1]);
   const said = /^K6 shell: ([0-9.]+) kB at the start, ([0-9.]+) kB now/m.exec(report('TIMPVJS09'));
   want(said !== null && Number(said[1]) === start && Math.abs(Number(said[2]) - now) <= 0.2, `the report has no line K6 shell: ${start} kB at the start, ${now} kB now`);
+  want(/^K6 shell at the merge base: [0-9.]+ kB/m.test(report('TIMPVJS09')), 'the report has no line K6 shell at the merge base: <c> kB');
   want(now <= start + 1, `the shell is ${now} kB, ${start} kB at the start: more than 1 kB larger`);
 }
 
@@ -322,8 +345,12 @@ function documents() {
     want(answers.some((line) => words.test(line)), `12.TIMPVJ-1 has no answer "not read at the source" on ${what} (board order 507)`);
   }
   want(answers.length >= 4, `12.TIMPVJ-1 has ${answers.length} answers "not read at the source", not 4`);
-  want(todo.filter((line) => line.includes('TIMPVH') && line.includes('TIMPVGS10a')).length >= 2, 'items 2 and 7 do not both name TIMPVH and TIMPVGS10a');
   const proved = section(report('TIMPVJS08'), '## Shared code').map(cellsOf).filter((cells) => /^proved\b/.test(cells[2] ?? ''));
+  const before = ['TIMPVH', 'TIMPVGS10a', ...proved.filter((cells) => HIGH.test(cells[2])).map(([id]) => `TIMPVJ-${id}`)];
+  const names = (line) => before.every((word) => new RegExp(`\\b${word}\\b`).test(line));
+  for (const i of [2, 7]) want(todo.some((line) => line.startsWith(`12.TIMPVJ-${i} `) && names(line)), `the first line of 12.TIMPVJ-${i} does not name ${before.join(', ')}`);
+  const threats = section(text('docs/THREAT_MODEL.md'), '## Data from a connected platform (track TIMPV1)').join('\n').split(/\n\s*\n/);
+  want(threats.some((one) => one.startsWith('**Jobber (track TIMPVJ).**') && names(one)), `the paragraph on Jobber in docs/THREAT_MODEL.md does not name ${before.join(', ')}`);
   const findings = lines(text(FINDINGS)).filter((line) => line.startsWith('- ')).join('\n');
   for (const [id] of proved) want(new RegExp(`TIMPVJ-${id}\\b`).test(findings), `no line TIMPVJ-${id} in ${FINDINGS}, though TIMPVJS08 proved it`);
   const r = report('TIMPVJS10');
