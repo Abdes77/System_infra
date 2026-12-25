@@ -237,3 +237,143 @@ A second agent that had not seen the work reviewed this change: no must, 2 shoul
 | --- | --- | --- |
 | 1 | The case "somebody else signed in" stays green without `ownCache`: a take back changes a row by its id, and the next one's list has no such row | right; the case now looks at what a plain client would really do: stop the next one's read and ask a second time. Tried by hand it must be red (S28) |
 | 2 | Nothing holds "one row, nothing else" in `packages/i18n/test/i18n.test.ts` | right; `packages/i18n/test` is protected in S19, S28 and S20, and S18 has a check that allows the one added line only |
+
+## The open briefs against main c235e15c7 (25 December 2026)
+
+Written by the planner, reviewed twice by an agent that did not write it; all twelve findings are applied. Added by the orchestrator afterwards: the time of the full `pnpm verify` in ten briefs where it stood (93 minutes measured), and the rule in `RUN.md` that main is not merged between TAS5S28 and TAS5S20.
+
+### Changes to the plan of TAS5 after main c235e15c7
+
+Base of every file: 28d082bc7b. The order and the ids of the steps are unchanged; no step is split. No question to the owner, so `docs/OPEN_QUESTIONS.md` is unchanged. The checks of S11r on "5.7" stay: `ab.mjs` runs only the checks of the step at hand.
+
+### Steps
+
+- S27: a copy converts no amounts and says so in one line where the screen shows them converted; reason: `print/load.ts` has no rates, days or "without a rate", so converting would be a second reporting path. Floors 26 to 29, 23 to 27, 14 to 15; a fourth DECISIONS line; a check that `copy.ts` asks for `money.currencies`.
+- S13r: headings in place of line numbers; TAS8 is in the branch; the test workspace needs an open account if the job is used.
+- S18: builds only what main lacks: `sharedNext()` in `next-path.ts`, used by `authRoute` and the `unauthenticated` listener. Falls away: `shared-link.ts`, the search member `shared`, every change in `login.tsx`, tests of foreign addresses (main holds them), the second-factor caveat, notes for TUI01. Reason: main has `/login?next=` with `safeNext`.
+- S18: the page is `screens/shared.$shareId.tsx` with `access = 'member'`, no `loadData` (it is not given the id); reason: pages are found by file.
+- S18, S19, S28: a section "Blocks first", a line `NOT FROM BLOCKS: ...` in the report and a check for it; reason: rule 17, and no piece of part 60 is in main.
+- S19: the text of the copy says amounts are not converted (goes with S27); `sendOnce` is named as not for this form (it repeats a write by itself).
+- S19, S28: the bundle check asks the manifest for `src/screens/...`; reason: the lazy entry is the screen file now, not the view.
+- S28: the page registers its own entry in Settings (`registerShellEntries`, order 99); reason: main does it so for every module. `packages/server` is no longer protected whole; a check allows changes in `screens-shared.ts` (added lines only) and `entries.test.ts` (most expected rows change; the reviewer reads that diff) and nowhere else there; tests of `test/shell` join the gate. The report line `For TUI01:` and its check go.
+- S20: no `withPlan`; `globex` gets both features in `tools/e2e/reset.mjs`; reason: two waits, up to a minute in all, would take most of the room `test:a11y` has. `acme` and `gallery` are out, because tests there name every entry in Settings.
+- S20: `test:e2e` is not run whole: on this machine it ran into its 2,400 s before this test existed. In place: this test, all files on `globex` once, `test:a11y` whole, the three parts of GitHub in S16r, GitHub's `e2e` at the closing merge. No limit raised, no test skipped.
+- S20: only `minPassed` of `test:a11y` rises; the floor check leaves out the one line of `test:e2e`, which main left red; 90 s for the test in place of 120 (aim 60, orders 124 and 132); also in S14r.
+- S25: the page's file in place of the route; `account_not_open` also ends as `not_sent`, the texts stay true.
+- S14r: 5.8; reading list with the new files; questions on the assistant's card and classes, on accounts that are not open, on `noteOpening`, on addresses that count as no web address, on `next`; main's sign-in and the rest of the assistant are protected; floors as in S27.
+- S16r: `accept:run --only test:e2e` is replaced by `node tools/e2e/shard.mjs 1/3`, `2/3`, `3/3` (1,800 s each), a check that adds up their counts, and a report line; reason: the whole suite cannot pass here whatever this track does. The rule rows are there, 5.8, the lines for part 60, the list of expected conflicts.
+- S17r: three items in HUMAN_TODO in place of four (`TAS5-4`, the rows of TAS8, is done), its check with it; an unpaid account ends a share and is no accepted risk any more; the export names its columns; headings in place of line numbers; two more words checked (`sharedNext`, `account_not_open`).
+
+### Whole plan
+
+- `plan.json`: `protect` of the open steps holds main's new packages, screens, sign-in files and browser tests; requirements Q46.103, 108, 109; no floor is lowered.
+- `SPEC.md`: 5.8, what c235e15c7 brought, Blocks first with a table, the way of the browser suites, the entry in Settings, `next`, the unpaid account.
+
+### For the chain session, not in a file here
+
+- `autobuild/RUN.md` line 22: strike "TUI01 ... keeps `/login`'s search member `shared` and adds the menu entry"; line 6: `sharedGet` is `never`, not `read`.
+- `docs/HOWTO.md`, `CLAUDE.md` and `docs/design/part-46.md` need no change.
+- **Before S18**, when the full verify has ended: `pnpm accept:run --only test:a11y --strict` once, without our test, and commit its entry; S20 takes its room and its number of tests from there. About 45 tests are expected (counted in the files, not run). Is less than about 70 s left, it goes to the keeper before S18 starts.
+- The last entry has 33 passed for a floor of 34: no test is missing, entry and floor came from two branches in one merge (b7ba74706a). So `run.mjs --floor` is red for two lines today; the run above mends one.
+- When S16r's gate has passed: copy `three parts: <n> passed` and the seconds of each part into the closing merge.
+
+### After the review
+
+`REVIEW.md` of this folder; each finding was checked against the code first. All twelve are applied, none refused.
+
+1. S16r: each part writes to `.tmp/tas5-e2e-<n>.txt`, and a last check adds them up: more passed than `minPassed` of `test:e2e`, none failed, skipped, flaky or not run, no part missing. Reason: `shard.mjs` hands on the exit code alone, which is 0 with skipped, flaky or fewer tests.
+2. S20, SPEC: no fixed readings of `test:a11y`; the room and the number of tests come from the newest entry, which the chain session takes before S18, and the new entry must have more passed tests than that. The wrong words on "33 of 34" are gone.
+3. S18: `sharedNext` answers nothing on the app host, with its test; floor 11 to 12 in S18, S19, S28 and S14r.
+4. S14r: `rules.test.ts` and `card.test.ts` are free for the cases of our four procedures, every other file there is protected and a check refuses any other change or new file; both files run in the gate. A fault in `export-columns.ts` goes to the chain session and holds the verdict back.
+5. S27: the sentence is conditional ("Where the screen shows an amount converted into another currency, this copy does not."); `sum` or `avg` in a `list`, a `money` field in a `board`; the DECISIONS line no longer says that nothing is missing.
+6. S20: a check holds the entry of `test:e2e` as it was at the commit of S28; the `minPassed` that is owed stands under `For the chain session:`.
+7. S20: above 60 s the keeper has to grant the seconds; the gate stays red above 90 s.
+8. S18: the wrong reason about the router is struck (it sets the new location before `beforeLoad`); the listener's early return stays.
+9. S18: a check refuses a changed or removed line in `next-path.ts`.
+10. S20: `pnpm test:second-factor` runs once, with a report line and its check. Reason: it starts from the same `reset.mjs` on `globex`.
+11. S16r: `"added": "TAS5"` for the line that names `TBLK12`; the report and the DECISIONS line name order 132.
+12. S28, this file: the texts say what the check allows (added lines in `screens-shared.ts`, changes in `entries.test.ts`), and the reviewer reads the diff of the test.
+
+### Checked on private clones without a remote, deleted since
+
+`ab.mjs validate`: valid, 29 steps, one known warning (the last step is no `accept`). `ab.mjs replan`: accepted. All 317 checks and the 49 scripts in them parse (`bash -n`, `node --check`); no floor is lowered; every protected path exists.
+
+The check that adds up the three parts was run on real output of the installed Playwright (small tests without a browser, outside the repository): 220 passed is green, also with server lines between; 216 passed, one skipped, one flaky, one failed with one not run, a missing part and an empty part are red. The new checks of S14r, S18, S20 and S28 were tried in both directions; of the part commands, output file and exit code with a stand-in for the suite.
+
+Not run: any test of the repository, a browser suite, `pnpm verify`. How long the three parts take on this machine is not measured.
+
+### Independent review of plan-draft4 (TAS5 after main c235e15c7)
+
+Read against 28d082bc7b and its code; only commands that read were used, no test, no gate. (One `git fetch origin` moved `origin/main` in the clone to bc26938457, to read main's newest suite entries; no file and no branch of ours changed.) Reviewer built and wrote nothing of this track.
+
+**Verdict: good to take over once findings 1 to 4 are corrected. No high finding.** 4 medium, 8 low. No step has to be split or reordered, no limit is raised, no floor is lowered, nothing waits for part 60.
+
+### Medium
+
+**1. S16r: the three parts prove no number of tests; the floor of `test:e2e` (217) is compared with nothing.**
+File: `plan.json`, checks of TAS5S16r (`node tools/e2e/shard.mjs 1/3`, `2/3`, `3/3`).
+Problem: `accept:run --only test:e2e --strict`, which they replace, passes only with at least `minPassed` passed and 0 failed, skipped, flaky, not run (`floorProblems` in `tools/accept/run.mjs`). `shard.mjs` hands on Playwright's exit code only, and that is 0 with skipped tests or with fewer of them. S20 leaves the line of `test:e2e` out of its floor check too, so from S20 to the merge nothing looks at that number. This is the one place where a check gets weaker. (`e2e-gate` finds a written skip, `e2e-shards.test.ts` a lost file; neither counts.)
+Correction: each part writes its output to a file, a last check adds them up:
+- `mkdir -p .tmp; rm -f .tmp/tas5-e2e-1.txt; node tools/e2e/shard.mjs 1/3 >.tmp/tas5-e2e-1.txt 2>&1; c=$?; tail -n 60 .tmp/tas5-e2e-1.txt; exit $c` (same for 2 and 3, 1,800 s each)
+- `node --input-type=module -e 'import {readFileSync as r} from "node:fs";import {parseCounts} from "./tools/accept/run.mjs";const c=[1,2,3].map((n)=>parseCounts(r(".tmp/tas5-e2e-"+n+".txt","utf8")));const sum=(k)=>c.reduce((a,x)=>a+x[k],0);const min=JSON.parse(r("tools/accept/suites.json","utf8")).suites.find((s)=>s.id==="test:e2e").minPassed;const bad=["failed","flaky","skipped","didNotRun"].filter((k)=>sum(k)>0);if(c.some((x)=>!x.passed)||sum("passed")<=min||bad.length){console.error(sum("passed")+" passed, more than "+min+" needed; "+bad.join(", "));process.exit(1)}console.log("three parts: "+sum("passed")+" passed")'`
+("more than", because this track's test is one more than main's 217.) The chain session copies that line and the seconds of each part into the closing merge: S16r's builder has ended by then, and no file of the plan says who writes them down.
+
+**2. S20: "440 s of 566, so 126 s are left" does not describe the suite of today.**
+Files: `TAS5S20.md` ("Time"), `SPEC.md` ("The browser suite's limit"), `CHANGES.md`.
+Problem: the entry is from 13:08 UTC with 33 tests. HEAD has 42 tests in `e2e/a11y` and one more in a loop over three cases, so about 45 (counted in the files, not run): abf03bc85a (17:22, the scans wait for their content first) and b16aa6bdfe (17:57, calendar and data-in split, each with a set-up of its own) came later. Main's newest entry (19:40, at bc26938457) says 456.6 s for 37 tests. The room is therefore below 110 s, by how much nobody has measured, and S20 can end `BLOCKED` for a reason known only after S18, S19 and S28 are built.
+Correction: when `merge3-verify.log` has ended, the chain session runs `pnpm accept:run --only test:a11y --strict` once without our test, and its number replaces "440 s ... 126 s". Is less than about 70 s left, it goes to the keeper before S18 starts. In the brief: "the entry of 13:08 has 33 tests, the suite has more today; the newest reading counts".
+On the 33 for a floor of 34: real, and no test is missing. Both numbers came together in a merge of parallel branches (b7ba74706a: entry of one side, floor of the other). So `--floor` is red for **two** lines today, not for the one of `test:e2e`; one whole run mends it. `CHANGES.md` ("When a run still counts 33 ... one of main's tests did not run", "at least 35") should say that about 45 are expected without our test: with 35 many would be missing.
+
+**3. S18: on the app host the way back now ends at "not found"; the old brief had this case.**
+Files: `TAS5S18.md`, "The way back" and "Done when".
+Problem: `authRoute` and the listener in `views/root.tsx` run on `app.<domain>` too, and `sharedNext` looks at the path only. Signed out at `app.<domain>/shared/<uuid>` a person gets `/login?next=/shared/<uuid>` and after signing in `NotFound` (`screenRoutes` answers so on the app host), where today the choice of workspaces stands. The old brief had "the app host" among its tests; the new list has not, and nothing of main holds it.
+Correction: "On the app host `sharedNext` answers undefined (`isAppHost()`), so sign-in ends at the choice of workspaces as today", one test, floor 11 to 12 in S18 and wherever `'back to the shared screen after sign-in=11'` stands (S19, S28, S14r).
+
+**4. S14r: Q3 cannot be repaired with a case, because the tests it needs are protected.**
+Files: `TAS5S14r.md` ("Rules for this step", "Owns"), `plan.json` (protect of S14r).
+Problem: the brief allows repairs in `assistant/rules/screens.ts` and `assistant/screen-rows.ts`. Their cases stand in `packages/server/test/assistant/rules.test.ts` (line 461 pins `sharedGet` to `never`) and `card.test.ts` (lines 536 to 579), and all of `packages/server/test/assistant` is protected; the brief also calls it "TAS10's, never changed". A changed class makes `rules.test.ts` red and the gate refuses its change. The same for Q10: `packages/server-admin` is protected whole, so a fault in our two tables in `export-columns.ts` cannot be closed either.
+Correction: take `packages/server/test/assistant` out of the list and put every file of it but those two in; add under "Owns": "in `rules.test.ts` and `card.test.ts` the cases of `screens.share` and `screens.shared*`". For `export-columns.ts` one sentence: "a fault there goes under `For the chain session:` with its proof, and the verdict is `does not ship` until it is closed".
+
+### Low
+
+**5. S27: the sentence on paper is not true in every case.** `TAS5S27.md`, "Amounts the screen converts". "The screen can also show them converted" is wrong without a default company: `ConvertGate` and `MoneyValue` then convert nothing, so "the line is true without one too" does not hold. With all amounts in the base currency, or none with a rate, there is nothing converted on the screen either. As a notice it is enough (every place that converts is named: `figure`, `chart`, `list` totals, `board` sums, `detail`; list cells and cards pass `converted={false}`), but make it conditional, then it is always true: "Amounts in this copy stand in their own currencies. Where the screen shows an amount converted into another currency, this copy does not." Two small ones: for `board` say "a `sumFieldId` of type `money`" and for `list` "a `sum` or `avg` of such a column" (a `count` is never converted); and the DECISIONS line "nothing is missing from it" is wrong for a chart of more than four currencies, whose others are only named: "every amount it prints is in its own currency".
+
+**6. S20: nothing holds the entry of `test:e2e` that the brief forbids to touch,** and the floor check drops that line whatever it says, also "3 failed". Add a check that the entry `test:e2e` in `docs/acceptance/suites.json` is the one of the commit of S28 (as the check beside it does for `tools/accept/suites.json`). `HOWTO.md` asks a track with a browser test to raise `minPassed` of `test:e2e` too; that is owed until a whole run ends in time: one line under `For the chain session:`.
+
+**7. S20: red above 90 s, but the board gives one track 60 s** (orders 124, 132: 74 s were granted once, by the keeper). 90 is less than the old 120, so nothing gets looser. Still say: "above 60 s: the seconds under `For the chain session:`, the keeper has to grant them".
+
+**8. S18: a wrong statement about the router.** "While a link is being followed `router.state.location` is still the page before": in the installed `@tanstack/router-core` 1.172.0 `loadClientRoute` sets `stores.location` to the new address before any `beforeLoad` runs. `latestLocation` gives the same value there, so nothing breaks; strike the reason, or the builder looks for a race that is not there. The listener's early return on `/login` has to stay as it is.
+
+**9. S18: only words hold "one new function, nothing that is there" in `next-path.ts`.** It is main's rule for sign-in. Add S28's pattern: no removed line in `git diff -U0 $b -- apps/client/src/next-path.ts`.
+
+**10. S20: `pnpm test:second-factor` also starts from `tools/e2e/reset.mjs` and works on `globex`,** and GitHub's `e2e` waits for it, but the list of S20 leaves it out. By reading I expect no change (`inside()` looks at the address only). Run it once in S20, or name it as not run.
+
+**11. S16r: the line for part 60.** A new line that names `TBLK12` needs `"added": "TAS5"` (`docs/design/part-60.md` 4.10), else the check is red at the merge. The DECISIONS line and the report should also name order 132 as the rule that allows "not run whole locally": `autobuild/CHAIN.md` ("A track is finished when") still says that `pnpm test:e2e` exits 0.
+
+**12. S28: two texts promise more than is checked.** `CHANGES.md` says only added lines are allowed in `entries.test.ts`; the check looks at `screens-shared.ts` alone, and rightly, as most expected rows of the test must change. Say so in the message of the check, and let the reviewer read that diff: every old row keeps its entries and gains only `shared`.
+
+### The eight questions
+
+1. **Browser suite.** Allowed by main: order 132 says word for word that GitHub's `e2e` and the own specs are the proof and that the row reads "not run whole locally"; `CHAIN.md` line 241 names parts as the way, `HOWTO.md` line 1359 the command. 1,800 s are GitHub's 30 minutes. That the whole suite cannot pass here is true: main's newest run (20:20) also stopped at 2,400 s, after 220 passed. No limit is raised, no test left out; the only weakening is finding 1. "Not run whole locally" stands in S20, S16r, SPEC and as a check. The parts are not timed here (about 2,400 s and more in all), and `CHANGES.md` says so.
+2. **`globex`.** No test and no KPI changes. The specs on `globex` check names in Settings with `toContain`, `not.toContain` or one exact link (`org-units`, `builder-gates`); `smoke` compares eight keys, none ours; K6 and the pictures use `acme` and `gallery`; the rehearsals do not use this database. Every member there gets "Settings" in the menu; no spec on `globex` denies it.
+3. **`/login?next=`.** `safeNext` refuses other hosts, `//`, `\`, control characters, anything outside ASCII, more than 512 characters, the sign-in pages and `/api` also when encoded. An encoded `%2F%2F` or `%5C` stays a path of this host, and the router blocks such an address once more. The second factor carries `next` both ways, sign-up comes back to its own page, the server's `/api/sso/start` has the same rule. Lost from the old brief: only the app host (finding 3).
+4. **Amounts.** Finding 5. Enough as a notice, with the conditional sentence.
+5. **The entry.** Right place, icon known, order 99 between `voice` 98 and `device` 100, floor 36 = 34 + 2 is exact. The check on `packages/server` can be red and can be green (an import and a call are additions).
+6. **Blocks first.** Allowed by the rule's own words: rule 17, last sentence ("Until a track of part 60 is in `main`, what needs its pieces is built as the brief says and gets that line too") and R-B of part 60 for S19 and S28; for S18 rung 4 (the frame of somebody else's screen, cut for each viewer; what stands in it is blocks). Nothing has to be a block now, nothing has to wait.
+7. **S14r.** 5.8, `sharedGet` `never`, `account_not_open`, the card and the exported columns are all named, for the builder and for the reviewer. Fable stays with that one review, under 70 percent, as orders 871, 874 and 877 say; `models` and every other step hold none. Gap: finding 4.
+8. **Lists and checks.** All paths in `protect` exist; no file a step owns is protected, but for finding 4. `covers`, order and models are unchanged. No check can never be green. Too weak: findings 1, 6 and 9. No step is too big.
+
+### Second look
+
+Only at the corrections named in `CHANGES.md`, "After the review". Repository at 28d082bc7b, nothing changed there. The new checks of S16r, S14r, S18 and S20 were run on copies and made-up output in a scratch folder, deleted since; no test, browser suite or gate was run.
+
+**Verdict: take over.** All twelve findings are solved. One new, low point (A); it bites only when `main` is merged between S28 and S20.
+
+- **S16r, the sum.** 218 passed is green; 217, one skipped and a missing part are red. The parts remove their old file first and keep the exit code; `[WebServer]` lines are not counted. The limit is the house floor (217), not the number of tests that exist (about 230 by count of the files), so a dozen missing tests would not show here; `tools/test/e2e-shards.test.ts` in `verify` holds that the parts are the whole suite. Enough.
+- **S14r, the two files.** Green with nothing changed and with changes in `rules.test.ts` and `card.test.ts`; red for a third file, for a new file in a new folder, and still red for a third file after a commit of S14r. The protected list is every other entry of the folder. "Only the cases of our four procedures" stays a matter for the reviewer: the check sees files, not cases. The brief says the same in "Owns", "Rules" and its commands.
+- **S20, the newest `test:a11y` entry.** With the chain session's entry committed before S18, S20 is red until its own later run has at least one passed test more. `minPassed` works whether or not the chain session raises it. Later lines of `kpi.json`, `KPI_LOG.md` or other suites do not matter: the check compares only the entries `test:e2e` and `test:a11y`. The entry must be **committed** before S18 is issued (`docs/acceptance` is protected in S18, S19 and S28); `CHANGES.md` says so.
+- **The others** (S18 app host, router and `next-path.ts`; S27; S28; `globex`, second factor, 60 s; order 132 and `"added"`): applied as proposed. The check on `next-path.ts` lets an added import and function through and refuses a changed line. Floor 12 stands in all four steps.
+
+**A. (low) S20: both comparisons take the commit of S28 as their base.** If `main` is merged between S28 and S20 and brings another `test:e2e` entry (main's newest is one) or another number in `tools/accept/suites.json`, the check is red and no work of the builder can mend it (tried for the entry: red). If it brings a `test:a11y` entry with more tests, that entry alone would satisfy the comparison of entries.
+Correction, in both checks: `b=$(git log -1 --format=%H --invert-grep --grep='^TAS5S20: ')`, the base S14r, S18 and S28 already use. Or: merge nothing from `main` between S28 and S20.
+

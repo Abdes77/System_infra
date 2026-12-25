@@ -12,11 +12,16 @@ The screens people will share are made by the assistant, and **no page of the ap
 which waits for TAS1 and TAS3. So the form is built as a component of `@erp/runtime`, where TAS7 builds its parts, and is mounted today at the one place that holds a `ScreenDoc`: **the page `/shared/<id>`, for the owner of the share** (share it again, by mail or as a copy).
 A colleague gets no "Share" there: a new share of theirs would go on working after the owner took the first one back. TAS7 adds one line where it draws a screen: `<ShareScreen screen={screen} />` beside `AnswerScreen`, not inside it. Build nothing of TAS7.
 
+## What the form is made of (Blocks first, rule 17)
+
+The parts of `@erp/ui` (`Dialog`, radios, fields, buttons), not a block. What it does is an operation of a module that asks for values, takes the screen in front of the person along and shows an answer (an address, or that nothing is known). For that the blocks have no piece yet: the action `runOperation` with asked values is TBLK3 of part 60 (`docs/design/part-60.md`), which is not in `main` c235e15c7. A `form` block writes records of a type and no more; one more setting would not make it send a screen, and a general block for it is TBLK3 itself. So it is coded, as rule 17 says for that case, and the report has the line
+`NOT FROM BLOCKS: share form: it runs a module operation with asked values, which needs runOperation (TBLK3 of part 60)`.
+
 ## Read
 
 - `packages/api-contract/src/contract/screens-shared.ts` (`share`), `SCREENS_SHARE_REFUSALS` in `packages/server/src/procedures/screens-shared.ts`, `shareAddresses` in `packages/server/src/share/addresses.ts` (what `emails.<n>` counts), the group `records` `share.error` in `packages/i18n/locales/en.json` (a text for each refusal, TAS5S10r)
-- `packages/runtime/src/index.ts` (how `AnswerScreen` is exported lazy), `RuntimeApi` in `packages/runtime/src/data/RuntimeDataProvider.tsx`, `useRuntime` in `render/context.tsx`, `data/errors.ts`, `packages/runtime/test/render/helpers.tsx` (`mountApp`) and `packages/runtime/test/render/answer-screen.test.tsx` lines 60 to 200 (a stand-in that notes every call)
-- `apps/client/src/views/shared-screen.tsx` (TAS5S18), `apps/client/src/views/settings/connections.tsx` lines 330 to 700 (a form in a `Dialog`, issues at their fields, `dir` of a field), `settings/email/common.tsx` lines 60 to 100 (a copy button that says whether it worked)
+- `packages/runtime/src/index.ts` (how `AnswerScreen` is exported lazy), the type `RuntimeApi` in `packages/runtime/src/data/RuntimeDataProvider.tsx` (changed again by main c235e15c7), `useRuntime` in `render/context.tsx`, `data/errors.ts`, `packages/runtime/test/render/helpers.tsx` (`mountApp`) and `packages/runtime/test/render/answer-screen.test.tsx` lines 60 to 200 (a stand-in that notes every call)
+- `apps/client/src/views/shared-screen.tsx` (TAS5S18), `apps/client/src/views/settings/connections.tsx` (the forms in a `Dialog`: issues at their fields, `dir` of a field), `CopyButton` in `settings/email/common.tsx` (says whether it worked)
 - for the look: `autobuild/designs/vanyre/mockups/BlockForm.dc.html` (form), `Components.dc.html` (badges, buttons, states)
 
 ## Owns
@@ -27,8 +32,8 @@ A colleague gets no "Share" there: a new share of theirs would go on working aft
 
 ## Do not change
 
-- The shell, the navigation and the tokens (`views/shell.tsx`, `packages/ui`): track TUI01. No route and no menu entry.
-- The other members of `RuntimeApi` (`ai`, and `inbox`, `schedule` and `files`, new with main b0f3c081f): the member for screens stands beside them.
+- The shell, the navigation and the tokens (`views/shell.tsx`, `packages/ui`): track TUI01. No page and no menu entry.
+- The other members of `RuntimeApi`: the member for screens stands beside them. `askFor`, `sendOnce` and `followRefusals`, new there, are not for this form: `sendOnce` sends a write again by itself, and here only a person presses again.
 - `AnswerScreen` and everything in `packages/runtime/src/render`; `packages/server`, `packages/api-contract`; the texts under `records` `share.error`; `e2e` (TAS5S20).
 
 ## Interfaces
@@ -41,7 +46,7 @@ export const ShareScreen: ComponentType<{ screen: ScreenDoc; ownSharesHref?: str
 
 **The form** (a `Dialog`; full width less its margin on a telephone, its content scrolls):
 
-1. What: two radios, "Live link" (chosen first) and "Fixed copy (PDF)", each with its sentence. Link: "Only people of this workspace can open it. Each sees what they may see. They see your name and the title you give it here. The texts written on the screen are not in it, nor any part filtered by a number, an amount, a typed text or a chosen person; a date in a filter stays. It works for 90 days, and you can take it back." Copy: "A PDF with the figures of the moment it is made, of what you may export, and the texts of the screen. Anybody you send it to can read it. It cannot be called back once it is sent."
+1. What: two radios, "Live link" (chosen first) and "Fixed copy (PDF)", each with its sentence. Link: "Only people of this workspace can open it. Each sees what they may see. They see your name and the title you give it here. The texts written on the screen are not in it, nor any part filtered by a number, an amount, a typed text or a chosen person; a date in a filter stays. It works for 90 days, and you can take it back." Copy: "A PDF with the figures of the moment it is made, of what you may export, and the texts of the screen. Amounts stand in their own currencies, not converted. Anybody you send it to can read it. It cannot be called back once it is sent."
 2. For a link, how: "Get the address" (`to: 'link'`) or "Send by e-mail" (`to: 'email'`). A copy always goes by e-mail.
 3. By e-mail: one field for the addresses, one a line or parted by commas or semicolons, up to 5, with the number left; a note (500). A title in every case (120), empty by default, its hint says that "Shared screen" stands there otherwise. **The title of the screen itself is never put in** (Q46.101).
 4. "Share", "Cancel". What the browser can say itself (no address, a sixth, too long) is said at the field before anything is sent; whether an address is right is judged by the server alone.
@@ -66,7 +71,7 @@ Closing the dialog drops everything typed; nothing of it is kept in the browser,
 - `pnpm test apps/client/test/shared-screen.test.tsx`: new cases in `describe('the shared page')`: "Share" for the owner; none for a colleague, without a screen, in a read-only workspace, in a support session; from the address of one share to that of another with the form open: the form of the second is closed and empty (at least 23 in all).
 - `pnpm bundle:report` says at most 350 kB for the shell, and `ShareScreen` is in a lazy file.
 - `pnpm test packages/runtime/test/render packages/runtime/test/assistant apps/client/test packages/i18n/test` passes.
-- The report has the lines `Rule 14:`, `Reuse:`, `Screens:` (parts and boards used) and `For TAS7:` (the line that mounts the form, and that a second screen at the same place gets a `key`).
+- The report has the lines `Rule 14:`, `Reuse:`, `Screens:` (parts and boards used), `NOT FROM BLOCKS:` (above) and `For TAS7:` (the line that mounts the form, and that a second screen at the same place gets a `key`).
 - `pnpm verify` exits 0 (last section).
 
 ## Out of scope
@@ -75,10 +80,10 @@ Closing the dialog drops everything typed; nothing of it is kept in the browser,
 
 ## Rules for this step
 
-- Rules 4, 14, 15 and 16 of `autobuild/RULES.md` hold; `Dialog`, `Badge` and the rest are in `@erp/ui`, so no package search is needed. No frozen file, no migration, no new dependency, no variable. No text outside the catalog; start and end, never left and right; colours by token classes. The badge `signal` is for things the AI made: do not use it here.
+- Rules 4, 14, 15, 16 and 17 of `autobuild/RULES.md` hold; `Dialog`, `Badge` and the rest are in `@erp/ui`, so no package search is needed. No frozen file, no migration, no new dependency, no variable. No text outside the catalog; start and end, never left and right; colours by token classes. The badge `signal` is for things the AI made: do not use it here.
 - Everything stays behind `assistant.share`, which is off and in no plan.
 - The browser decides nothing about rights: it shows what the server answered. Never an address, a title, a note or a piece of a screen in a log line, an error text or the address of the page.
 - A promise nobody waits for is a lint error in source files too (`noFloatingPromises`, since the merge of main b069e2035): await it, or write `void` with the reason.
 - Each choice this brief leaves to you: one line `- TAS5S19: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
-- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); last one full `pnpm verify`. It takes 40 to 50 minutes: in the background, output in a file, and do not stop it before 60. If its only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone, then all of it again; neither file nor limit changes (since the merge of main b069e2035 it touches only its own tenants, so a failure there is no longer expected: name it in the report). The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); last one full `pnpm verify`. It takes 90 to 100 minutes (93 after the merge of main c235e15c7): in the background with the time limit of the call at 7200000 ms (its default stops at 30 minutes), output in a file, and do not stop it before 115. If its only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone, then all of it again; neither file nor limit changes (since the merge of main b069e2035 it touches only its own tenants, so a failure there is no longer expected: name it in the report). The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/` or `apps/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

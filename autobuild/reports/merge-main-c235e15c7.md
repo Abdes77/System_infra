@@ -77,3 +77,7 @@ the export by named columns). 20 files in conflict; no decision had to be left o
 | `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, on the merge commit | 0 / 0 | 54 frozen files, 0 exceptions |
 
 `export-columns.ts` was changed after the run of 6,392; the later runs hold it. Not run here: the full `pnpm verify`, the browser suites (no floor was raised), K2, the slow tests behind `ERP_SLOW_TESTS`.
+
+## Full verify of the merged tree (added by the orchestrator)
+
+`pnpm verify` at 28d082bc7b, from 22:13 UTC on 25 December 2026: exit 0 in 5,590 s; 3,156 test files and 140,663 tests passed, 84 skipped, none failed. At the merge before it was 3,183 s with 114,545 tests.
