@@ -2,6 +2,9 @@
 // that can only read. The tool loop (`runAsk`, its three read tools and its system prompt) lives in
 // `../ai/loop.ts` (T13DS02) and is re-exported here; `ai.ask` runs it without the display tools.
 //
+// `ai.ask` too ends in `CONVERSE_TIME_MS`: a hosted function stopped at its own limit would answer
+// nothing and write no usage. A failure of the model is answered by `modelFailure` in both.
+//
 // Every call counts one `ai_requests` and every turn's token figures (`countModelUsage`) in the
 // usage of the request; a tenant past `limits.aiRequests` calls per UTC day (default 200) is
 // refused before the model is asked. The day's count lives in the shared `auth.verification`
@@ -28,7 +31,12 @@
 // `../ai/actions.ts`, which hold every check; the handlers only map a refusal (`refusalError`).
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
-import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
+import {
+  askModel,
+  type ModelTurn,
+  ModelUnavailableError,
+  requestRefusal,
+} from '../adapters/model.ts';
 import {
   confirmProposal,
   dismissProposal,
@@ -60,7 +68,7 @@ import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts'
 import { runAsk } from '../ai/loop.ts';
 import { type AnswerPart, answerPartsOf } from '../ai/parts.ts';
 import { showParts } from '../ai/proposals.ts';
-import { countModelUsage } from '../ai/usage.ts';
+import { countFailedAsk, countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -80,11 +88,33 @@ export {
 export { countDaily, DEFAULT_DAILY_REQUESTS };
 
 /**
- * The time of `ai.converse`'s model loop, counted from the start of the handler. A hosted function
+ * The time of the model loop of `ai.converse` and `ai.ask`, counted from the start of the handler. A hosted function
  * is stopped after 30 seconds (`maxDuration`, `tools/build/functions.mjs`); the rest is for the
  * last tool call and the write.
  */
 export const CONVERSE_TIME_MS = 24_000;
+
+type AiErrors = Parameters<Parameters<typeof impl.ai.ask.handler>[0]>[0]['errors'];
+
+/**
+ * The answer to a failed model turn: `AI_UNAVAILABLE` when the provider is overloaded, out of reach,
+ * not configured or refuses the request (a wrong key, a malformed request); any other error is
+ * returned as it is. What the turn is known to have spent is counted, and the usage stage writes it
+ * with the turns before. A refusal is logged by its status only: the error holds the whole prompt.
+ */
+function modelFailure(ctx: TenantContext, errors: AiErrors, error: unknown): unknown {
+  countFailedAsk(ctx.usage, 'chat', error);
+  if (error instanceof ModelUnavailableError) {
+    return errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
+  }
+  if (requestRefusal(error)) {
+    console.error(`ai: the provider refused a request (status ${statusOf(error)})`);
+    return errors.AI_UNAVAILABLE({ data: { reason: 'provider' } });
+  }
+  return error;
+}
+
+const statusOf = (error: unknown) => (error as { statusCode?: number }).statusCode ?? 'unknown';
 
 /** The messages of a conversation the model is given: their texts in `seq` order, none empty. */
 const modelHistory = (history: readonly HistoryMessage[]) =>
@@ -152,6 +182,7 @@ async function decide<T>(errors: ActionErrors, run: () => Promise<T>): Promise<T
 
 export const ai = {
   ask: impl.ai.ask.handler(async ({ input, context, errors }) => {
+    const endsAt = performance.now() + CONVERSE_TIME_MS;
     const ctx = tenantContext(context);
     if (input.messages[input.messages.length - 1]?.role !== 'user') {
       throw errors.VALIDATION({ data: { issues: [{ path: 'messages', code: 'last_not_user' }] } });
@@ -165,17 +196,12 @@ export const ai = {
     ctx.usage?.add('ai_requests', 1);
     const spent = { tokens: 0 };
     const count = (turn: ModelTurn) => countModelUsage(ctx.usage, 'chat', turn);
-    const outcome = await runAsk(ctx, input.messages, spent, askModel, count).catch(
-      (error: unknown) => {
-        if (error instanceof ModelUnavailableError) {
-          // A declined first ask whose fallback failed returned no turn: its usage is only here,
-          // and it is counted like a turn's, so the token metrics stay consistent.
-          countModelUsage(ctx.usage, 'chat', error);
-          throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
-        }
-        throw error;
-      },
-    );
+    const outcome = await runAsk(ctx, input.messages, spent, askModel, count, {
+      endsAt,
+      onEnded: (error) => countFailedAsk(ctx.usage, 'chat', error),
+    }).catch((error: unknown) => {
+      throw modelFailure(ctx, errors, error);
+    });
     if (outcome.stopped === 'declined') {
       throw errors.AI_DECLINED({ data: { model: outcome.model } });
     }
@@ -254,13 +280,14 @@ export const ai = {
       spent,
       askModel,
       count,
-      { display: true, endsAt, ...(proposals ? { proposals } : {}) },
+      {
+        display: true,
+        endsAt,
+        onEnded: (error) => countFailedAsk(ctx.usage, 'chat', error),
+        ...(proposals ? { proposals } : {}),
+      },
     ).catch((error: unknown) => {
-      if (error instanceof ModelUnavailableError) {
-        countModelUsage(ctx.usage, 'chat', error);
-        throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
-      }
-      throw error;
+      throw modelFailure(ctx, errors, error);
     });
 
     const grounds = groundsWithHistory(
