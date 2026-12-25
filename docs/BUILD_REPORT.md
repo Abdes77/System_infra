@@ -7638,6 +7638,11 @@ exit 0 in 2,401 s (96,763 tests passed, 63 skipped), `pnpm test:e2e` exit 0 in 1
 of 23,830, K4 0 of 5,116 requests failed with 3020 to 3023 applied under load, KJ1 to KJ3 met. K3, K5,
 K6 and K7 were not measured again.
 
+Before it landed (25 December 2026): on main 3709b473e merged in (commit 869309453) `pnpm verify` exit 0
+in 2,881 s (114,209 tests passed, 63 skipped) and `pnpm test:e2e` exit 0 in 2,219 s (212 tests); on main
+b0f3c081f (commit 67f4c2347) the tests of the shared packages (5,972 passed, 3 skipped) and K1, 0 leaks in
+3,979 cases, 163 s run directly against 240 s. The rest was not repeated there.
+
 The jobs KPIs (KJ1 to KJ3) met their targets (`docs/KPI_LOG.md`, TS6CS14a). The first acceptance
 run missed KJ2 by the measuring tool, which now waits for an empty queue. `pnpm test:split` has
 the nine failures main has (finding TS6A-F5) and no new one.
