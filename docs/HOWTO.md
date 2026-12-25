@@ -3121,3 +3121,25 @@ state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else 
 (`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
 sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
 user's name.
+
+## Use the rules of a unit, and test without the unit record
+
+(Track TIP9; `docs/ARCHITECTURE.md`, "The pure rules of a unit".)
+
+1. **Import from `@erp/units`** (rules and types). A package other than `server` and the apps adds `T('units')` to its
+   line in `.dependency-cruiser.cjs` and `"@erp/units": "workspace:*"` to its `package.json`.
+2. **Type your port** as `UnitsApi<…>` with your handles (`UnitsHandles`: `ctx`, `change`, `tx`, `db`, `schema`,
+   `type`), or a `Pick` of the members you call. A wrong handle is a compile error. Catch `UnitRefusal` by its `code`.
+3. **In a test, use `createPretendedUnits`** of `@erp/units/testing`. Options, all optional: `type` (`null`: no
+   units), `classes` (default `general`, `unmeasured`, `checked`), `currencyOf` (default `EUR`), `convert` (default: no
+   rate), `now` (default a fixed instant), `dayOf` (default the UTC day), `newId` (default a counter). Beyond
+   `UnitsApi` it has `ctx({ hidden })`, `fields`, `setAskedPrice`, `decideHold`, `events`, `onEvent`, `snapshot` and
+   `restore`.
+4. **To prove other functions behave the same**, run the shared suite with a `UnitsHarness` of yours (see
+   `packages/units/src/testing/harness.ts` for what each member must do; `pretendedHarness` is the model):
+   `for (const c of unitsSuite(harness)) it(c.name, c.run)`. Choose by `c.needs`: `unit`, `money` or `checks`.
+5. **Add a kind of cost**: one line in `UNIT_COST_KINDS` (`packages/units/src/types.ts`) and the word people read for
+   it in the catalog of the part that shows it; the list of words in `packages/units/test/surface.test.ts` follows.
+6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
+   `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
+   outside tests.
