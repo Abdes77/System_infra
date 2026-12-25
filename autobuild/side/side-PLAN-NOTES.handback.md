@@ -176,3 +176,8 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 - 225: "a record table may have no second index over all its rows": run packages/records/test/index-plan-statements.test.ts after the merge. Our `id desc` reads can then be simplified.
 - Order 637/659: whoever hands an amount to packages/tax (CalcLine, NexusTotal) hands over what is LEFT of a line after its posted credit lines.
 - Merge 4 stays T15D's e62ebe79c, as rehearsed.
+
+## 25 December 06:30 UTC: posting something unseen
+- Gap found by the side agent (by reading): somebody else changes a line, the job has not run yet, `expectedVersion` still matches: the invoice is posted with a total the person never saw. DECIDED: optional `expectedTotal` in `invoicing.documents.post`, also for credit notes; different from the computed total = `stale_version`, nothing written; `expectedVersion` stays as strict as it is. Being built into the patches of 06 and 09: DO NOT issue 06 before the side agent says that it is in and tested.
+- Tell with the ready message, and to T15N and T15U when 06 is reviewed: callers that show a total send it. T15IS16 and the screens (rows 115 to 118): always send it, load the draft again on `stale_version`, never repeat the posting by themselves.
+- 07: two planted faults turned its test red (reported by the side agent).
