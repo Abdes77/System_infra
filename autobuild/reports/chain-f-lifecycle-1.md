@@ -211,3 +211,5 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   CI gets a job of its own that the joining job `e2e` needs. That job needs `ci-workflow.test.ts` to demand
   two jobs in place of one (stricter, nothing taken away), so not "unchanged" as the chain session hoped;
   the reviewer chose it all the same, because the shell condition slips past a rule's wording.
+- Chain session, 02:07 UTC: the stricter CI rule (`e2e` needs `browser` and `second-factor`, both results
+  demanded, each seen red) is agreed; it gets a line of its own in part 2's pull request.
