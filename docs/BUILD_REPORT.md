@@ -7705,7 +7705,7 @@ Known and open (details in the step reports, `autobuild/reports/`):
 - "Owner" shows an id instead of a name in the list and on the detail page (seen in TUI01S07; block of another track).
 - A member with only a role of the company sees tasks on Today, but a press on a row opens nothing where the detail page is limited to the three CRM roles.
 - Two margins are thin: the shell (339.76 kB) and the browser suite (108 s left).
-- Tests went red by chance in full runs on a slow machine (`autobuild/reports/TUI01-chance-reds.md`).
+- Tests went red by chance in full runs on a slow machine (`autobuild/archive/TUI01A/reports/TUI01-chance-reds.md`).
 
 Not verified: a real iPhone's safe area, a real screen reader, Safari, a real Stripe price; the pictures for the owner's page were taken before main 0f415bde3 was merged.
 

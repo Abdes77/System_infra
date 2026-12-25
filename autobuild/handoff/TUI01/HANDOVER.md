@@ -1,10 +1,10 @@
-# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 10:20 UTC. This part is current
+# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 13:29 UTC. This part is current
 
 Chain E goes on with this track on `claude/final-build-tui01-c-e` (a copy of chain C's branch, which is not written any more). Its account is back on Thursday 31 December 21:00 UTC.
-Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
+Another chain works on a copy of it (COORDINATION.md section 2). The run of part A is finished and archived: no `takeover`; what is left is the merge below.
 Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `between-steps.md`. Below this part only "Traps" and the notes for part B still count.
 
-## Closed (each built, independently reviewed, gate passed): 8 of 10
+## Closed (each built, independently reviewed, gate passed): 10 of 10
 
 | Step | Built, review | |
 |---|---|---|
@@ -17,24 +17,20 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 | S06 Today | 696920ae3, 912676fcf | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
 | S05b style build | b81266b9f, 6d80d726a | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
 | S07 part A looked at | 832769313, efd6c2234 | verify exit 0 twice (builder, reviewer: 84,330 passed); whole browser suite 200 of 200 before the review, whose one screen change was tested by its own spec |
-| merge of main 0f415bde3 (with pull requests 138, 220, 243) | e6bbf2762 | reviewed, approved for permissions and sign-in: `autobuild/reports/TUI01-merge2.review.md`; how it was resolved: `MERGE2.md` |
+| S08 readings, S09 documents | 77a3aee4d; 867e95eee and its review | gates passed |
+| merge of main 0f415bde3 (with pull requests 138, 220, 243) | e6bbf2762 | reviewed, approved for permissions and sign-in: `autobuild/archive/TUI01A/reports/TUI01-merge2.review.md`; how it was resolved: `autobuild/archive/TUI01A/MERGE2.md` |
 
 ## Where it stands
 
-- S07 is closed, main 0f415bde3 is merged and reviewed. No step is in work, nothing is uncommitted.
-- Checked on the merged code e6bbf2762: typecheck, lint and check exit 0; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; 155 test files of what the merge touches (2,283 tests) passed.
-- Eight browser spec files of what the merge touches (navigation, design-pickers, inbox, a11y/inbox, a11y/shell, a11y/search, two-users, device/says-offline): 25 of 25 passed on e6bbf2762. The shell is 339.76 kB (S08 allows 350; this track's own aim is 340).
-- The baseline for S08 is made: `tui01-baseline.json.gz` beside this file (commit 8d8ead995, 25 December 2026, on chain E's machine with a database cluster of its own; test run exit 0: 1,817 files, 72,481 tests, 50 skipped).
-- The long readings of S08, on the code of e6bbf2762 (only documents and the run's own files changed since): full verify: DONE on e6518eca3, 25 December 11:20 UTC, exit 0, 114,643 passed, 0 failed (`vitest.json.gz` beside this file: unpack to `.tmp/TUI01S08-vitest.json`; `tui01-moves.json` to `.tmp/`); whole browser suite: DONE on 53bd77a27, 25 December 12:39 UTC, 216 of 216 in 2,292 s of 2,400 (the first run was red in one test, our own expectation of the menu, repaired in 53bd77a27, see MERGE2.md); its record is in docs/acceptance/suites.json. S08 itself runs since 12:41 UTC; the list of changed existing tests for the ready report: `changed-tests.md`.
-- NOT run on the merged code: a full `pnpm verify`, the whole browser suite, K1, K2, K6, `test:pwa`. S08 runs all of them.
+- **Part A is built and closed: 10 of 10 steps.** S08 (readings) and S09 (documents, reviewed) passed their gates on 25 December 2026. The run is in `autobuild/archive/TUI01A/` (never `TUI01`: that name marks the whole track merged); `autobuild/specs/TUI01/` stays for part B.
+- The branch holds main 0f415bde3. The text for the pull request, with every reading, what is not met, what is not verified and every changed existing test, is `autobuild/archive/TUI01A/PULL_REQUEST.md`.
 
 ## Then
 
-1. `node autobuild/ab.mjs next`: S08 (acceptance). The orchestrator first takes the full verify and the whole browser suite and commits their records (the brief says how); then the step. On a fresh machine copy the baseline first: `mkdir -p .tmp && gunzip -c autobuild/handoff/TUI01/tui01-baseline.json.gz > .tmp/tui01-baseline.json`.
-   - Tests that main itself renamed or removed since f1fd90d20 are named in the moves file with main's commit.
-   - The browser floor in tools/accept only goes up. The browser suite had 198 s left under its 2,400 s BEFORE main was merged; if it passes every test but not the time: the brief of S08 says what to do.
-2. S09 (documents).
-3. Closing: archive to `autobuild/archive/TUI01A/`, never `TUI01`; keep `autobuild/specs/TUI01/`. Then "ready" to the chain session with the `Deploy:` line and the reading of deleted files. The track opens no pull request. If main has moved, it is merged again at the head of the lane, with a review of what touches permissions or sign-in.
+1. The chain session of chain E puts the pull request in the lane (the track opens none). It says which main to merge one place before our turn.
+2. At that merge (tried against 1a94b9df1, pull request 247 included): conflicts in `apps/client/src/router.tsx`, `apps/client/test/page-data-settings.test.tsx`, `packages/blocks/src/blocks/list/Component.tsx`, and in the generated or shared documents (`autobuild/FINDINGS.md`, `autobuild/kpi.json`, `docs/ARCHITECTURE.md`, `docs/KPI_LOG.md`, `docs/acceptance/suites.json`, `tools/accept/suites.json`: rules 4, 5 and 8 of CHAIN.md; the browser floor takes the larger number, then the suite). A screen main added as a route in `router.tsx` becomes a file in `apps/client/src/screens/`; a Settings entry gets its line with `registerShellEntries`, with the same feature and right. Independent review of what touches permissions or sign-in: on Opus while the account is over 70 percent of its Fable usage, with a line in `autobuild/FABLE_OWED.md`.
+3. After it: typecheck, lint, check, the tests of the changed packages, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `pnpm bundle:report` (limit 350 kB; about 342 expected) and the reading into the pull request's text; push; tell the chain session the head.
+4. When it is in main: part B (sign-in and one's own account), a new plan, ids from TUI01S10; first the two-users repair between tabs (points 8, 17 of `between-steps.md`).
 
 ## Orders that bind this track
 
@@ -59,10 +55,10 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 
 This part was current until then; chain A's hand-over of the morning follows below it and is history except its "Traps" and part B.
 
-**Why:** this container gives a green full `pnpm verify` too rarely (1 of 6 for S05), each time red in other files the step does not touch (`autobuild/reports/TUI01-chance-reds.md`). By the keeper's rule no third run was started; a fresh container goes on.
+**Why:** this container gives a green full `pnpm verify` too rarely (1 of 6 for S05), each time red in other files the step does not touch (`autobuild/archive/TUI01A/reports/TUI01-chance-reds.md`). By the keeper's rule no third run was started; a fresh container goes on.
 
 ## Where it stands
-- Part A: S01 to S04 done. The merge of main f1fd90d20 is reviewed (both halves approved, `autobuild/reports/TUI01-merge1-*.review.md`).
+- Part A: S01 to S04 done. The merge of main f1fd90d20 is reviewed (both halves approved, `autobuild/archive/TUI01A/reports/TUI01-merge1-*.review.md`).
 - **S05** is built and committed (e2ecd0c1e), its build gate passed. Its independent review is done: four problems found and repaired. The review's changes are NOT committed as code: they are `S05-review.wip.patch` here (with the report `TUI01S05.review.md` in it).
 - What is missing for S05: one full `pnpm verify` with exit 0 on that code, then the line `Verify: exit 0` in the review report, with all three runs named (R1 and R2 red, the new one), then the gate.
 
@@ -90,7 +86,7 @@ Branch `claude/final-build-tui01`. The state is `autobuild/state.json`, the plan
   passed in the second (another agent was using the machine at the time; the step does not touch that test).
 - The right-to-left dialog repair as one commit for other tracks (orders 246, 252, 256): `65177944218422b56aa13be2183b597cff0c46c0`, independently reviewed,
   merged into this branch; its browser test passes here (5 of 5) and on main cc4631227 (5 of 5). `pnpm verify` was not run on that commit alone.
-- Second stop, 24 December about 10:30 UTC (0.80 read). Main f1fd90d20 IS MERGED (`1cc33ca42`, `0753bcb72`, report `MERGE1.md` here): `pnpm verify` exit 0 (84,218
+- Second stop, 24 December about 10:30 UTC (0.80 read). Main f1fd90d20 IS MERGED (`1cc33ca42`, `0753bcb72`, report `autobuild/archive/TUI01A/MERGE1.md` here): `pnpm verify` exit 0 (84,218
   passed), nine browser specs 32 passed, shell 332.32 kB. **THE MERGE IS NOT REVIEWED:** its reviewer was stopped before it gave a verdict.
 
 ## What comes next, in this order
