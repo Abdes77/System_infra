@@ -1,7 +1,6 @@
-Full verify of S01e on commit 1225d72bbe64994ae472c8f00553c0c4daf3f84f, ended 2026-12-25T05:33:24Z
-tree bb08ec290fc3665b
- FAIL  |node| packages/server/test/procedures/number-pattern-access.test.ts > number patterns over hidden fields on json storage > the role without the date: records.get and records.list carry neither field
- Test Files  1 failed | 2498 passed | 34 skipped (2533)
-      Tests  1 failed | 110970 passed | 63 skipped (111034)
-tree bb08ec290fc3665b
-exit 1 in 2934 s
+Full verify of S01e on commit f67b528536f8f7f4d21b3ca0099e59f871db7fa7, ended 2026-12-25T06:21:55Z
+tree 048259fb1209a11f
+ Test Files  2499 passed | 34 skipped (2533)
+      Tests  110971 passed | 63 skipped (111034)
+tree 048259fb1209a11f
+exit 0 in 2776 s
