@@ -43,7 +43,7 @@ The report has one line per KPI (`K1:` to `K7:`, `KWS20:`) with reading, target 
 ## Done when
 
 - docs/acceptance/suites.json holds a `pass` of this step for `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:payments`, `kpi:k4` and `test:e2e`, and for `kpi:k1` and `kpi:k2` a `pass` or a stop on time alone with a complete direct run that passed; K3 and K5 to K7 are recorded
-- no server is left running; `e2e/` is unchanged since the plan commit
+- no server is left running; the track itself changed nothing in `e2e/` (it equals the `main` that is merged in)
 - the report has every line named above
 
 ## Out of scope
