@@ -16,15 +16,16 @@ import type {
 import { classify, failed, readAnswer } from './errors.ts';
 import { organizationUrn, videoUrn } from './ids.ts';
 import { readJson } from './json.ts';
-import { DAY, isUploadAddress, keep } from './picture.ts';
+import { DAY, isUploadAddress, keep, readStates, stateOf } from './picture.ts';
 import { at, textOf, wholeOf } from './read.ts';
 import { get, post, value } from './request.ts';
 import { instantOf, linkedInInstant, msOf } from './time.ts';
 
 /** The most bytes LinkedIn puts in one part. */
 const MAX_PART = 4_194_304;
-/** Our care: 64 parts are 256 MB, far over a file we store, and their ids fit one body. */
+/** Our care: 64 parts are 256 MB, far over a file we store. */
 const MAX_PARTS = 64;
+/** Bytes in the body of the finish, so that the ids of all parts and the token fit one. */
 const MAX_ETAG = 2_000;
 const MAX_TOKEN = 8_000;
 const WAIT: WireWait = { kind: 'wait', ms: 15_000, most: 40 };
@@ -46,6 +47,9 @@ export function videoOf(t: SendPlan): SendMedia {
 }
 
 type Step = { do: 'start' } | { do: 'part'; i: number } | { do: 'finish' | 'status' } | null;
+
+/** How many bytes a text takes in a body, its escapes counted, without the marks around it. */
+const sizeOf = (text: string): number => new TextEncoder().encode(JSON.stringify(text)).length - 2;
 
 /** How many parts the start named. */
 function partsIn(done: Prepared): number {
@@ -160,7 +164,7 @@ function started(r: WireResponse, t: SendPlan, done: Prepared): WireAnswer<Prepa
     const video = videoUrn(at(json, 'value', 'video'));
     const token = at(json, 'value', 'uploadToken');
     // It may be empty, which is a value.
-    if (video === null || typeof token !== 'string' || token.length > MAX_TOKEN) return null;
+    if (video === null || typeof token !== 'string' || sizeOf(token) > MAX_TOKEN) return null;
     return {
       video,
       token: textOf(token) ?? '',
@@ -188,7 +192,7 @@ function uploaded(r: WireResponse, done: Prepared, i: number): WireAnswer<Prepar
   if (error !== null) return { ok: false, error };
   const sent = r.headers.etag ?? '';
   const bare = /^"(.*)"$/s.exec(sent)?.[1] ?? sent;
-  const etag = bare.length > MAX_ETAG ? null : textOf(bare);
+  const etag = sizeOf(bare) > MAX_ETAG ? null : textOf(bare);
   return r.status === 200 && etag !== null
     ? { ok: true, value: keep(done, { [`etag.${i}`]: etag }) }
     : failed('unclear', 'unclear');
@@ -204,21 +208,7 @@ function finished(r: WireResponse, done: Prepared): WireAnswer<Prepared> {
 
 function asked(r: WireResponse, done: Prepared): WireAnswer<Prepared | WireWait> {
   const urn = urnOf(done);
-  const answer = readAnswer(r, 'file_state', [200], (json) => ({
-    state: at(json, 'id') === urn ? at(json, 'status') : undefined,
-  }));
-  if (!answer.ok) return answer;
-  switch (answer.value.state) {
-    case 'AVAILABLE':
-      return { ok: true, value: keep(done, { ready: '1' }) };
-    case 'PROCESSING':
-    case 'WAITING_UPLOAD':
-      return { ok: true, value: WAIT };
-    case 'PROCESSING_FAILED':
-      return failed('refused', 'media');
-    default:
-      return failed('unclear', 'strange_answer');
-  }
+  return readStates(r, done, WAIT, (json) => [stateOf(json, urn)]);
 }
 
 export const readVideo: PostWire['readPrepare'] = (r, t, done) => {

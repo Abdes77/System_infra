@@ -17,6 +17,10 @@ export function at(x: unknown, ...path: (string | number)[]): unknown {
 export const textOf = (x: unknown): string | null =>
   typeof x === 'string' && x !== '' ? wellFormed(x).replaceAll('\0', '\uFFFD') : null;
 
+/** Whether `x` is a text or stands for none: what is there in another form could hide words from a person. */
+export const isTextOrNone = (x: unknown): boolean =>
+  x === undefined || x === null || typeof x === 'string';
+
 /** A whole number of 0 or more, sent as a number or in digits; null when it is none we can hold. */
 export function wholeOf(x: unknown): number | null {
   const number = typeof x === 'string' && /^\d+$/.test(x) ? Number(x) : x;
@@ -51,4 +55,13 @@ export function pageOf(
       ? links.some((link) => at(link, 'rel') === 'next')
       : items.length >= count;
   return { items, next: goesOn ? start + count : null };
+}
+
+/** The `next` of `pageOf` as text. */
+const PAGE = /^[1-9]\d{0,8}$/;
+
+/** The row a page begins at, null being the first page; null for a page that no reader named. */
+export function startOf(page: string | null): number | null {
+  if (page === null) return 0;
+  return typeof page === 'string' && PAGE.test(page) ? Number(page) : null;
 }

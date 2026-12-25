@@ -11,7 +11,7 @@ import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { readAnswer } from './errors.ts';
 import { commentOf, isPostUrn, organizationIdOf, organizationUrn } from './ids.ts';
 import { readJson } from './json.ts';
-import { at, countOf, pageOf } from './read.ts';
+import { at, countOf, pageOf, startOf } from './read.ts';
 import { get, list, record, value } from './request.ts';
 import { msOf } from './time.ts';
 
@@ -115,13 +115,6 @@ export function readNotice(body: Uint8Array): readonly CommentNotice[] | null {
   const entries = at(json, 'notifications');
   return Array.isArray(entries) ? noticesIn(entries, sharedPost).notices : [];
 }
-
-const PAGE = /^\d{1,9}$/;
-/** The row a page of the list begins at; null for a page no reader named. */
-export const startOf = (page: string | null): number | null => {
-  if (page === null) return 0;
-  return PAGE.test(page) ? Number(page) : null;
-};
 
 export const notices: NonNullable<CommentWire['notices']> = {
   request({ externalId }, since, page) {

@@ -1,13 +1,18 @@
 // Whose account a finished request acts on, so that the server can refuse one for a foreign account
 // (Q58.1108). Only the requests this package writes are known, each by host, path and method; every other
 // one is null, also when it carries an `account`, and is not sent.
+//
+// The ids of posts, comments, pictures and videos name no account. Where one of them stands in a request,
+// also beside our own organisation, the token alone is the guard, and one person's token can serve several
+// pages (`TOKEN_ALONE` in test/whole.test.ts lists them by name). So the caller takes such an id only from
+// what it stored for this very account.
 import type { PostWire, WireRequest } from '@erp/posts';
 import { ADDRESS } from './errors.ts';
 import { commentOf, isPostUrn, organizationIdOf, videoUrn } from './ids.ts';
 import { readJson } from './json.ts';
 import { at } from './read.ts';
 
-/** Members that name whom a request acts for, wherever they stand in a body. */
+/** Members that name whom a request acts for, wherever they stand in address and body. */
 const OWNERS = ['author', 'owner', 'actor', 'organizationalEntity', 'organization'];
 
 function decoded(text: string): string | null {
@@ -121,19 +126,23 @@ function placeOf(
 }
 
 /**
- * Every organisation that address and body name as the one acted for, at any depth: a change can carry an
- * author in its `$set`, several things at once one in each element. Texts are not searched.
+ * Whom address and body name as the one acted for, at any depth: a change can carry an author in its `$set`,
+ * several things at once one in each element. null stands for one who is no organisation by its number (a
+ * person, a brand, an older URN): he is not our account either. Of the other members of the query an
+ * organisation counts too. Texts are not searched.
  */
-function namedIn(query: ReadonlyMap<string, string>, body: unknown): string[] {
-  const holders: unknown[] = [body];
+function namedIn(query: ReadonlyMap<string, string>, body: unknown): (string | null)[] {
+  const holders: unknown[] = [Object.fromEntries(query), body];
   // The list grows while it is walked, so no depth is too much for it.
   for (const holder of holders) {
     if (typeof holder !== 'object' || holder === null) continue;
     for (const inner of Object.values(holder)) holders.push(inner);
   }
-  return [...query.values(), ...holders.flatMap((x) => OWNERS.map((name) => at(x, name)))]
-    .map(organizationIdOf)
-    .filter((id) => id !== null);
+  const owners = holders
+    .flatMap((x) => OWNERS.map((name) => at(x, name)))
+    .filter((x) => x !== undefined);
+  const beside = [...query.values()].filter((x) => organizationIdOf(x) !== null);
+  return [...owners, ...beside].map(organizationIdOf);
 }
 
 export const accountOf: PostWire['accountOf'] = (r) => {

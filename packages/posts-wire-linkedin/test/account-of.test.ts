@@ -149,6 +149,7 @@ describe('what a body says of another organisation is never passed over', () => 
   const answer = NAMED['an answer to a comment'] as WireRequest;
 
   it.each<[string, WireRequest, object]>([
+    ['the owner in the end of an upload', end, { finalizeUploadRequest: { owner: urn('8') } }],
     ['the author in a change', change, { patch: { $set: { author: urn('8') } } }],
     [
       'the actor in one of several answers',

@@ -6,7 +6,7 @@
 // its roles may post. What was seen so far travels in `next`. So the list is whole only when it was read to
 // `next` null.
 import { type FoundAccount, NO_ACCOUNT_FACTS, type PostWire, type WirePage } from '@erp/posts';
-import { type ErrorCode, failed, readAnswer } from './errors.ts';
+import { type ErrorCode, failed, isMessage, readAnswer } from './errors.ts';
 import { organizationIdOf } from './ids.ts';
 import { at, countOf, pageOf, textOf } from './read.ts';
 import { get, list, value } from './request.ts';
@@ -116,7 +116,7 @@ function lookedUp(json: unknown, id: string): { entry: unknown } | { status: num
   }
   const status = at(error, 'status');
   if (entry !== undefined || typeof status !== 'number') return null;
-  if (typeof at(error, 'message') !== 'string') return null;
+  if (!isMessage(at(error, 'message'))) return null;
   return said === undefined || said === status ? { status } : null;
 }
 

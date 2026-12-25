@@ -13,7 +13,7 @@ import {
   type WireResponse,
   type WireWait,
 } from '@erp/posts';
-import { UPLOAD_HOST } from './constants.ts';
+import { MAX_ADDRESS, UPLOAD_HOST } from './constants.ts';
 import { classify, failed, readAnswer } from './errors.ts';
 import { imageUrn, organizationUrn } from './ids.ts';
 import { at } from './read.ts';
@@ -22,7 +22,6 @@ import { instantOf, linkedInInstant, msOf } from './time.ts';
 
 /** The most bytes of a file in one request, as `wire.ts` allows. */
 const MAX_UPLOAD = 6_291_456;
-const MAX_ADDRESS = 8_000;
 export const DAY = 86_400_000;
 /** LinkedIn names no rhythm: two minutes in all. */
 const WAIT: WireWait = { kind: 'wait', ms: 5_000, most: 24 };
@@ -147,11 +146,9 @@ function started(r: WireResponse, t: SendPlan, done: Prepared, i: number): WireA
 
 type State = 'ready' | 'waiting' | 'failed' | 'unknown';
 
-/** A state nobody named, an entry among the errors and a picture that is missing are all `unknown`. */
-function stateOf(json: unknown, urn: string): State {
-  const found = at(json, 'results', urn);
-  if (at(json, 'errors', urn) !== undefined || at(found, 'id') !== urn) return 'unknown';
-  switch (at(found, 'status')) {
+/** What LinkedIn says of the picture or the video `urn`; about another one, or in a state nobody named, `unknown`. */
+export function stateOf(found: unknown, urn: string): State {
+  switch (at(found, 'id') === urn ? at(found, 'status') : undefined) {
     case 'AVAILABLE':
       return 'ready';
     case 'PROCESSING':
@@ -164,17 +161,28 @@ function stateOf(json: unknown, urn: string): State {
   }
 }
 
-function asked(r: WireResponse, t: SendPlan, done: Prepared): WireAnswer<Prepared | WireWait> {
-  const answer = readAnswer(r, 'file_state', [200], (json) =>
-    imagesOf(t, done).map((urn) => stateOf(json, urn)),
-  );
+/** The answer to the question whether the files of a post are ready: `states` finds what it says of each. */
+export function readStates(
+  r: WireResponse,
+  done: Prepared,
+  wait: WireWait,
+  states: (json: unknown) => readonly State[],
+): WireAnswer<Prepared | WireWait> {
+  const answer = readAnswer(r, 'file_state', [200], states);
   if (!answer.ok) return answer;
-  const states = answer.value;
-  if (states.includes('unknown')) return failed('unclear', 'strange_answer');
-  if (states.includes('failed')) return failed('refused', 'media');
-  if (states.includes('waiting')) return { ok: true, value: WAIT };
+  if (answer.value.includes('unknown')) return failed('unclear', 'strange_answer');
+  if (answer.value.includes('failed')) return failed('refused', 'media');
+  if (answer.value.includes('waiting')) return { ok: true, value: wait };
   return { ok: true, value: keep(done, { ready: '1' }) };
 }
+
+const asked = (r: WireResponse, t: SendPlan, done: Prepared) =>
+  readStates(r, done, WAIT, (json) =>
+    imagesOf(t, done).map((urn) =>
+      // An entry among the errors is no state, also beside one among the results.
+      at(json, 'errors', urn) === undefined ? stateOf(at(json, 'results', urn), urn) : 'unknown',
+    ),
+  );
 
 export const readPrepare: PostWire['readPrepare'] = (r, t, done) => {
   try {

@@ -40,6 +40,8 @@ const REQUEST = ['method', 'url', 'headers', 'body', 'bodyOf', 'account', 'uploa
 const CLASSES = ['refused', 'later', 'sign_in', 'not_found', 'unclear'];
 const HTML = '<!DOCTYPE html><html><body><h1>Sorry, something went wrong.</h1></body></html>';
 const NO_JSON = ['OK', HTML];
+/** Whole JSON in which no member can stand. */
+const NO_OBJECT = ['null', 'true', '0', '"OK"', '[]', '[{}]', '[null]'];
 
 function check(holds: boolean, problem: string): asserts holds {
   if (!holds) throw new Error(problem);
@@ -445,6 +447,11 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
     });
   } else {
     add('a body of {} is unclear', () => allUnclear((s) => withBody(s, '{}')));
+    add('whole JSON that is no object is unclear', () => {
+      for (const text of NO_OBJECT) allUnclear((s) => withBody(s, text));
+      // Everything that must be there, in a list around it.
+      allUnclear((s) => (isObject(s.text) ? withBody(s, `[${s.text}]`) : []));
+    });
   }
   if (isNotice) return cases;
 

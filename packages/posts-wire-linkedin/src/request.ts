@@ -4,7 +4,7 @@
 // nothing of what was handed in. An upload goes to an address of LinkedIn's own and is not written here.
 import { list, literal, record, value, type Written } from '@erp/linkedin-restli';
 import type { WireRequest } from '@erp/posts';
-import { API_VERSION, HOST } from './constants.ts';
+import { API_VERSION, HOST, MAX_ADDRESS } from './constants.ts';
 import { organizationUrn } from './ids.ts';
 import { hasHalfCharacter } from './json.ts';
 
@@ -13,7 +13,6 @@ export { list, record, value, type Written };
 
 /** The header `authorization` of every request that carries the credential. */
 export const TOKEN = 'Bearer {{secret:oauthAccessToken}}';
-const MAX_ADDRESS = 8_000;
 /** The contract's limit for a body that names no other. */
 const MAX_BODY = 262_144;
 

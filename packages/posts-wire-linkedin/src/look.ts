@@ -6,7 +6,7 @@ import type { LookAnswer, LookPost, PostWire, SendPlan, WireAnswer } from '@erp/
 import { failed, readAnswer } from './errors.ts';
 import { isPostUrn, organizationUrn } from './ids.ts';
 import { fromLittle } from './little.ts';
-import { at, countOf, pageOf, textOf } from './read.ts';
+import { at, countOf, isTextOrNone, pageOf, startOf, textOf } from './read.ts';
 import { finder, get, type Path, value } from './request.ts';
 import { linkedInInstant, msOf } from './time.ts';
 
@@ -14,19 +14,11 @@ import { linkedInInstant, msOf } from './time.ts';
 const SLACK = 120_000;
 /** Entries asked for on a page; LinkedIn gives at most 100. */
 const MOST = 50;
-/** A step names the first row of a page, as `next` wrote it. */
-const START = /^[1-9]\d{0,8}$/;
 
 /** `/rest/posts/<urn>`; a TypeError for what is no id of a post. */
 export function postPath(id: string): Path {
   if (!isPostUrn(id)) throw new TypeError('a post must be named by its URN');
   return ['rest', 'posts', value(id)];
-}
-
-/** The first row a step asks for; null for a step no reader named. */
-function startOf(step: string | null): number | null {
-  if (step === null) return 0;
-  return typeof step === 'string' && START.test(step) ? Number(step) : null;
 }
 
 /** The first instant at which the post looked for can have been made. */
@@ -94,8 +86,8 @@ const urlOf = (id: string): string => `https://www.linkedin.com/feed/update/${id
 const OLDER_AUTHOR = /^urn:li:(?!person:|member:|user:)[a-z]+:(\d{1,25})$/;
 
 /**
- * Whether the author read back may be the account. The address of a look by id names no organisation, and one
- * person's sign-in can serve several pages. A missing author says nothing against it.
+ * Whether the author read back may be the account: one person's sign-in can serve several pages, and no id of
+ * LinkedIn's names its page. A missing author says nothing against it.
  */
 export function mayBeBy(author: unknown, account: string): boolean {
   if (author === undefined || author === null) return true;
@@ -181,18 +173,26 @@ const isOlder = (post: unknown, since: number): boolean => {
   return time !== null && msOf(time) < since;
 };
 
-/** One entry; null when its id cannot be read or nobody named its state. */
-function postIn(entry: unknown, code: string | null): LookPost | null {
+/**
+ * One entry; null when its id, its words or its link cannot be read, when nobody named its state, or when
+ * another than the account wrote it: that is no answer to our question, and an id taken from it would be
+ * changed and removed as ours.
+ */
+function postIn(entry: unknown, { account, linkCode }: SendPlan): LookPost | null {
   const externalId = at(entry, 'id');
   const state = stateOf(entry);
   if (!isPostUrn(externalId) || state === null) return null;
-  const text = fromLittle(textOf(at(entry, 'commentary')) ?? '');
+  if (!mayBeBy(at(entry, 'author'), account.externalId)) return null;
+  const commentary = at(entry, 'commentary');
+  const source = at(entry, 'content', 'article', 'source');
+  if (!isTextOrNone(commentary) || !isTextOrNone(source)) return null;
+  const text = fromLittle(textOf(commentary) ?? '');
   return {
     externalId,
     state,
     url: urlOf(externalId),
     text,
-    link: textOf(at(entry, 'content', 'article', 'source')) ?? linkIn(text, code),
+    link: textOf(source) ?? linkIn(text, linkCode),
     at: timeOf(entry),
     // LinkedIn names no app.
     ours: null,
@@ -206,7 +206,7 @@ function listed(json: unknown, t: SendPlan, start: number): LookAnswer | null {
   const posts: LookPost[] = [];
   for (const entry of page.items) {
     if (isLeftOut(entry)) continue;
-    const post = postIn(entry, t.linkCode);
+    const post = postIn(entry, t);
     if (post !== null) posts.push(post);
     // It may be the post that was lost, and "not found" would lead a person to send that one again. An
     // older one is not, and one old entry must not spoil every look.

@@ -262,6 +262,39 @@ describe('the borders of the parts', () => {
     expect(read(65, small(65))).toStrictEqual(failed('unclear', 'strange_answer'));
   });
 
+  it('of 64, with the longest token and etags that are taken, can still be put together', () => {
+    const instructions = Array.from({ length: 64 }, (_, i) => ({
+      uploadUrl: address(i),
+      firstByte: i,
+      lastByte: i,
+    }));
+    const t = plan(64);
+    // Signs that take the most bytes in the body of the finish, against letters.
+    for (const sign of ['\u0001', '"', '\\', 'é', '\u{1F600}', 'x']) {
+      const longest = (take: (count: number) => boolean) => {
+        let [most, over] = [0, 8_001];
+        while (over - most > 1) {
+          const middle = Math.floor((most + over) / 2);
+          if (take(middle)) most = middle;
+          else over = middle;
+        }
+        return sign.repeat(most);
+      };
+      const start = (uploadToken: string) =>
+        readPrepare(startedWith(instructions, { uploadToken }), t, EMPTY);
+      const token = longest((n) => start(sign.repeat(n)).ok);
+      const said = start(token);
+      let done = said.ok ? (said.value as Prepared) : EMPTY;
+      const etag = longest((n) => readPrepare(bare(200, { etag: sign.repeat(n) }), t, done).ok);
+      expect(etag.length).toBeGreaterThan(300);
+      for (let i = 0; i < 64; i += 1) {
+        const sent = readPrepare(bare(200, { etag }), t, done);
+        if (sent.ok) done = sent.value as Prepared;
+      }
+      expect(prepare(t, done)?.url).toMatch(/finalizeUpload$/);
+    }
+  });
+
   it.each([
     'https://uploads.example.invalid/dms-uploads/a',
     'http://www.linkedin.com/dms-uploads/a',

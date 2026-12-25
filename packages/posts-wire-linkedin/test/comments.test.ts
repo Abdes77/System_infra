@@ -179,6 +179,8 @@ describe('the list of comments', () => {
     ['actor', { actor: undefined }],
     ['time', { created: {} }],
     ['any URN', { commentUrn: undefined, object: undefined }],
+    ['one id alone', { commentUrn: urn(ACTIVITY, 9) }],
+    ['words that are a text', { message: { text: ['Words'] } }],
   ])('an entry without %s makes the page unclear', (_name, more) => {
     expect(read(paged([comment(1), comment(2, more)]))).toMatchObject(lost);
   });

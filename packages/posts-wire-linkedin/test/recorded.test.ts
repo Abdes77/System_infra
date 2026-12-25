@@ -1,21 +1,13 @@
 // @vitest-environment node
 // The KPI TPO11-K1: every request and notice of the package against what LinkedIn's pages show. The cases
 // are made by `recorded/run.ts`; `recorded/open.json` names exactly what no step has built yet.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { filesOf, RECORDED } from './recorded/files.ts';
 import { KEYS } from './recorded/keys.ts';
 import { REQUESTS } from './recorded/requests.ts';
 import { type Case, casesOf } from './recorded/run.ts';
-
-const root = join(dirname(fileURLToPath(import.meta.url)), 'recorded');
-
-function filesOf(key: string): Record<string, string> {
-  const dir = join(root, key);
-  const names = existsSync(dir) ? readdirSync(dir) : [];
-  return Object.fromEntries(names.map((name) => [name, readFileSync(join(dir, name), 'utf8')]));
-}
 
 const byKey = KEYS.flatMap((key) => {
   const entry = REQUESTS[key];
@@ -25,13 +17,13 @@ const byKey = KEYS.flatMap((key) => {
 for (const { name, run } of byKey.flat()) it(name, run);
 
 it('open.json holds exactly the keys that are not built', () => {
-  const open: unknown = JSON.parse(readFileSync(join(root, 'open.json'), 'utf8'));
+  const open: unknown = JSON.parse(readFileSync(join(RECORDED, 'open.json'), 'utf8'));
   const missing = KEYS.filter((key) => REQUESTS[key] === undefined);
   expect([...(open as string[])].sort()).toEqual([...missing].sort());
 });
 
 it('every folder of recorded answers belongs to a key that is judged', () => {
-  const folders = readdirSync(root, { withFileTypes: true }).filter((f) => f.isDirectory());
+  const folders = readdirSync(RECORDED, { withFileTypes: true }).filter((f) => f.isDirectory());
   expect(folders.map((f) => f.name).filter((name) => !Object.hasOwn(REQUESTS, name))).toEqual([]);
 });
 

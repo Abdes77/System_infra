@@ -28,7 +28,7 @@ export const organizationIdOf = (urn: unknown): string | null =>
 /** Whether `x` is the id of a post: the URN of a `share` or a `ugcPost`. */
 export const isPostUrn = (x: unknown): x is string => found(POST, x) !== null;
 
-export interface CommentId {
+interface CommentId {
   /** The long form without a blank: `urn:li:comment:(urn:li:activity:<digits>,<digits>)`. */
   urn: string;
   /** The URN of what the comment stands under. */

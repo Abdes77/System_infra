@@ -274,6 +274,7 @@ const OPEN_NEW = 'answer-open.json with unknown members is read the same';
 const HALF = 'half a body is unclear';
 const NO_JSON = 'a body that is no JSON is unclear';
 const EMPTY = 'a body of {} is unclear';
+const NO_OBJECT = 'whole JSON that is no object is unclear';
 const EMPTY_GOOD = 'a body of {} is read as the good answer';
 const HTML_400 = 'a status 400 with a page of HTML is unclear';
 const factsOf = (name: string) => `${name} names its page and day`;
@@ -294,13 +295,13 @@ const AFTER = [
 
 describe('passes when all is right', () => {
   it.each<[string, Made, number]>([
-    ['a request with a body', body, 34],
-    ['one with its id in a header', header, 34],
-    ['a part of a video', part, 34],
-    ['one of STATUS_ONLY with 204', remove, 33],
-    ['one of STATUS_ONLY with 201 and a file', upload, 33],
+    ['a request with a body', body, 35],
+    ['one with its id in a header', header, 35],
+    ['a part of a video', part, 35],
+    ['one of STATUS_ONLY with 204', remove, 34],
+    ['one of STATUS_ONLY with 201 and a file', upload, 34],
     ['video.finish', finish, 33],
-    ['a notice', notice, 8],
+    ['a notice', notice, 9],
   ])('%s, in as many cases of different names as the KPI counts', (_name, made, least) => {
     expect(failing(made)).toEqual([]);
     const names = casesOf(made.key, made.entry, made.files).map((c) => c.name);
@@ -325,11 +326,12 @@ describe('passes when all is right', () => {
       HALF,
       NO_JSON,
       EMPTY,
+      NO_OBJECT,
       ...AFTER,
     ]);
     const facts = ['answer.json', 'error-invalid.json', 'request.json'].map(factsOf);
     const start = [FILES, ...facts, BUILT, DONE, ERR];
-    expect(namesOf(remove)).toEqual([...start, HALF, NO_JSON, EMPTY, ...AFTER]);
+    expect(namesOf(remove)).toEqual([...start, HALF, NO_JSON, EMPTY, NO_OBJECT, ...AFTER]);
     expect(namesOf(finish)).toEqual([...start, HALF, NO_JSON, EMPTY_GOOD, ...AFTER]);
     expect(namesOf(notice)).toEqual([
       FILES,
@@ -340,6 +342,7 @@ describe('passes when all is right', () => {
       HALF,
       NO_JSON,
       EMPTY,
+      NO_OBJECT,
     ]);
   });
 
@@ -824,6 +827,14 @@ describe('an answer that is misread', () => {
     expect(failing(made)).toEqual([HALF]);
   });
 
+  it('a good answer in a list of one, believed for what stands in it', () => {
+    const isListed = (r: WireResponse) => {
+      const json = readJson(r.body);
+      return r.status === 200 && Array.isArray(json) && at(json, 0, 'elements') !== undefined;
+    };
+    expect(failing(readerOf(body, isListed, asDone))).toEqual([NO_OBJECT]);
+  });
+
   it('a body cut in the middle, believed for how it begins', () => {
     const long = text(good('done')).length;
     const when = (r: WireResponse) =>
@@ -844,6 +855,9 @@ describe('an answer that is misread', () => {
     ['a word', (r) => r.status === 200 && starts(r, 'O'), NO_JSON],
     ['a page of HTML', (r) => r.status === 200 && starts(r, '<'), NO_JSON],
     ['{}', (r) => r.status === 200 && isBraces(r), EMPTY],
+    ['null', (r) => r.status === 200 && starts(r, 'n'), NO_OBJECT],
+    ['a number', (r) => r.status === 200 && starts(r, '0'), NO_OBJECT],
+    ['a list', (r) => r.status === 200 && starts(r, '['), NO_OBJECT],
     ['a page of HTML with 400', (r) => r.status === 400 && starts(r, '<'), HTML_400],
   ])('%s believed, refused or thrown at', (_name, when, name) => {
     const throws = () => {
@@ -863,6 +877,7 @@ describe('an answer that is misread', () => {
         HALF,
         NO_JSON,
         EMPTY,
+        NO_OBJECT,
         statusOf(202),
       ]);
     }
@@ -994,6 +1009,7 @@ describe('a notice', () => {
       HALF,
       NO_JSON,
       EMPTY,
+      NO_OBJECT,
     ]);
   });
 });

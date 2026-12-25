@@ -7,7 +7,7 @@ import { HOST } from './constants.ts';
 import { readJson } from './json.ts';
 import { at } from './read.ts';
 
-/** Every code of the package. A step that needs one more adds it here. */
+/** Every code of the package: a closed list, and a new one is added here. */
 export const CODES = [
   'signed_out',
   'no_right',
@@ -100,11 +100,17 @@ export function aboutOf(sent: WireRequest): About {
   return other;
 }
 
+/**
+ * Whether `x` can be the message of an error: a text. One of digits alone is none, for `readJson` gives a bare
+ * number that is too long as a text too.
+ */
+export const isMessage = (x: unknown): x is string => typeof x === 'string' && !/^-?\d+$/.test(x);
+
 /** LinkedIn's error in the body of an answer; null when it is none, whatever else it is. */
 function errorBody(r: WireResponse): { code: unknown; message: string } | null {
   const json = readJson(r.body);
   const message = at(json, 'message');
-  if (at(json, 'status') !== r.status || typeof message !== 'string') return null;
+  if (at(json, 'status') !== r.status || !isMessage(message)) return null;
   return { code: at(json, 'code'), message };
 }
 

@@ -10,8 +10,8 @@ import { isReadable, readAnswer } from './errors.ts';
 import { commentOf, isPostUrn, organizationIdOf, organizationUrn } from './ids.ts';
 import { mayBeBy } from './look.ts';
 import { names } from './names.ts';
-import { notices, readNotice, startOf, verifyNotice } from './notice.ts';
-import { at, countOf, pageOf, textOf } from './read.ts';
+import { notices, readNotice, verifyNotice } from './notice.ts';
+import { at, countOf, isTextOrNone, pageOf, startOf, textOf } from './read.ts';
 import { get, post as send, value } from './request.ts';
 import { linkedInInstant } from './time.ts';
 
@@ -40,7 +40,8 @@ const under = (urn: string) => ['rest', 'socialActions', value(urn), 'comments']
 
 /**
  * One comment of an answer; null when it cannot be read. Without id, author or time none is believed: an own
- * answer taken for a stranger's would be answered again. The author's name is asked apart (`names`).
+ * answer taken for a stranger's would be answered again. Nor is one with two ids, for the answer would go
+ * under either. The author's name is asked apart (`names`).
  */
 function foundIn(
   entry: unknown,
@@ -59,7 +60,8 @@ function foundIn(
   const comment =
     commentOf(at(entry, 'commentUrn')) ??
     commentOf(`urn:li:comment:(${textOf(at(entry, 'object'))},${id})`);
-  if (comment === null) return null;
+  const words = at(entry, 'message', 'text');
+  if (comment === null || comment.id !== id || !isTextOrNone(words)) return null;
   return {
     externalId: comment.urn,
     postExternalId,
@@ -67,7 +69,7 @@ function foundIn(
     authorRef: actor,
     authorName: null,
     // A comment can hold a picture and no words.
-    text: textOf(at(entry, 'message', 'text')) ?? '',
+    text: textOf(words) ?? '',
     at: time,
     // By who wrote it, also where a member wrote for the organisation; its older URN counts too.
     own: mayBeBy(actor, account.externalId),

@@ -290,6 +290,16 @@ describe('the rules before the table', () => {
     expect(classify(r, 'post')).toEqual(error(UNCLEAR));
   });
 
+  it('a message that is a bare number, however long, is none', () => {
+    for (const message of ['7', '18446744073709551616', `-1${'0'.repeat(400)}`]) {
+      for (const status of [401, 403, 404, 429]) {
+        const r = answer(status, `{"status":${status},"message":${message}}`);
+        expect(classify(r, 'look')).toEqual(error(UNCLEAR));
+        expect(isReadable(r)).toBe(false);
+      }
+    }
+  });
+
   it('every other member may be missing or strange', () => {
     const r = told(401, { serviceErrorCode: 'x', code: [1], more: null, message: '' });
     expect(isReadable(r)).toBe(true);

@@ -1,8 +1,16 @@
 // @vitest-environment node
 // Nothing of a post is lost on the way. The shared contract compares the text, the link with its title and
 // the files with their order; it still passes when a wire drops an alternative text. Whoever adds a form of
-// a post adds it to the table here.
-import type { Prepared, SendPlan, WireRequest, WireResponse } from '@erp/posts';
+// a post adds it to the table here; a form of the rules without a row fails.
+import {
+  formOf,
+  type PostForm,
+  type Prepared,
+  rulesOf,
+  type SendPlan,
+  type WireRequest,
+  type WireResponse,
+} from '@erp/posts';
 import { describe, expect, it } from 'vitest';
 import { bare, json, mediaOf, planOf } from '../../posts/test/walk/run.ts';
 import { prepare, publish, readPrepare } from '../src/post.ts';
@@ -23,14 +31,33 @@ const film = mediaOf({
   alt: 'Alternative text of the film',
 });
 
-/** The table of the forms. */
-const FORMS: Readonly<Record<string, Partial<SendPlan>>> = {
-  'a link': { link },
-  'an article with a picture': { link, media: pictures(1) },
-  'one picture': { media: pictures(1) },
-  'two pictures': { media: pictures(2) },
-  'ten pictures': { media: pictures(10) },
-};
+const TEXT = 'Words of the post (the first) #carried';
+const linkedText = `${TEXT} ${link.url}`;
+
+/** The table of the forms: each without a link, and with one where the rules put it. */
+const FORMS: Readonly<Record<PostForm, Record<'alone' | 'linked', readonly Partial<SendPlan>[]>>> =
+  {
+    text: { alone: [{ text: TEXT }], linked: [{ text: TEXT, link }] },
+    picture: {
+      alone: [{ text: TEXT, media: pictures(1) }],
+      linked: [{ text: TEXT, link, media: pictures(1) }],
+    },
+    pictures: {
+      alone: [2, 10].map((count) => ({ text: TEXT, media: pictures(count) })),
+      linked: [2, 10].map((count) => ({ text: linkedText, media: pictures(count) })),
+    },
+    video: {
+      alone: [
+        { text: TEXT, media: [film] },
+        { text: TEXT, media: [film], title: 'The title of the film' },
+      ],
+      linked: [{ text: linkedText, media: [film], title: 'The title of the film' }],
+    },
+  };
+const ROWS = Object.entries(FORMS).flatMap(([form, { alone, linked }]) => [
+  ...alone.map((more) => ({ form: form as PostForm, how: 'without a link', more })),
+  ...linked.map((more) => ({ form: form as PostForm, how: 'with a link', more })),
+]);
 
 /** Every request of the post, from the plan to the post itself. */
 function requestsOf(t: SendPlan, make: Publish): WireRequest[] {
@@ -76,6 +103,12 @@ function videoAnswer(r: WireRequest): WireResponse {
   return json(200, { value: { video: VIDEO, uploadToken: '', uploadInstructions } });
 }
 
+/** The words a `commentary` shows, read here and not by `src/little.ts`: one mistake must not hide the other. */
+const shownBy = (commentary: string): string =>
+  commentary
+    .replace(/\{hashtag\|\\?([#＃])\|([^}]*)\}/g, '$1$2')
+    .replace(/\\([\\|{}@[\]()<>#*_~])/g, '$1');
+
 /** The same for a video: its parts side by side are the file, and the post names it with its texts. */
 function lostOfVideo(t: SendPlan, requests: readonly WireRequest[]): string[] {
   const problems: string[] = [];
@@ -83,7 +116,7 @@ function lostOfVideo(t: SendPlan, requests: readonly WireRequest[]): string[] {
   const media = JSON.parse(requests.at(-1)?.body as string).content?.media;
   if (media?.id !== VIDEO) problems.push('video');
   if (media?.altText !== video?.alt) problems.push('alternative text 1');
-  if (media?.title !== t.title) problems.push('video title');
+  if (media?.title !== (t.title ?? undefined)) problems.push('video title');
   let end = 0;
   for (const r of requests) {
     if (r.bodyOf === undefined) continue;
@@ -96,9 +129,9 @@ function lostOfVideo(t: SendPlan, requests: readonly WireRequest[]): string[] {
 
 /** What of the plan is not in the requests, or stands there wrongly; empty when nothing is lost. */
 function lost(t: SendPlan, requests: readonly WireRequest[]): string[] {
-  if (t.media[0]?.kind === 'video') return lostOfVideo(t, requests);
-  const problems: string[] = [];
   const post = JSON.parse(requests.at(-1)?.body as string);
+  const problems = shownBy(post.commentary ?? '') === t.text ? [] : ['text'];
+  if (t.media[0]?.kind === 'video') return [...problems, ...lostOfVideo(t, requests)];
   const content = post.content ?? {};
   if (t.link !== null) {
     if (content.article?.source !== t.link.url) problems.push('link');
@@ -128,44 +161,78 @@ function lost(t: SendPlan, requests: readonly WireRequest[]): string[] {
   return problems;
 }
 
+type Drop = (post: Post, content: Content) => void;
 /** A wire that changes the post before it goes out. */
 const dropping =
-  (drop: (content: Content) => void): Publish =>
+  (drop: Drop): Publish =>
   (plan, done, key) => {
     const r = publish(plan, done, key);
-    const made = JSON.parse(r.body as string);
-    drop(made.content);
+    const made: Post = JSON.parse(r.body as string);
+    drop(made, made.content ?? {});
     return { ...r, body: JSON.stringify(made) };
   };
 
-describe('a video with its title', () => {
-  const t = planOf('1000001', { media: [film], title: 'The title of the film' });
+/** What can be lost of `t`, each with the problem it has to be found by. */
+function plantedFor(t: SendPlan): [string, Drop][] {
+  const planted: [string, Drop][] = [
+    ['text', (post) => delete post.commentary],
+    ['text', (post) => Object.assign(post, { commentary: `${post.commentary}.` })],
+  ];
+  if (t.link !== null) {
+    planted.push(['link', (_, c) => delete c.article?.source]);
+    planted.push(['title', (_, c) => delete c.article?.title]);
+  }
+  if (t.media.length > 0) {
+    planted.push([
+      'alternative text 1',
+      (_, c) => {
+        delete c.article?.thumbnailAltText;
+        delete c.media?.altText;
+        delete c.multiImage?.images[0]?.altText;
+      },
+    ]);
+    planted.push([
+      t.media[0]?.kind === 'video' ? 'video' : 'picture 1',
+      (_, c) => {
+        delete c.article?.thumbnail;
+        delete c.media;
+        c.multiImage?.images.shift();
+      },
+    ]);
+  }
+  if (t.media.length > 1) planted.push(['picture 1', (_, c) => c.multiImage?.images.reverse()]);
+  if (t.title !== null) planted.push(['video title', (_, c) => delete c.media?.title]);
+  return planted;
+}
 
-  it('carries everything', () => {
-    expect(lost(t, requestsOf(t, publish))).toStrictEqual([]);
-  });
+describe('the table of the forms', () => {
+  const { link: places, video, pictures: some } = rulesOf('linkedin');
 
-  it('fails for a wire that drops something', () => {
-    const planted: [string, (content: Content) => void][] = [
-      ['video', (c) => delete c.media],
-      ['alternative text 1', (c) => delete c.media?.altText],
-      ['video title', (c) => delete c.media?.title],
-    ];
-    for (const [what, drop] of planted) {
-      expect(lost(t, requestsOf(t, dropping(drop))), what).toContain(what);
+  it('has a row for every form of the rules, without a link and with one', () => {
+    expect(Object.keys(FORMS).sort()).toEqual(Object.keys(places).sort());
+    for (const { alone, linked } of Object.values(FORMS)) {
+      expect(alone.length).toBeGreaterThan(0);
+      expect(linked.length).toBeGreaterThan(0);
     }
-    const requests = requestsOf(t, publish);
-    const last = requests.findLast((r) => r.bodyOf);
-    expect(
-      lost(
-        t,
-        requests.filter((r) => r !== last),
-      ),
-    ).toContain('upload');
+    // The largest number of pictures too, and a video, as long as the rules allow them.
+    expect(FORMS.pictures.alone.map(({ media = [] }) => media.length)).toContain(some?.max);
+    expect(video).not.toBeNull();
   });
+
+  it.each(ROWS)(
+    '$form $how is of that form, the link where the rules put it',
+    ({ form, how, more }) => {
+      const t = planOf('1000001', more);
+      expect(formOf(t.media)).toBe(form);
+      const isField = t.link?.url === link.url && !t.text.includes(link.url);
+      const isInText = t.link === null && t.text.includes(link.url);
+      if (how === 'without a link') expect([isField, isInText]).toEqual([false, false]);
+      else expect({ field: isField, in_text: isInText }).toMatchObject({ [places[form]]: true });
+    },
+  );
 });
 
-describe.each(Object.entries(FORMS))('%s', (_name, more) => {
+describe.each(ROWS)('$form $how', ({ more }) => {
   const t = planOf('1000001', more);
 
   it('carries everything', () => {
@@ -173,43 +240,18 @@ describe.each(Object.entries(FORMS))('%s', (_name, more) => {
   });
 
   it('fails for a wire that drops something', () => {
-    const planted: [string, (content: Content) => void][] = [];
-    if (t.link !== null) {
-      planted.push(['link', (c) => delete c.article?.source]);
-      planted.push(['title', (c) => delete c.article?.title]);
-    }
-    if (t.media.length > 0) {
-      planted.push([
-        'alternative text 1',
-        (c) => {
-          delete c.article?.thumbnailAltText;
-          delete c.media?.altText;
-          delete c.multiImage?.images[0]?.altText;
-        },
-      ]);
-      planted.push([
-        'picture 1',
-        (c) => {
-          delete c.article?.thumbnail;
-          delete c.media;
-          c.multiImage?.images.shift();
-        },
-      ]);
-    }
-    if (t.media.length > 1) {
-      planted.push(['picture 1', (c) => c.multiImage?.images.reverse()]);
-    }
-    expect(planted.length).toBeGreaterThan(0);
-    for (const [what, drop] of planted) {
-      const wrong: Publish = (plan, done, key) => {
-        const r = publish(plan, done, key);
-        const made = JSON.parse(r.body as string);
-        drop(made.content);
-        return { ...r, body: JSON.stringify(made) };
-      };
-      expect(lost(t, requestsOf(t, wrong)), what).toContain(what);
+    for (const [what, drop] of plantedFor(t)) {
+      expect(lost(t, requestsOf(t, dropping(drop))), what).toContain(what);
     }
   });
+});
+
+it('a video that lacks its last part fails', () => {
+  const t = planOf('1000001', { text: TEXT, media: [film] });
+  const requests = requestsOf(t, publish);
+  const last = requests.findLast((r) => r.bodyOf);
+  const others = requests.filter((r) => r !== last);
+  expect(lost(t, others)).toStrictEqual(['upload']);
 });
 
 describe('a wire that sends a file twice or not at all', () => {
@@ -227,6 +269,10 @@ describe('a wire that sends a file twice or not at all', () => {
   });
 });
 
+interface Post {
+  commentary?: string;
+  content?: Content;
+}
 interface Content {
   article?: { source?: string; title?: string; thumbnail?: string; thumbnailAltText?: string };
   media?: { altText?: string; title?: string };

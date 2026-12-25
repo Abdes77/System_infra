@@ -10,6 +10,10 @@ import { del, patch } from './request.ts';
  * required in order to re-attempt publishing": a change could bring up a post that was given up and has been
  * sent anew.
  *
+ * The address names no account, and the token of a person who administers several pages lets the change
+ * through for each of them. So the id comes from a target of this very account; one that a person typed is
+ * looked at first, for that look compares the author.
+ *
  * After an `unclear` answer a look by the id settles nothing, for `published` says that the post stands and
  * not with which text. The caller either reads the text in the list (`LookPost.text` of the entry with this
  * id, by a look with `externalId` null and the post's `sentAt`), or sends the newest whole text again: never
@@ -23,6 +27,9 @@ export const edit: NonNullable<PostWire['edit']> = (account, externalId, text) =
   return patch(postPath(externalId), body, account.externalId);
 };
 
-/** A second removal is answered by 204 again, so "it is gone" and "I removed it" look alike. */
+/**
+ * A second removal is answered by 204 again, so "it is gone" and "I removed it" look alike. Whose post it is
+ * the address does not say either: an id that a person typed is removed only after a look called it `published`.
+ */
 export const remove: NonNullable<PostWire['remove']> = (account, externalId) =>
   del(postPath(externalId), account.externalId);
