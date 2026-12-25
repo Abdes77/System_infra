@@ -200,6 +200,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     named: false,
     made: new Set(),
     standing: new Set(),
+    /** Posts a delete was sent for that was done, or that nobody knows the end of. */
+    deleted: new Set(),
     strange: new Map(),
     answers: new Map(),
   };
@@ -361,7 +363,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     url: env[PREFIX + name],
   });
   const link = () => ({ url: env[`${PREFIX}LINK_URL`], title: null });
-  const long = (start, length) => `${start} ${'test '.repeat(length)}`.slice(0, length);
+  /** Exactly `length` characters; the last one is no blank, which could be cut away on the way. */
+  const long = (start, length) => `${`${start} ${'test '.repeat(length)}`.slice(0, length - 1)}.`;
 
   /** The plans of all posts, made before the first is sent. */
   function plans() {
@@ -454,10 +457,17 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       if (!mayMake()) return null;
       const found = list.posts.some((post) => post.name === id);
       const settled = byId.state === 'published' || byId.state === 'refused';
-      if (found && (settled || time() >= until)) return { ...byId, posts: list.posts };
-      if (time() >= until) {
-        fail(`a post was not found by the list within five minutes: ${id}`);
-        halt('not_found_in_list');
+      const isOver = time() >= until;
+      if (found && (settled || (isOver && byId.state !== null))) {
+        return { ...byId, posts: list.posts };
+      }
+      if (isOver) {
+        fail(
+          found
+            ? `a post did not answer by its id within five minutes: ${id}`
+            : `a post was not found by the list within five minutes: ${id}`,
+        );
+        halt(found ? 'not_found_by_id' : 'not_found_in_list');
         return null;
       }
       await wait(BETWEEN_LOOKS);
@@ -501,12 +511,21 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     for (let again = 0; ; again++) {
       const request = wire.remove(account, id);
       const response = await ask(request);
-      if (response === null) return { ok: false, why: 'lost' };
+      if (response === null) {
+        state.deleted.add(id);
+        return { ok: false, why: 'lost' };
+      }
       const error = wire.errorOf(response, request);
-      if (error === null) return { ok: true, gone: false };
+      if (error === null) {
+        state.deleted.add(id);
+        return { ok: true, gone: false };
+      }
       if (error.class === 'not_found') return { ok: true, gone: true };
       if (error.class !== 'later' || again >= DELETES_AGAIN) {
-        if (error.class === 'unclear') state.lost = true;
+        if (error.class === 'unclear') {
+          state.lost = true;
+          state.deleted.add(id);
+        }
         return { ok: false, why: error.code };
       }
       await sleep(error.retryAfterMs ?? MINUTE);
@@ -520,6 +539,17 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       done = await remove(id);
     } catch (error) {
       done = { ok: false, why: codeOf(error) };
+    }
+    if (done.gone && state.standing.has(id) && !state.deleted.has(id)) {
+      // Made, and not there at its first delete: it may only not be there yet. So it is a lost one,
+      // which `findLost` looks for.
+      state.standing.delete(id);
+      state.made.delete(id);
+      state.lost = true;
+      state.openCreate = true;
+      fail(`a post was not there when it was deleted: ${id}`);
+      halt('gone_too_early');
+      return { ok: false, why: 'gone_too_early' };
     }
     if (done.ok) state.standing.delete(id);
     else {
@@ -621,11 +651,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     if (made.kind !== 'made') return taken('offer_button', made);
     const seen = await watch(made.id);
     if (!seen) return;
-    if (seen.state === null) answer('offer_button', unclear(seen.error?.code ?? 'not_found'));
-    else {
-      const kept = seen.raw?.callToAction?.url === env[`${PREFIX}LINK_URL`];
-      answer('offer_button', kept ? 'yes' : 'no');
-    }
+    const kept = seen.raw?.callToAction?.url === env[`${PREFIX}LINK_URL`];
+    answer('offer_button', kept ? 'yes' : 'no');
     if (seen.state === 'published') {
       const url = typeof seen.raw?.searchUrl === 'string' ? seen.raw.searchUrl : '';
       print(
@@ -660,8 +687,13 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       const list = await readList();
       // Not a post the tool knows already: one that could not be deleted is no sign of the lost one.
       const found = mineIn(list).filter((id) => !state.made.has(id));
-      for (const id of found) await drop(id);
-      if (found.length > 0) return;
+      let areDeleted = found.length > 0;
+      for (const id of found) {
+        const done = await drop(id);
+        // Listed, but its delete finds nothing: it is looked for further.
+        if (done.gone && !state.deleted.has(id)) areDeleted = false;
+      }
+      if (areDeleted) return;
       if (time() >= until || list.why === 'signed_out') break;
       await sleep(BETWEEN_LOOKS);
     }
@@ -691,7 +723,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       for (const id of doubted) fail(`a post is still listed and may stand there: ${id}`);
     }
     if (list.readable) return;
-    if (list.emptyObject && !state.lost && (await allGone(state.made))) {
+    if (list.emptyObject && !state.lost && !state.openCreate && (await allGone(state.made))) {
       print('list_empty: the empty list is {}');
       return;
     }
@@ -826,6 +858,15 @@ export async function liveCheck({ wire, send, env, now, sleep, say, args, code, 
   }
 }
 
+/**
+ * Ties what ends a program to `stop`, so that it cleans up first. Its output is one of them: without a
+ * listener a closed pipe (`| tee` ends with the same Ctrl-C) ends the program at once, and a post stays.
+ */
+export function tieToStop(program, stop) {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) program.on(signal, () => stop.abort());
+  program.stdout.on('error', () => stop.abort());
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const env = process.env;
   const send = async (request) => {
@@ -855,7 +896,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   };
   const signs = 'abcdefghijklmnopqrstuvwxyz0123456789';
   const stop = new AbortController();
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop.abort());
+  tieToStop(process, stop);
   process.exit(
     await liveCheck({
       wire: google,

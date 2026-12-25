@@ -1,9 +1,10 @@
 // @vitest-environment node
 // The live tool against a made-up Google: everything goes through a `send` of the test, never `fetch`.
 // Time is made up too: `sleep` moves the clock and returns at once.
+import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { google } from '../../../packages/posts-wire-google/src/index.ts';
-import { liveCheck, QUESTIONS } from '../live-google.mjs';
+import { liveCheck, QUESTIONS, tieToStop } from '../live-google.mjs';
 
 const CODE = 'run0code';
 const WORDS = `Test, please ignore (${CODE})`;
@@ -43,7 +44,7 @@ interface Post {
   from: number;
   callToAction?: Json | undefined;
 }
-type Answer = { status: number; body: unknown };
+type Answer = { status: number; body: unknown; headers?: Record<string, string> };
 /** An answer instead of the made-up one, or `'throw'`; `act` does what Google would have done. */
 type Hook = (call: Call, act: () => Answer) => Answer | 'throw' | 'never' | undefined;
 
@@ -141,7 +142,7 @@ function fake(start: { posts?: Post[]; place?: Json } = {}) {
     if (told === 'never') return new Promise<never>(() => {});
     return {
       status: told.status,
-      headers: {},
+      headers: told.headers ?? {},
       body: new TextEncoder().encode(JSON.stringify(told.body)),
     };
   };
@@ -216,6 +217,15 @@ describe('a whole run', () => {
     expect(bodies[6]?.offer.couponCode).toHaveLength(100);
     expect(bodies[7]?.offer.termsConditions).toHaveLength(1501);
     expect(bodies[8]?.media[0].sourceUrl).toBe(ENV.POSTS_LIVE_GOOGLE_PNG_URL);
+    // A blank at an end may be cut away, and the limit would not have been tried.
+    for (const text of [
+      bodies[4]?.summary,
+      bodies[5]?.event.title,
+      bodies[6]?.offer.couponCode,
+      bodies[7]?.offer.termsConditions,
+    ]) {
+      expect(text).toBe(text.trim());
+    }
     const change = g.calls.find((c) => c.method === 'PATCH');
     expect(change?.body?.summary).toBe(`${WORDS} Changed.`);
   });
@@ -382,6 +392,13 @@ describe('the place', () => {
     }
   });
 
+  it('[wrong place] the place under another account than the named one', async () => {
+    const g = fake();
+    const env = { ...ENV, POSTS_LIVE_GOOGLE_ACCOUNT: 'accounts/5005' };
+    expect(await g.run(['--yes'], { env })).toBe(2);
+    expect(g.count(isCreate)).toBe(0);
+  });
+
   it('[foreign request] a look and a remove that name another place reach no send', async () => {
     const elsewhere = (r: Json) => ({ ...r, url: r.url.replace('/2002/', '/6006/') });
     const look = fake();
@@ -434,12 +451,22 @@ describe('when something goes wrong', () => {
     expect(await unlisted.run()).toBe(1);
     expect(unlisted.count(isCreate)).toBe(1);
     expect(unlisted.mine()).toEqual([]);
+    expect(unlisted.state.time - START).toBeLessThan(6 * 60_000);
 
     const still = fake();
     still.state.hook = (call) => (call.method === 'DELETE' ? answer(200, {}) : undefined);
     expect(await still.run()).toBe(1);
     expect(still.count(isCreate)).toBe(1);
     expect(still.said()).toContain('still answers by its id');
+  });
+
+  it('[one post first] a post that never answers by its id, though the list shows it', async () => {
+    const g = fake();
+    g.state.hook = (call) => (isOne(call) ? gone() : undefined);
+    expect(await g.run()).toBe(1);
+    expect(g.count(isCreate)).toBe(1);
+    expect(g.said()).toContain(`a post did not answer by its id within five minutes: ${BASE}/101`);
+    expect(g.mine()).toEqual([]);
   });
 
   it('[one post first] a second delete that is not answered not_found: no second post', async () => {
@@ -508,6 +535,104 @@ describe('when something goes wrong', () => {
     expect(g.said()).not.toContain('may still appear');
   });
 
+  it('[lost and late] a post not there yet when it is deleted is looked for and deleted', async () => {
+    const g = fake();
+    const ninth = nth(isCreate, 9);
+    g.state.hook = (call, act) => {
+      if (!ninth(call)) return undefined;
+      // Made, but for four minutes neither its id nor the list knows it.
+      g.state.lag = 4 * 60_000;
+      const told = act();
+      g.state.lag = 0;
+      return told;
+    };
+    expect(await g.run()).toBe(1);
+    expect(g.count(isCreate)).toBe(9);
+    expect(g.mine()).toEqual([]);
+    expect(g.said()).toContain(`a post was not there when it was deleted: ${BASE}/109`);
+    expect(g.said()).not.toContain('may still appear');
+  });
+
+  it('[lost for good] a post not there when it is deleted, and never seen again', async () => {
+    const g = fake();
+    const ninth = nth(isCreate, 9);
+    g.state.hook = (call, act) => {
+      if (!ninth(call)) return undefined;
+      g.state.lag = 60 * 60_000;
+      return act();
+    };
+    expect(await g.run()).toBe(1);
+    expect(g.said()).toContain(`it may still appear; look at the profile, or run --clean ${CODE}`);
+  });
+
+  it('[lost and late] a found post whose delete answers not_found is looked for further', async () => {
+    const g = fake();
+    const second = nth(isCreate, 2);
+    const isDelete = (c: Call) => c.method === 'DELETE' && c.path.endsWith('/102');
+    g.state.hook = (call, act) => {
+      if (isDelete(call) && g.count(isDelete) <= 2) return gone();
+      if (!second(call)) return undefined;
+      act();
+      return 'throw';
+    };
+    expect(await g.run()).toBe(1);
+    expect(g.mine()).toEqual([]);
+    expect(g.count(isDelete)).toBe(3);
+    expect(g.said()).not.toContain('may still appear');
+  });
+
+  it('[error in the middle] a delete without an answer that was done is no post in doubt', async () => {
+    for (const told of ['throw', problem(500, 'INTERNAL')] as const) {
+      const g = fake();
+      const third = nth((c) => c.method === 'DELETE', 3);
+      g.state.hook = (call, act) => {
+        if (!third(call)) return undefined;
+        act();
+        return told;
+      };
+      expect(await g.run()).toBe(1);
+      expect(g.mine()).toEqual([]);
+      expect(g.said()).not.toContain('was not there when it was deleted');
+      expect(g.said()).not.toContain('may still');
+    }
+  });
+
+  it('[error in the middle] a look by id that cannot be read: no further post', async () => {
+    const g = fake();
+    g.state.hook = (call) =>
+      isOne(call) && g.count(isCreate) === 2 ? problem(500, 'INTERNAL') : undefined;
+    expect(await g.run()).toBe(1);
+    expect(g.count(isCreate)).toBe(2);
+    // At once, not after five minutes of further looks.
+    expect(g.said()).toContain('no further post is made (unknown)');
+    expect(g.mine()).toEqual([]);
+  });
+
+  it('[error in the middle] a delete is asked again after the wait that Google names', async () => {
+    const g = fake();
+    const first = nth((c) => c.method === 'DELETE', 1);
+    g.state.hook = (call) =>
+      first(call)
+        ? { ...problem(429, 'RESOURCE_EXHAUSTED'), headers: { 'retry-after': '200' } }
+        : undefined;
+    expect(await g.run()).toBe(0);
+    const [one, two] = g.calls.filter((c) => c.method === 'DELETE');
+    expect((two?.at ?? 0) - (one?.at ?? 0)).toBeGreaterThanOrEqual(200_000);
+  });
+
+  it('[error in the middle] a post that is still listed at the end, though it is deleted', async () => {
+    const g = fake();
+    g.state.hook = (call, act) => {
+      if (!isList(call) || g.count(isCreate) < 10 || g.mine().length > 0) return undefined;
+      const list = (act().body as Json).localPosts as Json[];
+      return answer(200, {
+        localPosts: [{ name: `${BASE}/110`, summary: WORDS, state: 'LIVE' }, ...list],
+      });
+    };
+    expect(await g.run()).toBe(1);
+    expect(g.said()).toContain(`a post is still listed and may stand there: ${BASE}/110`);
+  });
+
   it('[lost for good] a post that never shows: exit 1 with the code and what to do', async () => {
     const g = fake();
     const second = nth(isCreate, 2);
@@ -528,7 +653,7 @@ describe('when something goes wrong', () => {
   });
 
   it('[lost and late] a create whose answer the wire throws on is looked for too', async () => {
-    const g = fake();
+    const g = fake({ posts: [] });
     let creates = 0;
     const wire = {
       ...google,
@@ -544,6 +669,7 @@ describe('when something goes wrong', () => {
     expect(await g.run(['--yes'], { wire })).toBe(1);
     expect(g.mine()).toEqual([]);
     expect(g.said()).not.toContain('may still appear');
+    expect(g.said()).not.toContain('list_empty');
   });
 
   it('[lost for good] a post that could not be deleted does not stand in for the lost one', async () => {
@@ -587,6 +713,30 @@ describe('when something goes wrong', () => {
     expect(g.count(isCreate)).toBe(2);
     expect(g.mine()).toEqual([]);
     expect(g.said()).toContain('no further post is made (lost)');
+  });
+
+  it('[stopped] in the pause before a create: it is not sent', async () => {
+    const g = fake();
+    const sleep = async (ms: number) => {
+      g.state.time += ms;
+      // The two deletes of the first post are done: this is the pause before the second create.
+      if (g.count((c) => c.method === 'DELETE') === 2) g.stop.abort();
+    };
+    expect(await g.run(['--yes'], { sleep })).toBe(1);
+    expect(g.count(isCreate)).toBe(1);
+    expect(g.said()).toContain('no further post is made (stopped)');
+  });
+
+  it('[stopped] by each signal and by an output that is closed', () => {
+    for (const event of ['SIGINT', 'SIGTERM', 'SIGHUP', 'error']) {
+      const stdout = new EventEmitter();
+      const program = Object.assign(new EventEmitter(), { stdout });
+      const stop = new AbortController();
+      tieToStop(program, stop);
+      expect(stop.signal.aborted).toBe(false);
+      (event === 'error' ? stdout : program).emit(event, new Error('EPIPE'));
+      expect(stop.signal.aborted).toBe(true);
+    }
   });
 
   it('[error in the middle] a wire that throws: everything is still deleted', async () => {
@@ -699,6 +849,18 @@ describe('when something goes wrong', () => {
     expect(g.said()).toContain('the list of the place cannot be read at the end');
   });
 
+  it('[empty object] nor after a look or a change without a clear answer', async () => {
+    for (const isLost of [isOne, (call: Call) => call.method === 'PATCH']) {
+      const g = fake({ posts: [] });
+      const first = nth(isLost, 1);
+      g.state.hook = (call) => (first(call) ? problem(500, 'INTERNAL') : undefined);
+      if (isLost === isOne) g.state.hook = (call) => (first(call) ? 'throw' : undefined);
+      expect(await g.run()).toBe(1);
+      expect(g.mine()).toEqual([]);
+      expect(g.said()).not.toContain('list_empty');
+    }
+  });
+
   it('[empty object] with a post that still answers by its id it is not believed', async () => {
     const g = fake({ posts: [] });
     g.state.hook = (call) => {
@@ -738,6 +900,17 @@ describe('when something goes wrong', () => {
     // The list of accounts cannot be read with such a token, so nothing is posted.
     expect(await g.run()).toBe(1);
     expect(g.count(isCreate)).toBe(0);
+
+    // In the list of posts, once the run is under way, the question is answered.
+    const later = fake();
+    later.state.hook = (call, act) =>
+      isList(call) && later.count(isCreate) === 1
+        ? answer(200, { ...(act().body as Json), nextPageToken: 'x'.repeat(2049) })
+        : undefined;
+    expect(await later.run()).toBe(1);
+    expect(later.count(isCreate)).toBe(1);
+    expect(later.answered('id_form')).toBe('question id_form: no');
+    expect(later.mine()).toEqual([]);
   });
 
   it('[pause] lies between two requests that write', async () => {
@@ -784,6 +957,23 @@ describe('the button of an offer', () => {
     expect(g.mine()).toEqual([]);
   });
 
+  it('[offer button] another address: no; not live yet: nobody is told to look', async () => {
+    const g = fake();
+    g.state.hook = (call, act) => {
+      if (!isButton(call)) return undefined;
+      const told = act();
+      for (const p of g.mine()) {
+        p.callToAction = { actionType: 'LEARN_MORE', url: 'https://example.com/other' };
+        p.state = 'PROCESSING';
+      }
+      return told;
+    };
+    await g.run();
+    expect(g.answered('offer_button')).toBe('question offer_button: no');
+    expect(g.said()).not.toContain('look for the button');
+    expect(g.mine()).toEqual([]);
+  });
+
   it('[offer button] refused with a 400: no, nothing stands', async () => {
     const g = fake();
     g.state.hook = (call) => (isButton(call) ? problem(400, 'INVALID_ARGUMENT') : undefined);
@@ -799,6 +989,26 @@ describe('posts of earlier runs', () => {
     expect(await g.run()).toBe(2);
     expect(g.count((c) => c.method !== 'GET')).toBe(0);
     expect(g.said()).toContain(`${BASE}/5 code older123`);
+  });
+
+  it('[earlier run] is found on the second page of the list too', async () => {
+    const g = fake({ posts: [old('5', 'older123')] });
+    let pages = 0;
+    g.state.hook = (call) => {
+      if (!isList(call)) return undefined;
+      pages += 1;
+      return pages === 1 ? answer(200, { localPosts: [], nextPageToken: 'more' }) : undefined;
+    };
+    expect(await g.run()).toBe(2);
+    expect(g.count(isCreate)).toBe(0);
+  });
+
+  it('[clean] a list that cannot be read afterwards ends with 1', async () => {
+    const g = fake({ posts: [old('5', 'older123')] });
+    g.state.hook = (call) =>
+      isList(call) && g.posts.size === 0 ? problem(500, 'INTERNAL') : undefined;
+    expect(await g.run(['--clean', 'older123'])).toBe(1);
+    expect(g.said()).toContain('the list of the place cannot be read (unknown)');
   });
 
   it('[clean] deletes the posts of the one code on the named place, and no other', async () => {
@@ -833,6 +1043,27 @@ describe('posts of earlier runs', () => {
 });
 
 describe('what is printed', () => {
+  it('[nothing secret] a signed address that stands in no variable', async () => {
+    for (const address of [
+      'https://storage.example/o/1?X-Goog-Signature=planted',
+      'https://maps.google.com/place?id=1&sig=planted',
+      'https://google.com.example/planted',
+    ]) {
+      const g = fake();
+      const last = nth(isCreate, 10);
+      let isLast = false;
+      g.state.hook = (call, act) => {
+        isLast ||= last(call);
+        return isLast && isOne(call) && act().status === 200
+          ? answer(200, { ...(act().body as Json), searchUrl: address })
+          : undefined;
+      };
+      expect(await g.run()).toBe(0);
+      expect(g.said()).toContain('two more minutes: [an address]');
+      expect(g.said()).not.toContain('planted');
+    }
+  });
+
   it('[nothing secret] planted in answers and in errors that are thrown', async () => {
     const planted = [1, 2, 3, 4, 5, 8, 12, 20];
     for (const at of planted) {
