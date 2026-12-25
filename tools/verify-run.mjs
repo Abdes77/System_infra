@@ -7,6 +7,9 @@
 // `verify: FAILED at "<label>"`; phases that fail within `settleMs` of the first failure are
 // named too, then every phase still running is stopped with its whole process tree and reported
 // as stopped, never as failed. `--only <phase>` runs ensure and that one phase the same way.
+// `--only test --shard <n>/<count>` runs one of `count` equal parts of the test files (Vitest's
+// own --shard): GitHub runs the parts on machines of their own (docs/HOWTO.md, "Keep pnpm verify
+// under its limit"). Without arguments verify is always the whole gate.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 
@@ -16,25 +19,37 @@ const seconds = (ms) => (ms / 1000).toFixed(1);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Reads the arguments of verify: none, or `--only <phase>` (also `--only=<phase>`).
- * Returns `{ only }` or `{ error }`.
+ * Reads the arguments of verify: none, or `--only <phase>` (also `--only=<phase>`), and with the
+ * phase `test` also `--shard <n>/<count>` (one part of the test files).
+ * Returns `{ only }`, `{ only, shard }` or `{ error }`.
  */
 export function parseArgs(argv, names = PHASE_NAMES) {
-  let only = null;
+  const given = {};
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    let value;
-    if (a === '--only') value = argv[++i];
-    else if (a.startsWith('--only=')) value = a.slice('--only='.length);
-    else return { error: `unknown argument "${a}"; usage: verify [--only <${names.join('|')}>]` };
-    if (only !== null) return { error: '--only is given more than once' };
-    if (value === undefined || value === '') return { error: '--only needs a phase name' };
-    if (!names.includes(value)) {
-      return { error: `unknown phase "${value}"; one of ${names.join(', ')}` };
+    const [, name, inline] = /^--(only|shard)(?:=(.*))?$/s.exec(argv[i]) ?? [];
+    if (!name) {
+      return {
+        error: `unknown argument "${argv[i]}"; usage: verify [--only <${names.join('|')}> [--shard <n>/<count>]]`,
+      };
     }
-    only = value;
+    const value = inline ?? argv[++i];
+    if (name in given) return { error: `--${name} is given more than once` };
+    if (value === undefined || value === '') {
+      return { error: name === 'only' ? '--only needs a phase name' : '--shard needs <n>/<count>' };
+    }
+    given[name] = value;
   }
-  return { only };
+  const { only = null, shard } = given;
+  if (only !== null && !names.includes(only)) {
+    return { error: `unknown phase "${only}"; one of ${names.join(', ')}` };
+  }
+  if (shard === undefined) return { only };
+  if (only !== 'test') return { error: '--shard goes with --only test' };
+  const [, n, count] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(shard) ?? [];
+  if (!n || Number(n) > Number(count)) {
+    return { error: `"${shard}" is no shard; <n>/<count> with n from 1 to count` };
+  }
+  return { only, shard };
 }
 
 /**
@@ -314,8 +329,8 @@ export function run(planned, options = {}) {
 
 /**
  * The whole command: reads `argv`, empties `reportDir`, runs ensure and the lanes (or ensure and
- * the one phase of `--only`) and resolves to the exit status. An unknown argument is refused
- * before anything runs.
+ * the one phase of `--only`; with `--shard`, one part of the tests) and resolves to the exit
+ * status. An unknown argument is refused before anything runs.
  */
 export async function main(argv, { phases, lanes, reportDir, signals = false, ...options }) {
   const err = options.err ?? process.stderr;
@@ -324,7 +339,16 @@ export async function main(argv, { phases, lanes, reportDir, signals = false, ..
     err.write(`verify: ${args.error}\n`);
     return 2;
   }
-  const planned = plan(phases, lanes, args.only);
+  const { test } = phases;
+  const sharded = args.shard && {
+    ...phases,
+    test: {
+      ...test,
+      label: `${test.label} --shard=${args.shard}`,
+      args: [...(test.args ?? []), `--shard=${args.shard}`],
+    },
+  };
+  const planned = plan(sharded || phases, lanes, args.only);
   if (reportDir) {
     rmSync(reportDir, { recursive: true, force: true });
     mkdirSync(reportDir, { recursive: true });

@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Murfreesboro mortgages",
+        "Mortgage broker near you",
+        "Loans for a home purchase",
+        "FHA loan questions?",
+        "VA and jumbo loans",
+        "Equal Housing Lender",
+        "Cedar Fork Mortgage",
+        "Home loans, explained"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "We compare more than 30 lenders. Talk through a home loan with us.",
+        "A patient mortgage broker in Murfreesboro, Tennessee. Send us your questions.",
+        "We explain FHA, VA and jumbo loans in plain words. NMLS #0000555."
+      ],
+      "primaryTexts": [],
+      "paths": ["mortgage", "home-loans"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Thinking of a refinance?",
+        "Refinance, step by step",
+        "Talk to a mortgage broker",
+        "NMLS #0000555",
+        "Ask Cedar Fork",
+        "Bring your loan papers",
+        "Loan talk without jargon",
+        "Book a mortgage talk"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Wondering how a refinance works? Sit down with us and go through the steps.",
+        "Equal Housing Lender in Murfreesboro. Ask us about a purchase or a refinance.",
+        "Bring your papers and your questions. We take the time to explain each page."
+      ],
+      "primaryTexts": [],
+      "paths": ["refinance", "ask-us"],
+      "businessName": ""
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
+import { newestSignInCode } from '../tools/e2e/sign-in-code.mjs';
 
 const root = join(import.meta.dirname, '..');
 
@@ -23,14 +24,13 @@ export function messagesTo(email: string): { subject: string; text: string }[] {
   }
 }
 
-/** The six-digit code of the newest message to `email` after the first `before` ones. */
+/** The newest sign-in code mailed to `email` after the first `before` messages. */
 export async function emailedCode(email: string, before: number): Promise<string> {
   let code: string | undefined;
   await expect
     .poll(
       () => {
-        const message = messagesTo(email).slice(before).at(-1);
-        code = `${message?.subject ?? ''} ${message?.text ?? ''}`.match(/\b(\d{6})\b/)?.[1];
+        code = newestSignInCode(messagesTo(email).slice(before));
         return code;
       },
       { message: `no sign-in code arrived for ${email}` },

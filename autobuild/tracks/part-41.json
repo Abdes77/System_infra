@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 16,
    "branch": "claude/final-build-tadk",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADN",
@@ -17,7 +17,7 @@
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-tadn",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADW",
@@ -26,7 +26,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-tadw",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADH",
@@ -35,7 +35,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tadh",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADY",
@@ -44,7 +44,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tady",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADG",
@@ -53,7 +53,7 @@
    "needs": [],
    "steps_estimate": 15,
    "branch": "claude/final-build-tadg",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADF",
@@ -62,7 +62,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tadf",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADB",
@@ -71,7 +71,7 @@
    "needs": [],
    "steps_estimate": 13,
    "branch": "claude/final-build-tadb",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADT",
@@ -80,7 +80,7 @@
    "needs": [],
    "steps_estimate": 13,
    "branch": "claude/final-build-tadt",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADL",
@@ -89,7 +89,7 @@
    "needs": [],
    "steps_estimate": 12,
    "branch": "claude/final-build-tadl",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADS",
@@ -99,9 +99,9 @@
     "TADK",
     "TADH"
    ],
-   "steps_estimate": 58,
+   "steps_estimate": 67,
    "branch": "claude/final-build-tads",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADM",
@@ -110,9 +110,9 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 33,
+   "steps_estimate": 58,
    "branch": "claude/final-build-tadm",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADP",
@@ -122,9 +122,9 @@
     "TADN",
     "TADS"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 32,
    "branch": "claude/final-build-tadp",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADA",
@@ -134,9 +134,32 @@
     "TADW",
     "TADS"
    ],
-   "steps_estimate": 18,
+   "steps_estimate": 38,
    "branch": "claude/final-build-tada",
-   "priority": 3
+   "priority": 5
+  },
+  {
+   "id": "TADR",
+   "part": 41,
+   "name": "Bindings: shared ground",
+   "needs": [
+    "TADS",
+    "TADM"
+   ],
+   "steps_estimate": 19,
+   "branch": "claude/final-build-tadr",
+   "priority": 5
+  },
+  {
+   "id": "TADQ",
+   "part": 41,
+   "name": "Google Business Profile: facts for plans",
+   "needs": [
+    "TADS"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tadq",
+   "priority": 5
   },
   {
    "id": "TADG2",
@@ -144,11 +167,12 @@
    "name": "Binding: Google Ads",
    "needs": [
     "TADM",
-    "TADG"
+    "TADG",
+    "TADR"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 19,
    "branch": "claude/final-build-tadg2",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADF2",
@@ -156,11 +180,12 @@
    "name": "Binding: Meta",
    "needs": [
     "TADM",
-    "TADF"
+    "TADF",
+    "TADR"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 30,
    "branch": "claude/final-build-tadf2",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADB2",
@@ -168,11 +193,12 @@
    "name": "Binding: Microsoft Advertising",
    "needs": [
     "TADM",
-    "TADB"
+    "TADB",
+    "TADR"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 23,
    "branch": "claude/final-build-tadb2",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADT2",
@@ -180,11 +206,12 @@
    "name": "Binding: TikTok",
    "needs": [
     "TADM",
-    "TADT"
+    "TADT",
+    "TADR"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 25,
    "branch": "claude/final-build-tadt2",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADL2",
@@ -192,11 +219,12 @@
    "name": "Binding: LinkedIn",
    "needs": [
     "TADM",
-    "TADL"
+    "TADL",
+    "TADR"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 22,
    "branch": "claude/final-build-tadl2",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADI",
@@ -205,9 +233,9 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 20,
+   "steps_estimate": 40,
    "branch": "claude/final-build-tadi",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADC",
@@ -216,9 +244,9 @@
    "needs": [
     "TADI"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 32,
    "branch": "claude/final-build-tadc",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADX",
@@ -226,12 +254,14 @@
    "name": "Text tests and learning",
    "needs": [
     "TAB2",
-    "TADC",
-    "TADP"
+    "TAB3",
+    "TADA",
+    "TADP",
+    "TADC"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tadx",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADO",
@@ -240,9 +270,9 @@
    "needs": [
     "TADM"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 20,
    "branch": "claude/final-build-tado",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADV",
@@ -251,9 +281,9 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tadv",
-   "priority": 3
+   "priority": 5
   },
   {
    "id": "TADZ",
@@ -262,7 +292,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-tadz",
-   "priority": 3,
+   "priority": 5,
    "owner_answer": "question C14 (docs/OPEN_QUESTIONS.md)"
   }
  ]
