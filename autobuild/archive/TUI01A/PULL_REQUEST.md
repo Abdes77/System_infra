@@ -30,7 +30,7 @@ Deploy: nothing to set; `pnpm seed:templates` publishes a new version of the tem
 | K6 navigation p95, first load | 88.7 ms, 339.76 kB | 150 ms, 350 kB |
 | `pnpm test:pwa` | 9 of 9 | all |
 
-After the merges for the lane (pull requests 244 to 248, 250, 251, 254; `MERGE3.md` in the archive): first load **344.13 kB** of 350; K1 0 leaks in 4,104 cases (read before the last merge, of 245); typecheck, lint, check, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` exit 0; the tests of the touched packages green. The whole verify and the browser suite on this tree run on GitHub.
+After the merges for the lane (pull requests 244 to 248, 250, 251, 254; `MERGE3.md` in the archive): first load **344.13 kB** of 350; K1 0 leaks in 4,116 cases; typecheck, lint, check, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` exit 0; the tests of the touched packages green. The whole verify and the browser suite on this tree run on GitHub.
 
 New for people through these merges: Legal entities, Currencies and Imports (TUI06), Meeting hours (TUI17) and Voice (TAS3) have their entry in Settings, with the feature and right their pages ask. With the voice feature on, every member has "Settings" in the menu.
 
@@ -83,4 +83,4 @@ Places where an existing assertion changed its form (old and new lines: `autobui
 - The keyboard walk through the user menu to "Data on devices" became a keyboard walk on the page Settings, because the entry moved there. Enter and Escape on the user menu are tested in `e2e/a11y/shell.spec.ts`; the arrow keys inside it, which the installed menu component gives, are not tested in a browser any more.
 - "The address is `/` and the welcome text stands there" became "the page Today, with its heading and the company's name".
 - Two immediate assertions wait for a screen's own chunk (`vi.waitFor`), and five test files compile the app in a `beforeAll` first: the limits of the tests are unchanged, but the compiling no longer counts against the first test.
-- Changed by the last merges: `apps/client/test/voice-settings.test.tsx` (the not-found page has a page head of its own, only its slots are allowed), `e2e/a11y/voice.spec.ts` (opens the page through Settings, where its entry is now), `e2e/crm.spec.ts` (the exact menu with Inbox and Meetings), `packages/server/test/shell/entries.test.ts` (this track's own, the new entries).
+- Changed by the last merges: `apps/client/test/voice-settings.test.tsx` (the not-found page has a page head of its own, only its slots are allowed), `e2e/a11y/voice.spec.ts` (opens the page through Settings, where its entry is now), `e2e/crm.spec.ts` (the exact menu with Inbox and Meetings), `e2e/signin.spec.ts` (a member of the workspace with voice has Settings beside Today, both by name, the count stays exact and Settings holds only Voice), `packages/server/test/shell/entries.test.ts` (this track's own, the new entries).

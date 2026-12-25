@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { api, call, expectToday, legacyHost, signIn, tenantHost } from './helpers';
+import { api, call, expectToday, legacyHost, settingsNames, signIn, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
 const ACME = tenantHost('acme');
@@ -89,8 +89,15 @@ test('the navigation follows the roles', async ({ browser }) => {
   await member.goto(`http://${GALLERY}/`);
   await expect(sidebar(member).getByRole('link', { name: 'Home' })).toBeVisible();
   await expect(sidebar(member).getByText('Admin area')).toHaveCount(0);
-  // Its own pages and Today, which the CRM template brings for every role.
-  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 1);
+  // Its own pages, Today, which the CRM template brings for every role, and Settings, which is
+  // there because the workspace has the feature `assistant.voice` (tools/e2e/reset.mjs): the page
+  // Voice is for every member.
+  for (const name of ['Today', 'Settings']) {
+    await expect(sidebar(member).getByRole('link', { name, exact: true })).toHaveCount(1);
+  }
+  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 2);
+  // Settings holds what the member may open and no administrator's entry.
+  expect(await settingsNames(member, GALLERY)).toEqual(['Voice']);
 
   await member.goto(`http://${GALLERY}/p/${notes.id}`);
   await expect(member.getByRole('heading', { name: 'Page not found' })).toBeVisible();
