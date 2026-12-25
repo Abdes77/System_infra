@@ -150,6 +150,34 @@ An independent reader looked for places in S16, S03 and S05 where the brief does
 - **S11 and S13 write their expected answers from the rules, not from what the check prints.** Where the check answers otherwise, that is a fault of an earlier step.
 - **S05 stays one step**, now over 140 lines; what the new text says once was taken out of the table and the stages. S03 is over 140 lines too, by the two new bullets.
 
+## Sixth round
+
+The briefs and gates of the ten open steps were compared with the built code (S01, S02, S15, S16, S04, S03), the report of S03, the TIP1 lines of `docs/DECISIONS.md` and `origin/main` 0f415bde3. The order stays S05, S06, S07 (TIP8 needs them), then S12.
+
+| Change | Where |
+| --- | --- |
+| what S03 has is named and used, not written twice: `looksLikeAddress` is the rule; `sectionIssues`, `translated`, `addressIssues`, `once`, `refuse`, `laterTwins`, `LANGUAGE_TAG`, `linkName`; S05 may touch `helpers.ts` and `issues.ts` for that | S05 |
+| what the walk for addresses leaves out: the good `url` also of a link refused for another fault; a link in an unknown section and a role below an unknown member are looked at | S05, S11 |
+| all codes a section can give; `wordFormFault` throws for `42`, null and `['a']`, not for `[]` | S05 |
+| two issues that differ only in `detail` both stay, as the review of S03 repaired `once` (ae097dfff); the brief had kept only the first; the order ends with `detail`, the limit counts issues | S05 |
+| the number of exported frozen lists: 17 today, 18 after S05, 19 after S08 | S05, S08 |
+| `demo` beside `SECTIONS`, because the sample holds `suppliers`; `schemaRules` of it is `[]` (`list:` 6 instead of 5); which identifier in a path a link refuses; addresses in `grants`, `roles`, `features` | S11 and its gate |
+| texts of a pack that would read as an address (`max.vikt`, `Org.nr:556677`); Å as one sign in a pattern; the form of `bt_engine_number` | S09, S10 |
+| what reads as an address in the broken packs is asked of `looksLikeAddress`, never of `checkPack` | S13 |
+| `post_kinds` instead of `postKinds`, and who writes `pack.<pack>.` in front; the helpers and the known gaps in the documents; the form of a section's key in HOWTO | S14 |
+| the known cause of a red (`id.test.ts`, year 2103) is repaired in `main`: it excuses nothing any more | S05 to S14 |
+| the table of today's words searched again: new `packages/ads-text/src/rules/words.en.json` (dealer 6, car 1), a number behind each word, 15 files; the search showed no slip | S12 |
+| about 2,660 files instead of 2,340, 1,200,000 tokens, 219 fixtures; the floor of 2,000 files stays | S12, S13 |
+| `main` is merged before S05 and once more at the closing; a heading `### Part 48` in `docs/HUMAN_TODO.md` beside those of parts 50 and 54 | S14 |
+| the least number of tests of the full verify: 114,000 instead of 79,000 (114,209 passed in the last full run on `main` that `docs/BUILD_REPORT.md` records, track TS6C) | gate of S14 |
+| five packages that come with `main` are protected: `ads`, `ads-text`, `ads-wire-google`, `ads-wire-microsoft`, `intake-docs` | `plan.json`, S05 to S13 |
+
+- **Run**: small probes of addresses, links, forms, paths, patterns and section codes on a copy of the package; the search for S12 with a trial reader, so S12 counts again with its own; `validate` on a scratch clone with `main` merged: no error; `sh -n` on all 180 commands. The three gates of S14 that read commits were run on that clone: they pass after the merge and fail with a removed line or 113,000 tests.
+- **Not run**: the other gates (vitest, verify, the browser suite). The self-test of the checks took about 21 s on the clone; 218 of 219 fixtures answered as they should, `settings-docs/stale` could not start there because the clone has no links between packages.
+- **No difference between this branch and `main`** in `tools/checks/index.json`, `selftest.mjs`, `lib.mjs`, `no-crm-code.mjs`, `packages/config/src/format`, `packages/formula/src/parse`, `packages/country-packs/src`. `packages/posts` does not exist there.
+- **The merge conflicts in two files**, `.dependency-cruiser.cjs` (three places) and `docs/DECISIONS.md`: in both, both sides stay.
+- **Left as it is**: `autobuild/SPEC.md` still writes `postKinds`; the briefs hold.
+
 ## Order
 
 - 25 December 2026, 04:15 UTC: TIP1S04 stands before TIP1S03. It needs only TIP1S01 and is small, and the account was about to stop. No need, brief or check changed.

@@ -36,29 +36,32 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 In this order, so that the full verify sees the final tree:
 
-1. **`main` is not merged for this step.** It is merged once, at the closing of the track (autobuild/CHAIN.md, step 6 b). You never merge, fetch or switch a branch, and that `origin/main`
-   has moved is no reason to stop. Write `Merge of main: <the 40 characters of git merge-base origin/main HEAD>` into the report: the last state of `main` this tree holds. Then look: `ls
-   packages/posts` (track TPO9): when it exists, the section `postKinds` (through its `checkPostKind`) is now possible and is left to a step of its own; write it under `For the chain
-   session:`. `node tools/checks/neutral-words.mjs` must pass on this tree; under `For the chain session:` write that **it runs again after the closing merge**, because `main` can bring a
-   word or move a number of places in the allow file.
+1. **`main` is not merged for this step.** The coordinator merged it before TIP1S05 and merges it once more at the closing of the track (autobuild/CHAIN.md, step 6 b). You never merge, fetch
+   or switch a branch, and that `origin/main` has moved is no reason to stop. Write `Merge of main: <the 40 characters of git merge-base origin/main HEAD>` into the report: the last state of
+   `main` this tree holds. Then look: `ls packages/posts` (track TPO9): when it exists, the section `post_kinds` (a key of a section has no capital; the design writes `postKinds`) is now
+   possible and is left to a step of its own: a pack writes the plain key of a kind and the section's file puts `pack.<pack>.` in front before `checkPostKind` is asked. Write it under `For
+   the chain session:`. `node tools/checks/neutral-words.mjs` must pass on this tree; under `For the chain session:` write that **it runs again after the closing merge**, because `main` can
+   bring a word or move a number of places in the allow file.
 2. `INDUSTRY_STEP=TIP1S14 node tools/kpi/industry.mjs --only KIP1,KIP2 --gate`.
 3. **docs/ARCHITECTURE.md**: a row for `packages/industry-packs` in the table of section 1; a line for it in the list of section 2 in the way the list writes a package without workspace
    imports, and one point: pure, imports only `zod`, `apps/client` and `apps/admin` may import it by the general rule for apps and none does yet, no package may, TIP8 and TIP11 add `config`
    and `server`; a section `## Industry packs: the format (track TIP1)` at the end of the file, 60 to 110 lines: what a pack is and what it can never be; the files of `src`; words and their
-   order of fallback; sections and the three helpers; the stages and codes of `checkPack`; what may change between versions; patterns and why there is no regular expression; objects of a
-   pack and what is left out of them; the registry; the three packs; the check `neutral-words`; the runner of the figures; how each is proven. Present facts from the code, no plans. **And
-   two rows at the end of the KPI table in section 17**, in the form of the row `KF3 (track T11E)`: `| KIP1 (track TIP1) | …` and `| KIP2 (track TIP1) | …`, each with its command (`node
-   tools/kpi/industry.mjs --only KIP1`, `--gate` exits 1 on a miss), what it reads, its target, and the name `TIP1-KIP1` or `TIP1-KIP2` it has in autobuild/kpi.json.
+   order of fallback; sections, their helpers (`startingAmount`, `startingPercent`, `outsideLink`, `checkedBy`, the three references) and what `schemaRules` refuses; what reads as an
+   address, with the known gaps (docs/DECISIONS.md, TIP1S03); the stages and codes of `checkPack`; what may change between versions; patterns and why there is no regular expression; objects
+   of a pack and what is left out of them; the registry; the three packs; the check `neutral-words`; the runner of the figures; how each is proven. Present facts from the code, no plans.
+   **And two rows at the end of the KPI table in section 17**, in the form of the row `KF3 (track T11E)`: `| KIP1 (track TIP1) | …` and `| KIP2 (track TIP1) | …`, each with its command
+   (`node tools/kpi/industry.mjs --only KIP1`, `--gate` exits 1 on a miss), what it reads, its target, and the name `TIP1-KIP1` or `TIP1-KIP2` it has in autobuild/kpi.json.
 4. **docs/HOWTO.md**, four sections at the end: `## Add a pack` (file, ids by `newId()`, prefix, facts with sources in docs/research/dealership/pack-facts.md, line in `packs/index.ts`, the
    tests that join by themselves, "retire, never remove", and a paragraph on `neutral-words`: a new industry word goes into the list, an exception needs file, words with their number of
    places, and reason), `## Add a word` (one file in `src/words/`, one line, never an adjective or pronoun beside a word because Swedish would need its gender, `$t(words:<word>.<form>)`),
-   `## Add a section to the pack` (one file, one line, the helpers, what `schemaRules` refuses, the neutral value), `## Add a figure of the industry parts` (one file
-   `tools/kpi/industry/KIP<n>.mjs`, its exports, how it is judged and stored).
-5. **docs/HUMAN_TODO.md**, in the section "Parts 48 to 57", one item in the form of its neighbours: `**TIP1-1** (a Swedish speaker): read the Swedish words of the three packs and of the
-   neutral list once` with the files; design 48 calls it 12.TIP-3; nothing waits for it. And, when docs/research/dealership/pack-facts.md has a row with `confirmed: false` or the reports of
-   S09 and S10 name a part under `Not confirmed:`, one item `**TIP1-2**` (Claude, or a person who can open the source) that names **each unconfirmed fact by its id**, with what it says and
-   where the pack uses it; the gate compares the ids. **docs/BUILD_REPORT.md**: `## Final build, track TIP1` at the end, 20 to 40 lines: what was built, the figures, what is not confirmed,
-   what is left to other tracks. **docs/DECISIONS.md**: a line for every deviation the reports name that has none yet (`grep -n '^- TIP1S' docs/DECISIONS.md`).
+   `## Add a section to the pack` (one file, one line, a key of small letters, digits and underscores, the helpers, what `schemaRules` refuses, the neutral value), `## Add a figure of the
+   industry parts` (one file `tools/kpi/industry/KIP<n>.mjs`, its exports, how it is judged and stored).
+5. **docs/HUMAN_TODO.md**, in the section "Parts 48 to 57", under a heading of its own, `### Part 48: the format of an industry pack`, before `### Part 50: …`, one item in the form of its
+   neighbours there: `- **TIP1-1** (a Swedish speaker): read the Swedish words of the three packs and of the neutral list once` with the files; design 48 calls it 12.TIP-3; nothing waits for
+   it. And, when docs/research/dealership/pack-facts.md has a row with `confirmed: false` or the reports of S09 and S10 name a part under `Not confirmed:`, one item `**TIP1-2**` (Claude, or
+   a person who can open the source) that names **each unconfirmed fact by its id**, with what it says and where the pack uses it; the gate compares the ids. **docs/BUILD_REPORT.md**: `##
+   Final build, track TIP1` at the end, 20 to 40 lines: what was built, the figures, what is not confirmed, what is left to other tracks. **docs/DECISIONS.md**: a line for every deviation
+   the reports name that has none yet (`grep -n '^- TIP1S' docs/DECISIONS.md`).
 6. Look at every statement of 3 and 4 once more against the code; run each command a HOWTO section names.
 7. In the background, one after the other: `mkdir -p .tmp && rm -f .tmp/tip1s14-e2e.log && nohup sh -c 'pnpm test:e2e; echo "TIP1S14 e2e exit $?"' > .tmp/tip1s14-e2e.log 2>&1 &`, and when
    its last line is there `pnpm lint`, `pnpm check` and then the full `pnpm verify`, as written below. Before you start, make sure that no server of an earlier run of yours still stands. A
@@ -69,7 +72,7 @@ In this order, so that the full verify sees the final tree:
 Lines of the report: `Verify: exit 0 in <seconds> s, <n> tests passed, <n> failed`; `E2E: exit 0, <n> passed`; `KIP1:` and `KIP2:` with reading and target; `Merge of main:`; `Copied files:
 none` (or their rows of THIRD_PARTY.md); `Deploy: nothing` (no variable, migration, job or start-up check; no app imports the package: show that `git grep -n '@erp/industry-packs' -- apps
 packages ':!packages/industry-packs'` is empty, or name what it shows); `Frozen contracts: none changed`; `For the chain session:` with what TIP8, TIP9, TIP11, TIP12 and TIP13 must know (the
-points of the earlier reports), the facts not confirmed, `postKinds`, the findings `TIP1-F…` of all steps, that `neutral-words` runs again after the closing merge, and that
+points of the earlier reports), the facts not confirmed, `post_kinds`, the findings `TIP1-F…` of all steps, that `neutral-words` runs again after the closing merge, and that
 autobuild/specs/TIP1/ stays where it is until the track closes.
 
 ## Working on this machine
@@ -82,10 +85,9 @@ autobuild/specs/TIP1/ stays where it is until the track closes.
   is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s14-verify.log | grep -q "^TIP1S14 verify exit "; do sleep 10; done'`. Change nothing meanwhile. Only when it is `TIP1S14 verify exit
   0`, write the line `Verify: exit 0 in …` named above. Never write that log by hand.
 - **When it fails.** A failing test, of this track too (you may change no code): run its file alone. If it passes alone, **one second full run at most, never until green**; if it fails
-  alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red only in a test that compares
-  ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error and both results stand under
-  `For the chain session:` in the report as a finding with an id `TIP1-F14-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or
-  timeout, a loosened test or check.
+  alone, or the second run fails too, report `STATUS: BLOCKED`. **No known cause excuses a red**: `main`, merged before TIP1S05, has repaired the clock of `packages/db/test/id/id.test.ts`,
+  so a red in a test that compares ids is a finding like any other. In every case the test's name, its error and both results stand under `For the chain session:` in the report as a finding
+  with an id `TIP1-F14-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S14.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S14:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).

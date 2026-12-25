@@ -23,7 +23,7 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 ## Owns
 
 - packages/industry-packs/src/registry.ts, src/packs.ts, packs/index.ts, test/registry-run.ts, test/registry.test.ts, test/registry.node.test.ts, test/shipped.test.ts; one export line in
-  src/index.ts; in test/lists.test.ts only what counts or names the exported lists (this step exports more); DECISIONS lines
+  src/index.ts; in test/lists.test.ts only what counts or names the exported lists (18 after TIP1S05, 19 with `PACKS`); DECISIONS lines
 
 ## Do not change
 
@@ -69,10 +69,10 @@ imports no workspace package).
   minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s08-verify.log | grep -q "^TIP1S08 verify exit "; do sleep 10; done'`. Change nothing
   meanwhile. Only when it is `TIP1S08 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
-  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
-  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F08-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
-  a retry, a raised limit or timeout, a loosened test or check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **No known cause excuses a red**: `main`, merged before TIP1S05, has repaired the clock of
+  `packages/db/test/id/id.test.ts`, so a red in a test that compares ids is a finding like any other. In every case the test's name, its error and both results stand under `For the chain
+  session:` in the report as a finding with an id `TIP1-F08-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a
+  loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S08.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S08:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).

@@ -41,19 +41,19 @@ The runner finds a file by its name, reads `id`, `track`, `title`, `figures` and
   `atMost: 0`). `broken.mjs` gives exactly 200 entries `{ name, pack, before?, refs?, issues }`: the 40 of `attempts()` (through `checkPackWith`), and 160 made from the three real packs,
   each by **one change** of a good pack. **`issues` is the whole expected answer, `[{ path, code }]`, the same shape as in TIP1S11: any difference counts as a wrong reason**, a right code at
   a wrong path and one issue too many included (compared are the pairs of path and code in their order; an optional detail is not). **The answers are written from the rules of TIP1S05**
-  ("Where an issue stands", "One value, one judgement" and its table, in autobuild/steps/TIP1S05.md) **and of TIP1S06, never copied from what the check printed**; paths as `src/path.ts`
-  writes them (`fields.veh_fuel` for a field that is gone, `name["sv-FI"]`). A field taken out is `not_defined` at each place in the `fields` of a class and nowhere else (not in `required`
-  or `publicFields`), and with `before` also `removed_field`; a throwing proxy inside the pack stands at its own path. The changes are a table in code, `code → base pack, place, value`, with
-  fixed places, so the set is the same at every run and everybody sees which pack is used for what: at least 60 from `vehicles`, 50 from `boats`, 20 from `services`; no two entries are
-  alike. **Every code of `PACK_ISSUE_CODES` stands in at least three of all 200** (`address_not_allowed` from the attempts too): those of versions with the good pack as `before`, the three
-  of `refs` with invented `ModuleRef`s, `not_plain_data` with a cycle, an accessor and a throwing proxy. A **broken** pack counts as accepted when the check gives `[]` **or throws**; a
-  **good** one counts as refused when any of its three ways gives an issue **or throws** (`createPackRegistry` included; one pack counts once). The good ones: the packs of `PACKS`, each
-  alone, against itself as `before`, and all through `createPackRegistry`. When there are not exactly 200 or not exactly 3, `measure` throws. **`--quick` uses all 200 too**; it takes no
-  time. The detail names the count of each kind and the first five misses.
+  ("Where an issue stands", "One value, one judgement" and its table, in autobuild/steps/TIP1S05.md) **and of TIP1S06, never copied from what the check printed**; what reads as an address is
+  asked of `looksLikeAddress`, which is the rule (docs/DECISIONS.md, TIP1S03); paths as `src/path.ts` writes them (`fields.veh_fuel` for a field that is gone, `name["sv-FI"]`). A field taken
+  out is `not_defined` at each place in the `fields` of a class and nowhere else (not in `required` or `publicFields`), and with `before` also `removed_field`; a throwing proxy inside the
+  pack stands at its own path. The changes are a table in code, `code → base pack, place, value`, with fixed places, so the set is the same at every run and everybody sees which pack is used
+  for what: at least 60 from `vehicles`, 50 from `boats`, 20 from `services`; no two entries are alike. **Every code of `PACK_ISSUE_CODES` stands in at least three of all 200**
+  (`address_not_allowed` from the attempts too): those of versions with the good pack as `before`, the three of `refs` with invented `ModuleRef`s, `not_plain_data` with a cycle, an accessor
+  and a throwing proxy. A **broken** pack counts as accepted when the check gives `[]` **or throws**; a **good** one counts as refused when any of its three ways gives an issue **or throws**
+  (`createPackRegistry` included; one pack counts once). The good ones: the packs of `PACKS`, each alone, against itself as `before`, and all through `createPackRegistry`. When there are not
+  exactly 200 or not exactly 3, `measure` throws. **`--quick` uses all 200 too**; it takes no time. The detail names the count of each kind and the first five misses.
 - **KIP2**, figure `words` (`atMost: 0`): runs `node tools/checks/neutral-words.mjs` as a child process and counts the places it prints: the lines of the form `<file>:<line>: "<word>" (…)`,
   line 0 included (a hit in a path); a line `exception for …` is no place. Exit 0 with its line of success is 0; exit 1 with at least one place is their number; anything else (a crash, a
-  signal, output that cannot be read, exit 1 without a place) throws. So does a success over **fewer than 2,000 files** (about 2,340 today), and so does a check that no longer bites:
-  `measure` first runs it on `tools/checks/fixtures/neutral-words/identifier` and throws when that passes. The detail has the numbers of files and exceptions.
+  signal, output that cannot be read, exit 1 without a place) throws. So does a success over **fewer than 2,000 files** (about 2,660 with `main` merged), and so does a check that no longer
+  bites: `measure` first runs it on `tools/checks/fixtures/neutral-words/identifier` and throws when that passes. The detail has the numbers of files and exceptions.
 - The judging of KIP1 is a function that takes the check as an argument, so that the test proves that it can miss: with a check that accepts everything (200), one that refuses everything
   with `format` (3 good ones refused, and wrong reasons), one that throws (200 accepted, 3 refused), one that gives **the right code at a wrong path**, one that adds **one issue** to each
   right answer (200 wrong reasons each), one that adds only a `detail` (none). The reading of KIP2's output is a function of text and exit code.
@@ -71,10 +71,10 @@ generic is built; no search.
   minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s13-verify.log | grep -q "^TIP1S13 verify exit "; do sleep 10; done'`. Change nothing
   meanwhile. Only when it is `TIP1S13 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
-  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
-  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F13-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
-  a retry, a raised limit or timeout, a loosened test or check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **No known cause excuses a red**: `main`, merged before TIP1S05, has repaired the clock of
+  `packages/db/test/id/id.test.ts`, so a red in a test that compares ids is a finding like any other. In every case the test's name, its error and both results stand under `For the chain
+  session:` in the report as a finding with an id `TIP1-F13-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a
+  loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S13.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S13:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).

@@ -48,33 +48,34 @@ feature keys, block types, tables, columns and constraints are covered without r
 `packages/industry-packs/packs/` and `fixtures/`; `packages/industry-packs/src/icons.ts`; `packages/site/src/examples/` (invented companies); `packages/country-packs/packs/`; and, **a
 deviation from the spec with its reason in docs/DECISIONS.md**, `templates/crm/intake/fixtures/` (invented files of customers, the import's test data). Every exemption is one line in one
 constant with its reason. `@erp/ui` has no file of icon names yet: exempt nothing for it, TIP12 adds the line with the file. **An area that gives no file fails the check** (`no files in
-<area>`), for the repository and for any root that has a `pnpm-workspace.yaml`; a fixture has none and carries only what it needs. Today about 2,340 files are read.
+<area>`), for the repository and for any root that has a `pnpm-workspace.yaml`; a fixture has none and carries only what it needs. With `main` merged about 2,660 files are read.
 
 **The allow file**: a list of `{ "file", "words": { "<word of the list>": <number of places> }, "reason" }`. A word covers its `s` and `es` forms; a place is one word on one line. **The
 number must be exact**: another number fails with `exception for <file>: <word>: <n> places, <m> found`, none found with `unused exception: <file>: <word>`; so an excuse never covers a new
-slip in the same file. A file twice, an entry without a reason or with a word that is not in the list fails. The planner's search of 24 December 2026 (search again, `main` moves) found (the
-four files the spec names are the first three rows):
+slip in the same file. A file twice, an entry without a reason or with a word that is not in the list fails. The planner's search of 25 December 2026 over `main` 0f415bde3 with this branch
+(search again on your tree: counts move) found these 15 files, a number behind each word (the four files the spec names are in the rows `ai-evals`, `knowledge` and `pdf.ts`):
 
 | File | Words | Why it stays |
 | --- | --- | --- |
-| packages/ai-evals/src/calibration/probes.ts; src/testing/demo.ts | tyres, bike; tyre | invented examples of an evaluation |
-| packages/knowledge/src/rank.ts | dealer | a word list for ranking |
-| packages/server/src/adapters/pdf.ts | trailer | the trailer of a PDF file |
-| packages/intake/src/shapes.ts; packages/server/src/intake/ai-map-request.ts | bil, bils, car; the same and boat, boats, vessel | "bil" is short for billion; `car` stands in a comment that `tokens` reads as text after a regular expression with a quote; an invented example in an instruction to a model |
-| packages/server/src/finder/catalogue/categories.json | about 22 | the catalogue of kinds of businesses: a name of a trade is its content |
-| packages/site/src/parts/{area,contact,hero,legal}/sample.ts | workshop | sample texts of a website |
-| packages/intake/dictionaries/sv.json (line 347) | registreringsnummer | "Registreringsnummer företag" is a header for a company's number |
-| templates/crm/intake/profiles/google-contacts.json, outlook-contacts.json | mileage; car, mileage | column names of another system's export |
+| packages/ads-text/src/rules/words.en.json | dealer 6, car 1 | the forbidden phrases of advertising platforms: a phrase is the content of the list (new with track TADW) |
+| packages/ai-evals/src/calibration/probes.ts; src/testing/demo.ts | tyre 2, bike 1; tyre 2 | invented examples of an evaluation |
+| packages/knowledge/src/rank.ts | dealer 1 | a word list for ranking |
+| packages/server/src/adapters/pdf.ts | trailer 1 | the trailer of a PDF file |
+| packages/intake/src/shapes.ts; packages/server/src/intake/ai-map-request.ts | bil 5, car 1; the same and boat 2, vessel 2 | "bil" is short for billion; `car` stands in a comment that `tokens` reads as text after a regular expression with a quote; an invented example in an instruction to a model |
+| packages/server/src/finder/catalogue/categories.json | 20 words, 67 places (vehicle 10, dealer 11, car 9, truck 5, automobile 4, motorcycle 4, boat 3, fuel 3, workshop 3, båt 2, garage 2, marina 2, tyre 2, and bike, bilar, bilhandlare, fordon, trailer, verkstad, vin 1 each) | the catalogue of kinds of businesses: a name of a trade is its content |
+| packages/site/src/parts/{area,contact,hero,legal}/sample.ts | workshop 1 each | sample texts of a website |
+| packages/intake/dictionaries/sv.json (line 347) | registreringsnummer 1 | "Registreringsnummer företag" is a header for a company's number |
+| templates/crm/intake/profiles/google-contacts.json, outlook-contacts.json | mileage 4; car 4, mileage 4 | column names of another system's export |
 
 **A new part that needs a word for its own use adds it to the list, not to the exceptions**: the header comment says so. No product text is changed in this step. A hit that is a real slip
 (an industry's word in a key, a type or a text people see) is not excused: report it under `Slips:` and, since you may not touch the file, `STATUS: BLOCKED` with the place. **The reviewer
 judges `ai-map-request.ts` itself**: whether its invented example may stay in an instruction every company's import uses, and writes the answer down.
 
-**Speed.** There are about 1,030,000 tokens but only 58,000 different ones: look up each different token text once (a `Map` from text to found words) and the line number only for a hit. The
-planner's trial took 0.7 s this way and 10.8 s without. Aim at under 3 s for the repository; write it as `Check time:`. One message per word and line: `<file>:<line>: "<word>"
-(<identifier|text|name>)`; `name` is a hit in the file's own path and has line 0. When an exception's number is lower than what is found, all places of that word in that file are printed in
-this form too, beside the line `exception for …`. Then `finish('neutral-words', errors, '<n> files, <m> exceptions')`; TIP1S13 reads both forms. The words become one regular expression of
-our own list only; they are escaped.
+**Speed.** There are about 1,200,000 tokens but only 66,000 different ones: look up each different token text once (a `Map` from text to found words) and the line number only for a hit. The
+planner's trial over the merged tree took 1.3 s this way; without it an earlier one took 10.8 s. Aim at under 3 s for the repository; write it as `Check time:`. One message per word and
+line: `<file>:<line>: "<word>" (<identifier|text|name>)`; `name` is a hit in the file's own path and has line 0. When an exception's number is lower than what is found, all places of that
+word in that file are printed in this form too, beside the line `exception for …`. Then `finish('neutral-words', errors, '<n> files, <m> exceptions')`; TIP1S13 reads both forms. The words
+become one regular expression of our own list only; they are escaped.
 
 **Fixtures** (each a small tree with `expect.txt`): `identifier` (packages/records/src), `string`, `catalog` (packages/i18n/locales/en.json), `template` (templates/crm/objects), `table` (a
 migration), `file-name`, `phrase` (`numberPlate`), `swedish`, `plural` (`tyres`), `unused-exception` (its own allow file at tools/checks/ in the case folder), `exception-other-file` (an
@@ -94,10 +95,10 @@ files fails; every word and phrase of the list is found alone.
   minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s12-verify.log | grep -q "^TIP1S12 verify exit "; do sleep 10; done'`. Change nothing
   meanwhile. Only when it is `TIP1S12 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
-  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
-  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F12-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
-  a retry, a raised limit or timeout, a loosened test or check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **No known cause excuses a red**: `main`, merged before TIP1S05, has repaired the clock of
+  `packages/db/test/id/id.test.ts`, so a red in a test that compares ids is a finding like any other. In every case the test's name, its error and both results stand under `For the chain
+  session:` in the report as a finding with an id `TIP1-F12-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a
+  loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S12.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S12:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).
@@ -108,7 +109,8 @@ files fails; every word and phrase of the list is found alone.
 
 - `node tools/checks/neutral-words.mjs` exits 0 on the repository in a few seconds (`Check time:` in the report)
 - tools/checks/index.json holds `"neutral-words"` before `"selftest"`; without the entry the selftest does not run the fixtures and says nothing
-- the 12 fixtures stand; `node tools/checks/selftest.mjs`, which runs each and compares its text, passes inside its 60 s and its time is in the report (`Selftest time:`, before and after)
+- the 12 fixtures stand; `node tools/checks/selftest.mjs`, which runs each and compares its text, passes inside its 60 s (219 fixtures took about 21 s before this step) and its time is in
+  the report (`Selftest time:`, before and after)
 - `neutral-words.test.ts` passes with titles starting `passes:` (14) and `found:` (12), nothing skipped
 - the report has `Exceptions:` (each file with its words and the reason) and `Slips:` (none, or the places)
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)

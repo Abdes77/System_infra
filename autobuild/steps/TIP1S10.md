@@ -34,16 +34,18 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 from `MODULE_KEYS`, **no role set** (`"roleSets": []`), **no section but `suppliers`**, with empty lists (no supplier exists yet, TIP7 adds the keys). Parts 49 to 58 add their words,
 sections, role sets and lines later. All of it is written by us: no text, name or list taken from a product, a competitor's page or the projects `docs/SPEC.md` section 4 names. Plain, short
 words a person of the trade would use; Swedish as a native speaker writes it (definite forms are one word: `båten`), with the note that a Swedish speaker reads them once later. No amount,
-rate, tax, address or supplier's name anywhere. Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`, `order` in tens from 210, option ids in
-English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
+rate, tax, address or supplier's name anywhere. No text or key may read as an address for `looksLikeAddress`: a space stands after a full stop and after a colon (`max.vikt`, `reg.skylt` and
+`Org.nr:556677` read as addresses; `max. vikt`, `Org.nr 556677`, `t.ex.` and `bl.a.` do not). Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`,
+`order` in tens from 210, option ids in English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
 
 **`boats`**: a boat yard and dealer. `prefix` `bt`, names "Boats" / "Båtar", `playbook` `boat-dealer`, modules `unit, buying, preparation, pictures, listings, work, billing, sales, storage,
 figures, suppliers`, `sections: { "suppliers": {} }`. `unit` is boat, boats, a boat, the boat, the boats and båt, båtar, en båt, båten, båtarna; "price", "owner" and others neutral where
 that is right. Classes `bt_motor_boat` (icon `boat`), `bt_sailing_boat` (`sailboat`), `bt_outboard_engine` (`engine`), `bt_trailer` (`trailer`): `measure` `hours` with `h` for the first
 three, `null` for the trailer; `storable` true for all but the engine. Identifiers `bt_hull` (pattern `^[A-Z0-9]{12,14}$` or wider: twelve characters, or fourteen with the country in front
-(`BT-3`); **`check` null**, see `BT-2`; `scan` true) and `bt_engine_number` (free letters and digits); a motor boat has both and they are of equal weight, `main` is the hull number only
-because one must be; the engine has only the engine number; the trailer a serial number of its own, `bt_trailer_number`. Fields such as length, beam, draught, weight (numbers with `unitOf`:
-`m`, `kg`, `kW`), fuel, engine make. State words of a yard; 15 to 30 pieces of equipment.
+(`BT-3`); **`check` null**, see `BT-2`; `scan` true) and `bt_engine_number` (free letters and digits: the grammar has only upper-case letters and digits and counts to 64, such as
+`^[A-Z0-9]{3,20}$`; a pattern is matched against the value without spaces and hyphens); a motor boat has both and they are of equal weight, `main` is the hull number only because one must
+be; the engine has only the engine number; the trailer a serial number of its own, `bt_trailer_number`. Fields such as length, beam, draught, weight (numbers with `unitOf`: `m`, `kg`, `kW`),
+fuel, engine make. State words of a yard; 15 to 30 pieces of equipment.
 
 **`services`**: a cleaning or installation company. `prefix` `srv`, names "Services" / "Tjänster", `playbook` `null` (no playbook fits both trades), modules `work, billing, figures`,
 **`unit: null`**, `fields: []`, `sections: {}`. Words: the ten with what such a company says (`seller`: contact person / kontaktperson, kontaktpersoner, en kontaktperson, kontaktpersonen,
@@ -88,10 +90,10 @@ three: `createPackRegistry` with the three raw files makes a registry; no key, p
   minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s10-verify.log | grep -q "^TIP1S10 verify exit "; do sleep 10; done'`. Change nothing
   meanwhile. Only when it is `TIP1S10 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
-  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
-  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F10-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
-  a retry, a raised limit or timeout, a loosened test or check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **No known cause excuses a red**: `main`, merged before TIP1S05, has repaired the clock of
+  `packages/db/test/id/id.test.ts`, so a red in a test that compares ids is a finding like any other. In every case the test's name, its error and both results stand under `For the chain
+  session:` in the report as a finding with an id `TIP1-F10-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a
+  loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S10.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S10:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).

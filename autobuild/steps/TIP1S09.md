@@ -35,8 +35,9 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 from `MODULE_KEYS`, **no role set** (`"roleSets": []`), **no section but `suppliers`**, with empty lists (no supplier exists yet, TIP7 adds the keys). Parts 49 to 58 add their words,
 sections, role sets and lines later. All of it is written by us: no text, name or list taken from a product, a competitor's page or the projects `docs/SPEC.md` section 4 names. Plain, short
 words a person of the trade would use; Swedish as a native speaker writes it (definite forms are one word: `båten`), with the note that a Swedish speaker reads them once later. No amount,
-rate, tax, address or supplier's name anywhere. Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`, `order` in tens from 210, option ids in
-English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
+rate, tax, address or supplier's name anywhere. No text or key may read as an address for `looksLikeAddress`: a space stands after a full stop and after a colon (`max.vikt`, `reg.skylt` and
+`Org.nr:556677` read as addresses; `max. vikt`, `Org.nr 556677`, `t.ex.` and `bl.a.` do not). Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`,
+`order` in tens from 210, option ids in English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
 
 **This pack**: `key` `vehicles`, `prefix` `veh`, names "Vehicles" / "Fordon", `playbook` `car-dealer`, modules `unit, buying, preparation, pictures, listings, work, billing, sales,
 sale_money, showroom, figures, suppliers`, `sections: { "suppliers": { "register": [], "risk": [] } }`. Words: `unit` is car, cars, a car, the car, the cars and bil, bilar, en bil, bilen,
@@ -45,10 +46,11 @@ real forms). Classes: `veh_car`, `veh_van`, `veh_motorcycle`, `veh_camper`, each
 false, both identifiers, `main` `veh_registration`, its own list of fields, two to four `required`, and `publicFields` from `PUBLIC_UNIT_COLUMNS` and its own fields. Identifiers:
 `veh_chassis` with the **wide** pattern `^[A-Z0-9]{5,17}$` and `check` `iso3779`, `scan` true: a number from before the form of today need not have it (`VEH-3`), and what is strict is the
 check, which only warns (the sample of the spec has 17 characters without I, O, Q; write the difference as a line of docs/DECISIONS.md); `veh_registration` with the wide pattern
-`^[A-ZÅÄÖÜÆØ0-9]{2,10}$` (the grammar takes any upper-case letter as a literal, but only `A-Z` and `0-9` as a range; `VEH-4`: a Swedish personal plate has Å, Ä, Ö), `scan` true, no check.
-Its letters beyond `VEH-4` and its length of 10 are our choice, a line of docs/DECISIONS.md; **what it leaves out stands under `Format gaps:`** (other scripts and accents, a number of one
-character or of more than ten, and that the grammar has no "any letter"). States: words where the trade has its own ("In the workshop" / "I verkstaden" for `in_preparation`), nothing hidden
-that a dealer needs, `forbidden` only where a step can never be right. Equipment: 20 to 40 pieces in four to six groups, neutral common names, no brand.
+`^[A-ZÅÄÖÜÆØ0-9]{2,10}$` (the grammar takes any upper-case letter as a literal, written as one sign (`Å`, not `A` and a ring), but only `A-Z` and `0-9` as a range; `VEH-4`: a Swedish
+personal plate has Å, Ä, Ö), `scan` true, no check. Its letters beyond `VEH-4` and its length of 10 are our choice, a line of docs/DECISIONS.md; **what it leaves out stands under `Format
+gaps:`** (other scripts and accents, a number of one character or of more than ten, and that the grammar has no "any letter"). States: words where the trade has its own ("In the workshop" /
+"I verkstaden" for `in_preparation`), nothing hidden that a dealer needs, `forbidden` only where a step can never be right. Equipment: 20 to 40 pieces in four to six groups, neutral common
+names, no brand.
 
 **Facts have a source that you read yourself, on the day you read it.** `docs/research/dealership/pack-facts.md`: one table per pack, a row per fact with the columns `id`, fact (one
 sentence), source (title and address), read on (`YYYY-MM-DD`), `confirmed: true` or `confirmed: false`, used at (**a path of the pack that exists**, such as `unit.identifiers[0].pattern`).
@@ -95,10 +97,10 @@ five ids above is in the test and equals the ids `VEH-…` of pack-facts.md; eac
   minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s09-verify.log | grep -q "^TIP1S09 verify exit "; do sleep 10; done'`. Change nothing
   meanwhile. Only when it is `TIP1S09 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
-  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
-  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F09-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
-  a retry, a raised limit or timeout, a loosened test or check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **No known cause excuses a red**: `main`, merged before TIP1S05, has repaired the clock of
+  `packages/db/test/id/id.test.ts`, so a red in a test that compares ids is a finding like any other. In every case the test's name, its error and both results stand under `For the chain
+  session:` in the report as a finding with an id `TIP1-F09-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a
+  loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S09.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S09:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).
