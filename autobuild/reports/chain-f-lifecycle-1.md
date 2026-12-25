@@ -113,3 +113,6 @@ draft pull request.
   approved G1 to G4 and set the rules for the switch in point 8. The Deploy line and
   `docs/HUMAN_TODO.md` name that staff turn the key on; RUNBOOK's sentence on the bucket changes (S3).
 - Baseline: 7 lifecycle test files, 91 tests, pass on unchanged code.
+- Part 2: no branch has `login-second-factor.tsx` (386 heads swept). TUI01 plans it in its part B without
+  a step (`claude/final-build-tui01-c`, `autobuild/handoff/TUI01/facts-account.md` section 3); the chain
+  session was asked to say on the board that chain F builds it. Look at that branch again before the first commit.
