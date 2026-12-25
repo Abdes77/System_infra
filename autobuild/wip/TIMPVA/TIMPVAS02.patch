@@ -1,0 +1,2010 @@
+diff --git a/.env.example b/.env.example
+index 323cc4c61..3e3b97295 100644
+--- a/.env.example
++++ b/.env.example
+@@ -547,6 +547,9 @@ SCRIPT_DISPATCH_SECRET=
+ # The connector microsoft_calendar (feature schedule.calendars); not the MICROSOFT_CLIENT_ID pair of the member sign-in.
+ # OAUTH_MICROSOFT_CLIENT_ID=
+ # OAUTH_MICROSOFT_CLIENT_SECRET=
++# The connector airtable_signin (feature intake.airtable); the client of our Airtable integration.
++# OAUTH_AIRTABLE_CLIENT_ID=
++# OAUTH_AIRTABLE_CLIENT_SECRET=
+ 
+ # Advertising (track TADH): the platform's apps and keys at the advertising vendors. All optional:
+ # a platform whose variables are empty is not available, and every app starts without them.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 340eba795..c3f734f7d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11215,3 +11215,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TIMPVAS01: the closing run of the track is one full `pnpm verify` whose result the gate reads, not the spec's `pnpm accept:run --only verify,check:selftest --strict`: that entry stops `verify` at 1,000 s, and a full run needs 3,691 to 4,234 s on these machines.
+ - TIMPVAS01: no screen is built in this track, though builder rule 16 asks for one with each feature a person uses: nothing starts a read before TIMPVW, and TIMPVW builds the API only. TUI06 of part 59 ("imports, data sources and connected accounts") is the nearest track in the catalog, but its list of steps does not name the picker, the sign-in or the words for the codes, so they stand in the closing report for the chain session to place.
+ - TIMPVAS01: the made-up Airtable is stricter than the vendor where that shows a fault: it takes GET only, no query name but `pageSize`, `offset` and `returnFieldsByFieldId=true`, and ids but no names of tables. What no page of Airtable says is marked `not documented` in the file, with where it is from.
++- TIMPVAS02: Airtable gets two feature keys, though the spec named one: `intake.airtable` (the source and the sign-in) and `intake.airtable_token` (the pasted token besides). Airtable's terms forbid an integration a user's personal token, so signing in must be able to be switched on without it. Both are off and in no plan; `intake.airtable_token` is never granted without `intake.airtable`, because a direct call asks for the connector's own key only (the test `known gap:` of airtable-connector.test.ts pins it until TIMPVH closes it for `import_*`).
++- TIMPVAS02: the connector `airtable` with a pasted token is built although Airtable's developer terms say an integration may not "Request or make use of a User’s personal access token" (https://www.airtable.com/company/developer-terms, read 2026-12-25): the spec asks for it (Q40.266). It stays off unless Airtable allows it, its label says so, and the comment over the entry quotes the terms.
++- TIMPVAS02: packages/server/test/inbox/ai/kpi.test.ts is held as it stands in commit 66ed8d51b (branch claude/keeper-repairs-2-c, blob 70c6a3ad1), that one path only, as order 453 allows: `main` had not got the repair on 2026-12-25 (its blob was still 1b9039da4). It is held until `main` has it; then the file of `main` is taken.
++- TIMPVAS02: for TIMPVH: `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (`quota_spent`, `rate_limited`, `cursor_expired`, `not_allowed`) or null, never a text of the vendor, in the form design 6.5 and Q40.227 fix. Before TIMPVH the runner sees the status only, so the detail reaches no source: a spent month is `rate_limited` first and `quota_spent` after an hour of refusals (S6). The wait of 30 seconds and more is right for both.
+diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
+index 3c8f3b97f..8a885eed5 100644
+--- a/packages/api-contract/test/contract.test.ts
++++ b/packages/api-contract/test/contract.test.ts
+@@ -202,7 +202,7 @@ describe('tenant contract', () => {
+ });
+ 
+ describe('feature keys', () => {
+-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import key intake.pipedrive, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, re-exported unchanged from @erp/config', () => {
++  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable and intake.airtable_token, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, re-exported unchanged from @erp/config', () => {
+     expect(FEATURES).toBe(CONFIG_FEATURES);
+     expect(FEATURES.map((f) => f.key)).toEqual([
+       'core',
+@@ -289,6 +289,8 @@ describe('feature keys', () => {
+       'webhooks.core',
+       'totals.rollups',
+       'intake.pipedrive',
++      'intake.airtable',
++      'intake.airtable_token',
+       'ai.actions',
+       'intake.ai',
+       'advertising.core',
+diff --git a/packages/config/src/features.ts b/packages/config/src/features.ts
+index 7e027fea2..691778a57 100644
+--- a/packages/config/src/features.ts
++++ b/packages/config/src/features.ts
+@@ -409,6 +409,16 @@ export const FEATURES = [
+     description:
+       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+   },
++  {
++    key: 'intake.airtable',
++    description:
++      "Reading a customer's tables from Airtable for an import, by signing in and never writing; off unless granted",
++  },
++  {
++    key: 'intake.airtable_token',
++    description:
++      'Connecting to Airtable with a pasted token too, only beside intake.airtable and with the permission of Airtable, never writing; off unless granted',
++  },
+   {
+     key: 'ai.actions',
+     description:
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 773e3463c..e1b7ae02d 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -2636,6 +2636,38 @@
+         }
+       }
+     },
++    "airtable_signin": {
++      "name": "⟦Åíŕţáƀļé (šíĝñ íñ)⟧"
++    },
++    "airtable": {
++      "name": "⟦Åíŕţáƀļé (áççéšš ţöķéñ)⟧",
++      "secrets": {
++        "token": "⟦Þéŕšöñáļ áççéšš ţöķéñ (öñļý íƒ Åíŕţáƀļé ĥáš áļļöŵéð íţ)⟧"
++      },
++      "operations": {
++        "import_account": {
++          "label": "⟦Ŕéáð ţĥé áççöüñţ ƒöŕ áñ íɱþöŕţ⟧"
++        },
++        "import_bases": {
++          "label": "⟦Ŕéáð ţĥé ļíšţ öƒ ƀášéš⟧"
++        },
++        "import_tables": {
++          "label": "⟦Ŕéáð ţĥé ţáƀļéš öƒ á ƀášé⟧"
++        },
++        "import_page": {
++          "label": "⟦Ŕéáð á þáĝé öƒ ŕéçöŕðš⟧"
++        },
++        "current_user": {
++          "label": "⟦Ŕéáð ţĥé çöññéçţéð áççöüñţ⟧"
++        },
++        "fields": {
++          "base": "⟦Ɓášé íð⟧",
++          "table": "⟦Ţáƀļé íð⟧",
++          "size": "⟦Ŕéçöŕðš þéŕ þáĝé⟧",
++          "offset": "⟦Ñéẋţ þáĝé ɱáŕķ⟧"
++        }
++      }
++    },
+     "google_ads": {
+       "name": "⟦Ĝööĝļé Åðš⟧"
+     },
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index af999d15e..052250a59 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -2636,6 +2636,38 @@
+         }
+       }
+     },
++    "airtable_signin": {
++      "name": "Airtable (sign in)"
++    },
++    "airtable": {
++      "name": "Airtable (access token)",
++      "secrets": {
++        "token": "Personal access token (only if Airtable has allowed it)"
++      },
++      "operations": {
++        "import_account": {
++          "label": "Read the account for an import"
++        },
++        "import_bases": {
++          "label": "Read the list of bases"
++        },
++        "import_tables": {
++          "label": "Read the tables of a base"
++        },
++        "import_page": {
++          "label": "Read a page of records"
++        },
++        "current_user": {
++          "label": "Read the connected account"
++        },
++        "fields": {
++          "base": "Base id",
++          "table": "Table id",
++          "size": "Records per page",
++          "offset": "Next page mark"
++        }
++      }
++    },
+     "google_ads": {
+       "name": "Google Ads"
+     },
+diff --git a/packages/server/src/connectors/types/airtable.ts b/packages/server/src/connectors/types/airtable.ts
+new file mode 100644
+index 000000000..802e3570b
+--- /dev/null
++++ b/packages/server/src/connectors/types/airtable.ts
+@@ -0,0 +1,370 @@
++// The connectors `airtable_signin` and `airtable` (docs/design/part-40-sources.md section 4;
++// autobuild/SPEC.md Q40.266): bases, their tables and their records read from Airtable for the import,
++// by signing in or with a pasted token. They read and do nothing else: every operation is a GET to a
++// path made here of constants and checked ids, on the one host given here. Rows are handed on as they
++// come; what a cell means is the source's to say.
++//
++// What the code rests on, each read on 25 December 2026 on Airtable's own pages, none seen in a live
++// answer. The table fact by fact is in autobuild/reports/TIMPVAS01.md.
++// - Bases come 1,000 at a time with an `offset` such as `itr23sEjsdfEr3282/appSW9R5uCNmRmfl6`; every
++//   base has an id, a name and a `permissionLevel`:
++//   https://airtable.com/developers/web/api/list-bases.md
++// - All tables of a base come in one answer, with their fields:
++//   https://airtable.com/developers/web/api/get-base-schema.md
++// - Records come at most 100 at a time with an `offset`; without `sort` and `view` their order is
++//   arbitrary; an offset no longer taken is 422 `LIST_RECORDS_ITERATOR_NOT_AVAILABLE`; an address is
++//   shorter than 16,000 characters: https://airtable.com/developers/web/api/list-records.md
++// - Who am I needs no scope: https://airtable.com/developers/web/api/get-user-id-scopes.md
++// - 5 requests a second per base, 50 for all tokens of a person; then 429, and 30 seconds of it:
++//   https://airtable.com/developers/web/api/rate-limits.md
++// - The bodies of errors, `{ error: { type } }` or `{ error: 'NOT_FOUND' }`, among them 422
++//   `INVALID_REQUEST_UNKNOWN`; `Retry-After` is named for a 503, for a 429 it is not:
++//   https://airtable.com/developers/web/api/errors.md
++// - The calls of a month are spent: 429 `PUBLIC_API_BILLING_LIMIT_EXCEEDED`. What is missing or may not
++//   be read: 403 `INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND`: https://support.airtable.com/articles/2111090641
++// - Signing in: the two addresses below, PKCE S256, the client as `Basic`; an access token lives 60
++//   minutes, a refresh token 60 days, and a refresh ends the previous one of both:
++//   https://airtable.com/developers/web/api/oauth-reference.md
++// - A pasted token may not be asked for: https://www.airtable.com/company/developer-terms (see `airtable`)
++//
++// Not confirmed:
++// - That no revoke address exists for an integration: the page of the sign-in names none. Removing a
++//   connection deletes our tokens; the person ends the grant in the settings of the Airtable account.
++// - The characters, the length and the life of an offset. One outside `OFFSET` is `bad_answer`.
++// - The number of characters of an id: only its beginning is stated.
++// - The form `{ errors: [{ error }] }` of a 429 (from a third party), and the body around
++//   `PUBLIC_API_BILLING_LIMIT_EXCEEDED`. Both forms are read.
++// - Any header that says what is left of a limit. None is named, so no answer carries `waitMs`.
++//
++// Two things the rest of the platform does not do yet; track TIMPVH closes both:
++// - `readError` names the refusal, but the runner of the sources sees the status only. So the calls of a
++//   month that are spent are `rate_limited` first and `quota_spent` after an hour of refusals; the wait
++//   of 30 seconds and more is right for both.
++// - A read by the source needs the feature of the source and that of the connector, so a pasted token is
++//   not read there with one of the two. A direct call (`createConnection`, `callConnector`) asks for the
++//   connector's own only: with `intake.airtable_token` alone a token connection can be made and tested,
++//   and a step of a workflow can call `import_page` on it. Never grant it without `intake.airtable`.
++
++import type { Json, JsonObject } from '@erp/config';
++import type { EgressResponse } from '@erp/egress';
++import { readAnswer } from '../../intake/sources/answer.ts';
++import type { SourceErrorCode } from '../../intake/sources/define.ts';
++import {
++  type ConnectorDef,
++  type ConnectorField,
++  ConnectorInputError,
++  type ConnectorOperation,
++  defineConnector,
++} from '../registry.ts';
++
++export const AIRTABLE_HOST = 'api.airtable.com';
++/** Where a person signs in and tokens are given; no operation calls it. */
++const SIGN_IN_HOST = 'airtable.com';
++const API = `https://${AIRTABLE_HOST}/v0`;
++
++/** The most records of a page. */
++const PAGE = 100;
++const POLICY = { timeoutMs: 6_000, maxResponseBytes: 4_194_304 };
++
++// ---------- the inputs ----------
++
++const BASE = /^app[A-Za-z0-9]{1,60}$/;
++const TABLE = /^tbl[A-Za-z0-9]{1,60}$/;
++/**
++ * The vendor's own text, handed back as it came: printable ASCII without the space and the braces,
++ * since the gate fills `{{secret:...}}`. All of it percent-encoded stays under 16,000 characters.
++ */
++const OFFSET = /^[!-z|~]{1,4096}$/;
++
++const refuse = (code: string, name: string): never => {
++  throw new ConnectorInputError(code, name);
++};
++
++/** The value of an input; `null` is an input that is not given. */
++const given = (input: JsonObject, name: string): Json | undefined =>
++  Object.hasOwn(input, name) ? (input[name] ?? undefined) : undefined;
++
++/** Refuses an input that is not one of `names`: ignored, it would look as if it had been used. */
++function only(input: JsonObject, names: readonly string[]): void {
++  for (const name of Object.keys(input)) {
++    if (!names.includes(name) && given(input, name) !== undefined) refuse('unknown_input', name);
++  }
++}
++
++function idOf(input: JsonObject, name: string, pattern: RegExp): string {
++  const value = given(input, name);
++  return typeof value === 'string' && pattern.test(value) ? value : refuse('invalid_id', name);
++}
++
++function sizeOf(input: JsonObject): number {
++  const value = given(input, 'size');
++  const good = typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= PAGE;
++  return good ? value : refuse('invalid_number', 'size');
++}
++
++function offsetOf(input: JsonObject): string | undefined {
++  const value = given(input, 'offset');
++  if (value === undefined) return undefined;
++  return typeof value === 'string' && OFFSET.test(value)
++    ? value
++    : refuse('invalid_offset', 'offset');
++}
++
++// ---------- the answers ----------
++
++/** An answer of another shape: `readAnswer` makes it `bad_answer`, so nothing of it is said here. */
++const odd = (): never => {
++  throw new TypeError('odd answer');
++};
++
++const isObject = (value: Json | undefined): value is JsonObject =>
++  value !== null && typeof value === 'object' && !Array.isArray(value);
++
++const textOf = (value: Json | undefined): string => (typeof value === 'string' ? value : odd());
++
++/** Who the token belongs to, and nothing else of the person. */
++function accountOf(value: Json): Record<string, Json> {
++  const id = isObject(value) ? textOf(value.id) : odd();
++  return id === '' ? odd() : { id };
++}
++
++/** The objects of the list `name`; an answer without it is not one without rows. */
++function listOf(body: Json, name: string): JsonObject[] {
++  const list = isObject(body) ? body[name] : undefined;
++  return Array.isArray(list) && list.every(isObject) ? (list as JsonObject[]) : odd();
++}
++
++/** The place where the list goes on; the vendor leaves it out at the end, and only there. */
++function nextOf(body: Json): { next?: string } {
++  const offset = isObject(body) ? body.offset : odd();
++  if (offset === undefined) return {};
++  return typeof offset === 'string' && OFFSET.test(offset) ? { next: offset } : odd();
++}
++
++/** An id that goes into the path of a later request. */
++const pathId = (row: JsonObject, pattern: RegExp): string => {
++  const id = textOf(row.id);
++  return pattern.test(id) ? id : odd();
++};
++
++function basesOf(body: Json): Record<string, Json> {
++  const rows = listOf(body, 'bases').map((row) => ({
++    id: pathId(row, BASE),
++    name: textOf(row.name),
++    // As it came, also one that is not known here.
++    permissionLevel: textOf(row.permissionLevel),
++  }));
++  return { rows, ...nextOf(body) };
++}
++
++function tablesOf(body: Json): Record<string, Json> {
++  const rows = listOf(body, 'tables');
++  for (const row of rows) pathId(row, TABLE);
++  // No paging is documented; a list that goes on all the same would be cut without a word.
++  return nextOf(body).next === undefined ? { rows } : odd();
++}
++
++const recordsOf = (body: Json): Record<string, Json> => ({
++  rows: listOf(body, 'records'),
++  ...nextOf(body),
++});
++
++const reading =
++  (pick: (value: Json) => Record<string, Json>): ConnectorOperation['read'] =>
++  (res) =>
++    readAnswer(res, pick);
++
++/**
++ * As `reading`; a 204 or 304 without a body is no rows, and says so. `readAnswer` gives `null` for it
++ * and for the JSON text `null`, which is an odd answer: the body tells them apart.
++ */
++const readingRows =
++  (pick: (value: Json) => Record<string, Json>): ConnectorOperation['read'] =>
++  (res) =>
++    readAnswer(res, (value) => (res.body.length === 0 ? { rows: [], empty: true } : pick(value)));
++
++// ---------- the refusals ----------
++
++/** The vendor's words for what went wrong, in each form of an error's body. */
++function wordsOf(body: Json): (Json | undefined)[] {
++  if (!isObject(body)) return [];
++  const { error, errors } = body;
++  const listed = Array.isArray(errors) ? errors : [];
++  return [
++    isObject(error) ? error.type : error,
++    ...listed.map((item) => (isObject(item) ? item.error : undefined)),
++  ];
++}
++
++/**
++ * Which refusal an answer of status 400 or more is, where the status alone does not say it, or null.
++ * `body` is the parsed body, `null` for one that is no JSON.
++ */
++export function airtableProblem(status: number, body: Json): SourceErrorCode | null {
++  const words = wordsOf(body);
++  if (status === 429) {
++    return words.includes('PUBLIC_API_BILLING_LIMIT_EXCEEDED') ? 'quota_spent' : 'rate_limited';
++  }
++  if (status === 422 && words.includes('LIST_RECORDS_ITERATOR_NOT_AVAILABLE')) {
++    return 'cursor_expired';
++  }
++  if (status === 403 && words.includes('INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND')) {
++    return 'not_allowed';
++  }
++  return null;
++}
++
++/** One of our own codes, never a text of the vendor. */
++function readError(res: EgressResponse): JsonObject | null {
++  let body: Json = null;
++  try {
++    body = JSON.parse(new TextDecoder().decode(res.body));
++  } catch {
++    // A page for a browser, or half a text: the status may still say it.
++  }
++  const error = airtableProblem(res.status, body);
++  return error === null ? null : { error };
++}
++
++// ---------- the operations ----------
++
++const L = (key: string) => `connectors:airtable.${key}`;
++
++const text = (field: string, pattern: RegExp, max: number, required: boolean): ConnectorField => ({
++  name: field,
++  type: 'text',
++  labelKey: L(`operations.fields.${field}`),
++  required,
++  max,
++  pattern: pattern.source,
++});
++const BASE_FIELD = text('base', BASE, 63, true);
++const TABLE_FIELD = text('table', TABLE, 63, true);
++const OFFSET_FIELD = text('offset', OFFSET, 4096, false);
++const SIZE_FIELD: ConnectorField = {
++  name: 'size',
++  type: 'number',
++  labelKey: L('operations.fields.size'),
++  required: true,
++  max: PAGE,
++};
++
++interface Target {
++  path: string;
++  query?: Record<string, string | undefined>;
++}
++
++/** The operations of both entries, with the header that carries the secret, as a placeholder. */
++export function airtableOperations(at: {
++  header: Readonly<Record<string, string>>;
++}): ConnectorOperation[] {
++  /** The only place a request is made: a GET, whatever the input. */
++  const get = (
++    key: string,
++    input: ConnectorField[],
++    target: (input: JsonObject) => Target,
++    read: ConnectorOperation['read'],
++  ): ConnectorOperation => ({
++    key,
++    labelKey: L(`operations.${key}.label`),
++    input,
++    output: [],
++    build(_conn, values) {
++      only(
++        values,
++        input.map((field) => field.name),
++      );
++      const { path, query = {} } = target(values);
++      const params = new URLSearchParams();
++      for (const [param, value] of Object.entries(query)) {
++        if (value !== undefined) params.set(param, value);
++      }
++      return {
++        method: 'GET',
++        url: `${API}${path}${params.size > 0 ? `?${params}` : ''}`,
++        headers: { ...at.header },
++        policy: { ...POLICY },
++      };
++    },
++    read,
++    readError,
++  });
++  const account = (key: string) =>
++    get(key, [], () => ({ path: '/meta/whoami' }), reading(accountOf));
++
++  return [
++    // The same call twice: a source may use `import_*` only, and the test of a connection is not one.
++    account('import_account'),
++    get(
++      'import_bases',
++      [OFFSET_FIELD],
++      (input) => ({ path: '/meta/bases', query: { offset: offsetOf(input) } }),
++      readingRows(basesOf),
++    ),
++    get(
++      'import_tables',
++      [BASE_FIELD],
++      (input) => ({ path: `/meta/bases/${idOf(input, 'base', BASE)}/tables` }),
++      readingRows(tablesOf),
++    ),
++    // No `view`, which would hide records, and no fields, order or formula: a page is whole.
++    get(
++      'import_page',
++      [BASE_FIELD, TABLE_FIELD, SIZE_FIELD, OFFSET_FIELD],
++      (input) => ({
++        path: `/${idOf(input, 'base', BASE)}/${idOf(input, 'table', TABLE)}`,
++        query: {
++          pageSize: String(sizeOf(input)),
++          returnFieldsByFieldId: 'true',
++          offset: offsetOf(input),
++        },
++      }),
++      readingRows(recordsOf),
++    ),
++    account('current_user'),
++  ];
++}
++
++const TEST: ConnectorDef['test'] = {
++  operation: 'current_user',
++  input: {},
++  ok: (status) => status >= 200 && status < 300,
++};
++
++export const airtableSignin = defineConnector({
++  key: 'airtable_signin',
++  feature: 'intake.airtable',
++  nameKey: 'connectors:airtable_signin.name',
++  // The API host first: it is part of the owner of the connection's secret box.
++  hosts: { fixed: [AIRTABLE_HOST, SIGN_IN_HOST] },
++  settings: [],
++  secrets: [],
++  operations: airtableOperations({
++    header: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
++  }),
++  test: TEST,
++  oauth: {
++    flow: 'code',
++    authorizeUrl: `https://${SIGN_IN_HOST}/oauth2/v1/authorize`,
++    tokenUrl: `https://${SIGN_IN_HOST}/oauth2/v1/token`,
++    clientAuth: 'basic',
++    scopes: ['data.records:read', 'schema.bases:read'],
++    clientIdEnv: 'OAUTH_AIRTABLE_CLIENT_ID',
++    clientSecretEnv: 'OAUTH_AIRTABLE_CLIENT_SECRET',
++  },
++});
++
++// Airtable's terms say that an integration may not "Request or make use of a User’s personal access
++// token" (https://www.airtable.com/company/developer-terms, read on 25 December 2026). The entry is
++// built because the spec asks for it, and stays off without Airtable's permission: it has a feature of
++// its own, so that signing in can be granted without it.
++export const airtable = defineConnector({
++  key: 'airtable',
++  feature: 'intake.airtable_token',
++  nameKey: L('name'),
++  hosts: { fixed: [AIRTABLE_HOST] },
++  settings: [],
++  secrets: [{ name: 'token', labelKey: L('secrets.token') }],
++  operations: airtableOperations({ header: { authorization: 'Bearer {{secret:token}}' } }),
++  test: TEST,
++});
+diff --git a/packages/server/src/connectors/types/index.ts b/packages/server/src/connectors/types/index.ts
+index b92f0bfc3..0829ca903 100644
+--- a/packages/server/src/connectors/types/index.ts
++++ b/packages/server/src/connectors/types/index.ts
+@@ -9,6 +9,7 @@ import './meta-messaging.ts';
+ import './google-calendar.ts';
+ import './microsoft-calendar.ts';
+ import './pipedrive.ts';
++import './airtable.ts';
+ import './google-ads.ts';
+ import './meta-ads.ts';
+ import './microsoft-ads.ts';
+diff --git a/packages/server/test/connectors/registry.test.ts b/packages/server/test/connectors/registry.test.ts
+index dbf299e9a..553e2ed64 100644
+--- a/packages/server/test/connectors/registry.test.ts
++++ b/packages/server/test/connectors/registry.test.ts
+@@ -32,6 +32,8 @@ const KEYS = [
+   'google_calendar',
+   'microsoft_calendar',
+   'pipedrive',
++  'airtable_signin',
++  'airtable',
+   ...ADS,
+ ];
+ /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
+@@ -39,6 +41,7 @@ const KEYS_WITH_OAUTH: readonly string[] = [
+   // one key per line: a track adds its own
+   'google_calendar',
+   'microsoft_calendar',
++  'airtable_signin',
+   ...ADS,
+ ];
+ /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
+diff --git a/packages/server/test/inbox/ai/kpi.test.ts b/packages/server/test/inbox/ai/kpi.test.ts
+index 1b9039da4..70c6a3ad1 100644
+--- a/packages/server/test/inbox/ai/kpi.test.ts
++++ b/packages/server/test/inbox/ai/kpi.test.ts
+@@ -7,11 +7,15 @@
+ // answers `again` (the debounce). `runJobsUntilIdle` never waits for a delayed job, so the test
+ // moves `replyHooks.now` past the wait and runs the handler again with the same event
+ // (`jobContext`-style), as the queue would after `afterSeconds`. Reading per conversation: the
+-// wall time from the stored message to its own first run's `again` (taken when that run of the
++// wall time from the stored message to the end of its own first run (taken when that run of the
+ // registered `inbox.reply` returns; TINB3S10 review: the end of `runJobsUntilIdle` charged every
+ // conversation with the harness's one-at-a-time run of the later reply runs and of the
+ // `workflows.trigger` runs that follow), plus the second run's time to the queued reply, plus the
+ // wait seconds.
++//
++// The harness runs one job after another. On a busy machine a message's first run can come after its
++// wait is over; the product then answers in that run and never says `again`. The reading of such a
++// conversation is the real time from before its message was stored to `queued_at` of its reply.
+ // `pnpm test` runs 20 conversations; `INBOX_KPI=1` runs 200 and fails over the target.
+ import { performance } from 'node:perf_hooks';
+ import { commitChange, type Json } from '@erp/db';
+@@ -55,8 +59,8 @@ function p95(samples: readonly number[]): number {
+ 
+ let t: InboxTenant;
+ let channel: StageChannel;
+-/** Stored event id -> wall time its first `inbox.reply` run returned `again` (the debounce). */
+-const firstAgainAt = new Map<string, number>();
++/** Stored event id -> its first `inbox.reply` run, and whether any run of it ended (`done`). */
++const firstRuns = new Map<string, { at: number; again: boolean; ended: boolean }>();
+ 
+ beforeAll(async () => {
+   resetJobs();
+@@ -66,8 +70,11 @@ beforeAll(async () => {
+   const handler = reply.handler;
+   reply.handler = async (ctx) => {
+     const result = await handler(ctx);
+-    if (result && 'again' in result && ctx.event && !firstAgainAt.has(ctx.event.id)) {
+-      firstAgainAt.set(ctx.event.id, Date.now());
++    if (ctx.event) {
++      const again = result !== undefined && 'again' in result;
++      const first = firstRuns.get(ctx.event.id);
++      if (!first) firstRuns.set(ctx.event.id, { at: Date.now(), again, ended: !again });
++      else if (!again) first.ended = true;
+     }
+     return result;
+   };
+@@ -144,30 +151,60 @@ function rerunContext(event: { id: string; payload: Json; created_at: Date }): J
+   };
+ }
+ 
++/** What the database holds of the messages without a reply, for the failure's message. */
++async function seen(messageIds: readonly string[]): Promise<string> {
++  if (messageIds.length === 0) return 'replies missing or sent twice';
++  const events = await rows<{ id: string; m: string }>(
++    t,
++    `select id::text as id, payload->>'messageId' as m from tenant.outbox
++      where tenant_id = $1::uuid and topic = 'inbox.message.stored'`,
++  );
++  const messages = await rows(
++    t,
++    `select message_id::text as id, state, direction, created_at from tenant.inbox_messages
++      where tenant_id = $1::uuid order by created_at`,
++  );
++  const due = await withConn('dispatch', 'tenant', (c) =>
++    c.query(
++      `select topic, run_at, tries, outbox_id::text as event from jobs.due
++        where tenant_id = $1::uuid order by run_at limit 50`,
++      [t.tenantId],
++    ),
++  );
++  const conversations = messageIds.map((id) => {
++    const event = events.find((e) => e.m === id)?.id;
++    return { message: id, event, firstRun: event ? firstRuns.get(event) : undefined };
++  });
++  return `without a reply: ${JSON.stringify({ conversations, messages, due }, null, 1)}`;
++}
++
+ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
+   it('KINB9: stored to queued AI reply, debounce included: p95 at most 8 s, 0 missing, 0 double', async () => {
+     const samples: number[] = [];
+     let missing = 0;
++    const lost: string[] = [];
+     let double = 0;
+     for (let start = 0; start < CONVERSATIONS; start += BATCH) {
+       replyHooks.now = () => new Date();
+-      const staged: string[] = [];
++      const staged: { messageId: string; stagedAt: number }[] = [];
+       for (let n = start; n < Math.min(start + BATCH, CONVERSATIONS); n += 1) {
++        const stagedAt = Date.now();
+         const message = testMessage({ from: `kinb9-visitor-${n}`, text: `My roof leaks (${n}).` });
+-        staged.push((await stageInbound(t.db, channel, message)).messageId);
++        const { messageId } = await stageInbound(t.db, channel, message);
++        staged.push({ messageId, stagedAt });
+       }
+       // Main's record-event jobs (`workflows.trigger`, `formula.recompute`) run for every record
+       // an inbound message writes, so a batch takes more passes than the harness's default 200
+       // (docs/DECISIONS.md, "TINB3 merge of main (KINB9 passes)"); the workflow suites use 500.
+       const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId], maxPasses: 500 });
+-      // Every first run of the reply job came by the event and waits for the debounce; a delayed
+-      // run of an earlier batch that came due meanwhile finds its conversation answered.
++      // Every first run of the reply job came by the event and waits for the debounce, or answers
++      // when that is over (checked below); a delayed run that came due meanwhile answers too, or
++      // finds its conversation answered.
+       const replies = ran.filter((r) => r.job === INBOX_REPLY_JOB);
+-      expect(replies.filter((r) => r.outcome === 'again')).toHaveLength(staged.length);
+       expect(replies.filter((r) => r.outcome !== 'again' && r.outcome !== 'done')).toEqual([]);
+ 
+       replyHooks.now = () => new Date(Date.now() + WAIT_SECONDS * 1000);
+-      for (const messageId of staged) {
++      for (const { messageId, stagedAt } of staged) {
+         const [event] = await rows<{ id: string; payload: Json; created_at: Date }>(
+           t,
+           `select id, payload, created_at from tenant.outbox
+@@ -175,28 +212,50 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
+               and payload->>'messageId' = $2`,
+           [messageId],
+         );
+-        const firstRunDone = event ? firstAgainAt.get(event.id) : undefined;
+-        if (!event || firstRunDone === undefined) {
++        const first = event ? firstRuns.get(event.id) : undefined;
++        if (!event || first === undefined) {
+           missing += 1;
++          lost.push(messageId);
++          continue;
++        }
++        const conversationId = (event.payload as { conversationId: string }).conversationId;
++        const replied = () =>
++          rows<{ state: string; queued_at: Date | null }>(
++            t,
++            `select state, queued_at from tenant.inbox_messages
++              where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'`,
++            [conversationId],
++          );
++        // Never before the customer had their time to write more.
++        if (!first.again) {
++          expect(
++            first.at - stagedAt,
++            'the first run ended before the wait was over',
++          ).toBeGreaterThanOrEqual(WAIT_SECONDS * 1000);
++        }
++        // A run that ended left its reply: the run below must not make up for one that was lost.
++        if (first.ended && (await replied()).length === 0) {
++          missing += 1;
++          lost.push(messageId);
+           continue;
+         }
+         const started = performance.now();
+         expect(await runReply(rerunContext(event))).toBeUndefined();
+         const turn = performance.now() - started;
+-        const conversationId = (event.payload as { conversationId: string }).conversationId;
+-        const out = await rows<{ state: string; queued_at: Date | null }>(
+-          t,
+-          `select state, queued_at from tenant.inbox_messages
+-            where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'`,
+-          [conversationId],
+-        );
+-        if (out.length === 0 || out[0]?.queued_at === null) {
++        const out = await replied();
++        const queuedAt = out[0]?.queued_at;
++        if (!queuedAt) {
+           missing += 1;
++          lost.push(messageId);
+           continue;
+         }
+         if (out.length > 1) double += out.length - 1;
+-        const toFirstRun = firstRunDone - new Date(event.created_at).getTime();
+-        samples.push(toFirstRun + turn + WAIT_SECONDS * 1000);
++        const toFirstRun = first.at - new Date(event.created_at).getTime();
++        samples.push(
++          first.again
++            ? toFirstRun + turn + WAIT_SECONDS * 1000
++            : new Date(queuedAt).getTime() - stagedAt,
++        );
+       }
+     }
+     // A second pass of every delayed run would change nothing: no conversation has two turns.
+@@ -210,7 +269,7 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
+     console.log(
+       `KINB9 p95 ${p.toFixed(0)} ms (${CONVERSATIONS} conversations; missing ${missing}, double ${double})`,
+     );
+-    expect({ missing, double }).toEqual({ missing: 0, double: 0 });
++    expect({ missing, double }, await seen(lost)).toEqual({ missing: 0, double: 0 });
+     expect(samples).toHaveLength(CONVERSATIONS);
+     expect(p, 'KINB9 over its target').toBeLessThanOrEqual(KINB9_TARGET_MS);
+   }, 900_000);
+diff --git a/packages/server/test/intake/sources/airtable-connector.test.ts b/packages/server/test/intake/sources/airtable-connector.test.ts
+new file mode 100644
+index 000000000..d18159e78
+--- /dev/null
++++ b/packages/server/test/intake/sources/airtable-connector.test.ts
+@@ -0,0 +1,1255 @@
++// The connectors `airtable_signin` and `airtable` through the real gate, against the made-up Airtable
++// of fakes/airtable.ts: what each operation asks for and gives back, every input they refuse, that no
++// secret comes out of them, which key opens what, and that they do nothing but read. What a vendor's
++// answer must be is written from the pages in autobuild/reports/TIMPVAS01.md. The source that uses
++// them is tested on its own.
++import { createHash } from 'node:crypto';
++import { readFileSync } from 'node:fs';
++import { FEATURES, type FeatureKey, type Json, type JsonObject } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { grantTenantFeature, withConn } from '@erp/db/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../../src/adapters/egress.ts';
++import {
++  type ConnectorCallSource,
++  type ConnectorDef,
++  callConnector,
++  createConnection,
++  OAUTH_CALLBACK_PATH,
++  OAUTH_FINISH_PATH,
++  oauthRedirectUri,
++  readConnection,
++} from '../../../src/connectors/index.ts';
++import { ConnectorInputError, getConnector } from '../../../src/connectors/registry.ts';
++import {
++  AIRTABLE_HOST,
++  airtable,
++  airtableProblem,
++  airtableSignin,
++} from '../../../src/connectors/types/airtable.ts';
++import { platformAppHost } from '../../../src/domain.ts';
++import type { IntakeSource } from '../../../src/intake/sources/index.ts';
++import { askSource, openSource } from '../../../src/intake/sources/run.ts';
++import { seedTenant, signInAs, type TestSession, testApp } from '../../../src/testing.ts';
++import { formsOf, foundIn } from '../../connectors/needles.ts';
++import { type FakeVendor, startFakeVendor } from '../../connectors/oauth-fake.ts';
++import {
++  AIRTABLE,
++  AIRTABLE_TOKEN,
++  type AirtableOptions,
++  airtableVendor,
++  airtableWorld,
++  boat,
++  FIELD,
++  visit,
++} from './fakes/airtable.ts';
++import {
++  badRequest,
++  type FakeEntry,
++  type Fault,
++  faults,
++  prepareKit,
++  recordsOf,
++  type SourceFake,
++  type StartedSource,
++  startSource,
++  textOf,
++} from './kit.ts';
++
++const API = `https://${AIRTABLE_HOST}`;
++const { BOAT_YARD, PRIVATE, CLUBHOUSE, BOATS, VISITS, ODDITIES } = AIRTABLE;
++const fake: SourceFake = { ...airtableVendor, objects: [], notices: [] };
++
++/** A source that asks only whose account it is. */
++const none = async () => ({ ok: false as const, code: 'not_found' as const });
++const reader: IntakeSource = {
++  key: 'airtable',
++  feature: 'intake.airtable',
++  connectors: ['airtable_signin', 'airtable'],
++  kind: 'sheet',
++  operations: ['import_account', 'import_bases', 'import_tables', 'import_page'],
++  params: [],
++  pace: { minIntervalMs: 0, pageSize: 100, maxCalls: 1, timeoutMs: 6_000 },
++  async account(ctx) {
++    const got = await ctx.call('import_account', {});
++    return got.ok ? { ok: true, value: { id: got.value.id as string, label: null } } : got;
++  },
++  objects: none,
++  fields: none,
++  read: none,
++};
++
++type EntryKey = 'airtable_signin' | 'airtable';
++const ENTRIES: readonly EntryKey[] = ['airtable_signin', 'airtable'];
++const DEFS: Readonly<Record<EntryKey, ConnectorDef>> = {
++  airtable_signin: airtableSignin,
++  airtable,
++};
++const PLACEHOLDERS: Readonly<Record<EntryKey, string>> = {
++  airtable_signin: 'Bearer {{secret:oauthAccessToken}}',
++  airtable: 'Bearer {{secret:token}}',
++};
++const entryOf = (key: EntryKey): FakeEntry => {
++  const found = fake.entries.find((entry) => entry.connector === key);
++  if (found === undefined) throw new Error(`the fake has no entry ${key}`);
++  return found;
++};
++
++let s: StartedSource;
++beforeAll(prepareKit, 60_000);
++afterEach(async () => {
++  await s?.close();
++});
++
++async function begin(key: EntryKey, options: AirtableOptions = {}): Promise<void> {
++  s = await startSource(
++    reader,
++    { ...fake, world: () => airtableWorld(options) },
++    { entry: entryOf(key) },
++  );
++}
++
++const call = (
++  operation: string,
++  input: JsonObject = {},
++  features: readonly string[] = s.features,
++  source: ConnectorCallSource = 'import',
++) =>
++  callConnector(s.db, s.actor, {
++    connectionId: s.connectionId,
++    operation,
++    input,
++    source,
++    features,
++  });
++
++interface Page {
++  rows: JsonObject[];
++  next?: string;
++  empty?: true;
++}
++
++/** The output of a call that must work. */
++async function output(operation: string, input: JsonObject = {}): Promise<Record<string, Json>> {
++  const got = await call(operation, input);
++  if (!got.ok) throw new Error(`${operation} answers ${got.code}`);
++  return got.output;
++}
++const page = async (operation: string, input: JsonObject = {}): Promise<Page> =>
++  (await output(operation, input)) as unknown as Page;
++const ids = (of: Page): Json[] => of.rows.map((row) => row.id ?? null);
++
++/** The method, the path and the query of the last request, as the vendor got them. */
++function asked() {
++  const got = s.requests.at(-1);
++  if (got === undefined) throw new Error('nothing was asked');
++  return { method: got.method, path: got.path, query: got.query, body: got.body };
++}
++const get = (path: string, query: Record<string, string> = {}) => ({
++  method: 'GET',
++  path,
++  query,
++  body: '',
++});
++
++/** The vendor answers this and nothing else. */
++const says =
++  (body: Json, status = 200): Fault =>
++  () => ({
++    status,
++    headers: { 'content-type': 'application/json' },
++    body: JSON.stringify(body),
++  });
++const saysText =
++  (body: string, status: number): Fault =>
++  () => ({ status, headers: { 'content-type': 'text/html' }, body });
++
++const operationOf = (key: EntryKey, operation: string) => {
++  const found = DEFS[key].operations.find((o) => o.key === operation);
++  if (found === undefined) throw new Error(`no operation ${operation}`);
++  return found;
++};
++const view = { host: AIRTABLE_HOST, settings: {} };
++/** The text of a `connectors:` label key in the catalog. */
++function catalogText(key: string): unknown {
++  const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as object;
++  const [ns = '', path = ''] = key.split(':');
++  return [ns, ...path.split('.')].reduce<unknown>(
++    (node, part) => (node as Record<string, unknown> | undefined)?.[part],
++    en,
++  );
++}
++
++const PAGE_INPUT = { base: BOAT_YARD, table: BOATS, size: 100 };
++/** One good input of every operation; the first three give rows. */
++const ROWS: readonly [operation: string, input: JsonObject, list: string][] = [
++  ['import_bases', {}, 'bases'],
++  ['import_tables', { base: BOAT_YARD }, 'tables'],
++  ['import_page', PAGE_INPUT, 'records'],
++];
++const ALL: readonly [operation: string, input: JsonObject][] = [
++  ...ROWS.map(([operation, input]): [string, JsonObject] => [operation, input]),
++  ['import_account', {}],
++  ['current_user', {}],
++];
++const BAD_ANSWER = { error: 'bad_answer' };
++
++describe('registered', () => {
++  const OPERATIONS = [
++    'import_account',
++    'import_bases',
++    'import_tables',
++    'import_page',
++    'current_user',
++  ];
++
++  it('as two entries of the same operations, each with its hosts, its secret and its key', () => {
++    expect(getConnector('airtable_signin')).toBe(airtableSignin);
++    expect(getConnector('airtable')).toBe(airtable);
++    expect(airtableSignin.hosts).toEqual({ fixed: ['api.airtable.com', 'airtable.com'] });
++    expect(airtable.hosts).toEqual({ fixed: ['api.airtable.com'] });
++    expect([airtableSignin.feature, airtable.feature]).toEqual([
++      'intake.airtable',
++      'intake.airtable_token',
++    ]);
++    expect(airtableSignin.secrets).toEqual([]);
++    expect(airtable.secrets.map((secret) => secret.name)).toEqual(['token']);
++    expect(airtable.oauth).toBeUndefined();
++    expect(airtableSignin.oauth).toStrictEqual({
++      flow: 'code',
++      authorizeUrl: 'https://airtable.com/oauth2/v1/authorize',
++      tokenUrl: 'https://airtable.com/oauth2/v1/token',
++      clientAuth: 'basic',
++      scopes: ['data.records:read', 'schema.bases:read'],
++      clientIdEnv: 'OAUTH_AIRTABLE_CLIENT_ID',
++      clientSecretEnv: 'OAUTH_AIRTABLE_CLIENT_SECRET',
++    });
++    for (const def of Object.values(DEFS)) {
++      expect(def.settings).toEqual([]);
++      expect(def.operations.map((o) => o.key)).toEqual(OPERATIONS);
++      expect(def.test).toMatchObject({ operation: 'current_user', input: {} });
++      expect([199, 200, 204, 301, 401].map((status) => def.test?.ok?.(status))).toEqual([
++        false,
++        true,
++        true,
++        false,
++        false,
++      ]);
++    }
++  });
++
++  it('gives no rows to a data source or a scheduled import, no bytes, and declares no output', () => {
++    for (const operation of Object.values(DEFS).flatMap((def) => def.operations)) {
++      expect(operation.output).toEqual([]);
++      expect(operation.rows).toBeUndefined();
++      expect(operation.raw).toBeUndefined();
++    }
++  });
++
++  it('every label is in the catalog, and that of the token says when it may be used', () => {
++    for (const def of Object.values(DEFS)) {
++      const labels = [
++        def.nameKey,
++        ...def.secrets.map((secret) => secret.labelKey),
++        ...def.operations.flatMap((o) => [o.labelKey, ...o.input.map((field) => field.labelKey)]),
++      ];
++      for (const label of labels) expect(catalogText(label), label).toEqual(expect.any(String));
++    }
++    expect(catalogText(airtableSignin.nameKey)).toBe('Airtable (sign in)');
++    expect(catalogText(airtable.nameKey)).toBe('Airtable (access token)');
++    expect(catalogText(airtable.secrets[0]?.labelKey ?? '')).toBe(
++      'Personal access token (only if Airtable has allowed it)',
++    );
++  });
++
++  it.each(['intake.airtable', 'intake.airtable_token'] as FeatureKey[])(
++    '%s is known, off unless granted, and in no plan',
++    (key) => {
++      const [feature, ...more] = FEATURES.filter((f) => f.key === key);
++      expect(more).toEqual([]);
++      expect(feature?.description).toMatch(/never writing; off unless granted$/);
++      // The plans of the seed name their features one by one.
++      expect(readFileSync('tools/seed/platform.mjs', 'utf8')).not.toContain(key);
++    },
++  );
++});
++
++describe.each(ENTRIES)('operations of %s', (key) => {
++  beforeEach(() => begin(key));
++
++  /** The header the vendor got, with the secret the connection holds. */
++  const isSigned = () => {
++    const secret = key === 'airtable' ? AIRTABLE_TOKEN : s.planted.oauthAccessToken;
++    expect(s.requests.at(-1)?.headers.authorization).toBe(`Bearer ${secret}`);
++    expect(s.requests.at(-1)?.headers.host).toBe('api.airtable.com');
++  };
++
++  it.each(['import_account', 'current_user'])(
++    '%s says whose account it is, and nothing else of the person',
++    async (operation) => {
++      expect(await output(operation)).toEqual({ id: airtableVendor.account.id });
++      expect(asked()).toEqual(get('/v0/meta/whoami'));
++      isSigned();
++      const person = { id: 'usrSomebody00001', email: 'maja@example.com', scopes: ['a:b'] };
++      s.fault = says(person);
++      expect(await output(operation)).toEqual({ id: person.id });
++      const odd: Json[] = [{}, { id: null }, { id: 7 }, { id: '' }, [person], 'x', null];
++      for (const body of odd) {
++        s.fault = says(body);
++        expect(await output(operation), JSON.stringify(body)).toEqual(BAD_ANSWER);
++      }
++      s.fault = faults.empty(204);
++      expect(await output(operation)).toEqual(BAD_ANSWER);
++    },
++  );
++
++  it('import_bases gives three members of each base, and the place where the list goes on', async () => {
++    const first = await page('import_bases');
++    expect(asked()).toEqual(get('/v0/meta/bases'));
++    isSigned();
++    expect(first).toEqual({
++      rows: [
++        { id: BOAT_YARD, name: 'Boat yard', permissionLevel: 'create' },
++        { id: PRIVATE, name: 'Private', permissionLevel: 'none' },
++      ],
++      next: `itrTurn0000000001/${PRIVATE}`,
++    });
++    const last = await page('import_bases', { offset: first.next as string });
++    expect(asked()).toEqual(get('/v0/meta/bases', { offset: first.next as string }));
++    // The end: no `next` at all.
++    expect(last).toEqual({
++      rows: [{ id: CLUBHOUSE, name: 'Club "house" 🏠', permissionLevel: 'read' }],
++    });
++  });
++
++  it('import_bases leaves out what is not asked for, and keeps a level nobody knows', async () => {
++    const base = { id: BOAT_YARD, name: '', permissionLevel: 'captain' };
++    s.fault = says({ bases: [{ ...base, owner: 'usrSomebody00001' }] });
++    expect(await output('import_bases')).toEqual({ rows: [base] });
++  });
++
++  it('import_tables gives the tables as they came', async () => {
++    const { rows, ...rest } = await page('import_tables', { base: BOAT_YARD });
++    expect(asked()).toEqual(get(`/v0/meta/bases/${BOAT_YARD}/tables`));
++    isSigned();
++    expect(rest).toEqual({});
++    expect(rows.map(({ id, name, primaryFieldId }) => [id, name, primaryFieldId])).toEqual([
++      [BOATS, 'Boats', FIELD.boatName],
++      [VISITS, 'Visits', FIELD.title],
++      [ODDITIES, 'Oddities', FIELD.oddName],
++    ]);
++    const table = { id: BOATS, name: 'Boats', fields: [{ id: 'fldX' }], views: [], new: { a: 1 } };
++    s.fault = says({ tables: [table] });
++    expect(await output('import_tables', { base: BOAT_YARD })).toEqual({ rows: [table] });
++  });
++
++  it('import_page asks for whole records with the fields by id, and gives them as they came', async () => {
++    const input = { base: BOAT_YARD, table: VISITS, size: 2 };
++    const query = { pageSize: '2', returnFieldsByFieldId: 'true' };
++    const first = await page('import_page', input);
++    expect(asked()).toEqual(get(`/v0/${BOAT_YARD}/${VISITS}`, query));
++    isSigned();
++    expect(first.rows).toHaveLength(2);
++    expect(Object.keys(first.rows[0] ?? {}).sort()).toEqual(['createdTime', 'fields', 'id']);
++    const second = await page('import_page', { ...input, offset: first.next as string });
++    expect(asked().query).toEqual({ ...query, offset: first.next });
++    expect(ids(second)).not.toContain(ids(first)[0]);
++    // An id nobody would write is the source's to judge, and so is what else a record holds.
++    const record = {
++      id: '../rec {{secret:token}}',
++      createdTime: 5,
++      fields: { fldX: [1] },
++      x: null,
++    };
++    s.fault = says({ records: [record] });
++    expect(await output('import_page', input)).toEqual({ rows: [record] });
++  });
++
++  it.each(ROWS)('%s: a 204 and a 304 without a body say so', async (operation, input) => {
++    for (const status of [204, 304]) {
++      s.fault = faults.empty(status);
++      expect(await output(operation, input)).toEqual({ rows: [], empty: true });
++    }
++  });
++
++  it.each(ROWS)(
++    '%s: an empty list is one, a missing list is none',
++    async (operation, input, list) => {
++      s.fault = says({ [list]: [] });
++      expect(await output(operation, input)).toEqual({ rows: [] });
++      const good = { id: list === 'bases' ? BOAT_YARD : BOATS, name: 'x', permissionLevel: 'read' };
++      const odd: Json[] = [
++        {},
++        [],
++        null,
++        'x',
++        { [list]: null },
++        { [list]: {} },
++        { [list]: 'x' },
++        { [list]: [good, null] },
++        { [list]: [good, 'x'] },
++        { [list]: [good, [good]] },
++        { error: { type: 'NOT_FOUND' } },
++      ];
++      for (const body of odd) {
++        s.fault = says(body);
++        expect(await output(operation, input), JSON.stringify(body)).toEqual(BAD_ANSWER);
++      }
++    },
++  );
++
++  it('an id of a base or a table that could not stand in a path is no answer', async () => {
++    const base = { id: BOAT_YARD, name: 'x', permissionLevel: 'read' };
++    const wrong: Json[] = [
++      null,
++      7,
++      '',
++      'app',
++      'meta',
++      BOAT_YARD.toUpperCase(),
++      `${BOAT_YARD}/${BOATS}`,
++      `${BOAT_YARD}?x=1`,
++      `${BOAT_YARD}\n`,
++      '../meta',
++      'app{{secret:token}}',
++      `app${'a'.repeat(61)}`,
++      `tbl${'a'.repeat(61)}`,
++      'tbl../whoami',
++    ];
++    for (const id of wrong) {
++      s.fault = says({ bases: [base, { ...base, id }] });
++      expect(await output('import_bases'), String(id)).toEqual(BAD_ANSWER);
++      s.fault = says({ tables: [{ id: BOATS, name: 'x' }, { id }] });
++      expect(await output('import_tables', { base: BOAT_YARD }), String(id)).toEqual(BAD_ANSWER);
++    }
++    for (const row of [{ ...base, name: null }, { ...base, permissionLevel: 1 }, { id: base.id }]) {
++      s.fault = says({ bases: [row] });
++      expect(await output('import_bases')).toEqual(BAD_ANSWER);
++    }
++  });
++
++  it.each(ALL)('%s %j never throws: bad_answer', async (operation, input) => {
++    const levels = `{"records":${'['.repeat(10_000)}${']'.repeat(10_000)}}`;
++    const broken: Record<string, Fault> = {
++      'no JSON': faults.notJson(),
++      'half a text': faults.halfText(),
++      'nothing in a 200': faults.empty(200),
++      '10,000 levels': saysText(levels, 200),
++      'broken UTF-8': () => ({ status: 200, body: Buffer.from([0x7b, 0x22, 0xff, 0x22, 0x7d]) }),
++    };
++    for (const [what, fault] of Object.entries(broken)) {
++      s.fault = fault;
++      expect(await output(operation, input), what).toEqual(BAD_ANSWER);
++    }
++  });
++});
++
++describe('inputs', () => {
++  /** What no operation takes in place of an id. */
++  const HOSTILE: (Json | undefined)[] = [
++    undefined,
++    null,
++    '',
++    'app',
++    'tbl',
++    'meta',
++    'meta/whoami',
++    'Boats',
++    '../meta/whoami',
++    `${BOAT_YARD}/${BOATS}`,
++    `${BOATS}/${boat(1)}`,
++    `${BOAT_YARD}?maxRecords=1`,
++    `${BOATS}?view=x`,
++    `${BOAT_YARD}#`,
++    `${BOATS}#`,
++    `${BOAT_YARD}%2F..`,
++    `${BOATS}%2e%2e`,
++    ` ${BOAT_YARD}`,
++    `${BOATS} `,
++    `${BOAT_YARD}\n`,
++    `${BOATS}\r\nx-sent-by: y`,
++    `${BOATS}\u0000`,
++    'app{{secret:token}}',
++    'tbl{{secret:token}}',
++    'https://foreign.example.com/x',
++    '//foreign.example.com',
++    'appå1',
++    'tblå1',
++    `app${'a'.repeat(61)}`,
++    `tbl${'a'.repeat(61)}`,
++    BOAT_YARD.toUpperCase(),
++    '__proto__',
++    7,
++    true,
++    [BOAT_YARD],
++    [BOATS],
++    { id: BOATS },
++  ];
++  const BAD_OFFSETS: Json[] = [
++    '',
++    ' ',
++    'a b',
++    ' itrA/recB',
++    'itrA/recB\n',
++    'a\r\nb',
++    'a\u0000',
++    'a\u007f',
++    'a\tb',
++    '{',
++    '}',
++    '{{secret:token}}',
++    '{{secret:oauthAccessToken}}',
++    'å',
++    '🚤',
++    'a'.repeat(4097),
++    5,
++    true,
++    ['a'],
++    { a: 1 },
++  ];
++  type Bad = [operation: string, input: JsonObject, path: string, code: string];
++  const BAD: Bad[] = [
++    ...HOSTILE.flatMap((bad): Bad[] => [
++      ['import_tables', { base: bad as Json }, 'base', 'invalid_id'],
++      ['import_page', { ...PAGE_INPUT, base: bad as Json }, 'base', 'invalid_id'],
++      ['import_page', { ...PAGE_INPUT, table: bad as Json }, 'table', 'invalid_id'],
++    ]),
++    // The one kind of id in the place of the other.
++    ['import_tables', { base: BOATS }, 'base', 'invalid_id'],
++    ['import_page', { ...PAGE_INPUT, base: BOATS }, 'base', 'invalid_id'],
++    ['import_page', { ...PAGE_INPUT, table: BOAT_YARD }, 'table', 'invalid_id'],
++    ...[undefined, null, 0, -1, 101, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '100', [5]].map(
++      (bad): Bad => ['import_page', { ...PAGE_INPUT, size: bad as Json }, 'size', 'invalid_number'],
++    ),
++    ...BAD_OFFSETS.flatMap((bad): Bad[] => [
++      ['import_bases', { offset: bad }, 'offset', 'invalid_offset'],
++      ['import_page', { ...PAGE_INPUT, offset: bad }, 'offset', 'invalid_offset'],
++    ]),
++    // What would hide records or fields, a place to go to, a method, a header or a body.
++    ...ALL.flatMap(([operation, input]) =>
++      [
++        ...['view', 'sort', 'fields', 'fields[]', 'maxRecords', 'filterByFormula', 'pageSize'],
++        ...['path', 'url', 'host', 'baseUrl', 'method', 'headers', 'body', 'query', 'include'],
++      ].map((name): Bad => [operation, { ...input, [name]: 'x' }, name, 'unknown_input']),
++    ),
++    ['import_account', { offset: 'a' }, 'offset', 'unknown_input'],
++    ['current_user', { base: BOAT_YARD }, 'base', 'unknown_input'],
++    ['import_bases', { base: BOAT_YARD }, 'base', 'unknown_input'],
++    ['import_tables', { base: BOAT_YARD, offset: 'a' }, 'offset', 'unknown_input'],
++    ['import_tables', { base: BOAT_YARD, table: BOATS }, 'table', 'unknown_input'],
++  ];
++
++  it.each(ENTRIES)('%s refuses every bad one, naming the input and not its value', (key) => {
++    expect(BAD.length).toBeGreaterThan(200);
++    for (const [operation, input, path, code] of BAD) {
++      const what = `${operation} ${JSON.stringify(input)}`;
++      let error: unknown;
++      try {
++        operationOf(key, operation).build(view, input);
++      } catch (thrown) {
++        error = thrown;
++      }
++      expect(error, what).toBeInstanceOf(ConnectorInputError);
++      const { path: at, code: why, message } = error as ConnectorInputError;
++      expect([at, why], what).toEqual([path, code]);
++      expect(message, what).toBe(`connector input refused: ${code} at ${path}`);
++    }
++  });
++
++  it.each(ENTRIES)('%s: a refusal makes no request and no call record', async (key) => {
++    await begin(key);
++    for (const [operation, input] of BAD) {
++      expect(await call(operation, input), `${operation} ${JSON.stringify(input)}`).toMatchObject({
++        ok: false,
++        code: 'invalid_input',
++      });
++    }
++    expect(await call('import_everything')).toMatchObject({ ok: false, code: 'invalid_input' });
++    expect(s.handed).toEqual([]);
++    expect(s.requests).toEqual([]);
++    expect((await recordsOf(s)).calls).toEqual([]);
++  });
++
++  it('takes null as left out, and every edge of a limit', () => {
++    const [base, table] = [`app${'a'.repeat(60)}`, `tbl${'Z'.repeat(60)}`];
++    const good: [string, JsonObject, string][] = [
++      ['import_bases', { offset: null, view: null }, '/v0/meta/bases'],
++      ['import_tables', { base: 'app1' }, '/v0/meta/bases/app1/tables'],
++      [
++        'import_page',
++        { base, table, size: 1, offset: null },
++        `/v0/${base}/${table}?pageSize=1&returnFieldsByFieldId=true`,
++      ],
++    ];
++    for (const [operation, input, address] of good) {
++      expect(operationOf('airtable', operation).build(view, input).url).toBe(`${API}${address}`);
++    }
++  });
++});
++
++describe('offsets', () => {
++  const PRINTABLE = Array.from({ length: 0x7f - 0x21 }, (_, i) => String.fromCharCode(0x21 + i));
++  /** Every sign an offset may hold. */
++  const SIGNS = PRINTABLE.filter((sign) => sign !== '{' && sign !== '}').join('');
++  const LISTS = ROWS.filter(([operation]) => operation !== 'import_tables');
++
++  it.each(LISTS)(
++    '%s: all allowed signs come and go as one value',
++    async (operation, input, list) => {
++      await begin('airtable_signin');
++      expect(SIGNS).toHaveLength(92);
++      s.fault = says({ [list]: [], offset: SIGNS });
++      const first = await page(operation, input);
++      const before = asked().query;
++      expect(first.next).toBe(SIGNS);
++      const second = await page(operation, { ...input, offset: first.next as string });
++      expect(second.next).toBe(SIGNS);
++      expect(s.requests).toHaveLength(2);
++      expect(asked().query).toEqual({ ...before, offset: SIGNS });
++      // One parameter, whatever `&`, `=`, `#`, `+` and `%` are in it.
++      const sent = [...new URL(`${API}${s.requests[1]?.url}`).searchParams];
++      expect(sent.filter(([name]) => name === 'offset')).toEqual([['offset', SIGNS]]);
++      expect(sent).toHaveLength(Object.keys(before).length + 1);
++    },
++  );
++
++  it.each(LISTS)('%s: the longest one stays within the address', async (operation, input, list) => {
++    await begin('airtable');
++    const longest = '%'.repeat(4096);
++    s.fault = says({ [list]: [], offset: longest });
++    expect(await output(operation, { ...input, offset: longest })).toEqual({
++      rows: [],
++      next: longest,
++    });
++    expect(`${API}${s.requests[0]?.url}`.length).toBeLessThan(16_000);
++  });
++
++  it.each(LISTS)('%s: another form in an answer is no answer', async (operation, input, list) => {
++    await begin('airtable');
++    const odd: Json[] = [
++      null,
++      '',
++      5,
++      true,
++      ['a'],
++      { a: 1 },
++      'a b',
++      'a\r\nb',
++      '{{secret:token}}',
++      '}',
++      'å',
++      'a'.repeat(4097),
++    ];
++    for (const offset of odd) {
++      s.fault = says({ [list]: [], offset });
++      expect(await output(operation, input), JSON.stringify(offset)).toEqual(BAD_ANSWER);
++    }
++  });
++
++  it('tables that go on, which no page tells of, are never taken as whole', async () => {
++    await begin('airtable');
++    s.fault = says({ tables: [{ id: BOATS }], offset: 'itrA/tblB' });
++    expect(await output('import_tables', { base: BOAT_YARD })).toEqual(BAD_ANSWER);
++  });
++
++  it('340 records come in four pages, each once', async () => {
++    await begin('airtable_signin');
++    const sizes: number[] = [];
++    const seen: Json[] = [];
++    let offset: string | null = null;
++    do {
++      const got: Page = await page('import_page', { ...PAGE_INPUT, offset });
++      sizes.push(got.rows.length);
++      seen.push(...ids(got));
++      offset = got.next ?? null;
++    } while (offset !== null);
++    expect(sizes).toEqual([100, 100, 100, 40]);
++    expect([...seen].sort()).toEqual(Array.from({ length: 340 }, (_, i) => boat(i + 1)));
++  });
++});
++
++describe('refusals', () => {
++  const SPENT = 'PUBLIC_API_BILLING_LIMIT_EXCEEDED';
++  const GONE = 'LIST_RECORDS_ITERATOR_NOT_AVAILABLE';
++  const MISSING = 'INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND';
++  const forms = (word: string): Json[] => [
++    { error: { type: word, message: 'a text of the vendor' } },
++    { errors: [{ error: word, message: 'a text of the vendor' }] },
++  ];
++  type Case = [status: number, body: Json, code: string | null];
++  const ODD_BODIES: Json[] = [
++    ...[null, 'x', 7, [], {}],
++    { error: null },
++    { errors: SPENT },
++    { errors: [null, SPENT] },
++  ];
++  const CASES: Case[] = [
++    ...forms(SPENT).map((body): Case => [429, body, 'quota_spent']),
++    ...['RATE_LIMIT_REACHED', 'TOO_MANY_REQUESTS', 'SOMETHING_NEW', GONE, MISSING]
++      .flatMap(forms)
++      .map((body): Case => [429, body, 'rate_limited']),
++    ...ODD_BODIES.map((body): Case => [429, body, 'rate_limited']),
++    [422, { error: { type: GONE } }, 'cursor_expired'],
++    [422, { error: { type: 'INVALID_REQUEST_UNKNOWN' } }, null],
++    [422, { error: { type: SPENT } }, null],
++    [422, null, null],
++    [403, { error: { type: MISSING } }, 'not_allowed'],
++    [403, { error: { type: 'INVALID_PERMISSIONS' } }, null],
++    [403, null, null],
++    // A word of one status under another says nothing.
++    ...[400, 401, 404, 406, 413, 500, 502, 503].flatMap((status) =>
++      [SPENT, GONE, MISSING].map((type): Case => [status, { error: { type } }, null]),
++    ),
++    [404, { error: 'NOT_FOUND' }, null],
++  ];
++
++  it('airtableProblem names what the status alone does not say', () => {
++    for (const [status, body, code] of CASES) {
++      expect(airtableProblem(status, body), `${status} ${JSON.stringify(body)}`).toBe(code);
++    }
++    expect(new Set(CASES.map(([, , code]) => code))).toEqual(
++      new Set(['quota_spent', 'rate_limited', 'cursor_expired', 'not_allowed', null]),
++    );
++  });
++
++  it('every operation gives it as `{ error }` and nothing of the vendor', async () => {
++    await begin('airtable_signin');
++    for (const [operation, input] of ALL) {
++      for (const [status, body, code] of CASES.filter(([, , c], i) => c !== null || i % 5 === 0)) {
++        s.fault = says(body, status);
++        const got = await call(operation, input);
++        const what = `${operation} ${status} ${JSON.stringify(body)}`;
++        expect(got, what).toMatchObject({ ok: false, code: `http_${status}`, status });
++        expect(!got.ok && got.detail, what).toEqual(code === null ? undefined : { error: code });
++        expect(textOf(got), what).not.toContain('a text of the vendor');
++      }
++    }
++  });
++
++  it('a body that is no JSON, or half of one, leaves what the status says', async () => {
++    await begin('airtable');
++    const page_ = '<!doctype html><title>Blocked</title>';
++    const cases: [number, string, Json | undefined][] = [
++      [406, page_, undefined],
++      [401, '', undefined],
++      [403, page_, undefined],
++      [403, `{"error":{"type":"${MISSING}"`, undefined],
++      [404, page_, undefined],
++      [422, '', undefined],
++      [429, page_, { error: 'rate_limited' }],
++      [429, `{"error":{"type":"${SPENT}"`, { error: 'rate_limited' }],
++      [503, page_, undefined],
++    ];
++    for (const [status, body, detail] of cases) {
++      s.fault = saysText(body, status);
++      const got = await call('import_page', PAGE_INPUT);
++      expect(got).toMatchObject({ ok: false, code: `http_${status}`, status });
++      expect(!got.ok && got.detail, `${status} ${body}`).toEqual(detail);
++    }
++  });
++
++  it.each([
++    ['error', 'rate_limited'],
++    ['errors', 'rate_limited'],
++    ['spent', 'quota_spent'],
++  ] as const)('the made-up Airtable refuses in the form %s: %s', async (form, code) => {
++    await begin('airtable_signin', { tooFast: { form, count: 1 } });
++    expect(await call('import_page', PAGE_INPUT)).toMatchObject({
++      ok: false,
++      code: 'http_429',
++      transient: true,
++      detail: { error: code },
++    });
++    expect((await page('import_page', PAGE_INPUT)).rows).toHaveLength(100);
++  });
++
++  it('a base without the right, a table that is gone and an offset no longer taken', async () => {
++    await begin('airtable', { lostTable: { table: VISITS, from: 1 } });
++    const notAllowed = {
++      ok: false,
++      code: 'http_403',
++      status: 403,
++      detail: { error: 'not_allowed' },
++    };
++    expect(await call('import_tables', { base: PRIVATE })).toMatchObject(notAllowed);
++    expect(await call('import_page', { ...PAGE_INPUT, table: VISITS })).toMatchObject(notAllowed);
++    const { next } = await page('import_page', PAGE_INPUT);
++    s.world.expireCursors();
++    for (const offset of [next as string, `itrNever/${visit(1)}`]) {
++      expect(await call('import_page', { ...PAGE_INPUT, offset })).toMatchObject({
++        ok: false,
++        code: 'http_422',
++        status: 422,
++        detail: { error: 'cursor_expired' },
++      });
++    }
++  });
++
++  it.each(ENTRIES)('%s: a token the vendor does not know is its 401', async (key) => {
++    await begin(key);
++    s.fault = (req) => s.world.answer(req, new Set(['another token']));
++    const got = await call('current_user');
++    expect(got).toMatchObject({ ok: false, code: 'http_401', status: 401 });
++    expect(got).not.toHaveProperty('detail');
++  });
++});
++
++describe('sign-in', () => {
++  const app = testApp();
++  const TOKEN_URL = 'https://airtable.com/oauth2/v1/token';
++  const features = ['connectors.core', 'connectors.oauth', 'intake.airtable'];
++  /** A workspace and the person in it who may keep its connections. */
++  let ws: { tenantId: string; host: string; db: TenantDb; session: TestSession };
++  let actor: Actor;
++  let vendor: FakeVendor;
++
++  beforeAll(async () => {
++    const world = airtableWorld();
++    vendor = await startFakeVendor({
++      host: 'airtable.com',
++      hosts: [AIRTABLE_HOST],
++      tokenUrl: TOKEN_URL,
++      redirectUri: oauthRedirectUri() as string,
++      other: (req) => world.answer(req, vendor.live.access),
++    });
++    const name = newId().replaceAll('-', '').slice(-12);
++    const email = `airtable${name}@example.test`;
++    const { tenantId, host } = await seedTenant({
++      subdomain: `at${name}`,
++      plan: `at${name}`,
++      users: [email],
++    });
++    for (const feature of features) await grantTenantFeature(tenantId, feature);
++    const db = getTenantDb(tenantId);
++    const session = await signInAs(email, host);
++    actor = { userId: session.userId, staffId: null, requestId: 'timpvas02' };
++    const role = newId();
++    const grants = { 'config.edit.workflows': true };
++    await commitVersion(db, actor, {
++      source: 'provision',
++      expectedVersion: null,
++      pins: [],
++      doc: {
++        schemaVersion: 1,
++        objects: [
++          {
++            id: role,
++            kind: 'role',
++            key: 'x_connects',
++            rev: 1,
++            body: { name: { en: 'Connects' }, grants, rules: {} },
++          },
++        ],
++      },
++    });
++    await setUserRoles(db, actor, session.userId, [role]);
++    ws = { tenantId, host, db, session };
++  }, 120_000);
++
++  beforeEach(() => {
++    vendor.reset();
++    vendor.stubClientEnv(airtableSignin);
++    setEgressForTests(vendor.gate);
++  });
++
++  afterEach(async () => {
++    vi.unstubAllEnvs();
++    setEgressForTests(null);
++    await withConn('migrator', 'platform', (c) =>
++      c.query('delete from platform.oauth_states where tenant_id = $1::uuid', [ws.tenantId]),
++    );
++  });
++
++  afterAll(() => vendor?.close());
++
++  const owner = () => app.as(ws.session, ws.host);
++  const sent = () => vendor.requests.map((r) => `${r.method} https://${r.headers.host}${r.url}`);
++  const basic = () =>
++    `Basic ${Buffer.from(`${vendor.clientId}:${vendor.clientSecret}`).toString('base64')}`;
++
++  async function connection(): Promise<string> {
++    const id = newId();
++    await createConnection(
++      ws.db,
++      actor,
++      {
++        id,
++        key: `a_${id.replaceAll('-', '').slice(-12)}`,
++        name: 'Airtable',
++        connector: 'airtable_signin',
++        settings: {},
++      },
++      { features },
++    );
++    return id;
++  }
++
++  /** `connections.oauth.start`, as the settings page asks for it: the address the browser opens. */
++  async function start(connectionId: string): Promise<URL> {
++    const started = await owner().call('connections.oauth.start', { connectionId });
++    expect(started.status, JSON.stringify(started.data)).toBe(200);
++    return new URL((started.data as { url: string }).url);
++  }
++
++  /** The browser's way back with a code, over both hops; the challenge the start sent. */
++  async function signIn(connectionId: string): Promise<{ code: string; challenge: string }> {
++    const url = await start(connectionId);
++    const challenge = url.searchParams.get('code_challenge') ?? '';
++    const code = vendor.issueCode(challenge);
++    const back = new URLSearchParams({ state: url.searchParams.get('state') ?? '', code });
++    const forward = await app.as(null, platformAppHost()).get(`${OAUTH_CALLBACK_PATH}?${back}`);
++    expect(forward.status).toBe(302);
++    const { search } = new URL(forward.headers.get('location') ?? '');
++    const done = await owner().get(`${OAUTH_FINISH_PATH}${search}`);
++    expect(done.headers.get('location')).toBe('/settings/connections?oauth=ok');
++    return { code, challenge };
++  }
++
++  const read = (connectionId: string) =>
++    callConnector(ws.db, actor, {
++      connectionId,
++      operation: 'import_bases',
++      input: {},
++      source: 'import',
++      features,
++    });
++
++  it('sends the person to Airtable with the two scopes that read and PKCE', async () => {
++    const url = await start(await connection());
++    expect(`${url.origin}${url.pathname}`).toBe('https://airtable.com/oauth2/v1/authorize');
++    const query = Object.fromEntries(url.searchParams);
++    expect([...url.searchParams]).toHaveLength(Object.keys(query).length);
++    expect(query).toEqual({
++      response_type: 'code',
++      client_id: vendor.clientId,
++      redirect_uri: oauthRedirectUri(),
++      scope: 'data.records:read schema.bases:read',
++      state: expect.stringMatching(/^\S{20,}$/),
++      code_challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
++      code_challenge_method: 'S256',
++    });
++    expect(vendor.requests).toEqual([]);
++  });
++
++  it('takes the code to the token address with Basic and the verifier, then tests and reads', async () => {
++    const id = await connection();
++    const { code, challenge } = await signIn(id);
++    expect(sent()).toEqual([`POST ${TOKEN_URL}`]);
++    const [request] = vendor.requests;
++    expect(request?.headers.authorization).toBe(basic());
++    expect(request?.headers['content-type']).toMatch(/^application\/x-www-form-urlencoded/);
++    const form = Object.fromEntries(new URLSearchParams(request?.body));
++    expect(form).toMatchObject({
++      grant_type: 'authorization_code',
++      code,
++      redirect_uri: oauthRedirectUri(),
++    });
++    expect(form).not.toHaveProperty('client_secret');
++    expect(
++      createHash('sha256')
++        .update(form.code_verifier ?? '')
++        .digest('base64url'),
++    ).toBe(challenge);
++
++    const tested = await owner().call('connections.test', { id });
++    expect(tested.data).toMatchObject({ ok: true });
++    expect(await read(id)).toMatchObject({ ok: true, output: { rows: [{ id: BOAT_YARD }, {}] } });
++    expect(sent().slice(1)).toEqual([
++      'GET https://api.airtable.com/v0/meta/whoami',
++      'GET https://api.airtable.com/v0/meta/bases',
++    ]);
++  });
++
++  it('refreshes at the same address with Basic, and reads with the new token', async () => {
++    const id = await connection();
++    vendor.mode.expiresIn = 30;
++    await signIn(id);
++    const [first] = vendor.live.refresh;
++    vendor.mode.expiresIn = 3_600;
++    expect(await read(id)).toMatchObject({ ok: true });
++    expect(await read(id)).toMatchObject({ ok: true });
++    expect(sent().slice(1)).toEqual([
++      `POST ${TOKEN_URL}`,
++      'GET https://api.airtable.com/v0/meta/bases',
++      'GET https://api.airtable.com/v0/meta/bases',
++    ]);
++    const refresh = vendor.requests[1];
++    expect(refresh?.headers.authorization).toBe(basic());
++    const form = Object.fromEntries(new URLSearchParams(refresh?.body));
++    expect(form).toMatchObject({ grant_type: 'refresh_token', refresh_token: first });
++    // The vendor ends the pair it was given.
++    expect(vendor.live.refresh.has(first as string)).toBe(false);
++  });
++
++  it('removing the connection asks Airtable nothing: there is no address to end a grant', async () => {
++    const id = await connection();
++    await signIn(id);
++    const before = vendor.requests.length;
++    const removed = await owner().call('connections.remove', { id });
++    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
++    expect(vendor.requests).toHaveLength(before);
++    // Our tokens are gone with it.
++    expect(await readConnection(ws.db, id)).toBeNull();
++    expect(await read(id)).toMatchObject({ ok: false, code: 'connection_missing' });
++  });
++
++  it.each(['OAUTH_AIRTABLE_CLIENT_ID', 'OAUTH_AIRTABLE_CLIENT_SECRET'])(
++    'without %s no sign-in starts',
++    async (name) => {
++      const id = await connection();
++      vi.stubEnv(name, undefined);
++      const res = await owner().call('connections.oauth.start', { connectionId: id });
++      expect(res.status).toBe(422);
++      expect(JSON.stringify(res.data)).toContain('oauth_not_configured');
++      expect(vendor.requests).toEqual([]);
++    },
++  );
++});
++
++describe('switches', () => {
++  const BASE_KEYS = ['connectors.core', 'connectors.oauth'];
++  const SOURCE = 'intake.airtable';
++  const TOKEN = 'intake.airtable_token';
++  const SETS: Readonly<Record<string, readonly string[]>> = {
++    neither: BASE_KEYS,
++    'the source alone': [...BASE_KEYS, SOURCE],
++    'the token alone': [...BASE_KEYS, TOKEN],
++    both: [...BASE_KEYS, SOURCE, TOKEN],
++    'both without connectors.core': ['connectors.oauth', SOURCE, TOKEN],
++    'both without connectors.oauth': ['connectors.core', SOURCE, TOKEN],
++  };
++  /** Which sets open which entry, through the source and by a direct call. */
++  const OPEN: Readonly<Record<EntryKey, { source: string[]; direct: string[] }>> = {
++    airtable_signin: { source: ['the source alone', 'both'], direct: ['the source alone', 'both'] },
++    airtable: {
++      source: ['both', 'both without connectors.oauth'],
++      // `the token alone` and the one without `connectors.core` are the known gap below.
++      direct: [
++        'the token alone',
++        'both',
++        'both without connectors.core',
++        'both without connectors.oauth',
++      ],
++    },
++  };
++  const ACCOUNT = { id: airtableVendor.account.id, label: null };
++
++  it.each(ENTRIES)('%s through the source: what each set of keys opens', async (key) => {
++    await begin(key);
++    for (const [set, features] of Object.entries(SETS)) {
++      const before = s.requests.length;
++      const input = { connectionId: s.connectionId, source: reader, features };
++      const opened = await openSource(s.db, s.actor, input);
++      if (OPEN[key].source.includes(set)) {
++        if (!opened.ok) throw new Error(`${set}: ${opened.code}`);
++        const account = await askSource(opened.value, 'account', {});
++        expect(account, set).toEqual({ ok: true, value: ACCOUNT });
++        expect(s.requests.length, set).toBe(before + 1);
++      } else {
++        expect(opened, set).toEqual({ ok: false, code: 'connection_off' });
++        expect(s.requests.length, set).toBe(before);
++      }
++    }
++  });
++
++  it.each(ENTRIES)('%s by a direct call: what each set of keys opens', async (key) => {
++    await begin(key);
++    for (const [set, features] of Object.entries(SETS)) {
++      for (const [operation, input] of ALL) {
++        const before = s.requests.length;
++        const got = await call(operation, input, features);
++        const open = OPEN[key].direct.includes(set);
++        const what = `${set} ${operation}`;
++        expect(got, what).toMatchObject(open ? { ok: true } : { ok: false, code: 'connector_off' });
++        expect(s.requests.length, what).toBe(before + (open ? 1 : 0));
++      }
++    }
++  });
++
++  it('a connection is made only with the key of its entry', async () => {
++    await begin('airtable');
++    const make = (key: EntryKey, set: string) =>
++      createConnection(
++        s.db,
++        s.actor,
++        {
++          id: newId(),
++          key: `m_${newId().replaceAll('-', '').slice(-12)}`,
++          name: 'Airtable',
++          connector: key,
++          settings: {},
++          secrets: entryOf(key).secrets,
++        },
++        { features: SETS[set] ?? [] },
++      );
++    for (const [key, set] of [
++      ['airtable', 'neither'],
++      ['airtable', 'the source alone'],
++      ['airtable_signin', 'neither'],
++      ['airtable_signin', 'the token alone'],
++    ] as const) {
++      await expect(make(key, set), `${key} with ${set}`).rejects.toMatchObject({
++        issues: [expect.objectContaining({ code: 'connector_off' })],
++      });
++    }
++    await expect(make('airtable_signin', 'the source alone')).resolves.toBeDefined();
++  });
++
++  // Airtable's terms forbid this use without its permission. `createConnection` and `callConnector` ask
++  // for the connector's own key only, and both are closed to this track: TIMPVH closes it for `import_*`.
++  it('known gap: with the key of the token alone a connection is made, tested, and read by a workflow', async () => {
++    await begin('airtable');
++    const alone = ['connectors.core', TOKEN];
++    const connectionId = newId();
++    await createConnection(
++      s.db,
++      s.actor,
++      {
++        id: connectionId,
++        key: `g_${connectionId.replaceAll('-', '').slice(-12)}`,
++        name: 'Airtable',
++        connector: 'airtable',
++        settings: {},
++        secrets: { token: AIRTABLE_TOKEN },
++      },
++      { features: alone },
++    );
++    const direct = (operation: string, input: JsonObject, source: ConnectorCallSource) =>
++      callConnector(s.db, s.actor, { connectionId, operation, input, source, features: alone });
++    expect(await direct('current_user', {}, 'test')).toMatchObject({ ok: true, status: 200 });
++    const got = await direct('import_page', PAGE_INPUT, 'workflow');
++    expect(got.ok && (got.output.rows as Json[]).length).toBe(100);
++    // The source itself stays shut.
++    const input = { connectionId, source: reader, features: alone };
++    expect(await openSource(s.db, s.actor, input)).toEqual({ ok: false, code: 'connection_off' });
++  });
++});
++
++describe('secrets', () => {
++  it.each(ENTRIES)(
++    '%s: none in an output, a detail, a call record or an audit row',
++    async (key) => {
++      await begin(key);
++      const planted = Object.entries(s.planted);
++      expect(planted.map(([name]) => name)).toEqual(
++        key === 'airtable' ? ['token'] : ['oauthAccessToken', 'oauthRefreshToken'],
++      );
++      const values = planted.map(([, value]) => value);
++      const seen: unknown[] = [];
++      let runs = 0;
++      const run = async (fault: Fault | null) => {
++        s.fault = fault;
++        runs += 1;
++        for (const [operation, input] of ALL) seen.push(await call(operation, input));
++      };
++      await run(null);
++      await run(faults.echo(fake, values));
++      expect(textOf(seen)).toContain('[secret]');
++      for (const value of values) {
++        await run(faults.edit(fake, { next: value }));
++        await run(
++          says({ id: value, bases: [], tables: [], records: [{ id: value, [value]: value }] }),
++        );
++        await run(says(value));
++        for (const status of [400, 401, 403, 422, 429, 503]) {
++          await run(says({ error: { type: value, message: value } }, status));
++          await run(says({ errors: [{ error: value, [value]: value }] }, status));
++        }
++        seen.push(await call('import_page', { ...PAGE_INPUT, table: value }));
++        seen.push(await call('import_page', { ...PAGE_INPUT, [value]: value }));
++      }
++      const records = await recordsOf(s);
++      expect(records.calls).toHaveLength(ALL.length * runs);
++      expect(records.audit?.length).toBeGreaterThan(0);
++      for (const [name, value] of planted) {
++        expect(foundIn(textOf(seen), formsOf(name, value))).toEqual([]);
++        expect(foundIn(textOf(records), formsOf(name, value))).toEqual([]);
++      }
++    },
++  );
++
++  it.each(ENTRIES)(
++    '%s hands the gate the placeholder, in one header and nowhere else',
++    async (key) => {
++      await begin(key);
++      for (const [operation, input] of ALL) await call(operation, input);
++      expect(s.handed).toHaveLength(ALL.length);
++      for (const request of s.handed) {
++        expect(request.headers).toEqual({ authorization: PLACEHOLDERS[key] });
++        expect(`${request.url}${request.body}`).not.toMatch(/secret/);
++      }
++      const planted = Object.entries(s.planted).flatMap(([name, value]) => formsOf(name, value));
++      expect(foundIn(textOf(s.handed), planted)).toEqual([]);
++      for (const request of s.requests) expect(foundIn(request.url, planted)).toEqual([]);
++    },
++  );
++});
++
++describe('only reading', () => {
++  it.each(ENTRIES)('%s builds a GET to a path that reads, within the limits', (key) => {
++    const inputs: Record<string, readonly JsonObject[]> = { ...fake.inputs, current_user: [{}] };
++    const { operations } = DEFS[key];
++    expect(Object.keys(inputs).sort()).toEqual(operations.map((o) => o.key).sort());
++    let built = 0;
++    for (const { key: operation, build } of operations) {
++      const more = ALL.filter(([name]) => name === operation).map(([, input]) => input);
++      for (const input of [...(inputs[operation] ?? []), ...more]) {
++        const request = build(view, input);
++        expect(
++          badRequest(fake, { ...request, body: '', headers: { ...request.headers } }),
++        ).toBeNull();
++        // No body among them.
++        expect(Object.keys(request).sort()).toEqual(['headers', 'method', 'policy', 'url']);
++        expect(request.method).toBe('GET');
++        expect(new URL(request.url).origin).toBe('https://api.airtable.com');
++        expect(request.headers).toEqual({ authorization: PLACEHOLDERS[key] });
++        expect(request.policy).toEqual({ timeoutMs: 6_000, maxResponseBytes: 4_194_304 });
++        built += 1;
++      }
++    }
++    expect(built).toBeGreaterThan(8);
++  });
++
++  it('the two entries differ in the header only', () => {
++    for (const [operation, input] of ALL) {
++      const mine = operationOf('airtable', operation).build(view, input);
++      const other = operationOf('airtable_signin', operation).build(view, input);
++      expect(other).toEqual({
++        ...mine,
++        headers: { authorization: PLACEHOLDERS.airtable_signin },
++      });
++    }
++  });
++
++  it.each(ENTRIES)('%s: the vendor receives nothing else, and would refuse it', async (key) => {
++    await begin(key);
++    for (const [operation, input] of ALL) await call(operation, input);
++    expect(s.requests).toHaveLength(ALL.length);
++    expect(s.badRequests()).toEqual([]);
++    expect(new Set(s.requests.map((r) => `${r.method} ${r.headers.host}`))).toEqual(
++      new Set(['GET api.airtable.com']),
++    );
++    const [request] = s.requests;
++    if (request === undefined) throw new Error('nothing was sent');
++    const token = new Set([Object.values(s.planted)[0] as string]);
++    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
++      expect(await s.world.answer({ ...request, method }, token)).toMatchObject({ status: 404 });
++    }
++  });
++
++  it.each(ENTRIES)('%s follows no other address, also none on a host it knows', async (key) => {
++    await begin(key);
++    const places = ['https://airtable.com/x', 'https://foreign.example.com/', '/v0/meta/bases'];
++    for (const location of places) {
++      for (const status of [301, 302, 307, 308]) {
++        s.fault = () => ({ status, headers: { location }, body: '' });
++        const before = s.requests.length;
++        expect(await output('import_page', PAGE_INPUT)).toEqual(BAD_ANSWER);
++        expect(s.requests.length).toBe(before + 1);
++      }
++    }
++  });
++});
