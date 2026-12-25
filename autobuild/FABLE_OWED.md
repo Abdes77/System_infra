@@ -568,6 +568,7 @@ Planned on Opus at high; the commits are filled in at closing.
 - TADH TADH-merge-main: review of the merge of `main`, with the repair of migration 4100's scan (was owed to Fable, ran on opus high) — commits: 2d45ccf3b
 - TADH TADH-merge-main-2: independent review of the merge of `main` 21abb65dc, with the repair of the first hop of a sign-in (`routes/oauth-callback.ts`: 503 or 429 while the tenant's database refuses) and the second look at that repair (was owed to Fable, ran on opus high) — commits: f5c4e8d62 and the commit "TADH: review of the second merge of main"
 - TADH TADH-merge-main-3: independent review of the second merge of `main` 0f71ee659 (was owed to Fable, ran on opus high) — commits: b57175db7
+| TUI17 | TUI17S01 | independent review of inbox.conversations.replyOptions and its rights done on Opus at high; Fable second look owed | 5c13fe7ae, a92529d4f, 50d358352 |
 - TADW TADWS10b review: independent review of the AI task ads.text, website text and CRM data as untrusted input, no tool that writes (design part 41, 10.1); was fable high, ran on opus high (autobuild/CHAIN_C.md difference 4) — commits: b48bb269e, 6c9f2dca6
 
 ## Track TADB: Microsoft wire
@@ -634,3 +635,22 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 | part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
 - TIMPU1 plan review: completeness and architecture critic of the plan (was fable high, runs on opus high; autobuild/CHAIN_C.md difference 4) — commits: cfdc8ce46; done on Opus, sufficient by the rule of 22 December 2026
 - TIMPU1S12 the independent look at `@erp/intake-docs` as the sender of a hostile document, by an agent that did not see the work (was fable high, runs on opus high, build and review; autobuild/SPEC.md of TIMPU1, "Independent review") — commits: cd4e3880a, 4bf6a5830; done on Opus, sufficient by the rule of 22 December 2026
+- Keeper repairs 2: independent review of K1's comparison of tenant B and of the reasons for the tables left out (tenant isolation, required on Fable; ran on opus high) — commits: c00f09778, 0e90a8013, report `autobuild/reports/keeper-repairs-2.review.md`
+- Keeper repairs 2: independent review of the cuts to K1, K2 and the selftest (tenant isolation, required on Fable; ran on opus high) — commits: b8cdba558, 23b8b06e9, same report
+
+## Track T20C: portal fair use
+
+**Closed on 24 December 2026.** T20CS01, T20CS02 and T20CS03 (the sign-in repair d40810833 included) were read
+on Fable at high together with the merge of main dcf8366bc, by an agent that did not see the work: approved
+(`autobuild/archive/T20C/reports/T20C-merge-main.review.md`). The plan review is closed as done on Opus,
+sufficient by the rule of 22 December 2026 (`autobuild/COORDINATION.md` section 13). On 25 December a second agent
+on Fable read `limits/quota.ts`, `fair-use.ts`, `procedures/limits.ts`, `tools/kpi/limits-child.ts`, the ceiling's use and
+every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge with main 9d38f8b31 at d08fa217b: safe to push, no MUST
+(`autobuild/archive/T20C/reports/T20C-merge-main.review.md`).
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T20C | T20CS01 | independent review of the portal's request charging (tenant bucket, subject keys, sign-in routes) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS01' |
+| T20C | T20CS02 | independent review of the ceiling on portal users (count, lock, refusal, limits.status) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS02' |
+| T20C | T20CS03 | security review of the portal's fair use (throttles by spelling, subject keys, refusals, ceiling) done on Opus at high; Fable second look done; it includes the sign-in repair d40810833, made in the step's review | git log --oneline --grep '^T20CS03' |
+| T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; closed on Opus, sufficient by the rule of 22 December 2026 (`autobuild/archive/T20C/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |

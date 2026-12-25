@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -64,6 +64,9 @@ date-time type) holding an ISO instant with `Z` or an offset.
   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
   (print does); a block that must type a value by its field (`calendar`) declares nothing
   without them.
+- `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
+  meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
+  name nobody offers.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.
@@ -115,6 +118,31 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
 - Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
 - Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
+
+## Inbox and meetings (track TUI17)
+
+Their data comes from `useInbox()` and `useMeetings()`; `docs/ARCHITECTURE.md`, "Inbox, conversation and
+meetings screens", says what is read when.
+
+### `inboxLeads`
+
+- Settings: `label` (optional heading).
+- Slots: none. Events: `open` with `{ id }` of the lead; the page decides what opens.
+- Feature: `inbox.core`.
+
+### `inboxConversation`
+
+- Settings: `leadId` (a value or a page variable, as the record id of `detail`).
+- Slot: `subject`, above the messages. Event: `conversation` with `{ id, channelKind }`, at the first choice
+  in "Answer on" and at each change.
+- Feature: `inbox.core`. Parts of it need `inbox.ai.reply` (AI state and drafts), `files.attachments` (files),
+  `inbox.whatsapp` (templates) and `schedule.core` ("Book a meeting").
+
+### `meetings`
+
+- Settings: `label` (optional heading), `bookingId` (optional: the block then shows that one booking).
+- Slots: none. Events: none.
+- Feature: `schedule.core`.
 
 ## Tests
 

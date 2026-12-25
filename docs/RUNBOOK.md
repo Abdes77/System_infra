@@ -1704,7 +1704,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
    - `access`: members removed (added after `at`), members not restored, roles lowered, roles
      kept live, invitations removed, sessions ended, and `tenantRolesChanged` (user ids whose
-     rows in the tenant's own role, group and unit tables change).
+     rows in the tenant's own role, group and unit tables change). `roleDefinitionsChanged`: the
+     roles whose rights differ now from what they were at `at`, or that were removed since. Each
+     comes back as it was at `at`, which may be wider: a role somebody cut down since gets its
+     old rights again. `apiKeys`, `portalUsers` and `webhookEndpoints` count what is bound to the
+     role now; the restore leaves those bound to it. Beside it, everybody who holds the role. The
+     command prints the number of these roles as `rolesChanged`.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -1732,8 +1737,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    preview must be a finished dry run of the same tenant, at most 24 hours old
    (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
    (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
-   `access.tenantRolesChanged` is not empty, give `confirmAccessChanges: true` after you have
-   looked at those users, else `access_review_required`. Memberships are only narrowed: members
+   `access.tenantRolesChanged` or `access.roleDefinitionsChanged` is not empty, give
+   `confirmAccessChanges: true` after you have looked at those users and roles, else
+   `access_review_required`. The run ends `failed` with the same code when a user or role changed
+   after the preview, or the preview is older than the list of roles: make a new preview. When a
+   role must not get its old rights back, cut it down again right after the restore, or revoke
+   its keys before. Memberships are only narrowed: members
    added after `at` are removed and roles are lowered to the snapshot's. A member removed
    after `at` stays removed, and a role lowered after `at` stays lowered, unless
    `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
@@ -1762,13 +1771,20 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
    is not available.
 8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
-   began. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
+   replaced the rows. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
    back to just before the first one, while the host's history window still reaches `undoAt`.
    Files uploaded after the first `at` kept their bytes, so the second run finds them.
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   A change that began before `at` and was saved after it is undone too: the restore point is what
+   had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
+   fail and nothing of them is saved. A form that was open before the restore cannot be saved
+   over the restored record (it is told that the record changed), also
+   after an undo: every restored record has a new, higher version number. The audit entry
+   `tenant.restore.applied` names that number per table (`versions`), so a jump in a record's
+   history is explained there.
    The configuration is published again as a new version above every earlier one, so version
    numbers never go back.
 
@@ -1874,6 +1890,8 @@ Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`
 Correction (review of TINB3S12): past the limit the conversation is not held. The customer's message counts as handled (`handled_through_seq` moves to it) and is left to members, with no hold set; the AI answers the customer's next message once the limit allows.
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
+
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
 
 ## Inbox AI: a stuck lease or an unanswered conversation
 
@@ -2079,6 +2097,7 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 | `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
 | `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
 | `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_ai_month_limit` | page | The workspace's AI tokens of the month (`ai.tokens_month`) are used up; the page is read again by the first crawl after the month's end (UTC) or after the limit is raised. No crawl starts by itself: press "Read the site now". |
 | `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
 | `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
 
@@ -2546,7 +2565,7 @@ procedures below are.
 
 1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
    `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
-   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
+   `storage.bytes`, `ai.tokens_month`, `import.rows`, `portal.users`, `portal.links` and a whole number above zero (a `storage.bytes`
    value above 2 GiB is accepted).
 2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
    at the tenant's next run.
@@ -2556,8 +2575,8 @@ procedures below are.
 tenant's limits, `0` keeps it in `observe` even after `LIMITS_ENFORCE=1`; `null` leaves it to
 `LIMITS_ENFORCE` again.
 
-**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API and the worker hosting
-projects and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
+**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API, the worker and the portal project
+(see "Portal fair use (track T20C)" below) and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
 of readings, the import dialog, the front-door decision). What then changes, for each tenant
 without its own `limits.enforce`:
 
@@ -2567,11 +2586,43 @@ without its own `limits.enforce`:
   (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
 - a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
   `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- a job that would ask a model past `ai.tokens_month` does not: a workflow's AI step fails with
+  `ai_monthly_limit`, an inbox reply is not sent (turn `limit`, one `inbox.handoff` notice a UTC
+  day), a web page of the knowledge base waits with `knowledge_ai_month_limit`;
 - `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
   (`records.importStart` must be used);
 - the client app retries a refused read twice and shows one toast for a refused write.
 
 To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
+
+## Portal fair use (track T20C)
+
+Requests on portal hosts and the ceilings on portal users and public links (`docs/ARCHITECTURE.md`,
+"Portal fair use (track T20C)"). There is no portal screen for a refusal yet (`autobuild/UI_DEFERRED.md`).
+
+**Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
+with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
+a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
+the default.
+
+**Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
+`over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
+`portal.users` with the count and `portal.links` with no count until T20D. It does not show the portal
+process's request buckets.
+
+**Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces, `0` keeps
+the tenant in `observe`, `null` leaves it to `LIMITS_ENFORCE`.
+
+**Switch on.** The portal is a process of its own: `LIMITS_ENFORCE=1` must also be set on the portal's
+hosting project, then redeploy. What then changes:
+
+- from the portal project's variable: a portal visitor over `rate.portal`, or any request once the
+  tenant is over `rate.tenant` there, gets `429 RATE_LIMITED` with `Retry-After` and the `RateLimit-*`
+  headers (the portal has no screen for it yet: nothing retries); work over `db.concurrent` waits up to
+  2 s, then gets `429 TENANT_BUSY` (a sign-in step answers as for an unknown address or a wrong code
+  instead; the visitor asks again);
+- from the client API project's variable, not the portal's (invitations are made in the client app): an
+  admin who invites a portal user at `portal.users` gets `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
 
 ## Rollouts: step by step (track T11E)
 
@@ -2932,6 +2983,8 @@ sealed them they cannot be opened.
 A lost key: write each credential again with `pnpm db:databases set-credential` (`docs/HOWTO.md`,
 "Register a database and its credentials"). A leaked key together with a copy of the platform
 database opens every stored URL, so change the database passwords at the host too.
+Track TS6C: once the copy job runs with `BACKUP_DATABASES=registry` it holds the list too, in the
+secret of the parameter `DatabaseKeysSecretArn`. Change it there in step 2 and again in step 4.
 
 ## What TENANT_MOVING and db.mismatch mean
 
@@ -2955,6 +3008,96 @@ ids and fix the URL (the environment variable, then deploy; or `pnpm db:database
 --id <routed> --role <role>`, which the next transaction reads). Never change the
 `hosting.settings` row to make the error go away.
 
+## A dedicated database is asleep
+
+Sleeping is meant: an idle dedicated database is left alone so that its host can suspend it
+(`docs/ARCHITECTURE.md`, "Worker, copies and capacity over the registry (track TS6C)").
+
+1. See it. The worker's log has `db.sleep {"databaseId","until","reason"}` and `db.wake`
+   (`reason`: `due`, `check`, `touched`, `off`; the staff side adds `"kind":"staff"`). Without a
+   worker the same lines are in the log of the cron route. `pnpm db:databases list` shows
+   `sleep=asleep until <time>` by the client worker's note, the job cursor
+   `jobs.sleep:worker:<id>` on the platform (the staff worker's is `jobs.sleep:staff:<id>`).
+2. Wake it. Any write through the app wakes it within about 10 s of a worker (a minute in drain
+   mode), and so does a staff member who opens the tenant's data. Or restart nothing and wait: it
+   wakes after an hour at the latest. `pnpm db:databases sleep off --id <id>` wakes it and keeps
+   it awake.
+3. A feature or plan changed by staff is not a write to the tenant's database, so it can take an
+   hour to be noticed there.
+4. When it is a fault: the alert `worker_down`. It is also raised for a database of the registry
+   without a usable `dispatch` credential (log line `db.credential_unusable` with a code): store it
+   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1). A dead worker of a sleeping database that nobody
+   writes to is reported after about 65 minutes at the latest; one that is written to, about 5
+   minutes after the first write.
+5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):
+   no worker serves it and no alert says so (for a retired one, or an id the registry does not hold,
+   the log line is `queue.database_unlisted`), but `/api/health/ready` still reads its queue
+   figures, so remove the variable. The same call also queries a sleeping database that a variable
+   names, so its host wakes it.
+6. Run a worker before many databases are registered. Without one the cron route's first pass can
+   use its whole time every minute when many databases are awake, and the pass over `webhooks` is
+   not reached (finding TS6C-M2-1).
+
+After a switch to the standby the sealed `dispatch` and `backup` credentials still name the old
+address. Set `DISPATCH_TENANT_DATABASE_URL_<ID>` for the workers and the two projects, and
+`BACKUP_DATABASE_URL_<ID>` and `BACKUP_PLATFORM_URL` for the copy job (the environment wins), or
+seal them anew with `pnpm db:databases set-credential` (`dispatch` of a hosted database not yet:
+`docs/HOWTO.md`, finding TS6C-L2-1). Read in the code, not tried; track TS7C
+owns the rest.
+
+## Switch sleeping on or off
+
+Sleeping is off for everybody until an operator switches it on. Switch it on only once the job
+workers and the staff app run the code of this track (TS6CS10: the alert rules know sleep), or a
+sleeping database raises `worker_down`. No deployment is needed.
+
+Do not switch it on for a customer yet: until finding TS6C-L2-2 is repaired, some background jobs on a
+sleeping database (quotas, record counts, the clean-up of stuck messages and bookings) can run up to
+two hours late.
+
+1. Set `MIGRATOR_PLATFORM_DATABASE_URL` as for the other `db:databases` commands
+   (`docs/HOWTO.md`, "Register a database and its credentials"), or pass `--target <t>`.
+2. All dedicated databases: `pnpm db:databases sleep on`, and `pnpm db:databases sleep off`.
+3. One database: add `--id <id>`. `sleep off --id <id>` keeps it awake also while the others
+   sleep; `sleep on --id <id>` takes it off that list, and does nothing while sleeping is off for
+   all.
+4. A worker reads the switch within 10 s; in drain mode the next pass does. Confirm with
+   `pnpm db:databases list` (`sleep=on`, `off` or `asleep until <time>`).
+
+## Open a closed shared database to new tenants again
+
+Once an hour the admin cron route measures the tenant databases and closes a shared one at 90 % of
+`max_tenants` or `max_bytes` (log line `db.capacity_full {"databaseId","reason","value","limit"}`).
+
+1. Either raise the limit (`pnpm db:databases set --id <id> --max-tenants <n>` or `--max-bytes
+   <n>`) or make room, then `pnpm db:databases set --id <id> --accepts-new true`. The command
+   needs the database's migrator URL (from the environment or stored), as at registration.
+2. The next look closes it again while it is still over 90 %.
+3. The last shared database of a region that takes new tenants is never closed: the line has
+   `"lastOpen":true` and the alert `database_last_open` is open. It needs a new database
+   (`docs/HOWTO.md`, "Register a database and its credentials") before it is full.
+
+## The nightly copy over the registry
+
+With `BACKUP_DATABASES=registry` the copy job copies the platform database and every tenant
+database of the registry (`shared` or `dedicated`, `active` or `draining`); a newly registered one
+needs no change of the job, only its `backup` credential.
+
+1. The job's variables: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL` (the direct address of
+   the platform database as `erp_backup`), `DATABASE_SECRET_KEYS`, and as before `BACKUP_STORE`
+   and the rest. `BACKUP_DATABASE_URL_<ID>` wins over a sealed credential. In
+   `tools/backup/aws/backup.yml` the secret of `DatabasesSecretArn` holds the word `registry`, and
+   `PlatformSecretArn` and `DatabaseKeysSecretArn` are given. These are secrets of the copy job:
+   the credential of `erp_backup` never goes into a hosting project.
+2. The names of the copies in the store: `platform` for the platform database, else the database
+   id with `_` written as `-`. Restore with `pnpm backup:restore --name <name> --to
+   "<DIRECT_URL>"` ("Come back at another host from the nightly copy", step 4). While the platform
+   and `main` are one database it is copied twice.
+3. `pnpm backup:verify --registry` (the template's daily task at 12:00 UTC) names every database
+   without a copy younger than 26 hours. It restores nothing, needs `BACKUP_STORE` and
+   `BACKUP_PLATFORM_URL`, and requests `BACKUP_HEARTBEAT_URL` only when all are fresh.
+4. A line `verify <name>: FAILED` or a failed night: look at the job's log. A database without an
+   address needs `BACKUP_DATABASE_URL_<ID>` or `set-credential --role backup`.
 ## Set up the standby
 
 A standby is a second PostgreSQL 16 database per primary, in another region, filled by logical replication (`docs/ARCHITECTURE.md` section 15). Nothing is switched on until `STANDBY_URLS` is set. The owner's part comes first: `docs/HUMAN_TODO.md` items `9.TS7A-3` to `9.TS7A-9` (the database, logical replication on the primary's host, the roles and the database ownership, the watcher). The standby's database is new and empty, and has the roles of the primary and `erp_replicator`.

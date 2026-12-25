@@ -86,6 +86,10 @@ const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] 
 beforeAll(async () => {
   stores = stubStores();
   owner = await signInStaff('owner');
+  // `overrides.setFeature` refuses a key without its row, and a new test database has none yet.
+  await sql(
+    `insert into platform.features (key) values ('lifecycle.auto_delete') on conflict do nothing`,
+  );
 }, 30_000);
 afterAll(async () => {
   vi.unstubAllEnvs();

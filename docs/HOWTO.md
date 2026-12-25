@@ -8,6 +8,11 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+A block whose page can be opened from the menu names what it reads first, so that the read starts
+when the menu item is hovered: records in `data`, anything else by name in the optional `ahead`.
+The part of the data layer that owns the read offers that name (`offerAhead`,
+`packages/runtime/src/data/ahead.ts`), under the key and with the input of the block's hook.
+
 ## After adding or changing a block type
 
 Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`
@@ -827,6 +832,12 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+5. Say whether it may wait. `defineSchedule({ ..., mayWait: true })` means: the job does nothing
+   unless somebody wrote to the tenant's data since its last run (a repair that then comes up to
+   two hours late is fine too: finding TS6C-L2-2). Such a schedule never wakes a sleeping dedicated database; there it runs once
+   after the database woke, after a write, and an hour after its last run. Read the handler before
+   you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
+   token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
 
 ## How to add a definer function
 
@@ -1215,6 +1226,11 @@ it (design part 38, 2.4). Do all of this in the same change:
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
+   A hook that must keep something as strict as it is now (who may know, what may leave) reads it
+   in its step `before`, from the live rows, and acts on it in `run`. Do not work it out from the
+   times or ids of audit rows: they are given before the commit, so of two overlapping changes
+   they can name the wrong one as last, and one that began before the restore point may not be in
+   the snapshot (docs/DECISIONS.md KR3-9, KR3-11).
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1222,6 +1238,13 @@ it (design part 38, 2.4). Do all of this in the same change:
 4. If the table is a `restore` table, check that a restored row is consistent on its own: a
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+   A whole-number column `version` outside the primary key is taken as the lock of a save
+   (`expectedVersion`): the swap gives every row of the table a new version above all earlier
+   ones, without an entry anywhere (docs/DECISIONS.md KR3-1). Add the table to `VERSIONED` in
+   `packages/server-admin/test/restore/swap-support.ts`. Give such a column another name when it
+   means something else, and never read a meaning (new, edited twice) from its value. When the
+   product deletes rows of the table for good, its audit entry names the row's last `version`, and
+   the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
 
 ## Add a table that names a tenant outside schema tenant
 
@@ -1261,7 +1284,7 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
-- **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **On GitHub** the same gate runs on six machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in five shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/5`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
@@ -1585,7 +1608,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Call `knowledge.sources.add` with the site's address (`example.com` is read as `https://example.com`). The outgoing-call gate checks it: a refused address answers `VALIDATION` `knowledge_url_refused` (the gate's code, such as `address_not_public` or `host_not_allowed`, in `message`). A workspace has one source.
 3. What happens: the job `knowledge.crawl` reads up to 60 pages, up to 3 links deep, honouring robots.txt (agent `VanyreBot`), in slices of about 14 s. Each page with new text is given to the job `knowledge.extract`, which asks the model for short facts with their quotes, keeps only those code has checked, and stores them as website facts. Watch the source's `status` in `knowledge.sources.list` (`queued`, `crawling`, `ready`, `failed`), `lastCrawlAt`, `pagesFound` and `lastErrorCode`; the facts are in `knowledge.items.list`.
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
-5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
+5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
 
 ## Use the knowledge base from a module
@@ -1823,7 +1846,11 @@ A ceiling on a stored amount, checked before a procedure grows it.
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
    `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
-6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
+   `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
+   a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
+   lists every caller of the model adapter and turns red for one that is not listed.
+7. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
    then `pnpm check`.
 
 ## Do bulk work in slices
@@ -2184,6 +2211,18 @@ fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set 
 tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
 at the database. Until TS6C the worker reaches only databases named by
 `DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+Since track TS6C that last sentence ("Until TS6C the worker reaches only ...") no longer holds:
+the workers also serve every registry database whose `dispatch` credential opens, and take a new
+one within 60 s, without a restart. Store two more credentials with `set-credential`, both with
+the direct address:
+
+- `--role dispatch` (user `erp_dispatch`): without it the database gets no background work;
+  For a hosted database do not store this one yet (finding TS6C-L2-1). Set
+  `DISPATCH_TENANT_DATABASE_URL_<ID>` in the client and staff API projects and the workers instead, and
+  restart the workers.
+  That has a cost: `/api/health/ready` asks every database a variable names, so each look at it wakes a
+  sleeping one;
+- `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.

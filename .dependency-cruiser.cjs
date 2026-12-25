@@ -71,7 +71,7 @@ const p = (n) => `packages/${n}`;
 const exprModel = ['expr', 'model'];
 const idOnly = ['id'];
 // Browser code reaches the formula package only through entries without the parser (design 2.12).
-const browserFormula = { subs: ['index', 'eval', 'print'] };
+const browserFormula = { subs: ['index', 'eval', 'print', 'dates'] };
 // target folder -> { subs: only these subpaths, fromSub: only files under this subpath may import }
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
