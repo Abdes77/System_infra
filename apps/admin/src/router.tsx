@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/automations`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -13,6 +13,7 @@ import {
   tenantQuery,
 } from './api';
 import { AutomationsPage } from './routes/automations/page';
+import { VersionPage } from './routes/automations/version';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
@@ -241,6 +242,16 @@ const automationsRoute = createRoute({
   component: AutomationsPage,
 });
 
+const automationVersionRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/automations/$key/$number',
+  component: function AutomationVersionPage() {
+    const { key, number } = automationVersionRoute.useParams();
+    // A page per version: no drawer, question or message of another one carries over.
+    return <VersionPage key={`${key}/${number}`} automationKey={key} number={number} />;
+  },
+});
+
 const staffRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/staff',
@@ -292,6 +303,7 @@ export const router = createRouter({
       creditsRoute,
       creditsMonthRoute,
       automationsRoute,
+      automationVersionRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
     ]),
   ]),

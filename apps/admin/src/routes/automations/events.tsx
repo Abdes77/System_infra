@@ -8,7 +8,7 @@ import { useAutomationNames } from './names';
 import { eventsQuery, when } from './queries';
 
 /** What happened, in words. */
-function useEventWords() {
+export function useEventWords() {
   const { t } = useTranslation('admin');
   return (event: AutomationEvent): string => {
     const name =

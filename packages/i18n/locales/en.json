@@ -2459,6 +2459,141 @@
         "version": "Version",
         "what": "What happened",
         "who": "Who"
+      },
+      "parts": {
+        "knowledge_extract": {
+          "look_for": {
+            "name": "What to look for",
+            "purpose": "The kinds of fact to look for, one per line."
+          },
+          "wording": {
+            "name": "How to word a fact",
+            "purpose": "How each fact is worded."
+          },
+          "tool_hint": {
+            "name": "Tool description",
+            "purpose": "The description of the tool that takes the facts."
+          }
+        }
+      },
+      "versionState": {
+        "written": "Written",
+        "checking": "Being checked",
+        "refused": "Refused",
+        "ready": "Ready",
+        "trial": "On trial",
+        "in_use": "In use",
+        "kept": "Used before",
+        "returned": "Sent back",
+        "no_better": "No better",
+        "undecided": "Undecided",
+        "waits_for_staff": "Waits for staff"
+      },
+      "detail": {
+        "title": "{{name}} · Version {{number}}",
+        "intro": "One version of this automation: its parts and what differs from the version in use.",
+        "loading": "Loading the version",
+        "failed": "The version could not be loaded.",
+        "notFound": "Version not found",
+        "notFoundText": "There is no such automation or version.",
+        "toList": "All automations",
+        "about": "About this version",
+        "inUse": "In use",
+        "setAside": "Set aside by staff",
+        "origin": "Origin",
+        "state": "State",
+        "inUseSince": "In use since",
+        "writtenAt": "Written",
+        "writtenBy": "Written by",
+        "writtenFrom": "Written from",
+        "noParent": "No earlier version",
+        "parts": "Parts",
+        "noParts": "This version has no parts.",
+        "yes": "Yes",
+        "no": "No",
+        "emptyText": "Empty",
+        "emptyList": "An empty list"
+      },
+      "differ": {
+        "title": "Differences to the version in use",
+        "loading": "Comparing with the version in use",
+        "failed": "The differences could not be loaded.",
+        "none": "No difference",
+        "otherParts": "This version has other parts than today's",
+        "noneInUse": "No version is in use, so there is nothing to compare with.",
+        "before": "Before (version {{number}}, in use)",
+        "after": "After (version {{number}}, this one)"
+      },
+      "versionList": {
+        "title": "Versions",
+        "loading": "Loading the versions",
+        "failed": "The versions could not be loaded.",
+        "none": "No version yet",
+        "noneText": "Versions of this automation are listed here.",
+        "more": "Show more",
+        "number": "Version",
+        "origin": "Origin",
+        "state": "State",
+        "when": "Written"
+      },
+      "writing": {
+        "button": "Write a version",
+        "title": "Write a version from version {{number}}",
+        "count": "{{count}} of {{max}} characters",
+        "items": "{{count}} of {{max}} items",
+        "item": "{{name}}, item {{number}}",
+        "add": "Add an item to {{name}}",
+        "remove": "Remove item {{number}} of {{name}}",
+        "removeShort": "Remove",
+        "addShort": "Add an item",
+        "range": "From {{min}} to {{max}}, with at most {{decimals}} decimal places.",
+        "written": "Version {{number}} is written. It is not in use.",
+        "existed": "Version {{number}} already has these parts. Nothing new was written.",
+        "open": "Open version {{number}}"
+      },
+      "putting": {
+        "button": "Put this version back",
+        "title": "Put version {{number}} back?",
+        "text": "Version {{number}} takes the place of version {{from}}. It holds from the next run on.",
+        "textNone": "Version {{number}} comes into use. It holds from the next run on.",
+        "reason": "Reason, at least 3 characters",
+        "confirm": "Put it back",
+        "tooShort": "Give a reason of at least 3 characters.",
+        "againTitle": "This version was sent back. Put it back anyway?",
+        "againText": "Version {{number}} was sent back before.",
+        "sentBack": "What sent it back ({{at}}): {{what}}",
+        "eventLoading": "Looking for what sent it back",
+        "eventFailed": "What sent it back could not be loaded.",
+        "eventNone": "No event says what sent it back.",
+        "again": "Put it back anyway",
+        "done": "Version {{number}} is put back. It holds from the next run on."
+      },
+      "issue": {
+        "not_an_object": "The content could not be read.",
+        "too_large": "All parts together are too long.",
+        "unknown_part": "This version has a part the automation does not know.",
+        "missing_part": "This part is missing.",
+        "wrong_kind": "This is not the right kind of value.",
+        "out_of_range": "This number is outside its range.",
+        "too_many_decimals": "This number has too many decimal places.",
+        "not_a_choice": "This is not one of the choices.",
+        "too_long": "This text is too long.",
+        "too_many_items": "This list has too many items.",
+        "link": "A link is not allowed here.",
+        "email": "An email address is not allowed here.",
+        "phone": "A phone number is not allowed here.",
+        "money": "An amount of money is not allowed here.",
+        "placeholder": "This placeholder is not allowed here.",
+        "tool_name": "This names a tool or category the automation does not have.",
+        "markup": "Markup is not allowed here.",
+        "invisible": "This holds invisible characters.",
+        "direction": "This holds characters that change the writing direction.",
+        "unknown_version": "The version it was written from no longer exists.",
+        "too_short": "This reason is too short.",
+        "already_in_use": "Nothing was changed: this version is in use already.",
+        "not_used_before": "Nothing was changed: this version was never in use.",
+        "needs_confirm": "This version was sent back before, so it has to be confirmed.",
+        "other_format": "This build of the platform cannot run this version."
       }
     }
   },

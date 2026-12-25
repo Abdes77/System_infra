@@ -103,8 +103,12 @@
       "review": "applied"
     },
     "TSI1S10b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:04:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TSI1S10c": {
       "status": "todo",

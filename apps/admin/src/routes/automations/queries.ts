@@ -36,6 +36,57 @@ export const eventsQuery = (filter: { key?: string; number?: number } = {}) =>
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
+/** One automation with the version `number`. */
+export const versionQuery = (key: string, number: number) =>
+  queryOptions({
+    queryKey: ['automations', 'get', key, number],
+    queryFn: () => api.automations.get({ key, number }),
+  });
+
+/** What version `number` changes against the one in use. */
+export const differencesQuery = (key: string, number: number) =>
+  queryOptions({
+    queryKey: ['automations', 'differences', key, number],
+    queryFn: () => api.automations.differences({ key, number }),
+  });
+
+export const VERSIONS_PAGE = 50;
+
+/** The versions of one automation, newest first. */
+export const versionsQuery = (key: string) =>
+  infiniteQueryOptions({
+    queryKey: ['automations', 'versions', key],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      api.automations.versions({
+        key,
+        limit: VERSIONS_PAGE,
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+export type WriteInput = Parameters<typeof api.automations.write>[0];
+export type PutBackInput = Parameters<typeof api.automations.putBack>[0];
+
+/** `automations.write`; everything is read again after it. */
+export function useWrite() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WriteInput) => api.automations.write(input),
+    onSettled: () => client.invalidateQueries({ queryKey: ['automations'] }),
+  });
+}
+
+/** `automations.putBack`; a refused call reads again too, so a stale `rev` is replaced. */
+export function usePutBack() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PutBackInput) => api.automations.putBack(input),
+    onSettled: () => client.invalidateQueries({ queryKey: ['automations'] }),
+  });
+}
+
 export type SwitchInput = Parameters<typeof api.automations.switch>[0];
 
 /** `automations.switch`; a refused call reads the page again too, so a stale `rev` is replaced. */
