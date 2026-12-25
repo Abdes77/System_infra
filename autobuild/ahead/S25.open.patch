@@ -1,14 +1,16 @@
 diff --git a/autobuild/reports/TUI05S25.md b/autobuild/reports/TUI05S25.md
 new file mode 100644
-index 0000000000..623f55642a
+index 0000000000..ce23a29777
 --- /dev/null
 +++ b/autobuild/reports/TUI05S25.md
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,7 @@
 +STATUS: BLOCKED
 +
 +Work in progress. Verify: shared run, not run yet
 +
-+Proven: `e2e/a11y/ai-builder.spec.ts` green once (3 passed). Open: the browser time, the temporary spec, pictures, checks.
++- `e2e/a11y/ai-builder.spec.ts`: three runs in a row, 3 passed each, 9.9, 10.0 and 9.9 s (share 8 s): the first load of the builder on a fresh server is about 2.5 s of it.
++- Temporary spec (scans, pictures): being built; empty drawer, drawer with an open page and refusal scanned in all four combinations, 0 findings.
++- Open: the other states, pictures, typecheck, lint, check.
 diff --git a/e2e/a11y/ai-builder.spec.ts b/e2e/a11y/ai-builder.spec.ts
 new file mode 100644
 index 0000000000..3191a1cd43
