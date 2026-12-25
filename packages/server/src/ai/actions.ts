@@ -24,6 +24,8 @@ import { canonicalJson } from '@erp/workflow';
 import { z } from 'zod';
 import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/model.ts';
 import { previewAsked } from '../device/mode.ts';
+import { readable } from '../feed/filter.ts';
+import { neutral } from '../knowledge/model.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import {
@@ -96,7 +98,29 @@ const WORKFLOWS_FEATURE = 'workflows.core';
 /** The characters before the cut that, with the "…", mark a text that was cut. */
 const CUT_PLACE = 20;
 
-type Checked = { ok: true; action: ProposalAction; read: Read } | { ok: false; output: unknown };
+/**
+ * What a turn of the assistant adds to the checks (`../assistant/turns/proposals.ts`, TAS1S03a). The
+ * chat gives none of it and keeps its own rules.
+ */
+export interface InTurn {
+  /**
+   * The records that the open creates of this turn will make, by record id, as the server reads them
+   * from the turn's rows. Only such an id may be named although no record has it yet.
+   */
+  unsaved: ReadonlyMap<string, { proposalId: string; typeId: string }>;
+  /** What makes two changes the same one in a turn. */
+  keyOf(action: ProposalAction): string;
+}
+
+type Checked =
+  | {
+      ok: true;
+      action: ProposalAction;
+      read: Read;
+      /** Only in a turn: the proposals whose records the action names. */
+      dependsOn?: string[];
+    }
+  | { ok: false; output: unknown };
 
 const refused = (output: unknown): Checked => ({ ok: false, output });
 
@@ -123,14 +147,21 @@ function toldIssues(
   return told;
 }
 
-/** Whether a proposed text holds the cut place of a stored text the model was given cut. */
-function sendsCutText(row: RecordRow, values: ValuesPatch): boolean {
+/**
+ * Whether a proposed text holds the cut place of a stored text the model was given cut. In a turn
+ * the model was given every text through `neutral`, so both sides are compared after it, and a text
+ * that is the stored one but for those signs is refused too: it is the model's copy of it.
+ */
+function sendsCutText(row: RecordRow, values: ValuesPatch, inTurn: boolean): boolean {
+  const given = inTurn ? neutral : (text: string) => text;
   return Object.entries(values).some(([fieldId, value]) => {
     const stored = row.values[fieldId];
     if (typeof stored !== 'string' || typeof value !== 'string') return false;
+    if (inTurn && value !== stored && given(value) === given(stored)) return true;
     if (stored.length <= MAX_TEXT) return false;
-    const cut = cutAt(stored);
-    return value.includes(`${stored.slice(cut - CUT_PLACE, cut)}…`);
+    // Cut after `given`, not before: the place may begin inside a surrogate pair.
+    const place = given(stored.slice(0, cutAt(stored))).slice(-CUT_PLACE);
+    return given(value).includes(`${place}…`);
   });
 }
 
@@ -146,25 +177,39 @@ const depsOf = (ctx: TenantContext) => ({
  * Whether the caller could start the workflow now. A workflow that is gone or off and one the
  * caller may not start, or not on this record, are refused alike.
  */
-async function checkStart(ctx: TenantContext, request: WorkflowRequest): Promise<Checked> {
+async function checkStart(
+  ctx: TenantContext,
+  request: WorkflowRequest,
+  turn?: InTurn,
+): Promise<Checked> {
   const forbidden = refused(failure('forbidden', 'the user may not start this workflow'));
   // The start path leaves this feature to its callers.
   if (!ctx.features.includes(WORKFLOWS_FEATURE)) return forbidden;
   // Written as the store writes an id, so the grounds find the record again.
   const workflowId = request.workflowId.toLowerCase();
   const recordId = request.recordId?.toLowerCase();
+  // A record this turn has proposed cannot be read yet: everything but the reading is checked.
+  const unsaved = recordId === undefined ? undefined : turn?.unsaved.get(recordId);
   let typeId: string | null;
   try {
-    ({ typeId } = await checkButtonStart(ctx, { workflowId, recordId }));
+    const seen = unsaved ? undefined : recordId;
+    ({ typeId } = await checkButtonStart(ctx, { workflowId, recordId: seen }));
   } catch (error) {
     if (error instanceof ButtonStartError) return forbidden;
     throw error;
+  }
+  if (unsaved && !(typeId === unsaved.typeId && (await readable(ctx, unsaved.typeId)))) {
+    return forbidden;
   }
   if (await monthRunsUsedUp(ctx)) {
     return refused(failure('limit_runs', 'the workflow runs of this month are used up'));
   }
   if (recordId === undefined) {
     return { ok: true, action: { kind: 'workflow', workflowId }, read: [] };
+  }
+  if (unsaved) {
+    const action: ProposalAction = { kind: 'workflow', workflowId, recordId };
+    return { ok: true, action, read: [], dependsOn: [unsaved.proposalId] };
   }
   // With a record the check read it, so the caller may read its type; `typeId` goes nowhere else.
   return {
@@ -175,19 +220,71 @@ async function checkStart(ctx: TenantContext, request: WorkflowRequest): Promise
 }
 
 /**
+ * The records that the link values name. `checkWrite` and the store say nothing of a link whose
+ * record does not exist, so in a turn each id must be of a record of the link's type that the caller
+ * may read, of an open create of the turn with that type, or in the stored value already. Anything
+ * else is refused alike: an id that nobody has, one the caller may not see, a proposal that was
+ * turned down or is another turn's.
+ */
+async function checkLinks(
+  ctx: TenantContext,
+  typeId: string,
+  { values, row }: { values: ValuesPatch; row: RecordRow | null },
+  { unsaved }: InTurn,
+): Promise<{ read: Read; dependsOn: string[] } | { refusal: Checked }> {
+  const idsOf = (value: unknown) => [value ?? []].flat() as string[];
+  const read: Read = [];
+  const dependsOn = new Set<string>();
+  const issues: { path: string; code: string }[] = [];
+  for (const field of ctx.schema.types.find((t) => t.id === typeId)?.fields ?? []) {
+    if (field.type !== 'reference' && field.type !== 'multiReference') continue;
+    const target = field.targetTypeId ?? '';
+    const stored = new Set(idsOf(row?.values[field.id]));
+    const asked: string[] = [];
+    for (const id of idsOf(values[field.id])) {
+      const waiting = unsaved.get(id);
+      if (waiting?.typeId === target) dependsOn.add(waiting.proposalId);
+      else if (!stored.has(id)) asked.push(id);
+    }
+    if (asked.length === 0) continue;
+    const found = (await readable(ctx, target)) ? await ctx.store.getMany(target, asked) : [];
+    if (found.length < asked.length) issues.push({ path: field.id, code: 'unknown_record' });
+    read.push(...found.map(({ id }) => ({ typeId: target, id })));
+  }
+  if (issues.length === 0) return { read, dependsOn: [...dependsOn] };
+  const message = 'a link names no record the user may see and no open proposal of this answer';
+  return { refusal: refused(failure('invalid_values', message, issues)) };
+}
+
+/**
  * Whether `request` could be done now with the caller's rights. A passed check gives the action
  * with the normalised values (a create gets its record id here) and the records it read.
  */
 export async function proposeChecks(
   ctx: TenantContext,
   request: ProposalRequest,
+  turn?: InTurn,
 ): Promise<Checked> {
-  return request.kind === 'workflow' ? checkStart(ctx, request) : checkRecord(ctx, request);
+  return request.kind === 'workflow'
+    ? checkStart(ctx, request, turn)
+    : checkRecord(ctx, request, turn);
 }
 
-async function checkRecord(ctx: TenantContext, request: RecordRequest): Promise<Checked> {
+async function checkRecord(
+  ctx: TenantContext,
+  request: RecordRequest,
+  turn?: InTurn,
+): Promise<Checked> {
   const type = ctx.config.recordTypes.find((t) => t.id === request.typeId);
   if (!type) return refused(failure('forbidden', 'the user may not change this record type'));
+  if (
+    request.kind === 'update' &&
+    turn?.unsaved.get(request.id.toLowerCase())?.typeId === type.id
+  ) {
+    const message =
+      'this record is only proposed and cannot be changed before it is saved: propose its create with all its values';
+    return refused(failure('not_saved_yet', message));
+  }
   let checked: Awaited<ReturnType<typeof checkWrite>>;
   try {
     checked = await checkWrite(
@@ -211,20 +308,25 @@ async function checkRecord(ctx: TenantContext, request: RecordRequest): Promise<
     throw error;
   }
   const { values, row } = checked;
+  const links = turn && (await checkLinks(ctx, type.id, checked, turn));
+  if (links && 'refusal' in links) return links.refusal;
+  const named = links ? { dependsOn: links.dependsOn } : {};
   if (request.kind === 'create') {
     const action: ProposalAction = { kind: 'create', typeId: type.id, recordId: newId(), values };
-    return { ok: true, action, read: [] };
+    return { ok: true, action, read: links?.read ?? [], ...named };
   }
   if (!row || row.version !== request.expectedVersion) {
     return refused(
       failure('version_conflict', 'the record has another version: read the record again'),
     );
   }
-  if (sendsCutText(row, values)) {
+  if (sendsCutText(row, values, turn !== undefined)) {
     return refused(
       failure(
         'cut_value',
-        'a text holds the place where list_records cut it: never send a cut text back',
+        turn
+          ? 'a text is the stored one as the tools show it, cut or with other signs for < and >: never send that back'
+          : 'a text holds the place where list_records cut it: never send a cut text back',
       ),
     );
   }
@@ -235,7 +337,8 @@ async function checkRecord(ctx: TenantContext, request: RecordRequest): Promise<
     expectedVersion: row.version,
     values,
   };
-  return { ok: true, action, read: [{ typeId: type.id, id: row.id }] };
+  const read = [{ typeId: type.id, id: row.id }, ...(links?.read ?? [])];
+  return { ok: true, action, read, ...named };
 }
 
 // ---------- the tools ----------
@@ -298,24 +401,33 @@ function requestOf(name: string, input: unknown): ProposalRequest {
   return { kind: 'workflow', ...(input as z.infer<typeof workflowInput>) };
 }
 
-/** Two actions are the same change; the record id a create was given does not count. */
-function sameAs(action: ProposalAction): string {
+type UpdateAction = Extract<ProposalAction, { kind: 'update' }>;
+
+/**
+ * Two actions are the same change; the record id a create was given does not count. An update given
+ * without its version is compared without it (a turn does that, the chat does not).
+ */
+export function sameAs(action: ProposalAction | Omit<UpdateAction, 'expectedVersion'>): string {
   if (action.kind !== 'create') return canonicalJson(action);
   const { recordId: _recordId, ...rest } = action;
   return canonicalJson(rest);
 }
 
+/** The refusal of a proposal past the `max` of one answer. */
+export const tooManyProposals = (max: number) =>
+  failure('too_many_proposals', `at most ${max} proposals per answer`);
+
 /**
  * Runs one proposal call. A passed call gives a draft; one equal to a draft of `so.made` answers
  * that proposal's id and gives none; a failed one is a tool error. `list_workflows` only answers
  * its list. `so.workflows`: whether the workflow tools were offered. `read`: the records the call
- * read, for the grounds.
+ * read, for the grounds. `so.turn`: the call is of a turn; `dependsOn` is then given with a draft.
  */
 export async function runProposalTool(
   ctx: TenantContext,
   call: ModelToolCall,
-  so: { made: readonly ProposalDraft[]; max: number; workflows: boolean },
-): Promise<{ result: ModelToolResult; draft?: ProposalDraft; read: Read }> {
+  so: { made: readonly ProposalDraft[]; max: number; workflows: boolean; turn?: InTurn },
+): Promise<{ result: ModelToolResult; draft?: ProposalDraft; read: Read; dependsOn?: string[] }> {
   const result = (output: unknown, isError = false): ModelToolResult => ({
     id: call.id,
     name: call.name,
@@ -335,17 +447,17 @@ export async function runProposalTool(
     const { typeId } = parsed.data as z.infer<typeof listWorkflowsInput>;
     return { result: result({ workflows: await startableButtons(ctx, typeId) }), read: [] };
   }
-  const checked = await proposeChecks(ctx, requestOf(call.name, parsed.data));
+  const checked = await proposeChecks(ctx, requestOf(call.name, parsed.data), so.turn);
   if (!checked.ok) return refuse(checked.output);
   const proposed = (proposalId: string) => result({ proposed: true, proposalId, note: NOTE });
-  const key = sameAs(checked.action);
-  const same = so.made.find((draft) => sameAs(draft.action) === key);
+  const keyOf = so.turn?.keyOf ?? sameAs;
+  const key = keyOf(checked.action);
+  const same = so.made.find((draft) => keyOf(draft.action) === key);
   if (same) return { result: proposed(same.id), read: checked.read };
-  if (so.made.length >= so.max) {
-    return refuse(failure('too_many_proposals', `at most ${so.max} proposals per answer`));
-  }
+  if (so.made.length >= so.max) return refuse(tooManyProposals(so.max));
   const draft: ProposalDraft = { id: newId(), commandId: newId(), action: checked.action };
-  return { result: proposed(draft.id), draft, read: checked.read };
+  const { read, dependsOn } = checked;
+  return { result: proposed(draft.id), draft, read, ...(dependsOn ? { dependsOn } : {}) };
 }
 
 // ---------- confirm and dismiss ----------

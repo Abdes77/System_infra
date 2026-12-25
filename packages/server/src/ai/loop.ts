@@ -171,7 +171,8 @@ export interface Noting {
 }
 
 /** Whether confirm needs the grounds of the answer for the draft: the start of a workflow has no values. */
-const needsGrounds = ({ action }: ProposalDraft): boolean => action.kind !== 'workflow';
+export const needsGrounds = ({ action }: { action: { kind: string } }): boolean =>
+  action.kind !== 'workflow';
 
 export const tooManyRecords = () =>
   failure('too_many_records', 'ask about fewer records, or in a new conversation');

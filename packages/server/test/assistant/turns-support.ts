@@ -4,7 +4,8 @@
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { STEP_MS } from '../../src/assistant/turns/budget.ts';
+import { collectGrounds } from '../../src/ai/grounds.ts';
+import { callClock, STEP_MS } from '../../src/assistant/turns/budget.ts';
 import {
   insertTurn,
   type LastWrite,
@@ -12,6 +13,8 @@ import {
   type NewTurn,
   type TurnRow,
 } from '../../src/assistant/turns/store.ts';
+import { assistantTools, type EndReason, type ToolRun } from '../../src/assistant/turns/tools.ts';
+import type { TenantContext } from '../../src/middleware/context.ts';
 
 export const DIGEST = 'd'.repeat(64);
 
@@ -178,5 +181,46 @@ export async function trailOf(user: TurnUser, turnId: string) {
         where tenant_id = $1 and payload->>'turnId' = $2 order by created_at, id`,
       [turnId],
     ),
+  };
+}
+
+// ---------- the tools of a turn ----------
+
+/** A run of the tools; `error` is what ended it. */
+export type TestRun = ToolRun & { error?: unknown };
+export function toolRun(held: ToolRun['held'], over: Partial<ToolRun> = {}): TestRun {
+  const controller = new AbortController();
+  const run: TestRun = {
+    held,
+    clock: callClock(Date.now()),
+    deps: {
+      state: async () => ({ mode: 'on', featuresOn: true }),
+      text: async () => 'Stopped.',
+    },
+    signal: controller.signal,
+    ended: null,
+    end(reason: EndReason, error?: unknown) {
+      run.ended ??= reason;
+      run.error ??= error;
+      controller.abort();
+    },
+    waiting: [],
+    shown: [],
+    given: { calls: 0, bytes: 0 },
+    grounds: collectGrounds(),
+    holdsValues: false,
+    ...over,
+  };
+  return run;
+}
+
+/** Calls tools as the SDK does; calls of one `caller` belong to one step. */
+export function caller(ctx: TenantContext, run: ToolRun) {
+  const tools = assistantTools(ctx, run);
+  const messages: never[] = [];
+  return async (name: string, input: unknown = {}): Promise<unknown> => {
+    const execute = tools[name]?.execute;
+    if (!execute) throw new Error(`no tool ${name}`);
+    return execute(input, { toolCallId: newId(), messages, context: undefined as never });
   };
 }

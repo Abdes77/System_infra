@@ -30,6 +30,7 @@ import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { localeOf } from '../procedures/approvals.ts';
 import { namedButtons } from '../procedures/workflows.ts';
+import { storableJson } from '../storable-text.ts';
 import { textIn } from '../workflows/render.ts';
 import { triggerKeyOf } from '../workflows/runs.ts';
 import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
@@ -45,8 +46,11 @@ type ProposalPart = Extract<AnswerPart, { kind: 'proposal' }>;
 /** A proposal as stored; `state` is the stored one, `pastExpiry` by the database's clock. */
 export interface ProposalRow {
   id: string;
-  conversationId: string;
-  messageSeq: number;
+  /** Null, with `messageSeq`, for a proposal of a turn that has not ended yet. */
+  conversationId: string | null;
+  messageSeq: number | null;
+  /** The turn of the assistant that made it; null for one of the chat. */
+  turnId: string | null;
   userId: string;
   kind: ProposalPart['action'];
   typeId: string | null;
@@ -56,38 +60,66 @@ export interface ProposalRow {
   workflowId: string | null;
   /** The record a workflow is started on; `recordId` is only of a create or an update. */
   workflowRecordId: string | null;
+  /** The two of the kind `action`; null for the others. */
+  procedure: string | null;
+  input: unknown;
   commandId: string;
+  /** The proposals of the same turn to confirm before this one: their records are named in it. */
+  dependsOn: string[];
   state: ProposalPart['state'];
   /** Of a confirmed one what it gave, of a failed one why. */
   result: ProposalResult | { code: string } | null;
   /** Confirm was pressed, or the proposal is decided. */
   decided: boolean;
+  /** What confirmed one of a turn: a press, the user's words or the switch. */
+  decidedBy: 'user' | 'words' | 'switch' | null;
   expiresAt: string;
   pastExpiry: boolean;
 }
 
 const json = <T>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : value) as T;
 
-/** Writes the proposals of one answer, in the transaction that writes the answer. */
+/** Where a proposal comes from: an answer of the chat, or a turn that has no message yet. */
+export type ProposalOrigin =
+  | { conversationId: string; messageSeq: number; userId: string }
+  | {
+      turnId: string;
+      /** Unique in the turn, so it goes with one draft. */
+      turnKey: string;
+      dependsOn: readonly string[];
+      userId: string;
+      /** The row begins `running`, confirmed by this. */
+      decidedBy?: 'switch' | undefined;
+    };
+
+/**
+ * Writes proposals: those of one answer, in the transaction that writes the answer, or the one of a
+ * turn (`storeInTurn`).
+ */
 export async function insertProposals(
   tx: TenantWriteTx,
-  of: { conversationId: string; messageSeq: number; userId: string },
+  of: ProposalOrigin,
   drafts: readonly ProposalDraft[],
 ): Promise<void> {
+  const chat = 'conversationId' in of ? of : null;
+  const turn = 'turnId' in of ? of : null;
   for (const { id, commandId, action } of drafts) {
     await tx.query(
       `insert into tenant.ai_proposals
          (tenant_id, id, conversation_id, message_seq, user_id, kind, type_id, record_id,
-          expected_version, "values", workflow_id, workflow_record_id, command_id, state,
-          expires_at)
+          expected_version, "values", workflow_id, workflow_record_id, command_id, expires_at,
+          turn_id, turn_key, depends_on, decided_by, state, decided_at)
        values ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::uuid, $8::uuid,
-               $9, $10::jsonb, $11::uuid, $12::uuid, $13::uuid, 'proposed',
-               now() + make_interval(mins => $14::int))`,
+               $9, $10::jsonb, $11::uuid, $12::uuid, $13::uuid,
+               now() + make_interval(mins => $14::int),
+               $15::uuid, $16, $17::uuid[], $18::text,
+               case when $18::text is null then 'proposed' else 'running' end,
+               case when $18::text is null then null else now() end)`,
       [
         tx.tenantId,
         id,
-        of.conversationId,
-        of.messageSeq,
+        chat?.conversationId ?? null,
+        chat?.messageSeq ?? null,
         of.userId,
         action.kind,
         ...(action.kind === 'workflow'
@@ -96,12 +128,16 @@ export async function insertProposals(
               action.typeId,
               action.recordId,
               action.kind === 'update' ? action.expectedVersion : null,
-              JSON.stringify(action.values),
+              storableJson(JSON.stringify(action.values)),
               null,
               null,
             ]),
         commandId,
         PROPOSAL_MINUTES,
+        turn?.turnId ?? null,
+        turn?.turnKey ?? null,
+        turn?.dependsOn ?? [],
+        turn?.decidedBy ?? null,
       ],
     );
   }
@@ -109,8 +145,9 @@ export async function insertProposals(
 
 interface RawProposal extends Record<string, unknown> {
   id: string;
-  conversation_id: string;
-  message_seq: number;
+  conversation_id: string | null;
+  message_seq: number | null;
+  turn_id: string | null;
   user_id: string;
   kind: ProposalRow['kind'];
   type_id: string | null;
@@ -119,18 +156,23 @@ interface RawProposal extends Record<string, unknown> {
   values: unknown;
   workflow_id: string | null;
   workflow_record_id: string | null;
+  procedure: string | null;
+  input: unknown;
   command_id: string;
+  depends_on: unknown;
   state: ProposalRow['state'];
   result: unknown;
   decided: boolean;
+  decided_by: ProposalRow['decidedBy'];
   expires_at: string;
   past_expiry: boolean;
 }
 
 const SELECT_PROPOSALS = `
-  select id, conversation_id, message_seq, user_id, kind, type_id, record_id, expected_version,
-         "values", workflow_id, workflow_record_id, command_id, state, result,
-         decided_at is not null as decided,
+  select id, conversation_id, message_seq, turn_id, user_id, kind, type_id, record_id,
+         expected_version, "values", workflow_id, workflow_record_id, procedure, input, command_id,
+         to_jsonb(depends_on) as depends_on, state, result, decided_at is not null as decided,
+         decided_by,
          to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at,
          expires_at <= now() as past_expiry
     from tenant.ai_proposals`;
@@ -139,6 +181,7 @@ const rowOf = (r: RawProposal): ProposalRow => ({
   id: r.id,
   conversationId: r.conversation_id,
   messageSeq: r.message_seq,
+  turnId: r.turn_id,
   userId: r.user_id,
   kind: r.kind,
   typeId: r.type_id,
@@ -147,10 +190,14 @@ const rowOf = (r: RawProposal): ProposalRow => ({
   values: json<ValuesPatch | null>(r.values),
   workflowId: r.workflow_id,
   workflowRecordId: r.workflow_record_id,
+  procedure: r.procedure,
+  input: json<unknown>(r.input),
   commandId: r.command_id,
+  dependsOn: json<string[]>(r.depends_on),
   state: r.state,
   result: json<ProposalRow['result']>(r.result),
   decided: r.decided,
+  decidedBy: r.decided_by,
   expiresAt: r.expires_at,
   pastExpiry: r.past_expiry,
 });
@@ -171,6 +218,26 @@ export async function readProposals(
     ),
   );
   return new Map(rows.map((r) => [r.id, rowOf(r)]));
+}
+
+/**
+ * The proposals that the turn `turnId` of `userId` has made, the oldest first; with `turnKey` only
+ * the one that has the key (a failed one has none).
+ */
+export async function proposalsOfTurn(
+  runner: TenantRunner,
+  userId: string,
+  turnId: string,
+  turnKey: string | null = null,
+): Promise<ProposalRow[]> {
+  const rows = await runner.query<RawProposal>(
+    `${SELECT_PROPOSALS}
+      where tenant_id = $1::uuid and user_id = $2::uuid and turn_id = $3::uuid
+        and ($4::text is null or turn_key = $4)
+      order by created_at, id`,
+    [runner.tenantId, userId, turnId, turnKey],
+  );
+  return rows.map(rowOf);
 }
 
 // ---------- confirm and dismiss (T13BS03A) ----------
@@ -218,16 +285,27 @@ export class ProposalRefusal extends Error {
 }
 
 /**
+ * The place of a proposal in its conversation. One of a turn that has not ended has none: nobody can
+ * say yet whether its answer may be shown, so it is refused with `not_open` and nothing is closed.
+ */
+function placeOf(row: ProposalRow): { conversationId: string; messageSeq: number } {
+  const { conversationId, messageSeq } = row;
+  if (conversationId === null || messageSeq === null) throw new ProposalRefusal('not_open');
+  return { conversationId, messageSeq };
+}
+
+/**
  * Whether the grounds of the answer that made the proposal still hold: its values may be copied
  * from what the answer read. When the grounds overflowed they cannot be checked, so only a
  * proposal without values holds (a workflow start: its own checks read its record again).
  */
 async function proposalHeld(ctx: TenantContext, row: ProposalRow): Promise<boolean> {
+  const { conversationId, messageSeq } = placeOf(row);
   const [message] = await ctx.db.read((tx) =>
     tx.query<{ grounds: unknown; grounds_overflow: boolean }>(
       `select grounds, grounds_overflow from tenant.ai_messages
         where tenant_id = $1::uuid and conversation_id = $2::uuid and seq = $3`,
-      [tx.tenantId, row.conversationId, row.messageSeq],
+      [tx.tenantId, conversationId, messageSeq],
     ),
   );
   if (!message) return false;
@@ -238,13 +316,15 @@ async function proposalHeld(ctx: TenantContext, row: ProposalRow): Promise<boole
 /**
  * Whether the person may still act on the proposal: `closed` when its conversation is not theirs,
  * gone or closed, or its access digest is not the caller's (which closes it now); `withheld` when
- * the grounds of its answer no longer hold; otherwise `open`.
+ * the grounds of its answer no longer hold; otherwise `open`. A proposal without a conversation is
+ * refused (`placeOf`).
  */
 export async function scopeOf(
   ctx: TenantContext,
   row: ProposalRow,
 ): Promise<'open' | 'closed' | 'withheld'> {
-  const conversation = await findConversation(ctx.db, ctx.user.id, row.conversationId);
+  const { conversationId } = placeOf(row);
+  const conversation = await findConversation(ctx.db, ctx.user.id, conversationId);
   if (!conversation || (await closedFor(ctx, conversation, digestOf(ctx)))) return 'closed';
   return (await proposalHeld(ctx, row)) ? 'open' : 'withheld';
 }
@@ -347,7 +427,8 @@ async function decide(
     detail?: () => Record<string, string | number>;
   },
 ): Promise<void> {
-  const { id, conversationId, commandId, kind } = row;
+  const { id, commandId, kind } = row;
+  const { conversationId } = placeOf(row);
   try {
     await commitChange(ctx.db, {
       actor: actorOf(ctx),
@@ -400,12 +481,13 @@ async function lockOpen(
   ctx: TenantContext,
   row: ProposalRow,
 ): Promise<ProposalRow> {
+  const { conversationId } = placeOf(row);
   const [conversation] = await tx.query<{ closed: boolean; access_digest: string }>(
     `select closed_at is not null as closed, access_digest
        from tenant.ai_conversations
       where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
         for update`,
-    [tx.tenantId, row.conversationId, row.userId],
+    [tx.tenantId, conversationId, row.userId],
   );
   const now = await lockProposal(tx, row);
   if (!conversation || !now) throw new ProposalRefusal('not_found');
@@ -449,7 +531,10 @@ export async function finishProposal(
   return done && markConfirmed(ctx, row, done);
 }
 
-/** Marks the proposal `failed`, unless its action was carried out: then what it gave. */
+/**
+ * Marks the proposal `failed`, unless its action was carried out: then what it gave. A failed one
+ * gives its key in the turn up, so the same change can be proposed there again.
+ */
 async function markFailed(
   ctx: TenantContext,
   row: ProposalRow,
@@ -462,7 +547,7 @@ async function markFailed(
       done = (now && resultOf(now)) ?? (await carriedOut(tx, row));
       return done === null && now?.state === 'proposed';
     },
-    set: `state = 'failed'`,
+    set: `state = 'failed', turn_key = null`,
     result: () => ({ code }),
     detail: () => ({ code }),
   });

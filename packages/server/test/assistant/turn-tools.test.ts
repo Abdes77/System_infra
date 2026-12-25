@@ -14,7 +14,7 @@ import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
 import { answerShown } from '../../src/ai/conversations.ts';
 import { collectGrounds } from '../../src/ai/grounds.ts';
 import { MAX_DISPLAY_PARTS } from '../../src/ai/parts.ts';
-import { callClock, TURN_LIMITS } from '../../src/assistant/turns/budget.ts';
+import { TURN_LIMITS } from '../../src/assistant/turns/budget.ts';
 import {
   type TurnCall,
   TurnFullError,
@@ -39,6 +39,7 @@ import {
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { contextOf } from '../ai/actions-support.ts';
 import { crmWorkspace, type Member, objectOf, type Workspace } from '../procedures/support.ts';
+import { caller, type TestRun, toolRun } from './turns-support.ts';
 
 // ---------- the workspace ----------
 
@@ -147,45 +148,9 @@ beforeAll(async () => {
 
 // ---------- one run ----------
 
-type TestRun = ToolRun & { error?: unknown };
 function newRun(over: Partial<ToolRun> = {}, parts: TurnPart[] = []): TestRun {
-  const controller = new AbortController();
-  const run: TestRun = {
-    held: {
-      lease: { turnId: newId(), userId: newId(), leaseId: newId() },
-      row: { parts, calls: [] } as unknown as TurnRow,
-    },
-    clock: callClock(Date.now()),
-    deps: {
-      state: async () => ({ mode: 'on', featuresOn: true }),
-      text: async () => 'Stopped.',
-    },
-    signal: controller.signal,
-    ended: null,
-    end(reason: EndReason, error?: unknown) {
-      run.ended ??= reason;
-      run.error ??= error;
-      controller.abort();
-    },
-    waiting: [],
-    shown: [],
-    given: { calls: 0, bytes: 0 },
-    grounds: collectGrounds(),
-    holdsValues: false,
-    ...over,
-  };
-  return run;
-}
-
-/** Calls tools as the SDK does; calls of one `caller` belong to one step. */
-function caller(ctx: TenantContext, run: ToolRun) {
-  const tools = assistantTools(ctx, run);
-  const messages: never[] = [];
-  return async (name: string, input: unknown = {}): Promise<unknown> => {
-    const execute = tools[name]?.execute;
-    if (!execute) throw new Error(`no tool ${name}`);
-    return execute(input, { toolCallId: newId(), messages, context: undefined as never });
-  };
+  const lease = { turnId: newId(), userId: newId(), leaseId: newId() };
+  return toolRun({ lease, row: { parts, calls: [] } as unknown as TurnRow }, over);
 }
 const code = (output: unknown) => (output as { error?: string }).error;
 const list = (typeId: string, more: object = {}) => ({ typeId, ...more });
@@ -242,6 +207,10 @@ describe('the list of tools', () => {
       'show_record',
       'show_table',
       'show_chart',
+      'propose_create',
+      'propose_update',
+      'list_workflows',
+      'propose_workflow',
       'open_page',
     ]);
     for (const ctx of [reader, { ...reader, features: ['workflows.core', 'ai.chat'] }]) {
