@@ -61,6 +61,7 @@ complain, the button. The texts are those of `@erp/finder`. The facts come throu
 
 **Q39.307 Stops from elsewhere.** `recordStop(keys, how, by)` with `how` in `link`, `answer`, `tenant`, `caller`, `staff`, `site`; `by` is stored as an HMAC (`stop_by`). `site` is only for a phrase of the list, never for what a model said. `quietBusiness(keys, until)` after any answer.
 `deadAddress(key)` after a permanent return. `admin.finder.stops.add` takes an address, a domain or a number and stops every key it gives.
+**A business that asks to be removed gets both**: `stops.add` here, and `finder.removals.add` of TLFC (`packages/server-admin/src/finder/removals.ts`), which only takes it out of the catalogue and stops no letter to a prospect found before. The answer of `stops.add` and `docs/RUNBOOK.md` say so.
 
 **Q39.308 A stop is for ever and for all.** No procedure removes one. A stop also ends waiting letters of all tenants: the send claim asks `finder_known` again.
 
