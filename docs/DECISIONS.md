@@ -11330,3 +11330,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADG repairs: `accountOf` takes only the three headers of `request.ts`, in its spelling, and reads the texts of a Data Manager body too. `login-customer-id` must be a number but is not compared: that is the transport's work (isolation 6).
 - TADG repairs: `createAdGroup` checks its criterion results like `createCampaign`, because a search ad group now has some too (money 11).
 - TADG repairs: money 5 (`responseContentType`) and 10 (a negative conversion value) are left out and stand in `docs/HUMAN_TODO.md`, TADG-1.
+- TADG repairs, review: `readFigures` also wants `metrics.costMicros` (or `metrics.cost_micros`) among the names of `fieldMask`: without rows, an answer to another question read as "nothing was spent" (money 3, second sentence; `autobuild/archive/TADG/reports/TADG-repairs.review.md`). The other reads still take any mask, as the line of money 3 above says.

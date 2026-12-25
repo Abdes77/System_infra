@@ -70,8 +70,10 @@ const termRow = (metrics: Json = METRICS, more: Json = {}): Json => ({
   metrics,
   ...more,
 });
+// The mask of an answer about figures names the cost: one without it is of another question.
+const FIGURES_MASK = 'customer.id,segments.date,metrics.costMicros';
 const readDays = (results: unknown[], ctx: WireContext = CONTEXT) =>
-  readFigures.parse(ctx, figures('account'), answered({ fieldMask: 'customer.id', results }));
+  readFigures.parse(ctx, figures('account'), answered({ fieldMask: FIGURES_MASK, results }));
 const readTerms = (results: unknown[], ctx: WireContext = CONTEXT) =>
   readSearchTerms.parse(ctx, terms(), answered({ fieldMask: 'customer.id', results }));
 
@@ -181,7 +183,7 @@ describe('the cursor', () => {
   });
 
   it('does not go on with the page it just read', () => {
-    const more = { fieldMask: 'customer.id', nextPageToken: 'ExamplePageToken0002' };
+    const more = { fieldMask: FIGURES_MASK, nextPageToken: 'ExamplePageToken0002' };
     const cursor = (stage: string) => writeCursor(stage, more.nextPageToken);
     const why = unreadable('nextPageToken is the one that was sent');
     const input = figures('ad', { cursor: cursor('ad') });
@@ -360,7 +362,7 @@ function report(below: (count: number) => number, level: Level, from: string) {
       spent.push({ id: second ? group : own, day, micros });
     }
     pages.push({
-      fieldMask: 'segments.date',
+      fieldMask: FIGURES_MASK,
       ...(results.length > 0 ? { results } : {}),
       ...(page < pageCount - 1 ? { nextPageToken: `${from}-${page + 1}` } : {}),
     });
@@ -433,7 +435,7 @@ it('reads the second stage also when the first had no rows', () => {
     const answer = readFigures.parse(
       CONTEXT,
       figures(level),
-      answered({ fieldMask: 'customer.id' }),
+      answered({ fieldMask: FIGURES_MASK }),
     );
     if (!answer.ok) throw new Error(answer.error.message);
     expect(answer.value.items).toEqual([]);

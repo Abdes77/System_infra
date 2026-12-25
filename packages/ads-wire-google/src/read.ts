@@ -72,12 +72,20 @@ function checkNames(account: string, row: unknown): void {
   for (const key in row) checkNames(account, row[key]);
 }
 
+/** One name of a mask. JSON writes `metrics.costMicros`; `metrics.cost_micros` is the same name. */
+const plain = (field: string): string => field.trim().replaceAll('_', '').toLowerCase();
+
 /**
  * The rows of a search on this account. Google writes `fieldMask` also when there are none, so an
- * answer without it is not one to our question, and must not read as "nothing is there".
+ * answer without it is not one to our question, and must not read as "nothing is there". `asked` is
+ * a field the question certainly named: a mask without it is of another question.
  */
-export function rowsOf(account: string, json: JsonObject): JsonObject[] {
-  if (!optText(json, 'fieldMask')) throw new Unreadable('fieldMask is missing');
+export function rowsOf(account: string, json: JsonObject, asked?: string): JsonObject[] {
+  const mask = optText(json, 'fieldMask');
+  if (!mask) throw new Unreadable('fieldMask is missing');
+  if (asked !== undefined && !mask.split(',').some((field) => plain(field) === plain(asked))) {
+    throw new Unreadable(`fieldMask does not name ${asked}`);
+  }
   const rows = listAt(json, 'results') as JsonObject[];
   for (const row of rows) checkNames(account, row);
   return rows;

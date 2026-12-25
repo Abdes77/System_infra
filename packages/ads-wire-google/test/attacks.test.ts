@@ -1039,7 +1039,7 @@ describe('attacks: answers', () => {
       'readFigures',
       fixture('readFigures', 'answer-ad.json').input,
       200,
-      `{"fieldMask":"customer.id","results":[${Array(10_000).fill(day).join(',')}]}`,
+      `{"fieldMask":"customer.id,metrics.costMicros","results":[${Array(10_000).fill(day).join(',')}]}`,
     ]);
     for (const [name, input, status, body] of attacks) {
       const operation = operationOf(name);

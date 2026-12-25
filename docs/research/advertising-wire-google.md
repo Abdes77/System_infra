@@ -858,7 +858,7 @@ One line per shape a live check must confirm. Until then the safe reading above 
 - What `createKeywords` answers for a keyword that is in the ad group already.
 - That a removed asset group, and an ad of a removed ad group, come back with a query for their number (OP7).
 - Whether the last asset group of a campaign can be paused (setStatus, C5).
-- An answer without rows has no `results` at all, but has `fieldMask`. The definition calls `SearchGoogleAdsResponse.fieldMask` "FieldMask that represents what fields were requested by the user" and names no case without it, so an answer to a search that lacks it is class `unknown`.
+- An answer without rows has no `results` at all, but has `fieldMask`. The definition calls `SearchGoogleAdsResponse.fieldMask` "FieldMask that represents what fields were requested by the user" and names no case without it, so an answer to a search that lacks it is class `unknown`. `readFigures` also wants `metrics.costMicros` among its names, as the JSON form of a mask writes it (OP12): a mask without the cost is of another question, and without rows it would read as "nothing was spent".
 - That `AUTOMATED_VIDEO_CRAWL` and `GENERATE_IMAGE_EXTRACTION` may be sent as `OPTED_OUT` when a Performance Max campaign is created (OP4).
 - A lead form on a Performance Max campaign through `campaignAssets` (help page only).
 - That an interest without a Demand Gen availability is refused (findTargets).

@@ -28,7 +28,8 @@ export type Currency = Pick<WireContext, 'currency' | 'currencyDigits'>;
  * digits printed in ISO 4217 (HUF has none, for example); a test compares the two.
  */
 export const digitsOf = (currency: string): number | null =>
-  Object.hasOwn(currencyDigits, currency)
+  // A text only: a list of one code would be read as that code here, and as no code further on.
+  typeof currency === 'string' && Object.hasOwn(currencyDigits, currency)
     ? currencyDigits[currency as keyof typeof currencyDigits]
     : null;
 

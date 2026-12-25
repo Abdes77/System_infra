@@ -106,6 +106,9 @@ function minorOf(
 const spendAt = (ctx: WireContext, metrics: JsonObject): number =>
   minorOf(ctx, 'costMicros', numberAt(metrics, 'costMicros'), toMinorUp);
 
+/** The cost as the `fieldMask` of an answer names it. */
+const COST_FIELD = 'metrics.costMicros';
+
 /** What `idOfCampaign` reads. */
 export const CAMPAIGN_FIELDS = [
   'campaign.id',
@@ -238,7 +241,8 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = operation
     const { level } = input;
     const stages = stagesOf(level);
     const turn = turnOf(stages, input.cursor);
-    const items = rowsOf(ctx.accountId, json).map((row): WireFigure => {
+    // Without rows only the mask says that this answer is about the cost: else "nothing spent".
+    const items = rowsOf(ctx.accountId, json, COST_FIELD).map((row): WireFigure => {
       const metrics = objectAt(row, 'metrics');
       const value = numberOr0(metrics, 'conversionsValue');
       return {

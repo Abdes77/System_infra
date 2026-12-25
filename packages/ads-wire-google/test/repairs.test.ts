@@ -328,6 +328,9 @@ describe('money 2: digits that are not those of the currency, or a currency nobo
     ['', 2],
     [undefined as unknown as string, 2],
     ['toString', 2],
+    // Found by the review of the repairs: a list reads as its only text when a table is asked.
+    [['USD'] as unknown as string, 2],
+    [['JOD'] as unknown as string, 3],
   ])('%s with %j: nothing is built and nothing is read', (currency, currencyDigits) => {
     const ctx = { ...CONTEXT, currency, currencyDigits };
     expect(() => ops.createCampaign.build(ctx, campaign)).toThrow(TypeError);
@@ -365,10 +368,44 @@ describe('money 3: an answer that is not one to a search', () => {
           UNKNOWN,
         );
       }
-      const answer = one.parse(CONTEXT, input, answered({ fieldMask: 'campaign.id' }));
+      const answer = one.parse(
+        CONTEXT,
+        input,
+        answered({ fieldMask: 'campaign.id,metrics.costMicros' }),
+      );
       expect(answer).toEqual({ ok: true, value: empty });
     },
   );
+
+  // Found by the review of the repairs: without rows, an answer to another question read as
+  // "nothing was spent".
+  it('readFigures: a fieldMask that does not name the cost is of another question', () => {
+    const input = inputOf<never>('readFigures', 'answer.json');
+    const read = (fieldMask: string) =>
+      (ops.readFigures as WireOperation<never, unknown>).parse(
+        CONTEXT,
+        input,
+        answered({ fieldMask }),
+      );
+    for (const fieldMask of [
+      'customer.id',
+      'campaign.id,campaign.name,campaign.status',
+      'customer.id,segments.date,metrics.clicks',
+      'customer.id,xmetrics.costMicros',
+      'customer.id,metrics.costMicrosTotal',
+      'metrics',
+    ]) {
+      expect(read(fieldMask), fieldMask).toMatchObject(UNKNOWN);
+    }
+    const whole = bodyIn('readFigures').fieldMask as string;
+    expect(whole).toContain('metrics.costMicros');
+    for (const fieldMask of [whole, 'metrics.costMicros', 'customer.id, metrics.cost_micros']) {
+      expect(read(fieldMask), fieldMask).toEqual({
+        ok: true,
+        value: { items: [], nextCursor: null },
+      });
+    }
+  });
 });
 
 describe('money 4: amounts in what Google bills', () => {
@@ -511,7 +548,7 @@ describe('money 7: what was spent or may be spent is read rounded up', () => {
     const answer = ops.readFigures?.parse(
       ctx,
       figures as never,
-      answered({ fieldMask: 'customer.id', results }),
+      answered({ fieldMask: 'customer.id,metrics.costMicros', results }),
     );
     expect(answer).toMatchObject({
       value: {
