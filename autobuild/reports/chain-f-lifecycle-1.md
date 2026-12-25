@@ -327,3 +327,10 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   about 50 minutes); S2's independent review and S3's documents run beside it.
 - *If the session stops here:* read that exit code; read the review; repair; tell the chain session S2's reviewed
   commit; then S3, the fable review, K1, frozen `--reviewed`, merge of main (f4948a84c or later), S4 after T15D.
+- 03:58 UTC. **S2's independent review (opus, high, `70c29a7c1`, read only): PASS, no MUST.** Named to the chain session
+  for chain D, with what `reopen.ts` changes. In work, a commit of its own: S-1 (the half-done alert compares two
+  clocks), S-2 (`notice_sent_at` from the database's time after the send), and four tests (no Stripe call without
+  the lease; the mark survives the next save; everything at the line over one connection; a lost commit answer).
+  Known and written down: Stripe is cancelled before the line; `removalBegun` stays true after a failure past it.
+- The account is full at about 05:05 UTC: no new full verify that would end after 04:55. The repairs' proof is the full
+  verify after S3 and the merge of main.
