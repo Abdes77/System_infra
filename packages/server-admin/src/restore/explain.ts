@@ -18,7 +18,8 @@ const WORDS: Readonly<Record<string, string>> = {
     'A restore starts from a finished preview of the same workspace. Make a preview first.',
   preview_expired: `The preview is more than 24 hours old. ${PREVIEW}`,
   preview_used: `A restore was already made from this preview. ${PREVIEW}`,
-  run_open: 'Another restore or preview of this workspace is still open. Finish or cancel it first.',
+  run_open:
+    'Another restore or preview of this workspace is still open. Finish or cancel it first.',
   export_open:
     'An export of this workspace is being made. Wait until it has ended, then begin again.',
   needs_command: `The restore takes longer than the server allows. ${NOTHING} Finish it with: pnpm tenant:restore resume --run <id> --staff <email>`,
