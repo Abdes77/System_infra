@@ -16,17 +16,26 @@ import type {
   WidgetProfile,
   WidgetStatus,
 } from '@erp/inbox-widget-client';
+import { createAnnouncer } from './announce.ts';
+import { themeRules } from './color.ts';
+import type { Direction } from './direction.ts';
 import { addButton, addIcon, type ChatTexts, createAdd } from './dom.ts';
+import { composing, gone, trap } from './focus.ts';
 import { createForm } from './form.ts';
 import { createTalk } from './talk.ts';
 
 /** The name of the chat's element. It is registered nowhere, so nothing is added to the page. */
 export const HOST = 'vanyre-chat';
 
+/** Narrower than this is a phone: the panel fills the screen. */
+const PHONE = '(max-width:479.9px)';
+
 export interface ChatConfig {
   title: string;
   /** `#rrggbb`: takes the place of the design's main colour. */
   color?: string | undefined;
+  /** Which way the page reads. */
+  dir?: Direction;
 }
 
 export interface MountOptions {
@@ -44,8 +53,11 @@ export interface MountOptions {
 export function mount({ document, window, client, css, colors, texts, config }: MountOptions) {
   // First, and before the page is touched: a browser too old for it throws here.
   const sheet = new window.CSSStyleSheet();
-  const own = config.color ? `;--primary:${config.color}` : '';
-  sheet.replaceSync(`${css}.chat{${colors}${own}}`);
+  sheet.replaceSync(css + themeRules(colors, config.color));
+  // Keeps the page behind a full screen panel still, without touching an attribute of the page.
+  const still = new window.CSSStyleSheet();
+  still.replaceSync('html,body{overflow:hidden!important}');
+  const small = window.matchMedia(PHONE);
 
   let open = false;
   /** Something came that the visitor has not seen. */
@@ -67,6 +79,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
 
   const add = createAdd(document);
   const host = document.createElement(HOST);
+  host.dir = config.dir ?? 'ltr';
+  // A key pressed in the chat is none of the page's shortcuts.
+  host.onkeydown = host.onkeypress = host.onkeyup = (event) => event.stopPropagation();
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
   const chat = add(root, 'div', 'chat');
@@ -76,10 +91,13 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   const mark = add(bubble, 'span', 'mark');
 
   const panel = add(chat, 'section', 'panel');
-  panel.id = 'panel';
+  panel.id = 'p';
+  panel.setAttribute('role', 'dialog');
+  // Where the focus waits while there is no field yet.
+  panel.tabIndex = -1;
   const header = add(panel, 'div', 'header');
   const title = add(header, 'h2', 'title', config.title);
-  title.id = 'title';
+  title.id = 't';
   panel.setAttribute('aria-labelledby', title.id);
   bubble.setAttribute('aria-controls', panel.id);
   const close = addButton(add, header, 'close', '', () => toggle(false));
@@ -87,21 +105,68 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   addIcon(document, close, 'M6 6l12 12M18 6L6 18');
 
   const notice = add(panel, 'div', 'notice');
-  const words = add(notice, 'p', 'words');
+  // Made with a space so that it has its own direction, whatever it says later.
+  const words = add(notice, 'p', 'words', ' ');
   const again = addButton(add, notice, 'link', texts.again, () => void start());
   const form = createForm(add, panel, texts, (profile) => void start(profile));
   const talk = createTalk(add, panel, texts, {
     send: (text) =>
       void client.send(text).catch((error: WidgetClientError) => {
         // Without an id nothing stands in the list, so the words belong back into the field.
-        if (error.localId === undefined) talk.giveBack(text);
+        if (error.localId === undefined) talk.field.value = text;
         tell(error);
       }),
     retry: (id) => void client.retry(id).catch(tell),
     discard: (id) => client.discard(id),
   });
+  const announce = createAnnouncer(add, panel, texts);
 
-  const draw = (): void => {
+  // --- The keyboard ------------------------------------------------------------------------------
+
+  /** The first field there is to write in. */
+  const home = (): HTMLElement => (begun ? talk.field : form.element.hidden ? panel : form.first);
+
+  /** What held the focus may be gone after a change: then it goes to the field. */
+  const keep = (held: Element | null): void => {
+    if (open && held && (held === panel || gone(held))) home().focus();
+  };
+
+  chat.addEventListener('keydown', (event) => {
+    if (!open) return;
+    if (event.key === 'Tab' && small.matches) trap(event, panel, root.activeElement);
+    // During a composition the key ends the word.
+    if (event.key !== 'Escape' || composing(event)) return;
+    toggle(false);
+  });
+
+  // --- A phone -----------------------------------------------------------------------------------
+
+  let full = false;
+  const view = window.visualViewport;
+
+  /**
+   * Full screen while open on a phone. The panel then stays in what the on-screen keyboard leaves
+   * free; a zoomed page is left to itself.
+   */
+  const fill = (): void => {
+    const value = open && small.matches;
+    // A wide page is left alone, and so is its style.
+    if (!value && !full) return;
+    full = value;
+    const free = full && view && view.scale < 1.01 ? view : null;
+    panel.style.insetBlockStart = free ? `${free.offsetTop}px` : '';
+    panel.style.height = free ? `${free.height}px` : '';
+    chat.classList.toggle('full', full);
+    if (full) panel.setAttribute('aria-modal', `${full}`);
+    else panel.removeAttribute('aria-modal');
+    const others = [...(document.adoptedStyleSheets ?? [])].filter((each) => each !== still);
+    document.adoptedStyleSheets = full ? [...others, still] : others;
+  };
+  small.addEventListener('change', fill);
+  view?.addEventListener('resize', fill);
+  view?.addEventListener('scroll', fill);
+
+  const draw = (held: Element | null = root.activeElement): void => {
     const connected = status === 'live' || status === 'reconnecting';
     const down = begun ? !connected && !starting : failed;
     let text = '';
@@ -124,6 +189,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     form.draw(!starting && left === 0);
     talk.element.hidden = !begun;
     talk.draw(connected && left === 0);
+    if (open) announce.state(text, left > 0);
+    fill();
+    keep(held);
   };
 
   // --- What went wrong ---------------------------------------------------------------------------
@@ -155,7 +223,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     failed = false;
     draw();
     try {
-      talk.greet((await client.start(profile)).greeting);
+      const { greeting, resumed } = await client.start(profile);
+      if (!resumed) announce.earlier(false);
+      talk.greet(greeting);
     } catch (error) {
       const { code } = error as WidgetClientError;
       failed = code !== 'limited' && code !== 'invalid_input';
@@ -190,9 +260,14 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   const toggle = (value: boolean): void => {
     open = value;
     if (open) unread = false;
+    else announce.clear();
     see();
     draw();
-    if (!open) return;
+    if (!open) {
+      bubble.focus();
+      return;
+    }
+    home().focus();
     talk.toEnd();
     // In the status `profile` the client waits for a name, whatever is stored. During the wait of a
     // 429 nothing starts; after it the form goes on with the stored session.
@@ -201,12 +276,15 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   };
 
   see();
+  announce.earlier(client.hasStoredSession());
   client.onMessages((messages, now) => {
+    // Read before a row that holds the focus is taken away.
+    const held = root.activeElement;
     status = now;
     if (now === 'live') begun = true;
     if (now === 'profile') begun = false;
-    talk.show(messages);
-    draw();
+    talk.show(messages, announce.take(messages, open));
+    draw(held);
     // During a conversation the client answers this from what it holds, without a call.
     if (!open && (now === 'live' || now === 'reconnecting')) void glance();
   });

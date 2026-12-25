@@ -2230,6 +2230,7 @@ await chat.sendFile({ name: file.name, type: file.type, size: file.size, bytes: 
 - To change it: `packages/inbox-widget-chat`. A colour is written as `var(--name)` with a name of the design pack, a text goes into `locales/en.json` (`pnpm check` refuses both written out), a length is in `px`. In `setAttribute('aria-...', ...)` an id or a state is given without a literal: `panel.id`, `String(open)`.
 - `pnpm build:widget` prints its size as `KW3`; the limit is not raised.
 - To test it (TUI18S16): `openChat(createWorld())` in `packages/inbox-widget-chat/test/world.ts` gives a page with the chat on the fake server, whose time moves only with `world.advance`. `chat.calls` holds every call, `chat.wire.via` stands in the way of one.
+- Keyboard, screen reader and phone (TUI18S17): `openChat(world, { phone: true })` is a screen narrower than 480 px; `chat.pressKey`, `chat.log()` and `chat.said()` give a key and what is told. The script's budget of this track is tight: run `pnpm build:widget` after every change.
 
 ## Add a header to the intake dictionary
 

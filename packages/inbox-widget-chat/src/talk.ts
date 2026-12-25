@@ -3,6 +3,7 @@
 
 import type { WidgetMessage } from '@erp/inbox-widget-client';
 import { type Add, addButton, addFault, type ChatTexts } from './dom.ts';
+import { composing } from './focus.ts';
 
 /** So near to its end, in px, the list follows what comes. */
 const NEAR = 40;
@@ -16,11 +17,21 @@ export interface TalkActions {
 export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkActions) {
   const element = add(parent, 'div', 'talk');
   const scroller = add(element, 'div', 'scroll');
+  // Older messages are read with the arrow keys too.
+  scroller.tabIndex = 0;
+  scroller.setAttribute('role', 'group');
+  scroller.setAttribute('aria-label', texts.messages);
   const greeting = add(scroller, 'p', 'text greeting');
   const list = add(scroller, 'ul', 'list');
+  const newer = addButton(add, element, 'link', texts.newer, () => {
+    toEnd();
+    field.focus();
+  });
+  newer.hidden = true;
   const composer = add(element, 'form', 'composer');
   const field = add(composer, 'textarea', 'input');
   field.rows = 2;
+  field.dir = 'auto';
   field.placeholder = texts.write;
   field.setAttribute('aria-label', texts.write);
   const fault = addFault(add, composer, field, texts.errors.text);
@@ -37,9 +48,11 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
   let follow = true;
   scroller.addEventListener('scroll', () => {
     follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR;
+    if (follow) newer.hidden = true;
   });
   const toEnd = (): void => {
     follow = true;
+    newer.hidden = true;
     scroller.scrollTop = scroller.scrollHeight;
   };
 
@@ -55,12 +68,10 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
     send();
   });
   field.addEventListener('keydown', (event) => {
-    // Safari ends a composition before the key that ended it: that one has the code 229.
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) {
-      return;
+    if (event.key === 'Enter' && !event.shiftKey && !composing(event)) {
+      event.preventDefault();
+      send();
     }
-    event.preventDefault();
-    send();
   });
 
   /** A row never changes: with another state or time the message gets a new one. */
@@ -71,12 +82,7 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
     const head = add(row, 'div', 'head');
     add(head, 'span', author === 'ai' ? 'badge' : 'who', texts[author]);
     // With the day: a page can stay open past midnight.
-    const time = new Date(at).toLocaleString([], {
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    const time = new Date(at).toLocaleString([], { timeStyle: 'short', dateStyle: 'medium' });
     add(head, 'time', 'time', time).dateTime = at;
     add(row, 'p', 'text', body);
     if (state === 'sending') add(row, 'p', 'state', texts.sending);
@@ -90,17 +96,17 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
 
   return {
     element,
+    field,
     fault,
     toEnd,
     greet(text: string): void {
+      greeting.dir = 'auto';
       greeting.textContent = text;
       greeting.hidden = text === '';
     },
-    /** Words that were not taken go back into the field. */
-    giveBack(text: string): void {
-      field.value = text;
-    },
-    show(messages: readonly WidgetMessage[]): void {
+    /** `came`: something new of the team or the assistant; the place stays while older ones are read. */
+    show(messages: readonly WidgetMessage[], came: boolean): void {
+      if (came && !follow) newer.hidden = false;
       const keys = new Set(messages.map(keyOf));
       for (const [key, row] of rows) {
         if (keys.has(key)) continue;

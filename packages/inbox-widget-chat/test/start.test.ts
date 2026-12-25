@@ -5,8 +5,7 @@ import { createFakeWidgetServer } from '@erp/inbox-widget-client/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP, KEY, openPage, type Page, SRC, script, sheetOf } from './page.ts';
 
-const NOT_STARTED =
-  'The chat was not started: its script tag needs a valid data-key and may stand on the page once.';
+const NOT_STARTED = 'Chat not started. Check data-key and tags.';
 
 let page: Page;
 beforeEach(async () => {
@@ -16,7 +15,10 @@ afterEach(() => page.close());
 
 const titleOf = () => page.chat().querySelector('.title')?.textContent;
 /** The main colour that counts: the last one the sheet sets. */
-const colorOf = () => /.*--primary:\s*([^;]+);/s.exec(sheetOf(page.chat()))?.[1];
+const colorOf = () =>
+  /.*--primary:\s*([^;]+);/s.exec(
+    sheetOf(page.chat()).split('@media (prefers-color-scheme')[0] ?? '',
+  )?.[1];
 const DEFAULT_COLOR = '#1C3D63';
 
 /** Nothing is drawn, and the page is told once, in one text without the key. */
@@ -332,7 +334,7 @@ describe('the page is left alone', () => {
 
     const [host] = page.hosts();
     // One element at the end of the body, without attributes and with nothing the page could see.
-    expect(host?.outerHTML).toBe('<vanyre-chat></vanyre-chat>');
+    expect(host?.outerHTML).toBe('<vanyre-chat dir="ltr"></vanyre-chat>');
     expect(document.body.lastElementChild).toBe(host);
     expect(document.getElementById('main')).toBe(main);
     host?.remove();
@@ -344,6 +346,9 @@ describe('the page is left alone', () => {
     expect(document.title).toBe('Shop');
 
     // The watch sees what it is there for.
+    // happy-dom's windows share these classes, so what is taken from one is put back below.
+    const prototype = page.run<{ closest: unknown }>('Element.prototype');
+    const { closest } = prototype;
     page.run(
       'hit = 1; Array.prototype.last = 1; JSON.parse = () => 1; delete Element.prototype.closest;',
     );
@@ -353,6 +358,7 @@ describe('the page is left alone', () => {
       'changed Element.prototype.closest',
       'changed JSON.parse',
     ]);
+    prototype.closest = closest;
   });
 
   /** Notes every way out of the page and every use of its storage. */

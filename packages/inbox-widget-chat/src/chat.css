@@ -24,15 +24,7 @@
   align-items: flex-end;
   gap: 12px;
   color: var(--foreground);
-  font:
-    400 14px / 1.5 system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    "Noto Sans",
-    Arial,
-    sans-serif;
-  text-align: start;
+  font: 400 14px / 1.5 system-ui;
 }
 
 .bubble,
@@ -61,6 +53,8 @@ textarea {
   font: inherit;
 }
 
+/* The edge (--ring) shows where the company's colour is near to what is behind it. In forced
+   colours the borders and outlines stay by themselves. */
 button {
   padding: 0;
   border: 0;
@@ -80,7 +74,6 @@ svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
-  stroke-linejoin: round;
 }
 
 .bubble {
@@ -90,9 +83,10 @@ svg {
   inline-size: 56px;
   block-size: 56px;
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: var(--shadow-lg);
+  /* What is behind the bubble is the page's and unknown: a ring of the card's colour goes around. */
+  box-shadow:
+    0 0 0 2px var(--card),
+    var(--shadow-lg);
 }
 
 .mark {
@@ -103,7 +97,7 @@ svg {
   block-size: 12px;
   border: 2px solid var(--card);
   border-radius: 50%;
-  background: var(--signal);
+  background: var(--foreground);
 }
 
 .panel {
@@ -114,18 +108,18 @@ svg {
   max-inline-size: calc(100vw - 40px);
   block-size: 560px;
   max-block-size: calc(100vh - 108px);
-  overflow: hidden;
+  /* A very low window: the panel scrolls rather than cut off the field. */
+  overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--card);
-  color: var(--card-foreground);
   box-shadow: var(--shadow-lg);
   overflow-wrap: anywhere;
 }
 
 .header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   padding: 16px 20px;
   border-block-end: 1px solid var(--border);
@@ -148,6 +142,7 @@ svg {
   flex: 1;
   min-block-size: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 20px;
 }
 
@@ -164,13 +159,13 @@ svg {
   font-weight: 600;
 }
 
-.hint {
-  margin-block-start: 12px;
+/* The browser's own grey for a placeholder is too faint on a dark screen. */
+.hint,
+::placeholder {
   color: var(--muted-foreground);
 }
 
 .input {
-  flex: none;
   inline-size: 100%;
   block-size: 36px;
   padding: 0 12px;
@@ -186,15 +181,20 @@ textarea.input {
 }
 
 .main {
-  flex: none;
   align-self: flex-end;
   block-size: 36px;
   padding: 0 16px;
   border-radius: 8px;
+}
+
+.bubble,
+.main {
+  border: 2px solid var(--ring);
   background: var(--primary);
   color: var(--primary-foreground);
 }
 
+.hint,
 .form .main {
   margin-block-start: 12px;
 }
@@ -279,13 +279,49 @@ textarea.input {
   color: var(--destructive);
 }
 
-.bubble:hover,
-.main:hover:enabled {
-  background: color-mix(in srgb, var(--primary) 90%, var(--card));
-}
-
 button:focus-visible,
-.input:focus-visible {
+.input:focus-visible,
+.scroll:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Inside: the panel would cut an outline around the list. */
+.scroll:focus-visible {
+  outline-offset: -3px;
+}
+
+.bubble:focus-visible {
+  box-shadow: 0 0 0 7px var(--card);
+}
+
+/* For a screen reader alone. */
+.sr {
+  position: fixed;
+  clip-path: inset(50%);
+}
+
+/* A phone: the panel is the screen and lies over the bubble. Fields of 16 px, so that the phone does
+   not zoom into them. */
+
+.full .panel {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  /* The same at both sides, so that it is right in either direction. */
+  padding: env(safe-area-inset-top) max(env(safe-area-inset-left), env(safe-area-inset-right))
+    env(safe-area-inset-bottom);
+  border-radius: 0;
+  border: 0;
+}
+
+.full button,
+.full .input {
+  font-size: 16px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
 }

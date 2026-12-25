@@ -16,6 +16,7 @@ import {
 } from '../../inbox-widget-client/test/client-world.ts';
 import texts from '../locales/en.json' with { type: 'json' };
 import { type MountOptions, mount } from '../src/mount.ts';
+import { COLORS } from './colors.ts';
 import { HTML, SITE } from './page.ts';
 
 export { texts };
@@ -31,7 +32,10 @@ export interface Row {
 }
 
 /** One page view. Chats with the same `storage` are the same visitor. */
-export function openChat(world: World, options: PageOptions & { title?: string } = {}) {
+export function openChat(
+  world: World,
+  options: PageOptions & { title?: string; phone?: boolean; viewport?: boolean } = {},
+) {
   const net: Page = world.page({ nameRequired: true, ...options });
   const window = new Window({ url: `${SITE}/` });
   const document: Document = window.document;
@@ -40,12 +44,28 @@ export function openChat(world: World, options: PageOptions & { title?: string }
   Object.defineProperty(document, 'hidden', { get: () => hidden });
   const before = document.documentElement.outerHTML;
 
+  /** The screen: `phone` says whether it is narrower than 480 px. */
+  const screen = Object.assign(new window.EventTarget(), { matches: options.phone === true });
+  /** What the on-screen keyboard leaves free. */
+  const viewport = Object.assign(new window.EventTarget(), {
+    scale: 1,
+    offsetTop: 0,
+    height: 700,
+  });
+  const scroll = { x: 0, y: 0 };
+  const asked: string[] = [];
+
   const own: Record<string | symbol, unknown> = {
     CSSStyleSheet: window.CSSStyleSheet,
     Date: { now: world.clock.now },
     setTimeout: world.clock.setTimeout,
     clearTimeout: world.clock.clearTimeout,
     addEventListener: window.addEventListener.bind(window),
+    matchMedia: (query: string) => {
+      asked.push(query);
+      return screen;
+    },
+    visualViewport: options.viewport === false ? null : viewport,
   };
   mount({
     document,
@@ -58,7 +78,7 @@ export function openChat(world: World, options: PageOptions & { title?: string }
     }),
     client: net.client,
     css: '',
-    colors: '',
+    colors: COLORS,
     texts,
     config: { title: options.title ?? 'Acme' },
   } as unknown as MountOptions);
@@ -90,11 +110,38 @@ export function openChat(world: World, options: PageOptions & { title?: string }
     root,
     /** The page without the chat, before it came. */
     before,
+    viewport,
+    /** The media queries the chat asked. */
+    asked,
+    /** The screen becomes narrow or wide, as when a phone is turned. */
+    narrow(value: boolean) {
+      screen.matches = value;
+      screen.dispatchEvent(new window.Event('change'));
+    },
+    scroll,
     all,
     get,
     shown,
     button,
     bubble: () => get('.bubble'),
+    /** A key where the focus is, as the browser sends it; true when its own action is stopped. */
+    pressKey(key: string, init: Record<string, unknown> = {}) {
+      const event = new window.KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        ...init,
+      });
+      for (const name of ['isComposing', 'keyCode'] as const) {
+        if (name in init) Object.defineProperty(event, name, { value: init[name] });
+      }
+      (root.activeElement ?? document.body).dispatchEvent(event);
+      return event.defaultPrevented;
+    },
+    /** What a screen reader was told: the lines of the log, and the state. */
+    log: () => all('[role="log"] p').map((line) => line.textContent),
+    said: () => get('[role="status"]').textContent ?? '',
     marked: () => shown('.mark'),
     notice: () => (shown('.notice') ? (get('.words').textContent ?? '') : ''),
     /** What stands at a field, by the field's own error; '' where none is shown. */

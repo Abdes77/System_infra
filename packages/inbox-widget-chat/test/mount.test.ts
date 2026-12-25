@@ -3,6 +3,7 @@ import type { WidgetClient } from '@erp/inbox-widget-client';
 import { afterEach, describe, expect, it } from 'vitest';
 import texts from '../locales/en.json' with { type: 'json' };
 import { HOST, type MountOptions, mount } from '../src/mount.ts';
+import { COLORS } from './colors.ts';
 
 /** What was used of the conversation, in order; anything not named here is an error. */
 let used: string[] = [];
@@ -28,7 +29,7 @@ function draw(config: MountOptions['config'] = { title: 'Acme' }) {
     window,
     client,
     css: '.bubble{color:var(--card)}',
-    colors: '--card:Canvas;--primary:LinkText',
+    colors: COLORS,
     texts,
     config,
   });
@@ -88,10 +89,15 @@ describe('mount', () => {
     expect(root.mode).toBe('open');
     expect(root.adoptedStyleSheets).toHaveLength(1);
     const rules = [...(root.adoptedStyleSheets[0]?.cssRules ?? [])].map((rule) => rule.cssText);
-    expect(rules).toHaveLength(2);
-    expect(rules[1]).toMatch(/^\.chat .*--card:\s*Canvas;.*--primary:\s*#0a7f5c;/s);
+    // The chat's own, then `.chat` and the hover shade, then both again for a dark screen.
+    expect(rules).toHaveLength(4);
+    expect(rules[1]).toMatch(/^\.chat .*--card:\s*#FFFFFF;.*--primary:\s*#0a7f5c;/s);
+    expect(rules[2]).toMatch(/^\.bubble:hover, ?\.main:hover:enabled /);
+    expect(rules[3]).toMatch(/^@media \(prefers-color-scheme:dark\).*--primary:\s*#0a7f5c;/s);
     expect(root.querySelectorAll('style, link, [style]')).toHaveLength(0);
-    expect(host.getAttributeNames()).toEqual([]);
+    // The direction alone: nothing the page's styles could hang on to.
+    expect(host.getAttributeNames()).toEqual(['dir']);
+    expect(host.getAttribute('dir')).toBe('ltr');
     expect(document.adoptedStyleSheets ?? []).toHaveLength(0);
   });
 
@@ -100,7 +106,7 @@ describe('mount', () => {
       get: (target, name) => (name === 'CSSStyleSheet' ? undefined : Reflect.get(target, name)),
     });
     const before = document.documentElement.outerHTML;
-    const options = { document, client, css: '', colors: '', texts };
+    const options = { document, client, css: '', colors: COLORS, texts };
     expect(() => mount({ ...options, window: old, config: { title: 'Acme' } })).toThrow(TypeError);
     expect(document.documentElement.outerHTML).toBe(before);
   });

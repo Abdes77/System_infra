@@ -10724,3 +10724,11 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI18S16: the message list stays at its end unless the visitor scrolled up. That is asked when they scroll, not when something comes, because a notice or an error that takes room from the list is no wish to read older messages.
 - TUI18S16: the bubble's name says "new messages" together with the mark already now, since a mark without words says nothing to a screen reader; the rest of that is S17's.
 - TUI18S16 (review): a panel opened again during the wait of a 429 asks nothing, not even whether the stored session lives; after the wait the form goes on with that session. Before, each opening made a look and a start inside the wait.
+- TUI18S17: the role "log" is a list of its own that only a screen reader meets, one line for each new message of the team or the assistant; the list that is seen is drawn again at each change and would repeat itself, and it cannot leave out the visitor's own.
+- TUI18S17: the states are told through one hidden "status" element and not the visible notice, which changes every second of a countdown. A message that was not sent is told there too.
+- TUI18S17: after a reload nothing listed by the server is told until a page of it that is not full (100 is a full one); what came since the last visit is read in the list, not announced.
+- TUI18S17: the dark pack's colours stand in `color.ts` as numbers, compared with the pack by a test: `tools/build/widget.mjs` gives the light ones alone and may not change.
+- TUI18S17: the edge and the focus ring are the company's colour, or its nearest shade with 3:1 against the pack's surfaces; the page behind the bubble is unknown, so a ring of the card's colour goes around the bubble.
+- TUI18S17: the page behind a full screen panel is held by a constructed sheet on the document, so that no attribute of the page is touched; the keyboard is followed with `visualViewport`, not while the visitor has zoomed in.
+- TUI18S17: nothing in the chat moves, so there is nothing to reduce for `prefers-reduced-motion`.
+- TUI18S17: to stay within 14,000 bytes the times read "Dec 25, 2026, 1:54 AM" (`timeStyle`, `dateStyle`), the console line for a chat that did not start is shorter, and the font list is `system-ui` alone.

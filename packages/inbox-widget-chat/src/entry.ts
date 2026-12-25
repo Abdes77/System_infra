@@ -4,6 +4,7 @@
 
 import { createClient } from '@erp/inbox-widget-client/browser';
 import texts from '../locales/en.json' with { type: 'json' };
+import { directionOf } from './direction.ts';
 import { HOST, mount } from './mount.ts';
 import { readTag } from './tag.ts';
 
@@ -25,14 +26,14 @@ function start(): void {
   // Only now is it the tag of this script. An element of the page with the name `currentScript`
   // would be answered instead, so its kind is asked for.
   const script = document.currentScript;
-  if (!(script instanceof HTMLScriptElement)) throw new TypeError('no_tag');
+  if (!(script instanceof HTMLScriptElement)) throw new TypeError();
   const { baseUrl, key, title, color } = readTag(script);
   // Throws for a key or an address that is none.
   const client = createClient({ baseUrl, key, nameRequired: true });
   const draw = () =>
     guarded(() => {
       // A second copy of the script finds the first one's element.
-      if (document.querySelector(HOST)) throw new TypeError('second_copy');
+      if (document.querySelector(HOST)) throw new TypeError();
       mount({
         document,
         window,
@@ -40,7 +41,11 @@ function start(): void {
         css: __CHAT_CSS__,
         colors: __CHAT_COLORS__,
         texts,
-        config: { title: title ?? texts.title, color },
+        config: {
+          title: title ?? texts.title,
+          color,
+          dir: directionOf(script, document.documentElement),
+        },
       });
     });
   // While the page is still being read there may be no `body`, and its end is not known.

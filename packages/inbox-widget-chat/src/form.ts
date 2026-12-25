@@ -47,6 +47,7 @@ export function createForm(
   });
   return {
     element,
+    first: inputs[0] as HTMLInputElement,
     faults,
     draw(can: boolean): void {
       ready = can;

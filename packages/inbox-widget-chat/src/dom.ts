@@ -20,6 +20,8 @@ export const createAdd =
     const element = document.createElement(tag);
     element.className = name;
     element.textContent = text;
+    // Each text reads in its own direction, whatever the page's is.
+    if (text) element.dir = 'auto';
     parent.appendChild(element);
     return element;
   };
@@ -45,11 +47,22 @@ export function addIcon(document: Document, parent: Node, path: string): void {
 /** What is wrong with a field, below it. It is shown by the function returned, until the field changes. */
 export function addFault(add: Add, parent: Node, field: HTMLElement, text: string): () => void {
   const line = add(parent, 'p', 'error', text);
+  line.id = `${field.id || 'message'}-error`;
   line.hidden = true;
-  field.addEventListener('input', () => {
-    line.hidden = true;
-  });
+  const mark = (shown: boolean): void => {
+    line.hidden = !shown;
+    if (shown) {
+      field.setAttribute('aria-invalid', `${shown}`);
+      field.setAttribute('aria-describedby', line.id);
+    } else {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    }
+  };
+  field.addEventListener('input', () => mark(false));
   return () => {
-    line.hidden = false;
+    mark(true);
+    // The wrong field takes the focus, unless the visitor is somewhere in the page.
+    if ((field.getRootNode() as ShadowRoot).activeElement) field.focus();
   };
 }
