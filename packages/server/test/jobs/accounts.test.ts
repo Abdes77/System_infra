@@ -550,15 +550,18 @@ describe('jobs for an account that does not pay', () => {
             [],
           )
         )[0]?.n ?? 0;
-      // The answer is on its way (queued long ago) when the account is shut.
-      await inChange(t.db, (tx) =>
-        tx.query(
+      // The answer is on its way (queued long ago, no part of it out) when the account is shut.
+      await inChange(t.db, async (tx) => {
+        await tx.query('delete from tenant.inbox_message_parts where tenant_id = $1::uuid', [
+          tx.tenantId,
+        ]);
+        return tx.query(
           `update tenant.inbox_messages
               set state = 'queued', sent_at = null, updated_at = now() - interval '10 minutes'
             where tenant_id = $1::uuid and direction = 'out'`,
           [tx.tenantId],
-        ),
-      );
+        );
+      });
       await setStage(t.tenantId, 'shut');
       const sweep = () => sweepInbox(jobContext(t, newId()));
       const before = await sendEvents();
