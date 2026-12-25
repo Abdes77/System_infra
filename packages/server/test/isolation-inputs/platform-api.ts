@@ -13,6 +13,8 @@ const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 /** The start of the current UTC hour. */
 const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The first day of the running UTC month, as the meter's rows are keyed. */
+const thisMonth = (): string => `${new Date().toISOString().slice(0, 7)}-01`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -29,6 +31,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+  meter_due:
+    'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -172,6 +176,49 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'k1:notice' },
     ],
   },
+  // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
+  // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on
+  // (ACROSS_TENANTS): its own case there. `meter_subscribed` trusts the tenant id, as
+  // `auth_subscription_seats`, and answers yes or no. The other three take the tenant id the meter job read
+  // from `meter_due`, as `billing_notice_sent`; B's ids of another kind name no row, and none is
+  // created.
+  meter_open: { args: [] },
+  meter_due: {
+    args: [
+      { type: 'int', value: () => 0 },
+      { type: 'uuid', value: () => null },
+    ],
+  },
+  meter_subscribed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  meter_item_noted: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'text', value: () => 'sub_k1:isolation' },
+    ],
+  },
+  meter_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+      { type: 'text', value: () => 'cus_k1' },
+    ],
+  },
+  meter_reported: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+    ],
+  },
   handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -280,6 +327,33 @@ export const functions: PlatformInputs = {
     args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
+  },
+  // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
+  // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
+  // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
+  // id. B's ids of another kind name no subscription and no stored invoice: both rows are counted
+  // as unknown and nothing is written.
+  revenue_put: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) =>
+          (['invoice', 'refund'] as const).map((source) => ({
+            source,
+            source_id: source === 'invoice' ? t.subscriptionId : `k1-re-${newId()}`,
+            line: 'k1-line',
+            invoice: t.subscriptionId,
+            subscription: t.subscriptionId,
+            amount_minor: source === 'invoice' ? 100 : -100,
+            currency: 'EUR',
+            paid_at: '2026-01-02T00:00:00.000Z',
+            period_from: '2026-01-02T00:00:00.000Z',
+            period_to: '2026-02-02T00:00:00.000Z',
+          })),
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+    ],
   },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
@@ -1275,6 +1349,59 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
+  // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
+  // names no tenant answers nothing.
+  payment_account_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The signed event of the provider names the account alone, so B's account answers B's tenant id,
+  // the account's state and its time, like `inbox_route_find`; an id that is no account answers
+  // nothing.
+  payment_account_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', 'tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['paymentAccountId'],
+  },
+  // With B's tenant id and A's account, or A's tenant id and B's account, the call is
+  // ACCOUNT_TAKEN and neither row moves; an id of B that names no tenant is TENANT_NOT_FOUND, and
+  // one in place of the account is refused by the table (23514).
+  payment_account_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'stripe' },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+    ],
+  },
+  // `closed` is the state that wins whatever the time, so it is the one an attack would use: with
+  // one id of B and one of A the answer is false and B's row stays `ready`.
+  payment_account_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'closed' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
   // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
   // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
   // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
@@ -1429,6 +1556,45 @@ export const functions: PlatformInputs = {
         id: 'tenantId',
         swap: ['tenantId', ...FOREIGN],
       },
+    ],
+  },
+  // The door's own table (TWS18S09, migration 4578) names no tenant: its keys are hashes of
+  // counters and ids of used tickets. B's id inside a counter's key, or as a ticket's id, reaches
+  // only that counter or mark and answers a number, a time or a yes.
+  door_count: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-door-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  // Migration 4579: as `door_count`, for each of its keys.
+  door_count_all: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [[`k1-doors-${t.tenantId}`, 60, 5]],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  door_use: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  // Takes a number and no id: an id of B in its place is refused (22P02) and changes nothing. What
+  // a call that is let in does, for all callers alike, is the door's CF-8 case of
+  // isolation/client-functions.test.ts.
+  door_clean: {
+    args: [
+      { type: 'int', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the

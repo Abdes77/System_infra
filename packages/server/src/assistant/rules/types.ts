@@ -57,6 +57,8 @@ export type IdKind =
   | 'mentions'
   | 'fact'
   | 'source'
+  /** A picture of the knowledge base: it has no name, so a card with one is hidden. */
+  | 'picture'
   | 'entity'
   | 'registration'
   | 'notification'
@@ -205,6 +207,6 @@ export type ActionRule =
       class: 'never';
       /** One line: why the assistant does not offer it. */
       why: string;
-      /** The route of `apps/client/src/router.tsx` where the user does it, when there is one. */
+      /** The page of the client's router where the user does it, when there is one. */
       page?: string;
     };

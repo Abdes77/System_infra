@@ -8,7 +8,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@source "./**/*.{ts,tsx}";
+/* Which sources are read for class names is not said here: packages/ui/tailwind.ts reads the app
+   and every package it draws with. */
 
 @custom-variant dark (&:is(.dark *));
 

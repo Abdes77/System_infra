@@ -95,15 +95,22 @@ describe('the rows', () => {
 
   it('name only pages the client has', () => {
     const router = readFileSync('apps/client/src/router.tsx', 'utf8');
-    // The routes whose address stands in a file of its own, which the router takes.
-    const dataIn = readFileSync('apps/client/src/views/settings/data-in-pages.tsx', 'utf8');
+    // The pages found by file, whose address is the name of the file (`screenPath`).
+    expect(router).toContain("screenRoutes(import.meta.glob('./screens/*.tsx')");
     const routes = [
-      ...router.matchAll(/\bpath: '([^']+)'/g),
-      ...dataIn.matchAll(/\brouteOf\(\s*'([^']+)'/g),
-    ].map((m) => m[1]);
+      ...[...router.matchAll(/\bpath: '([^']+)'/g)].map((m) => m[1]),
+      ...readdirSync('apps/client/src/screens')
+        .filter((file) => file.endsWith('.tsx'))
+        .map(
+          (file) =>
+            `/${file
+              .replace(/\.tsx$/, '')
+              .split('.')
+              .join('/')}`,
+        ),
+    ];
     expect(routes).toContain('/settings/members');
     expect(routes).toContain('/settings/imports');
-    expect(router).toContain('...importsRouteOptions');
     for (const [path, rule] of rules) {
       if (rule.class === 'never' && rule.page !== undefined) {
         expect(routes, path).toContain(rule.page);
@@ -351,6 +358,7 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       'finance.tax.settings.get',
       'inbox.whatsapp.templates.list',
       'knowledge.playbook.get',
+      'knowledge.profile.get',
       'money.packs.defaults',
       'money.packs.list',
       'money.packs.status',
@@ -397,6 +405,8 @@ describe('the rows whose second call does more than the first', () => {
       'knowledge.playbook.override',
       'knowledge.playbook.reset',
       'knowledge.sources.crawl',
+      // names no account: again it would close one connected after the first call
+      'payments.account.disconnect',
       // every notification of the caller, also one that came after the first call
       'notifications.markRead',
       'notifications.test',
@@ -449,6 +459,23 @@ describe('the rows whose second call does more than the first', () => {
     for (const [path] of allRules()) if (path.startsWith('apiKeys.')) never.push(path);
     expect(never).toHaveLength(9);
     for (const path of never) expect(ruleOf(path)?.class, path).toBe('never');
+  });
+
+  // Money of the workspace's customers: a link into its Stripe account, and money given back.
+  it('leave the paying of customers to people, and what is part of the assistant itself', () => {
+    for (const path of [
+      'payments.account.connect',
+      'payments.refund',
+      'shell.module',
+      'voice.recordingList',
+      'voice.recordingRemove',
+      'voice.speak',
+      'voice.transcribe',
+    ]) {
+      expect(ruleOf(path)?.class, path).toBe('never');
+    }
+    expect(ruleOf('payments.account.disconnect')?.class).toBe('always');
+    expect(ruleOf('knowledge.profile.update')?.class).toBe('always');
   });
 
   // The handler refuses a report's file (`report_not_attachable`).

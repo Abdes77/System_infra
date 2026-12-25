@@ -195,7 +195,7 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | TS9C | TS9CS03 (part) | `TotalsNote` in the four report screen blocks (`report.table`, `report.pivot`, `report.chart`, `report.compare`; themselves deferred with T10B) | `records.totals` (`computedAt`, `advice`) |
 | TS9C | TS9CS05 (part) | Admin: section "Reporting copy" on the Operations page | admin `reporting.status` |
 | TS9C | TS9CS06 (part) | `e2e/totals/report-stored.spec.ts`: a report page from stored totals equals the live one; preview as a role with a non-reducible rule shows the note; an export says "Data as of" | `records.totals`, `reports.export` |
-| TS10S | TS10SS04 | Admin route `/record-type-moves` with menu item "Large record types": list with a state filter, progress, live count and its age, last error in plain words, "Move now" confirmation, cancel, settings form; rows on the tenant page; `e2e/admin/record-type-moves.spec.ts`, `e2e/a11y/record-type-moves.spec.ts` | admin `recordTypeMoves.list`, `prepare`, `confirm`, `cancel`, `retry`, `recordTypeMoves.settings`, `recordTypeMoves.settingsSet` |
+| TS10S | the page (Q33.25; was TS10SS04), built by TUI20 | Admin route `/record-type-moves` with menu item "Large record types": list with a state filter, progress, live count and its age, last error in plain words, "Move now" confirmation, cancel, settings form; rows on the tenant page; `e2e/admin/record-type-moves.spec.ts`, `e2e/a11y/record-type-moves.spec.ts`; buttons "Move now", "Cancel" and "Retry" only in the states that allow them and only with `recordTypeMoves.manage`, each asking once; a waiting cancel (`cancelRequestedAt`) is shown, and "Move now" and "Retry" are then not offered; in `failed` the time of the last retry (`retryRequestedAt`) is shown; the row is read again after any error; on the tenant page a `requested` row without an error says that it waits when `recordStorage.tenant` is not `split`; the window's length after a move; the form "Prepare a move" (a type id) on the tenant page; the note "A confirmed move starts within about 10 minutes"; the settings for `manage` only, quiet hours in UTC, with the word "never" when start and end are the same; no number of tables from `tablesInDatabase`; catalog text for all six error codes (`value_not_castable`, `check_failed`, `index_failed`, `table_cap`, `too_small`, `unknown_type`) and one for any other code | admin `recordTypeMoves.list`, `prepare`, `confirm`, `cancel`, `retry`, `recordTypeMoves.settings`, `recordTypeMoves.settingsSet` |
 | TS10B | TS10BS04 (part) | Form, list, board and inline-edit blocks show `blocks:records.typeMoving` on `RECORD_TYPE_MOVING` and keep the input | records create, update, remove (503 `RECORD_TYPE_MOVING`) |
 | TS10B | TS10BS13 (part) | `e2e/record-type-moving.spec.ts` (message in the window, input kept); admin: the placement column in the tenant page's "Record storage" section with a link to `/record-type-moves`, and the counts of flagged, ready, failed and moved types on the Operations page | admin `recordTypeMoves.list` and the staff status procedures |
 | TS6B | TS6BS09 | Admin `/databases` with the columns and edit form of design 2.13, a menu entry; `e2e/admin/databases.spec.ts` (list, stop accepting new tenants, refused disable while tenants exist); the page in the accessibility scan | admin `databases.list`, `databases.update` |
@@ -441,6 +441,44 @@ The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8
 | TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
+
+### Track TWS5 (one way to read the knowledge base), added by TWS5S16
+
+The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWS5 | TWS5S16 | On the knowledge page, beside each fact: its audience (public, or internal for members only), to see and to change, also when a fact is added | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update` |
+| TWS5 | TWS5S16 | Business profile, field by field (names, legal name, register number, VAT number, address, phone, e-mail, opening hours, languages, colours, logo, social addresses): the value, where it came from (a person, an answer, the website, a public page), its address and time; change and clear (a person's value replaces any other; a cleared field stays empty until a person fills it). The logo is the id of a picture, and no procedure lists or takes a picture yet | `knowledge.profile.get`, `knowledge.profile.update` |
+| TWS5 | TWS5S16 | What goes to the AI, in plain words: facts for everyone (default), internal facts too, or nothing. With nothing: no fact, profile or website text is sent, a website is still read but not turned into facts, automations that need a model get no facts; customers' messages and playbook sections still go. Show the issue when the stored value is not valid | `settings.module.get`, `settings.module.set` (module `knowledge`, key `ai.sends`; `.reset` for the default) |
+
+### Track TAB2 (figures of tests and revenue), added by TAB2S12
+
+The procedures are built and tested; no screen was built.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAB2 | TAB2S12 | Figures inside *One test*: what the test says now (verdict, winner, leads with their range, units, missing results, what it waits for, up to which day it is settled) and the totals per goal, stage and version, amounts in their currency, with the number of sources | `experiments.report` |
+| TAB2 | TAB2S12 | Forecast inside *One test*: how many days it needs for a lead of 20 and of 50 percent, with a note when there is little history; for a draft worked out now, for a started test as stored at its start | `experiments.forecast` |
+
+### Sign-in pages no track names (order 603 of the board, chain F; noted by TUI01 on 25 December 2026)
+
+Read by chain F, not by TUI01. Until both exist no customer may be REQUIRED to use a second factor. Not built by TUI01 by the chain session's ruling of 25 December.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| none yet | order 603 | A person signed in renews lost or used backup codes of the second factor and sees the new ones once | sign-in's own |
+| none yet | order 603 | The forgotten password of a person with a second factor: the step that asks for it before the new password counts | sign-in's own |
+
+### Track TWS9 (tenant payments), added by TWS9S10b
+
+The `UI deferred:` lines of the track's reports. No procedure lists payments or refunds yet: the screens for them need one.
+
+| --- | --- | --- | --- |
+| TWS9 | TWS9S03 | Settings, payments: the state in words; "Connect" (asks for the country, then opens the answered address); "Continue at Stripe" (state `open` or `limited`: `connect` again); "Disconnect"; a sentence when the deployment has no key (`configured` false); a note for test mode; the landing after Stripe's page (`/?payments=returned`, `/?payments=again`) | `payments.account.get`, `payments.account.connect`, `payments.account.disconnect` |
+| TWS9 | TWS9S07 | A payment's page with "Refund": the whole or a part, a confirmation, a new sign-in on `SIGNIN_REQUIRED` reason `fresh`; one `commandId` for one confirmation, also when the call is repeated; say "being made" while the answer does not count it yet | `payments.refund` |
+| TWS9 | TWS9S13 | A list of the payments that need the tenant (state `differs`, `dispute` `open`) with the last day to answer and the way to Stripe; the three notices link to it | none lists payments yet; `payments.refund` |
+| TWS9 | TWS9S14 | At a payment: our refunds with their state (`asked`, `done`, `failed`, and `account_closed` as "look in Stripe") and the total given back; accepting a sum that differs; the notice `payments.refund_failed` links to it | `payments.refund`; accepting is `acceptPayment`, to be offered by `sites.orders.accept` (TWS10) |
 
 ### Track TAS8 (the assistant acts), added at its merge of main
 

@@ -121,6 +121,11 @@ export interface RequestContext {
    * procedure, once per request (a second call returns the same promise). Absent otherwise.
    */
   buildAccess?: (() => Promise<RequestContext>) | undefined;
+  /**
+   * True only when the assistant runs the procedure (`runAction`): the answer goes to a model, so
+   * the handlers of `knowledge.*` give what `assistantReader` may have and no more.
+   */
+  toModel?: boolean | undefined;
 }
 
 /**

@@ -33,6 +33,7 @@ import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
+import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
@@ -47,12 +48,14 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
+import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinNetwork } from './signin-network.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
@@ -98,6 +101,7 @@ export const procedures = {
   money,
   finance,
   org,
+  payments,
   people,
   portalDomains,
   portalSettings,
@@ -106,12 +110,14 @@ export const procedures = {
   publicApi,
   reports,
   settings,
+  shell,
   notifications,
   push,
   signin: { ...signin, ...signinNetwork, ...signinCompany },
   signup,
   staffAccess,
   tenants,
+  voice,
   workflows,
   workflowHooks,
   webhooks,

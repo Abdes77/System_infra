@@ -1,6 +1,7 @@
 export {
   clearRuntimeCache,
   createRuntimeQueryClient,
+  endOwnWork,
   FEED_ME_POLL_MS,
   FRESH_MS,
   feedPolling,
@@ -8,6 +9,7 @@ export {
   followOwner,
   followRefusals,
   leaveTo,
+  type OwnCache,
   onOtherUser,
   onRuntimeCacheCleared,
   ownCache,
@@ -29,6 +31,7 @@ export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.
 export type { InboxApi } from './inbox.ts';
 export type { ScheduleApi } from './meetings.ts';
 export { invalidateMoney, MONEY_MUTATION, watchMoneyChanges } from './money.ts';
+export { type Ask, askedThrough, askFor } from './own.ts';
 export { browserTimeZone, PRINT_POLL_MS, PRINT_WAIT_MS, type PrintApi } from './print.ts';
 export {
   type RecordChanges,

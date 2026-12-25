@@ -273,6 +273,7 @@ async function seed(): Promise<void> {
   });
   await row('inbox_wa_templates', { channel_id: ids.inboxWaChannelId });
   await call('knowledge.playbook.override');
+  await call('knowledge.profile.update');
   // The number `finance.vat.history` of the registry asks for.
   await row('tax_vat_checks', { country: 'DE', number: '123456788' });
   // A currency with the world's manual rate and one that has no rate anywhere.

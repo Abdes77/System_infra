@@ -15,11 +15,23 @@ import {
 } from '../device/key.ts';
 import { type DeviceMode, deviceMode, readDeviceSetting } from '../device/mode.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { buildMe } from './me.ts';
 
 // `readablePolicy` lives with the shared check; `offline.policy` imports it from here.
 export { readablePolicy } from '../device/check.ts';
+
+registerShellEntries({
+  key: 'device',
+  place: 'settings',
+  labelKey: 'device:menu',
+  icon: 'smartphone',
+  opens: { route: '/settings/device' },
+  feature: 'device.copy',
+  right: 'customize',
+  order: 100,
+});
 
 export const device = {
   open: impl.device.open.handler(async ({ context, input, errors }) => {

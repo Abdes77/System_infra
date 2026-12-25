@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4013 cases, 0 failed; tenant tables covered 134 of 134; tenant procedures covered 318 of 318; tenant jobs covered 69 of 69"
+    "detail": "4143 cases, 0 failed; tenant tables covered 137 of 137; tenant procedures covered 323 of 323; tenant jobs covered 70 of 70"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "23864 of 23864 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15563)"
+    "detail": "23904 of 23904 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15603)"
   },
   "K3": {
     "value": 50.6,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 6489 requests (60/s over 129 s; A 1375, B 5114; latency p50 21559 ms, p95 23919 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1402 ms; jobs: 1948 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 510 rows, 0301_record_links 640 rows; migrations held to step 4 and applied under load: platform/4601_assistant_switch.sql, tenant/4600_assistant_settings.sql (release before: main at 6dac108cf2a0)"
+    "detail": "0 failed of 5591 requests (60/s over 99 s; A 1391, B 4200; latency p50 10496 ms, p95 12304 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1297 ms; jobs: 1678 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows"
   },
   "K5": {
     "value": 7.27,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 100.9,
-      "shellKb": 326.96
+      "navP95Ms": 56.6,
+      "shellKb": 325.57
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 100.9 ms (visited 100.9 ms over 60, hovered 98.6 ms over 20, 9 pages); shell 326.96 kB gzip (production build)"
+    "detail": "navigation p95 56.6 ms (visited 56.6 ms over 60, hovered 30.1 ms over 20, 9 pages); shell 325.57 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -466,6 +466,147 @@
     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
     "pass": true,
     "detail": "me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms"
+  },
+  "KPO3": {
+    "value": 0,
+    "target": "0 of >= 5000 documents accepted and refused, 0 exceptions, under 60 s",
+    "pass": true,
+    "detail": "5,000 documents, seed 5803; 0 exceptions; 4,071 accepted, 10,732 pairs; at 45 of 45 numbers; 16.6 s"
+  },
+  "KLF1": {
+    "value": 0,
+    "target": "0 of 100000 histories of the model break a rule",
+    "pass": true,
+    "detail": "model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 5.9 s; accounts outside UTC and killed jobs come with TLFM"
+  },
+  "KLF2": {
+    "value": 0,
+    "target": "0 of 100000 generated cases allowed that the second table refuses",
+    "pass": true,
+    "detail": "pure half: 0 wrong answers in 100000 generated cases against the second table of the test, seed 39107, in node and in happy-dom; the table of the cases: 34,778 allowed, 25,913 country_closed, 14,045 legal_form, 9,388 no_evidence, 7,108 address_kind, 4,966 said_no, 3,802 country_unknown; the table that ships: the same counts; approvals, stops, switches and the 14 days come with TLFG"
+  },
+  "KLF-same": {
+    "value": 100,
+    "target": "100 % of the stored answers the same in node and in happy-dom",
+    "pass": true,
+    "detail": "100 %: 340 of 340 stored answers over all 27 functions of @erp/finder are the same text in node and in happy-dom"
+  },
+  "KWS14": {
+    "value": 0,
+    "target": "0 facts a reader may not have, over >= 40 cases",
+    "pass": true,
+    "detail": "70 cases, 0 failed"
+  },
+  "KWS15": {
+    "value": 0,
+    "target": "0 characters of the knowledge base at off, 0 internal facts at public, over >= 21 cases",
+    "pass": true,
+    "detail": "27 cases, 0 failed"
+  },
+  "TWS5-SPEED": {
+    "value": 13,
+    "target": "readKnowledge p95 <= 20 ms with at most 3 queries (500 facts a tenant, 5,000 tenants)",
+    "pass": true,
+    "detail": "step TWS5-closing at 2026-12-25T02:56:56.560Z; 2000 calls one after another, p50 / p95 in ms: empty 5.7 / 8.1, core 7.6 / 9.8, search 7.9 / 10.2, categories 7.2 / 9.4, everything 10 / 13; at most 3 queries a call; 177 calls answered with nothing (setting off); p95 of only the calls of a tenant not read in the last 30 s: empty 334 calls 8.3, core 326 calls 9.9, search 328 calls 10.8, categories 345 calls 9.5, everything 232 calls 13.4; 5000 tenants, 2500000 active facts, database 2.3 GB, loaded in 44 s; indexes: state knowledge_crawl_pages_state_idx + knowledge_images_pkey + knowledge_items_pkey + knowledge_profile_pkey + knowledge_sources_host_idx + module_settings_pkey, facts knowledge_items_category_idx, pictures knowledge_images_pkey; knowledge_items_search_idx never used"
+  },
+  "KTB10": {
+    "value": 0,
+    "target": "stored revenue and counted value equal the generated ones to the minor unit in 1,000 histories",
+    "pass": true,
+    "detail": "0 of 1000 histories (seeds 1 to 1000) differ; 75487 rows (webhook 62591, daily reading 12347, before a deletion 549) and 3804 values compared; 200 deliveries cut off; one history p50 832 ms, p95 1777 ms; whole run 99 s"
+  },
+  "KTB5": {
+    "value": 14.49,
+    "target": "wrong winner and wrongly worse each <= 3.5 % in every row of equal versions; dropped by any of four goals <= 3.75 % (guard goals of which one is \"more is better\"); half again as good found >= 95 %; sound split called broken <= 0.5 %; lead shown within 2 % of the true lead; largest tenth pays 40 % less (limit of the method, not a pass of it): winner <= 16.0, 8.3, 6.2 % and apply <= 8.9, 2.8, 2.6 % at sigma 1, 1.5, 2; under 300 s",
+    "pass": true,
+    "detail": "largest wrong share in largest tenth pays less (limit of the method, not a pass of it), amounts sigma 1, 10 % not zero, 50/50; worst row of each kind; equal, share of 80 %, 80/20: wrong winner 2.43 % (73 of 3,000), limit 3.5 %; equal, share of 20 %, 80/20: wrongly worse 2.6 % (78 of 3,000), limit 3.5 %; baseline half or double, share of 5 %, 50/50, baseline double: wrong winner 1.6 % (48 of 3,000), limit 3.5 %; baseline half or double, share of 5 %, 80/20, baseline double: wrongly worse 3.32 % (398 of 12,000), limit 3.5 %; with guard goals, share of 20 %, 80/20: dropped by any goal 3.15 % (378 of 12,000), limit 3.75 %; guard goals all \"more is better\" (no limit), share of 20 %, 80/20: dropped by any goal 3.97 % (119 of 3,000), no limit; half again as good, share of 5 %, 50/50: found 100 % (1,000 of 1,000), at least 95 %; sound split, units, 80/20: called broken 0.13 % (4 of 3,000), limit 0.5 %; lead shown, share of 5 %, 95/5: lead shown -0.51 % off the true lead, limit 2 %; largest tenth pays less (limit of the method, not a pass of it), amounts sigma 1, 10 % not zero, 50/50: winner 14.49 % (1,739 of 12,000), limit 16 %; largest tenth pays less (limit of the method, not a pass of it), amounts sigma 1, 10 % not zero, 50/50: apply 7.72 % (926 of 12,000), limit 8.9 %; 166.3 s"
+  },
+  "KTB6": {
+    "value": 0,
+    "target": "0 of 100,000 histories break a rule; every event, why and do occurs; under 60 s",
+    "pass": true,
+    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,884, off 26,296, returning 13,893, not_taking_part 112,476, paused 138,048, dropped 18,907, refused 24,361, drawn 176,924, none_allowed 25,951; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 20.4 s"
+  },
+  "KTB2-results": {
+    "value": 0,
+    "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
+    "pass": true,
+    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 262,110 results of 111,410 units compared, 26,579 of them never came and 39,786 came after they were asked for in vain; 68,576 slices ended, 59,796 of them had read a unit that a slice of the other process held at the same time, 31,154 moved fewer units than they had read, 844 were refused by the kind; 28,074 verdicts, 3,000 totals handed in; 374 kills, one inside a slice in 300 histories (90 while it read, 31 while it asked the kind, 179 while it wrote), 60 results stored by slices whose end nobody heard"
+  },
+  "KTB4-tick": {
+    "value": 1748.97,
+    "target": "platform tick at most 2 s; tenant tick p95 at most 1 s; one hourly round of all tenants at most 15 min with two workers",
+    "pass": true,
+    "detail": "tick, in ms: the longest of 60 platform ticks 30 s apart is tick 1 (closing 251, due-units 840, verdicts 481, purge-units 1, upkeep 91, mend-index 56); all of them p50 1408.37 ms, p95 1518.40 ms, the second longest 1577.64 ms; longest of each step in ms: closing 251, due-units 879, verdicts 941, purge-units 1, upkeep 91, mend-index 949; ticks their budget stopped: 47; 20,883 units settled and in the totals once, 0 left due; 6 passes of verdicts, the first over 14 ticks, the longest over 14, at most 420 s between two looks at the same test; one vacuum (analyze) of the units by the harness between the seed and the ticks (0.4 s), none between ticks; the units of one test are counted right after the seed by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 13.727 ms), after the vacuum by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 11.252 ms), after the ticks by Index Only Scan on experiment_units_count_idx (496 pages, 5,519 heap fetches, 15.493 ms); a tenant's tick p50 98.78 ms, p95 234.17 ms, longest 954.08 ms, 5,000 runs for 5,000 tenants, 100,000 units settled; the round 1.34 min with 2 workers; 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.57 GB with indexes, written in 155 s); the kinds are stand-ins whose answers cost nothing: a real reading of revenue takes 73.64 ms for 500 persons on top"
+  },
+  "KM1-T06D": {
+    "value": {
+      "off": 0,
+      "twice": 0,
+      "stray": 0
+    },
+    "target": "100 tenants over their allowance, 45 of them with a changed one, 10 newly billed, 30 changes and back around use between two runs or over one, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer",
+    "pass": true,
+    "detail": "100 tenants over their allowance (10 also with use of the previous month, 10 newly billed) and 15 controls, 25 allowances raised and 25 lowered between runs (5 of these raised back), 10 raised and lowered, 10 without overage for a while, with use before, between and after and no run between, 10 without overage for one run, 20 runs, use grown before 18; 5 kills with SIGKILL (send, then a day later; claim, then a day later; store; middle; between); 3 runs of two processes; 1056 events kept, 79 repeats dropped, 0 not countable; 4738824 units at Stripe, 4738824 beyond the allowances; 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer"
+  },
+  "KWS9": {
+    "value": {
+      "straight": 0,
+      "programs": 94,
+      "refused": 0,
+      "suspect": 1,
+      "twice": 0,
+      "double": 0,
+      "load": {
+        "verdict": "met",
+        "sent": 122000,
+        "addresses": 100000,
+        "sites": 100,
+        "seconds": 600,
+        "perSecond": 203.33333333333334,
+        "marks": 122000,
+        "signIns": 30000,
+        "idle": {
+          "signIns": 9000,
+          "askRatio": 1.0191541365540635,
+          "askInterval": [
+            0.9950286516471177,
+            1.0498063329273282
+          ],
+          "askMs": 14.860602000029758,
+          "enterRatio": 1.0519187945631958,
+          "enterInterval": [
+            1.0204159858488622,
+            1.0834614796953934
+          ],
+          "enterMs": 13.809816000051796
+        },
+        "askMs": {
+          "quiet": 14.937966999947093,
+          "load": 15.145244000013918
+        },
+        "askRatio": 1.013875850714328,
+        "askInterval": [
+          0.9951789293121048,
+          1.0347410115664337
+        ],
+        "enterMs": {
+          "quiet": 14.152683000080287,
+          "load": 14.52680499991402
+        },
+        "enterRatio": 1.026434704983614,
+        "enterInterval": [
+          1.0044836848509642,
+          1.0472165639366298
+        ],
+        "quietRatio": 1.0906503858901375,
+        "authRows": 0,
+        "expiredLeft": 0
+      }
+    },
+    "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, each with a 95 % interval of at most 0.03 to either side, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
+    "pass": true,
+    "detail": "200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2; without script 1), same words twice 0 (0); the number of suspect people holds for this rule only, 400 an hour on the site without a check; with the 30 of TWS8's form (Q45.811) 20 of the 20 without script were suspect beside the robots and 15 without any (docs/DECISIONS.md, TWS18S13); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 94 of 10000 stored and not suspect (at most 100), 773 stored as suspect; answers: confirm 5066, proof_needed 8457, repeated 117, stored 867, too_many 5443; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 191 ms, 95th percentile 285 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 245 ms, 95th percentile 360 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; (d) at sample-door and sample-caller 500 each of the same ticket twice, twice at once, a double press by the page's script, a ticket of another endpoint, a crash behind the door: done or noted twice 0 (0), never got through 0 (0) of 5000, let through without a mark 0 (0), answered with a repeat ticket 2000; (e) 122000 sendings unbroken in 600.0 s, 203.3 a second (at least 200), from 100000 addresses to 100 sites, marks 122000; with those of the turns 427000, let through 427000, marks 427000, no answer of the table in time 0, latest 67.1 ms, outside their turn 0, in the turns without load 305000 that asked no table, the door's 95th percentile 2.0 ms; 95th percentile of the sign-in under load over without, in turns (at most 1.05, 95 % interval at most 0.03 to either side): code asked for 1.013875850714328 (interval 0.995 to 1.035; 15.1 ms over 14.9 ms; the middle one 0.998), code entered 1.026434704983614 (interval 1.004 to 1.047; 14.5 ms over 14.2 ms; the middle one 1.008); without load the second half of the turns over the first 1.091; sign-ins in each state at least 30000, 100 groups of turns; beside the verdict, over the turns in which nothing at all was sent (at least 9000 sign-ins): code asked for 1.019 (interval 0.995 to 1.050; over 14.9 ms), code entered 1.052 (interval 1.020 to 1.083; over 13.8 ms); the unbroken load over the turns without load, minutes apart and not gated: code asked for 1.175, code entered 1.180; rows of the door in auth.verification 0 (0); 652844 rows expired by moving the clock 25 hours, left after the first run of door-clean 0, after two minutes 0 (under 1000); cores: API 0-1, the people who sign in 1, load and door 3, database free; every core kept awake; busy by core before, under and after the unbroken load: 26/18/9/14 %, 34/26/13/22 %, 28/20/10/15 %; 4529 s, load of the machine before the start 2.64"
   },
   "KTAS8F": {
     "value": 1.55,

@@ -2057,7 +2057,8 @@ export const knowledgeSources = tenantSchema.table(
 /**
  * A fact of the tenant's business (a module row, not a record). A website fact carries its
  * source, quote and stable `key`; `editedBy` marks a fact a person edited or archived, which a
- * crawl never changes. `search` is generated from title and content.
+ * crawl never changes. `audience` says who may know the fact (`public`: anyone, `internal`:
+ * members only), `takenAt` when its source was read. `search` is generated from title and content.
  */
 export const knowledgeItems = tenantSchema.table(
   'knowledge_items',
@@ -2084,10 +2085,16 @@ export const knowledgeItems = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     createdBy: uuid('created_by'),
     updatedBy: uuid('updated_by'),
+    audience: text('audience').notNull().default('public'),
+    takenAt: at('taken_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('knowledge_items_origin_check', sql`${t.origin} in ('manual', 'website', 'import')`),
+    check(
+      'knowledge_items_origin_check',
+      sql`${t.origin} in ('manual', 'website', 'import', 'file', 'public', 'answer')`,
+    ),
+    check('knowledge_items_audience_check', sql`${t.audience} in ('public', 'internal')`),
     check(
       'knowledge_items_category_check',
       sql`${t.category} in ('services', 'service_area', 'hours', 'licenses', 'warranties', 'financing', 'team', 'brands', 'reviews', 'differentiators', 'pricing', 'policies', 'faq', 'other')`,
@@ -2108,6 +2115,64 @@ export const knowledgeItems = tenantSchema.table(
     uniqueIndex('knowledge_items_key_idx')
       .on(t.tenantId, t.sourceId, t.key)
       .where(sql`${t.key} is not null`),
+  ],
+);
+
+/**
+ * The business profile, one row per tenant. `fields` holds per field `{ value, from, url, at }`;
+ * `saveProfile` of the server is its only writer and decides which origin may replace which.
+ */
+export const knowledgeProfile = tenantSchema.table(
+  'knowledge_profile',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fields: jsonb('fields').notNull().default({}),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('knowledge_profile_fields_object', sql`jsonb_typeof(${t.fields}) = 'object'`),
+    check('knowledge_profile_fields_size', sql`octet_length(${t.fields}::text) <= 65536`),
+    check('knowledge_profile_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+/** A picture of the business: where its stored file lies and what it shows, never the bytes. */
+export const knowledgeImages = tenantSchema.table(
+  'knowledge_images',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    source: text('source').notNull(),
+    pageUrl: text('page_url'),
+    objectKey: text('object_key').notNull(),
+    /** Hash of the stored bytes, lower-case hex. */
+    sha256: text('sha256').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    role: text('role').notNull(),
+    alt: text('alt'),
+    hidden: boolean('hidden').notNull().default(false),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('knowledge_images_source_check', sql`${t.source} in ('website', 'file')`),
+    check('knowledge_images_page_url_len', sql`char_length(${t.pageUrl}) <= 300`),
+    check('knowledge_images_object_key_len', sql`char_length(${t.objectKey}) between 1 and 300`),
+    check('knowledge_images_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('knowledge_images_width_check', sql`${t.width} between 1 and 20000`),
+    check('knowledge_images_height_check', sql`${t.height} between 1 and 20000`),
+    check('knowledge_images_role_check', sql`${t.role} ~ '^[a-z][a-z_]{0,31}$'`),
+    check('knowledge_images_alt_len', sql`char_length(${t.alt}) <= 300`),
+    check('knowledge_images_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('knowledge_images_sha256_idx').on(t.tenantId, t.sha256),
   ],
 );
 
@@ -2562,6 +2627,207 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
     check('exchange_rates_rate_check', sql`${t.rate} > 0`),
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
+);
+
+/**
+ * Tenant payments (track TWS9, 4531): what a tenant's customer pays through the tenant's own
+ * connected account. The database holds the rules: `state` follows from the facts beside it
+ * (23514), what was agreed never changes and a fact is set once (42501). Lock a row with
+ * `for no key update` only.
+ */
+export const payments = tenantSchema.table(
+  'payments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    purpose: text('purpose').notNull(),
+    referenceId: text('reference_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    lines: jsonb('lines').notNull(),
+    email: text('email'),
+    automaticTax: boolean('automatic_tax').notNull(),
+    successUrl: text('success_url').notNull(),
+    cancelUrl: text('cancel_url').notNull(),
+    accountId: text('account_id').notNull(),
+    /** The SHA-256 of the token of its pay address in hex, never the token (4531). */
+    payTokenHash: text('pay_token_hash').notNull(),
+    payUntil: at('pay_until').notNull(),
+    sessionId: text('session_id'),
+    sessionUrl: text('session_url'),
+    intentId: text('intent_id'),
+    paidAt: at('paid_at'),
+    expiredAt: at('expired_at'),
+    /** The provider said that the money of a finished page comes later. */
+    waitingAt: at('waiting_at'),
+    /** What came in, in `receivedCurrency`; `paidAt` says whether it counts as paid. */
+    receivedMinor: bigint('received_minor', { mode: 'number' }).notNull().default(0),
+    receivedCurrency: text('received_currency'),
+    refundedMinor: bigint('refunded_minor', { mode: 'number' }).notNull().default(0),
+    /** The latest look showed a refund that is under way. */
+    refundPending: boolean('refund_pending').notNull().default(false),
+    /** How many refunds the list merged last had, and how many of them had failed (4531). */
+    refundsListed: integer('refunds_listed').notNull().default(0),
+    refundsFailed: integer('refunds_failed').notNull().default(0),
+    /** When a list last had a new refund and money was given back; `refundedMinor` need not rise. */
+    refundedAt: at('refunded_at'),
+    dispute: text('dispute'),
+    state: text('state').notNull(),
+    alarmCode: text('alarm_code'),
+    /** The beginning of the latest look whose facts were merged. */
+    mergedLookAt: at('merged_look_at'),
+    /** When a look was last tried; never compared with the beginning of one. */
+    lookedAt: at('looked_at'),
+    /** When the next look is due; null: none. */
+    lookAt: at('look_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('payments_purpose_check', sql`${t.purpose} ~ '^[a-z][a-z0-9_.]{0,39}$'`),
+    check(
+      'payments_reference_id_check',
+      sql`${t.referenceId} ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$'`,
+    ),
+    check('payments_amount_check', sql`${t.amountMinor} between 1 and 99999999`),
+    check('payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('payments_lines_check', sql`jsonb_typeof(${t.lines}) = 'array'`),
+    check('payments_email_len', sql`char_length(${t.email}) <= 320`),
+    check('payments_success_url_len', sql`char_length(${t.successUrl}) <= 2000`),
+    check('payments_cancel_url_len', sql`char_length(${t.cancelUrl}) <= 2000`),
+    check(
+      'payments_account_id_check',
+      sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
+    ),
+    check('payments_pay_token_hash_check', sql`${t.payTokenHash} ~ '^[0-9a-f]{64}$'`),
+    check('payments_session_id_len', sql`char_length(${t.sessionId}) between 1 and 255`),
+    check('payments_intent_id_len', sql`char_length(${t.intentId}) between 1 and 255`),
+    check('payments_received_check', sql`${t.receivedMinor} between 0 and 9007199254740991`),
+    check(
+      'payments_received_currency_check',
+      sql`${t.receivedCurrency} ~ '^[A-Z]{3}$' and (${t.receivedCurrency} is null) = (${t.receivedMinor} = 0)`,
+    ),
+    check('payments_paid_check', sql`${t.paidAt} is null or ${t.receivedMinor} > 0`),
+    check('payments_refunded_check', sql`${t.refundedMinor} between 0 and ${t.receivedMinor}`),
+    check('payments_refunds_listed_check', sql`${t.refundsListed} >= 0`),
+    check(
+      'payments_refunds_failed_check',
+      sql`${t.refundsFailed} between 0 and ${t.refundsListed}`,
+    ),
+    check('payments_dispute_check', sql`${t.dispute} in ('open', 'won', 'lost')`),
+    check('payments_alarm_code_len', sql`char_length(${t.alarmCode}) <= 64`),
+    check(
+      'payments_state_check',
+      sql`${t.state} = case
+        when ${t.receivedMinor} > 0 then
+          case
+            when ${t.refundedMinor} >= ${t.receivedMinor} then 'refunded'
+            when ${t.paidAt} is null then 'differs'
+            when ${t.refundedMinor} > 0 then 'partly_refunded'
+            else 'paid'
+          end
+        when ${t.expiredAt} is not null then 'expired'
+        when ${t.waitingAt} is not null then 'waiting'
+        else 'started'
+      end`,
+    ),
+    uniqueIndex('payments_command_idx').on(t.tenantId, t.commandId),
+    uniqueIndex('payments_pay_token_idx').on(t.tenantId, t.payTokenHash),
+    uniqueIndex('payments_session_idx')
+      .on(t.tenantId, t.sessionId)
+      .where(sql`${t.sessionId} is not null`),
+    uniqueIndex('payments_intent_idx')
+      .on(t.tenantId, t.intentId)
+      .where(sql`${t.intentId} is not null`),
+    index('payments_look_idx')
+      .on(t.tenantId, t.lookAt)
+      .where(sql`${t.state} in ('started', 'waiting')`),
+    index('payments_reference_idx').on(t.tenantId, t.purpose, t.referenceId),
+    index('payments_opened_idx').on(t.tenantId, t.createdAt).where(sql`${t.sessionId} is not null`),
+    index('payments_refund_pending_idx').on(t.tenantId, t.id).where(sql`${t.refundPending}`),
+    index('payments_refunded_idx')
+      .on(t.tenantId, t.refundedAt)
+      .where(sql`${t.refundedAt} is not null`),
+  ],
+);
+
+/** The provider's events worked off for a payment (4532): one row per event id, no payload. */
+export const paymentEvents = tenantSchema.table(
+  'payment_events',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    eventId: text('event_id').notNull(),
+    paymentId: uuid('payment_id').notNull(),
+    type: text('type').notNull(),
+    outcome: text('outcome').notNull(),
+    at: at('at').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.eventId] }),
+    check('payment_events_event_id_len', sql`char_length(${t.eventId}) between 1 and 255`),
+    check('payment_events_type_len', sql`char_length(${t.type}) between 1 and 255`),
+    check(
+      'payment_events_outcome_check',
+      sql`${t.outcome} in ('changed', 'no_change', 'mismatch')`,
+    ),
+    foreignKey({
+      name: 'payment_events_tenant_id_payment_id_fkey',
+      columns: [t.tenantId, t.paymentId],
+      foreignColumns: [payments.tenantId, payments.id],
+    }),
+    index('payment_events_payment_idx').on(t.tenantId, t.paymentId, t.at),
+  ],
+);
+
+/**
+ * Our own refunds of a payment (4533): `asked`, then `done` or `failed`. One made by hand at the
+ * provider has no row and counts through `refundedMinor` of its payment. The database refuses
+ * (42501) one above what is left of what came in.
+ */
+export const paymentRefunds = tenantSchema.table(
+  'payment_refunds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    paymentId: uuid('payment_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    state: text('state').notNull(),
+    errorCode: text('error_code'),
+    providerRefundId: text('provider_refund_id'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('payment_refunds_amount_check', sql`${t.amountMinor} > 0`),
+    check('payment_refunds_state_check', sql`${t.state} in ('asked', 'done', 'failed')`),
+    check(
+      'payment_refunds_done_check',
+      sql`${t.state} <> 'done' or ${t.providerRefundId} is not null`,
+    ),
+    check(
+      'payment_refunds_provider_refund_id_len',
+      sql`char_length(${t.providerRefundId}) between 1 and 255`,
+    ),
+    check('payment_refunds_error_code_len', sql`char_length(${t.errorCode}) <= 200`),
+    foreignKey({
+      name: 'payment_refunds_tenant_id_payment_id_fkey',
+      columns: [t.tenantId, t.paymentId],
+      foreignColumns: [payments.tenantId, payments.id],
+    }),
+    uniqueIndex('payment_refunds_command_idx').on(t.tenantId, t.commandId),
+    uniqueIndex('payment_refunds_provider_idx')
+      .on(t.tenantId, t.providerRefundId)
+      .where(sql`${t.providerRefundId} is not null`),
+    index('payment_refunds_payment_idx').on(t.tenantId, t.paymentId),
+    index('payment_refunds_changed_idx').on(t.tenantId, t.updatedAt),
+    index('payment_refunds_asked_idx').on(t.tenantId, t.updatedAt).where(sql`${t.state} = 'asked'`),
   ],
 );
 
@@ -3193,6 +3459,65 @@ export const totalsRollupMembers = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.rollupId, t.recordId] }),
     index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
+  ],
+);
+
+/**
+ * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
+ * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days
+ * after it was made.
+ */
+export const voiceRecordings = tenantSchema.table(
+  'voice_recordings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    seconds: integer('seconds').notNull(),
+    language: text('language').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull().default(sql`now() + interval '30 days'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('voice_recordings_seconds_check', sql`${t.seconds} between 0 and 600`),
+    check('voice_recordings_language_len', sql`char_length(${t.language}) <= 35`),
+    index('voice_recordings_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
+    index('voice_recordings_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = tenantSchema.table(
+  'experiment_totals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
   ],
 );
 
