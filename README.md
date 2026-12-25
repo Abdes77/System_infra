@@ -947,7 +947,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - T06D: chain e, since 2026-12-22T14:35Z
 - T12H: chain f, since 2026-12-24T23:14Z
-- T15D: chain c, since 2026-12-23T02:14Z
+- T15D: chain f, since 2026-12-25T14:09Z
 - T15I: chain c, since 2026-12-23T02:14Z
 - T15N: chain c, since 2026-12-23T02:14Z
 - T15U: chain c, since 2026-12-23T02:14Z
