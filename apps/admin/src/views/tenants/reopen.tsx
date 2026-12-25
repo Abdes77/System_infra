@@ -1,0 +1,169 @@
+// Opens a closed workspace again (`tenants.reopen`): a reason and, for a trial without a card, until
+// when it stays open (the server closes such a trial again at once without a new end, so it is asked
+// for here and never guessed). What was seen is what is opened: the closing the dialog began with goes
+// along, and the server refuses when somebody opened or closed the workspace since. Once its deletion
+// has begun there is no button, only the sentence that says so.
+import type { TenantDetail } from '@erp/api-contract-admin';
+import { useTranslation } from '@erp/i18n';
+import { Button, Input } from '@erp/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, errorCode, tenantQuery } from '../../api';
+import { ConfirmDialog, Field, issueText, REFUSALS } from '../page-parts';
+import { useSameStaff } from '../same-staff';
+import { useMoment, zone } from './billing-facts';
+
+const NS = 'reopen';
+
+type Opened = Pick<TenantDetail, 'id' | 'name' | 'closedAt'> & {
+  needsUntil: boolean;
+  overdue: boolean;
+};
+
+export function ReopenTenant({ tenant, onSaved }: { tenant: TenantDetail; onSaved: () => void }) {
+  const { t } = useTranslation('admin');
+  const when = useMoment();
+  /** The workspace as it was when the dialog opened; the number draws each opening anew. */
+  const [asked, setAsked] = useState<{ id: number; open: boolean; seen: Opened } | null>(null);
+  const reopen = tenant.reopen;
+  const ask = () =>
+    setAsked((last) => ({
+      id: (last?.id ?? 0) + 1,
+      open: true,
+      seen: {
+        id: tenant.id,
+        name: tenant.name,
+        closedAt: tenant.closedAt,
+        needsUntil: reopen?.needsUntil ?? false,
+        overdue: tenant.billing.pastDueSince !== null,
+      },
+    }));
+  const close = () => setAsked((last) => (last ? { ...last, open: false } : last));
+  return (
+    <>
+      {tenant.status !== 'closed' || !reopen ? null : (
+        <div className="flex flex-col items-start gap-2" data-slot="tenant-reopen">
+          <p className="m-0 text-sm">
+            {t(reopen.deletionStarted ? 'reopen.deletionStarted' : 'reopen.kept', {
+              when: when(tenant.closedAt),
+            })}
+          </p>
+          {reopen.deletionStarted ? null : (
+            <Button type="button" className="max-md:min-h-11" onClick={ask}>
+              {t('reopen.open')}
+            </Button>
+          )}
+        </div>
+      )}
+      {asked ? (
+        <ReopenDialog
+          key={asked.id}
+          open={asked.open}
+          seen={asked.seen}
+          onClose={close}
+          onSaved={() => {
+            close();
+            onSaved();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ReopenDialog({
+  open,
+  seen,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  seen: Opened;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation('admin');
+  const client = useQueryClient();
+  const sameStaff = useSameStaff(open);
+  const [typed, setTyped] = useState('');
+  const [problem, setProblem] = useState<string | undefined>();
+  const [refused, setRefused] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+
+  const at = new Date(typed);
+  const until = typed === '' || Number.isNaN(at.getTime()) ? null : at.toISOString();
+  const refresh = () => client.invalidateQueries({ queryKey: ['tenants'] });
+
+  const send = async (reason: string) => {
+    try {
+      await sameStaff();
+      await api.tenants.reopen({
+        tenantId: seen.id,
+        reason,
+        expectedClosedAt: seen.closedAt,
+        ...(seen.needsUntil && until ? { until } : {}),
+      });
+    } catch (error) {
+      if (REFUSALS.has(errorCode(error) ?? '')) {
+        const issue = issueText(NS, error, seen.needsUntil ? ['until'] : []);
+        setRefused(issue.fields.until && t(issue.fields.until));
+        setProblem(issue.problem ? t(issue.problem) : undefined);
+        await refresh();
+        return;
+      }
+      // No answer that says anything: it may have been opened all the same.
+      const now = await client
+        .fetchQuery({ ...tenantQuery(seen.id), staleTime: 0, networkMode: 'always' })
+        .catch(() => null);
+      if (now?.status !== 'active') {
+        return setProblem(t(now ? 'pageParts.issue.unknown' : 'reopen.issue.unchecked'));
+      }
+    }
+    await refresh();
+    onSaved();
+  };
+  const confirm = (reason: string) => {
+    setBusy(true);
+    setProblem(undefined);
+    setRefused(undefined);
+    return send(reason).finally(() => setBusy(false));
+  };
+
+  return (
+    <ConfirmDialog
+      open={open}
+      title={t('reopen.title', { name: seen.name })}
+      text={t(seen.overdue ? 'reopen.textOverdue' : 'reopen.text')}
+      confirm={t('reopen.open')}
+      reason={t('reopen.reason')}
+      busy={busy}
+      problem={problem}
+      confirmDisabled={seen.needsUntil && until === null}
+      onConfirm={confirm}
+      onClose={onClose}
+    >
+      {seen.needsUntil ? (
+        <Field
+          id="reopen-until"
+          label={t('reopen.until')}
+          required
+          help={t('reopen.untilHelp', { zone: zone() })}
+          error={refused}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              type="datetime-local"
+              value={typed}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setProblem(undefined);
+                setRefused(undefined);
+              }}
+            />
+          )}
+        </Field>
+      ) : null}
+    </ConfirmDialog>
+  );
+}

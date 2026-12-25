@@ -55,6 +55,7 @@ import {
 import {
   alertsAcknowledge,
   alertsList,
+  alertsResolve,
   fleetHealth,
   fleetOverview,
   isolationChecks,
@@ -94,6 +95,7 @@ import {
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import { tenantsReopen } from './reopen.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -108,6 +110,7 @@ import {
 import {
   settingPresetsAssign,
   settingPresetsList,
+  settingPresetsModules,
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
@@ -164,6 +167,7 @@ export const implemented: Tree = {
   staff: {
     me: staffMe,
     settingPresets: {
+      modules: settingPresetsModules,
       list: settingPresetsList,
       set: settingPresetsSet,
       remove: settingPresetsRemove,
@@ -199,6 +203,7 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+    reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
   },
@@ -290,7 +295,7 @@ export const implemented: Tree = {
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
-  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   lifecycle: {

@@ -5,11 +5,16 @@
 // `tenant:<id>` for `extend`, the detail holding the reason), as `plans.ts` does. The checks of
 // an offer are `VALIDATION` issues; the second active offer of a plan is `CONFLICT`
 // (`plan_offer_exists`), a code that is taken `CONFLICT` (`code_taken`). `uses` belongs to the
-// signup and is never written here.
+// signup and is never written here. An edit with `expectedVersion` (../row-version.ts) is compared
+// under the offer row's lock: `CONFLICT` with reason `stale` when somebody changed the offer since
+// it was read; without it the edit overwrites. No save leaves an offer without a guard against abuse
+// of a trial: a limit of `TRIAL_DEFAULTS` that is absent is stored with its default, because in a
+// trial an absent limit is the plan's own value (`applyTrial`), often none at all.
 import type { Overrides, TrialOffer } from '@erp/api-contract-admin';
-import { FEATURES } from '@erp/config';
-import { authDb, platformApi, type SqlRunner } from '@erp/db';
+import { FEATURES, TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
+import { authDb, platformApi, type SqlRunner, storedMap } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { offerVersion } from '../row-version.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
@@ -19,6 +24,11 @@ import { conflict, type Issue, PLAN_KEY, refuse } from './plans.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The pattern of a campaign code (design 3.3). */
 const CODE = /^[a-z0-9-]{4,40}$/;
+/**
+ * The shortest code staff may give an offer now (TUI08S14): four characters are guessed. A shorter one
+ * that is stored goes on working and may stay when its offer is edited; the column takes it as before.
+ */
+const NEW_CODE_MIN = 8;
 /** An address: one `@`, no spaces, a dot in the domain; the sign-in library checks the rest. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX = 254;
@@ -55,26 +65,32 @@ const OFFER_SELECT = `
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
 
-const toOffer = (row: OfferRow): TrialOffer => ({
-  id: row.id,
-  scope: row.scope,
-  code: row.code,
-  planKey: row.plan_key,
-  email: row.email,
-  days: row.days,
-  cardRequired: row.card_required,
-  featuresOff: row.features_off,
-  limits: (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) as Record<
-    string,
-    number
-  >,
-  maxUses: row.max_uses,
-  uses: Number(row.uses),
-  validUntil: iso(row.valid_until),
-  status: row.status,
-  createdBy: row.created_by,
-  createdAt: new Date(row.created_at).toISOString(),
-});
+/** The limits as a trial takes them (`applyTrial`): of a value that is no map, the guards too. */
+const limitsOf = (row: OfferRow): Record<string, number> => {
+  const { map, sound } = storedMap<number>(row.limits, 'trial_offers.limits', row.id);
+  return sound && map ? map : withTrialGuards(map ?? {});
+};
+
+const toOffer = (row: OfferRow): TrialOffer => {
+  const offer = {
+    id: row.id,
+    scope: row.scope,
+    code: row.code,
+    planKey: row.plan_key,
+    email: row.email,
+    days: row.days,
+    cardRequired: row.card_required,
+    featuresOff: row.features_off,
+    limits: limitsOf(row),
+    maxUses: row.max_uses,
+    uses: Number(row.uses),
+    validUntil: iso(row.valid_until),
+    status: row.status,
+    createdBy: row.created_by,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+  return { ...offer, version: offerVersion(offer) };
+};
 
 async function readOffer(
   id: string,
@@ -148,15 +164,17 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
     if (input.id !== undefined && !UUID.test(input.id)) {
       refuse(errors, [{ path: 'id', code: 'invalid_id' }]);
     }
+    if (input.id === undefined && input.expectedVersion !== undefined) {
+      // A new offer has no version: whoever sends one means to edit an offer.
+      refuse(errors, [{ path: 'expectedVersion', code: 'not_allowed' }]);
+    }
     refuse(errors, offerIssues(input));
     const code = input.scope === 'campaign' ? (input.code as string).trim().toLowerCase() : null;
     const email = input.scope === 'prospect' ? (input.email as string).trim().toLowerCase() : null;
-    const featuresOff =
-      input.featuresOff === undefined ? undefined : [...new Set(input.featuresOff)].sort();
     const validUntil =
       typeof input.validUntil === 'string' ? new Date(input.validUntil).toISOString() : null;
 
-    const id = await authDb('admin').transaction(async (tx) => {
+    return authDb('admin').transaction(async (tx) => {
       // The plan row stays `active` while the offer is saved (a retire waits for this transaction).
       const [plan] = await tx.query<{ status: string }>(
         'select status from platform.plans where key = $1 for share',
@@ -166,14 +184,23 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
       else if (plan.status !== 'active')
         refuse(errors, [{ path: 'planKey', code: 'plan_retired' }]);
 
-      let existing: { scope: string; status: string } | undefined;
+      let existing: TrialOffer | undefined;
       if (input.id !== undefined) {
-        [existing] = await tx.query<{ scope: string; status: string }>(
-          'select scope, status from platform.trial_offers where id = $1::uuid for update',
+        // The lock waits for another save of the offer and then reads what that save wrote, so of
+        // two saves with one `expectedVersion` the second is stale.
+        const [locked] = await tx.query<OfferRow>(
+          `${OFFER_SELECT} where id = $1::uuid for update`,
           [input.id],
         );
+        existing = locked && toOffer(locked);
         if (!existing) refuse(errors, [{ path: 'id', code: 'unknown_offer' }]);
         if (existing?.scope !== input.scope) refuse(errors, [{ path: 'scope', code: 'immutable' }]);
+        if (input.expectedVersion !== undefined && existing?.version !== input.expectedVersion) {
+          conflict(errors, 'stale');
+        }
+      }
+      if (code !== null && code.length < NEW_CODE_MIN && code !== existing?.code) {
+        refuse(errors, [{ path: 'code', code: 'invalid_code' }]);
       }
       const status = input.status ?? existing?.status ?? 'active';
       if (input.scope === 'plan' && status === 'active') {
@@ -200,6 +227,10 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
         if (taken) conflict(errors, 'code_taken');
       }
 
+      // Left out: an edit keeps the stored ones. `[]` is a decision of staff; a missing guard is not.
+      const given = input.featuresOff ?? existing?.featuresOff ?? TRIAL_DEFAULTS.featuresOff;
+      const featuresOff = [...new Set(given)].sort();
+      const limits = JSON.stringify(withTrialGuards(input.limits ?? existing?.limits ?? {}));
       const offerId = input.id ?? newId();
       if (input.id === undefined) {
         const columns = [
@@ -210,15 +241,13 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
           ['email', email, 'text'],
           ['days', input.days, 'int'],
           ['card_required', input.cardRequired, 'boolean'],
+          ['features_off', featuresOff, 'text[]'],
+          ['limits', limits, 'text::jsonb'],
           ['max_uses', input.maxUses ?? null, 'int'],
           ['valid_until', validUntil, 'timestamptz'],
           ['status', status, 'text'],
           ['created_by', context.staff.staffId, 'uuid'],
         ] as [string, unknown, string][];
-        if (featuresOff !== undefined) columns.push(['features_off', featuresOff, 'text[]']);
-        if (input.limits !== undefined) {
-          columns.push(['limits', JSON.stringify(input.limits), 'jsonb']);
-        }
         await tx.query(
           `insert into platform.trial_offers (${columns.map((c) => c[0]).join(', ')})
            values (${columns.map((c, i) => `$${i + 1}::${c[2]}`).join(', ')})`,
@@ -229,8 +258,7 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
           `update platform.trial_offers
               set code = $2::text, plan_key = $3, email = $4::text, days = $5::int,
                   card_required = $6::boolean,
-                  features_off = coalesce($7::text[], features_off),
-                  limits = coalesce($8::jsonb, limits),
+                  features_off = $7::text[], limits = $8::text::jsonb,
                   max_uses = $9::int, valid_until = $10::timestamptz, status = $11
             where id = $1::uuid`,
           [
@@ -240,18 +268,23 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
             email,
             input.days,
             input.cardRequired,
-            featuresOff ?? null,
-            input.limits === undefined ? null : JSON.stringify(input.limits),
+            featuresOff,
+            limits,
             input.maxUses ?? null,
             validUntil,
             status,
           ],
         );
       }
-      await context.audit.record(tx, { target: `trial_offer:${offerId}` });
-      return offerId;
+      // Read before the commit, so the answered version is that of this save, never of a later one.
+      const saved = (await readOffer(offerId, tx)) as TrialOffer;
+      // The input in the audit row says neither the values of `limits` nor what was filled in.
+      await context.audit.record(tx, {
+        target: `trial_offer:${offerId}`,
+        detail: { stored: { featuresOff: saved.featuresOff, limits: saved.limits } },
+      });
+      return saved;
     });
-    return (await readOffer(id)) as TrialOffer;
   },
 );
 
@@ -278,7 +311,9 @@ export const trialsOffersEnd = impl.trials.offers.end.handler(
  * Only a tenant that is not closed and whose trial is card-less (`trial_ends_at` set, never a row
  * in `auth.subscription` but for one whose first payment never came: `billing_state` rule 3), running
  * or just ended, is accepted (`VALIDATION`, `tenantId`, `no_trial`). The `override_*` columns of
- * the tenant's overrides row record who, when and why.
+ * the tenant's overrides row record who, when and why. A stored fixed shut date that is not after
+ * `until` is cleared with it, and the audit row names it (`clearedShutUntil`): it would close the
+ * workspace for good at the very end of the longer trial. A later one stays.
  */
 export const trialsExtend = impl.trials.extend.handler(async ({ input, context, errors }) => {
   const now = new Date();
@@ -293,6 +328,10 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
   await authDb('admin').transaction(async (tx) => {
     const tenant = await lockTenant(tx, input.tenantId);
     if (!tenant) throw errors.NOT_FOUND();
+    await tx.query(
+      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
+      [input.tenantId],
+    );
     const [trial] = await tx.query<{ trial_ends_at: Date | null }>(
       'select trial_ends_at from platform.tenant_billing where tenant_id = $1::uuid for update',
       [input.tenantId],
@@ -310,21 +349,28 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
       refuse(errors, [{ path: 'tenantId', code: 'no_trial' }]);
     }
     await tx.query(
-      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
-      [input.tenantId],
-    );
-    await tx.query(
       'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
       [input.tenantId, (until as Date).toISOString()],
     );
+    const [dates] = await tx.query<{ shut_until: Date | null }>(
+      'select shut_until from platform.tenant_overrides where tenant_id = $1::uuid for update',
+      [input.tenantId],
+    );
+    const shutUntil = dates?.shut_until ?? null;
+    const cleared = shutUntil !== null && shutUntil <= (until as Date) ? shutUntil : null;
     await tx.query(
       `update platform.tenant_overrides
-          set override_reason = $2, override_by = $3::uuid, override_at = now()
+          set override_reason = $2, override_by = $3::uuid, override_at = now(),
+              shut_until = case when $4::boolean then null else shut_until end
         where tenant_id = $1::uuid`,
-      [input.tenantId, reason, context.staff.staffId],
+      [input.tenantId, reason, context.staff.staffId, cleared !== null],
     );
     await context.audit.record(tx, {
-      detail: { reason, until: (until as Date).toISOString() },
+      detail: {
+        reason,
+        until: (until as Date).toISOString(),
+        ...(cleared ? { clearedShutUntil: cleared.toISOString() } : {}),
+      },
     });
   });
   return (await readOverrides(input.tenantId)) as Overrides;

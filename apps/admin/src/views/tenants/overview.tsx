@@ -1,6 +1,6 @@
 // The overview of a tenant: its addresses, plan, billing state, pinned template version and the
-// buttons that close it, export it and (once closed) delete it.
-import type { TenantDetail } from '@erp/api-contract-admin';
+// buttons that close it, export it and (once closed) open it again (./reopen.tsx) or delete it.
+import type { SubscriptionEnd, TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -18,6 +18,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
+import { conflictReason, REFUSALS } from '../page-parts';
+import { ReopenTenant } from './reopen';
 
 /** How often the link of a running export is asked for, and for how long at most. */
 const EXPORT_POLL_MS = 2_000;
@@ -52,8 +54,8 @@ async function downloadArchive(tenantId: string, fallbackName: string): Promise<
 }
 
 /**
- * Whether an export or a deletion ended because the system has no storage for it: the `reason` of
- * the answer, or the code of a failed export, which `lifecycle.exportLink` names in `fields`.
+ * Whether an export ended because the system has no storage for it: the `reason` of the answer, or
+ * the code of a failed export, which `lifecycle.exportLink` names in `fields`.
  */
 function withoutStore(error: unknown): boolean {
   const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
@@ -62,8 +64,40 @@ function withoutStore(error: unknown): boolean {
   return data?.reason === 'export_failed' && fields.includes('no_store');
 }
 
+/** The conflicts of `tenants.delete` that have words of their own (`delete.refused`). */
+const NOT_DELETED = new Set([
+  'no_store',
+  'not_closed',
+  'operation_open',
+  'restore_open',
+  'stripe_cancel_failed',
+  'tenant_gone',
+]);
+
+/**
+ * What is said of a deletion that did not answer "done": the refusal in words, that nothing happened
+ * when the call was not taken at all, and else that it is not certain: it may have stopped half-way,
+ * or go on by itself.
+ */
+function deletionProblem(error: unknown): string {
+  const issues = issuesOf(error).map((issue) => issue.code);
+  if (issues.includes('subdomain_mismatch')) return 'delete.mismatch';
+  const reason = issues.includes('not_closed') ? 'not_closed' : conflictReason(error);
+  if (reason !== null && NOT_DELETED.has(reason)) return `delete.refused.${reason}`;
+  const code = errorCode(error) ?? '';
+  if (code === 'NOT_FOUND') return 'delete.refused.tenant_gone';
+  return code !== 'CONFLICT' && REFUSALS.has(code) ? 'delete.failed' : 'delete.unsure';
+}
+
+/** The subscription a refused deletion names in `fields`. */
+const namedSubscription = (error: unknown): unknown =>
+  (error as { data?: { fields?: unknown[] } } | null)?.data?.fields?.[0];
+
 const when = (iso: string | null, lang: string): string =>
   iso ? new Date(iso).toLocaleString(lang) : '';
+
+const subscriptionKey = ({ ended, at }: SubscriptionEnd) =>
+  ended ? (at ? 'overview.ended' : 'overview.endedNoDate') : 'overview.endsOn';
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -81,10 +115,12 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
   const [confirm, setConfirm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState('');
+  const [said, setSaid] = useState('');
   const close = useMutation({
     mutationFn: () => api.tenants.close({ tenantId: tenant.id }),
     onSuccess: async () => {
       setConfirm(false);
+      setSaid('');
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
     },
   });
@@ -100,6 +136,14 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
       await navigate({ to: '/tenants' });
     },
   });
+  const leaveDelete = () => {
+    setConfirmDelete(false);
+    setTyped('');
+    if (!remove.isError) return;
+    // A refused or failed deletion tells of a newer state: opened again meanwhile, or half removed.
+    remove.reset();
+    void queryClient.invalidateQueries({ queryKey: ['tenants'] });
+  };
   const billing = tenant.billing;
   return (
     <div className="flex flex-col gap-6">
@@ -123,11 +167,16 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
         </Fact>
         <Fact label={t('overview.plan')}>{tenant.planName || tenant.planKey}</Fact>
         <Fact label={t('overview.billing')}>
-          {billing.locked
+          {/* A closed workspace is locked too, whether it owes something or not. */}
+          {billing.locked && billing.pastDueSince
             ? t('overview.locked')
             : billing.pastDueSince
               ? t('overview.pastDue', { since: when(billing.pastDueSince, i18n.language) })
-              : t('overview.paid')}
+              : billing.subscription
+                ? t(subscriptionKey(billing.subscription), {
+                    date: when(billing.subscription.at, i18n.language),
+                  })
+                : t('overview.paid')}
         </Fact>
         <Fact label={t('overview.template')}>
           {tenant.config && tenant.config.pins.length > 0
@@ -152,6 +201,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               <DialogTitle>{t('close.title', { name: tenant.name })}</DialogTitle>
               <DialogDescription>{t('close.description')}</DialogDescription>
             </DialogHeader>
+            {close.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('close.failed')}
+              </p>
+            ) : null}
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirm(false)}>
                 {t('close.cancel')}
@@ -167,6 +221,15 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           </DialogContent>
         </Dialog>
       ) : null}
+      {canClose ? <ReopenTenant tenant={tenant} onSaved={() => setSaid(t('reopen.said'))} /> : null}
+      {/* Always drawn, so that a screen reader says what appears in it. */}
+      <p
+        role="status"
+        data-slot="overview-said"
+        className={said === '' ? 'sr-only' : 'm-0 text-sm'}
+      >
+        {said}
+      </p>
       {canClose ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -179,10 +242,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           {tenant.status === 'closed' ? (
             <Dialog
               open={confirmDelete}
-              onOpenChange={(open) => {
-                setConfirmDelete(open);
-                if (!open) setTyped('');
-              }}
+              onOpenChange={(open) => (open ? setConfirmDelete(true) : leaveDelete())}
             >
               <DialogTrigger asChild>
                 <Button variant="destructive">{t('delete.open')}</Button>
@@ -204,16 +264,14 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                   />
                   {remove.isError ? (
                     <p role="alert" className="text-sm text-destructive">
-                      {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
-                        ? t('delete.mismatch')
-                        : withoutStore(remove.error)
-                          ? t('delete.refused.no_store')
-                          : t('delete.failed')}
+                      {t(deletionProblem(remove.error), {
+                        subscription: namedSubscription(remove.error),
+                      })}
                     </p>
                   ) : null}
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                  <Button variant="outline" onClick={leaveDelete}>
                     {t('delete.cancel')}
                   </Button>
                   <Button

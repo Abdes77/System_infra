@@ -164,9 +164,10 @@ describe('billing-advance and billing.notice', () => {
       emailText('billingMail.payment_failed.intro', 'en', { workspace: p.name }),
     );
     // T has no one responsible for payment: its admin is mailed, its viewer is not.
-    expect(await subjects(t.emails[0] as string, startedAt)).toEqual([
-      subjectOf('trial_ending', t.name),
-    ]);
+    const trialMails = await inbox(t.emails[0] as string, startedAt);
+    expect(trialMails.map((m) => m.subject)).toEqual([subjectOf('trial_ending', t.name)]);
+    // Without a card it is asked for one.
+    expect(trialMails[0]?.text).toContain(emailText('billingMail.trial_ending.action', 'en', {}));
     expect(await inbox(t.emails[1] as string, startedAt)).toEqual([]);
     expect((await noticesOf(p.tenantId)).find((n) => n.key === pKey)?.sent).toBe(true);
     expect((await noticesOf(t.tenantId)).find((n) => n.key === tKey)?.sent).toBe(true);
@@ -300,6 +301,47 @@ describe('billing-advance and billing.notice', () => {
     );
     expect(mail[0]?.text.toLowerCase()).not.toContain('trial');
     expect(mail[0]?.text).not.toContain(p.host);
+  });
+});
+
+describe('the reminder of a trial with a card', () => {
+  const end = new Date(Date.now() + 6.5 * 86_400_000);
+  const addsPayment = /add a payment|choose a plan|read-only/i;
+
+  /** A workspace on a trial with a card, cancelled or not, and the mail its payer gets of it. */
+  async function mailOf(cancelled: boolean): Promise<StoredEmail> {
+    const c = await billingUserTenant('bsc');
+    await usePolicy([c.tenantId]);
+    await platformSql(
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_subscription_id, status, seats, period_start, period_end,
+          trial_start, trial_end, cancel_at_period_end)
+       values (gen_random_uuid(), 'standard', $1::uuid, $2, 'trialing', 1, now(), $3, now(), $3, $4)`,
+      [c.tenantId, `sub_${c.tenantId}`, end, cancelled],
+    );
+    own = [...own, c.tenantId];
+    const { result, startedAt } = await sweep();
+    expect(keysOf(result.claimed, c.tenantId)).toEqual([`trial:${dayOf(end)}:b7`]);
+    const mails = await inbox(c.emails[0] as string, startedAt);
+    expect(mails.map((m) => m.subject)).toEqual([subjectOf('trial_ending', c.name)]);
+    return mails[0] as StoredEmail;
+  }
+
+  it('that goes on: the card is charged at its end, and no payment method is asked for', async () => {
+    const { text, html } = await mailOf(false);
+    expect(text).toContain(`${dayOf(end)} (UTC). The paid subscription starts then`);
+    expect(text).toContain('the card is charged');
+    for (const said of [text, html]) expect(said).not.toMatch(addsPayment);
+  });
+
+  it('that was cancelled: when it ends, and that nothing is charged', async () => {
+    const { text, html } = await mailOf(true);
+    expect(text).toContain('is cancelled.');
+    expect(text).toContain(`It ends on ${dayOf(end)} (UTC), and nothing is charged.`);
+    for (const said of [text, html]) {
+      expect(said).not.toMatch(addsPayment);
+      expect(said).not.toContain('card');
+    }
   });
 });
 

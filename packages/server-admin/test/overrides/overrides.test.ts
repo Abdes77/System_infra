@@ -38,6 +38,7 @@ const pastCache = (): void => {
 interface Overrides {
   tenantId: string;
   planKey: string;
+  settingPreset?: string | null;
   features: {
     key: string;
     inPlan: boolean;
@@ -357,6 +358,32 @@ describe('plan and limits', () => {
         expect.stringContaining('invalid_key'),
       ]);
     }
+  });
+});
+
+describe('the settings preset of a workspace (TUI08S02)', () => {
+  it('is null, then the assigned name, then null again; support reads it; setStage answers it too', async () => {
+    const [ws, other] = await Promise.all([crmWorkspace(), crmWorkspace()]);
+    const assign = (preset: string | null) =>
+      call('staff.settingPresets.assign', { tenantId: ws.tenantId, preset });
+    expect(await get(ws.tenantId)).toHaveProperty('settingPreset', null);
+
+    const preset = unique('preset-');
+    expect((await assign(preset)).status).toBe(200);
+    expect(await get(ws.tenantId)).toHaveProperty('settingPreset', preset);
+    expect((await call('overrides.get', { tenantId: ws.tenantId }, support)).data).toHaveProperty(
+      'settingPreset',
+      preset,
+    );
+    const staged = await call('overrides.setStage', { tenantId: ws.tenantId, graceDays: 20 });
+    expect(staged.status, JSON.stringify(staged.data)).toBe(200);
+    expect(staged.data).toHaveProperty('settingPreset', preset);
+    // Another workspace keeps its plan's preset.
+    expect(await get(other.tenantId)).toHaveProperty('settingPreset', null);
+
+    expect((await assign(null)).status).toBe(200);
+    // The overrides row stays, its preset is gone.
+    expect(await get(ws.tenantId)).toHaveProperty('settingPreset', null);
   });
 });
 

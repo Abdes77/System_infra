@@ -139,6 +139,7 @@ export {
   checkSignupCode,
   clientAddressHash,
   noteTrialRefused,
+  proxiedClientIp,
   SIGNUP_CODE_ATTEMPTS,
   type SignupCodeCheck,
   type SignupCodeDeps,

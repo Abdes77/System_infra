@@ -19,7 +19,15 @@ import { testApp } from '../../src/testing.ts';
 import { ACROSS_TENANTS } from '../isolation-inputs/platform-api.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
-import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
+import {
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  PLAN,
+  SIGNUP_PLAN,
+  type World,
+} from './world.ts';
 
 const signatures = await withConn('migrator', 'platform', (c) =>
   c.query<{ name: string; nargs: number }>(
@@ -505,7 +513,7 @@ describe('the platform functions, as erp_client', () => {
         c.query(
           `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
            values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid)`,
-          [offerId, `k1offer-${offerId.slice(-12)}`, PLAN, newId()],
+          [offerId, `k1offer-${offerId.slice(-12)}`, SIGNUP_PLAN, newId()],
         ),
       );
       try {
@@ -528,11 +536,50 @@ describe('the platform functions, as erp_client', () => {
             w.b.ids.signupId,
           ]);
           expect(signup, 'signup_get reveals the same signup').toBeDefined();
+          // Of that signup's plan `signup_plan_by_offer` (migration 5986) says the key and the bounds.
+          expect(
+            await c.query('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+              w.b.ids.signupId,
+            ]),
+          ).toEqual([{ key: SIGNUP_PLAN, seat_min: 1, seat_max: null }]);
         });
       } finally {
         await withConn('migrator', 'platform', (c) =>
           c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
         );
+      }
+      await bUnchanged();
+    });
+
+    // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
+    // `readFingerprint` (world.ts) are made by hand.
+    it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {
+      const sub = `sub_k1_${newId()}`;
+      const before = await fingerprint(w.b);
+      try {
+        await withConn('client', 'platform', async (c) => {
+          await c.query(
+            `select platform_api.billing_unattached_open($1::uuid, $2::text, null, 'other_customer')`,
+            [w.b.ids.tenantId, sub],
+          );
+          await c.query(
+            'select platform_api.signup_checkout_store($1::uuid, 0, $2::text, $3::text)',
+            [w.b.ids.signupId, 'cs_k1_page', '0'.repeat(64)],
+          );
+        });
+        expect(changed(before, await fingerprint(w.b)).sort()).toEqual([
+          'platform.alerts',
+          'platform.signup_checkouts',
+        ]);
+      } finally {
+        await withConn('migrator', 'platform', async (c) => {
+          await c.query('delete from platform.alerts where key = $1', [
+            `billing_unattached:${sub}`,
+          ]);
+          await c.query('delete from platform.signup_checkouts where signup_id = $1::uuid', [
+            w.b.ids.signupId,
+          ]);
+        });
       }
       await bUnchanged();
     });

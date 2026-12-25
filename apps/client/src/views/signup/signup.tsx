@@ -1,23 +1,55 @@
 // `/signup` on `app.<domain>`: email and code, then workspace name, subdomain and seats; the
 // visitor is then sent to Checkout. A failed payment comes back here with `?cancelled=1`.
+// A link may name an offer, a plan and seats: an offer's terms are shown before anything is paid
+// (`offer-terms.tsx`), and a trial without a card is confirmed with a code (`trial-code.tsx`).
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
-import { type FormEvent, useEffect, useState } from 'react';
-import { api, sendCode, verifyCode } from '../../api';
+import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { api, emitAppEvent } from '../../api';
+import { goTo } from '../../outgoing';
 import { showSwitch } from '../login';
-import { forgetSession } from '../root';
-import { issuesOf, subdomainProblem, suggestSubdomain } from './rules';
+import { forgetFetched } from '../root';
+import { AccountForm } from './account-form';
+import type { Asked } from './asked';
+import { OfferTerms } from './offer-terms';
+import { useIdleWhenRestored } from './restored';
+import {
+  boundOf,
+  forgetAsked,
+  issuesOf,
+  keepAsked,
+  type NextStep,
+  nextStepOf,
+  readAsked,
+  subdomainProblem,
+  suggestSubdomain,
+} from './rules';
+import { SignedInAs } from './signed-in-as';
+import { type Resent, TrialCode } from './trial-code';
+import { type Account, mustSignIn, sessionAccount } from './who';
 
-type Step = 'checking' | 'email' | 'code' | 'workspace';
+type Step = 'checking' | 'unreachable' | 'signin' | 'workspace';
+/** What follows the workspace step when there is something to read or confirm first. */
+type After = Exclude<NextStep, { step: 'pay' }> | null;
+type FieldName = 'name' | 'subdomain' | 'seats';
 type Problem =
-  | 'sendFailed'
-  | 'codeRefused'
   | 'generic'
   | 'nameRequired'
   | 'subdomainInvalid'
   | 'subdomainReserved'
   | 'subdomainTaken'
   | 'seatsInvalid'
+  | 'seatsTooFew'
+  | 'seatsTooMany'
+  | 'tooManyCodes'
+  | 'tooManyTries'
+  | 'selfSignupOff'
+  | 'userChanged'
+  | 'signedOut'
+  | 'planRefused'
+  | 'planRefusedOffer'
+  | 'standardUnavailable'
+  | 'planUnpayable'
   | null;
 
 const ISSUE_PROBLEMS: Record<string, Problem> = {
@@ -27,131 +59,486 @@ const ISSUE_PROBLEMS: Record<string, Problem> = {
   'subdomain:reserved': 'subdomainReserved',
   'subdomain:taken': 'subdomainTaken',
   'seats:out_of_range': 'seatsInvalid',
+  'seats:too_few': 'seatsTooFew',
+  'seats:too_many': 'seatsTooMany',
+  'planKey:standard_unavailable': 'standardUnavailable',
+  'email:too_many_codes': 'tooManyCodes',
+  'signup:too_many_tries': 'tooManyTries',
+  'signup:self_signup_off': 'selfSignupOff',
 };
+
+/** The field a refusal belongs to; the others are said above the button. */
+const FIELD_OF: Partial<Record<NonNullable<Problem>, FieldName>> = {
+  nameRequired: 'name',
+  subdomainInvalid: 'subdomain',
+  subdomainReserved: 'subdomain',
+  subdomainTaken: 'subdomain',
+  seatsInvalid: 'seats',
+  seatsTooFew: 'seats',
+  seatsTooMany: 'seats',
+};
+
+/** What `start` refused, and for seats the bound of the plan, which the text names. */
+type Refusal = { found: NonNullable<Problem>; limit?: string };
+
+/** Another tab has signed somebody else in: nothing of the user before is sent or shown. */
+class UserChanged extends Error {}
+
+/** Nobody is signed in any more: the visitor signs in on this page, and the entries stay. */
+class SignedOut extends Error {}
+
+function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean): Refusal {
+  if (error instanceof UserChanged) return { found: 'userChanged' };
+  if (error instanceof SignedOut) return { found: 'signedOut' };
+  const issue = issuesOf(error)[0];
+  if (!issue) return { found: 'generic' };
+  const found = ISSUE_PROBLEMS[`${issue.path}:${issue.code}`];
+  if (found === 'seatsTooFew' || found === 'seatsTooMany') {
+    const limit = boundOf(issue);
+    return limit === null ? { found: 'generic' } : { found, limit };
+  }
+  if (found) return { found };
+  if (issue.path !== 'planKey') return { found: 'generic' };
+  if (!planAsked) return { found: 'planUnpayable' };
+  // The answer does not say that the code is wrong: the visitor may look at it again.
+  return { found: offerAsked && issue.code === 'unknown' ? 'planRefusedOffer' : 'planRefused' };
+}
 
 /**
  * Whether a session exists. The answer comes from a plain request: a visitor who is not signed in
- * is expected here, and the API client would send them to `/login` for it.
+ * is expected here, and the API client would send them to `/login` for it. Null: no answer that
+ * says it. A 403 is a session that must sign in again (`SIGNIN_REQUIRED`), so it is none here.
  */
-async function signedIn(): Promise<boolean> {
+async function signedIn(): Promise<boolean | null> {
   try {
     const res = await fetch('/api/rpc/tenants/mine', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
       body: JSON.stringify({ json: {} }),
     });
-    return res.ok;
+    if (res.ok) return true;
+    // The build check: this page is too old, and only the refresh prompt helps.
+    if (res.status === 409) emitAppEvent('refresh-required');
+    return res.status === 401 || res.status === 403 ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function SignupPage({ cancelled }: { cancelled: boolean }) {
+export function SignupPage({
+  cancelled,
+  asked,
+  onVerified,
+}: {
+  cancelled: boolean;
+  /** What the address names. */
+  asked: Asked;
+  /** The code of a trial was right: on to `/signup/done`. */
+  onVerified: (signupId: string) => void;
+}) {
   const { t } = useTranslation(['billing', 'auth']);
+  // The server's way back from payment names none of them: then what this user kept counts.
+  const named = Object.keys(asked).length > 0;
+  const [link, setLink] = useState<Asked>(asked);
   const [step, setStep] = useState<Step>('checking');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [subdomain, setSubdomain] = useState('');
   const [subdomainEdited, setSubdomainEdited] = useState(false);
-  const [seats, setSeats] = useState('1');
+  const [seats, setSeats] = useState(String(link.seats ?? 1));
+  const [offer, setOffer] = useState(link.offer ?? '');
+  const [plan, setPlan] = useState(link.plan);
+  const [after, setAfter] = useState<After>(null);
   const [problem, setProblem] = useState<Problem>(null);
+  const [limit, setLimit] = useState<string>();
   const [busy, setBusy] = useState(false);
+  useIdleWhenRestored(setBusy);
+  const fields = {
+    name: useRef<HTMLInputElement>(null),
+    subdomain: useRef<HTMLInputElement>(null),
+    seats: useRef<HTMLInputElement>(null),
+  };
+  const submit = useRef<HTMLButtonElement>(null);
+  const reading = useRef<HTMLDivElement>(null);
+  const returning = useRef(false);
+  /** What takes the focus when the form is back: its button, or the field that was refused. */
+  const returnTo = useRef<RefObject<HTMLElement | null>>(submit);
+
+  /** Whose form this is: the user who was signed in when the workspace step opened. */
+  const owner = useRef<string>(undefined);
+  /** The address of that user, as the session names it: read before anything is paid. */
+  const [email, setEmail] = useState<string | null>(null);
+  /** Signed out by the button on this page: the focus goes into the sign-in. */
+  const [left, setLeft] = useState(false);
+  /** The newest question who is signed in: an answer to an older one says nothing any more. */
+  const question = useRef(0);
+  /** What the address names now; the callbacks below stay the same when it is drawn again. */
+  const address = useRef(asked);
+  useEffect(() => {
+    address.current = asked;
+  });
+
+  const fill = useCallback((values: Asked) => {
+    setLink(values);
+    setOffer(values.offer ?? '');
+    setPlan(values.plan);
+    setSeats(String(values.seats ?? 1));
+  }, []);
+
+  /**
+   * The form for `user`, or for nobody yet, instead of the one before: of theirs nothing stays, the
+   * address does.
+   */
+  const handOver = useCallback(
+    (user: Account | undefined) => {
+      owner.current = user?.id;
+      setEmail(user?.email ?? null);
+      question.current += 1;
+      forgetAsked();
+      fill(address.current);
+      setName('');
+      setSubdomain('');
+      setSubdomainEdited(false);
+      setAfter(null);
+    },
+    [fill],
+  );
+
+  /**
+   * Opens the workspace step for `user`; without knowing who it is, only "Try again". Who signs in
+   * again in the middle of the form finds the entries, anybody else an empty form.
+   */
+  const enter = useCallback(
+    (user: Account | null | undefined) => {
+      if (!user) return setStep('unreachable');
+      if (owner.current === undefined) {
+        owner.current = user.id;
+        setEmail(user.email);
+        if (!named) fill(readAsked(user.id));
+      } else if (owner.current !== user.id) {
+        handOver(user);
+        setProblem('userChanged');
+      }
+      setStep('workspace');
+    },
+    [named, fill, handOver],
+  );
 
   // A visitor who is signed in already goes straight to the workspace step.
+  const check = useCallback(() => {
+    setStep('checking');
+    // Neither rejects: a failed request is "nobody can say".
+    void Promise.all([signedIn(), sessionAccount()]).then(([yes, user]) => {
+      if (yes) return enter(user);
+      // Nobody is signed in: a copy kept in this tab is not shown. It stays until somebody is, for
+      // the session of the one who paid may have ended meanwhile; `readAsked` gives it to nobody else.
+      setStep(yes === null ? 'unreachable' : 'signin');
+    });
+  }, [enter]);
+  useEffect(check, [check]);
+
+  // Somebody comes back to this tab, or the browser shows the page again as it was left: when
+  // another user signed in meanwhile, the entries, terms and payment page before are not theirs.
   useEffect(() => {
-    let live = true;
-    // `signedIn` never rejects: a failed request is "not signed in".
-    void signedIn().then((yes) => live && setStep(yes ? 'workspace' : 'email'));
-    return () => {
-      live = false;
+    const look = async () => {
+      if (document.visibilityState !== 'visible' || owner.current === undefined) return;
+      question.current += 1;
+      const mine = question.current;
+      const user = await sessionAccount();
+      if (!user || mine !== question.current) return;
+      if (user.id !== owner.current) return enter(user);
+      // Signed in again in another tab, while this one asks for it: the form is back.
+      if (step === 'workspace') return;
+      setProblem(null);
+      setStep('workspace');
     };
-  }, []);
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) void look();
+    };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('pageshow', restored);
+    };
+  });
+
+  // The focus follows: to the terms or the message when they appear, back to the button after, and
+  // into the form when the visitor signed in on this page.
+  const afterStep = after?.step;
+  useEffect(() => {
+    if (step !== 'workspace') return;
+    if (afterStep) {
+      returning.current = true;
+      reading.current?.focus();
+    } else if (returning.current) {
+      returning.current = false;
+      returnTo.current.current?.focus();
+      returnTo.current = submit;
+    }
+  }, [step, afterStep]);
+
+  // The button is disabled while `start` runs, which drops its focus: a refusal gives it back.
+  useEffect(() => {
+    if (problem && !busy && document.activeElement === document.body) {
+      submit.current?.focus();
+    }
+  }, [problem, busy]);
 
   const liveProblem = subdomain === '' ? null : subdomainProblem(subdomain);
 
-  async function submitAccount(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
+  /** The visitor signed in on this page: the form is theirs, or it is who it was before. */
+  async function signedInHere() {
+    // The kept copy stays: `readAsked` gives it to nobody but the user it names.
+    forgetFetched();
+    returning.current = true;
+    returnTo.current = fields.name;
     setProblem(null);
-    try {
-      if (step === 'email') {
-        if (await sendCode(email.trim())) setStep('code');
-        else setProblem('sendFailed');
-      } else if (await verifyCode(email.trim(), code.trim())) {
-        forgetSession();
-        setStep('workspace');
-      } else {
-        setProblem('codeRefused');
-      }
-    } finally {
-      setBusy(false);
+    // What the address named stays in the form: from here on it is this user's.
+    enter(await sessionAccount());
+  }
+
+  /** Signed out by the button: another one may be next, so nothing of the form stays. */
+  function signedOutHere() {
+    handOver(undefined);
+    setProblem(null);
+    setLeft(true);
+    setStep('signin');
+  }
+
+  function refuse(found: NonNullable<Problem>, bound?: string) {
+    setProblem(found);
+    setLimit(bound);
+    if (found === 'signedOut') setStep('signin');
+    const field = FIELD_OF[found];
+    if (field) fields[field].current?.focus();
+  }
+
+  const refusalOf = (error: unknown) =>
+    refusalOfStart(error, plan !== undefined, offer.trim() !== '');
+
+  /**
+   * Calls `start` with the entries of the form; throws what the server refuses, `UserChanged` when
+   * the form was filled in by another user than the one signed in now (theirs starts empty), and
+   * `SignedOut` when nobody is.
+   */
+  async function start() {
+    const seatCount = Number(seats);
+    const wanted = offer.trim();
+    /** Whose entries these are; `owner` may be somebody else's by the time of an answer. */
+    const mine = owner.current;
+    const user = await sessionAccount();
+    if (user === undefined) throw new Error('signup: no answer about the session');
+    // The form has changed hands while the answer was awaited: whatever it says, it is too old.
+    if (mine === undefined || owner.current !== mine) throw new UserChanged();
+    if (user !== null && user.id !== mine) {
+      handOver(user);
+      throw new UserChanged();
     }
+    keepAsked(mine, {
+      ...(wanted ? { offer: wanted } : {}),
+      ...(plan ? { plan } : {}),
+      seats: seatCount,
+    });
+    if (user === null) throw new SignedOut();
+    const answer = await api.signup
+      .start({
+        workspaceName: name.trim(),
+        subdomain,
+        seats: seatCount,
+        ...(wanted ? { offer: wanted } : {}),
+        ...(plan ? { planKey: plan } : {}),
+      })
+      .catch((error: unknown) => {
+        // What was refused are the entries of the one before.
+        if (owner.current !== mine) throw new UserChanged();
+        throw mustSignIn(error) ? new SignedOut() : error;
+      });
+    if (owner.current !== mine) throw new UserChanged();
+    const next = nextStepOf(answer, wanted !== '');
+    if (!next) throw new Error('signup: unexpected answer');
+    return next;
+  }
+
+  /** To the payment page; an address the browser is not sent to is an answer that fits no way. */
+  function leaveFor(checkoutUrl: string) {
+    if (!goTo(checkoutUrl)) throw new Error('signup: refused address');
   }
 
   async function submitWorkspace(event: FormEvent) {
     event.preventDefault();
     const seatCount = Number(seats);
-    if (name.trim() === '') return setProblem('nameRequired');
+    if (name.trim() === '') return refuse('nameRequired');
     const local = subdomainProblem(subdomain);
-    if (local) return setProblem(local === 'invalid' ? 'subdomainInvalid' : 'subdomainReserved');
-    if (!Number.isInteger(seatCount) || seatCount < 1) return setProblem('seatsInvalid');
+    if (local) return refuse(local === 'invalid' ? 'subdomainInvalid' : 'subdomainReserved');
+    if (!Number.isInteger(seatCount) || seatCount < 1) return refuse('seatsInvalid');
     setBusy(true);
     setProblem(null);
     try {
-      const started = await api.signup.start({
-        workspaceName: name.trim(),
-        subdomain,
-        seats: seatCount,
-      });
-      if (!started.checkoutUrl) throw new Error('signup: no checkout URL');
-      window.location.assign(started.checkoutUrl);
+      const next = await start();
+      if (next.step === 'pay') return leaveFor(next.checkoutUrl);
+      setAfter(next);
     } catch (error) {
-      const issue = issuesOf(error)[0];
-      setProblem((issue && ISSUE_PROBLEMS[`${issue.path}:${issue.code}`]) || 'generic');
-      setBusy(false);
+      const refusal = refusalOf(error);
+      refuse(refusal.found, refusal.limit);
+    }
+    setBusy(false);
+  }
+
+  async function resend(): Promise<Resent> {
+    try {
+      const next = await start();
+      if (next.step === 'pay') {
+        leaveFor(next.checkoutUrl);
+        return 'left';
+      }
+      setAfter(next);
+      return next.step === 'terms-code' ? 'sent' : 'left';
+    } catch (error) {
+      const { found, limit: bound } = refusalOf(error);
+      if (found === 'tooManyCodes' || found === 'tooManyTries') return found;
+      if (found === 'selfSignupOff' || found === 'generic') return found;
+      // A refusal of an entry is shown where the entry can be changed.
+      const field = FIELD_OF[found];
+      if (field) returnTo.current = fields[field];
+      setAfter(null);
+      refuse(found, bound);
+      return 'left';
     }
   }
 
-  if (step === 'checking') return null;
-
-  const message = problem ? (
+  const formProblem = problem && !FIELD_OF[problem] ? problem : null;
+  const message = formProblem ? (
     <p role="alert" className="text-sm text-destructive">
-      {t(`billing:signup.${problem}`)}
+      {t(`billing:signup.${formProblem}`)}
     </p>
   ) : null;
+  const fieldMessage = (field: FieldName) =>
+    problem && FIELD_OF[problem] === field ? (
+      <p id={`${field}-error`} role="alert" className="text-sm text-destructive">
+        {t(`billing:signup.${problem}`, { limit })}
+      </p>
+    ) : null;
+  const invalid = (field: FieldName) => problem !== null && FIELD_OF[problem] === field;
+  const off = problem === 'selfSignupOff';
+  const loading = (
+    <p role="status" className="text-sm text-muted-foreground">
+      {t('billing:signup.loading')}
+    </p>
+  );
 
-  return (
-    <AuthLayout title={t('billing:signup.title')}>
-      {cancelled && step === 'workspace' ? (
-        <p role="alert" className="mb-4 text-sm text-destructive">
-          {t('billing:signup.paymentFailed')}
-        </p>
-      ) : null}
-      {step === 'workspace' ? (
-        <form onSubmit={submitWorkspace} className="flex flex-col gap-4">
+  function content() {
+    if (step === 'checking') return loading;
+    if (step === 'unreachable') {
+      return (
+        <div className="flex flex-col gap-4">
+          <p role="alert" className="text-sm text-destructive">
+            {t('billing:signup.loadFailed')}
+          </p>
+          <Button type="button" className="max-md:h-11" onClick={check}>
+            {t('billing:signup.tryAgain')}
+          </Button>
+        </div>
+      );
+    }
+    if (step === 'workspace' && after) {
+      if (after.step === 'terms-code') {
+        return (
+          <TrialCode
+            days={after.days}
+            signupId={after.signupId}
+            onVerified={onVerified}
+            onResend={resend}
+            onBack={() => setAfter(null)}
+            onSignedOut={() => refuse('signedOut')}
+          />
+        );
+      }
+      const { checkoutUrl } = after;
+      return (
+        <div className="flex flex-col gap-4">
+          {/* Takes the focus when it appears, so a screen reader reads it. */}
+          <div ref={reading} tabIndex={-1} className="rounded-sm">
+            {after.step === 'terms-card' ? (
+              <OfferTerms id="trial-terms" days={after.days} card />
+            ) : (
+              <p role="alert" className="text-sm text-destructive">
+                {t('billing:signup.offerGone')}
+              </p>
+            )}
+          </div>
+          <Button
+            type="button"
+            className="max-md:h-11"
+            onClick={() => {
+              if (goTo(checkoutUrl)) return;
+              // The entries can be sent again there, for another payment page.
+              setAfter(null);
+              refuse('generic');
+            }}
+          >
+            {t(
+              after.step === 'terms-card'
+                ? 'billing:signup.continueToPayment'
+                : 'billing:signup.continueWithoutOffer',
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="link"
+            className="max-md:h-11"
+            onClick={() => setAfter(null)}
+          >
+            {t('billing:signup.changeEntries')}
+          </Button>
+          <LanguageSwitch appEnv={showSwitch} />
+        </div>
+      );
+    }
+    if (step === 'workspace') return workspaceForm();
+    return (
+      <AccountForm
+        notice={problem === 'signedOut' ? t('billing:signup.signedOut') : undefined}
+        takesFocus={problem === 'signedOut' || left}
+        onSignedIn={signedInHere}
+      />
+    );
+  }
+
+  function workspaceForm() {
+    return (
+      <form onSubmit={submitWorkspace} className="flex flex-col gap-4">
+        <fieldset disabled={off} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="workspace-name">{t('billing:signup.workspaceName')}</Label>
             <Input
               id="workspace-name"
+              ref={fields.name}
+              className="max-md:h-11"
               required
               value={name}
+              aria-invalid={invalid('name')}
+              aria-describedby={invalid('name') ? 'name-error' : undefined}
               onChange={(e) => {
                 setName(e.target.value);
                 if (!subdomainEdited) setSubdomain(suggestSubdomain(e.target.value));
               }}
             />
+            {fieldMessage('name')}
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="subdomain">{t('billing:signup.subdomain')}</Label>
             <Input
               id="subdomain"
+              ref={fields.subdomain}
+              className="max-md:h-11"
               required
               autoCapitalize="none"
               spellCheck={false}
               value={subdomain}
-              aria-invalid={liveProblem !== null}
-              aria-describedby="subdomain-note"
+              aria-invalid={liveProblem !== null || invalid('subdomain')}
+              aria-describedby={
+                invalid('subdomain') ? 'subdomain-error subdomain-note' : 'subdomain-note'
+              }
               onChange={(e) => {
                 setSubdomainEdited(true);
                 setSubdomain(e.target.value.toLowerCase());
@@ -170,75 +557,82 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
                     ? t('billing:signup.subdomainReserved')
                     : t('billing:signup.subdomainOk', { subdomain })}
             </p>
+            {fieldMessage('subdomain')}
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="seats">{t('billing:signup.seats')}</Label>
             <Input
               id="seats"
+              ref={fields.seats}
+              className="max-md:h-11"
               type="number"
               min={1}
               step={1}
               required
               value={seats}
+              aria-invalid={invalid('seats')}
+              aria-describedby={invalid('seats') ? 'seats-error' : undefined}
               onChange={(e) => setSeats(e.target.value)}
             />
+            {fieldMessage('seats')}
           </div>
-          {message}
-          <Button type="submit" disabled={busy}>
-            {t('billing:signup.continueToPayment')}
-          </Button>
-          <LanguageSwitch appEnv={showSwitch} />
-        </form>
-      ) : (
-        <form onSubmit={submitAccount} className="flex flex-col gap-4">
-          {step === 'email' ? (
+          {link.offer ? (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="email">{t('auth:email')}</Label>
+              <Label htmlFor="offer">{t('billing:signup.offer')}</Label>
               <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="offer"
+                className="max-md:h-11"
+                maxLength={40}
+                autoCapitalize="none"
+                spellCheck={false}
+                value={offer}
+                onChange={(e) => {
+                  setOffer(e.target.value);
+                  if (e.target.value.trim() === '') forgetAsked();
+                }}
               />
             </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">
-                {t('auth:codeSentTo', { email: email.trim() })}
-              </p>
-              <Label htmlFor="code">{t('auth:code')}</Label>
-              <Input
-                id="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </div>
-          )}
-          {message}
-          <Button type="submit" disabled={busy}>
-            {step === 'email' ? t('auth:sendCode') : t('billing:signup.verify')}
-          </Button>
-          {step === 'code' ? (
-            <Button
-              type="button"
-              variant="link"
-              onClick={() => {
-                setStep('email');
-                setCode('');
-                setProblem(null);
-              }}
-            >
-              {t('auth:useAnotherEmail')}
-            </Button>
           ) : null}
-          <LanguageSwitch appEnv={showSwitch} />
-        </form>
-      )}
-    </AuthLayout>
+        </fieldset>
+        {message}
+        {problem === 'planRefused' || problem === 'planRefusedOffer' ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:h-11"
+            onClick={() => {
+              setPlan(undefined);
+              setProblem(null);
+              submit.current?.focus();
+            }}
+          >
+            {t('billing:signup.useStandardPlan')}
+          </Button>
+        ) : null}
+        <Button type="submit" ref={submit} className="max-md:h-11" disabled={busy || off}>
+          {t('billing:signup.continueToPayment')}
+        </Button>
+        <LanguageSwitch appEnv={showSwitch} />
+      </form>
+    );
+  }
+
+  return (
+    // The language switch is a plain select: at phone width it gets the 44 px of the other controls.
+    <main className="max-md:[&_select]:min-h-11">
+      <AuthLayout title={t('billing:signup.title')}>
+        {step === 'workspace' && email !== null ? (
+          <div className="mb-4">
+            <SignedInAs email={email} onSignedOut={signedOutHere} />
+          </div>
+        ) : null}
+        {cancelled && step === 'workspace' && !after ? (
+          <p role="alert" className="mb-4 text-sm text-destructive">
+            {t('billing:signup.paymentFailed')}
+          </p>
+        ) : null}
+        {content()}
+      </AuthLayout>
+    </main>
   );
 }

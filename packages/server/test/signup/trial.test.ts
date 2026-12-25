@@ -26,7 +26,10 @@ const app = () => testApp();
 /** Plan `key` with the features of the helper plan `standard` and `domains.custom`, and its price. */
 async function plan(key: string): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
-    await c.query(`insert into platform.plans (key, name) values ($1, 'Trial test')`, [key]);
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, 'Trial test', true)`,
+      [key],
+    );
     await c.query(
       `insert into platform.features (key) values ('domains.custom') on conflict do nothing`,
     );

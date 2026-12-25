@@ -2,7 +2,7 @@
 // `stripe_customer_id` of an organization (docs/contracts/tenancy.md §1.3). Reached only through
 // the keyed functions of migration 0107 (finding F-01, docs/design/part-01.md section 3.1), never
 // table SQL; a subscription belongs to the organization whose id is the tenant id.
-import { type AuthDb, authDb } from '@erp/db';
+import { type AuthDb, authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { recordAuthCall } from '../auth/keys.ts';
 
@@ -28,6 +28,8 @@ export interface SubscriptionFields {
 export interface SubscriptionRef {
   id: string;
   tenantId: string;
+  /** The status its row has, which may lag behind Stripe's. */
+  status: string;
 }
 
 const db = (given?: AuthDb): AuthDb => given ?? authDb();
@@ -40,19 +42,24 @@ const iso = (v: Date | null): string | null => (v instanceof Date ? v.toISOStrin
 
 const jsonOf = (v: unknown): JsonRow => (typeof v === 'string' ? JSON.parse(v) : v) as JsonRow;
 
-/** The subscription row of a Stripe subscription id, with its tenant. */
-export async function findSubscription(
-  stripeSubscriptionId: string,
-  given?: AuthDb,
-): Promise<SubscriptionRef | null> {
+/** The whole row of a Stripe subscription id, or null. */
+async function storedRow(stripeSubscriptionId: string, given?: AuthDb): Promise<JsonRow | null> {
   recordAuthCall('subscription', 'findSubscription', 'stripe_subscription_id');
   const [found] = await db(given).query(
     'select r from platform_api.auth_subscription_by_stripe_id($1::text) as r',
     [stripeSubscriptionId],
   );
-  if (!found) return null;
-  const row = jsonOf(found.r);
-  return { id: String(row.id), tenantId: String(row.reference_id) };
+  return found ? jsonOf(found.r) : null;
+}
+
+/** The subscription row of a Stripe subscription id, with its tenant. */
+export async function findSubscription(
+  stripeSubscriptionId: string,
+  given?: AuthDb,
+): Promise<SubscriptionRef | null> {
+  const row = await storedRow(stripeSubscriptionId, given);
+  if (!row) return null;
+  return { id: String(row.id), tenantId: String(row.reference_id), status: String(row.status) };
 }
 
 /** The tenant whose organization holds a Stripe customer id. */
@@ -76,8 +83,11 @@ export async function organizationExists(tenantId: string, given?: AuthDb): Prom
   return rows.length > 0;
 }
 
-/** The `auth_subscription_save` row of a Stripe subscription for the tenant (`jsonb`, snake case). */
-function subscriptionRow(tenantId: string, planKey: string, fields: SubscriptionFields) {
+/**
+ * The row of a Stripe subscription for the tenant (`jsonb`, snake case), as `auth_subscription_save`
+ * and `billing_subscription_save` take it: plan `planKey` when it is inserted, never changed after.
+ */
+export function subscriptionRow(tenantId: string, planKey: string, fields: SubscriptionFields) {
   return {
     id: newId(),
     plan: planKey,
@@ -94,6 +104,37 @@ function subscriptionRow(tenantId: string, planKey: string, fields: Subscription
     canceled_at: iso(fields.canceledAt),
     ended_at: iso(fields.endedAt),
     billing_interval: fields.billingInterval,
+  };
+}
+
+/**
+ * The stored row of a subscription as `billing_subscription_save` takes it, ended at `endedAt`: for one
+ * Stripe has no more, about which it answers nothing else. Null when there is no row.
+ */
+export async function endedRow(
+  stripeSubscriptionId: string,
+  endedAt: Date,
+  given?: AuthDb,
+): Promise<ReturnType<typeof subscriptionRow> | null> {
+  const row = await storedRow(stripeSubscriptionId, given);
+  if (!row) return null;
+  const keep = <T>(column: string) => (row[column] ?? null) as T;
+  return {
+    id: keep('id'),
+    plan: keep('plan'),
+    reference_id: keep('reference_id'),
+    stripe_subscription_id: stripeSubscriptionId,
+    stripe_customer_id: keep('stripe_customer_id'),
+    status: 'canceled',
+    seats: keep('seats'),
+    period_start: keep('period_start'),
+    period_end: keep('period_end'),
+    trial_start: keep('trial_start'),
+    trial_end: keep('trial_end'),
+    cancel_at_period_end: row.cancel_at_period_end === true,
+    canceled_at: keep<string | null>('canceled_at') ?? iso(endedAt),
+    ended_at: keep<string | null>('ended_at') ?? iso(endedAt),
+    billing_interval: keep('billing_interval'),
   };
 }
 
@@ -120,27 +161,6 @@ export async function saveSubscription(
 }
 
 /**
- * As `saveSubscription`, for the attach of a paid Checkout session of an existing tenant: the
- * check "the tenant has no other current subscription" and the save are one step under a lock on
- * the tenant (`platform_api.billing_subscription_attach`, migration 0645), so of two sessions of
- * one tenant completing at once only one is kept. Saved when the row of this subscription exists
- * already or the tenant has no current subscription; returns false when nothing was written.
- */
-export async function attachSubscription(
-  tenantId: string,
-  planKey: string,
-  fields: SubscriptionFields,
-  given?: AuthDb,
-): Promise<boolean> {
-  recordAuthCall('subscription', 'attachSubscription', 'stripe_subscription_id');
-  const rows = await db(given).query(
-    'select r from platform_api.billing_subscription_attach($1::jsonb) as r',
-    [subscriptionRow(tenantId, planKey, fields)],
-  );
-  return rows.length > 0;
-}
-
-/**
  * The seat quantity of the tenant's current subscription (active, trialing or past due; the
  * newest period first), or null when it has none.
  */
@@ -161,4 +181,31 @@ export async function customerOfTenant(tenantId: string, given?: AuthDb): Promis
     [tenantId],
   );
   return (row?.customer as string | null | undefined) ?? null;
+}
+
+/** The SQLSTATE of a function the database does not have (yet). */
+const NO_SUCH_FUNCTION = '42883';
+
+/**
+ * When the tenant stops paying, by our own rows: the end of the period of its current subscriptions, when
+ * every one of them is cancelled to that end (the latest, when there are several). Null while one goes
+ * on, without a current one, and before migration 5987, whose function names them.
+ */
+export async function subscriptionEndsAt(tenantId: string, given?: AuthDb): Promise<Date | null> {
+  let ids: string[];
+  try {
+    const current = await platformApi().billing_current_subscriptions(tenantId);
+    ids = current.map((one) => one.subscriptionId);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== NO_SUCH_FUNCTION) throw error;
+    return null;
+  }
+  const rows = await Promise.all(ids.map((id) => storedRow(id, given)));
+  const ends = rows.map((row) =>
+    row?.cancel_at_period_end === true && row.period_end
+      ? Date.parse(String(row.period_end))
+      : null,
+  );
+  const known = ends.filter((end) => end !== null);
+  return known.length > 0 && known.length === ends.length ? new Date(Math.max(...known)) : null;
 }

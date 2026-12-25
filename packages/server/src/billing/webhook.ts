@@ -1,7 +1,8 @@
 // The Stripe webhook, POST /api/auth/stripe/webhook (the route of the Stripe plugin, allowed by
 // ../auth/allow-list.ts). The client instance answers the route from a `before` hook with
 // `receiveWebhook`, so the plugin's own handlers never run: they would write a repeated
-// delivery's payload again, while `onBillingEvent` processes each event id once. The signature
+// delivery's payload again, while `onBillingEvent` applies each event id once. An event that could
+// not be applied is answered with a 500, so that Stripe delivers it again. The signature
 // is always verified, with STRIPE_WEBHOOK_SECRET (or the stand-in's secret without a key);
 // without a secret every webhook is refused.
 import type Stripe from 'stripe';

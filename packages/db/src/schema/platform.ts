@@ -280,13 +280,17 @@ export const jobCursors = platformSchema.table('job_cursors', {
 });
 
 /**
- * The payment events whose work is done: a row is written after the work
- * (`platform_api.billing_event_finish`, migration 0647), or before it by a build that still
- * calls `platform_api.billing_event_once`.
+ * The payment events whose work is done. A row is written after the work, with what came of it
+ * (`platform_api.billing_event_done`, `billing_event_applied`, `billing_event_older`; then
+ * `billing_event_finish` ends the run's claim, migration 0647), or before it by a build that still
+ * calls `platform_api.billing_event_once`. `outcome`: `older` for one that was not applied
+ * because a later one was, `missing` for one applied although Stripe has no such subscription
+ * (migration 5983); null for any other.
  */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+  outcome: text('outcome', { enum: ['older', 'missing'] }),
 });
 
 /**

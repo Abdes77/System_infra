@@ -4,18 +4,24 @@
 // plan's preset, a named preset assigned to the tenant instead, and the plan's again once cleared.
 import { getTenantDb } from '@erp/db';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { createModuleSettingsReader, registerModuleSettings } from '@erp/server';
+import {
+  createModuleSettingsReader,
+  moduleSettingsRegistry,
+  registerModuleSettings,
+} from '@erp/server';
 import { unregisterModuleSettings } from '@erp/server/testing';
-import { defineModule, defineSetting, f } from '@erp/settings-registry';
+import { defineModule, defineSetting, f, walkField } from '@erp/settings-registry';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { REDACTED, summarizeInput } from '../../src/audit.ts';
-import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
 const RUN = crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 /** A module of this run (preset rows are platform data and outlive a run). */
 const MODULE = `tsets06_${RUN}`;
 const PLAN = `tsets06-${RUN}`;
 const NAMED = `tsets06-${RUN}`;
+/** A second module of this run, with a field of every kind (TUI08S02). */
+const KINDS = `tui08s02_${RUN}`;
 const SECRET = `secret-greeting-${RUN}`;
 
 const staff = staffApp();
@@ -68,6 +74,67 @@ beforeAll(async () => {
       }),
     ]),
   );
+  const labels = { labelKey: 'tset:settings.kind' };
+  registerModuleSettings(
+    defineModule(KINDS, [
+      defineSetting({
+        ...labels,
+        module: KINDS,
+        key: 'kind.text',
+        field: f.text({ format: 'email' }),
+        default: 'nobody@example.test',
+        helpKey: 'tset:settings.help',
+      }),
+      defineSetting({
+        ...labels,
+        module: KINDS,
+        key: 'kind.choice',
+        field: f.choice([
+          { value: 'a', labelKey: 'tset:kind.a' },
+          { value: 'b', labelKey: 'tset:kind.b' },
+        ]),
+        default: 'b',
+      }),
+      defineSetting({
+        ...labels,
+        module: KINDS,
+        key: 'kind.list',
+        field: f.list(
+          f.object({
+            days: { labelKey: 'tset:kind.days', field: f.duration({ min: 0, max: 86_400 }) },
+            open: { labelKey: 'tset:kind.open', field: f.time() },
+          }),
+          { maxItems: 3 },
+        ),
+        default: [{ days: 60, open: '09:00' }],
+      }),
+      defineSetting({
+        ...labels,
+        module: KINDS,
+        key: 'kind.nullable',
+        field: f.nullable(
+          f.number({ min: 0, max: 100, integer: true, unitKey: 'tset:kind.unit' }),
+          'tset:kind.none',
+        ),
+        default: null,
+      }),
+      defineSetting({
+        ...labels,
+        module: KINDS,
+        key: 'kind.money',
+        field: f.money({ currencies: ['EUR'], min: 0 }),
+        default: { amount: 500, currency: 'EUR' },
+        scopes: ['preset'],
+      }),
+      defineSetting({
+        ...labels,
+        module: KINDS,
+        key: 'kind.boolean',
+        field: f.boolean(),
+        default: true,
+      }),
+    ]),
+  );
   await sql('insert into platform.plans (key, name) values ($1, $1) on conflict do nothing', [
     PLAN,
   ]);
@@ -78,6 +145,118 @@ beforeAll(async () => {
 afterAll(async () => {
   await sql('delete from platform.module_setting_presets where module = $1', [MODULE]);
   unregisterModuleSettings(MODULE);
+  unregisterModuleSettings(KINDS);
+});
+
+describe('modules (TUI08S02)', () => {
+  type Modules = {
+    modules: {
+      module: string;
+      settings: {
+        key: string;
+        labelKey: string;
+        helpKey: string | null;
+        field: Record<string, unknown>;
+        default: unknown;
+        scopes: string[];
+      }[];
+    }[];
+  };
+  const modules = async (as = () => owner): Promise<Modules> => {
+    const res = await call('staff.settingPresets.modules', undefined, as);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data as Modules;
+  };
+
+  it('answers every module of the registry, each setting with its declaration as JSON', async () => {
+    const answer = await modules();
+    const declared = moduleSettingsRegistry().modules();
+    expect(declared.map((m) => m.module)).toEqual(expect.arrayContaining(['shell', MODULE, KINDS]));
+    expect(answer.modules).toEqual(
+      declared.map((m) => ({
+        module: m.module,
+        settings: m.settings.map((s) => ({
+          key: s.key,
+          labelKey: s.labelKey,
+          helpKey: s.helpKey,
+          field: JSON.parse(JSON.stringify(s.field.description)),
+          default: s.default,
+          scopes: s.scopes,
+        })),
+      })),
+    );
+  });
+
+  it('holds every kind of field, nested ones, options, limits, help text and scopes', async () => {
+    const settings = (await modules()).modules.find((m) => m.module === KINDS)?.settings ?? [];
+    const of = (key: string) => settings.find((s) => s.key === key);
+    const kinds = new Set<string>();
+    for (const s of settings) {
+      walkField(s.field as unknown as Parameters<typeof walkField>[0], (d) => kinds.add(d.kind));
+    }
+    expect([...kinds].sort()).toEqual([
+      'boolean',
+      'choice',
+      'duration',
+      'list',
+      'money',
+      'nullable',
+      'number',
+      'object',
+      'text',
+      'time',
+    ]);
+    expect(of('kind.text')).toMatchObject({
+      labelKey: 'tset:settings.kind',
+      helpKey: 'tset:settings.help',
+      field: { kind: 'text', format: 'email' },
+      default: 'nobody@example.test',
+      scopes: ['preset', 'tenant'],
+    });
+    expect(of('kind.choice')).toMatchObject({
+      helpKey: null,
+      field: {
+        kind: 'choice',
+        multiple: false,
+        options: [
+          { value: 'a', labelKey: 'tset:kind.a' },
+          { value: 'b', labelKey: 'tset:kind.b' },
+        ],
+      },
+      default: 'b',
+    });
+    expect(of('kind.nullable')).toMatchObject({
+      field: {
+        kind: 'nullable',
+        nullLabelKey: 'tset:kind.none',
+        inner: { kind: 'number', min: 0, max: 100, unitKey: 'tset:kind.unit' },
+      },
+      default: null,
+    });
+    expect(of('kind.money')).toMatchObject({
+      field: { kind: 'money', currencies: ['EUR'], min: 0, max: null },
+      default: { amount: 500, currency: 'EUR' },
+      scopes: ['preset'],
+    });
+  });
+
+  it('support reads it, a role without tenants.read is refused, and a read leaves no audit row', async () => {
+    expect((await modules(() => support)).modules.length).toBeGreaterThan(0);
+    const without = adminTestApp({
+      session: { staffId: owner.staffId, roleKey: 'usage-only', secondFactor: true },
+      rolePermissions: () => ['usage.read', 'plans.write'],
+    });
+    const refused = await without.call('staff.settingPresets.modules');
+    expect(refused.status).toBe(403);
+    expect(refused.data).toMatchObject({ code: 'FORBIDDEN' });
+    expect(JSON.stringify(refused.data)).not.toContain(KINDS);
+    const rows = await sql(
+      `select 1 from platform.staff_audit
+        where action = 'staff.settingPresets.modules' and staff_id = any($1::uuid[])`,
+      [[owner.staffId, support.staffId]],
+    );
+    expect(rows).toEqual([]);
+  });
 });
 
 describe('set, list and remove', () => {

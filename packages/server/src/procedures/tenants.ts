@@ -6,7 +6,7 @@
 // to the tenant for their own verified address, and only when the tenant's policy and limits
 // accept that sign-in (else `SIGNIN_REQUIRED` says what is missing). A session that is not full
 // (enrolment-only, or without the second factor its person has) gets no hand-off at all.
-import { normaliseHost, PlatformApiError, platformApi } from '@erp/db';
+import { type ClosedTenant, normaliseHost, PlatformApiError, platformApi } from '@erp/db';
 import {
   createAuth,
   handoffPolicy,
@@ -32,12 +32,23 @@ interface Workspace {
   host: string;
 }
 
-/** The active workspaces of the signed-in user whose hostname is known and confirmed. */
-async function workspaces(context: RequestContext): Promise<Workspace[]> {
-  const found: UserTenant[] = await userTenants(context.headers, context.auth);
+/**
+ * The workspaces the signed-in user is a member of: the active ones whose hostname is known and
+ * confirmed, and the closed ones (`closed_tenants_of`). A trial that ended counts as closed from that
+ * moment, as on its own address, not only once the sweep has stored it.
+ */
+async function workspaces(
+  context: RequestContext,
+  userId: string,
+): Promise<{ open: Workspace[]; closed: ClosedTenant[] }> {
+  const [found, closed]: [UserTenant[], ClosedTenant[]] = await Promise.all([
+    userTenants(context.headers, context.auth),
+    platformApi().closed_tenants_of(userId),
+  ]);
+  const shut = new Set(closed.map((t) => t.tenantId));
   const checked = await Promise.all(
     found.map(async (t): Promise<Workspace | null> => {
-      if (!t.host) return null;
+      if (!t.host || shut.has(t.tenantId)) return null;
       const ref = await resolveWorkspace(t.host);
       if (!ref || ref.tenantId !== t.tenantId || ref.status !== 'active') return null;
       return {
@@ -48,9 +59,10 @@ async function workspaces(context: RequestContext): Promise<Workspace[]> {
       };
     }),
   );
-  return checked
+  const open = checked
     .filter((w): w is Workspace => w !== null)
     .sort((a, b) => a.host.localeCompare(b.host));
+  return { open, closed };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +92,7 @@ async function handoffTarget(
   tenantId: string,
   userId: string,
 ): Promise<{ id: string; host: string } | null> {
-  const mine = (await workspaces(context)).find((w) => w.id === tenantId);
+  const mine = (await workspaces(context, userId)).open.find((w) => w.id === tenantId);
   if (mine) return { id: mine.id, host: mine.host };
   if (!UUID.test(tenantId)) return null;
   if (!(await invitedHere(tenantId, userId, context.auth))) return null;
@@ -89,9 +101,19 @@ async function handoffTarget(
 }
 
 export const tenants = {
-  mine: impl.tenants.mine.handler(async ({ context }) => ({
-    tenants: await workspaces(context),
-  })),
+  mine: impl.tenants.mine.handler(async ({ context, errors }) => {
+    if (!context.user) throw errors.UNAUTHENTICATED();
+    const { open, closed } = await workspaces(context, context.user.id);
+    return {
+      tenants: open,
+      closed: closed.map((t) => ({
+        id: t.tenantId,
+        name: t.name,
+        closedAt: t.closedAt?.toISOString() ?? null,
+        reason: t.reason,
+      })),
+    };
+  }),
   handoff: impl.tenants.handoff.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();

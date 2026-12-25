@@ -30,8 +30,8 @@
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 402.2,
-    "at": "2026-12-24T21:25:42.101Z",
+    "seconds": 473.4,
+    "at": "2026-12-25T05:09:14.591Z",
     "counts": {
       "passed": 30,
       "failed": 0,
@@ -39,7 +39,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n  ✓  29 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (4.5s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  30 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (21.6s)\n\n  30 passed (6.4m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6b81-7496-ba4f-e79686bf5424\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6b81-7496-ba4f-e79686bf5424\",\"key\":\"db.concurrent\"}\n  ✓  26 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (5.3s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  27 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (5.2s)\n  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (600ms)\n  ✓  29 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.5s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n  ✓  30 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (5.6s)\n\n  30 passed (7.6m)"
   },
   {
     "id": "test:pwa",
@@ -92,12 +92,13 @@
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 83.1,
-    "at": "2026-12-24T22:57:17.750Z",
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 100.1,
+    "at": "2026-12-25T05:11:00.346Z",
     "kpi": "K2",
-    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.9 s (closed 168, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-NJ2nKf/report.json\nK2: 100% (22543 of 22543 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 14242))"
+    "timedOut": true,
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 9.8 s (closed 15, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 100 s"
   },
   {
     "id": "kpi:k3",
@@ -134,10 +135,10 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 162.9,
-    "at": "2026-12-24T21:48:58.239Z",
+    "seconds": 165.1,
+    "at": "2026-12-25T05:22:00.797Z",
     "kpi": "K6",
-    "tail": "       0.41 kB  assets/textarea-E031D_pY.js\n       0.33 kB  assets/chunk-GINYEIHX-BVHnjOkL.js\n       0.33 kB  assets/Component-Dz-QxsmO.js\n       0.32 kB  assets/keyed-type-C5UI9B-Y.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-r86KB8rx.js\n       0.16 kB  assets/check-bOdZ6rFd.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 85 ms (visited 85 ms over 60, hovered 59.3 ms over 20, 9 pages); shell 321.99 kB gzip (production build); target met"
+    "tail": "       0.43 kB  assets/loaded-GLSVWQPW-C_eJp_hi.js\n       0.42 kB  assets/loaded-Y7QGLXJS-BtccMYYS.js\n       0.41 kB  assets/textarea-V_kwLCEb.js\n       0.34 kB  assets/Component-DuJFiHSu.js\n       0.34 kB  assets/chunk-GINYEIHX-H3O8oxs_.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-Cvhe-zVd.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 99.9 ms (visited 99.9 ms over 60, hovered 82 ms over 20, 7 pages); shell 322.25 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",

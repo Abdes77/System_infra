@@ -1,0 +1,29 @@
+// The addresses the API answers and the browser is sent to: the payment pages of the payment
+// service and the hand-off into a workspace. Only our own API answers them, and still nothing is
+// followed that is not a page of the web: a `javascript:` address would run in this page, and plain
+// `http:` would carry the one-time hand-off token in clear text.
+
+/** Local stacks and the browser suites run on `http` and a port. */
+const isLocal = (hostname: string): boolean =>
+  hostname === 'localhost' || hostname.endsWith('.localhost');
+
+/**
+ * `address` as the browser may be sent there: a full `https:` address, or `http:` on `localhost`
+ * and the names under it. Null for everything else, which the page says with its "Try again".
+ */
+export function allowedAddress(address: unknown): string | null {
+  if (typeof address !== 'string' || !URL.canParse(address)) return null;
+  const url = new URL(address);
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && isLocal(url.hostname))) {
+    return url.href;
+  }
+  return null;
+}
+
+/** Sends the browser to `address`; false, and nothing happens, when it may not go there. */
+export function goTo(address: unknown): boolean {
+  const allowed = allowedAddress(address);
+  if (allowed === null) return false;
+  window.location.assign(allowed);
+  return true;
+}

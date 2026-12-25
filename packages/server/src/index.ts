@@ -25,6 +25,7 @@ export {
   cancelSubscription,
   createStripeClient,
   customerOfTenant,
+  PLAN_KEY,
   stripeClient,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';

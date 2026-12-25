@@ -10,9 +10,26 @@ export const tenantSummarySchema = z.object({
   host: z.string(),
 });
 
+/** A closed workspace: no address, because it opens for nobody (`tenants.handoff` refuses it). */
+export const closedTenantSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** ISO time; null when it is not known. */
+  closedAt: z.string().nullable(),
+  /** `trial_ended`: a trial without a card that nobody paid for; `closed`: it was closed for them. */
+  reason: z.enum(['trial_ended', 'closed']),
+});
+
 export const tenants = {
+  /**
+   * The workspaces the person is a member of. `closed` are those that no longer open, a list of their
+   * own: a page that does not know it shows none of them. A server of before answers without it.
+   */
   mine: procedure({ feature: 'core', scope: 'app', effect: 'read' }).output(
-    z.object({ tenants: z.array(tenantSummarySchema) }),
+    z.object({
+      tenants: z.array(tenantSummarySchema),
+      closed: z.array(closedTenantSchema).optional(),
+    }),
   ),
   /**
    * The URL that redeems a one-time hand-off on the tenant host (valid 60 s), carrying the sign-in

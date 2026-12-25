@@ -4,8 +4,12 @@ import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  ALERT_NOTE_MAX,
+  ALERT_NOTE_MIN,
   adminContract,
+  alertSchema,
   contractToJson,
+  overridesSchema,
   permissionProblems,
   procedurePaths,
   ROLE_VOCABULARY,
@@ -239,6 +243,52 @@ describe('the totalsRollups group', () => {
   });
 });
 
+describe('the declarations, the preset and the versions (TUI08S02)', () => {
+  const planInput = {
+    key: 'pro',
+    name: 'Pro',
+    description: {},
+    public: true,
+    sort: 1,
+    seatMin: 1,
+    seatMax: null,
+    billingPolicy: null,
+    status: 'active',
+  };
+  const offerInput = { scope: 'plan', planKey: 'pro', days: 14, cardRequired: false };
+
+  it('staff.settingPresets.modules needs tenants.read and takes no input', () => {
+    const found = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'staff.settingPresets.modules',
+    );
+    expect(found?.meta).toEqual({ feature: 'admin.core', permission: 'tenants.read' });
+    expect(found?.input ?? null).toBeNull();
+  });
+
+  it('expectedVersion is optional text on plans.save and trials.offers.save', () => {
+    for (const [procedure, input] of [
+      [adminContract.plans.save, planInput],
+      [adminContract.trials.offers.save, offerInput],
+    ] as const) {
+      const schema = inputOf(procedure);
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.parse({ ...input, expectedVersion: 'new' })).toMatchObject({
+        expectedVersion: 'new',
+      });
+      expect(schema.safeParse({ ...input, expectedVersion: 3 }).success).toBe(false);
+      expect(schema.safeParse({ ...input, expectedVersion: null }).success).toBe(false);
+    }
+  });
+
+  it('the answer of overrides may leave settingPreset out, or give a name or null', () => {
+    const field = overridesSchema.shape.settingPreset;
+    for (const value of [undefined, null, 'winter']) {
+      expect(field.safeParse(value).success, String(value)).toBe(true);
+    }
+    expect(field.safeParse(1).success).toBe(false);
+  });
+});
+
 describe('the recordStorage group', () => {
   it('has tenant, with tenants.read and a tenant id input', () => {
     expect(Object.keys(adminContract.recordStorage)).toEqual(['tenant']);
@@ -351,12 +401,12 @@ describe('the fleet groups (T11DS04)', () => {
 
   it('has fleet, alerts and isolation with the permissions of design 4.4', () => {
     expect(Object.keys(adminContract.fleet).sort()).toEqual(['health', 'overview']);
-    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list']);
+    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list', 'resolve']);
     expect(Object.keys(adminContract.isolation).sort()).toEqual(['checks', 'run']);
     for (const path of ['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.checks']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'fleet.read' });
     }
-    for (const path of ['alerts.acknowledge', 'isolation.run']) {
+    for (const path of ['alerts.acknowledge', 'alerts.resolve', 'isolation.run']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'alerts.manage' });
     }
   });
@@ -365,6 +415,19 @@ describe('the fleet groups (T11DS04)', () => {
     expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+  });
+
+  it('alerts.resolve takes an id and a note; an alert may say whether a person can close it', () => {
+    const resolve = inputOf(adminContract.alerts.resolve);
+    expect(resolve.safeParse({ id: 'a', note: 'refunded' }).success).toBe(true);
+    expect(resolve.safeParse({ id: 'a' }).success).toBe(false);
+    expect(resolve.safeParse({ note: 'refunded' }).success).toBe(false);
+    // Optional: an alert of a server of the release before stays valid.
+    const { resolvable } = alertSchema.shape;
+    for (const value of [true, false, undefined]) {
+      expect(resolvable.safeParse(value).success).toBe(true);
+    }
+    expect([ALERT_NOTE_MIN, ALERT_NOTE_MAX]).toEqual([3, 500]);
   });
 
   it('fleet.health takes 30 or 90 days; the lists take a limit of 1 to 100 and a cursor', () => {

@@ -31,6 +31,8 @@ import { sendEmail } from '../adapters/email.ts';
 import { createAuth, listTenantMembers } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
 import type { ClientAuth } from '../auth/types.ts';
+import { subscriptionEndsAt } from '../billing/store.ts';
+import type { BillingNoticeMailKind } from '../emails/billing-notice.tsx';
 import { billingNoticeMessage } from '../emails/index.ts';
 import { type TenantAdmin, tenantAdmins } from '../tenant-admins.ts';
 import { TenantLinkError, tenantLink } from './tenant-link.ts';
@@ -109,6 +111,19 @@ function dateFor(kind: BillingNoticeKind, state: BillingState): Date | null {
   if (kind === 'trial_ending') return state.trialEndsAt;
   if (kind === 'restricted') return state.shutAt;
   return null;
+}
+
+/**
+ * The texts of the mail. A trial that has a subscription (no read-only date) is charged at its end, or
+ * was cancelled and is not: its reader is not asked for a payment method.
+ */
+async function mailKindOf(
+  tenantId: string,
+  kind: BillingNoticeKind,
+  state: BillingState,
+): Promise<BillingNoticeMailKind> {
+  if (kind !== 'trial_ending' || state.restrictedAt) return kind;
+  return (await subscriptionEndsAt(tenantId)) ? 'trial_cancelled' : 'trial_card';
 }
 
 /** The person responsible for payment while a member of the tenant, else the tenant's admins. */
@@ -201,13 +216,14 @@ export async function sendBillingNotice(
   if (!organization) return done({ outcome: 'none', recipients: [] });
   const link = await linkOf(tenantId, notice, runtime, opts.auth);
   const date = dateFor(notice.kind, state);
+  const kind = await mailKindOf(tenantId, notice.kind, state);
 
   // Every recipient is tried; one failure does not keep the others from their mail.
   const failures: unknown[] = [];
   for (const recipient of recipients) {
     try {
       const message = await billingNoticeMessage(recipient.email, {
-        kind: notice.kind,
+        kind,
         workspace: organization.name,
         link,
         date,

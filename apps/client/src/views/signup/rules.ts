@@ -24,13 +24,93 @@ export function subdomainProblem(subdomain: string): SubdomainProblem | null {
   return null;
 }
 
+/** An issue the API lists; `message` of refused seats is the plan's bound, a number. */
+export type Issue = { path: string; code: string; message?: string };
+
 /** The issues the API lists for a refused `signup.start`: `{ path, code }` each. */
-export function issuesOf(error: unknown): { path: string; code: string }[] {
+export function issuesOf(error: unknown): Issue[] {
   const data = (error as { data?: { issues?: unknown } } | null)?.data;
   const issues = Array.isArray(data?.issues) ? data.issues : [];
   return issues.filter(
-    (i): i is { path: string; code: string } =>
+    (i): i is Issue =>
       typeof (i as { path?: unknown })?.path === 'string' &&
       typeof (i as { code?: unknown })?.code === 'string',
   );
+}
+
+/** The bound of the plan that refused seats name; null when the answer names none. */
+export function boundOf(issue: Issue): string | null {
+  return typeof issue.message === 'string' && /^\d{1,9}$/.test(issue.message)
+    ? issue.message
+    : null;
+}
+
+import { type Asked, askedOf } from './asked';
+
+const ASKED_KEY = 'signup.asked';
+
+/**
+ * What `user` kept in this tab; empty when there is nothing or the storage cannot be used. The
+ * copy of another user, or of nobody known, is dropped (as in `views/billing/kept.ts`).
+ */
+export function readAsked(user: string): Asked {
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) ?? 'null') as Record<
+      string,
+      unknown
+    > | null;
+    if (kept === null) return {};
+    if (kept.user !== user) {
+      forgetAsked();
+      return {};
+    }
+    return askedOf(kept);
+  } catch {
+    return {};
+  }
+}
+
+export function keepAsked(user: string, asked: Asked): void {
+  try {
+    window.sessionStorage.setItem(ASKED_KEY, JSON.stringify({ ...asked, user }));
+  } catch {
+    // No storage: the way back from payment starts without the values of the link.
+  }
+}
+
+export function forgetAsked(): void {
+  try {
+    window.sessionStorage.removeItem(ASKED_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** The answer of `signup.start`. */
+export type Started = {
+  signupId: string;
+  checkoutUrl?: string | undefined;
+  trial?: { days: number; cardRequired: boolean } | undefined;
+  verify?: boolean | undefined;
+};
+
+export type NextStep =
+  | { step: 'pay'; checkoutUrl: string }
+  | { step: 'offer-gone'; checkoutUrl: string }
+  | { step: 'terms-card'; days: number; checkoutUrl: string }
+  | { step: 'terms-code'; days: number; signupId: string };
+
+/** What follows an answer of `start`; null for an answer that fits no way. */
+export function nextStepOf(answer: Started, asked: boolean): NextStep | null {
+  const { checkoutUrl, trial, verify, signupId } = answer;
+  if (!trial) {
+    if (!checkoutUrl || verify) return null;
+    return { step: asked ? 'offer-gone' : 'pay', checkoutUrl };
+  }
+  if (trial.cardRequired) {
+    if (!checkoutUrl || verify) return null;
+    return { step: 'terms-card', days: trial.days, checkoutUrl };
+  }
+  if (!verify || checkoutUrl) return null;
+  return { step: 'terms-code', days: trial.days, signupId };
 }

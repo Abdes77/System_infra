@@ -183,16 +183,27 @@ describe('Checkout through the stand-in', () => {
   });
 });
 
+/**
+ * The recorded event as the payment of the signup's own page: our server wrote the signup on it and
+ * stored it, without which a payment makes no workspace (test/billing/signup-purchase.test.ts).
+ */
+async function paidPageOf(signupId: string) {
+  const event = fixture('checkout.session.completed');
+  event.id = `evt_${crypto.randomUUID()}`;
+  Object.assign(event.data.object, {
+    client_reference_id: signupId,
+    metadata: { signupId },
+    subscription: null,
+  });
+  const { id } = event.data.object as { id: string };
+  expect(await platformApi().signup_checkout_store(signupId, 0, id, 'a'.repeat(64))).toBe(true);
+  return event;
+}
+
 describe('each webhook fixture', () => {
   it('checkout.session.completed marks its signup paid and calls onPaid', async () => {
     const signup = await startSignup();
-    const event = fixture('checkout.session.completed');
-    event.id = `evt_${crypto.randomUUID()}`;
-    Object.assign(event.data.object, {
-      client_reference_id: signup.id,
-      metadata: { signupId: signup.id },
-      subscription: null,
-    });
+    const event = await paidPageOf(signup.id);
     const res = await rig.post(event);
     expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
     expect(rig.paid).toContain(signup.id);
@@ -201,14 +212,8 @@ describe('each webhook fixture', () => {
 
   it('checkout.session.completed without payment yet (a delayed method) marks nothing paid', async () => {
     const signup = await startSignup();
-    const event = fixture('checkout.session.completed');
-    event.id = `evt_${crypto.randomUUID()}`;
-    Object.assign(event.data.object, {
-      client_reference_id: signup.id,
-      metadata: { signupId: signup.id },
-      subscription: null,
-      payment_status: 'unpaid',
-    });
+    const event = await paidPageOf(signup.id);
+    Object.assign(event.data.object, { payment_status: 'unpaid' });
     const res = await rig.post(event);
     expect(res.status).toBe(200);
     expect(rig.paid).not.toContain(signup.id);
@@ -258,8 +263,11 @@ describe('each webhook fixture', () => {
 
   it('customer.subscription.updated changes the seat count', async () => {
     const { tenantId, sub } = await paidSignup(3);
+    // Stripe has the five seats of the event, which it made now; its own event does not reach us.
+    await rig.hold(() => rig.mock.setQuantity(sub, 5));
     const event = fixture('customer.subscription.updated');
     event.id = `evt_${crypto.randomUUID()}`;
+    event.created = Math.floor(Date.now() / 1000);
     event.data.object.id = sub;
     event.data.object.metadata = {};
     const held = rig.mock.state.subscriptions.get(sub);
@@ -271,6 +279,23 @@ describe('each webhook fixture', () => {
     expect((await rig.post(event)).status).toBe(200);
     expect((await subscriptionsOf(tenantId))[0]?.seats).toBe(5);
     expect(await seatsOf(tenantId)).toBe(5);
+  });
+
+  it('customer.subscription.updated from before the attach, against what Stripe says, changes nothing', async () => {
+    const { tenantId, sub } = await paidSignup(3);
+    // As the fixture was recorded: five seats, a year before this subscription was attached.
+    const event = fixture('customer.subscription.updated');
+    event.id = `evt_${crypto.randomUUID()}`;
+    event.data.object.id = sub;
+    event.data.object.metadata = {};
+    event.data.object.customer = rig.mock.state.subscriptions.get(sub)?.customer;
+    expect((await rig.post(event)).status).toBe(200);
+    expect((await subscriptionsOf(tenantId))[0]?.seats).toBe(3);
+    expect(await seatsOf(tenantId)).toBe(3);
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query('select outcome from platform.billing_events where event_id = $1', [event.id]),
+    );
+    expect(rows).toEqual([{ outcome: 'older' }]);
   });
 
   it('customer.subscription.deleted ends the seats of the subscription', async () => {
@@ -368,9 +393,7 @@ describe('once-only processing', () => {
 
   it('a repeated paid Checkout calls onPaid once', async () => {
     const signup = await startSignup();
-    const event = fixture('checkout.session.completed');
-    event.id = `evt_${crypto.randomUUID()}`;
-    Object.assign(event.data.object, { client_reference_id: signup.id, subscription: null });
+    const event = await paidPageOf(signup.id);
     for (let i = 0; i < 3; i++) expect((await rig.post(event)).status).toBe(200);
     expect(rig.paid.filter((id) => id === signup.id)).toHaveLength(1);
   });
@@ -821,6 +844,9 @@ describe('an event whose work failed or is still running', () => {
         status,
         status_details: reason ? { uncollectible: { reason } } : undefined,
       });
+      // Stripe calls the subscription active again in every case here (forgiving does that, and so
+      // does a later invoice that was paid): only the invoice says whether the debt is gone.
+      stripeStatus(sub, 'active');
       const res = await rig.post(event);
       expect([res.status, await res.json()], `${type} ${reason}`).toEqual([
         200,
@@ -908,11 +934,11 @@ describe('an event whose work failed or is still running', () => {
       const real = platformApi();
       const platform = new Proxy(real, {
         get: (t, k) =>
-          k === 'billing_set_past_due'
-            ? async (tenantId: string, since: Date | null) => {
+          k === 'billing_clock_save'
+            ? async (...args: Parameters<typeof t.billing_clock_save>) => {
                 judged();
                 await mayWrite;
-                return t.billing_set_past_due(tenantId, since);
+                return t.billing_clock_save(...args);
               }
             : Reflect.get(t, k),
       });
@@ -922,10 +948,11 @@ describe('an event whose work failed or is still running', () => {
       return { failed, run, write };
     };
     /** The customer pays the failed invoice at Stripe, and the payment's event is applied. */
-    const pays = async (sub: string, invoiceId: string) => {
+    const pays = async (sub: string, invoiceId: string, created?: number) => {
       Object.assign(rig.mock.state.invoices.get(invoiceId) ?? {}, { status: 'paid' });
       stripeStatus(sub, 'active');
       const paid = invoiceEventOf('invoice.paid', sub, 'paid');
+      if (created) paid.created = created;
       expect(await onBillingEvent(paid, provisioning())).toBe(true);
     };
 
@@ -937,6 +964,17 @@ describe('an event whose work failed or is still running', () => {
     first.write();
     expect(await first.run).toBe(true);
     expect(await pastDueOf(one.tenantId)).toBeNull();
+
+    // The same, and the payment's event is not newer than what is known (`created` has whole seconds):
+    // it leaves no trace, so only the look after the write sees that it was paid.
+    const same = await paidSignup(2);
+    const before = invoiceEventOf('invoice.paid', same.sub, 'paid');
+    expect(await onBillingEvent(before, provisioning())).toBe(true);
+    const crossed = await judgedNotWritten(same.sub);
+    await pays(same.sub, crossed.failed.data.object.id, before.created);
+    crossed.write();
+    expect(await crossed.run).toBe(true);
+    expect(await pastDueOf(same.tenantId)).toBeNull();
 
     // The other order: the clock is written, then the payment comes and clears it.
     const two = await paidSignup(2);
@@ -1009,16 +1047,27 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toBeNull();
   });
 
-  it('a payment asks Stripe nothing while no clock runs, and clears nothing when more is open than was read', async () => {
+  it('a payment asks Stripe nothing while no clock runs, and an invoice that is owed holds the clock from whichever page of the list it is on', async () => {
     const { tenantId, sub } = await paidSignup(2);
     let lists = 0;
-    const answering = (more: boolean) => {
+    /** The open invoices of the subscription as pages of one; `true`: its payment was tried. */
+    const answering = (pages: boolean[]) => {
       const invoices = new Proxy(rig.stripe.invoices, {
         get: (t, k) =>
           k === 'list'
-            ? async () => {
+            ? async (asked: { status?: string; starting_after?: string }) => {
                 lists++;
-                return { object: 'list', data: [], has_more: more };
+                if (asked.status !== 'open') return { object: 'list', data: [], has_more: false };
+                // None shown and more said to be there: no answer.
+                if (pages.length === 0) return { object: 'list', data: [], has_more: true };
+                const at = asked.starting_after ? Number(asked.starting_after.slice(3)) + 1 : 0;
+                const one = {
+                  id: `in_${at}`,
+                  status: 'open',
+                  attempted: pages[at],
+                  due_date: null,
+                };
+                return { object: 'list', data: [one], has_more: at < pages.length - 1 };
               }
             : Reflect.get(t, k),
       });
@@ -1028,44 +1077,50 @@ describe('an event whose work failed or is still running', () => {
       return { ...provisioning(), stripe };
     };
     expect(
-      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering(false)),
+      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([true])),
     ).toBe(true);
     expect(lists).toBe(0);
     await platformApi('migrator').billing_set_past_due(tenantId, new Date(Date.now() - 86_400_000));
     const since = await pastDueOf(tenantId);
-    // More open invoices than one read shows: not known to be settled, so the clock runs on.
-    expect(await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering(true))).toBe(
-      true,
-    );
-    expect(lists).toBe(1);
+    // The one that is owed is on the second page: every page is read, and the clock runs on.
+    expect(
+      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([false, true])),
+    ).toBe(true);
+    expect(lists).toBe(3);
+    expect(await pastDueOf(tenantId)).toEqual(since);
+    await expect(
+      onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([])),
+    ).rejects.toThrow('stopped before its end');
     expect(await pastDueOf(tenantId)).toEqual(since);
     expect(
-      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering(false)),
+      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([false, false])),
     ).toBe(true);
     expect(await pastDueOf(tenantId)).toBeNull();
   });
 
-  it('an invoice that names no subscription changes no clock', async () => {
+  it('an invoice that names no subscription is judged by itself, and its payment says nothing about a subscription that is overdue', async () => {
     const { tenantId, sub } = await paidSignup(2);
     const customer = rig.mock.state.subscriptions.get(sub)?.customer;
-    // A one-off invoice of the tenant's customer, made by hand at Stripe, that failed.
-    const failed = buildEvent('invoice.payment_failed', {
-      ...fixture('invoice.payment_failed').data.object,
-      customer,
-      parent: null,
-    });
-    expect((await rig.post(failed)).status).toBe(200);
+    /** A one-off invoice of the tenant's customer, made by hand at Stripe, held there with `status`. */
+    const oneOff = (type: 'invoice.payment_failed' | 'invoice.paid', status: 'open' | 'paid') => {
+      const id = `in_${crypto.randomUUID().replaceAll('-', '')}`;
+      const invoice = { ...fixture(type).data.object, id, customer, parent: null };
+      rig.mock.state.invoices.set(id, { ...structuredClone(invoice), status, attempted: true });
+      return buildEvent(type, invoice);
+    };
+    // Its failure comes late, after it was paid: no clock.
+    expect((await rig.post(oneOff('invoice.payment_failed', 'paid'))).status).toBe(200);
     expect(await pastDueOf(tenantId)).toBeNull();
-    // And one that was paid clears no clock of the subscription.
+    // It is still open after a try: the customer owes it, and the clock starts.
+    const failed = oneOff('invoice.payment_failed', 'open');
+    expect((await rig.post(failed)).status).toBe(200);
+    expect(await pastDueOf(tenantId)).toEqual(new Date(failed.created * 1000));
+    // A one-off invoice that was paid clears no clock while the subscription is overdue.
+    Object.assign(rig.mock.state.invoices.get(failed.data.object.id) ?? {}, { status: 'paid' });
     await rig.mock.renew(sub, 'failed');
     const since = await pastDueOf(tenantId);
     expect(since).not.toBeNull();
-    const paid = buildEvent('invoice.paid', {
-      ...fixture('invoice.paid').data.object,
-      customer,
-      parent: null,
-    });
-    expect((await rig.post(paid)).status).toBe(200);
+    expect((await rig.post(oneOff('invoice.paid', 'paid'))).status).toBe(200);
     expect(await pastDueOf(tenantId)).toEqual(since);
   });
 

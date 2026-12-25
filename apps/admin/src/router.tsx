@@ -1,29 +1,38 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  redirect,
+} from '@tanstack/react-router';
 import {
   errorCode,
   meQuery,
-  plansQuery,
   queryClient,
   staffRolesQuery,
   staffUsersQuery,
   tenantQuery,
 } from './api';
+import { policiesQuery } from './routes/billing-policies/queries';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
 import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
+import { validateLimitsSearch } from './routes/limits/queries';
 import { OperationsPage } from './routes/operations/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
+import { validatePresetsSearch } from './routes/setting-presets/queries';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
 import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
+import { offersQuery, validateTrialsSearch } from './routes/trials/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { LoginPage } from './views/login';
@@ -33,7 +42,7 @@ import { StaffShell } from './views/shell';
 import { StaffLayout } from './views/staff/layout';
 import { RolesPage } from './views/staff/roles';
 import { UsersPage } from './views/staff/users';
-import { TenantPage } from './views/tenants/detail';
+import { TenantPage, validateTenantSearch } from './views/tenants/detail';
 import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 import { overridesQuery } from './views/tenants/overrides-query';
 
@@ -109,17 +118,21 @@ const tenantsRoute = createRoute({
 const tenantRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants/$tenantId',
+  // `?tab=`. Typed as no search of its own, as `/trials` is.
+  validateSearch: validateTenantSearch as (raw: Record<string, unknown>) => object,
   // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
   gcTime: 0,
+  // A tab chosen on the page changes only the search, which runs no loader: it asks for its own data.
   loader: ({ params }) =>
     loadAll([
       loadFresh(tenantQuery(params.tenantId)),
       loadFresh(overridesQuery(params.tenantId)),
-      loadFresh(plansQuery()),
+      loadFresh(plansListQuery()),
     ]),
   component: function Tenant() {
     const { tenantId } = tenantRoute.useParams();
-    return <TenantPage tenantId={tenantId} />;
+    const { tab } = validateTenantSearch(tenantRoute.useSearch() as Record<string, unknown>);
+    return <TenantPage tenantId={tenantId} tab={tab} />;
   },
 });
 
@@ -213,6 +226,57 @@ const planRoute = createRoute({
   },
 });
 
+const billingPoliciesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/billing-policies',
+  gcTime: 0,
+  loader: () => loadAll([loadFresh(policiesQuery())]),
+  // Its code is loaded when the page is opened, together with its data.
+  component: lazyRouteComponent(
+    () => import('./routes/billing-policies/page'),
+    'BillingPoliciesPage',
+  ),
+});
+
+const trialsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/trials',
+  // Typed as no search of its own: the router's types merge the search of every route, and
+  // `status` of the offers is not the `status` of the tenants list. The page reads it through
+  // `validateTrialsSearch`.
+  validateSearch: validateTrialsSearch as (raw: Record<string, unknown>) => object,
+  gcTime: 0,
+  // On entry only: a filter that is chosen on the page is asked for by the page.
+  loader: ({ cause, location }) =>
+    cause === 'stay'
+      ? undefined
+      : loadAll([
+          loadFresh(offersQuery(validateTrialsSearch(location.search as Record<string, unknown>))),
+          loadFresh(plansListQuery()),
+        ]),
+  component: lazyRouteComponent(() => import('./routes/trials/page'), 'TrialsPage'),
+});
+
+const limitsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/limits',
+  // Typed as no search of its own, as `/trials` is. No loader: a role without `usage.read` asks
+  // for nothing, and the page itself asks.
+  validateSearch: validateLimitsSearch as (raw: Record<string, unknown>) => object,
+  component: lazyRouteComponent(() => import('./routes/limits/page'), 'LimitsPage'),
+});
+
+const settingPresetsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/setting-presets',
+  // `?preset=`. Typed as no search of its own, as `/trials` is. No loader: the page asks.
+  validateSearch: validatePresetsSearch as (raw: Record<string, unknown>) => object,
+  component: lazyRouteComponent(
+    () => import('./routes/setting-presets/page'),
+    'SettingPresetsPage',
+  ),
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -281,6 +345,10 @@ export const router = createRouter({
       plansRoute,
       designRoute,
       planRoute,
+      billingPoliciesRoute,
+      trialsRoute,
+      limitsRoute,
+      settingPresetsRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,

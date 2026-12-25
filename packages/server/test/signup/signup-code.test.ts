@@ -7,10 +7,11 @@ import { createHash, createHmac } from 'node:crypto';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkSignupCode,
   clientAddressHash,
+  proxiedClientIp,
   SIGNUP_CODE_ATTEMPTS,
   sendSignupCode,
 } from '../../src/auth/index.ts';
@@ -168,12 +169,68 @@ describe('the network-address hash of signup_mark_trial', () => {
     clientAddressHash(new Headers(forwarded ? { 'x-forwarded-for': forwarded } : {}));
   const hmac = (text: string) => createHmac('sha256', authSecret()).update(text).digest('hex');
 
-  it('is the HMAC under AUTH_SECRET of the first forwarded address, never the address', () => {
-    expect(hash('203.0.113.7, 10.0.0.1')).toBe(hmac('203.0.113.7'));
-    expect(hash('203.0.113.7')).toBe(hash('203.0.113.7, 198.51.100.2'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is the HMAC under AUTH_SECRET of the address our proxy wrote, never the address', () => {
+    // What stands before the entry of our own proxy is what the caller sent: it counts for nothing.
+    expect(hash('10.0.0.1, 203.0.113.7')).toBe(hmac('203.0.113.7'));
+    expect(hash('203.0.113.7')).toBe(hash('198.51.100.2, 203.0.113.7'));
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '2');
+    expect(hash('198.51.100.2, 203.0.113.7, 10.0.0.1')).toBe(hmac('203.0.113.7'));
+    vi.unstubAllEnvs();
+    // One subscriber holds a whole /64 of IPv6.
+    expect(hash('2001:db8:1:2::5')).toBe(hash('2001:DB8:1:2:ffff::9'));
+    expect(hash('2001:db8:1:2::5')).not.toBe(hash('2001:db8:1:3::5'));
     expect(hash('203.0.113.7')).not.toBe(hash('203.0.113.8'));
     expect(hash('203.0.113.7')).not.toContain('203.0.113.7');
     expect(hash('203.0.113.7')).not.toBe(createHash('sha256').update('203.0.113.7').digest('hex'));
     expect(hash()).toBe(hmac('no-trusted-ip'));
+  });
+
+  /** Headers whose address no proxy of ours wrote: the caller chose what stands there. */
+  const CHOSEN: [string, string, Record<string, string>][] = [
+    ['x-real-ip alone', '', { 'x-real-ip': '9.9.9.9' }],
+    [
+      'a blank x-forwarded-for and x-real-ip',
+      '',
+      { 'x-forwarded-for': '', 'x-real-ip': '9.9.9.9' },
+    ],
+    ['blank entries only and x-real-ip', '', { 'x-forwarded-for': ' , ,', 'x-real-ip': '9.9.9.9' }],
+    ['forwarded of RFC 7239', '', { forwarded: 'for=9.9.9.9', 'x-real-ip': '9.9.9.9' }],
+    ['an edge header nobody configured', '', { 'cf-connecting-ip': '9.9.9.9' }],
+    ['the configured edge header missing', 'cf-connecting-ip', { 'x-real-ip': '9.9.9.9' }],
+    [
+      'the configured edge header blank',
+      'cf-connecting-ip',
+      { 'cf-connecting-ip': ' ', 'x-real-ip': '9.9.9.9' },
+    ],
+    [
+      'forwarded configured as the edge header, which is ignored',
+      'forwarded',
+      { forwarded: '9.9.9.9', 'x-real-ip': '9.9.9.9' },
+    ],
+  ];
+  it.each(CHOSEN)('%s: no address, the one count of all such requests', (_name, edge, headers) => {
+    vi.stubEnv('CLIENT_IP_HEADER', edge);
+    expect(proxiedClientIp(new Headers(headers))).toBeNull();
+    expect(clientAddressHash(new Headers(headers))).toBe(hmac('no-trusted-ip'));
+  });
+
+  it('what our proxies wrote counts whatever x-real-ip says, and x-real-ip only when it is the edge header', () => {
+    const told = { 'x-forwarded-for': '1.2.3.4, 203.0.113.7', 'x-real-ip': '9.9.9.9' };
+    expect(clientAddressHash(new Headers(told))).toBe(hmac('203.0.113.7'));
+    vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
+    // The edge header is missing: the chain is still ours.
+    expect(clientAddressHash(new Headers(told))).toBe(hmac('203.0.113.7'));
+    expect(clientAddressHash(new Headers({ ...told, 'cf-connecting-ip': '198.51.100.2' }))).toBe(
+      hmac('198.51.100.2'),
+    );
+    vi.stubEnv('CLIENT_IP_HEADER', ' X-Real-IP ');
+    const headers = new Headers({ 'x-real-ip': '198.51.100.2' });
+    expect(clientAddressHash(headers)).toBe(hmac('198.51.100.2'));
+    // The request's own headers stay as they are.
+    vi.stubEnv('CLIENT_IP_HEADER', '');
+    proxiedClientIp(headers);
+    expect(headers.get('x-real-ip')).toBe('198.51.100.2');
   });
 });

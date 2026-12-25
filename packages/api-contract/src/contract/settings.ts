@@ -2,7 +2,7 @@
 // autobuild/SPEC.md Q37.123, Q37.125). A workspace administrator (grant `customize`) reads a
 // module's declared settings with the value in force and the layer it comes from (default, the
 // tenant's preset, the tenant's own value), and sets or resets a setting that is
-// `tenantEditable`. The tenant always comes from the request. This package does not import
+// `tenantEditable`; `list` names the modules there are. The tenant always comes from the request. This package does not import
 // `@erp/settings-registry`: a setting's field description and every value are plain JSON here.
 //
 // Errors: an unknown module or key `NOT_FOUND`; a setting a tenant may not change `FORBIDDEN`
@@ -80,8 +80,24 @@ export const moduleSettingIssueSchema = z.object({
   codes: z.array(z.string()),
 });
 
+/** A module that declares settings, as `settings.module.list` answers it. */
+export const settingsModuleSchema = z.object({
+  module: z.string(),
+  /** How many settings the module declares. */
+  settings: z.number().int(),
+  /** How many of them a workspace administrator may change (`tenantEditable`). */
+  editable: z.number().int(),
+});
+
 export const settings = {
   module: {
+    /**
+     * The modules `get` answers for, in the order of the registry (by name), each with two counts.
+     * The same answer for every workspace: no stored value is read.
+     */
+    list: procedure({ ...admin, effect: 'read' }).output(
+      z.object({ modules: z.array(settingsModuleSchema) }),
+    ),
     /**
      * A module's settings in declaration order, each with its value, source, inherited value,
      * the tenant's own row and the version a write must name; `hash` changes exactly when a
