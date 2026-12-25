@@ -80,7 +80,7 @@ describe('later', () => {
     const chunk = deferred<{ offset: number }>();
     const load = vi.fn(() => chunk.promise);
     const layer = later(load);
-    const { hook, call } = layer(make);
+    const { hook, call } = layer(make, () => true);
     const probe = draw(hook('useCount'));
     expect(load).not.toHaveBeenCalled();
     await probe.show();
@@ -92,7 +92,7 @@ describe('later', () => {
     await probe.press();
     expect(host.textContent).toBe('12');
     // A layer built anew (another answer of `me`) is there at once.
-    const again = draw(layer(make).hook('useCount'));
+    const again = draw(layer(make, () => true).hook('useCount'));
     await again.show();
     expect(host.textContent).toBe('10');
     expect(load).toHaveBeenCalledTimes(1);
@@ -100,7 +100,7 @@ describe('later', () => {
   });
 
   it('loaded by a call first, a hook drawn after it does not suspend', async () => {
-    const { hook, call } = later(async () => ({ offset: 5 }))(make);
+    const { hook, call } = later(async () => ({ offset: 5 }))(make, () => true);
     await expect(call('add')(1, 1)).resolves.toBe(7);
     // Drawn at once, not in a later turn: a suspended block would show its loading state.
     act(() =>
@@ -109,13 +109,27 @@ describe('later', () => {
     expect(host.textContent).toBe('5');
   });
 
+  it('a call pressed before the layer was there is not made once somebody else is signed in', async () => {
+    const chunk = deferred<{ offset: number }>();
+    const made = vi.fn(make);
+    let isTheirs = true;
+    const { call } = later(() => chunk.promise)(made, () => isTheirs);
+    const sum = call('add')(1, 2);
+    const told = call('add', ({ noAnswer }) => (noAnswer ? 1 : 0))(1, 2);
+    isTheirs = false;
+    chunk.resolve({ offset: 10 });
+    await expect(sum).rejects.toMatchObject({ noAnswer: false });
+    await expect(told).resolves.toBe(0);
+    expect(made).not.toHaveBeenCalled();
+  });
+
   it('a failed load fails the block and the call, and is tried again after a while', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const load = vi
       .fn<() => Promise<{ offset: number }>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValue({ offset: 1 });
-    const { hook, call } = later(load)(make);
+    const { hook, call } = later(load)(make, () => true);
     const probe = draw(hook('useCount'));
     await probe.show();
     expect(host.textContent).toBe('failed');
@@ -136,7 +150,7 @@ describe('later', () => {
       .fn<() => Promise<{ offset: number }>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValue({ offset: 1 });
-    const useCount = later(load)(make).hook('useCount');
+    const useCount = later(load)(make, () => true).hook('useCount');
     const registry = createRegistry();
     registry.register(
       defineBlock({

@@ -3,6 +3,7 @@
 import type { InboxAttempt, InboxDraft, InboxMessageItem, KeyedType } from '@erp/blocks';
 import { hashKey, type QueryKey } from '@tanstack/react-query';
 import type { AheadInput } from '../ahead.ts';
+import type { OwnCache } from '../cache.ts';
 import type { InboxApi } from '../inbox.ts';
 import { inboxPrefix, inboxReplyKey, inboxTimelineKey } from '../keys.ts';
 import { asked } from '../live/attempts.ts';
@@ -20,6 +21,8 @@ export const NO_DRAFT: InboxDraft = { text: '', conversationId: null, template: 
 
 interface InboxLayerInput extends AheadInput {
   inbox: InboxApi;
+  /** What a late answer writes into: nothing once somebody else is signed in. */
+  cache: OwnCache;
   memory: Memory;
   /** As the hook drawn last found them: a write is no hook and cannot ask the page. */
   types(): InboxTypes;

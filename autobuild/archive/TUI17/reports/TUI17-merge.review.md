@@ -1,87 +1,164 @@
-# TUI17, review of the merge of main (c4f5e9277: track e2318f1ce, main 1a4435b2d)
-
 Reviewer: an independent Claude session that did not see the work (docs/REQUIREMENTS.md section 12).
 
-The merge itself is right: nothing of main and nothing of the track was lost. Two faults showed when both ran together, and two gaps in the tests of the seed. All four are repaired here. One thing stays open: five browser tests of the device copy are red, on main alone as well.
-Nothing is committed. No frozen contract file changed.
+# Review of the merge 8cb2ed4a7 (main 3ba862cac into the inbox and meetings track) and of the touch rule
 
-## Found and repaired
+**Verdict: not approved.** The merge itself lost no line of main or of the track, and the memory for typed text is right. But the
+inbox and meetings writes do not follow main's rule of repairs 4: they put late rows into the next user's cache and repeat or make
+calls in the next user's session. Findings 1 to 3 need a repair; the others can follow.
 
-1. **Medium, made by the merge: a browser test of main was red every time.** `e2e/extras/puck.spec.ts`, "drag a text block above the first block of the dashboard" (3 of 3 runs red). The visual editor now offers 14 kinds of block instead of 11, so "Text", the last of the list, begins at 934 px while the editor ends at 794. The list scrolls; the test pressed beside it. The product is right, the test was not: it now scrolls the list to "Text" as a person would, and asks that "Text" is wholly and the first block at least partly on the screen before it drags. No assertion was dropped. Green 2 of 2 alone and in the full run.
-2. **Medium, of the track, not of the merge: on a phone, a lead opened a second time from a scrolled list showed its beginning,** with the newest message behind the reply (Tomasz on the seeded acme: message at 783 to 883 px, reply from 587). A conversation that was kept is drawn at once, while the browser still stands where the list was scrolled to. `useOpenAtEnd` took that for a scroll of the member and gave up. The phone test never saw it, because its lead needs no scrolling with eight leads.
-   Repair: `open-at-end.ts` counts the place from the top of the page when the conversation is drawn at once. Tests: three new ones in `open-at-end.test.tsx` (the fault; a member who scrolled while it was read; a page with much above it), and the phone test in `e2e/inbox.spec.ts` now goes back to a scrolled list. With the old code the first new one and the phone test are red.
-3. **Low: main's features of globex had no test.** Without `ai.builder` and `records.formulas` in the seed, every test stayed green.
-4. **Low: acme's generic records had no real test.** With them made after all, only the phone test went red, and only through fault 2.
-   Repair of 3 and 4: the existing test "sign-in works and me.get returns the tenant" in `e2e/smoke.spec.ts` now also asks that acme and globex have the features the seed gives only to them, and that generic records of the four types of the inbox and the meetings are in globex and not in acme. About 1.3 s more; no new browser test, so the floors of S20 stay as planned.
+## Findings
 
-## Planted faults, each taken out again
+### 1. High: a late row of the user before lands in the next user's record cache
+`packages/runtime/src/data/inbox/changes.ts:33` and `:39` call `replaceRow(client, …)` on the raw client, not on `ownCache(client)`.
+The `records` keys name no user, so the user id in the inbox keys does not help here.
 
-| Fault | Caught by |
-| --- | --- |
-| tenant `basic` on the plan `standard` | `e2e/extras/csv.spec.ts`, `pdf.spec.ts` ("a workspace without the feature"); no test of `tools/seed` |
-| gallery without `design.packs` | `e2e/design-pickers.spec.ts` |
-| globex without `ai.builder` | nothing before; now `e2e/smoke.spec.ts` |
-| acme's generic records of the four inbox types made | by accident before (see 4); now `e2e/smoke.spec.ts` |
-| acme's second override replaces the first (the inbox features are gone) | `e2e/smoke.spec.ts`, as it is now |
-| import rule without `dates` of the formula package (track) | `pnpm check:imports` |
-| import rule without `@erp/intake` for the server (main) | `pnpm check:imports` |
+Scenario: Ada assigns a lead (or sets a conversation's state) on a slow line. Ben, of the same workspace, signs in in another tab and
+`me` names him. Ada's answer comes. Her row, with the fields and the record her rights show, is now in Ben's cache under `recordKey`,
+and in each of his cached lists that holds that id. The invalidation that follows re-reads only what is on screen; an unobserved
+entry stays until it is opened or collected, and is drawn first then. The row of a `CONFLICT` (`current`) takes the same way.
+Main's own writes use `ownCache` for exactly this.
 
-## Judged and found right
+Reproduced for `assignLead` and `setStatus`: `getQueryData(recordKey(…))` was undefined after the sign-in and held the row after the
+late answer. The conflict branch and `assign` (which shares `change`) were only read.
 
-- **The eight files both sides changed.** Each difference to main is the track's and each difference to the track is main's. The two catalogs hold every key of both sides with its text and no other (compared key by key). In `tools/seed/index.mjs` the plan `basic`, its tenant and the features for globex and the gallery are there, beside the inbox demo and the names. No other file differs from the side that changed it.
-- **The assistant's table `SCREEN_REFS`.** It needs no row for the three new blocks: `SCREEN_BLOCKS` does not name them, so the assistant can put none of them on a screen, and `screens.test.ts` holds table and catalogue together. That file, the engine of experiments and the lint rules were already in the track before this merge; main changed none of them since.
-- **The builder's AI help** is on in globex only, and offers only blocks whose feature is on: none of the inbox or the meetings there.
-- **The formula editor** adds texts and a provider around the builder; the track's blocks and pages do not touch it.
-- **Record counts.** On a new database: acme 80 generic records, 84 messages, 2 meetings; globex and basic 120 each; gallery 30. The second run makes nothing. The tests that main moved from globex to basic and the gallery hold.
-- **Size of the shell:** 321.65 kB against 319.62 kB of main 1a4435b2d, measured the same way: 2.03 of the 4 kB allowed. Read before repair 2, whose file is not in the shell. For S20 the limit at this main is 323.62 kB (its brief still says 323.4).
+### 2. High: three inbox writes are repeated in the next user's session
+`packages/runtime/src/data/inbox/changes.ts:123` (`assignLead`), `inbox/sending.ts:270` (`retry`, whose callback always answers true,
+`:275`) and `inbox/sending.ts:299` (`markRead`) use `repeated` without a check of whose client it is; its default is "go on"
+(`live/attempts.ts:81`). Main's rule (`writeRetryOf`, `maySend: cache.mine`) is "never once somebody else has signed in: it would be
+sent in their name".
 
-## Open
+Scenario: Ada assigns a lead and the call ends without an answer. Ben signs in within the 0.5 s or 1 s pause. The repeat goes out
+with Ben's session: the assignment, the customer message sent again, or the read mark is Ben's act, also in the audit log.
 
-- **For the keeper of main: five browser tests of the device copy are red, on pure main 1a4435b2d as well,** so neither the merge nor the track is the cause.
-  - `e2e/device/warm-start.spec.ts`, all three: in the full run, alone, and twice on main. The entry `config` never reaches the copy (45 s).
-  - `e2e/device/wipe.spec.ts` 267 (180 s) and 285 ("an empty device copy"): in the full run and on main; not run alone on this branch.
-  - What is known: lists are stored; `me` and `config` were not within 12 s in a probe on main. The configuration is 57 kB, so no size limit. A built `apps/client/dist` is not the cause.
-  - Not known: the cause, and whether it is this machine (no internet here) or main. S20 runs these tests.
-- **Red once on its time limit:** `e2e/device/settings.spec.ts` "the admin keeps nothing on devices", at its 30 s in the full run; run once more it passed in 20.0 s (20.5 s on main).
-- **Low:** the test of a wrong plan for `basic` is only in the browser suite.
+Reproduced for all three: a second call was made after `me` named the next user. `send` is right (one call), because it asks whether
+its attempt is still kept.
 
-## Changed files
+### 3. Medium: a booking pressed by the user before can be made anew in the next user's name
+`packages/runtime/src/data/meetings/access.ts:276`: `if (earlier && isCancelled(row)) return book(meeting)` does not ask whether the
+client is still this user's. In `book` the guarded memory writes nothing, but the call is sent.
 
-- `packages/blocks/src/blocks/inboxConversation/open-at-end.ts`
-- `packages/blocks/test/inboxConversation/open-at-end.test.tsx`
-- `e2e/inbox.spec.ts`
-- `e2e/extras/puck.spec.ts`
-- `e2e/smoke.spec.ts`
-- `autobuild/reports/TUI17-merge.review.md`
+Scenario: Ada's booking got no answer, was in fact stored, and was cancelled since. She presses again; while that call is under way
+Ben signs in. The answer says "cancelled", and a new booking with a new `commandId` goes out in Ben's session, for Ada's customer.
+Reproduced: two `schedule.book` calls, the second after the sign-in. It needs a rare order of events, hence medium.
 
-## What was run
+### 4. Low: the next user's press on an AI draft can be answered by the press of the user before
+`packages/runtime/src/data/inbox/drafts.ts:91`: the name given to `once` is `draft <messageId>`, without tenant and user (`retry`
+and `cancel` have both).
 
-All in this worktree through the side network and its own database (7722776204609520497), one after the other. "After" means with the repairs.
+Scenario: Ada presses "discard" and the answer is slow. Ben signs in and approves the same draft with his own words. He gets Ada's
+promise; `approveDraft` is never called. Reproduced: 0 calls of `approveDraft`.
 
-| Command | Result |
-| --- | --- |
-| `pnpm typecheck` | 48 of 48; run anew with an empty cache, since the first run was only replayed from the cache shared between worktrees. After: 48 of 48 |
-| `pnpm lint`, `pnpm check` | exit 0 before and after |
-| `packages/server/test/assistant/screens.test.ts` | 317 passed |
-| `tools/seed` | 47 passed; after, with `packages/blocks/test/inboxConversation`: 156 passed |
-| `pnpm seed`, twice, and once more after | `basic` got its 120 records the first time, nothing new the second and third |
-| `pnpm test --project browser packages/blocks packages/runtime packages/i18n apps/client packages/builder` | 3,999 passed, before the repairs |
-| `packages/blocks/test/inboxConversation packages/runtime/test/inbox` | after: 638 passed |
-| node tests of `packages/server/test/{assistant,inbox,schedule}`, `packages/config/test/templates`, `isolation/inbox` and `isolation/schedule` | 1,847 passed |
-| node tests of `procedures/inbox*` and `schedule*`, `ai`, `ai-eval`, `intake`, `billing-stage`, `crm-template-reach`, the permission matrix, `contract.test.ts` of the API, `tools/ai`, `tools/dev`, the KPI of intake, the formula editor | 17,423 passed |
-| `pnpm test:e2e` for inbox, crm, home, navigation, rtl, design-pickers, csv, pdf, puck, admin/tenants, blocks-calendar, builder-gates, builder-page, dialog-place, a11y/inbox | 44 passed, 1 failed (fault 1) |
-| `pnpm test:e2e`, the whole suite, after | 193 passed, 6 failed, all in `e2e/device` (see "Open"); 38.5 minutes |
-| `e2e/device` on a copy of pure main 1a4435b2d | warm-start 3 of 3 red, twice; wipe 2 of 7 red; settings green |
-| `pnpm bundle:report`, here and on that copy | 321.65 and 319.62 kB |
+### 5. Low: nothing tests that `stack.mjs` uses the key rules it imports
+`tools/dev/stack.mjs:88`, `:108`, `:179`, `:203`. The behaviour is right today (table below), but the tests call `secretsEnv` and read
+`NO_CLIENT_KEYS` by themselves; of `stack.mjs` they read only the names. Four planted faults stayed green (D3 to D6).
 
-Twelve repeats of the phone test on one database were 11 times red. That says nothing: each run adds a message to the same lead, which the test does not expect.
+Scenario: a later merge drops `...NO_CLIENT_KEYS` at the admin API or the staff worker. With `ADS_MANAGER_PRIVATE_KEY` in the shell,
+the staff worker gets the private key and no test says so; the admin API refuses to start. The gap for `NO_CLIENT_KEYS` was on main
+before; the one for `secretsEnv` came with the track.
 
-## What was read
+### 6. Low: nothing tests that a tap reads what the touch rule leaves out
+`packages/runtime/src/nav/prefetch.ts:185` (`loadPage`). The comment at `prefetchPage` promises "its tap reads what is left". With
+`cannotHover()` also passed in `loadPage` all tests stay green (T4).
 
-- The differences of the eight common files in both directions; main's changes to `e2e`, `apps`, the builder, the seed, `features.ts` and the packages' lists; the files of the track's change by name, and of its code: the three blocks' definitions and settings, `open-at-end.ts`, `scroll.ts`, `opened.ts`, `keys.ts`, `cache.ts`, the provider's additions.
-- `tools/seed`: `index.mjs`, `inbox-demo.mjs`, `platform.mjs` and the tests of the CRM seed, the inbox demo and the gallery.
-- `screen-refs.ts`, the first part of `screens.test.ts`, `builder-help.ts` where it uses features; the specs named above and `e2e/device/helpers.ts`; the reviews of S17b and S19 in part, the brief of S20.
+Scenario: somebody moves the rule into `startPage`. On a phone the inbox then opens without its read ahead and shows a second loading
+state, which is what `ahead` was made to avoid.
 
-## Not checked
+### 7. Note: a listener of `onClientLeft` that throws stops the change of user half way
+`packages/runtime/src/data/cache.ts:492` has no `try`, unlike `clearRuntimeCache`. After a throw the waiting writes stay and
+`onOwner` / `onOtherUser` are not told, so the screen of the user before would stay. The one listener there today does not throw.
+Read only.
 
-The full `pnpm verify`, K1, K2 (by order) and the other KPIs; the node and isolation tests not named above; main's intake code line by line; Safari, a real phone, a screen reader; the scroll of repair 2 above a bottom bar or in a window of a page; the device tests on the track before the merge and on another machine; the drag of fault 1 on pure main (that it passes there follows from the measured heights, it was not run).
+## What was asked, and the answer
+
+- **Lines of main lost or weakened:** none in the eight files. The two changes in `tools/dev` move the client API's key from its
+  `extra` into `secretsEnv`; the result is the same. **Lines of the track lost:** none.
+- **Order of listeners:** right. `empty` drops the queries, then tells `onClientLeft`, before `onOwner` and `onOtherUser`; React hears
+  of both in one tick, and `key={tenure}` mounts everything anew.
+- **Import order of `memory.ts`:** it does not matter. The module registers when it loads, and no store can exist before that.
+- **Snapshots:** `useMemory` gives the stored value itself, so it is stable; after the emptying it gives undefined.
+- **Late writes to the memory:** `set` compares the tenure and drops them. Coming back as the first user is another tenure, so
+  nothing of the first time returns.
+- **Late writes to the inbox and meetings entries of the query cache:** `changePages`, `takeNewest` and the setters for reply options and
+  conversations change only what exists, under keys with the user id; reads under way are aborted with their query. The hole is the
+  `records` keys (finding 1).
+- **The two changed tests:** right, not weakened. "Nothing of the user before is held" includes typed text, so "gone" is the stricter
+  expectation; both turn red when the emptying is taken out (M2, C1). In the meetings test the refused poll had to go because the
+  client is now emptied before that poll is due: the lever would have hit the next member's own read.
+- **Touch rule:** followed through every caller. `RuntimeShell` (pointer and focus) passes nothing and gets the rule; `warmApp` passes
+  `wide`; `loadPage` (only `apps/client/src/page-data.ts`) always reads all. `nodesOf` no longer reads for blocks inside a hidden one
+  or one whose feature is off, which are not drawn. No defect found.
+
+### Who gets which key in the local stack
+Taken by running each version of `stack.mjs` with `spawn`, `spawnSync` and `fetch` replaced by stubs (nothing was started) and both
+keys set in the shell.
+
+| Process or step | Secrets key: track | main | merge | Ads key: track | main | merge |
+|---|---|---|---|---|---|---|
+| client API | yes | yes | yes | yes | yes | yes |
+| worker | yes | no | yes | yes | yes | yes |
+| seed | yes | no | yes | yes | yes | yes |
+| admin API | no | no | **no** | yes | no | **no** |
+| staff worker | no | no | **no** | yes | no | **no** |
+| portal API, migrations, stand-ins, both Vite apps | no | no | no | yes | yes | yes |
+
+The worker's new key matches `docs/RUNBOOK.md:613`. The ads key still reaches the last row from the shell, as on main.
+
+## Planted faults
+
+Each was restored with `git checkout`.
+
+| Fault | Red |
+|---|---|
+| C1 `cache.ts`: `empty` tells no `onClientLeft` listener | live/memory (2), inbox/kept, meetings/kept |
+| C2 `cache.ts`: `clearRuntimeCache` calls no listener | data/cache-cleared and others, 9 in all |
+| C3 `cache.ts`: `leaveTo` does not empty | data/owner, live/memory, shell-other-user (2) |
+| C4 `cache.ts`: `ownCache.setQueryData` without `mine()` | data/owner (4) |
+| I1 `index.ts`: export `leaveTo` lost | another-user, offline-start and others, 13 in all |
+| I2 `index.ts`: export `onRuntimeCacheCleared` lost | data/cache-cleared (7) |
+| I3 `index.ts`: export `useOwnerOf` lost | shell-other-user, offline-start, 7 in all |
+| I4 `index.ts`: type export `InboxApi` lost | **none**; nobody imports it from there, so no harm |
+| M1 `memory.ts`: late write allowed | live/memory (2) |
+| M2 `memory.ts`: not emptied for another user | live/memory (2), inbox/kept, meetings/kept |
+| M3 `memory.ts`: emptied, but the screen not told | live/memory (2) |
+| M4 `memory.ts`: not emptied at sign-out | live/memory, inbox/kept, meetings/kept |
+| P1 provider: `key={tenure}` lost | data/owner (2) |
+| P2 provider: does not follow `onOtherUser` | data/owner (2), shell-other-user |
+| A1 `api.ts`: the shell's client does not follow `onOtherUser` | shell-other-user (3) |
+| D1 `lib.mjs`: the staff worker gets the secrets key | secrets-env (2) |
+| D2 `lib.mjs`: the worker gets none | secrets-env (2) |
+| D3 `stack.mjs`: `start` without `secretsEnv` | **none** (finding 5) |
+| D4 `stack.mjs`: admin API without `NO_CLIENT_KEYS` | **none** (finding 5) |
+| D5 `stack.mjs`: staff worker without `NO_CLIENT_KEYS` | **none** (finding 5) |
+| D6 `stack.mjs`: `step` without `secretsEnv` | **none** (finding 5) |
+| D7 `lib.mjs`: `NO_CLIENT_KEYS` without the ads key | ads-manager-key |
+| T1 `prefetch.ts`: touch rule off | render/prefetch |
+| T2 `prefetch.ts`: `wide` ignored | nav/ahead, nav/warm |
+| T3 `warm.ts`: not `wide` | nav/warm |
+| T4 `prefetch.ts`: `loadPage` follows the touch rule too | **none** (finding 6) |
+| T5 `prefetch.ts`: a hidden block no longer hides those inside it | nav/ahead |
+| T6 `prefetch.ts`: rule turned round | nav/ahead (2), render/prefetch |
+
+The faults ran against the suites that belong to them, not the whole set: C, I, M, P and A against runtime `data`, `live`,
+`offline-app`, both `kept` files and the client's `another-user`, `shell-other-user` and `offline-start`; D against `tools/dev` and
+`tools/test/ads-manager-key`; T against runtime `nav` and `render/prefetch`, T4 also against the client's `page-data*`.
+"None" means none of those.
+
+## What I ran
+
+- `pnpm test packages/runtime apps/client tools/dev`: first run 1 failed, 2761 passed. The failure was
+  `apps/client/test/page-data-builder.test.tsx`, "keeps the previous page visible until the builder and its draft are ready". It passed
+  twice alone, and the whole set passed afterwards with `tools/test/ads-manager-key` added (2766 of 2766). Neither the test nor its cause
+  was looked into further; it looks like a test that depends on the machine's load.
+- That set includes another-user, shell-other-user, offline-start, data/owner, device/boot-offline and offline-app.
+- `pnpm typecheck`: exit 0, but all 48 results came from the cache.
+- The 28 planted faults above.
+- Eight probes of my own for findings 1 to 4 (one of them, `send`, passed), and one control for finding 3 without a sign-in. They were
+  removed from the worktree.
+- The three versions of `stack.mjs` with stubs.
+
+## What I only read
+
+- The diffs of the eight files against both parents; `cache.ts` as a whole, the provider's diff.
+- `data/inbox/*`, `data/meetings/*`, `data/live/*`, `ahead.ts`, `nav/*`, `optimistic.ts` (`replaceRow`), the client's `page-data.ts` (part).
+- The minimum counts in `tools/accept/suites.json` (199 and 30): higher than main's, not checked against a browser run.
+- Not run: `pnpm verify`, the browser suites, anything that needs a server or a database.

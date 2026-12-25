@@ -16,7 +16,7 @@ import type { RecordRow } from '@erp/records/model';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { AHEAD, type AheadInput } from '../ahead.ts';
-import { markFresh } from '../cache.ts';
+import { markFresh, type OwnCache } from '../cache.ts';
 import { meetingsBookingKey, meetingsFreeKey, meetingsUpcomingKey, typeKey } from '../keys.ts';
 import { type Attempt, asked, attemptFor, once, type Refusal, repeated } from '../live/attempts.ts';
 import { askBeforeLeaving, FORM } from '../live/leaving.ts';
@@ -121,9 +121,9 @@ function inTimeOrder(spans: readonly Span[]): MeetingSlot[] {
 const AT_ONCE = { networkMode: 'always', refetchOnReconnect: true, ...QUIET } as const;
 
 export function createMeetingsMembers(
-  input: AheadInput & { schedule: ScheduleApi },
+  input: AheadInput & { schedule: ScheduleApi; cache: OwnCache },
 ): MeetingsMembers {
-  const { api, client, tenantId, userId, schedule } = input;
+  const { api, client, cache, tenantId, userId, schedule } = input;
   const memory = memoryOf(client, tenantId, userId);
 
   /** As the hook drawn last found it: a write is no hook and cannot ask the page. */
@@ -273,7 +273,8 @@ export function createMeetingsMembers(
         forget(commandId);
         changed(row.typeId);
         // Booked by the press before and cancelled since: this press is for a new one.
-        if (earlier && isCancelled(row)) return book(meeting);
+        if (earlier && isCancelled(row))
+          return cache.mine() ? book(meeting) : { result: 'unknown' };
         return { result: 'booked', row };
       } catch (error) {
         const refusal = error as Refusal;

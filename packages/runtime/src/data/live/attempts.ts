@@ -5,6 +5,7 @@
 import type { BlockDataError } from '@erp/blocks';
 import { newId } from '@erp/db/id';
 import { hashKey, type QueryClient } from '@tanstack/react-query';
+import { tenureOf } from '../cache.ts';
 import { errorCodeOf, type RuntimeDataError, toDataError } from '../errors.ts';
 import { MAX_WRITE_RETRIES } from '../RuntimeDataProvider.tsx';
 
@@ -74,12 +75,10 @@ export function attemptFor<I>(unanswered: Attempt<I> | undefined, input: I): Att
 
 /**
  * Makes a call that may be made twice, and again after no answer, as often as the other writes of
- * the runtime. `onNoAnswer` is told each time; when it answers false no further call is made.
+ * the runtime. `onNoAnswer` is told each time; when it answers false no further call is made, as it
+ * must once somebody else is signed in: the call would go out in their name.
  */
-export async function repeated<T>(
-  call: () => Promise<T>,
-  onNoAnswer: () => boolean = () => true,
-): Promise<T> {
+export async function repeated<T>(call: () => Promise<T>, onNoAnswer: () => boolean): Promise<T> {
   for (let failed = 0; ; failed += 1) {
     try {
       return await asked(call);
@@ -93,8 +92,12 @@ export async function repeated<T>(
 
 const running = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
 
-/** Runs `run`, or gives the promise of the run under `name` that has not ended: a double press. */
-export function once<T>(client: QueryClient, name: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Runs `run`, or gives the promise of the run under `name` that has not ended: a double press. The
+ * press of the user the client had before is none of this one's.
+ */
+export function once<T>(client: QueryClient, press: string, run: () => Promise<T>): Promise<T> {
+  const name = `${tenureOf(client)} ${press}`;
   const mine = running.get(client) ?? new Map<string, Promise<unknown>>();
   running.set(client, mine);
   const same = mine.get(name) as Promise<T> | undefined;

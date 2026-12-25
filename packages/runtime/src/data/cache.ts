@@ -489,7 +489,14 @@ export function onClientLeft(listener: (client: QueryClient) => void): void {
 
 function empty(client: QueryClient, forget: (client: QueryClient) => void): void {
   forget(client);
-  for (const listener of leftListeners) listener(client);
+  for (const listener of leftListeners) {
+    try {
+      listener(client);
+    } catch (error) {
+      // One that fails must not keep the page from going to the next user.
+      console.warn('a listener of a client left for another user failed', error);
+    }
+  }
   client.getMutationCache().clear();
   freshUntil.delete(client);
   emptied.delete(client);

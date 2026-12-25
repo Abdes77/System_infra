@@ -19,7 +19,7 @@ import type { InboxLayer } from './layer.ts';
 import { changePages } from './pages.ts';
 
 export function createChanges(layer: InboxLayer) {
-  const { api, client, tenantId, userId, inbox } = layer;
+  const { api, client, cache, tenantId, userId, inbox } = layer;
 
   /** A write of a record at its version: `show` puts the row it leaves on screen, also at a conflict. */
   const change = async <T>(
@@ -30,13 +30,13 @@ export function createChanges(layer: InboxLayer) {
   ): Promise<T> => {
     try {
       const answer = await write();
-      replaceRow(client, tenantId, rowOf(answer));
+      replaceRow(cache, tenantId, rowOf(answer));
       show(rowOf(answer), answer);
       return answer;
     } catch (error) {
       const { current } = error as Refusal;
       if (current) {
-        replaceRow(client, tenantId, current);
+        replaceRow(cache, tenantId, current);
         show(current);
       }
       throw error;
@@ -61,7 +61,7 @@ export function createChanges(layer: InboxLayer) {
         () => asked(write),
         (item) => item.row,
         (next, item) =>
-          client.setQueriesData<InboxConversationItem[]>(conversations, (items) =>
+          cache.setQueriesData<InboxConversationItem[]>(conversations, (items) =>
             items?.map((i) => (i.row.id === next.id ? (item ?? { ...i, row: next }) : i)),
           ),
       );
@@ -82,7 +82,7 @@ export function createChanges(layer: InboxLayer) {
     try {
       const { aiState: state, pausedUntil } = await asked(call);
       if (state !== 'paused' || pausedUntil !== undefined) {
-        client.setQueryData<InboxReplyOptions>(
+        cache.setQueryData<InboxReplyOptions>(
           [...inboxReplyKey(tenantId, userId), id],
           (options) =>
             options?.ai ? { ...options, ai: { state, pausedUntil: pausedUntil ?? null } } : options,
@@ -120,10 +120,13 @@ export function createChanges(layer: InboxLayer) {
         return await change(
           typeId,
           () =>
-            repeated(() => api.records.update({ typeId, id, expectedVersion, values, commandId })),
+            repeated(
+              () => api.records.update({ typeId, id, expectedVersion, values, commandId }),
+              cache.mine,
+            ),
           (next) => next,
           (next) => {
-            client.setQueryData([...leadKey, 'row'], next);
+            cache.setQueryData([...leadKey, 'row'], next);
             for (const key of layer.listKeys()) {
               void changePages<InboxLeadItem>(client, key, (items) =>
                 items.some((i) => i.row.id === id)

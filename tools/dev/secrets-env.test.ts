@@ -22,6 +22,19 @@ describe('the key of the tenants’ secrets in the local stack', () => {
     expect(steps.filter((s) => secretsEnv(s, {}).TENANT_SECRETS_KEYS !== '')).toEqual(['seed']);
   });
 
+  it('is what every start and step of the stack goes by, whatever else it is given', () => {
+    expect(stack).toContain('env: { ...env, ...extra, ...secretsEnv(name) }');
+    expect(stack).toContain('env: { ...env, ...secretsEnv(args[0]) }');
+    expect(stack.match(/\bspawn(Sync)?\(/g)).toHaveLength(2);
+  });
+
+  it('nor does a staff process get the key of the ads manager', () => {
+    for (const name of ['admin API', 'staff worker']) {
+      const from = stack.search(new RegExp(`\\b(?:start|worker)\\('${name}'`));
+      expect(stack.slice(from, stack.indexOf(');', from)), name).toContain('NO_CLIENT_KEYS');
+    }
+  });
+
   it('is the one of the environment when that has one, and the local one otherwise', () => {
     const env = { TENANT_SECRETS_KEYS: 'k2:other' };
     expect(secretsEnv('worker', env)).toEqual(env);

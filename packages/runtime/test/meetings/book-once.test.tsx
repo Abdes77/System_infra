@@ -4,7 +4,7 @@ import type { MeetingBookResult, MeetingInput } from '@erp/blocks';
 import { focusManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordKey } from '../../src/data/keys.ts';
+import { ME_KEY, recordKey } from '../../src/data/keys.ts';
 import { clearRuntimeCache } from '../../src/index.ts';
 import { flush, tick } from '../data/helpers.tsx';
 import {
@@ -291,6 +291,33 @@ describe('booking', () => {
       'cancelled',
       'confirmed',
     ]);
+  });
+
+  it('one that was cancelled since is not booked anew for the next member', async () => {
+    const s = createStandIn();
+    const m = await open(s);
+    for (let i = 0; i < 3; i += 1) s.loseNext(BOOK);
+    expect(await book(m, input())).toEqual({ result: 'unknown' });
+    const first = s.bookings()[0]?.id as string;
+    await act(async () => void (await m.now().meetings.cancel(first)));
+    const calls = s.count(BOOK);
+    const answer = s.holdNext(BOOK);
+    let result: MeetingBookResult | undefined;
+    await act(async () => {
+      void m
+        .now()
+        .meetings.book(input())
+        .then((r) => {
+          result = r;
+        });
+    });
+    s.signIn('u2');
+    await act(async () => void (await m.client.refetchQueries({ queryKey: ME_KEY })));
+    answer();
+    await tick(2_000);
+    expect(result).toEqual({ result: 'unknown' });
+    expect(s.count(BOOK)).toBe(calls + 1);
+    expect(s.bookings()).toHaveLength(1);
   });
 
   it('is not repeated under the next member after a sign-out', async () => {

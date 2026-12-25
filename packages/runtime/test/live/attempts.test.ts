@@ -138,7 +138,7 @@ describe('repeated', () => {
     const call = vi.fn(async () => {
       throw busy();
     });
-    const result = repeated(call).catch((error: unknown) => error);
+    const result = repeated(call, () => true).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(499);
     expect(call).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -153,14 +153,14 @@ describe('repeated', () => {
   it('gives the answer of a later call, and ends at a refusal', async () => {
     const answers = vi.fn<() => Promise<number>>().mockRejectedValueOnce(busy());
     answers.mockResolvedValueOnce(7);
-    const seven = repeated(answers);
+    const seven = repeated(answers, () => true);
     await vi.advanceTimersByTimeAsync(500);
     expect(await seven).toBe(7);
 
     const refused = vi.fn(async () => {
       throw new FakeApiError('FORBIDDEN');
     });
-    await expect(repeated(refused)).rejects.toMatchObject({ refusal: 'FORBIDDEN' });
+    await expect(repeated(refused, () => true)).rejects.toMatchObject({ refusal: 'FORBIDDEN' });
     expect(refused).toHaveBeenCalledTimes(1);
   });
 

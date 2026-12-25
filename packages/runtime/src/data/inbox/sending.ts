@@ -29,7 +29,7 @@ const asTaken = (input: InboxInput): InboxInput =>
   'text' in input ? { ...input, text: input.text.trim() } : input;
 
 export function createSending(layer: InboxLayer) {
-  const { client, tenantId, userId, inbox, memory } = layer;
+  const { client, cache, tenantId, userId, inbox, memory } = layer;
   const { draftOf, patchDraft, attemptsOf, setAttempts, fieldOf } = layer;
 
   const find = (leadId: string, commandId: string): InboxAttempt | undefined =>
@@ -272,7 +272,7 @@ export function createSending(layer: InboxLayer) {
             () => {
               // Kept over the press: the next one may be answered "not failed".
               memory.set(name, true);
-              return true;
+              return cache.mine();
             },
           );
           state = answer.state;
@@ -296,7 +296,7 @@ export function createSending(layer: InboxLayer) {
     },
 
     async markRead(leadId: string): Promise<void> {
-      await repeated(() => inbox.leads.markRead({ leadId }));
+      await repeated(() => inbox.leads.markRead({ leadId }), cache.mine);
       await unread(leadId);
     },
   };

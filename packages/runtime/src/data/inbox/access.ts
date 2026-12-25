@@ -19,6 +19,7 @@ import type { RecordRow } from '@erp/records/model';
 import { type QueryKey, type UseQueryOptions, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { AheadInput } from '../ahead.ts';
+import type { OwnCache } from '../cache.ts';
 import { feedPolling } from '../cache.ts';
 import { RuntimeDataError } from '../errors.ts';
 import type { FeedAnswer } from '../feed.ts';
@@ -97,7 +98,9 @@ function showsChange(page: Page<InboxMessageItem>, before: Pages<InboxMessageIte
   return page.items.some((i) => known.get(i.row.id) !== i.row.version);
 }
 
-export function createInboxMembers(input: AheadInput & { inbox: InboxApi }): InboxMembers {
+export function createInboxMembers(
+  input: AheadInput & { inbox: InboxApi; cache: OwnCache },
+): InboxMembers {
   const { api, client, tenantId, userId, inbox } = input;
   const files = api.files;
   const memory = memoryOf(client, tenantId, userId);

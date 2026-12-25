@@ -6,7 +6,7 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offerAhead, readAhead } from '../../src/data/ahead.ts';
-import { clearClient } from '../../src/data/cache.ts';
+import { clearClient, ownCache } from '../../src/data/cache.ts';
 import { createInboxMembers } from '../../src/data/inbox/access.ts';
 import { ME_KEY, meetingsUpcomingKey } from '../../src/data/keys.ts';
 import { createMeetingsMembers } from '../../src/data/meetings/access.ts';
@@ -278,9 +278,27 @@ const slowNext = <K extends string>(of: Record<K, (input: never) => Promise<unkn
 const inputOf = (api: RuntimeApi, client: QueryClient, userId = 'u1') => ({
   api,
   client,
+  cache: ownCache(client),
   tenantId: 't1',
   userId,
   features: [],
+});
+
+describe('on a device that cannot hover', () => {
+  it('a tap reads what only passing over the link leaves out', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none)' }));
+    try {
+      const s = withLeads();
+      const client = newClient();
+      prefetchPage(sourceOf(s.api), client, '/p/leads');
+      await quiet();
+      expect(s.count('inbox.leads.list')).toBe(0);
+      await loadPage(sourceOf(s.api), client, '/p/leads', as(s.features));
+      expect(s.count('inbox.leads.list')).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('what a block does not draw', () => {

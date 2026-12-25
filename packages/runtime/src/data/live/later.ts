@@ -14,7 +14,7 @@ const FAILED_MS = 5_000;
 type Fn = (...args: any[]) => any;
 type Members<T> = Record<keyof T, Fn>;
 
-/** A call whose layer could not be loaded: nothing was asked of the server, and that is known. */
+/** A call whose layer could not be loaded, or not in time: nothing was asked of the server, and that is known. */
 const notLoaded = ({ cause }: BlockChunkError): Refusal => {
   const error = toDataError(cause);
   return Object.assign(error, { refusal: error.code, noAnswer: false });
@@ -48,7 +48,8 @@ export function later<M>(load: () => Promise<M>) {
     );
     return loading;
   };
-  const members = <T extends Members<T>>(make: (module: M) => T) => {
+  /** `mine`: whether the client is still the user's these members are for. */
+  const members = <T extends Members<T>>(make: (module: M) => T, mine: () => boolean) => {
     let made: T | undefined;
     const from = (module: M): T => {
       made ??= make(module);
@@ -69,6 +70,9 @@ export function later<M>(load: () => Promise<M>) {
           let module = loaded;
           try {
             module ??= await start();
+            // Pressed by the user before, while the layer was loading: it is not sent as the next.
+            if (!mine())
+              throw new BlockChunkError('data layer', new Error('Another user signed in'));
           } catch (failed) {
             const error = notLoaded(failed as BlockChunkError);
             if (unloaded) return unloaded(error);

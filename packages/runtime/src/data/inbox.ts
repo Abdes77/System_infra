@@ -3,6 +3,7 @@
 // loaded when a block first uses one.
 import type { InboxAccess, InboxRefusal } from '@erp/blocks';
 import { type AheadInput, offerAhead } from './ahead.ts';
+import { ownCache } from './cache.ts';
 import { later } from './live/later.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -22,8 +23,10 @@ offerAhead('inbox', () => layer.load());
 offerAhead('inbox.leads', async (input, staleTime) => {
   const { inbox } = input.api;
   if (inbox === undefined) return;
+  const cache = ownCache(input.client);
   const { createInboxMembers } = await layer.load();
-  await createInboxMembers({ ...input, inbox }).readLeads(staleTime);
+  if (!cache.mine()) return;
+  await createInboxMembers({ ...input, inbox, cache }).readLeads(staleTime);
 });
 
 /** The inbox; undefined without the feature `inbox.core` or the client's `inbox`. */
@@ -33,7 +36,12 @@ export function createInboxAccess(input: InboxAccessInput): InboxAccess | undefi
   if (!features.includes('inbox.core') || inbox === undefined) return undefined;
   const ai = features.includes('inbox.ai.reply');
   const files = features.includes('files.attachments') && api.files !== undefined;
-  const { hook, call } = layer((module) => module.createInboxMembers({ ...input, inbox }));
+  // Made now, not when the layer is loaded: the client may be another user's by then.
+  const cache = ownCache(input.client);
+  const { hook, call } = layer(
+    (module) => module.createInboxMembers({ ...input, inbox, cache }),
+    cache.mine,
+  );
   return {
     ai,
     files,
