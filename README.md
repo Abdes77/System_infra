@@ -676,6 +676,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
 8. Pull request 225, Keeper's repairs 5: pages of a list sorted by a time (rows repeated or lost on main), the slow filtered list, the test clock left in 2103, chain c. Deploy: nothing: no migration, no variable, no job
 9. Pull request 226, TUI17: the inbox and meetings, screens (part 59); reading ahead on hover, chain c. Deploy: nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy
+10. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
 
 ## Who builds what
 
@@ -775,7 +776,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T02:32Z, orders read 660 of 660; 12 places
 - d: last heard from 2026-12-25T02:20Z, orders read 643 of 660; 14 places
 - e: last heard from 2026-12-25T02:29Z, orders read 657 of 660; 26 places
-- f: last heard from 2026-12-25T02:30Z, orders read 658 of 660; 27 places
+- f: last heard from 2026-12-25T02:32Z, orders read 658 of 660; 27 places
 
 ## Held by the owner
 

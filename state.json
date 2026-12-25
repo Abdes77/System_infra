@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T02:30:15.418Z",
+   "beat": "2026-12-25T02:32:50.420Z",
    "slots": 27,
    "read": 658
   }
@@ -738,6 +738,14 @@
    "chain": "c",
    "deploy": "nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy",
    "at": "2026-12-25T02:24:07.858Z"
+  },
+  {
+   "pr": 222,
+   "what": "Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6",
+   "branch": "claude/chain-f-repairs-2",
+   "chain": "f",
+   "deploy": "no migration; the script dispatch Worker is deployed again when script steps go online",
+   "at": "2026-12-25T02:32:50.420Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
