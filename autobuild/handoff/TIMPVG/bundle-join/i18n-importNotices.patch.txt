@@ -1,0 +1,92 @@
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index b4ff4c769..ded22f277 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -2728,7 +2728,19 @@
+       "too_many_options": "⟦Ţĥéŕé áŕé ɱöŕé ļáƀéļš ţĥáñ çáñ ƀé ļööķéð üþ, šö á çöñţáçţ çáñ šĥöŵ áñ íð íñ þļáçé öƒ á ļáƀéļ.⟧",
+       "row_repeated": "⟦Éñţŕíéš ţĥáţ çáɱé ţŵíçé íñ öñé áñšŵéŕ, öƒ ŵĥíçĥ ţĥé ļáţéŕ öñé ŵáš ķéþţ: {{count}}.⟧",
+       "row_without_id": "⟦Çöñţáçţš ļéƒţ öüţ ƀéçáüšé Ĝööĝļé ĝáṽé ñö íð ƒöŕ ţĥéɱ: {{count}}.⟧",
+-      "deleted_without_id": "⟦Ðéļéţéð çöñţáçţš ţĥáţ çöüļð ñöţ ƀé ţöļð áþáŕţ, ƀéçáüšé Ĝööĝļé ĝáṽé ñö íð ƒöŕ ţĥéɱ: {{count}}.⟧"
++      "deleted_without_id": "⟦Ðéļéţéð çöñţáçţš ţĥáţ çöüļð ñöţ ƀé ţöļð áþáŕţ, ƀéçáüšé Ĝööĝļé ĝáṽé ñö íð ƒöŕ ţĥéɱ: {{count}}.⟧",
++      "default_folder_unknown": "⟦Ŵé çöüļð ñöţ ţéļļ ŵĥíçĥ Öüţļööķ ƒöļðéŕ íš ţĥé ɱáíñ öñé ƒöŕ çöñţáçţš, šö çöñţáçţš íñ ţĥé ƒöļðéŕš íñšíðé íţ ɱáý ƀé ɱíššíñĝ.⟧",
++      "too_many_folders": "⟦Öüţļööķ ĥáš ɱöŕé çöñţáçţ ƒöļðéŕš ţĥáñ ŵé çáñ ŕéáð, šö ţĥé çöñţáçţš öƒ áţ ļéášţ {{count}} ƒöļðéŕš áŕé ɱíššíñĝ.⟧",
++      "too_many_folders_one": "⟦Öüţļööķ ĥáš ɱöŕé çöñţáçţ ƒöļðéŕš ţĥáñ ŵé çáñ ŕéáð, šö ţĥé çöñţáçţš öƒ áţ ļéášţ {{count}} ƒöļðéŕ áŕé ɱíššíñĝ.⟧",
++      "changes_not_kept": "⟦Ţĥé ñéẋţ üþðáţé ŵíļļ ŕéáð áļļ çöñţáçţš áĝáíñ íñšţéáð öƒ öñļý ţĥé çĥáñĝéð öñéš, šö íţ ŵíļļ ţáķé ļöñĝéŕ.⟧",
++      "folder_gone": "⟦Åţ ļéášţ öñé çöñţáçţ ƒöļðéŕ ŵáš ðéļéţéð íñ Öüţļööķ ŵĥíļé ŵé ŵéŕé ŕéáðíñĝ, šö çöñţáçţš ƒŕöɱ íţ ɱáý ƀé ɱíššíñĝ.⟧",
++      "internal_address": "⟦{{count}} çöñţáçţš ĥáṽé áñ áððŕéšš ţĥáţ öñļý ŵöŕķš íñšíðé á çöɱþáñý'š öŵñ ɱáíļ šýšţéɱ, šö íţ ŵáš ñöţ üšéð áš ţĥéíŕ éɱáíļ áððŕéšš.⟧",
++      "internal_address_one": "⟦{{count}} çöñţáçţ ĥáš áñ áððŕéšš ţĥáţ öñļý ŵöŕķš íñšíðé á çöɱþáñý'š öŵñ ɱáíļ šýšţéɱ, šö íţ ŵáš ñöţ üšéð áš ţĥéíŕ éɱáíļ áððŕéšš.⟧",
++      "groups_not_given": "⟦Öüţļööķ ðíð ñöţ ĝíṽé üš ţĥé ðíšţŕíƀüţíöñ ļíšţš öƒ ţĥíš áççöüñţ, šö öñļý ţĥé çöñţáçţš çáñ ƀé íɱþöŕţéð.⟧",
++      "group_gone": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţš ŵéŕé ðéļéţéð íñ Öüţļööķ ŵĥíļé ŵé ŵéŕé ŕéáðíñĝ áñð áŕé ñöţ íñçļüðéð.⟧",
++      "group_gone_one": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţ ŵáš ðéļéţéð íñ Öüţļööķ ŵĥíļé ŵé ŵéŕé ŕéáðíñĝ áñð íš ñöţ íñçļüðéð.⟧",
++      "members_cut": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţš ĥáṽé ɱöŕé ɱéɱƀéŕš ţĥáñ Öüţļööķ ĝáṽé üš, šö šöɱé öƒ ţĥéíŕ ɱéɱƀéŕš áŕé ɱíššíñĝ.⟧",
++      "members_cut_one": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţ ĥáš ɱöŕé ɱéɱƀéŕš ţĥáñ Öüţļööķ ĝáṽé üš, šö šöɱé öƒ íţš ɱéɱƀéŕš áŕé ɱíššíñĝ.⟧"
+     },
+     "google_ads": {
+       "name": "⟦Ĝööĝļé Åðš⟧"
+@@ -2791,20 +2803,6 @@
+         "contact_groups": "⟦Ðíšţŕíƀüţíöñ ļíšţš⟧"
+       }
+     },
+-    "importNotices": {
+-      "default_folder_unknown": "⟦Ŵé çöüļð ñöţ ţéļļ ŵĥíçĥ Öüţļööķ ƒöļðéŕ íš ţĥé ɱáíñ öñé ƒöŕ çöñţáçţš, šö çöñţáçţš íñ ţĥé ƒöļðéŕš íñšíðé íţ ɱáý ƀé ɱíššíñĝ.⟧",
+-      "too_many_folders": "⟦Öüţļööķ ĥáš ɱöŕé çöñţáçţ ƒöļðéŕš ţĥáñ ŵé çáñ ŕéáð, šö ţĥé çöñţáçţš öƒ áţ ļéášţ {{count}} ƒöļðéŕš áŕé ɱíššíñĝ.⟧",
+-      "too_many_folders_one": "⟦Öüţļööķ ĥáš ɱöŕé çöñţáçţ ƒöļðéŕš ţĥáñ ŵé çáñ ŕéáð, šö ţĥé çöñţáçţš öƒ áţ ļéášţ {{count}} ƒöļðéŕ áŕé ɱíššíñĝ.⟧",
+-      "changes_not_kept": "⟦Ţĥé ñéẋţ üþðáţé ŵíļļ ŕéáð áļļ çöñţáçţš áĝáíñ íñšţéáð öƒ öñļý ţĥé çĥáñĝéð öñéš, šö íţ ŵíļļ ţáķé ļöñĝéŕ.⟧",
+-      "folder_gone": "⟦Åţ ļéášţ öñé çöñţáçţ ƒöļðéŕ ŵáš ðéļéţéð íñ Öüţļööķ ŵĥíļé ŵé ŵéŕé ŕéáðíñĝ, šö çöñţáçţš ƒŕöɱ íţ ɱáý ƀé ɱíššíñĝ.⟧",
+-      "internal_address": "⟦{{count}} çöñţáçţš ĥáṽé áñ áððŕéšš ţĥáţ öñļý ŵöŕķš íñšíðé á çöɱþáñý'š öŵñ ɱáíļ šýšţéɱ, šö íţ ŵáš ñöţ üšéð áš ţĥéíŕ éɱáíļ áððŕéšš.⟧",
+-      "internal_address_one": "⟦{{count}} çöñţáçţ ĥáš áñ áððŕéšš ţĥáţ öñļý ŵöŕķš íñšíðé á çöɱþáñý'š öŵñ ɱáíļ šýšţéɱ, šö íţ ŵáš ñöţ üšéð áš ţĥéíŕ éɱáíļ áððŕéšš.⟧",
+-      "groups_not_given": "⟦Öüţļööķ ðíð ñöţ ĝíṽé üš ţĥé ðíšţŕíƀüţíöñ ļíšţš öƒ ţĥíš áççöüñţ, šö öñļý ţĥé çöñţáçţš çáñ ƀé íɱþöŕţéð.⟧",
+-      "group_gone": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţš ŵéŕé ðéļéţéð íñ Öüţļööķ ŵĥíļé ŵé ŵéŕé ŕéáðíñĝ áñð áŕé ñöţ íñçļüðéð.⟧",
+-      "group_gone_one": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţ ŵáš ðéļéţéð íñ Öüţļööķ ŵĥíļé ŵé ŵéŕé ŕéáðíñĝ áñð íš ñöţ íñçļüðéð.⟧",
+-      "members_cut": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţš ĥáṽé ɱöŕé ɱéɱƀéŕš ţĥáñ Öüţļööķ ĝáṽé üš, šö šöɱé öƒ ţĥéíŕ ɱéɱƀéŕš áŕé ɱíššíñĝ.⟧",
+-      "members_cut_one": "⟦{{count}} ðíšţŕíƀüţíöñ ļíšţ ĥáš ɱöŕé ɱéɱƀéŕš ţĥáñ Öüţļööķ ĝáṽé üš, šö šöɱé öƒ íţš ɱéɱƀéŕš áŕé ɱíššíñĝ.⟧"
+-    },
+     "menu": "⟦Çöññéçţíöñš⟧",
+     "title": "⟦Çöññéçţíöñš⟧",
+     "intro": "⟦Çöññéçţíöñš ļéţ ţĥíš ŵöŕķšþáçé ţáļķ ţö öüţšíðé šýšţéɱš. Åðð á çöññéçţíöñ, šéţ íţš šéçŕéţš áñð ţéšţ íţ. Šéçŕéţš çáñ ƀé šéţ öŕ çļéáŕéð ƀüţ ñéṽéŕ ŕéáð ƀáçķ.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index c4421a267..0e6091c75 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -2728,7 +2728,19 @@
+       "too_many_options": "There are more labels than can be looked up, so a contact can show an id in place of a label.",
+       "row_repeated": "Entries that came twice in one answer, of which the later one was kept: {{count}}.",
+       "row_without_id": "Contacts left out because Google gave no id for them: {{count}}.",
+-      "deleted_without_id": "Deleted contacts that could not be told apart, because Google gave no id for them: {{count}}."
++      "deleted_without_id": "Deleted contacts that could not be told apart, because Google gave no id for them: {{count}}.",
++      "default_folder_unknown": "We could not tell which Outlook folder is the main one for contacts, so contacts in the folders inside it may be missing.",
++      "too_many_folders": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folders are missing.",
++      "too_many_folders_one": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folder are missing.",
++      "changes_not_kept": "The next update will read all contacts again instead of only the changed ones, so it will take longer.",
++      "folder_gone": "At least one contact folder was deleted in Outlook while we were reading, so contacts from it may be missing.",
++      "internal_address": "{{count}} contacts have an address that only works inside a company's own mail system, so it was not used as their email address.",
++      "internal_address_one": "{{count}} contact has an address that only works inside a company's own mail system, so it was not used as their email address.",
++      "groups_not_given": "Outlook did not give us the distribution lists of this account, so only the contacts can be imported.",
++      "group_gone": "{{count}} distribution lists were deleted in Outlook while we were reading and are not included.",
++      "group_gone_one": "{{count}} distribution list was deleted in Outlook while we were reading and is not included.",
++      "members_cut": "{{count}} distribution lists have more members than Outlook gave us, so some of their members are missing.",
++      "members_cut_one": "{{count}} distribution list has more members than Outlook gave us, so some of its members are missing."
+     },
+     "google_ads": {
+       "name": "Google Ads"
+@@ -2791,20 +2803,6 @@
+         "contact_groups": "Distribution lists"
+       }
+     },
+-    "importNotices": {
+-      "default_folder_unknown": "We could not tell which Outlook folder is the main one for contacts, so contacts in the folders inside it may be missing.",
+-      "too_many_folders": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folders are missing.",
+-      "too_many_folders_one": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folder are missing.",
+-      "changes_not_kept": "The next update will read all contacts again instead of only the changed ones, so it will take longer.",
+-      "folder_gone": "At least one contact folder was deleted in Outlook while we were reading, so contacts from it may be missing.",
+-      "internal_address": "{{count}} contacts have an address that only works inside a company's own mail system, so it was not used as their email address.",
+-      "internal_address_one": "{{count}} contact has an address that only works inside a company's own mail system, so it was not used as their email address.",
+-      "groups_not_given": "Outlook did not give us the distribution lists of this account, so only the contacts can be imported.",
+-      "group_gone": "{{count}} distribution lists were deleted in Outlook while we were reading and are not included.",
+-      "group_gone_one": "{{count}} distribution list was deleted in Outlook while we were reading and is not included.",
+-      "members_cut": "{{count}} distribution lists have more members than Outlook gave us, so some of their members are missing.",
+-      "members_cut_one": "{{count}} distribution list has more members than Outlook gave us, so some of its members are missing."
+-    },
+     "menu": "Connections",
+     "title": "Connections",
+     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
