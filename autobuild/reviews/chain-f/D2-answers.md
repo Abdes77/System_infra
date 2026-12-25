@@ -10,7 +10,7 @@ The reading: `autobuild/reviews/chain-f/D2-designs-49-53-55-57.md` (both parts).
 | M2 a price under the loan passes | true | design 49 D9; TBUY1 Q49.8, Q49.10 (95,000.00 passes, 94,999.99 not) |
 | M3 a foreign price at an old rate | true | design 49, 4.1; TBUY1 Q49.10 (15,000.00 EUR at 11.20 and 11.80) |
 | M4 TBUY3's test cannot pass with its needs | true, with the reading's own correction: the locks are T15D's, the missing needs are TFIN6 and T17L | `autobuild/tracks/part-49.json`; TBUY3 spec (needs, Q49.50, S11); design 49, section 11 point 3. No circle: 447 tracks checked, TFIN6 and T17L do not reach TBUY3. TFIN6 does not need TBUY1, so TBUY3 does not wait longer and the tests stay in it |
-| M5 a season for nothing by not answering | true | design 55, 5.6 (`storage.renewals`); TRNT5 Q55.108 and S05 |
+| M5 a season for nothing by not answering | true; repaired a second time after chain C's reading (below, point 1): nothing ends and nothing is drafted | design 55, 5.6 (`storage.renewals`); TRNT5 Q55.108, S05, KRS13 |
 | M6 skip, link, waive with less right than close | true | design 55, 5.1; TRNT2 Q55.19 and S08a, S09a; TRNT3 Q55.76; TRNT5 Q55.120 |
 | S49-1 cash limit per line | true | design 49 (cash); TBUY3 Q49.47, S08 |
 | S49-2 the limit per case, not per seller | true; a seller typed without a record cannot be added up, stated | design 49 (`above_limit`); TBUY1 Q49.8, Q49.10 |
@@ -59,3 +59,21 @@ Written in: the three track files, design 49 (section 11 point 7), design 55 (se
 - A seller typed without a record cannot be added up for `above_limit` (S49-2).
 - `financing.sweep` deletes in every stage; whether a shut account's other data is deleted at once is the platform's rule, not this part's.
 - Parts 52 and 56 are edited elsewhere; nothing of this reading was written into them.
+
+## Chain C's reading of these changes (nine points)
+
+The reading: nine points on commit `954cec91f`, each held against the texts. Points in parts 52 and 56 are repaired by the agent of those parts and are only named here.
+
+| Point | Verdict | Places of the repair |
+| --- | --- | --- |
+| 1 C55-3 and the design said opposite things | true. The published default stands: nothing is drafted at the old terms, nothing ends; the agreement is listed "no answer, goods still here" each day, checkout and handing out show the question, a person bills the time (old or new terms) or ends it | design 55, 5.6 and KPI table (KRS13: agreements with goods here, no billed period and no open entry = 0); TRNT5 Q55.108 (`agreements.billUnanswered`), S05, KRS13 |
+| 2 a foreign price fails after any rise of the rate | true | design 49, 4.1; TBUY1 Q49.10: against the calculation in the seller's currency, only `amountLimit` at the rate of the day (11.21 passes, 11.80 needs the approval, 15,000.01 EUR refused at every rate) |
+| 3 the command id for money on account | true for part 52 (TSAL10 Q52.1006, A53-52-3); part 53 and TFIN6 Q53.104 already use all ever received | parts 52: not ours |
+| 4 `marginAllowed` called without the buyer | true, in parts 52 and 56 | not ours |
+| 5 `soldLineLeft` answers `null` for three things | true | design 53, 4.6; TFIN5 Q53.99: `{ hidden: true }`, and then no figure anywhere |
+| 6 part 52 describes the old margin rule | true | not ours |
+| 7 the limit per seller has a way round | true | design 49 (`above_limit`): all open and agreed cases of the seller, `ordered` and `taken_in` included, `market_deal` too; `openAgreedCase` adds up the same way; `sellerCommitted` for part 56's gate; TBUY1 Q49.8, Q49.10. TSHO15's side: not ours |
+| 8 second-person rules ignore `allowSelfApproval` | true | design 49 D18, TBUY3 Q49.48; design 53 4.6, 4.7, 4.11, TFIN5 (`margin.facts.confirm`), TFIN6 Q53.107, TFIN11 Q53.185: one holder alone only with the setting on, audited `self_approved`; the bank's settings page says so |
+| 9 TBUY4 lacks a need | true | `autobuild/tracks/part-49.json`, TBUY4 spec, design 49 section 11: TBUY4 needs TSAL1. No circle (447 tracks) |
+| D `packSection` moved to TIP8 | true | TIP4 taken out of the needs of TBUY5, TFIN2, TRNT3, TRNT5 (track files, specs, designs 49, 53, 55); TFIG5 keeps it |
+| B right, but to know | written as questions | `docs/OPEN_QUESTIONS.md`: C49-7 (lawyer, cash over several days), C53-7 (accountant, tax of an advance in the later month), C57-5 (a sale undone leaves its month); ninety-one open |

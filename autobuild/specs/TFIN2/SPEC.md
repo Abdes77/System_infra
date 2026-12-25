@@ -1,6 +1,6 @@
 # Spec of track TFIN2: applications to lenders, and the income from them
 
-Part 53 (`docs/design/part-53.md`; read D7 to D11, section 3 (TFIN2), 3.1, 4.0, 4.2, 5 and 10.3). An application goes to a lender behind an adapter with a stand-in and is followed to its decision and expiry. Expected and received income is kept where the customer can never see it. This track also writes the shared code for suppliers of a sale, which TFIN3 and TFIN8 use. Needs: TFIN1 (`ports/pack.ts`, `fitOf`, the module `sale_money`), TSAL2 (the offer), TBUY6 (the stop for all), TIP1, TIP2, TIP4, TIP8, TIP14 (the purpose `lender`, the unit, the packs' sections, the module, the panels). Migrations 5305 to 5314. Feature key `financing.applications`, and `connectors.lender_demo`. Branch `claude/final-build-tfin2`.
+Part 53 (`docs/design/part-53.md`; read D7 to D11, section 3 (TFIN2), 3.1, 4.0, 4.2, 5 and 10.3). An application goes to a lender behind an adapter with a stand-in and is followed to its decision and expiry. Expected and received income is kept where the customer can never see it. This track also writes the shared code for suppliers of a sale, which TFIN3 and TFIN8 use. Needs: TFIN1 (`ports/pack.ts`, `fitOf`, the module `sale_money`), TSAL2 (the offer), TBUY6 (the stop for all), TIP1, TIP2, TIP8, TIP14 (the purpose `lender`, the unit, the packs' sections, the module, the panels). Migrations 5305 to 5314. Feature key `financing.applications`, and `connectors.lender_demo`. Branch `claude/final-build-tfin2`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -70,7 +70,7 @@ A real lender (each is a later step of its own once the contract exists: a conne
 
 ## What this track uses of part 48
 
-The purpose `lender` of the section `suppliers` (TIP1), `packSection` and `packSections` (TIP4), `unitType` and the field `unit` (TIP2), the module `sale_money` with its types and roles (TIP8), panels on the sale (TIP14). The adapters are ours and do not wait for TIP7. S01 and S02 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
+The purpose `lender` of the section `suppliers` (TIP1), `packSection` and `packSections` (TIP8), `unitType` and the field `unit` (TIP2), the module `sale_money` with its types and roles (TIP8), panels on the sale (TIP14). The adapters are ours and do not wait for TIP7. S01 and S02 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
