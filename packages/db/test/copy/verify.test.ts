@@ -429,6 +429,49 @@ describe('verifyTenant', () => {
     expect(checked).toBeLessThanOrEqual(4);
     expect(await verifyTenant({ ...pair, tenantId })).toHaveLength(all.length);
   });
+
+  it('in ranges it finds the same as in one statement, for a key of one column and of several', async () => {
+    const tenantId = newTenantId();
+    await equalRows('tenant.records', tenantId, 23);
+    await equalRows('tenant.user_roles', tenantId, 7);
+    const [changed, gone] = await equalRows('tenant.records', tenantId, 2);
+    const onTarget = (what: string, id: unknown) =>
+      query(pair.target, tenantId, `${what} where tenant_id = $1::uuid and id = $2`, tenantId, id);
+    await onTarget(`update tenant.records set data = '{"other": 1}'`, changed?.id);
+    await onTarget('delete from tenant.records', gone?.id);
+    for (const name of ['tenant.records', 'tenant.user_roles'] as const) {
+      const whole = await check(name, tenantId);
+      expect(whole.differing.length > 0).toBe(name === 'tenant.records');
+      // One row a range, ranges that end with the last row, one that does not, and one for all.
+      for (const rangeRows of [1, 5, 7, 25, 100]) {
+        const options = { ...pair, tenantId, table: tableOf(name), rangeRows };
+        expect(await verifyTable(options), `${name}, ${rangeRows}`).toEqual(whole);
+      }
+    }
+    const table = tableOf('tenant.records');
+    await expect(verifyTable({ ...pair, tenantId, table, rangeRows: 0 })).rejects.toThrow(
+      TypeError,
+    );
+  });
+
+  it('stops at a signal between two ranges of one table', async () => {
+    const tenantId = newTenantId();
+    await equalRows('tenant.records', tenantId, 6);
+    const stop = new AbortController();
+    const reason = new Error('stopped');
+    let ranges = 0;
+    const lane: SqlRunner = {
+      query(text, params) {
+        if (text.includes('group by bucket') && ++ranges === 2) stop.abort(reason);
+        return pair.source.lane.query(text, params);
+      },
+    };
+    const source = { ...pair.source, lanes: [lane] };
+    const tables = [tableOf('tenant.records')];
+    const options = { ...pair, source, tenantId, tables, rangeRows: 1, signal: stop.signal };
+    await expect(verifyTenant(options)).rejects.toBe(reason);
+    expect(ranges).toBe(2);
+  });
 });
 
 describe('a repair', () => {

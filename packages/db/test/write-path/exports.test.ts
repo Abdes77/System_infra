@@ -155,6 +155,9 @@ const ENTRY_FUNCTIONS = [
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',
+  // TS6DS08b (part 30, 2.23): one fixed update of `platform.tenant_moves` through the platform
+  // connection the caller gives; no tenant database.
+  'rescheduleTenantMove',
   // T11AS03: forgets the flags this process read; reaches no database.
   'resetLogFlagCache',
   // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
@@ -165,6 +168,9 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  // TS6DS08b: fixed reads and one insert into `platform.tenant_moves` through the platform
+  // connection the caller gives; no tenant database.
+  'scheduleTenantMove',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
   'setDbRole',

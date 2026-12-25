@@ -1,0 +1,274 @@
+// The rules of a move's schedule (docs/design/part-30.md 2.17, 2.22 and 2.23), in one place for
+// `pnpm db:move` and the staff API: which tenant may move where, and from what time on. The staff
+// API may not import `@erp/db/copy`, so this file imports nothing of `copy/` and is exported from
+// `@erp/db`. It writes the move's row of `platform.tenant_moves` and nothing else; the runner looks
+// at everything again when the move starts and when its window opens.
+import type { MoveState, SqlRunner } from './contract.ts';
+import { newId } from './id.ts';
+import { crossRegionRefusal } from './move-rules.ts';
+
+/** How long before its window a move is announced, when nobody says otherwise. */
+export const NOTICE_HOURS = 48;
+const HOUR = 60 * 60_000;
+
+/** A move is over in these states; the unique index `tenant_moves_one_open_idx` has the same ones. */
+const OPEN = `state not in ('done', 'aborted', 'failed')`;
+/** Until the switch the tenant does not count as one of the target's yet. */
+const BEFORE_SWITCH = `state in ('scheduled', 'copying', 'ready', 'read_only', 'verifying', 'switching')`;
+/** The states whose window may still get another time. */
+const RESCHEDULED: readonly MoveState[] = ['scheduled', 'copying', 'ready'];
+
+export type MoveProblemCode =
+  | 'same_database'
+  | 'target_not_active'
+  | 'target_full'
+  | 'target_not_empty'
+  | 'target_not_served'
+  | 'cross_region'
+  | 'too_soon'
+  | 'open_move'
+  | 'tenant_not_active'
+  | 'operation_open'
+  /** Only of a new time: the move is over, in its window, past it, or being given up. */
+  | 'not_reschedulable';
+
+/** Why a move cannot be scheduled; the text names ids, times and states only. */
+export interface MoveProblem {
+  code: MoveProblemCode;
+  message: string;
+}
+
+export interface ScheduleMoveInput {
+  tenantId: string;
+  toDatabaseId: string;
+  windowAt: Date;
+  /** 3 to 500 characters. */
+  reason: string;
+  /** A whole number; default `NOTICE_HOURS`. */
+  noticeHours?: number;
+  /** How long the workspace will be read-only; left out, `pnpm db:move` measures it later. */
+  expectedMinutes?: number | null;
+  /** The staff member who asked for the move. */
+  staffId?: string | null;
+}
+
+export interface ScheduleMoveDeps {
+  /** Milliseconds since 1970; default the clock of this process. */
+  clock?: () => number;
+  /** `tenantHasFiles` of the tenant; it counts only when the two regions differ. */
+  hasFiles: boolean;
+  /** Whether a worker serves the target; left out by a caller that cannot look there. */
+  served?: boolean;
+}
+
+/** The kinds of work that are open for a tenant and that no move may run beside. */
+export async function openOperations(platform: SqlRunner, tenantId: string): Promise<string[]> {
+  const open = await platform.query<{ kind: string }>(
+    `select 'deletion' as kind from platform.tenant_operations
+      where tenant_id = $1::uuid and kind = 'delete' and state in ('queued', 'running')
+     union all
+     select 'restore' from platform.tenant_restore_runs
+      where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')`,
+    [tenantId],
+  );
+  return open.map((row) => row.kind);
+}
+
+const checkedHours = (hours: number): number => {
+  if (!Number.isInteger(hours) || hours < 0) {
+    throw new TypeError('schedule of a move: the notice is a whole number of hours from 0');
+  }
+  return hours;
+};
+const checkedTime = (at: Date): number => {
+  const time = at.getTime();
+  if (Number.isNaN(time)) throw new TypeError('schedule of a move: the window is not a time');
+  return time;
+};
+
+const tooSoon = (windowAt: number, noticeHours: number, now: number): MoveProblem | null => {
+  const first = now + noticeHours * HOUR;
+  if (windowAt >= first) return null;
+  const notice = noticeHours === 0 ? 'has passed' : `is less than ${noticeHours} hours from now`;
+  return {
+    code: 'too_soon',
+    message: `the window ${notice}; the earliest is ${new Date(first).toISOString()}`,
+  };
+};
+
+const openMove = (tenantId: string): MoveProblem => ({
+  code: 'open_move',
+  message: `the tenant ${tenantId} has an open move already`,
+});
+
+interface Facts {
+  status: string | null;
+  from: string | null;
+  fromRegion: string | null;
+  kind: string | null;
+  state: string | null;
+  toRegion: string | null;
+  acceptsNew: boolean | null;
+  maxTenants: number | null;
+  /** The tenants of the target, whatever their status, and those on their way to it. */
+  held: number;
+  open: boolean;
+}
+
+/** One row whether the tenant and the target exist or not. */
+async function factsOf(platform: SqlRunner, tenantId: string, to: string): Promise<Facts> {
+  const [facts] = await platform.query<Facts & Record<string, unknown>>(
+    `select t.status, t.database_id as "from", f.region as "fromRegion",
+            d.kind, d.state, d.region as "toRegion", d.accepts_new as "acceptsNew",
+            d.max_tenants as "maxTenants",
+            ((select count(*) from platform.tenants h where h.database_id = $2 and h.id <> $1::uuid)
+              + (select count(*) from platform.tenant_moves m
+                  where m.to_database_id = $2 and m.tenant_id <> $1::uuid
+                    and m.${BEFORE_SWITCH}))::int as held,
+            exists (select from platform.tenant_moves m
+                     where m.tenant_id = $1::uuid and m.${OPEN}) as open
+       from (select 1) one
+       left join platform.tenants t on t.id = $1::uuid
+       left join platform.databases f on f.id = t.database_id
+       left join platform.databases d on d.id = $2`,
+    [tenantId, to],
+  );
+  return facts as Facts;
+}
+
+function targetProblem(to: string, facts: Facts): MoveProblem | null {
+  const { kind, state, acceptsNew, maxTenants, held } = facts;
+  if (state !== 'active' || (kind !== 'shared' && kind !== 'dedicated')) {
+    const is = state === null ? 'not registered' : `${kind}, ${state}`;
+    return { code: 'target_not_active', message: `"${to}" takes no tenant: it is ${is}` };
+  }
+  if (kind === 'dedicated') {
+    if (held === 0) return null;
+    const message = `the dedicated database "${to}" has a tenant already, or one on its way`;
+    return { code: 'target_not_empty', message };
+  }
+  if (acceptsNew !== true) {
+    return { code: 'target_full', message: `"${to}" does not accept new tenants` };
+  }
+  if (held < Number(maxTenants)) return null;
+  return {
+    code: 'target_full',
+    message: `"${to}" holds ${held} tenants, those on their way included, of at most ${maxTenants}`,
+  };
+}
+
+/** Every reason why the move cannot be scheduled now; `pnpm db:move` asks before it measures. */
+export async function moveProblems(
+  platform: SqlRunner,
+  input: ScheduleMoveInput,
+  { clock = Date.now, hasFiles, served }: ScheduleMoveDeps,
+): Promise<MoveProblem[]> {
+  const { tenantId, toDatabaseId: to } = input;
+  const windowAt = checkedTime(input.windowAt);
+  const noticeHours = checkedHours(input.noticeHours ?? NOTICE_HOURS);
+  const facts = await factsOf(platform, tenantId, to);
+  const problems: (MoveProblem | null)[] = [];
+  if (facts.status !== 'active') {
+    const is = facts.status === null ? 'does not exist' : `is ${facts.status}`;
+    problems.push({ code: 'tenant_not_active', message: `the tenant ${tenantId} ${is}` });
+  }
+  if (facts.from === to) {
+    problems.push({ code: 'same_database', message: `the tenant lives in "${to}" already` });
+  } else {
+    const target = targetProblem(to, facts);
+    problems.push(target);
+    if (target === null && served === false) {
+      const message = `no worker was seen in "${to}" in the last 5 minutes`;
+      problems.push({ code: 'target_not_served', message });
+    }
+  }
+  const { fromRegion, toRegion } = facts;
+  if (fromRegion !== null && toRegion !== null) {
+    // Whether a hook takes the files along, only the runner knows; here a move is refused.
+    const regions = { from: fromRegion, to: toRegion };
+    problems.push(crossRegionRefusal({ ...regions, hasFiles, handled: false }));
+  }
+  problems.push(tooSoon(windowAt, noticeHours, clock()));
+  if (facts.open) problems.push(openMove(tenantId));
+  const operations = await openOperations(platform, tenantId);
+  if (operations.length > 0) {
+    const message = `the tenant has an open ${operations.join(' and ')}`;
+    problems.push({ code: 'operation_open', message });
+  }
+  return problems.filter((problem) => problem !== null);
+}
+
+/**
+ * Schedules a move of the tenant from the database it lives in now, or answers every reason against
+ * it, with nothing written. Of two calls at once the unique index lets one through; the other gets
+ * `open_move`, and no error that would end the caller's transaction.
+ */
+export async function scheduleTenantMove(
+  platform: SqlRunner,
+  input: ScheduleMoveInput,
+  deps: ScheduleMoveDeps,
+): Promise<{ id: string } | { problems: MoveProblem[] }> {
+  const problems = await moveProblems(platform, input, deps);
+  if (problems.length > 0) return { problems };
+  const { tenantId, toDatabaseId, windowAt, reason, expectedMinutes, staffId } = input;
+  const [move] = await platform.query<{ id: string }>(
+    `insert into platform.tenant_moves
+       (id, tenant_id, from_database_id, to_database_id, window_at, notice_hours, reason,
+        expected_minutes, requested_by_staff_id)
+     select $1::uuid, t.id, t.database_id, $3, $4::timestamptz, $5::int, $6, $7::int, $8::uuid
+       from platform.tenants t
+      where t.id = $2::uuid and t.status = 'active' and t.database_id <> $3
+     on conflict (tenant_id) where state not in ('done', 'aborted', 'failed') do nothing
+     returning id::text as id`,
+    [
+      newId(),
+      tenantId,
+      toDatabaseId,
+      windowAt.toISOString(),
+      input.noticeHours ?? NOTICE_HOURS,
+      reason,
+      expectedMinutes ?? null,
+      staffId ?? null,
+    ],
+  );
+  if (move) return { id: move.id };
+  // Another call was quicker, or the tenant was closed or moved since the look.
+  const now = await moveProblems(platform, input, deps);
+  return { problems: now.length > 0 ? now : [openMove(tenantId)] };
+}
+
+/**
+ * Gives a move another window, as far ahead as its own notice asks, while the tenant still works on
+ * the source: `scheduled`, `copying` or `ready`, and not being given up. The new time is announced
+ * again, and what the last window ended with is forgotten, so the runner goes on.
+ */
+export async function rescheduleTenantMove(
+  platform: SqlRunner,
+  { id, windowAt }: { id: string; windowAt: Date },
+  { clock = Date.now }: { clock?: () => number } = {},
+): Promise<{ id: string } | { problems: MoveProblem[] }> {
+  const time = checkedTime(windowAt);
+  const now = clock();
+  const changed = await platform.query(
+    `update platform.tenant_moves
+        set window_at = $2::timestamptz, notice_sent_at = null, error = null, updated_at = now()
+      where id = $1::uuid and state in ('${RESCHEDULED.join("', '")}')
+        and not cursor ? 'abort_requested'
+        and $2::timestamptz >= $3::timestamptz + make_interval(hours => notice_hours)
+      returning id`,
+    [id, new Date(time).toISOString(), new Date(now).toISOString()],
+  );
+  if (changed.length > 0) return { id };
+  const [move] = await platform.query<{ state: MoveState; notice: number; aborting: boolean }>(
+    `select state, notice_hours as notice, cursor ? 'abort_requested' as aborting
+       from platform.tenant_moves where id = $1::uuid`,
+    [id],
+  );
+  if (move && RESCHEDULED.includes(move.state) && !move.aborting) {
+    const late = tooSoon(time, move.notice, now);
+    if (late) return { problems: [late] };
+  }
+  const is = !move ? 'not known' : move.aborting ? 'being given up' : `in state ${move.state}`;
+  const message = `the move ${id} is ${is}, so its window cannot change`;
+  return { problems: [{ code: 'not_reschedulable', message }] };
+}

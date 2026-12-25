@@ -128,6 +128,15 @@ export {
 // TS6DS09 (part 30, 2.21): the region rule of a move, for the staff API and `pnpm db:move`, which
 // may not import `./copy`.
 export { crossRegionRefusal, tenantHasFiles } from './move-rules.ts';
+// TS6DS08b (part 30, 2.23): the rules of a move's schedule, for the staff API and `pnpm db:move`.
+export {
+  type MoveProblem,
+  type MoveProblemCode,
+  rescheduleTenantMove,
+  type ScheduleMoveDeps,
+  type ScheduleMoveInput,
+  scheduleTenantMove,
+} from './move-schedule.ts';
 export { processOutbox } from './outbox.ts';
 export {
   type AuthDb,

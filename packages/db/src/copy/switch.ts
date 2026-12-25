@@ -165,11 +165,14 @@ export async function switchOver(move: Move): Promise<Turn> {
 const WAITING = 'waiting';
 const DONE = 'done';
 
-const afterSwitchOf = ({ row }: Move): Record<string, string> =>
+/** What tells how far a move is after its switch. */
+type Switched = { row: Pick<Move['row'], 'stats'> };
+
+const afterSwitchOf = ({ row }: Switched): Record<string, string> =>
   (row.stats.hooks as Record<string, string> | undefined) ?? {};
 
 /** Whether everything that follows the switch is done, up to the cleaning. */
-export const isFinished = (move: Move): boolean =>
+export const isFinished = (move: Switched): boolean =>
   move.row.stats.sourceMoved === true &&
   move.row.stats.queueRebuilt === true &&
   Object.values(afterSwitchOf(move)).every((state) => state === DONE);

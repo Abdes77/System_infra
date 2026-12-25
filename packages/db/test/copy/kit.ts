@@ -152,9 +152,15 @@ export async function addMove(
       ),
     env,
   );
+  await seeWorker(env, back ? 'tenant' : 'tenant:b');
+  return moveId;
+}
+
+/** A worker that the database saw just now, until the end of the running test. */
+export async function seeWorker(env: Env, target: 'tenant' | 'tenant:b'): Promise<void> {
   const workerId = newId();
   const onTarget = (text: string) =>
-    withConn('migrator', back ? 'tenant' : 'tenant:b', (c) => c.query(text, [workerId]), env);
+    withConn('migrator', target, (c) => c.query(text, [workerId]), env);
   onTestFinished(async () => {
     await onTarget('delete from jobs.workers where id = $1::uuid');
   });
@@ -162,7 +168,6 @@ export async function addMove(
     `insert into jobs.workers (id, kind, queues, started_at, seen_at)
      values ($1::uuid, 'worker', '{}', now(), now())`,
   );
-  return moveId;
 }
 
 /** The row of a move that exists. */
@@ -334,6 +339,8 @@ export async function cutAtSwitch(env: Env, when: 'before' | 'after') {
     };
     for (const socket of [client, upstream]) {
       sockets.add(socket);
+      // Without it each short statement waits 40 ms for the acknowledgement of the one before.
+      socket.setNoDelay(true);
       socket.on('error', end).on('close', end);
     }
     let switching = false;

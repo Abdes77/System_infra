@@ -146,7 +146,7 @@ export function textColumns(table: CatalogTable): string {
 }
 
 /** The primary key without `tenant_id`, which is the same in every row of a copy. */
-const keyOf = (table: CatalogTable): string[] => table.primaryKey.slice(1);
+export const keyOf = (table: CatalogTable): string[] => table.primaryKey.slice(1);
 
 function parsePosition(table: CatalogTable, after: string): string[] {
   const position: unknown = JSON.parse(after);

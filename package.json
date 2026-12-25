@@ -32,6 +32,7 @@
     "db:reporting": "tsx tools/db/reporting.mjs",
     "db:replica": "node tools/db/replica.mjs",
     "db:databases": "tsx tools/db/databases.mjs",
+    "db:move": "tsx tools/db/move.mjs",
     "secrets:key": "node tools/secrets/key.mjs",
     "fx:load": "tsx tools/fx/load.ts",
     "finder:import": "node --max-old-space-size=3072 --import tsx tools/finder/places-import.mjs",

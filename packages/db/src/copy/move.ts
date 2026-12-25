@@ -91,6 +91,8 @@ const WINDOW_LEAD = 2 * MINUTE;
 const PASS_EVERY = 6 * HOUR;
 /** The last online pass is made within this time before the window. */
 const LAST_PASS = HOUR;
+/** An online pass looks at its signal after so many rows of a large table, so within seconds. */
+const PASS_RANGE = 100_000;
 /** So many lost lanes in a row end a run. */
 const MAX_LOSSES = 5;
 const PARTS_TRIES = 5;
@@ -572,7 +574,8 @@ async function onlinePass(move: Move, sides: MoveSides, copy: SavedCopy): Promis
   const result = await within(move, ms, async (signal) => {
     await paceOf(throttle, signal).read(source.lanes[0] as SqlRunner, tenantId, async () => {});
     signal.throwIfAborted();
-    return verifyAndRepair({ source, target, tenantId, rounds: 1, throttle, signal });
+    const sides = { source, target, tenantId, throttle, signal };
+    return verifyAndRepair({ ...sides, rounds: 1, rangeRows: PASS_RANGE });
   });
   if (!result) {
     move.log('db.move_pass_stopped');

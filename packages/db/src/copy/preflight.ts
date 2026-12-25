@@ -3,6 +3,7 @@
 // platform database knows (`movePreflight`, for the runner of a move). Nothing here writes.
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { quoteIdent } from '../migrate.ts';
+import { openOperations } from '../move-schedule.ts';
 import { loadSteps } from '../online.ts';
 import { type HostingState, readHosting } from './hosting.ts';
 import {
@@ -460,6 +461,15 @@ async function isMigrated(side: CopySide): Promise<boolean> {
   return row?.migrated === true;
 }
 
+/** Whether a worker was seen in the database of `lane` just now, so that somebody runs its jobs. */
+export async function isServed(lane: SqlRunner): Promise<boolean> {
+  const [row] = await lane.query<{ served: boolean }>(
+    `select exists (select from jobs.workers
+                     where seen_at > now() - interval '5 minutes') as served`,
+  );
+  return row?.served === true;
+}
+
 // Reading the files takes about a second, and a row of an old step would ask for it on every turn.
 let stepFiles: Promise<ReadonlySet<string>> | undefined;
 function knownSteps(): Promise<ReadonlySet<string>> {
@@ -555,15 +565,7 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
     `an online step is running or half done (end it with \`pnpm db:online\`): ${some(running)}`,
   );
 
-  const open = await platform.query<{ kind: string }>(
-    `select 'deletion' as kind from platform.tenant_operations
-      where tenant_id = $1::uuid and kind = 'delete' and state in ('queued', 'running')
-     union all
-     select 'restore' from platform.tenant_restore_runs
-      where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')`,
-    [tenantId],
-  );
-  const operations = open.map((row) => row.kind);
+  const operations = await openOperations(platform, tenantId);
   refuse('operation_open', operations, `the tenant has an open ${operations.join(' and ')}`);
 
   const bare: string[] = [];
@@ -598,13 +600,9 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
     `the hosting rows of the tenant do not belong to a move in state ${move.state}`,
   );
 
-  const [worker] = await laneOf(target).query<{ served: boolean }>(
-    `select exists (select from jobs.workers
-                     where seen_at > now() - interval '5 minutes') as served`,
-  );
   refuse(
     'target_not_served',
-    worker?.served ? [] : [to],
+    (await isServed(laneOf(target))) ? [] : [to],
     `no worker was seen in "${to}" in the last 5 minutes, so nobody would run the tenant's jobs there`,
   );
 

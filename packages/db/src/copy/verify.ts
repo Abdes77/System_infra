@@ -10,6 +10,7 @@ import { quoteIdent } from '../migrate.ts';
 import {
   batchLimit,
   copiedTables,
+  keyOf,
   laneOf,
   paceOf,
   readTable,
@@ -26,6 +27,8 @@ const BUCKETS = 64;
 const MANY_BUCKETS = 1_024;
 /** The most tables checked at once, each on one lane of either side. */
 const MAX_LANES = 4;
+/** No row takes less room on disk: its header and address, the tenant's id and another key. */
+const ROW_BYTES = 50;
 
 interface Sides {
   source: CopySide;
@@ -38,6 +41,13 @@ export interface VerifyTableOptions extends Sides {
   table: CatalogTable;
   /** Another limit than `MANY_ROWS`. */
   manyRows?: number;
+  /**
+   * Reads each side in ranges of this many rows, in the order of the primary key, and looks at
+   * `signal` between them; left out, in one statement, which nothing ends early.
+   */
+  rangeRows?: number;
+  /** With `rangeRows`, stops before the next range: the check rejects with the signal's reason. */
+  signal?: AbortSignal;
 }
 
 export interface TableCheck {
@@ -54,9 +64,11 @@ export interface VerifyTenantOptions extends Sides {
   /** From `copiedTables`; left out, every copied table. */
   tables?: readonly CatalogTable[];
   manyRows?: number;
+  /** As for `verifyTable`, for each table that may hold more rows of the tenant than that. */
+  rangeRows?: number;
   /** Called when a table is checked; several tables are checked at once. */
   onTable?: (check: TableCheck) => Promise<void> | void;
-  /** Stops before the next table: the check rejects with the signal's reason. */
+  /** Stops before the next table, or range: the check rejects with the signal's reason. */
   signal?: AbortSignal;
 }
 
@@ -128,19 +140,56 @@ interface Sum {
  * The inner select stays a step of its own (`offset 0`), so that only two numbers per row are
  * grouped: in one step the planner may sort the tenant's whole rows on disk.
  */
-async function sumsOf(lane: SqlRunner, tenantId: string, table: CatalogTable): Promise<Sum[]> {
-  const found = await readTenant(lane, tenantId, (tx) =>
-    tx.query<{ bucket: number; rows: string; sum: string }>(
+async function sumsOf(
+  lane: SqlRunner,
+  tenantId: string,
+  table: CatalogTable,
+  { rangeRows, signal }: Pick<VerifyTableOptions, 'rangeRows' | 'signal'> = {},
+): Promise<Sum[]> {
+  const sums: Sum[] = [];
+  const add = async (tx: SqlRunner, range = '', values: readonly string[] = []): Promise<void> => {
+    const found = await tx.query<{ bucket: number; rows: string; sum: string }>(
       `select bucket, count(*)::text as rows, sum(hash::numeric)::text as sum
          from (select ${bucketSql(table, MANY_BUCKETS)} as bucket, ${rowHashSql(table)} as hash
-                 from ${tableSql(table)} t where t.tenant_id = $1::uuid offset 0) r
+                 from ${tableSql(table)} t where t.tenant_id = $1::uuid${range} offset 0) r
         group by bucket`,
-      [tenantId],
-    ),
-  );
-  const sums: Sum[] = [];
-  for (const { bucket, rows, sum } of found)
-    sums[bucket] = { rows: Number(rows), sum: BigInt(sum) };
+      [tenantId, ...values],
+    );
+    for (const { bucket, rows, sum } of found) {
+      const before = sums[bucket];
+      sums[bucket] = {
+        rows: Number(rows) + (before?.rows ?? 0),
+        sum: BigInt(sum) + (before?.sum ?? 0n),
+      };
+    }
+  };
+  const key = keyOf(table);
+  await readTenant(lane, tenantId, async (tx) => {
+    if (rangeRows === undefined || key.length === 0) return add(tx);
+    const types = new Map(table.columns.map((c) => [c.name, c.type]));
+    const names = key.map((name) => `t.${quoteIdent(name)}`).join(', ');
+    // The values are cast and `tenant_id` stays out, as in `keysetRead` of bulk.ts, for the index.
+    const compared = (operator: '>' | '<=', first: number): string => {
+      const values = key.map((name, i) => `$${first + i}::text::${types.get(name)}`);
+      return ` and (${names}) ${operator} (${values.join(', ')})`;
+    };
+    const texts = key.map((name) => `t.${quoteIdent(name)}::text as ${quoteIdent(name)}`);
+    // Each side has ranges of its own: only the sums over all of them are compared.
+    let after: string[] = [];
+    for (;;) {
+      signal?.throwIfAborted();
+      const from = after.length > 0 ? compared('>', 2) : '';
+      const [end] = await tx.query<Record<string, string>>(
+        `select ${texts.join(', ')} from ${tableSql(table)} t where t.tenant_id = $1::uuid${from}
+          order by ${names} offset ${rangeRows - 1} limit 1`,
+        [tenantId, ...after],
+      );
+      if (!end) return add(tx, from, after);
+      const upTo = key.map((name) => end[name] as string);
+      await add(tx, from + compared('<=', 2 + after.length), [...after, ...upTo]);
+      after = upTo;
+    }
+  });
   return sums;
 }
 
@@ -163,11 +212,16 @@ async function allEnded<T>(running: readonly Promise<T>[]): Promise<T[]> {
 
 /** Compares every row of the tenant in one table, on the first lane of both sides at once. */
 export async function verifyTable(options: VerifyTableOptions): Promise<TableCheck> {
-  const { source, target, tenantId, table, manyRows } = options;
+  const { source, target, tenantId, table, manyRows, rangeRows, signal } = options;
+  if (rangeRows !== undefined && !(Number.isInteger(rangeRows) && rangeRows >= 1)) {
+    throw new TypeError('verification: a range has at least one row');
+  }
   const sides = [source, target].map(laneOf);
   // One reading per side, always with the finer buckets: how many rows there are, and with it the
   // number of buckets, is known only after it.
-  const sums = await allEnded(sides.map((lane) => sumsOf(lane, tenantId, table)));
+  const sums = await allEnded(
+    sides.map((lane) => sumsOf(lane, tenantId, table, { rangeRows, signal })),
+  );
   const [here, there] = sums.map((side) => side.reduce((all, { rows }) => all + rows, 0)) as [
     number,
     number,
@@ -205,12 +259,12 @@ const BYTES = `
 
 /**
  * The tables with the largest first, so that the last one to end is a small one. The tenant has at
- * most the bytes of the smaller side, which is often a database of its own.
+ * most the `bytes` of the smaller side, which is often a database of its own.
  */
 async function largestFirst(
   { source, target, tenantId }: Sides,
   tables: readonly CatalogTable[],
-): Promise<CatalogTable[]> {
+): Promise<{ table: CatalogTable; bytes: number }[]> {
   const names = JSON.stringify(tables.map(tableSql));
   const [here, there] = await allEnded(
     [source, target].map(async (side) => {
@@ -222,7 +276,7 @@ async function largestFirst(
   );
   const sizeOf = (table: CatalogTable): number =>
     Math.min(here?.get(tableSql(table)) ?? 0, there?.get(tableSql(table)) ?? 0);
-  return [...tables].sort((a, b) => sizeOf(b) - sizeOf(a));
+  return tables.map((table) => ({ table, bytes: sizeOf(table) })).sort((a, b) => b.bytes - a.bytes);
 }
 
 /**
@@ -230,7 +284,7 @@ async function largestFirst(
  * their checks, the largest table first.
  */
 export async function verifyTenant(options: VerifyTenantOptions): Promise<TableCheck[]> {
-  const { source, target, tenantId, manyRows, onTable, signal } = options;
+  const { source, target, tenantId, manyRows, rangeRows, onTable, signal } = options;
   signal?.throwIfAborted();
   const tables = await largestFirst(options, options.tables ?? (await copiedTables(options)));
   const checks: TableCheck[] = [];
@@ -241,12 +295,16 @@ export async function verifyTenant(options: VerifyTenantOptions): Promise<TableC
       while (next < tables.length && !failed) {
         signal?.throwIfAborted();
         const at = next++;
+        const { table, bytes } = tables[at] as (typeof tables)[number];
+        // Where no second range fits, the end of the first is not asked for.
+        const large = rangeRows !== undefined && bytes > rangeRows * ROW_BYTES;
         const check = await verifyTable({
           source: { ...source, lanes: [from] },
           target: { ...target, lanes: [to] },
           tenantId,
-          table: tables[at] as CatalogTable,
+          table,
           manyRows,
+          ...(large ? { rangeRows, signal } : {}),
         });
         checks[at] = check;
         await onTable?.(check);
