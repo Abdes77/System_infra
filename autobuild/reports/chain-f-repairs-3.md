@@ -35,6 +35,8 @@ The check `deploy-build` refused the first form of M-2: it brought the sign-in l
 
 ## Isolation cases that met each other (board order 718)
 
+Withdrawn on 25 December, 07:35 UTC: main held its own repair of both isolation files (`cases.ts`; the schemas that vanish in attack 6). At the merge of main 8a8fd3a7b its versions were taken whole; what follows is how it was found.
+
 vitest leaves a case at its time limit, but the case's code runs on. `signin: 12` had "second step required" set on tenant A when `network: 1` used A: 403. Shown on the old file with a case held for 6 s: `signin: 12`, `network: 1` and `network: 3` red; on the new file only the slow case.
 - Every case and the set-up of 11 and 12 are waited for before the next begins; 12 has a workspace of its own, `network: 1` a person of its own; 11 and 12 go over the tenant procedures in groups of 60 (about 0.2 s each, limit 5 s). No limit raised, no check dropped.
 - Faults planted in the product: a session without the second factor counts as full (6 cases red), an enrolment-only session passes the procedures (5), passes the last procedure only (1), passes the sign-in routes (1), a session without the second factor passes them (1), one tenant's network list holds for another (4).
