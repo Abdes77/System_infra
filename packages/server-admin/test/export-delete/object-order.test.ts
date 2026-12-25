@@ -147,6 +147,7 @@ async function exportBytes(tenantId: string): Promise<Buffer> {
         now,
         deadline: new Date(now.getTime() + 60_000),
         left: () => 60_000,
+        databaseNow: async () => new Date(),
         async checkpoint(next) {
           cursor = structuredClone(next);
         },

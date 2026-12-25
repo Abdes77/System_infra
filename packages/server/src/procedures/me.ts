@@ -1,4 +1,5 @@
 // `me.get`: who is signed in, where, with what.
+import { customerFeatures } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
 import { platformOrigin } from '../auth/instance.ts';
@@ -70,7 +71,8 @@ export async function buildMe(ctx: TenantContext) {
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
     // The published grants, also under the preview header (design part 4, 2.8).
     grants: { ...grants },
-    features: [...features],
+    // Without the platform's own switches (`STAFF_ONLY_FEATURES`).
+    features: customerFeatures(features),
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
     permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
     configVersion,

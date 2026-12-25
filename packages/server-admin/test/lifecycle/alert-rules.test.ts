@@ -5,7 +5,7 @@
 // ones). Emails go to `alert.env` through a send seam, never `process.env`.
 import type { DatedPartStatus } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type AlertDeps,
@@ -20,10 +20,12 @@ import {
   ARCHIVE_REFUSED_RULE,
   DEFAULT_ROWS_RULE,
   DELETION_DUE_RULE,
+  DELETION_UNTOLD_RULE,
   LIFECYCLE_FAILED_RULE,
   LIFECYCLE_RULES,
   PARTITIONS_SHORT_RULE,
 } from '../../src/lifecycle/alert-rules.ts';
+import { giveBillingUser, setAutoDelete } from './delete-support.ts';
 
 const parts = vi.hoisted(() => ({
   configured: [] as string[],
@@ -156,6 +158,7 @@ describe('the rules of the data lifecycle', () => {
         ['partitions_short', 'warning', 'database', 3600],
         ['default_rows', 'warning', 'database', 3600],
         ['deletion_due', 'info', 'tenant', 3600],
+        ['deletion_untold', 'warning', 'tenant', 3600],
       ],
     );
   });
@@ -311,7 +314,7 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these five rules after those of T11D (five), the
+    // The default `rules` part of the fleet tick runs these six rules after those of T11D (five), the
     // canary of track TLFC and the foreign advertising account of track TADH.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
@@ -320,7 +323,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(12);
+    expect(report?.units).toBe(13);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
@@ -329,5 +332,96 @@ describe('the rules of the data lifecycle', () => {
     await sql(`update platform.tenant_operations set state = 'cancelled' where id = $1`, [op]);
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
     expect(await open('deletion_due')).toEqual([]);
+  });
+
+  it('deletion_due: leaves out a paused deletion, not one staff took over', async () => {
+    const [paused, taken] = [tenant(), tenant()];
+    const ids = [
+      await operation(paused, 'delete', 'queued', { notBefore: at(DAY) }),
+      await operation(taken, 'delete', 'queued', { notBefore: at(DAY) }),
+    ];
+    const due = async () =>
+      (await DELETION_DUE_RULE.evaluate({ now: NOW, tenantIds: [paused, taken] })).map(
+        (c) => c.subjectId,
+      );
+    await sql(
+      `update platform.tenant_operations set reason = 'automatic' where id = any($1::uuid[])`,
+      [ids],
+    );
+    expect(await due()).toEqual([paused, taken].sort());
+    await sql(
+      `update platform.tenant_operations set progress = '{"paused":"switched_off"}' where id = $1`,
+      [ids[0]],
+    );
+    expect(await due()).toEqual([taken]);
+  });
+
+  it('deletion_untold: a closed account past its day that nobody can be told about; emails; resolves with an address', async () => {
+    const closed = async (days: number, key = true): Promise<string> => {
+      const { tenantId } = await createTestTenant({ status: 'closed' });
+      tenants.push(tenantId);
+      await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+        tenantId,
+        at(-days * DAY),
+      ]);
+      if (key) await setAutoDelete(tenantId);
+      return tenantId;
+    };
+    const untold = await closed(30);
+    const early = await closed(30);
+    await sql(
+      `update platform.tenants set closed_at = closed_at + interval '1 millisecond' where id = $1`,
+      [early],
+    );
+    const noKey = await closed(100, false);
+    const told = await closed(100);
+    await giveBillingUser(told);
+    // Kept 40 days on request: its day has not come.
+    const longer = await closed(35);
+    await sql(
+      `insert into platform.tenant_retention (tenant_id, closed_keep_days, reason, updated_by)
+       values ($1, 40, 'asked', $2)`,
+      [longer, newId()],
+    );
+    const active = await closed(100);
+    await sql(`update platform.tenants set status = 'active' where id = $1`, [active]);
+    // Held by staff, asked for by staff, and one told before the address went away.
+    const [held, asked, noticed, waiting] = [
+      await closed(100),
+      await closed(100),
+      await closed(100),
+      await closed(100),
+    ];
+    await sql(
+      `update platform.tenant_operations set error_code = 'staff', created_at = $2 where id = $1`,
+      [await operation(held, 'delete', 'cancelled'), at(-DAY)],
+    );
+    await operation(asked, 'delete', 'queued', { requestedBy: newId() });
+    await sql(`update platform.tenant_operations set notice_sent_at = now() where id = $1`, [
+      await operation(noticed, 'delete', 'queued'),
+    ]);
+    // A deletion made earlier that waits for a notice nobody can be sent.
+    await operation(waiting, 'delete', 'queued');
+
+    const tenantIds = [untold, early, noKey, told, longer, active, held, asked, noticed, waiting];
+    const conditions = await DELETION_UNTOLD_RULE.evaluate({ now: NOW, tenantIds });
+    expect(conditions.map((c) => c.subjectId)).toEqual([untold, waiting].sort());
+    expect(conditions.find((c) => c.subjectId === untold)).toEqual({
+      key: `deletion_untold:${untold}`,
+      subjectId: untold,
+      params: { tenantId: untold, day: at(0).slice(0, 10) },
+    });
+    expectText(DELETION_UNTOLD_RULE, conditions[0]?.params ?? {});
+
+    sent.length = 0;
+    const only = { rules: [DELETION_UNTOLD_RULE], now: NOW, tenantIds: [untold], deps };
+    await evaluateRules(only);
+    expect(sent.map((m) => m.to).sort()).toEqual([...ADDRESSES].sort());
+    expect(await open('deletion_untold')).toEqual([
+      { key: `deletion_untold:${untold}`, severity: 'warning' },
+    ]);
+    await giveBillingUser(untold);
+    await evaluateRules(only);
+    expect(await open('deletion_untold')).toEqual([]);
   });
 });

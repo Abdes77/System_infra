@@ -6,6 +6,7 @@
 // One tick, in this order, never starting a unit with less than LIFECYCLE_STOP_MARGIN_MS left:
 //   0 runs the cleanup of one ended operation that still owes it (below);
 //   1 claims one due operation (queued and `not_before` passed, or running with an ended lease),
+//     but no waiting automatic deletion that is paused or whose tenant's key is off,
 //     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
 //     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
 //     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
@@ -49,9 +50,11 @@ import {
   type OperationKind,
   type OperationRow,
   type OperationState,
+  readDatabaseNow,
   readOperationRow,
   type SliceAnswer,
   type SliceContext,
+  switchedOffSql,
 } from './operations.ts';
 import { hourOf } from './parts-tick.ts';
 
@@ -80,6 +83,11 @@ export interface LifecycleSeams {
   hourly?: Readonly<Record<string, LifecyclePartRun>>;
   /** The connection of the platform rows; default `authDb('admin')`. */
   db?: SqlRunner;
+  /**
+   * The database's time, handed to the parts and slices; default: asked of the database. Only a
+   * caller in code can give it, never the environment: it decides when a tenant is deleted.
+   */
+  databaseNow?: () => Promise<Date>;
 }
 
 export interface LifecycleTickOptions {
@@ -127,6 +135,7 @@ interface Run {
   /** The tick's time now (its start plus what the clock moved). */
   at(): Date;
   left(): number;
+  databaseNow(): Promise<Date>;
   runners: Readonly<Partial<Record<OperationKind, LifecycleRunner>>>;
   tenantIds: readonly string[] | null;
   errors: Record<string, number>;
@@ -143,11 +152,13 @@ function startRun(
   const base = (options.now ?? new Date()).getTime();
   const budget = Number.isFinite(budgetMs) ? Math.max(0, budgetMs) : 0;
   const seams = options.seams ?? {};
+  const db = seams.db ?? authDb('admin');
   return {
-    db: seams.db ?? authDb('admin'),
+    db,
     at: () => new Date(base + Math.max(0, clock() - started)),
     left: () => budget - (clock() - started),
     elapsed: () => Math.max(0, clock() - started),
+    databaseNow: seams.databaseNow ?? (() => readDatabaseNow(db)),
     runners: seams.runners ?? LIFECYCLE_RUNNERS,
     tenantIds: seams.tenantIds ? [...seams.tenantIds] : null,
     errors: {},
@@ -173,7 +184,8 @@ const leaseFrom = (t: Date): string => new Date(t.getTime() + LIFECYCLE_LEASE_MS
 /**
  * Claims one due operation in one statement (design 2.9): of the kinds with a runner, of the
  * seam's tenants, `queued` with `not_before` passed or `running` with no lease or an ended one,
- * the oldest checkpoint (else creation) first; `onlyId` claims that one only. The row lock of
+ * never a waiting automatic deletion its switch holds (`switchedOffSql`), the oldest checkpoint
+ * (else creation) first; `onlyId` claims that one only. The row lock of
  * `for update skip locked` and the repeated condition decide between two claimers.
  */
 async function claimOperation(run: Run, onlyId: string | null): Promise<ClaimedOperation | null> {
@@ -182,19 +194,19 @@ async function claimOperation(run: Run, onlyId: string | null): Promise<ClaimedO
   );
   if (kinds.length === 0) return null;
   const now = run.at();
-  const due = `((state = 'queued' and not_before <= $1::timestamptz)
-      or (state = 'running' and (lease_until is null or lease_until < $1::timestamptz)))`;
+  const due = `((o.state = 'queued' and o.not_before <= $1::timestamptz and not ${switchedOffSql('o')})
+      or (o.state = 'running' and (o.lease_until is null or o.lease_until < $1::timestamptz)))`;
   const rows = await run.db.query<OperationRow>(
-    `update platform.tenant_operations
+    `update platform.tenant_operations o
         set state = 'running', lease_until = $2::timestamptz, attempts = attempts + 1,
             started_at = coalesce(started_at, $1::timestamptz)
-      where id = (
-              select id from platform.tenant_operations
-               where kind = any($3::text[])
-                 and ($4::uuid[] is null or tenant_id = any($4::uuid[]))
-                 and ($5::uuid is null or id = $5::uuid)
+      where o.id = (
+              select o.id from platform.tenant_operations o
+               where o.kind = any($3::text[])
+                 and ($4::uuid[] is null or o.tenant_id = any($4::uuid[]))
+                 and ($5::uuid is null or o.id = $5::uuid)
                  and ${due}
-               order by coalesce(checkpoint_at, created_at), id
+               order by coalesce(o.checkpoint_at, o.created_at), o.id
                limit 1
                for update skip locked)
         and ${due}
@@ -317,6 +329,7 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
       now: run.at(),
       deadline: new Date(run.at().getTime() + Math.max(0, run.left())),
       left: () => run.left(),
+      databaseNow: () => run.databaseNow(),
       async checkpoint(cursor, progress) {
         const now = run.at();
         const lease = leaseFrom(now);
@@ -412,6 +425,7 @@ export async function runLifecycleTick(
   const ctx: LifecyclePartContext = {
     now: run.at(),
     left: () => run.left(),
+    databaseNow: () => run.databaseNow(),
     cursorPrefix: seams.cursorPrefix ?? 'lifecycle',
     ...(seams.tenantIds ? { tenantIds: seams.tenantIds } : {}),
     ...(seams.databaseIds ? { databaseIds: seams.databaseIds } : {}),

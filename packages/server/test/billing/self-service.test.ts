@@ -174,6 +174,17 @@ describe('billing.plans', () => {
     expect(byKey.has(plans.retired)).toBe(false);
   });
 
+  it('never names a staff-only key of a plan', async () => {
+    const key = await testPlan(rig, 'ssstaff', {
+      unitAmount: 1000,
+      features: ['core', 'lifecycle.auto_delete'],
+    });
+    const res = await call(owner, 'billing.plans');
+    const { plans: list } = res.data as { plans: { key: string; features: string[] }[] };
+    expect(list.find((p) => p.key === key)?.features).toEqual(['core']);
+    expect(JSON.stringify(res.data)).not.toContain('lifecycle.');
+  });
+
   it('answers while a plan holds its description as servers before the one JSON encoding stored it', async () => {
     // packages/db/src/json-types.ts: the document as a JSON string, until the rows are repaired.
     const old = await testPlan(rig, 'ssold', { unitAmount: 1000 });

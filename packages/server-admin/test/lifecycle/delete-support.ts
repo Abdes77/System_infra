@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { AUDIT_LOG_SOURCE } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
+import { findOrCreateUser } from '@erp/server/auth';
 import { seedTenant } from '@erp/server/testing';
 import { vi } from 'vitest';
 import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
@@ -44,6 +45,33 @@ export async function newTenant(
   });
   if (state === 'closed') await setStatus(seeded.tenantId, 'closed');
   return { tenantId: seeded.tenantId, subdomain };
+}
+
+/** The key of the automatic deletion (`lifecycle.auto_delete`) by the tenant's override, on or off. */
+export async function setAutoDelete(tenantId: string, on = true): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1::uuid, jsonb_build_object('lifecycle.auto_delete', $2::boolean))
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || excluded.features`,
+      [tenantId, on],
+    ),
+  );
+}
+
+/** A new person responsible for payment of the tenant; their address. */
+export async function giveBillingUser(tenantId: string): Promise<string> {
+  const email = `${unique('t11f-billing-')}@example.test`;
+  const userId = await findOrCreateUser(email);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
+       on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
+      [tenantId, userId],
+    ),
+  );
+  return email;
 }
 
 export async function setStatus(tenantId: string, status: 'closed' | 'active'): Promise<void> {

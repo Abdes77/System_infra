@@ -3,7 +3,8 @@
 // (`tick.ts`). This file holds the row's shape, its creation, its reading and its cancel, and
 // the shapes a kind's runner and the tick's parts implement. At most one open (`queued` or
 // `running`) operation per tenant and kind: the unique index `tenant_operations_open_idx`.
-import { authDb, type SqlRunner } from '@erp/db';
+import type { FeatureKey } from '@erp/config';
+import { AUTOMATIC_DELETION_REASON, authDb, pausedDeletionSql, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   type RestoreGuardContext,
@@ -220,6 +221,35 @@ export async function deletionRunning(tenantId: string): Promise<boolean> {
   return (await authDb('admin').query(DELETION_RUNNING_SQL, [tenantId])).length > 0;
 }
 
+// ---- the switch of the automatic deletion, and the database's clock ----
+
+/** The key without which no closed tenant is deleted by itself; staff set it per tenant. */
+export const AUTO_DELETE_FEATURE: FeatureKey = 'lifecycle.auto_delete';
+
+/** Whether the tenant (an SQL expression of its id) has the key, as `tenant_runtime` answers it. */
+export const autoDeleteOnSql = (tenantId: string): string =>
+  `exists (select 1 from platform_api.tenant_runtime(${tenantId}) rt
+            where rt.features ? '${AUTO_DELETE_FEATURE}')`;
+
+/**
+ * The SQL condition, never null, that row `alias` is a waiting automatic deletion the tick must
+ * leave alone: a paused one, or one whose tenant's key is off. A `running` one is never left out,
+ * so it ends or finishes, nor is one staff asked for or took over.
+ */
+export const switchedOffSql = (alias: string): string =>
+  `(${pausedDeletionSql(alias)}
+    or (${alias}.kind = 'delete' and ${alias}.state = 'queued' and ${alias}.requested_by is null
+        and ${alias}.reason = '${AUTOMATIC_DELETION_REASON}'
+        and not ${autoDeleteOnSql(`${alias}.tenant_id`)}) is true)`;
+
+/** The time of the platform database, whatever this process believes. */
+export async function readDatabaseNow(db: SqlRunner): Promise<Date> {
+  const [row] = await db.query<{ ms: number | string }>(
+    'select floor(extract(epoch from clock_timestamp()) * 1000)::float8 as ms',
+  );
+  return new Date(Number(row?.ms ?? Number.NaN));
+}
+
 // ---- what a kind's runner and the tick's parts implement ----
 
 /** What a runner gets with each slice. */
@@ -230,6 +260,8 @@ export interface SliceContext {
   deadline: Date;
   /** Milliseconds of the budget still free. */
   left(): number;
+  /** The time of the platform database (the seam in tests), for what a wrong `now` must not decide. */
+  databaseNow(): Promise<Date>;
   /**
    * Writes the position and progress with a renewed lease, only while this holder still holds
    * the running operation. Throws `LifecycleError('cancelled')` when staff cancelled it, else
@@ -265,6 +297,8 @@ export interface LifecycleRunner {
 export interface LifecyclePartContext {
   now: Date;
   left(): number;
+  /** As `SliceContext.databaseNow`; the tick always gives it, a part without it asks the database. */
+  databaseNow?: () => Promise<Date>;
   cursorPrefix: string;
   /** Seam: only these tenants. */
   tenantIds?: readonly string[];
@@ -293,14 +327,17 @@ export interface LifecyclePart {
 export const LIFECYCLE_RESTORE_GUARD = 'lifecycle.operation_open';
 export const LIFECYCLE_OPERATION_OPEN = 'lifecycle_operation_open';
 
-/** Refuses a restore of a tenant with a `queued` or `running` deletion or export. */
+/**
+ * Refuses a restore of a tenant with a `queued` or `running` deletion or export; a paused automatic
+ * deletion does nothing and refuses none.
+ */
 export async function lifecycleOperationGuard(
   ctx: Pick<RestoreGuardContext, 'tenantId' | 'livePlatform'>,
 ): Promise<string | null> {
   const [open] = await ctx.livePlatform.query(
-    `select 1 as one from platform.tenant_operations
-      where tenant_id = $1::uuid and kind in ('delete', 'export')
-        and state in ('queued', 'running')
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.kind in ('delete', 'export')
+        and o.state in ('queued', 'running') and not ${pausedDeletionSql('o')}
       limit 1`,
     [ctx.tenantId],
   );

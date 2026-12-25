@@ -1,0 +1,650 @@
+// The switch of the automatic deletion (feature key `lifecycle.auto_delete`), its clock and who can
+// be told (autobuild/reports/chain-f-lifecycle-1.md, step S1). Tenants are closed relative to a base
+// time T0 more than a year ahead, so a part another file runs on the real time never finds them
+// due; the database's time is the seam `databaseNow`. The cases of a wrong clock leave the seam out
+// where the real clock of the database must decide.
+import { authDb, pausedDeletionSql } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, withConn } from '@erp/db/testing';
+import { readFakeInboxSince, type sendEmail } from '@erp/server/adapters';
+import { plausibleAddress } from '@erp/server/emails';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { usableAddressSql } from '../../src/auth/tenant-data.ts';
+import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
+import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
+import { sendDeletionNotices } from '../../src/lifecycle/notice.ts';
+import {
+  cancelOperation,
+  createOperation,
+  type LifecycleRunner,
+  lifecycleOperationGuard,
+} from '../../src/lifecycle/operations.ts';
+import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
+import { giveBillingUser, setAutoDelete, stubStores, unique } from './delete-support.ts';
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const T0 = new Date(Math.floor((Date.now() + 400 * DAY) / DAY) * DAY + 10 * HOUR);
+const at = (ms: number): Date => new Date(T0.getTime() + ms);
+const PREFIX = unique('t11f_switch');
+const tenants: string[] = [];
+const fillers: string[] = [];
+
+const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query<T>(text, params));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+afterAll(async () => {
+  await sql('delete from platform.tenant_operations where tenant_id = any($1::uuid[])', [
+    [...tenants, ...fillers],
+  ]);
+  await sql('delete from platform.tenant_overrides where tenant_id = any($1::uuid[])', [fillers]);
+  await sql('delete from platform.tenants where id = any($1::uuid[])', [fillers]);
+  await sql('delete from platform.job_cursors where name like $1', [`${PREFIX}.%`]);
+});
+
+/** A tenant closed at `closedAt`, with the key on and a person to tell unless `opts` says so. */
+async function closed(
+  closedAt: Date | null,
+  opts: { key?: boolean | null; billing?: boolean; planKey?: string } = {},
+): Promise<{ id: string; email: string }> {
+  const made = await createTestTenant({
+    status: 'closed',
+    ...(opts.planKey ? { planKey: opts.planKey } : {}),
+  });
+  tenants.push(made.tenantId);
+  await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+    made.tenantId,
+    closedAt?.toISOString() ?? null,
+  ]);
+  if (opts.key !== null) await setAutoDelete(made.tenantId, opts.key ?? true);
+  const email = opts.billing === false ? '' : await giveBillingUser(made.tenantId);
+  return { id: made.tenantId, email };
+}
+
+type Op = {
+  id: string;
+  state: string;
+  error_code: string | null;
+  not_before: string;
+  notice_sent_at: string | null;
+  attempts: number;
+  progress: Record<string, unknown>;
+};
+const iso = (column: string) =>
+  `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
+const ops = (tenantId: string) =>
+  sql<Op>(
+    `select id::text as id, state, error_code, ${iso('not_before')}, ${iso('notice_sent_at')},
+            attempts, progress
+       from platform.tenant_operations where tenant_id = $1::uuid and kind = 'delete'
+      order by created_at, id`,
+    [tenantId],
+  );
+const only = async (tenantId: string): Promise<Op> => {
+  const all = await ops(tenantId);
+  expect(all).toHaveLength(1);
+  return all[0] as Op;
+};
+const exists = async (id: string): Promise<boolean> =>
+  (await sql('select 1 as one from platform.tenants where id = $1::uuid', [id])).length === 1;
+const mails = async (email: string, since: number) => await readFakeInboxSince(email, since);
+
+/** One run of the hourly part at `now`; the database's time is the same unless given. */
+const run = (now: Date, ids: string[], dbNow: Date | 'real' = now, send?: typeof sendEmail) =>
+  createAutoDeletions(send ? { send } : {})({
+    now,
+    left: () => 60_000,
+    cursorPrefix: PREFIX,
+    tenantIds: ids,
+    ...(dbNow === 'real' ? {} : { databaseNow: async () => dbNow }),
+  });
+
+/** A runner that notes what it was given and ends at once. */
+function noting() {
+  const ran: string[] = [];
+  const runner: LifecycleRunner = {
+    run: async (op) => {
+      ran.push(op.id);
+      return { done: {} };
+    },
+    cleanup: async () => {},
+  };
+  return { ran, runner };
+}
+const inline = (id: string, tenantId: string, now: Date, runner: LifecycleRunner) =>
+  runOperationInline(id, 60_000, {
+    now,
+    clock: () => 0,
+    seams: { tenantIds: [tenantId], runners: { delete: runner }, databaseNow: async () => now },
+  });
+
+describe('the key lifecycle.auto_delete', () => {
+  it('off: no deletion is made and nobody is mailed; a tenant beside it with the key on is', async () => {
+    const off = await closed(at(-100 * DAY), { key: null });
+    const on = await closed(at(-100 * DAY));
+    const since = Date.now();
+    const report = await run(T0, [off.id, on.id]);
+    expect(report.detail).toMatchObject({ created: 1, noticesSent: 1 });
+    expect(await ops(off.id)).toEqual([]);
+    expect(await mails(off.email, since)).toEqual([]);
+    expect(await ops(on.id)).toHaveLength(1);
+  });
+
+  it('is read as tenant_runtime reads it: a plan may hold it, and an override of false wins', async () => {
+    const plan = unique('t11fswitch');
+    await sql('insert into platform.plans (key, name) values ($1, $1)', [plan]);
+    await sql(
+      `insert into platform.features (key) values ('lifecycle.auto_delete') on conflict do nothing`,
+    );
+    await sql(
+      `insert into platform.plan_features (plan_key, feature_key) values ($1, 'lifecycle.auto_delete')`,
+      [plan],
+    );
+    const held = await closed(at(-40 * DAY), { key: null, planKey: plan });
+    const refused = await closed(at(-40 * DAY), { key: false, planKey: plan });
+    await run(T0, [held.id, refused.id]);
+    expect(await ops(held.id)).toHaveLength(1);
+    expect(await ops(refused.id)).toEqual([]);
+  });
+
+  it('never makes a deletion of an account that is not closed, however long it has been shut', async () => {
+    const t = await closed(null);
+    await sql(`update platform.tenants set status = 'active' where id = $1::uuid`, [t.id]);
+    await sql(
+      `update platform.tenant_billing set past_due_since = $2::timestamptz where tenant_id = $1::uuid`,
+      [t.id, at(-500 * DAY).toISOString()],
+    );
+    const report = await run(T0, [t.id]);
+    expect(report.detail).toMatchObject({ closedAtSet: 0, created: 0 });
+    expect(await ops(t.id)).toEqual([]);
+  });
+
+  it('switched off: the waiting deletion is marked paused and stays queued; staff ones are not', async () => {
+    const t = await closed(at(-25 * DAY));
+    const byStaff = await closed(at(-25 * DAY), { key: null });
+    const takenOver = await closed(at(-25 * DAY));
+    await run(T0, [t.id, takenOver.id]);
+    const before = await only(t.id);
+    const staff = await createOperation(byStaff.id, 'delete', {
+      requestedBy: newId(),
+      reason: 'automatic',
+      notBefore: at(DAY),
+    });
+    await sql(
+      'update platform.tenant_operations set requested_by = $2::uuid where tenant_id = $1::uuid',
+      [takenOver.id, newId()],
+    );
+    await setAutoDelete(t.id, false);
+    await setAutoDelete(takenOver.id, false);
+    const report = await run(at(HOUR), [t.id, byStaff.id, takenOver.id]);
+    expect(report.detail).toMatchObject({ paused: 1, cancelled: 0, created: 0, noticesSent: 0 });
+    expect(await only(t.id)).toEqual({ ...before, progress: { paused: 'switched_off' } });
+    expect((await only(byStaff.id)).progress).toEqual({});
+    expect((await only(takenOver.id)).progress).toEqual({});
+    // Marked once.
+    expect((await run(at(2 * HOUR), [t.id])).detail).toMatchObject({ paused: 0 });
+    await cancelOperation(staff.id, 'staff');
+  });
+
+  it('switched off: a waiting deletion that nobody was told about yet is not announced', async () => {
+    const t = await closed(at(-25 * DAY));
+    const since = Date.now();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = (async () => {
+      throw new Error('provider down');
+    }) as unknown as typeof sendEmail;
+    await run(T0, [t.id], T0, failing);
+    vi.mocked(console.error).mockRestore();
+    await setAutoDelete(t.id, false);
+    // Before the hourly part marked it, and after.
+    const ctx = { now: at(HOUR), left: () => 60_000, tenantIds: [t.id] };
+    expect(await sendDeletionNotices(ctx)).toMatchObject({ sent: 0 });
+    await run(at(HOUR), [t.id]);
+    // Marked and on again: a paused one is not announced either, its successor is.
+    await setAutoDelete(t.id);
+    expect(await sendDeletionNotices(ctx)).toMatchObject({ sent: 0 });
+    expect(await mails(t.email, since)).toEqual([]);
+  });
+
+  it('on again: a new deletion with a new notice and 7 full days replaces the paused one', async () => {
+    const t = await closed(at(-25 * DAY));
+    const since = Date.now();
+    await run(T0, [t.id]);
+    await setAutoDelete(t.id, false);
+    await run(at(HOUR), [t.id]);
+    await setAutoDelete(t.id);
+    // The old day has long passed.
+    const back = at(20 * DAY);
+    const report = await run(back, [t.id]);
+    expect(report.detail).toMatchObject({ replaced: 1, created: 1, noticesSent: 1 });
+    const [old, fresh] = await ops(t.id);
+    expect(old).toMatchObject({ state: 'cancelled', error_code: 'switched_off' });
+    expect(fresh).toMatchObject({
+      state: 'queued',
+      not_before: new Date(back.getTime() + 7 * DAY).toISOString(),
+      notice_sent_at: back.toISOString(),
+      progress: {},
+    });
+    const sent = await mails(t.email, since);
+    expect(sent).toHaveLength(2);
+    expect(
+      sent.filter((m) =>
+        m.subject?.includes(
+          at(27 * DAY)
+            .toISOString()
+            .slice(0, 10),
+        ),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('off and on again before the hourly part looked: the old notice and its day hold', async () => {
+    const t = await closed(at(-25 * DAY));
+    await run(T0, [t.id]);
+    const before = await only(t.id);
+    await setAutoDelete(t.id, false);
+    await setAutoDelete(t.id);
+    expect((await run(at(HOUR), [t.id])).detail).toMatchObject({ paused: 0, replaced: 0 });
+    expect(await only(t.id)).toEqual(before);
+  });
+
+  it('is not replaced without an ops store: the paused one stays until a new one can be made', async () => {
+    const t = await closed(at(-25 * DAY));
+    await run(T0, [t.id]);
+    await setAutoDelete(t.id, false);
+    await run(at(HOUR), [t.id]);
+    await setAutoDelete(t.id);
+    await createAutoDeletions({ store: () => null })({
+      now: at(2 * HOUR),
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [t.id],
+      databaseNow: async () => at(2 * HOUR),
+    });
+    expect((await only(t.id)).state).toBe('queued');
+  });
+
+  it.each(['switched_off', 'not_due', 'extended', 'not_closed'])(
+    'a deletion that ended %s holds nothing: the next run makes a new one',
+    async (code) => {
+      const t = await closed(at(-25 * DAY));
+      await run(T0, [t.id]);
+      await cancelOperation((await only(t.id)).id, code);
+      await run(at(HOUR), [t.id]);
+      expect((await ops(t.id)).map((o) => o.state)).toEqual(['cancelled', 'queued']);
+    },
+  );
+});
+
+describe('the claim of the tick', () => {
+  it('leaves a waiting automatic deletion alone while its key is off, and a paused one also with the key on', async () => {
+    const t = await closed(at(-40 * DAY));
+    await run(T0, [t.id]);
+    const { id } = await only(t.id);
+    const due = at(8 * DAY);
+    const { ran, runner } = noting();
+    const tick = () =>
+      runLifecycleTick({
+        budgetMs: 10_000,
+        now: due,
+        seams: {
+          cursorPrefix: PREFIX,
+          tenantIds: [t.id],
+          runners: { delete: runner },
+          hourly: {},
+          perTick: [],
+        },
+      });
+
+    await setAutoDelete(t.id, false);
+    expect((await tick()).operation).toBeNull();
+    expect(await inline(id, t.id, due, runner)).toBe('queued');
+    await run(due, [t.id]);
+    await setAutoDelete(t.id);
+    expect((await only(t.id)).progress).toEqual({ paused: 'switched_off' });
+    expect((await tick()).operation).toBeNull();
+    expect(await inline(id, t.id, due, runner)).toBe('queued');
+    expect(ran).toEqual([]);
+    expect((await only(t.id)).attempts).toBe(0);
+  });
+
+  it('takes a running one whatever its key and mark, and one staff took over', async () => {
+    const running = await closed(at(-40 * DAY));
+    const taken = await closed(at(-40 * DAY));
+    await run(T0, [running.id, taken.id]);
+    for (const t of [running, taken]) await setAutoDelete(t.id, false);
+    await run(at(HOUR), [running.id, taken.id]);
+    await sql(
+      `update platform.tenant_operations set state = 'running' where tenant_id = $1::uuid`,
+      [running.id],
+    );
+    await sql(
+      'update platform.tenant_operations set requested_by = $2::uuid where tenant_id = $1::uuid',
+      [taken.id, newId()],
+    );
+    const { ran, runner } = noting();
+    const ids: string[] = [];
+    for (const t of [running, taken]) {
+      const { id } = await only(t.id);
+      ids.push(id);
+      expect(await inline(id, t.id, at(8 * DAY), runner)).toBe('done');
+    }
+    expect(ran).toEqual(ids);
+  });
+
+  it('still takes a deletion with no reason and an export while the key is off', async () => {
+    const t = await closed(at(-40 * DAY), { key: null });
+    const { ran, runner } = noting();
+    const plain = await createOperation(t.id, 'delete');
+    const exported = await createOperation(t.id, 'export');
+    expect(await inline(plain.id, t.id, T0, runner)).toBe('done');
+    const state = await runOperationInline(exported.id, 60_000, {
+      now: T0,
+      clock: () => 0,
+      seams: { tenantIds: [t.id], runners: { export: runner } },
+    });
+    expect(state).toBe('done');
+    expect(ran).toEqual([plain.id, exported.id]);
+  });
+});
+
+describe('one definition of paused', () => {
+  it('is a queued automatic deletion nobody took over, with the mark; it blocks no restore', async () => {
+    const cases: [string, string | null, string | null, string, boolean][] = [
+      ['queued', null, 'automatic', '{"paused":"switched_off"}', true],
+      ['queued', null, 'automatic', '{"paused":null}', true],
+      ['queued', null, 'automatic', '{}', false],
+      ['running', null, 'automatic', '{"paused":"switched_off"}', false],
+      ['queued', newId(), 'automatic', '{"paused":"switched_off"}', false],
+      ['queued', null, null, '{"paused":"switched_off"}', false],
+      ['queued', null, 'asked', '{"paused":"switched_off"}', false],
+    ];
+    for (const [state, by, reason, progress, paused] of cases) {
+      const tenantId = newId();
+      tenants.push(tenantId);
+      await sql(
+        `insert into platform.tenant_operations
+           (id, tenant_id, kind, state, requested_by, reason, progress)
+         values ($1::uuid, $2::uuid, 'delete', $3, $4::uuid, $5, $6::text::jsonb)`,
+        [newId(), tenantId, state, by, reason, progress],
+      );
+      const what = `${state} ${by ? 'staff' : 'nobody'} ${reason} ${progress}`;
+      const [row] = await sql<{ paused: boolean }>(
+        `select ${pausedDeletionSql('o')} as paused from platform.tenant_operations o
+          where o.tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      expect(row?.paused, what).toBe(paused);
+      expect(
+        await lifecycleOperationGuard({ tenantId, livePlatform: authDb('admin') as never }),
+        what,
+      ).toBe(paused ? null : 'lifecycle_operation_open');
+    }
+  });
+});
+
+describe('a clock that is wrong', () => {
+  it('8 days ahead or behind the real database: nothing is made, mailed or dated', async () => {
+    const real = Date.now();
+    const due = await closed(new Date(real - 25 * DAY));
+    const soon = await closed(new Date(real - 16 * DAY));
+    const undated = await closed(null);
+    const since = Date.now();
+    const ids = [due.id, soon.id, undated.id];
+    for (const wrong of [8 * DAY, -8 * DAY]) {
+      const report = await run(new Date(real + wrong), ids, 'real');
+      expect(report.detail).toMatchObject({ skipped: 'clock', closedAtSet: 0 });
+    }
+    for (const t of [due, soon, undated]) {
+      expect(await ops(t.id)).toEqual([]);
+      expect(await mails(t.email, since)).toEqual([]);
+    }
+    const [row] = await sql<{ closed_at: string | null }>(
+      'select closed_at from platform.tenants where id = $1::uuid',
+      [undated.id],
+    );
+    expect(row?.closed_at).toBeNull();
+
+    // On the right time the one that is due is made.
+    const right = await run(new Date(), ids, 'real');
+    expect(right.detail).toMatchObject({ created: 1, closedAtSet: 1 });
+    expect(await ops(due.id)).toHaveLength(1);
+  });
+
+  it('5 minutes apart is still the same time, a millisecond more is not, either way', async () => {
+    const t = await closed(at(-25 * DAY));
+    for (const apart of [5 * MINUTE + 1, -5 * MINUTE - 1]) {
+      expect((await run(T0, [t.id], at(apart))).detail).toMatchObject({ skipped: 'clock' });
+    }
+    expect((await run(T0, [t.id], new Date(Number.NaN))).detail).toMatchObject({
+      skipped: 'clock',
+    });
+    expect(await ops(t.id)).toEqual([]);
+    expect((await run(T0, [t.id], at(-5 * MINUTE))).detail).toMatchObject({ created: 1 });
+    const u = await closed(at(-25 * DAY));
+    expect((await run(T0, [u.id], at(5 * MINUTE))).detail).toMatchObject({ created: 1 });
+  });
+
+  it('a wrong clock still withdraws: a switched-off one is marked, one of a reopened tenant ends', async () => {
+    const off = await closed(at(-25 * DAY));
+    const reopened = await closed(at(-25 * DAY));
+    const paused = await closed(at(-25 * DAY));
+    await run(T0, [off.id, reopened.id, paused.id]);
+    await setAutoDelete(paused.id, false);
+    await run(at(HOUR), [paused.id]);
+    await setAutoDelete(paused.id);
+    await setAutoDelete(off.id, false);
+    await sql(`update platform.tenants set status = 'active' where id = $1::uuid`, [reopened.id]);
+    const report = await run(at(30 * DAY), [off.id, reopened.id, paused.id], at(2 * HOUR));
+    expect(report.detail).toEqual({
+      closedAtSet: 0,
+      cancelled: 1,
+      paused: 1,
+      skipped: 'clock',
+    });
+    expect((await only(off.id)).progress).toEqual({ paused: 'switched_off' });
+    expect(await only(reopened.id)).toMatchObject({ state: 'cancelled', error_code: 'not_closed' });
+    // Not replaced on a wrong time.
+    expect((await only(paused.id)).state).toBe('queued');
+  });
+
+  it('the tick hands its databaseNow to the hourly part', async () => {
+    const t = await closed(at(-25 * DAY));
+    const tick = (databaseNow?: () => Promise<Date>) =>
+      runLifecycleTick({
+        budgetMs: 10_000,
+        now: T0,
+        seams: {
+          cursorPrefix: unique(`${PREFIX}.`),
+          tenantIds: [t.id],
+          runners: {},
+          perTick: [],
+          hourly: { autoDeletions: createAutoDeletions() },
+          ...(databaseNow ? { databaseNow } : {}),
+        },
+      });
+    // Without the seam the tick asks the database, which is 400 days behind T0.
+    expect((await tick()).hourly.autoDeletions?.detail).toMatchObject({ skipped: 'clock' });
+    expect((await tick(async () => T0)).hourly.autoDeletions?.detail).toMatchObject({ created: 1 });
+  });
+});
+
+describe('nobody told, nothing deleted', () => {
+  const setEmail = (tenantId: string, email: string) =>
+    sql(
+      `update auth."user" set email = $2
+        where id = (select billing_user_id from platform.tenant_billing where tenant_id = $1::uuid)`,
+      [tenantId, email],
+    );
+
+  it('makes no deletion of an account without a usable address, looks again, and gives 7 full days once there is one', async () => {
+    const nobody = await closed(at(-100 * DAY), { billing: false });
+    const unusable = await closed(at(-100 * DAY));
+    await setEmail(unusable.id, unique('no address '));
+    for (const h of [0, 1, 200]) {
+      const report = await run(at(h * HOUR), [nobody.id, unusable.id]);
+      expect(report.detail).toMatchObject({ created: 0, noticesSent: 0, noBillingUser: 2 });
+    }
+    expect(await ops(nobody.id)).toEqual([]);
+    expect(await ops(unusable.id)).toEqual([]);
+
+    const since = Date.now();
+    const email = await giveBillingUser(nobody.id);
+    const later = at(300 * HOUR);
+    expect((await run(later, [nobody.id, unusable.id])).detail).toMatchObject({
+      created: 1,
+      noticesSent: 1,
+      noBillingUser: 1,
+    });
+    expect(await only(nobody.id)).toMatchObject({
+      notice_sent_at: later.toISOString(),
+      not_before: new Date(later.getTime() + 7 * DAY).toISOString(),
+    });
+    expect(await mails(email, since)).toHaveLength(1);
+  });
+
+  it('never deletes on a deletion that exists without a sent notice, also with the old progress.notice; an address starts its 7 days', async () => {
+    stubStores();
+    const t = await closed(at(-100 * DAY));
+    const address = t.email;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = (async () => {
+      throw new Error('provider down');
+    }) as unknown as typeof sendEmail;
+    await run(T0, [t.id], T0, failing);
+    vi.mocked(console.error).mockRestore();
+    const { id } = await only(t.id);
+    // The address goes, and the row carries what the release before this one wrote.
+    await setEmail(t.id, unique('gone '));
+    await sql(
+      `update platform.tenant_operations set progress = '{"notice":"no_billing_user"}' where id = $1::uuid`,
+      [id],
+    );
+    const runner = createDeleteRunner({
+      cancelSubscriptions: false,
+      onlyTables: ['file_objects'],
+    });
+    for (const d of [8, 40]) {
+      await run(at(d * DAY), [t.id]);
+      expect(await inline(id, t.id, at(d * DAY), runner)).toBe('queued');
+      expect(await exists(t.id)).toBe(true);
+    }
+
+    const since = Date.now();
+    await setEmail(t.id, address);
+    const told = at(50 * DAY);
+    expect((await run(told, [t.id])).detail).toMatchObject({ noticesSent: 1 });
+    const dueAt = new Date(told.getTime() + 7 * DAY);
+    expect(await only(t.id)).toMatchObject({
+      id,
+      notice_sent_at: told.toISOString(),
+      not_before: dueAt.toISOString(),
+      progress: {},
+    });
+    expect(await mails(address, since)).toHaveLength(1);
+    expect(await inline(id, t.id, new Date(dueAt.getTime() - 1), runner)).toBe('queued');
+    expect(await inline(id, t.id, dueAt, runner)).toBe('done');
+    expect(await exists(t.id)).toBe(false);
+  });
+
+  it('knows a usable address in SQL exactly as plausibleAddress does', async () => {
+    const spaces = '\t\n\u000b\f\r \u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+    const samples = [
+      'a@b',
+      'jan.de-vries+x@example.test',
+      'jos\u00e9@ex\u00e4mple.test',
+      '\ud83d\ude00@example.test',
+      '',
+      '@',
+      'a@',
+      '@b',
+      'a',
+      'a@b@c',
+      '<a@b>',
+      'a@b>',
+      `${'a'.repeat(252)}@b`,
+      `${'a'.repeat(253)}@b`,
+      ...[...`${spaces}\u0001\u001f\u007f\u0085\u009f\u200b\u180e<>`].flatMap((c) => [
+        `a${c}b@c`,
+        `a@b${c}`,
+        `${c}a@b`,
+      ]),
+    ];
+    const rows = await sql<{ usable: boolean }>(
+      `select ${usableAddressSql('x.email')} as usable
+         from unnest($1::text[]) with ordinality as x (email, n) order by x.n`,
+      [samples],
+    );
+    expect(samples.map((s, i) => [JSON.stringify(s), rows[i]?.usable])).toEqual(
+      samples.map((s) => [JSON.stringify(s), plausibleAddress(s)]),
+    );
+    const [none] = await sql<{ usable: boolean }>(
+      `select ${usableAddressSql('null::text')} as usable`,
+    );
+    expect(none?.usable).toBe(false);
+  });
+});
+
+describe('the limits of the queries', () => {
+  /** `count` closed tenants that sort before every other, without an address; with the key or not. */
+  async function plant(count: number, key: boolean): Promise<string[]> {
+    const ids = Array.from({ length: count }, () => newId());
+    fillers.push(...ids);
+    await createTestTenant();
+    await sql(
+      `insert into platform.tenants
+         (id, name, subdomain, status, region, database_id, plan_key, closed_at)
+       select x.id, 'filler', 'f' || substr(replace(x.id::text, '-', ''), 3), 'closed', d.region,
+              d.id, 'testing', $2::timestamptz
+         from unnest($1::uuid[]) as x (id), platform.databases d where d.id = 'main'`,
+      [ids, at(-900 * DAY).toISOString()],
+    );
+    if (key) {
+      await sql(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         select x.id, '{"lifecycle.auto_delete": true}' from unnest($1::uuid[]) as x (id)`,
+        [ids],
+      );
+    }
+    return ids;
+  }
+  const plantOps = (ids: string[]) =>
+    sql(
+      `insert into platform.tenant_operations
+         (id, tenant_id, kind, state, reason, not_before, created_at)
+       select x.id, x.tenant, 'delete', 'queued', 'automatic', $3::timestamptz, $3::timestamptz
+         from unnest($1::uuid[], $2::uuid[]) as x (id, tenant)`,
+      [ids.map(() => newId()), ids, at(-DAY).toISOString()],
+    );
+
+  it.each([
+    ['without the key', false],
+    ['with nobody to tell', true],
+  ])('accounts %s hide no other, in the making and in the notices', async (_what, key) => {
+    const t = await closed(at(-25 * DAY));
+    const crowd = await plant(500, key);
+    const report = await run(T0, [...crowd, t.id]);
+    expect(report.detail).toMatchObject({ created: 1, noticesSent: 1 });
+    expect(await ops(t.id)).toHaveLength(1);
+
+    const u = await closed(at(-25 * DAY));
+    const since = Date.now();
+    await plantOps([...crowd.slice(0, 100), u.id]);
+    // The last of them by age.
+    await sql(
+      `update platform.tenant_operations set created_at = $2::timestamptz where tenant_id = $1::uuid`,
+      [u.id, T0.toISOString()],
+    );
+    const notices = await sendDeletionNotices({
+      now: at(HOUR),
+      left: () => 60_000,
+      tenantIds: [...crowd, u.id],
+    });
+    expect(notices).toMatchObject({ sent: 1 });
+    expect(await mails(u.email, since)).toHaveLength(1);
+  });
+});

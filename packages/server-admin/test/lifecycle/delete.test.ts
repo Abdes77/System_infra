@@ -41,6 +41,7 @@ import {
   registered,
   retainedLines,
   runToEnd,
+  setAutoDelete,
   setStatus,
   stubStores,
 } from './delete-support.ts';
@@ -481,10 +482,12 @@ describe('the deletion operation', () => {
     const t = await newTenant('dlv');
     await storeFile(t.tenantId, 'bytes of V');
     const op = await createOperation(t.tenantId, 'delete', { reason: 'automatic' });
+    await setAutoDelete(t.tenantId);
+    // Its notice went out more than 7 days ago (planted).
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `update platform.tenant_operations
-            set progress = '{"notice":"no_billing_user"}'::jsonb where id = $1::uuid`,
+            set notice_sent_at = now() - interval '8 days' where id = $1::uuid`,
         [op.id],
       ),
     );
@@ -571,6 +574,32 @@ describe('the deletion operation', () => {
     expect((await registered(t.tenantId)).map((f) => f.expires_at)).toEqual([
       '2037-04-01T00:00:00Z',
     ]);
+  });
+
+  it('runs a paused deletion that staff took over to its end, its mark kept in the progress', async () => {
+    const t = await newTenant('dlz');
+    const op = await createOperation(t.tenantId, 'delete', {
+      reason: 'automatic',
+      requestedBy: owner.staffId,
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_operations set progress = '{"paused":"switched_off"}'::jsonb
+          where id = $1::uuid`,
+        [op.id],
+      ),
+    );
+    const seen: unknown[] = [];
+    // Stopped once, so the mark also comes back from the row of a second claim.
+    const runner = stoppingAt('objects', async () => {
+      seen.push((await operationRow(op.id))?.progress);
+    });
+    expect((await quietly(() => runToEnd(op.id, { runner }))).state).toBe('done');
+    expect(seen).toMatchObject([{ phase: 'objects', paused: 'switched_off' }]);
+    expect((await operationRow(op.id))?.progress).toMatchObject({
+      phase: 'done',
+      paused: 'switched_off',
+    });
   });
 
   it('takes over a queued automatic deletion when staff delete, and runs it in the request', async () => {

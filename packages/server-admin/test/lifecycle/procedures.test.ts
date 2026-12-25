@@ -15,7 +15,7 @@ import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { localOpsStore, OPS_LOCAL_PATH } from '../../src/lifecycle/ops-store.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp } from '../../src/testing.ts';
-import { stubStores, unique } from './delete-support.ts';
+import { giveBillingUser, setAutoDelete, stubStores, unique } from './delete-support.ts';
 
 const DAY = 86_400_000;
 const tenants: string[] = [];
@@ -64,8 +64,13 @@ async function tenant(daysAgo: number | null): Promise<{ id: string; closedAt: D
   return { id: made.tenantId, closedAt };
 }
 
-/** The automatic deletion of a tenant closed 23 or more days ago, made by the hourly part. */
+/**
+ * The automatic deletion of a tenant closed 23 or more days ago, made by the hourly part: the tenant
+ * has the key and a person who can be told.
+ */
 async function automaticDeletion(tenantId: string): Promise<string> {
+  await setAutoDelete(tenantId);
+  await giveBillingUser(tenantId);
   await createAutoDeletions()({
     now: new Date(),
     left: () => 60_000,
@@ -191,7 +196,7 @@ describe('lifecycle.setRetention', () => {
   it('moves a waiting deletion whose new day is within 7 days, never sooner than 7 days after its notice', async () => {
     const t = await tenant(25);
     const opId = await automaticDeletion(t.id);
-    // A tenant of createTestTenant has no billing user; a notice of 3 days ago is planted.
+    // Told 3 days ago (planted).
     await sql(
       "update platform.tenant_operations set notice_sent_at = now() - interval '3 days' where id = $1::uuid",
       [opId],

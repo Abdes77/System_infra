@@ -213,3 +213,20 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   the reviewer chose it all the same, because the shell condition slips past a rule's wording.
 - Chain session, 02:07 UTC: the stricter CI rule (`e2e` needs `browser` and `second-factor`, both results
   demanded, each seen red) is agreed; it gets a line of its own in part 2's pull request.
+
+## Hand-over (02:12 UTC, 25 December; the account may stop at about 03:20 UTC)
+**The newest state is always the last entry of this section.**
+- *Done and reviewed:* both plans (part 1; part 2 in its third version), the S2 brief with its additions.
+- *S1, pushed as an interim state, NOT ready:* built and read by the independent reviewer; first full verify not
+  ended (2,208 test files through, none failed). Its repairs are open: no mail key counts as "sent"; alert for
+  a notice refused for ever, and the batch's order; `deletion_due` only when it will happen; one candidate's
+  error must not stop the hour; off and on again read from `staff_audit`; the alert's text; tests for staff
+  deleting a paused account and for the untold alert while a deletion runs. Details: S1's review above.
+- *Next:* repairs, focused tests, commit, push, second full verify. If that cannot end by 03:10 UTC: draft pull
+  request, and GitHub's whole run on exactly that commit is the proof (chain session, 02:10).
+- *Then:* S2 by its brief, push, name the reviewed commit of `beginRemoval`/`removalBegun` to the chain session;
+  S3 from the draft texts; fable review of the whole diff; `pnpm kpi:k1 --gate`; `node tools/checks/frozen.mjs
+  --reviewed`; part 2 from its plan on `claude/chain-f-second-factor`.
+- *Correction to part 2's room:* chain E measured `workflow-permissions` and `billing-stage:matrix` as tight
+  (order 626): do not count on their seconds. `workflow-engine` and `kpi:lifecycle:kl4` remain, about 52 s before
+  pull request 138's 16, so expect to land without the acceptance entry.

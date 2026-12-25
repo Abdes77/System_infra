@@ -55,6 +55,10 @@
     "deletion_due": {
       "title": "A tenant is due for automatic deletion",
       "body": "Tenant {{tenantId}} will be deleted automatically on {{day}}. If it must be kept, cancel the deletion, change its retention or reopen the tenant before that day."
+    },
+    "deletion_untold": {
+      "title": "A closed tenant was not deleted: nobody could be told",
+      "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. It is not deleted automatically, because it has no person responsible for payment with a usable email address, so nobody could be told 7 days before. Give it such a person with an address: the notice then goes out and the deletion follows at least 7 days later. Or delete the tenant by hand in the admin app."
     }
   },
   "reasons": {

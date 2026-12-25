@@ -8,9 +8,8 @@
 //   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
 //            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
 //            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
-//            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
-//            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
-//            (`notice.ts`); no ops store: `failed` `no_store`; then its Stripe subscriptions are
+//            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent
+//            or went less than 7 days ago: wait (`notice.ts`; nobody told, nothing deleted); no ops store: `failed` `no_store`; then its Stripe subscriptions are
 //            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
 //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
 //   Each slice in `retain`, and `objects` right before it removes anything, reads the tenant
@@ -41,6 +40,7 @@
 // when it reads them; the newer ones are read by the tail, right before the audit tables go.
 import {
   AUDIT_TABLES,
+  AUTOMATIC_DELETION_REASON,
   authDb,
   getTenantDb,
   purgeOrder,
@@ -270,9 +270,7 @@ export const DEFAULT_AUDIT_KEEP_YEARS = 7;
 export const NOTICE_LEAD_DAYS = 7;
 export const NOTICE_LEAD_MS = NOTICE_LEAD_DAYS * 86_400_000;
 /** The `reason` of the automatic deletion (`requested_by` null), created by `lifecycle/auto.ts`. */
-export const AUTOMATIC_REASON = 'automatic';
-/** `progress.notice` of an automatic deletion whose tenant has nobody to tell (`notice.ts`). */
-export const NO_BILLING_USER = 'no_billing_user';
+export const AUTOMATIC_REASON = AUTOMATIC_DELETION_REASON;
 /** How long the check of an automatic deletion waits for its notice before it looks again. */
 export const NOTICE_WAIT_MS = 3_600_000;
 
@@ -319,16 +317,23 @@ interface DeleteCursor {
   rows: Record<string, number>;
   /** The subscription Stripe did not cancel (a failed check). */
   stripeSubscriptionId?: string;
-  /** Why an automatic deletion went without a notice (`progress.notice`, T11FS06). */
+  /** Why an automatic deletion went without a notice: only in cursors of an earlier release. */
   notice?: string;
+  /** The mark `progress.paused` of a deletion that staff took over since, carried on. */
+  paused?: string;
 }
 
 const PHASES: readonly DeletePhase[] = ['check', 'retain', 'objects', 'purge', 'platform'];
 
 const newRun = (): RetainRun => ({ source: 0, after: null, file: null });
 
-function cursorOf(raw: Record<string, unknown>): DeleteCursor {
+function cursorOf(
+  raw: Record<string, unknown>,
+  progress: Record<string, unknown> = {},
+): DeleteCursor {
   const c = raw as Partial<DeleteCursor>;
+  // The hourly part marks the row's progress, never its cursor.
+  const paused = progress.paused ?? c.paused;
   return {
     phase: PHASES.includes(c.phase as DeletePhase) ? (c.phase as DeletePhase) : 'check',
     tenant: c.tenant ?? null,
@@ -341,6 +346,7 @@ function cursorOf(raw: Record<string, unknown>): DeleteCursor {
     rows: c.rows ?? {},
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(typeof c.notice === 'string' ? { notice: c.notice } : {}),
+    ...(typeof paused === 'string' ? { paused } : {}),
   };
 }
 
@@ -362,6 +368,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     tables: c.purge?.tables.length ?? 0,
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(c.notice ? { notice: c.notice } : {}),
+    ...(c.paused ? { paused: c.paused } : {}),
   };
 }
 
@@ -450,17 +457,17 @@ async function reopened(operation: Operation): Promise<SliceAnswer | null> {
  * Whether an automatic deletion may go on (design 2.12, T11FS06): `reclosed` when it was made for
  * an earlier closing (the tenant was reopened and closed again since); a time to wait for when its
  * notice was not sent yet (the hourly part tries each hour) or was sent less than
- * NOTICE_LEAD_DAYS ago; else null, or the code of why no notice could be sent.
+ * NOTICE_LEAD_DAYS ago; else null. Only a notice that went out counts: `progress.notice` of an
+ * earlier release (nobody could be told) does not stand in for one.
  */
 async function noticeState(
   operation: Operation,
   closedAt: string | null,
   now: Date,
-): Promise<'reclosed' | Date | string | null> {
+): Promise<'reclosed' | Date | null> {
   if (reclosed(operation, closedAt)) return 'reclosed';
-  const [row] = await authDb('admin').query<{ sent: string | null; notice: string | null }>(
-    `select to_char(notice_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent,
-            progress->>'notice' as notice
+  const [row] = await authDb('admin').query<{ sent: string | null }>(
+    `select to_char(notice_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent
        from platform.tenant_operations where id = $1::uuid`,
     [operation.id],
   );
@@ -468,7 +475,6 @@ async function noticeState(
     const due = Date.parse(row.sent) + NOTICE_LEAD_MS;
     return due > now.getTime() ? new Date(due) : null;
   }
-  if (row?.notice) return row.notice;
   return new Date(now.getTime() + NOTICE_WAIT_MS);
 }
 
@@ -492,7 +498,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
 
   async function run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer> {
     const tenantId = operation.tenantId;
-    const c = cursorOf(operation.cursor);
+    const c = cursorOf(operation.cursor, operation.progress);
     const room = () => ctx.left() >= DELETE_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
     const enter = async (phase: DeletePhase) => {
@@ -598,8 +604,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (isAutomatic(operation)) {
             const notice = await noticeState(operation, tenant.closed_at, ctx.now);
             if (notice === 'reclosed') return { cancelled: 'not_closed' };
-            if (notice instanceof Date) return { wait: notice };
-            if (notice !== null) c.notice = notice;
+            if (notice !== null) return { wait: notice };
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };

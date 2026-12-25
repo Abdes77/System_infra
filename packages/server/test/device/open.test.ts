@@ -315,6 +315,19 @@ describe('device.open', () => {
     }
   });
 
+  it('names no staff-only key in `me`, here or in me.get, for a tenant that has it', async () => {
+    await grant(b.tenantId, 'lifecycle.auto_delete');
+    const m = b.members.viewer;
+    // The key is on for the server.
+    expect((await platformApi().tenant_runtime(b.tenantId))?.features).toContain(
+      'lifecycle.auto_delete',
+    );
+    const me = await rpc<{ features: string[] }>(m.session, b.host, 'me.get');
+    expect(me.data.features).toContain('core');
+    expect(me.text).not.toContain('lifecycle.');
+    expect((await opened(m.session, b.host)).me).toEqual(me.data);
+  });
+
   it('answers `me` with the inbox count exactly as me.get does when notifications.inbox is on', async () => {
     // T07A merge review: `buildMe` adds `inbox` for a tenant with the feature, for both answers.
     await grant(b.tenantId, 'notifications.inbox');
