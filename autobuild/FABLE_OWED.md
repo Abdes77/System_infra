@@ -613,3 +613,17 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 - TADK TADKS17B: independent review of the measurement and of every mended function (money): can the command say "0" when something was not run (was fable high, ran on opus high) — commits: b4a38edee, and the review commit (git log --grep '^TADKS17B')
 - TADK TADKS18: the independent proof itself (design 10.1) and the review of every function mended in it (money) (was fable high, ran on opus high) — commits: 3473d654d, and the review commit (git log --grep '^TADKS18')
 - TADK TADKS18, second review: the money lines the first review changed itself (`item.ts`, `spend.ts`, `guard.ts` of `packages/ads`), read by a reviewer that saw neither the step nor its review (the plan named fable high for the review of TADKS18, ran on opus high) — commits: e46e6c659, 7b676ef01; report: autobuild/archive/TADK/reports/TADKS18-second.review.md
+
+## Track T15K: tax setup
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T15K | T15KS02 | independent review of the three tax tables, the revoked UPDATE and DELETE of `tenant.tax_vat_checks` and the frozen clause tenancy.md §1.4 (tenant isolation; done on Opus at high) | 9fc379815, 8ec364d04 |
+| T15K | T15KS03a | independent review of the tax settings and the pack applier `tax` (money; done on Opus at high) | 0a437b8c8, 25191ed38 |
+| T15K | T15KS04 | independent review of the tax registrations, done twice (order 231; `autobuild/archive/T15K/reports/T15KS04.second-review.md`; done on Opus at high) | 4aa072144, e416371b2 |
+| T15K | T15KS05 | independent review of the VAT checks: evidence, cap, the call outside a transaction, done twice; the second found that a newer `invalid` check was passed over, repaired (`autobuild/archive/T15K/reports/T15KS05.second-review.md`; done on Opus at high) | 5cc2dfd3a, f3273a351, 544462225 |
+| T15K | T15KS06 | independent review of the nine `finance.*` procedures, their isolation inputs and K1 cases (isolation and permissions; done on Opus at high) | 3f714a17b, 95cbc4aae |
+| T15K | merge 5 | independent review of the merge of main b069e2035 with the frozen clause tenancy.md §1.4 (tenant isolation; done on Opus) | d2001516e, 25e9849a2; `autobuild/archive/T15K/reports/T15Kmerge5.review.md` |
+| T15K | merge 6 | independent review of the merge of main 3ba862cac (done on Opus) | 1519ac313; `autobuild/archive/T15K/reports/T15Kmerge6.review.md` |
+| T15K | merge 7 | independent review of the merge of main fccd63fb6 (done on Opus) | b4bc49393; `autobuild/archive/T15K/reports/T15Kmerge7.review.md` |
+| T15K | merge 8 | independent review of the merge of main f4948a84c (done on Opus) | c9743483d; `autobuild/archive/T15K/reports/T15Kmerge8.review.md` |
