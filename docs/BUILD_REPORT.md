@@ -8303,3 +8303,202 @@ Deploy: variables `STRIPE_CONNECT_SECRET_KEY` (client and worker), `STRIPE_CONNE
 TWS1 makes it). None is needed to start and there is no start-up check. Migrations 4530 to 4533; 4578 and 4579 are
 track TWS18's.
 
+## Final build, track TIP14
+
+A module can add a tab to the page of a record with one registration: the registry of record panels, the
+block `module_panels` on the pages company, contact and deal of the `crm` template, blocks that are absent
+when a person has nothing to see (`BlockDefinition.shown`), and `lockedModules` for the locks of the menu.
+`docs/ARCHITECTURE.md`, "Panels of modules on a record's page (track TIP14)", describes the code and
+`docs/HOWTO.md`, "Add a panel to a record's page", how to add one. No module has a panel yet.
+
+Without a panel a page makes the same requests and loads no code of the block's component or of a panel.
+The block's definition and its texts are in the standard registry and the catalog, and the K6 reading
+before and after is the measure of that.
+
+Readings of TIP14S05b (25 December 2026, the branch with main f91b68c12 merged in). "Before" is the last
+reading main recorded at that commit.
+
+| Measure | Target | Before | After | Verdict |
+| --- | --- | --- | --- | --- |
+| Full `pnpm verify` | exit 0 | - | exit 0 in 2,791 s, 114,955 tests passed, 63 skipped | pass; over 1,000 s |
+| Browser suite (`test:e2e`, limit 2,400 s) | all pass | 199 passed in 1,960.8 s | 213 passed in 2,080.2 s | pass |
+| Accessibility suite (`test:a11y`, limit 566 s) | all pass | 30 passed in 402.2 s | 31 passed in 336.1 s | pass |
+| K2 permission matrix | 100 %, 100 s | 100 % (23,830), 83.1 s | 100 % (23,864 of 23,864), 62.5 s | pass |
+| K5 signup / provisioning | 60 s / 5 s | 7.27 s / 1.43 s | 4.9 s / 1.03 s | pass |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 65.5 ms / 323.35 kB | 44.1 ms / 325.96 kB (+2.61 kB) | pass |
+| K7 fixtures | 100 % | 70 of 70 | 70 of 70 | pass |
+| KTIP14A code or data of a panel asked for before its tab is opened | 0 | - | 0 | pass |
+| KTIP14B serious findings of the accessibility scan | 0 | - | 0 | pass |
+
+The closing run (25 December 2026, the branch with main 1d977f9e2 merged in, which brought TUI06): full
+`pnpm verify` exit 0 in 2,486 s, 115,838 tests passed, 63 skipped; browser suite 217 passed in 2,136.9 s;
+accessibility suite 32 passed in 341.8 s; K2 100 % (23,864 of 23,864) in 71.9 s; K5 5.96 s and 1.09 s; K6
+57.7 ms and 328.18 kB; K7 70 of 70. All at target; the recorded readings and the floors are those of this run.
+
+An earlier run of these measures had the browser suite red (211 passed, 2 failed, twice), because the
+track's own browser test left a company behind that two tests of `main` did not expect; the test now
+removes it (TIP14S05a).
+
+Not run: K1, because the track adds no table, procedure or job; K4, because it has no migration and no
+online step; K3 is `not measured: no record path changed` (main's last reading: list p95 50.6 ms, grouped
+total 821.5 ms).
+
+Deploy: nothing (no migration, variable or online step). `crm` gets a new template version, which companies
+receive by the usual upgrade.
+
+Not solved:
+
+- Q48.1403 is **not fully met**: `main` has no page of a quote, so three pages carry the block. Whoever
+  builds the quote's page (T15Q, T10D, part 52) puts this node on it: block `module_panels` with `on: 'offer'`,
+  `typeId` the quote's type `0190f200-0000-7000-8000-000000000106`, `recordId: { "var": "page.item" }`.
+- The page of a deal has no place of its own. Design part 52 (A48-52-2) asks for `deal` in `PANEL_PLACES`,
+  but the check `no-crm-code` refuses that word in `packages/*/src`. TSAL2 needs a neutral word for the
+  place, and then changes the node of `deal_detail`, which stands on the place `sale` today.
+- A panel cannot need a named action: the browser is told only of create, read, update, delete and export,
+  and a panel that asks for another is refused when registered. Design part 53's `payment_links` (TFIN10S10)
+  asks for `pay`, so it must ask for a field or a type instead.
+- A company whose page is stored as a whole body (storage 1) keeps it without the block at the upgrade and
+  adds the block by hand.
+- The strip of `module_panels` and the one of the `tabs` block are two; to be unified after TUI09.
+- After a window is narrowed, the open panel tab stays cut at the edge until a tab is chosen.
+- The detail block (older than this track) scrolls a phone page sideways when a long value cannot break.
+
+Not verified: that a panel's code stays off a device until its tab is opened. The service worker
+(`apps/client/src/pwa/sw.ts`) fetches every file of the build after installing, lazy chunks too, so a
+panel's code reaches the device in the background; the page did not ask for it.
+
+## Final build, track TIMPVD
+
+Reading from monday.com: the connector and the source `monday` behind the interface of TIMPV1
+(`docs/ARCHITECTURE.md`, "Reading from monday.com (track TIMPVD)"). Nothing changes for people using the app:
+`intake.monday` is off and nothing starts a read. No migration, procedure, job or screen; no file was copied; one
+development dependency (`graphql` 17.1.0, MIT), for one test.
+
+| Step | What | Result | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVDS01a | Facts of monday.com and of the code | done | not run; covered by the run of 02 |
+| TIMPVDS01b | The made-up monday.com | done | not run; covered by the run of 02 |
+| TIMPVDS02 | Connector, feature key, labels | done | exit 0, 3853 s |
+| TIMPVDS03a | Fields, options and cells | done | not run; covered by the run of 04 |
+| TIMPVDS03b | Boards, users, a board by its cursor | done | not run; covered by the run of 04 |
+| TIMPVDS03c | Rows that move and long boards | done | not run; covered by the run of 04 |
+| TIMPVDS03d | Subitems, levels, the cases of the kit, notices | done | not run; covered by the run of 04 |
+| TIMPVDS04 | Harden; nothing open at high after the review | done | exit 0, 3523 s; the review's repairs came later and are covered by the run of 05a |
+| TIMPVDS05a | Acceptance: live test file, readings, commands | done | exit 0, 4518 s; the review's repairs came later and touch only the live test, which that run skips, and `docs/DECISIONS.md` |
+| TIMPVDS05b | Documents | this section | not run, documents only |
+
+| Measure | Target | Reading (TIMPVDS05a) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 1,737 rows, 0 missing, 0 repeated; 16 pages, 16 stops | target met, against the made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (949 requests; two of seven runs of the review counted 950, cause not found) | target met, against the made-up vendor only |
+| KIMP22: secrets | 0 planted secrets found | 0 of 1 planted | target met, against the made-up vendor only |
+| K6 bundle | SPEC: not worse than at the start | navigation p95 68.7 ms, shell 324.66 kB gzip. `Shell against main: +0.03 kB gzip (main 324.63, here 324.66)` | a difference of 0.03 kB over main (the connector's texts, its notices and one feature key), within the 2 kB the gate allows; the limits of 350 kB and 150 ms are met |
+
+| Command (TIMPVDS05a) | Result |
+| --- | --- |
+| `env -u INTAKE_MONDAY_TOKEN pnpm test:live intake-monday` | exit 0: skipped, no token |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 19 files, 1,439 tests |
+| `git rev-parse --is-shallow-repository` | `false`, so no fetch |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `K6_STEP=TIMPVDS05a pnpm kpi:k6 --gate` | exit 0 |
+| `typecheck` with `lint` (`tools/verify.mjs --only`) | exit 0 |
+| `node tools/verify.mjs --only check` | exit 0: 41 checks, 219 fixtures |
+| `taskset -c 0-2 pnpm verify` | exit 0 in 4518 s: 2,663 test files and 115,505 tests passed, 35 files and 64 tests skipped, none failed |
+
+Not verified:
+
+- **Nothing was checked against monday.com.** No request, account or token. Everything is proven against a made-up
+  vendor built from the public documentation. monday.com's terms wait for a lawyer (`docs/HUMAN_TODO.md`, 12.TIMPVD-1);
+  the facts to check are 12.TIMPVD-4.
+- `pnpm test:a11y` was not run. This track adds no screen.
+- Open points of other tracks (F8, F9 of TIMPVDS04), and two sister changes that are not in `main` today (TIMPVG's
+  `call.ts`, TIMPVH's `sources`), are in `docs/ARCHITECTURE.md`, "Known limits", and `docs/HUMAN_TODO.md`, 12.TIMPVD-5.
+
+Closing runs, 25 December 2026, on `9dd9e79d0` (`main` 1a94b9df1 merged; it covers the repairs of the last reviews):
+`pnpm verify` exit 0 in 4,267 s, 2,696 test files and 116,396 tests passed, 35 files and 64 tests skipped, none failed;
+`pnpm test:e2e` exit 0, 216 passed; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; K6 navigation p95
+82.3 ms, shell 326.90 kB gzip, where that `main` itself has 326.88 kB: 0.02 kB more, so SPEC's "not worse" is missed by that.
+
+Screens owed (for TIMPVW, orders 471 and 507; this track builds none, `docs/DECISIONS.md`, TIMPVDS01a):
+
+- monday.com in the platform picker.
+- The field for its token, with where to find it.
+- Its list of boards, with counts, the calls a read takes and what is left out.
+- Reading progress, the reason for a wait, and "read again from the start".
+
+Frozen clauses changed: none.
+
+Deploy: nothing.
+
+## Final build, track TIMPVN
+
+Reading the tables a person shared from Notion: a connector, a source behind the runner of TIMPV1, and a made-up
+Notion that proves it (`docs/ARCHITECTURE.md`, "Reading from Notion (track TIMPVN)"). Nothing changes for people
+using the app: `intake.notion` is off and nothing starts a read. No migration, no procedure, no job, no screen, no
+copied file and no new dependency.
+
+The terms: clause 3.1(l) of Notion's Developer Terms (last updated 2 April 2026) forbids receiving a customer's token,
+which is what this connection does, so it stays off until the owner or a lawyer decides (`docs/HUMAN_TODO.md`,
+TIMPVN-1).
+
+| Step | What | State | Full `pnpm verify` that covers it |
+| --- | --- | --- | --- |
+| TIMPVNS01 | What exists; the vendor facts, page by page | done | the run of TIMPVNS03 (documents and decisions only) |
+| TIMPVNS02 | The made-up Notion: protocol, windows, switches | done | the run of TIMPVNS03; again in that of TIMPVNS07 |
+| TIMPVNS03 | The connector, its feature key and labels | done | own run: exit 0 in 3900 s, 97,016 tests |
+| TIMPVNS04 | Columns and cells | done | the run of TIMPVNS07 |
+| TIMPVNS05 | The window rule | done | the run of TIMPVNS07 |
+| TIMPVNS02b | The made-up Notion after a second reading of the vendor's pages (added) | done | the run of TIMPVNS07; a run on its own commit ended with 1 failure in a restore test of another track (97,212 passed) |
+| TIMPVNS06 | The made-up Notion: the odd tables | done | the run of TIMPVNS07 |
+| TIMPVNS06b | The lists: tables, columns, people (added) | done | the run of TIMPVNS07 |
+| TIMPVNS07 | The source: reading, changes, KIMP20 to KIMP22 | done | own run: exit 0 in 3367 s, 97,553 passed; the review changed the source and its test after it, covered by the run of TIMPVNS09 |
+| TIMPVNS08 | Harden | done | the run of TIMPVNS09 |
+| TIMPVNS09 | Acceptance, live test file, readings | done | own run: exit 0 in 3435 s, 97,690 passed; the live test was repaired and reviewed after it |
+| TIMPVNS10 | Documents | this section | not run, documents only; the closing run is still to come |
+
+| Measure | Target | Reading (TIMPVNS09, against the made-up Notion) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 506 rows, 0 missing, 0 repeated; 15 pages, 15 stops | met; wide tables are not in it |
+| KIMP21: only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | 0 and 0 (1,113 requests) | met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | met |
+| K6 bundle | not worse than at the start; p95 at most 150 ms, shell at most 350 kB | start: p95 139.4 ms, shell 319.4 kB; end: 71.8 ms, 319.82 kB | limits met; as worded, the shell is 0.42 kB larger (a feature key and catalog texts were added; whether the difference is theirs was not measured) |
+
+Commands that prove it:
+
+- `pnpm test packages/server/test/intake/sources packages/server/test/connectors`
+- `INTAKE_NOTION_TOKEN=none pnpm test:live intake-notion` (stops at the terms)
+- `pnpm test:e2e e2e/admin/connectors.spec.ts`
+- `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`
+- `K6_STEP=TIMPVNS09 pnpm kpi:k6 --gate`
+- `pnpm verify`
+
+Not verified:
+
+- **Nothing was checked against Notion.** No request was ever sent to its API. Everything is proven against a made-up
+  Notion built from its pages, and the open facts are `docs/HUMAN_TODO.md`, TIMPVN-4.
+- The words of the clauses were read once, by the planner; no builder could compare them.
+- The live test's lines about a rollup over titles and a rollup answered as a single item were only read and
+  type-checked.
+
+Deploy: nothing to migrate, one optional variable (`INTAKE_NOTION_TOKEN`, for the live check only).
+
+Frozen clauses changed: none.
+
+## Final build, track TPO12
+
+The wire for posts on Google Business Profile: `packages/posts-wire-google` (`@erp/posts-wire-google`, a `PostWire`), pure
+functions for accounts and places, a post (standard, offer, event), a look, a change and a removal; the facts they rest
+on in `docs/research/posting-google.md`; the live check `tools/posts/live-google.mjs`; two members of the stand-in cases
+of `@erp/posts`. `docs/ARCHITECTURE.md` has the section of the same track. Nothing changes for people using the app: no
+app or package uses the wire yet.
+
+| Reading of 25 December 2026 | Target | Result |
+| TPO12-K1, recorded answers | 100 % | 11 of 11 |
+
+The full `pnpm verify` of the track's last step stands in `autobuild/archive/TPO12/reports/TPO12S08.verify.md`.
+
+Open:
+- **Google was never called.** The answers are written from Google's pages. The live check waits for Google's approval
+  (`docs/HUMAN_TODO.md`, 12.TPO-5 and 12.TPO-8).
+- **The wire is not entered in `posts/wires.ts`** (track TPO1 had not made it): TPO1 enters `google`, and builds the
+  sign-in `google_business` and the gate that sends.
