@@ -9,6 +9,8 @@ import type {
   BlockRuntime,
   HistoryEntry,
   PageScope,
+  Person,
+  TimelineAccess,
   TimelineEntry,
 } from '../../src';
 import type { CommentEntry } from '../../src/blocks/timeline/entries.ts';
@@ -166,6 +168,12 @@ export interface TimelineRuntime {
   askedHistory: [string, string | null][];
   /** The ids of every names lookup of the block (not those of a `user` field). */
   askedNames: (readonly string[])[];
+  /** What `useTimeline` posts with; a test makes it refuse, wait or call a client. */
+  post: ReturnType<typeof vi.fn<TimelineAccess['post']>>;
+  /** The members the lookup knows; a word of a name starting with the search finds them. */
+  members: Person[];
+  /** How the lookup stands. */
+  lookup: 'pending' | 'success';
   scope: PageScope;
 }
 
@@ -177,6 +185,8 @@ export function timelineRuntime(
     pages?: [number, number];
     types?: ResolvedRecordType[];
     page?: PageScope['scope']['page'];
+    /** False: the runtime has no people lookup. */
+    lookup?: false;
   } = {},
 ): TimelineRuntime {
   const unused = (): never => {
@@ -189,6 +199,12 @@ export function timelineRuntime(
     asked: [],
     askedHistory: [],
     askedNames: [],
+    post: vi.fn<TimelineAccess['post']>(async (input) => comment('posted', 0, input)),
+    members: [
+      { id: SARA, name: 'Sara K.' },
+      { id: BEN, name: 'Ben Okafor' },
+    ],
+    lookup: 'success',
     scope: {
       pageId: '0190a2c4-0000-7000-8000-0000000000aa',
       scope: {
@@ -211,14 +227,31 @@ export function timelineRuntime(
       }),
       useAction: unused,
       usePageScope: () => out.scope,
-      people: {
-        usePeople: unused,
-        useNames: (ids) => {
-          out.askedNames.push(ids);
-          const known: Record<string, string> = { [SARA]: 'Sara K.', [BEN]: 'Ben Okafor' };
-          return Object.fromEntries(ids.flatMap((i) => (known[i] ? [[i, known[i]]] : [])));
-        },
-      },
+      ...(options.lookup === false
+        ? {}
+        : {
+            people: {
+              usePeople: (query) => {
+                const q = query.toLowerCase();
+                const found = out.members.filter((p) =>
+                  p.name
+                    .toLowerCase()
+                    .split(/\s+/)
+                    .some((w) => w.startsWith(q)),
+                );
+                return {
+                  status: out.lookup,
+                  people: q && out.lookup === 'success' ? found.slice(0, 10) : [],
+                };
+              },
+              useNames: (ids) => {
+                out.askedNames.push(ids);
+                return Object.fromEntries(
+                  out.members.flatMap((p) => (ids.includes(p.id) ? [[p.id, p.name]] : [])),
+                );
+              },
+            },
+          }),
       timeline: {
         useTimeline: (typeId, recordId, opts) => {
           out.asked.push([typeId, recordId, opts?.limit]);
@@ -231,7 +264,7 @@ export function timelineRuntime(
           // With an error the entries stay, as they do in the runtime after most failures.
           return { ...state, status, error, entries: error ? entries : state.entries };
         },
-        post: unused,
+        post: (input) => out.post(input),
         edit: unused,
         remove: unused,
       },

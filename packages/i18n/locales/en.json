@@ -744,6 +744,22 @@
       },
       "before": "before:",
       "after": "now:",
+      "compose": {
+        "label": "Write a comment",
+        "submit": "Comment",
+        "cancel": "Cancel",
+        "added": "Comment added",
+        "people": "People",
+        "mentionHint": "Type a name to mention someone",
+        "refused": {
+          "empty": "Write something first.",
+          "too_long": "A comment can have at most {{max}} characters.",
+          "too_many_mentions": "A comment can mention at most {{max}} different people.",
+          "invalid_parent": "This comment can no longer be answered.",
+          "forbidden": "You cannot comment here.",
+          "other": "The comment could not be saved."
+        }
+      },
       "settings": {
         "typeId": "Record type",
         "recordId": "Record id",

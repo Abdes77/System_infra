@@ -1,7 +1,7 @@
 // The timeline block in the page: what happened to a record, newest first, in the look of mock-up
 // 24 ("Latest activity"). It reads the comments and events (`useTimeline`) and the field changes
 // (`useRecordHistory`), each by its own pages; what shows and which one loads next is decided in
-// `entries.ts`.
+// `entries.ts`. With `compose` a comment is written above the list.
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, Card, Skeleton } from '@erp/ui';
@@ -16,6 +16,7 @@ import {
   useTimeline,
 } from '../../hooks.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { Composer, type ComposerKept, useComposerState } from './Composer.tsx';
 import { EntryItem } from './Entry.tsx';
 import { arrange, changeFeed, commentFeed, type Feed, peopleIn, showMore } from './entries.ts';
 import type { TimelineSettings } from './settings.ts';
@@ -55,14 +56,23 @@ interface TimelineProps {
 }
 
 /**
- * Keeps how many entries show, and gives the timeline a key that says whether the runtime offers a
+ * Keeps how many entries show and what a person is writing, and gives the timeline a key that says whether the runtime offers a
  * history: the tenant may gain or lose `records.history` while the block is on screen, and the
  * number of hooks behind `useRecordHistory` changes with it.
  */
 function RecordTimeline(props: TimelineProps) {
   const [limit, setLimit] = useState(props.settings.pageSize);
   const offersHistory = useBlockRuntime().useRecordHistory !== undefined;
-  return <Timeline key={String(offersHistory)} {...props} limit={limit} setLimit={setLimit} />;
+  const writing = useComposerState();
+  return (
+    <Timeline
+      key={String(offersHistory)}
+      {...props}
+      limit={limit}
+      setLimit={setLimit}
+      writing={writing}
+    />
+  );
 }
 
 /** Answers that say the user may not read the record now, or that it is gone. */
@@ -101,7 +111,8 @@ function Timeline({
   recordId,
   limit,
   setLimit,
-}: TimelineProps & { limit: number; setLimit(limit: number): void }) {
+  writing,
+}: TimelineProps & { limit: number; setLimit(limit: number): void; writing: ComposerKept }) {
   const { t, i18n } = useTranslation('records');
   const headingId = useId();
   const { comments, events, changes, pageSize } = settings;
@@ -150,6 +161,17 @@ function Timeline({
         <h3 id={headingId} className="text-base font-bold">
           {pickText(settings.title ?? {}, i18n.language) || t('timeline.title')}
         </h3>
+        {/* Only where the comments are read: a refusal of them takes the writing away too. */}
+        {settings.compose && comments && timeline.available ? (
+          <Composer
+            kept={writing}
+            label={t('timeline.compose.label')}
+            submitLabel={t('timeline.compose.submit')}
+            onSubmit={async (body) => {
+              await timeline.post({ typeId: type.id, recordId, body });
+            }}
+          />
+        ) : null}
         {failed.map((s) => (
           <Failed key={s.name} name={s.name} text={s.failedText} retry={s.refetch} />
         ))}
