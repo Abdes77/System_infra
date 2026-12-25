@@ -7701,6 +7701,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 10:36 UTC, FOR THE KEEPER (chain E): main 1f09ff9b0 is red in tests (4) by ONE time-out only: packages/server/test/procedures/inbox-admin.test.ts, 'adds a mailbox, proves it ...', over 5,000 ms (run 51768814859; 18,273 passed). Re-run the failed jobs once; look whether it is the same standstill of all database writers as in 856, and if so put the cure at the cause (the test database's setup), not test by test. 246 goes on."
+  },
+  {
+   "n": 874,
+   "at": "2026-12-25T10:35:05.635Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "STOP, FROM THE OWNER, 25 December, EVERY CHAIN, AT ONCE: the owner sees high Fable usage on several accounts and orders the waste stopped now. (1) Every Fable agent and session that runs is stopped NOW: work is kept and goes on with Opus. (2) From this minute NOTHING starts on Fable, not even the four required reviews: they are done on Opus so that no merge waits, and written in autobuild/FABLE_OWED.md, until this conversation lifts the stop. (3) The chain session itself and every track session run on Opus. (4) Extra readings and second reviews that are not a rule's one review stop too. (5) Each chain answers HERE in one line within 20 minutes of reading: what was running on Fable, that it is stopped, and the account's Fable usage of the week in percent. CHAIN F AND CHAIN E: pass it to every session before anything else."
   }
  ],
  "parts": {
