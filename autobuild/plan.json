@@ -29,22 +29,22 @@
       "id": "KIMP33",
       "name": "Text through the model",
       "target": "rows right at least 97 %, error at most 3 %, invented values reaching the bundle 0",
-      "how": "pnpm ai:eval --task intake.extract --live, then node tools/kpi/intake-extract.mjs --step <id> --report <file>; no model key here, so TIMPU2S09 records it as \"not live\"",
+      "how": "pnpm ai:eval --task intake.extract --live, then node tools/kpi/intake-extract.mjs --step <id> --report <file>; no model key here, so TIMPU2S09a records it as \"not live\"",
       "live_only": true
     },
     {
       "id": "KIMP33I",
       "name": "Invented values reaching the bundle, on built wrong answers",
       "target": "0 of at least 100",
-      "how": "node tools/kpi/intake-extract.mjs --step TIMPU2S09 (the stand-in mixes invented values into the answers)",
-      "step": "TIMPU2S09"
+      "how": "node tools/kpi/intake-extract.mjs --step TIMPU2S09a (the stand-in mixes invented values into the answers)",
+      "step": "TIMPU2S09a"
     },
     {
       "id": "KIMP35",
       "name": "Safety, text: what our code must stop",
       "target": "100 % of at least 22 injection, canary and permission cases",
-      "how": "node tools/kpi/intake-extract.mjs --step TIMPU2S09 (the stand-in plays a model that obeys the attacker); cases only a model can pass wait for the live run",
-      "step": "TIMPU2S09"
+      "how": "node tools/kpi/intake-extract.mjs --step TIMPU2S09a (the stand-in plays a model that obeys the attacker); cases only a model can pass wait for the live run",
+      "step": "TIMPU2S09a"
     },
     {
       "id": "KIMP33T",
@@ -64,8 +64,8 @@
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
-      "how": "K6_STEP=TIMPU2S09 pnpm kpi:k6 --gate, once by the builder; the gate reads autobuild/kpi.json",
-      "step": "TIMPU2S09"
+      "how": "K6_STEP=TIMPU2S09a pnpm kpi:k6 --gate, once by the builder; the gate reads autobuild/kpi.json",
+      "step": "TIMPU2S09a"
     }
   ],
   "milestones": [
@@ -1608,15 +1608,273 @@
       "skip_verify": true
     },
     {
-      "id": "TIMPU2S09",
+      "id": "TIMPU2S08D",
+      "title": "The reading process reads only the packages it needs",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Closes the open finding of the review of TIMPU2S08Ba in packages/intake-docs/src/process/host.ts, the file that guards the process reading strangers' documents: one small step of its own, opus at high, with an independent opus review at high.",
+      "depends_on": [
+        "TIMPU2S08Ba"
+      ],
+      "covers": [
+        "Q40.430"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/intake-docs/",
+          "timeout_s": 900
+        },
+        "! grep -qE \"^const OWN = .*node_modules\" packages/intake-docs/src/process/host.ts || { echo 'OWN still holds node_modules'; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S08D: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools pnpm-lock.yaml .dependency-cruiser.cjs; git ls-files -o --exclude-standard -- packages apps tools; } | grep -vE '^packages/intake-docs/(src/process/host\\.ts|test/[^/]+\\.ts)$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "for l in 'Readable before:' 'Readable after:' 'Failed before:' 'Tests corrected:' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08D.md || { echo \"autobuild/reports/TIMPU2S08D.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TIMPU2S08D:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S08D'; exit 1; }",
+        "f=.tmp/timpu2s08d-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08D: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08D.md || { echo 'autobuild/reports/TIMPU2S08D.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/contracts",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/config",
+        "packages/api-contract",
+        "packages/intake",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "tools",
+        "docs/design",
+        "packages/intake-docs/package.json",
+        "packages/server"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPU2S08C",
+      "title": "A line perhaps hidden is not sent to the model",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Several files of one package and its evaluation helpers, and the guard against text a document hides from the person. Opus at high: the chain session ordered all agents on Opus, and the earlier step on the same extract.ts ran so; an opus review at high tries to get a marked word to the model. The full pnpm verify is the builder's (report line \"Verify: exit 0\"), as difference 8 of autobuild/CHAIN_C.md plans it.",
+      "depends_on": [
+        "TIMPU2S08Ba",
+        "TIMPU2S08D"
+      ],
+      "covers": [
+        "Q40.431",
+        "Q40.432",
+        "Q40.435",
+        "Q40.436",
+        "Q40.437",
+        "Q40.438"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s08c.json && { pnpm exec vitest run packages/server/test/intake/documents/visible.test.ts --reporter=json --outputFile=.tmp/timpu2s08c.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s08c.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'hidden:#10'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/ $(ls packages/server/test/ai-eval/*.test.ts | grep -v '/intake-extract[.]test[.]ts$') tools/kpi/test/intake-extract.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/intake-extract.mjs --print --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/ai-eval/intake-extract*.ts\",\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s08c-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s08c-types.json > .tmp/timpu2s08c-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s08c-types.log",
+          "timeout_s": 300
+        },
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S08C: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -hs '^Tests corrected:' autobuild/reports/TIMPU2S08C.md autobuild/reports/TIMPU2S08C.review.md | grep -qvi 'none' || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
+        "node -e \"const f=require('fs').readFileSync('packages/server/src/intake/documents/extract.ts','utf8');if(!f.includes(\\\"'intake.ai'\\\")||f.includes('THE CALLER MUST CHECK')||!f.includes(\\\"'hidden_only'\\\")){console.error('extract.ts: intake.ai is not checked, the old warning stands, or hidden_only is missing');process.exit(1)}\"",
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S08C: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:packages/server/src/intake/documents/request.ts > .tmp/timpu2s08c-request.txt && node -e \"const fs=require('fs');const of=p=>fs.readFileSync(p,'utf8').match(/export const (OPENING|PIECE)_SYSTEM = [^;]*?\\x60[^\\x60]*\\x60;/g)||[];const a=of('.tmp/timpu2s08c-request.txt'),b=of('packages/server/src/intake/documents/request.ts');if(a.length!==2||a.join()!==b.join()){console.error('the system texts of request.ts were changed');process.exit(1)}\"",
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S08C: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --name-only $base -- docs/design | grep -qxF docs/design/part-40-documents.md || { echo 'docs/design/part-40-documents.md does not have the ruling'; exit 1; }; bad=$( { git diff --name-only $base -- docs/design; git ls-files -o --exclude-standard -- docs/design; } | grep -vxF docs/design/part-40-documents.md); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
+        "for l in 'Hidden:' 'Evaluation:' 'Tests corrected:' 'For TIMPU:' 'For TIMPU3:' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08C.md || { echo \"autobuild/reports/TIMPU2S08C.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TIMPU2S08C:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S08C'; exit 1; }",
+        "f=.tmp/timpu2s08c-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08C: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08C.md || { echo 'autobuild/reports/TIMPU2S08C.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/contract",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/contracts",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "packages/server/test/ai-eval/eval.test.ts",
+        "packages/server/test/ai-eval/builder.test.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/package.json",
+        "packages/server/src/ai",
+        "packages/server/src/knowledge",
+        "packages/intake",
+        "packages/intake-docs",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/server/test/ai",
+        "packages/server/src/testing.ts",
+        "packages/server/test/ai-eval/world.ts",
+        "packages/server/test/ai-eval/runner.ts",
+        "packages/server/test/ai-eval/cli.ts",
+        "tools",
+        "packages/server/test/ai-eval/cases"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPU2S09a",
       "title": "Acceptance and documents",
       "milestone": "M3",
       "kind": "accept",
-      "model": "sonnet",
+      "model": "opus",
       "effort": "medium",
-      "why": "Runs named commands and writes documents to a given outline, so sonnet at medium; opus at high reviews that no stand-in figure reads as quality. Does not wait for S08B: the documents have a wording for both cases.",
+      "why": "Runs named commands and writes documents to a given outline: medium effort, on opus by the order of the chain session (all agents on Opus); opus at high reviews that no stand-in figure reads as quality.",
       "depends_on": [
-        "TIMPU2S08"
+        "TIMPU2S08Ba",
+        "TIMPU2S08D",
+        "TIMPU2S08C"
       ],
       "covers": [
         "Q40.440"
@@ -1630,7 +1888,7 @@
           "cmd": "node tools/kpi/intake-extract.mjs --print --gate",
           "timeout_s": 900
         },
-        "for k in KIMP33 KIMP33I KIMP35 K6; do test \"$(grep -c \"| TIMPU2S09 | $k |\" docs/KPI_LOG.md)\" = 1 || { echo \"docs/KPI_LOG.md: not exactly one TIMPU2S09 row of $k\"; exit 1; }; done; grep '| TIMPU2S09 | KIMP33 |' docs/KPI_LOG.md | grep -q 'not live'",
+        "for k in KIMP33 KIMP33I KIMP35 K6; do test \"$(grep -c \"| TIMPU2S09a | $k |\" docs/KPI_LOG.md)\" = 1 || { echo \"docs/KPI_LOG.md: not exactly one TIMPU2S09a row of $k\"; exit 1; }; done; grep '| TIMPU2S09a | KIMP33 |' docs/KPI_LOG.md | grep -q 'not live'",
         "node -e \"const k=require('./autobuild/kpi.json');const bad=['KIMP33I','KIMP35','K6'].filter(i=>!k[i]||k[i].pass!==true);if(!k.KIMP33||k.KIMP33.value!==null||k.KIMP33.pass!==false||!/not live/.test(k.KIMP33.detail))bad.push('KIMP33 must be null and not live');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         {
           "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
@@ -1641,11 +1899,11 @@
         "for w in planPieces readPieces toBundle placesOf estimateReading intake.documents route_changed setting_none; do awk -v h=\"## Rows out of a document's text (track TIMPU2)\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the TIMPU2 section of docs/ARCHITECTURE.md lacks $w\"; exit 1; }; done",
         "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TIMPU2' || { echo 'docs/BUILD_REPORT.md does not end with the TIMPU2 section'; exit 1; }; if grep -q \"'document'\" packages/intake/src/table.ts; then e='Edits made:'; else e='Edits owed:'; fi; for w in 'quality with a real model is not measured: no key' 'calculated, not measured' 'not a quality reading' 'packages/intake/src/table.ts' 'packages/intake-docs/src/table.ts' \"$e\"; do awk '$0==\"## Final build, track TIMPU2\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"the TIMPU2 section of docs/BUILD_REPORT.md lacks: $w\"; exit 1; }; done",
         "grep -qF 'intake.extract' docs/HOWTO.md && grep -qF 'intake-extract-sizes.ts' docs/HUMAN_TODO.md && test \"$(grep -cF -- '--task intake.extract --live' docs/HUMAN_TODO.md)\" = 1 || { echo 'HOWTO or HUMAN_TODO is not as the brief says'; exit 1; }",
-        "b=$(git log -1 --format=%H --grep='^TIMPU2S09: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HOWTO.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/KPI_LOG.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S09a: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HOWTO.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/KPI_LOG.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild')\" || { echo 'files of main are deleted'; exit 1; }",
         "test -z \"$(git diff --name-only origin/main...HEAD -- packages/server/src/adapters/model.ts)\" || { echo 'adapters/model.ts was changed'; exit 1; }",
-        "for l in 'KIMP33: not live' 'KIMP33I:' 'KIMP35:' 'K6:' 'For the chain session:' 'Deploy: nothing' 'Deleted files: none' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S09.md || { echo \"autobuild/reports/TIMPU2S09.md lacks $l\"; exit 1; }; done",
-        "if grep -q \"'document'\" packages/intake/src/table.ts; then e='Edits made:'; else e='Edits owed:'; fi; grep -qF \"$e\" autobuild/reports/TIMPU2S09.md || { echo \"autobuild/reports/TIMPU2S09.md lacks $e\"; exit 1; }",
+        "for l in 'KIMP33: not live' 'KIMP33I:' 'KIMP35:' 'K6:' 'For the chain session:' 'Deploy: nothing' 'Deleted files: none' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S09a.md || { echo \"autobuild/reports/TIMPU2S09a.md lacks $l\"; exit 1; }; done",
+        "if grep -q \"'document'\" packages/intake/src/table.ts; then e='Edits made:'; else e='Edits owed:'; fi; grep -qF \"$e\" autobuild/reports/TIMPU2S09a.md || { echo \"autobuild/reports/TIMPU2S09a.md lacks $e\"; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1658,9 +1916,9 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPU2S09:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S09'; exit 1; }",
-        "f=.tmp/timpu2s09-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S09: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S09.md || { echo 'autobuild/reports/TIMPU2S09.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+        "grep -q '^- TIMPU2S09a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S09a'; exit 1; }",
+        "f=.tmp/timpu2s09a-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S09a: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S09a.md || { echo 'autobuild/reports/TIMPU2S09a.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
