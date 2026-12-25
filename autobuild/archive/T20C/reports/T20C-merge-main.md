@@ -113,7 +113,7 @@ Decisions: the `- T20C merge (24 December 2026):` lines at the end of `docs/DECI
 ## The form that lands: no entry (track session, 25 December 2026)
 
 Order 730: the acceptance core is full. `portal:rate` is **not in the acceptance run yet**, `tools/accept/suites.json`
-is main's in every entry, `minPassed` untouched. T20C ran the two files itself on this tree (04:40 UTC, 4 CPUs,
+and `docs/acceptance/suites.json` are main's in every entry, `minPassed` untouched. T20C ran the two files itself on this tree (04:40 UTC, 4 CPUs,
 nothing else running): exit 0, 35 of 35 tests, 38.0 s right after a container start, then 18.9 and 20.1 s. The
 section below is the other form, which would have paid for an entry; it is kept for its readings only. With the
 38.0 s its 41 s would have been too tight.

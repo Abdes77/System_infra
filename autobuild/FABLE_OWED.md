@@ -640,11 +640,13 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 **Closed on 24 December 2026.** T20CS01, T20CS02 and T20CS03 (the sign-in repair d40810833 included) were read
 on Fable at high together with the merge of main dcf8366bc, by an agent that did not see the work: approved
 (`autobuild/archive/T20C/reports/T20C-merge-main.review.md`). The plan review is closed as done on Opus,
-sufficient by the rule of 22 December 2026 (`autobuild/COORDINATION.md` section 13).
+sufficient by the rule of 22 December 2026 (`autobuild/COORDINATION.md` section 13). On 25 December a second agent
+on Fable read `limits/quota.ts`, `fair-use.ts`, `procedures/limits.ts`, `tools/kpi/limits-child.ts`, the ceiling's use and
+every later commit at 8bcbf0c96: safe to push, no MUST (`autobuild/archive/T20C/reports/T20C-merge-main.review.md`).
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| T20C | T20CS01 | independent review of the portal's request charging (tenant bucket, subject keys, sign-in routes) done on Opus at high; Fable second look owed | git log --oneline --grep '^T20CS01' |
-| T20C | T20CS02 | independent review of the ceiling on portal users (count, lock, refusal, limits.status) done on Opus at high; Fable second look owed | git log --oneline --grep '^T20CS02' |
-| T20C | T20CS03 | security review of the portal's fair use (throttles by spelling, subject keys, refusals, ceiling) done on Opus at high; Fable second look owed; it includes the sign-in repair d40810833, made in the step's review | git log --oneline --grep '^T20CS03' |
-| T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; Fable second look owed (`autobuild/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |
+| T20C | T20CS01 | independent review of the portal's request charging (tenant bucket, subject keys, sign-in routes) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS01' |
+| T20C | T20CS02 | independent review of the ceiling on portal users (count, lock, refusal, limits.status) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS02' |
+| T20C | T20CS03 | security review of the portal's fair use (throttles by spelling, subject keys, refusals, ceiling) done on Opus at high; Fable second look done; it includes the sign-in repair d40810833, made in the step's review | git log --oneline --grep '^T20CS03' |
+| T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; Fable second look done (`autobuild/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |

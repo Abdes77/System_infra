@@ -2227,7 +2227,7 @@ Requests on portal hosts and the ceilings on portal users and public links (`doc
 
 **Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
 with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
-a whole number above zero. It takes effect within 30 s; `value: null` goes back to the plan's value or
+a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
 the default.
 
 **Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,

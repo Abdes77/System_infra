@@ -14,7 +14,7 @@ section 12, `autobuild/COORDINATION.md` section 13), before the merge.
   made-up challenge).
 - `packages/server/src/procedures/portal-users.ts`: `endAccess` deletes a user's sessions and code rows when
   the user is disabled or gets another address; `portalUsers.update` and its lock order (role assignments,
-  the tenant's portal users, the user's row). The reset belongs here.
+  then the user's row; the lock of the tenant's portal users is `portalUsers.invite`'s alone). The reset belongs here.
 
 ## What T20CS03 closed on purpose, and must stay closed
 

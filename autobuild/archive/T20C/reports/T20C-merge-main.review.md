@@ -175,3 +175,14 @@ stashed; the branch was not changed.
 
 The limit change of A3 (`portal:signin` 30 to 34 s, `egress:attacks` 20 to 16 s) was taken back before the commit: no
 limit is raised, and the suite passes inside 30 s (`docs/DECISIONS.md`, "T20C merge, review"). All other repairs stand.
+
+## Second independent reading, before the push (25 December 2026, on Fable at high, read-only, at 8bcbf0c96)
+
+By an agent that had not seen the work: `limits/quota.ts`, `fair-use.ts`, `procedures/limits.ts`,
+`tools/kpi/limits-child.ts`, the use of the ceiling in `procedures/portal-users.ts`, and every commit after 542bc8da8.
+**Verdict: safe to push, no MUST.** SHOULD, all low: A1 `limits.status` lists the portal ceilings also without the
+feature (decision line, code unchanged); A2 KL3's portal part times less than the path runs (T20C-F12); B1 to B6
+sentences in BUILD_REPORT, FABLE_OWED, RUNBOOK (what 0 does), DECISIONS, the brief for chain F (a lock order) and the
+merge report: corrected. Found right: the ceiling's count, lock and refusal; no second way to create portal users; no
+number of another tenant read; T20C's code equal to the reviewed merge; nothing of main lost; main brought no code
+that meets T20C's.
