@@ -18,10 +18,11 @@ import {
   type TextKind,
 } from '../src/index.ts';
 
-const input: { shapes: string[]; lines: string[] } = JSON.parse(
+const input: { shapes: string[]; lines: string[]; pairDigits: string[] } = JSON.parse(
   readFileSync(new URL('./fixtures/same-answers.input.json', import.meta.url), 'utf8'),
 );
 const ANSWERS = './fixtures/same-answers.txt';
+const PAIR_DIGIT_ANSWERS = './fixtures/same-answers.pair-digits.txt';
 
 const PAIRS: [AdsPlatform, TextKind][] = [
   ['google', 'search'],
@@ -201,6 +202,22 @@ function shapeAnswers(length: number): string[] {
   });
 }
 
+/** What is said of a line as a business name, on each platform, with no facts. */
+function nameAnswers(line: string): string {
+  const said = PAIRS.map(([platform, textKind]) => {
+    const issues = checkAdText({
+      platform,
+      textKind,
+      language: 'en',
+      categories: [],
+      text: { ...everywhere('', ''), businessName: line },
+      facts: NO_FACTS,
+    }).filter(({ field }) => field === 'businessName');
+    return `  ${platform} ${textKind}: ${issues.map(briefly).join(', ')}`;
+  });
+  return said.join('\n');
+}
+
 it('the answers are those from before', { timeout: 180_000 }, async () => {
   const lines = [...input.lines, ...mixtures(1_500)];
   const answers = [
@@ -209,4 +226,16 @@ it('the answers are those from before', { timeout: 180_000 }, async () => {
     ...lines.map((line, at) => answersOf(line, lines[(at * 7 + 1) % lines.length] as string, at)),
   ];
   await expect(`${plain(answers.join('\n'))}\n`).toMatchFileSnapshot(ANSWERS);
+});
+
+// Digits of scripts beyond the first 65,536 characters take two units each. A short cut that looks
+// at one unit and a table that marks both units differ on them. Kept apart from the lines above, so
+// that the record of those stays as it is.
+it('the answers for digits of two units are those from before', async () => {
+  const lines = input.pairDigits;
+  const answers = lines.map((line, at) => {
+    const other = lines[(at * 7 + 1) % lines.length] as string;
+    return `${answersOf(line, other, at)}\n${nameAnswers(line)}`;
+  });
+  await expect(`${plain(answers.join('\n'))}\n`).toMatchFileSnapshot(PAIR_DIGIT_ANSWERS);
 });

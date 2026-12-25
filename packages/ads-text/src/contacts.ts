@@ -97,9 +97,15 @@ function inOrder(places: readonly Place[]): Place[] {
 
 /** Every character of `BETWEEN`. */
 const JOINS_DIGITS = new Set(".()[]/\\-—−―·•*_~:+'\uFE0F\u20E3,");
+/** Whether a unit is a half of a pair. */
+const isHalf = (unit: number): boolean => (unit & 0xf800) === 0xd800;
 /**
  * Whether `PHONE` can find something: seven digits with only such signs between them, or three digits
  * side by side. It is quicker than the pattern, which stops at every digit.
+ *
+ * Only a digit of one unit counts. NFKC leaves few that are pairs, and those are not digits here,
+ * though `kinds` marks both halves of a pair: to count them would find phone numbers that were not
+ * found before, which is a change of the rules.
  */
 function mayHavePhone({ text, kinds }: FoldedLine): boolean {
   if ((kinds.all & DIGIT_KIND) === 0) return false;
@@ -107,7 +113,7 @@ function mayHavePhone({ text, kinds }: FoldedLine): boolean {
   let together = 0;
   let gap = 0;
   for (let at = 0; at < text.length; at++) {
-    if (((kinds.at[at] as number) & DIGIT_KIND) !== 0) {
+    if (((kinds.at[at] as number) & DIGIT_KIND) !== 0 && !isHalf(text.charCodeAt(at))) {
       digits += 1;
       together = gap === 0 ? together + 1 : 1;
       gap = 0;
