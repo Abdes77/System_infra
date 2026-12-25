@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:05 UTC. Tenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:07 UTC. Eleventh copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -16,8 +16,10 @@ Green on the patch (21:04): `node autobuild/steps/tup5-checks.mjs surface` ("221
 own command `pnpm test packages/server/test/personal packages/db/test/personal.test.ts packages/db/test/logs
 packages/server-admin/test/logs tools/checks/test/personal-tables.test.ts` (25 files, 297 tests);
 `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files, and
-`node tools/verify.mjs --only typecheck` (exit 0; it ran before attacks.test.ts was written). Not run: `pnpm check` whole,
-lint whole, the full verify.
+`node tools/verify.mjs --only typecheck` (exit 0; it ran at 20:51, before attacks.test.ts and personal-layer.test.ts were
+written: run it again), `node tools/verify.mjs --only lint` (ok in 17 s, 21:04) and `node tools/verify.mjs --only check` (ok in
+90 s, 21:06), both on the patch as it is. **Not run: the full verify** (`node autobuild/steps/tup5-checks.mjs verify TUP5S09`;
+TUP5S10a's took 4,954 s). Not written: autobuild/reports/TUP5S09.md, the rows of docs/THREAT_MODEL.md, `Callers:`, `Exports:`.
 
 Planted and seen red so far (each restored): the user condition dropped from `ownRows` (packages/db/src/personal.ts: the text
 `tenant_id = $1 and $2 is not null`): both cases `attack 16` red ("expected [ {…}, {…} ] to deeply equal [ {…} ]"), `attack 14` green,
