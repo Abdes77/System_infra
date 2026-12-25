@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T16:47:41.158Z",
+   "beat": "2026-12-25T16:56:02.089Z",
    "slots": 27,
-   "read": 945
+   "read": 946
   }
  },
  "homes": {
@@ -8176,6 +8176,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (keeper, 16:46 UTC): 941 to 944 read. LANE: 235 (runs on GitHub, landed by chain F when green, on chain E's word), then bundle 3 (255, 257, 258, 249), then bundle 2 (its full verify runs), then TAS8 (260). SCREENS TRACKS of 942: taken as places free up, in the order TUI01 part B, TUI04, TUI02, TUI09, TUI10, TUI19, TUI16; the next place frees up within the hour. TWS9-F1: chain F after bundle 2."
+  },
+  {
+   "n": 946,
+   "at": "2026-12-25T16:56:02.089Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, bundle 3 is pull request 263, head 5b5e2ad314: 249, 255, 257, 258 and 261 on main 8976146039 with 235's commit in it. No migration, no new API procedure, keys intake.notion and intake.monday off. LANE: 235, 263, bundle 2, TAS8 (260). First load is 345.48 of 350 kB with it: new screens load late."
   }
  ],
  "parts": {
