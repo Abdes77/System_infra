@@ -1,3 +1,13 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 605d9a6671..26be70468d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -15187,3 +15187,5 @@ The corrections of the payment events after their required review (R14c), decide
+ - TUP5 (same merge): `main`'s row of an undone restore counts in `outbox.reopened` the events the undo sends after all, without their topics. Events `personal.*` are among them, so `withoutPersonalCounts` leaves this one number out of what the tenant reads; the staff side shows it.
+ - CONTRACT 2026-12-25 | file: `docs/contracts/configuration.md` | sha256: 038846bdc0cdf2e5966523fb6b945ac8aabaea1529c324499749d36dac7119a5 | merge of: 833cb98e2216099ec9a5e5c26ea5c9f72a5ced5fde4cf93ef42e47748a750f7f, 7dcf87cec51eae5d655c6339942206b43c2f9aa279c5df8dc130e7c2de01c0cc
+ - CONTRACT 2026-12-25 | file: `docs/contracts/permissions.md` | sha256: 9b6f79c5e31592c5cd75eef6e5d4709c413a47783b338cf88f8b13211645edd8 | merge of: a8f5eb663eb209704f79d28ca96562498f2d8d9200e98ccd685f4fd33df566aa, d9a5c33e429717623dc16e6e075263b1f224092b8bd914b18367d995d48663c5
++- TUP5S09: the archive of a workspace leaves out what the admin's log hides: the audit rows of `hiddenFromTenant` and the events `personal.*` (`ROWS_KEPT_OUT` of packages/server-admin/src/lifecycle/export.ts), because the file goes to the customer since `main` 67c333883b and design D11 ("the full export has them") was written when only staff held it. `hiddenFromTenant` is exported by packages/db/src/index.ts for it: one predicate for the log and the archive. `EXPORT_RULE` stays 1: no archive of `main` ever held such a row. A member's own fields in the full export (docs/REQUIREMENTS.md section 21, C47-4) are not decided here: TUP2.
++- TUP5S09: tools/checks/personal-tables.mjs holds two things more. A statement in a file that may name the tables (packages/db/src/personal.ts, tenant-tables.ts, schema/tenant.ts, copy/policies.ts) takes its rows from `ownRows` or `ownColumns` as in the personal folders: a text there that is more than a table's bare name is a statement. And the table asked of `ownRows` or `ownColumns` is one the statement names: `ownRows('personal_users', …)` on `personal_page_shares` would go by the person a page is shown to. Both passed before; fixtures `naming-statement` and `other-table`.
 diff --git a/packages/db/src/index.ts b/packages/db/src/index.ts
 index a9c5902306..1755b93724 100644
 --- a/packages/db/src/index.ts
@@ -11,21 +21,21 @@ index a9c5902306..1755b93724 100644
    type LogFlag,
    type LogSweepCounts,
 diff --git a/packages/db/test/write-path/exports.test.ts b/packages/db/test/write-path/exports.test.ts
-index 591d1cee47..d6010e45b9 100644
+index 591d1cee47..2c7e325358 100644
 --- a/packages/db/test/write-path/exports.test.ts
 +++ b/packages/db/test/write-path/exports.test.ts
-@@ -115,6 +115,9 @@ const ENTRY_FUNCTIONS = [
-   'loadSecretKeys',
-   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
-   // transaction; opens nothing.
+@@ -95,6 +95,9 @@ const ENTRY_FUNCTIONS = [
+   'fieldColumn',
+   'generatedTableName',
+   'getTenantDb',
 +  // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
 +  // members made for themselves; it reaches no database.
 +  'hiddenFromTenant',
-   'logTables',
-   'markEventDone',
-   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
+   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
+   // memory only, for the hostname cache of the request path; they reach no database.
+   'hostChanges',
 diff --git a/packages/server-admin/src/lifecycle/export.ts b/packages/server-admin/src/lifecycle/export.ts
-index 2c3c044f77..1b3d204953 100644
+index 2c3c044f77..87d7bef08e 100644
 --- a/packages/server-admin/src/lifecycle/export.ts
 +++ b/packages/server-admin/src/lifecycle/export.ts
 @@ -44,6 +44,10 @@
@@ -39,14 +49,14 @@ index 2c3c044f77..1b3d204953 100644
  //
  // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
  // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
-@@ -57,6 +61,7 @@ import {
+@@ -55,6 +59,7 @@
+ import {
+   authDb,
    getTenantDb,
++  hiddenFromTenant,
    type TenantDb,
    type TenantReadTx,
-+  hiddenFromTenant,
    TRANSIENT_TABLES,
-   UNEXPORTED_PERSONAL_TABLES,
- } from '@erp/db';
 @@ -231,12 +236,21 @@ const ABOUT_RECORDING = {
    audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
    event: `topic like 'voice.recording%'`,

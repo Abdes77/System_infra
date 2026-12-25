@@ -7,7 +7,7 @@ tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/person
 (b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
 packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
 packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1).
-Not run on the patch: typecheck, lint, `pnpm check`, packages/db/test/write-path/exports.test.ts, the full verify.
+Green on the patch too: `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files. Typecheck was started at 20:51 (result not known when this was written). Not run: `pnpm check` whole, the full verify.
 
 ## Done so far
 
