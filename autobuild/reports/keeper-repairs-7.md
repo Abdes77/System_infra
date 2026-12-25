@@ -64,3 +64,7 @@ State: built, independent review under way.
 
 - Reproduced on main (`packages/runtime/test/render/late-download.test.tsx`): the first person asks, the second signs in, the answer arrives: `items.csv` and `Home.pdf` are saved, and the report of an import is handed over.
 - Repair: `OwnCache.mine` in both places, no second way.
+
+## Item 5, after its review (03:28 UTC)
+
+Verdict: accept with points; both causes reproduced by the reviewer on main's file. Its first point was real: a leak only in the workers stayed green in 5 of 12 runs (main's file: 6 of 12), because the leader had read every row before a worker started. Repaired with `parallel_leader_participation` off (the reviewer: 48 of 48 cases red with it), and the statement is now explained before and after the answer.

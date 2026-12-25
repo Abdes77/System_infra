@@ -5,10 +5,14 @@
 // transaction), runs `EXPLAIN (ANALYZE)` of the very statement `totals` builds, asserts that
 // workers were launched, and runs the statement; its groups and sums must be those computed in
 // JavaScript from A's rows only. The planner's counts of the tables are taken again once the rows
-// are there, so that it never takes the tables for empty. The server has one pool of workers for all its sessions, so a
-// file that runs beside this one may hold every one of them: the total is asked again until a
-// worker was free, each answer must be right, and the test fails when none ever was. Workers get `app.tenant_id` and the row-level security of the
-// table with the rest of the leader's settings; this keeps that from changing unseen.
+// are there, so that it never takes the tables for empty. The leader reads no rows itself: on
+// tables this small it is often done before a worker starts, and rows that only a worker would
+// have shown stay unseen. The server has one pool of workers for all its sessions, so a file that
+// runs beside this one may hold every one of them: the total is asked again until a worker was
+// free, each answer must be right, and the test fails when none ever was. The statement that
+// answers cannot say itself which workers it had: it is explained before and after, and both must
+// have had one. Workers get `app.tenant_id` and the row-level security of the table with the rest
+// of the leader's settings; this keeps that from changing unseen.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
@@ -104,9 +108,8 @@ const PAUSE = 250;
 /**
  * A test-only handle on `db`: its read transaction forces the planner to parallel plans with
  * settings local to that transaction, and for the statement of a `totals` call (the one that
- * starts with `with p as`) first runs `EXPLAIN (ANALYZE)` of it in the same transaction and
- * notes the workers it planned and launched, then runs the statement itself, so the store gets the rows of
- * the statement that was explained.
+ * starts with `with p as`) runs `EXPLAIN (ANALYZE)` of it before and after the statement itself in
+ * the same transaction, and notes the fewest workers the two planned and launched.
  */
 function forcingParallel(db: TenantDb, workers: Workers[]): TenantDb {
   return {
@@ -126,19 +129,29 @@ function forcingParallel(db: TenantDb, workers: Workers[]): TenantDb {
                 `set_config('min_parallel_table_scan_size', '0', true), ` +
                 `set_config('parallel_setup_cost', '0', true), ` +
                 `set_config('parallel_tuple_cost', '0', true), ` +
-                `set_config('seq_page_cost', '0', true)`,
+                `set_config('seq_page_cost', '0', true), ` +
+                `set_config('parallel_leader_participation', 'off', true)`,
             );
-            const [row] = await tx.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
-              `explain (analyze, format json) ${text}`,
-              params,
-            );
-            const plan = row?.['QUERY PLAN'][0]?.Plan;
-            if (!plan) throw new Error('no plan');
+            const explained = async (): Promise<Workers> => {
+              const [row] = await tx.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
+                `explain (analyze, format json) ${text}`,
+                params,
+              );
+              const plan = row?.['QUERY PLAN'][0]?.Plan;
+              if (!plan) throw new Error('no plan');
+              return {
+                planned: highest(plan, 'Workers Planned'),
+                launched: highest(plan, 'Workers Launched'),
+              };
+            };
+            const before = await explained();
+            const answer = await tx.query(text, params);
+            const after = await explained();
             workers.push({
-              planned: highest(plan, 'Workers Planned'),
-              launched: highest(plan, 'Workers Launched'),
+              planned: Math.min(before.planned, after.planned),
+              launched: Math.min(before.launched, after.launched),
             });
-            return tx.query(text, params);
+            return answer;
           },
         } as typeof tx),
       ),
