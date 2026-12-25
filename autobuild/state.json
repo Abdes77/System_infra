@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYkCG2fnqMmAm5M3G65",
   "lean": true,
-  "current": {
-    "id": "TS6BS13b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5e6b4e11e83365815791564a748ecaff4969af24",
-    "issued": false,
-    "issued_at": "2026-12-25T04:09:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -171,8 +162,12 @@
       "review": "applied"
     },
     "TS6BS13b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:27:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6BS14a": {
       "status": "todo",
@@ -210,5 +205,6 @@
   ],
   "watchdog": "trig_019Ns34vZF1jbAgWZ46YsX8Z",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-24T23:14:53Z"
+  "taken_over_at": "2026-12-24T23:14:53Z",
+  "reason": "waiting for the security review"
 }
