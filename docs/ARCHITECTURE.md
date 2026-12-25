@@ -4656,7 +4656,9 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    { runAt? })` inside `Change.apply`, or `jobEvent(job, payload, { runAt? })` in
    `Change.events`. `cancelJob(tx, outboxId)` marks a waiting one processed. Nothing is queued
    outside a tenant write transaction. App roles may only insert pointers, for the tenant set
-   for their transaction; `erp_client` never one of topic `job.staff.*`.
+   for their transaction; `erp_client` never one of topic `job.staff.*`. Nor does it write an outbox
+   row of that topic (triggers of migration `1124`): it may only end one for good (`failEvent`) and
+   delete one that ended (`lifecycle.sweep`).
 2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
    (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
    + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
