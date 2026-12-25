@@ -373,6 +373,28 @@ index e25ddac46..6f66595a3 100644
  - **1.5** Never, whatever the extras say: `TRUNCATE`, `REFERENCES`, `TRIGGER` or `CREATE` on anything; anything in `platform`, `staff`, `tenant_fn` or `meta`; `DELETE` on `auth.user`, `auth.organization`, `auth.subscription`; `UPDATE` or `DELETE` on `tenant.config_versions`; more than `SELECT, INSERT` on `tenant.audit_log`; more than `SELECT, INSERT` on `tenant.audit_log_v2`; anything in schema `tenant_time`; anything but `SELECT` on `lifecycle.settings`; a column-level grant.
  - **1.6** `erp_client` is refused with SQLSTATE `42501` when it creates a table, schema, function or policy, disables or un-forces row-level security, drops the policy, truncates, runs `set role erp_migrator`, calls `tenant_fn.purge_tenant`, or reads a tenant table after `set row_security = off`.
  - **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`, `tenant_fn.restore_stage_put`, `tenant_fn.restore_stage_clear` and `tenant_fn.restore_swap`; `tenant` as `erp_client` plus `SELECT` on `audit_log`; `USAGE` on schema `meta` and `SELECT` only on `meta.schema_migrations` and `meta.online_steps` of every database (granted by the migrator's `ensureMetaTables`; the tenant restore reads which migrations and online steps a database and its snapshot have, part 38 §2.11). No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. From part 11 on (T11A): `SELECT, INSERT` on `audit_log_v2`; `EXECUTE` on `tenant_fn.dated_parts_status`, `tenant_fn.uuid7_floor` and `tenant_fn.uuid7_time`; schema `USAGE` on `lifecycle`, `SELECT` on `lifecycle.settings` and `lifecycle.dated_tables`, nothing in schema `tenant_time`. The parts in `tenant_time` are made, attached and dropped by `erp_migrator` only, as their owner, never through a function an app role may execute. No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log_v2`. From migration `3200` on: `EXECUTE` on `tenant.totals_key`, `tenant.totals_add`, `tenant.totals_add_1` and `tenant.totals_sum` (§2.1), as `erp_client`. From part 11 on (T11F): `EXECUTE` on `tenant_fn.purge_order` and `tenant_fn.purge_tenant_batch`. It reaches tenant data one tenant at a time through §4, like the client. `erp_admin` holds no privilege on `platform.database_credentials`; it reads its own credential through `platform_api.database_endpoint` like every role (S6).
+diff --git a/docs/design/part-40.md b/docs/design/part-40.md
+index e8783a7aa..00045fc11 100644
+--- a/docs/design/part-40.md
++++ b/docs/design/part-40.md
+@@ -797,7 +797,7 @@ interface TargetField {
+   key: string; labels: string[];           // every language's label
+   type: 'text' | 'longText' | 'number' | 'money' | 'date' | 'dateTime' | 'boolean' | 'choice'
+     | 'multiChoice' | 'reference' | 'user' | 'email' | 'phone' | 'url'
+-    | 'multiReference' | 'attachment' | 'orgUnit';
++    | 'multiReference' | 'attachment' | 'orgUnit' | 'legalEntity';
+   required: boolean; writable: boolean;     // false: computed, numbered or read-only for the caller
+   indexed: boolean;
+   options?: { id: string; labels: string[] }[];
+@@ -894,7 +894,7 @@ fill which field type: `text` and `name_part` fill `text` and `longText`; `email
+ and `text`; `phone` fills `phone` and `text`; `url` fills `url` and `text`; `number`, `money`,
+ `date`, `boolean`, `choice`, `multiChoice` fill the type of their name; `dateTime` fills
+ `dateTime`; `reference` fills `reference`; `user` fills `user` and `ownerId`. No transform fills
+-`multiReference`, `attachment` or `orgUnit` in version 1; files have a part of their own in the plan,
++`multiReference`, `attachment`, `orgUnit` or `legalEntity` in version 1; files have a part of their own in the plan,
+ the optional `files`, which TIMPF adds (settings design, 4.2). TIMPD2 adds two optional members,
+ `also` on a field match and `wins` on a field (changes design, D2 and D5); `version` stays 1. From
+ TIMPD2 on, the server ignores `match_field_not_indexed`; a browser may show it as a hint.
 diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
 index b06c3459b..5c4149bb6 100644
 --- a/packages/api-contract/test/contract.test.ts
@@ -687,6 +709,44 @@ index 92a4ab686..143eb6eee 100644
      ]);
      expect(TENANT_TABLES.files?.pageRows).toBe(20);
      expect(
+diff --git a/packages/intake/src/headers.ts b/packages/intake/src/headers.ts
+index c7a8045fa..63cd2c1e3 100644
+--- a/packages/intake/src/headers.ts
++++ b/packages/intake/src/headers.ts
+@@ -92,6 +92,7 @@ const KINDS: Record<FieldType, readonly ColumnKind[]> = {
+   multiReference: [],
+   attachment: [],
+   orgUnit: [],
++  legalEntity: [],
+ };
+ const MAX_CHOICES = 20;
+ 
+diff --git a/packages/intake/src/plan.ts b/packages/intake/src/plan.ts
+index 2f7129fc2..f1f5ab388 100644
+--- a/packages/intake/src/plan.ts
++++ b/packages/intake/src/plan.ts
+@@ -57,6 +57,7 @@ const fieldType = z.enum([
+   'multiReference',
+   'attachment',
+   'orgUnit',
++  'legalEntity',
+ ]);
+ 
+ const optionRef = z.union([
+diff --git a/packages/intake/src/types.ts b/packages/intake/src/types.ts
+index 5d041758b..5aead3cc8 100644
+--- a/packages/intake/src/types.ts
++++ b/packages/intake/src/types.ts
+@@ -26,7 +26,8 @@ export interface TargetField {
+     | 'url'
+     | 'multiReference'
+     | 'attachment'
+-    | 'orgUnit';
++    | 'orgUnit'
++    | 'legalEntity';
+   required: boolean;
+   writable: boolean; // false: computed, numbered or read-only for the caller
+   indexed: boolean;
 diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
 index ed41e1a21..4dfd242c7 100644
 --- a/packages/server/src/testing.ts
@@ -845,3 +905,15 @@ index cdea8dfb9..faa51eccf 100644
      for (const type of types) {
        if (onlyTypeKey && type.key !== onlyTypeKey) continue;
        const have = await store.list({ typeId: type.id, limit: 200 });
+diff --git a/tools/seed/template-intake.ts b/tools/seed/template-intake.ts
+index 29bb2b970..dfe7b99be 100644
+--- a/tools/seed/template-intake.ts
++++ b/tools/seed/template-intake.ts
+@@ -42,6 +42,7 @@ const TARGET_TYPES: Record<TargetField['type'], true> = {
+   multiReference: true,
+   attachment: true,
+   orgUnit: true,
++  legalEntity: true,
+ };
+ 
+ const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

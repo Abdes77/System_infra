@@ -1,6 +1,6 @@
 # Hand-over of track T15I (invoices), chain C
 
-Kept current with the pushed head: the account's usage may end at about 05:30 UTC on 25 December and comes back on Tuesday 29 December, 21:00 UTC. Another chain may go on from here. Last change: 25 December 2026, 02:35 UTC.
+Kept current with the pushed head: the account's usage may end at about 05:30 UTC on 25 December and comes back on Tuesday 29 December, 21:00 UTC. Another chain may go on from here. Last change: 25 December 2026, 04:15 UTC.
 Branch `claude/final-build-t15i`. The rules are `autobuild/CHAIN.md` (a track session), `autobuild/CHAIN_C.md`, `autobuild/COORDINATION.md`. `autobuild/state.json` is the truth about the steps; this file says what it does not.
 
 ## Where the track stands
@@ -21,6 +21,7 @@ To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `g
 
 - Take T15D's e62ebe79c: it holds main 2e056ed73 with the VAT rule of pull request 201; T15D reported its full verify and independent review done.
 - Rehearsal: `autobuild/side/merge4/`, `repeat.sh <our head> <their head>` once finished. Before T15IS06, so that its tax tests stand on rule 4. Then our own independent review.
+- The merge after it (main d4c2ca2bc or later: T15K and the repaired paging of the record store) has its own rules: notes, 25 December 04:10.
 - To change with it: the Needs of `autobuild/steps/T15IS16b.md` (201 comes through main, no branch of its own) and its line in `docs/DECISIONS.md`.
 
 ## Open points

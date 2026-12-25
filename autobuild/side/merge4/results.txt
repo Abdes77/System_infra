@@ -17,3 +17,14 @@ db exit 1 170s (with waiting) |  Test Files 1 failed | 174 passed (175); Tests 2
 invoicing exit 0 117s (with waiting) |  Test Files 61 passed (61); Tests 9953 passed (9953);
 server2 exit 0 592s (with waiting) |  Test Files 76 passed (76); Tests 3950 passed (3950);
 HEAD 9fe5e11b2 + e62ebe79c
+typecheck exit 0 1938s (with waiting) | 
+lint exit 0 26s (with waiting) | 
+check exit 0 346s (with waiting) | 
+frozen exit 0 333s (with waiting) | 
+validate exit 0 1s (with waiting) | 
+records exit 0 245s (with waiting) |  Test Files 127 passed | 1 skipped (128); Tests 4167 passed | 4 skipped (4171);
+config exit 0 310s (with waiting) |  Test Files 170 passed (170); Tests 14705 passed (14705);
+permissions exit 0 447s (with waiting) |  Test Files 48 passed (48); Tests 20170 passed (20170);
+tools exit 1 659s (with waiting) |  Test Files 7 failed | 190 passed (197); Tests 38 failed | 3801 passed (3839);
+restore exit 0 291s (with waiting) |  Test Files 28 passed (28); Tests 254 passed (254);
+HEAD 9fe5e11b2 + e62ebe79c + after.py

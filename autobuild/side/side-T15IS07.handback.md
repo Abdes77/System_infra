@@ -8,6 +8,6 @@
 - **`post-latency.test.ts` (KI1, KINV1).** p95 315 ms, max 436 ms over 100 postings of 50 lines: the 800 ms are met. Run by `kinv`, alone among the suites; the machine's load was about 4. The time is never asserted.
 - **KI2, KINV2.** "30 generated invoices" in `post.test.ts`: four currencies, up to 12 lines, discounts, codes S25, S12, S6 and E, buyers at home only, so rule 4 changes nothing. Each is held to the balance check and taken by `invoiceEntry` of `@erp/ledger`.
 
-Results: gap-free 3 times in a row 1 of 1; latency without `ERP_KINV` passed; `post.test.ts` 54 of 54; typecheck and lint 0; `balance` 0. <!--RES07-->`check` not run yet on the last state.
+Results: gap-free 3 times in a row 1 of 1; latency without `ERP_KINV` passed; `post.test.ts` 54 of 54; typecheck and lint 0; `balance` 0. On the last state: typecheck, lint, check 0; isolation files 586 of 586. `invoicing` with `packages/api-contract` 424 of 426 beside heavy work of others: two tests of T15IS08's `recalc.test.ts` passed their 5 s limit (they save and drain the queue three times). They have the 30 s of their neighbours now, in the patch of T15IS08.
 
 Planted faults: <!--PLANT07-->not run yet.

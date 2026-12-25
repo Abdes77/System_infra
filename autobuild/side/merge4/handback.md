@@ -1,7 +1,7 @@
 # Merge 4 rehearsal: ours 9fe5e11b2 + T15D e62ebe79c (state of 25 Dec 02:30 UTC)
 
 Repeat, in a clean checkout standing on our commit (stops on anything it does not know; commits nothing):
-`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `bcfc2a7062dae2429748075c5d290fc44eda33cb` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
+`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `ee5472b3315d0a66b406b40725a6d98732738940` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
 resolved-against-theirs.patch: every resolved file as a diff to e62ebe79c, in case the script is of no use.
 
 ## Conflicts (24)
@@ -11,7 +11,7 @@ resolved-against-theirs.patch: every resolved file as a diff to e62ebe79c, in ca
 - features.ts, contract.test.ts, testing.ts, billing/support.ts: main's keys, then finance.tax, finance.periods, invoicing.core.
 - schema/tenant.ts (by whole tables), tenant-tables.ts, client-role.extras.json: both. tenant-tables.test.ts: 59 restore, 66 keep, 8 guard, 2 counters, 5 transient, worked out from the manifest.
 - tools/seed/index.mjs: both head comments. contract-frozen.json, pnpm-lock.yaml: by their tools.
-No after.py: nothing in our code needed a repair so far.
+after.py, one repair: the import package of main lists every field type of a template and did not know `legalEntity` (our invoice.legal_entity); tools/seed/template-intake.test.ts was red. Added as `orgUnit` is: packages/intake/src/{types,plan,headers}.ts, tools/seed/template-intake.ts, two lines of docs/design/part-40.md.
 
 ## Must be written at the real merge
 - autobuild/reports/T15Imerge4.review.md, naming `docs/contracts/tenancy.md` by full path (record of 6e2ae8d7 points there).
@@ -27,3 +27,5 @@ Suites: results.txt by HEAD line; what has no line there was not run.
 - db: 2 red, both in migrate/identity.test.ts: they compare the text "…:5432/…" and this cluster stands on 5436 (the same 2 as in merge 3).
 - isolation: 76 files, 3,950 passed, so the stricter fingerprint finds our 5 tables (it reads schema tenant from the catalog; no entry by hand is needed, we have no platform table).
 - invoicing group on this tree: 61 files, 9,953 passed.
+- On bcfc2a70 (without after.py): typecheck, lint, check, frozen, validate 0; records 4,167; api-contract, config, country packs, tax, intake 14,705; permissions 20,170; restore, crm-upgrade, fleet 254 passed.
+- tools on bcfc2a70: 38 red in 7 files: one real (after.py), the others name port 5432 in the test. Run again with the port changed: line `port` and `finder` in results.txt.

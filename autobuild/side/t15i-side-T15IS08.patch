@@ -945,7 +945,7 @@ index 473668360..79507cf2d 100644
      const most = await run(lines.slice(0, 1000));
 diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
 new file mode 100644
-index 000000000..cfe3a6e0a
+index 000000000..7200c8eb4
 --- /dev/null
 +++ b/packages/server/test/invoicing/recalc.test.ts
 @@ -0,0 +1,711 @@
@@ -1211,7 +1211,7 @@ index 000000000..cfe3a6e0a
 +    expect(await figures(into.id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
 +    await expectEventPerVersion(tenantId, from.id);
 +    await expectEventPerVersion(tenantId, into.id);
-+  });
++  }, 30_000);
 +
 +  it('follow the header: another buyer, another currency', async () => {
 +    await checked(w, seller, 'DE111111118');
@@ -1231,7 +1231,7 @@ index 000000000..cfe3a6e0a
 +      tax_category: null,
 +      tax_rate: null,
 +    });
-+  });
++  }, 30_000);
 +
 +  it('are empty while the number of a buyer abroad is unchecked, and VIES is not asked', async () => {
 +    const { id } = await draft({ buyer_country: 'DE', buyer_vat_number: 'DE222222228' }, [
