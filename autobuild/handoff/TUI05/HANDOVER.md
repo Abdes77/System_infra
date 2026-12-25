@@ -27,6 +27,9 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 - Chain F (branch claude/chain-f-repairs-1) brings our `draftPolicy` to main itself: at the merge of main it must come out as ONE function, in packages/server/src/workflows/draft-policy.ts, read by a reviewer. Its name, arguments and meaning do not change without asking chain D.
 - Order 483: whichever of TUI05 and TUI06 reaches main second joins screen-refs.ts, screens.test.ts and every-block.json by hand, regenerates block-catalogue.json (`pnpm ai:catalogue`) and has the join reviewed.
 
+- OWED, first repair (TUI05-F4, NOTES.md): A HIDDEN FIELD'S NAME CAN REACH THE FORMULA EDITOR'S SUGGESTION LIST, from `builder.draftGet` through packages/builder/src/formulas/names.ts:52 (recorded residual, THREAT_MODEL.md:147; no value). Offer only what `config.resolved` gives the person.
+- OWED (TUI05-F5): packages/ui/src/formula-editor/FormulaEditor.tsx scrolls the chosen suggestion into sight itself; look at its three callers.
+
 ## Traps
 - Merge main only between two steps, with a merge commit, never rebase; afterwards look for lines removed from main (order 250); `fingerprint` in packages/server/test/isolation/world.ts is main's, whole (255); tools/contract-frozen.json and CONTRACT lines keep both sides.
 - Browser: 60 s of new time for the whole track (order 112): S11 27, S25 8, S31 7, S19 12, S26 6. "Not run whole locally" is allowed (132, 139).
