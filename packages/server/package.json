@@ -16,6 +16,7 @@
     "./auth/unavailable": "./src/auth/unavailable.ts",
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
+    "./finder/catalogue": "./src/finder/catalogue/index.ts",
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
@@ -39,7 +40,9 @@
     "@erp/db": "workspace:*",
     "@erp/experiments": "workspace:*",
     "@erp/egress": "workspace:*",
+    "@erp/einvoice": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/intake": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
     "@erp/money": "workspace:*",
@@ -57,6 +60,7 @@
     "hono": "catalog:",
     "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",
+    "jose": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",
@@ -77,11 +81,11 @@
     "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fast-check": "catalog:",
     "fflate": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "imapkit": "catalog:",
-    "jose": "catalog:",
     "smtp-server": "catalog:"
   }
 }

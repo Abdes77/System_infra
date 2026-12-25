@@ -124,6 +124,8 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('config'),
     T('formula', { subs: ['parse', 'check', 'eval'] }),
+    // The digits of a currency (`currencyDigits`): one table for every place that shows money.
+    T('money'),
   ],
   'packages/api-contract': [
     T('records', { subs: exprModel }),
@@ -201,6 +203,7 @@ const allowed = {
     T('ledger'),
     T('experiments'),
     T('site'),
+    T('intake'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

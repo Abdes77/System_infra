@@ -23,6 +23,7 @@
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/jobs": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/scheduling": "workspace:*",
     "@erp/server-admin": "workspace:*",
     "@erp/ui": "workspace:*",
