@@ -1561,7 +1561,8 @@
         "add": "Added: {{kind}} \"{{name}}\"",
         "update": "Changed: {{kind}} \"{{name}}\"",
         "remove": "Removed: {{kind}} \"{{name}}\"",
-        "restore": "Brought back: {{kind}} \"{{name}}\""
+        "restore": "Brought back: {{kind}} \"{{name}}\"",
+        "oldName": "Its name now: \"{{name}}\""
       },
       "kind": {
         "page": "page",
@@ -1590,7 +1591,10 @@
         "other": "{{name}}: a rule of the configuration is not met ({{code}})",
         "roles_removed": "{{name}}: this is no longer kept to certain roles. Everyone will see it.",
         "roles_widened": "{{name}}: more roles will see this: {{roles}}",
-        "stored_result": "{{name}}: the result is calculated from all records and stored. Everyone who can see this field sees it, even when some of those records are hidden from them."
+        "stored_result": "{{name}}: the result is calculated from all records and stored. Everyone who can see this field sees it, even when some of those records are hidden from them.",
+        "condition_removed": "{{name}}: a condition or a filter that limits what shows here is taken away or replaced. More may show, or to more people.",
+        "field_remade": "{{name}}: this takes the place of a field that some roles may not see or change. Those roles may see and change the new one.",
+        "role_changed": "{{name}}: this changes what a role may see or do."
       },
       "confirmTags": "I have read this and want it anyway",
       "blocked": "Cannot be applied: see the problems.",
