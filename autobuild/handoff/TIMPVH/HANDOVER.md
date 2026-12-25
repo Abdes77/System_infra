@@ -8,4 +8,4 @@ Track session `session_016RdqYmk1GTFEK8bqcYL78Y`, check-in `trig_01W7mXM3Bh8gxVV
 **At the closing:** `claude/chain-f-repairs-7` changes `connectors/call.ts` too; TIMPVG and TIMPVM add `import_*` operations that need `sources: ['import']`.
 **Nothing deployed, nothing bought, no vendor called.**
 
-**Update, 05:02 UTC:** S04a is closed; both its reviews are in, and their open points are in the briefs of S04b, S07 and S09. The run is PAUSED on purpose before S04b, only because of the account's limit. Next: `node autobuild/ab.mjs replan`, `resume`, `next` (S04b).
+**Update, 05:20 UTC:** S04a is closed, both its reviews are in the later briefs. S04b is being built since 05:20. After a cut: go on with its builder if the container stands, else `node autobuild/ab.mjs start`.
