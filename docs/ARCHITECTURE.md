@@ -7323,7 +7323,10 @@ check of a database holds a defect or an error; key `isolation_defect:<databaseI
 after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
-of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`).
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`), and
+`oauth_client_refused` (critical, platform, every 5 minutes, `fleet/oauth-rules.ts`: within two hours a
+vendor refused the platform's own OAuth client at a refresh; one row per connector in
+`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`).
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the

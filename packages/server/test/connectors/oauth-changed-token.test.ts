@@ -7,7 +7,7 @@ import type { Actor, TenantDb } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { Egress, EgressRequest, EgressResponse } from '@erp/egress';
+import { type Egress, type EgressRequest, type EgressResponse, redactSecrets } from '@erp/egress';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
@@ -258,7 +258,8 @@ describe('a token refreshed while a read is under way', () => {
         fresh = await refreshed(id, access);
         return undefined;
       }
-      const said = Buffer.from(`old ${access} new ${fresh}`);
+      // The gate's own part, done here for it: the value it was handed never comes back.
+      const said = Buffer.from(redactSecrets(`old ${access} new ${fresh}`, req.secrets ?? {}));
       return {
         status,
         headers: {},

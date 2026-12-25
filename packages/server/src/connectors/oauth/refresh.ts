@@ -11,13 +11,21 @@
 // the call's whole timeout and a margin to store the answer (`ensureRefreshLease`, renewed when
 // less is left; no call when the lease was lost), so no other caller can claim the lease, and spend
 // the same refresh token, while the call runs, and the rotated token the vendor answers is stored
-// (chain review S1). A refused grant is not hammered: a code-flow connection is not refreshed again
-// until a new sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15
-// minutes. A still-valid token is used whatever the failure state.
+// (chain review S1). A still-valid token is used whatever the failure state.
+//
+// What a refusal means (repairs 7 of chain F):
+//   - `invalid_grant` (and what a vendor says in its place, `ALSO_DEAD`), or no refresh token held:
+//     the token is dead. A code-flow connection is marked and not refreshed again until a new
+//     sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15 minutes.
+//   - `invalid_client` and the like (`OUR_FAULTS`), a 401 without a code: the fault is ours, and so
+//     every customer's at once. Nothing is marked, no customer is told; the vendor is asked again
+//     after growing pauses (`pauseRefresh`), and staff get one alert per connector.
+//   - Everything else (403, 404, 408, 429, 5xx, a page of HTML, another code) passes: nothing is
+//     written, the next caller asks again.
 //
 // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
 // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
-import type { Actor, TenantDb } from '@erp/db';
+import { type Actor, platformApi, type TenantDb } from '@erp/db';
 import { EgressError, type EgressResponse } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
 import { getConnector, oauthFlowUsable } from '../registry.ts';
@@ -37,6 +45,7 @@ import {
   OAuthLeaseLostError,
   type OAuthStatus,
   openTokens,
+  pauseRefresh,
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,
@@ -74,10 +83,37 @@ export type RefreshResult =
 
 const TRANSIENT_CODES: ReadonlySet<string> = new Set(['timeout', 'connect_failed', 'dns_failed']);
 
+/** The codes that say the refresh token is dead: only a new sign-in heals these. */
+export const DEAD_TOKEN_CODES: readonly string[] = [
+  'oauth_invalid_grant',
+  'oauth_no_refresh_token',
+];
+/**
+ * What some vendors say instead of `invalid_grant` when only a new sign-in helps
+ * (docs/research/advertising-sign-in.md, "Dead tokens"), by the host of its token address; marked
+ * as `oauth_invalid_grant`.
+ */
+const ALSO_DEAD: ReadonlyMap<string, readonly string[]> = new Map([
+  ['www.linkedin.com', ['oauth_invalid_request']],
+  ['login.microsoftonline.com', ['oauth_interaction_required', 'oauth_consent_required']],
+]);
+/** What a vendor says of the platform's own client or request (RFC 6749 section 5.2). */
+const OUR_FAULTS: ReadonlySet<string> = new Set([
+  'oauth_invalid_client',
+  'oauth_unauthorized_client',
+  'oauth_invalid_request',
+  'oauth_invalid_scope',
+  'oauth_unsupported_grant_type',
+]);
+
 const NOT_REFRESHED: RefreshResult = { ok: true, refreshed: false };
 /** The token in the box changed since this call began (here or by another caller). */
 const REFRESHED: RefreshResult = { ok: true, refreshed: true };
 const BUSY: RefreshResult = { ok: false, code: 'oauth_refresh_busy', transient: true };
+
+/** The refresh is paused through a fault of ours, or the vendor's answer said nothing of the token. */
+const PAUSED: RefreshResult = { ok: false, code: 'oauth_refresh_paused', transient: true };
+const PASSING: RefreshResult = { ok: false, code: 'oauth_refresh_unavailable', transient: true };
 
 const refusal = (code: string, transient = false): RefreshResult => ({
   ok: false,
@@ -102,13 +138,37 @@ function storedAfter(status: OAuthStatus | null, since: Date | undefined): boole
 }
 
 /**
- * The connection is failed and the vendor is not called: always for the code flow (until a new
- * sign-in), for client credentials within 15 minutes of the last refusal.
+ * Why the vendor is not called now, or null: the connection is failed (the code flow until a new
+ * sign-in, client credentials within 15 minutes of the last refusal), or its refresh is paused. A
+ * code-flow mark with another code than a dead token's is from before that was told apart: asked.
  */
-function failedNow(flow: 'code' | 'client_credentials', status: OAuthStatus | null): boolean {
-  const at = status?.refreshFailedAt ?? null;
-  if (at === null) return false;
-  return flow === 'code' || Date.now() - at.getTime() < CLIENT_CREDENTIALS_RETRY_MS;
+function notNow(
+  flow: 'code' | 'client_credentials',
+  status: OAuthStatus | null,
+): RefreshResult | null {
+  if (status === null) return null;
+  const { refreshFailedAt: at, refreshFailedCode: code, refreshRetryAt: retry } = status;
+  if (retry !== null && retry.getTime() > Date.now()) return PAUSED;
+  if (at === null) return null;
+  const failed =
+    flow === 'code'
+      ? DEAD_TOKEN_CODES.includes(code ?? '')
+      : Date.now() - at.getTime() < CLIENT_CREDENTIALS_RETRY_MS;
+  return failed ? refusal('oauth_refresh_failed') : null;
+}
+
+/**
+ * Tells staff that a vendor refuses the platform's own client: one row per connector type, which
+ * the staff alert `oauth_client_refused` reads, and one line, with no tenant, connection or vendor
+ * text. A failing note changes no answer.
+ */
+async function noteOurFault(connector: string, code: string): Promise<void> {
+  console.error('oauth.client_refused', { connector, code });
+  try {
+    await platformApi().oauth_client_refusal_note(connector, code);
+  } catch {
+    // The line above stands in the log; the next refusal notes it again.
+  }
 }
 
 /**
@@ -180,7 +240,9 @@ export async function refreshConnection(
     return storedAfter(status, options.heldSince) ? REFRESHED : NOT_REFRESHED;
   }
   // 4. A refused grant is not asked again (client credentials: not within 15 minutes).
-  if (failedNow(flow, status)) return refusal('oauth_refresh_failed');
+  //    A paused one is asked when its pause ends.
+  const wait = notNow(flow, status);
+  if (wait !== null) return wait;
   // 5. A code-flow connection needs a sign-in first; the platform's client must be configured.
   if (flow === 'code' && status?.connected !== true) return refusal('oauth_not_connected');
   const client = oauthClient(def);
@@ -199,9 +261,10 @@ export async function refreshConnection(
     if (row === null) return refusal('connection_missing');
     const now = await readOAuthStatus(db, id);
     if (fresh(now, within)) return REFRESHED;
-    if (failedNow(flow, now)) return refusal('oauth_refresh_failed');
+    const held = notNow(flow, now);
+    if (held !== null) return held;
 
-    /** The vendor refused: its code only in the row. */
+    /** The token is dead: its code only in the row. */
     const refused = async (code: string): Promise<RefreshResult> => {
       await markRefreshFailed(db, actor, id, code, leaseId);
       settled = true;
@@ -234,8 +297,21 @@ export async function refreshConnection(
     // Without `scope` in a refresh answer the scopes are the ones granted (RFC 6749 section 6).
     const requested =
       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
-    const answer = readTokenAnswer(res, new Date(), requested);
-    if (!answer.ok) return refused(answer.code);
+    const answer = readTokenAnswer(res, new Date(), requested, undefined, {
+      sent: [client.secret, ...(grant.type === 'refresh_token' ? [grant.refreshToken] : [])],
+      refresh: true,
+    });
+    if (!answer.ok) {
+      const code =
+        answer.code === 'oauth_bad_answer' && res.status === 401 ? 'http_401' : answer.code;
+      const dead = ALSO_DEAD.get(new URL(def.oauth?.tokenUrl ?? '').hostname)?.includes(code);
+      if (dead || code === 'oauth_invalid_grant') return refused('oauth_invalid_grant');
+      if (code !== 'http_401' && !OUR_FAULTS.has(code)) return PASSING;
+      await pauseRefresh(db, actor, id, code, leaseId);
+      settled = true;
+      await noteOurFault(def.key, code);
+      return PAUSED;
+    }
 
     // 9. The tokens, only while this caller still holds the lease.
     const first = flow === 'client_credentials' && (now?.connectedAt ?? null) === null;

@@ -1054,6 +1054,24 @@ export const adsAlarms = platformSchema.table(
 );
 
 /**
+ * When a vendor last refused the platform's own OAuth client at a refresh, one row per connector
+ * type (migration 3742): written by erp_client only through `oauth_client_refusal_note`.
+ */
+export const oauthClientRefusals = platformSchema.table(
+  'oauth_client_refusals',
+  {
+    connector: text('connector').primaryKey(),
+    code: text('code').notNull(),
+    refusedAt: at('refused_at').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_client_refusals_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_client_refusals_code_check', sql`${t.code} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+/**
  * Our manager credential at each advertising platform, one row each (track TADH, migration 4101):
  * encrypted for the client side in `inbox`, sealed by it in `box`, never plain. Staff write the
  * row; erp_client reaches it only through `platform_api.ads_manager_*`.

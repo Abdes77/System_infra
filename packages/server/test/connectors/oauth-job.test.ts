@@ -274,7 +274,7 @@ describe('which rows are refreshed', () => {
     await connect(id, 40 * MINUTE);
     await asMigrator(
       `update tenant.integration_oauth
-          set refresh_failed_at = now() - interval '1 hour', refresh_failed_code = 'invalid_grant'
+          set refresh_failed_at = now() - interval '1 hour', refresh_failed_code = 'oauth_invalid_grant'
         where connection_id = $1::uuid`,
       [id],
     );
@@ -444,8 +444,45 @@ describe('a refused refresh', () => {
     await expectNoLeak();
   });
 
-  it('asks a refused client-credentials connection again after 15 minutes, and tells once', async () => {
+  it('our own refused client marks no connection and tells no customer; the run waits for the pause', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await connectionOf(ccDef);
     fake.mode.error = { status: 401, error: 'invalid_client', description: VENDOR_TEXT };
+    await run();
+    expect(tokenRequests()).toHaveLength(2);
+    expect(await failedNotifications()).toHaveLength(0);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_at: null, refresh_tries: 1 });
+
+    // Within the pause: not asked, though the client would be good again.
+    fake.mode.error = null;
+    fake.requests.length = 0;
+    await run();
+    expect(tokenRequests()).toHaveLength(0);
+    await asMigrator('update tenant.integration_oauth set refresh_retry_at = now()');
+    await run();
+    expect(grants().sort()).toEqual(['client_credentials', 'refresh_token']);
+    expect(await oauthRow(id)).toMatchObject({ refresh_retry_at: null, refresh_tries: 0 });
+    await expectNoLeak();
+  });
+
+  it('asks again for a row an earlier version marked for a fault of ours', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_failed_at = now() - interval '1 hour',
+              refresh_failed_code = 'oauth_invalid_client'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    await run();
+    expect(grants()).toEqual(['refresh_token']);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_at: null });
+  });
+
+  it('asks a refused client-credentials connection again after 15 minutes, and tells once', async () => {
+    fake.mode.error = { status: 400, error: 'invalid_grant', description: VENDOR_TEXT };
     const id = await connectionOf(ccDef);
     await run();
     expect(tokenRequests()).toHaveLength(1);

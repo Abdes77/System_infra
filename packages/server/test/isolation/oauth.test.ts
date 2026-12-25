@@ -772,7 +772,7 @@ it('TOAU attack 7: no form of a token in any answer, audit or outbox row, call r
   expect(ccTest.data, ccTest.text).toMatchObject({ ok: true, status: 200 });
   // A refused client-credentials token: the administrators get a notification.
   await moveToken(A, ccId, '10 seconds', '10 minutes');
-  fake.mode.error = { status: 400, error: 'invalid_client', description: 'refused' };
+  fake.mode.error = { status: 400, error: 'invalid_grant', description: 'refused' };
   const refused = await call(A, A.owner, 'connections.test', { id: ccId });
   expect(refused.data, refused.text).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
   fake.mode.error = null;

@@ -1194,6 +1194,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         code,
       ]);
     },
+    async oauth_client_refusal_note(connector, code) {
+      await rows('select platform_api.oauth_client_refusal_note($1::text, $2::text)', [
+        connector,
+        code,
+      ]);
+    },
     async ads_manager_get(platform) {
       const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
       if (!r) return null;
