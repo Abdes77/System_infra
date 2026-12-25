@@ -127,6 +127,8 @@ test('the search on a phone: a button that lays the field over the header, with 
   // Escape closes the results, then the field, and the focus is back on the button.
   await field.press('Escape');
   await expect(panel).toBeHidden();
+  // Only the results went: the browser did not empty the field, and they do not come back.
+  await expect(field).toHaveValue('acme');
   await field.press('Escape');
   await expect(field).toHaveCount(0);
   await expect(opener).toBeFocused();

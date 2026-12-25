@@ -105,8 +105,10 @@ test('Today and the menu', async () => {
   await expect(page.locator('[data-slot="sidebar"][data-mobile="true"]')).toHaveCount(0);
   await page.locator('[data-slot="search-open"]').click();
   await page.getByRole('combobox', { name: 'Search records' }).fill('company');
-  await expect(page.getByRole('dialog', { name: 'Search results' })).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  // The search is asked a moment after the typing: wait for a result, not for a quiet network.
+  await expect(
+    page.getByRole('dialog', { name: 'Search results' }).getByRole('link').first(),
+  ).toBeVisible();
   await shoot('25-search', 'phone');
 
   // A page of the menu that has a main button, as the mock-ups' "Leads".

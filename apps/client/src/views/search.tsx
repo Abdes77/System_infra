@@ -190,8 +190,12 @@ export function SearchBox() {
         onFocus={() => setOpen(true)}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
-            if (phone && !(open && searching)) closeRow();
-            else setOpen(false);
+            if (open && searching) {
+              // The results alone: the browser would empty the field too, and the old results would
+              // then stand there until the pause after typing is over.
+              event.preventDefault();
+              setOpen(false);
+            } else if (phone) closeRow();
           }
           if (event.key === 'ArrowDown' && open && searching) {
             const first = document.getElementById(listId)?.querySelector<HTMLElement>('a');

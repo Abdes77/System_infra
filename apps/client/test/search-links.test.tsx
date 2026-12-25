@@ -167,12 +167,14 @@ describe('on a phone', () => {
 
   const opener = () => host.querySelector<HTMLButtonElement>('[data-slot="search-open"]');
   const field = () => host.querySelector<HTMLInputElement>('input[type="search"]');
-  const key = (target: Element | null, name: string) =>
-    act(async () => {
-      target?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
-      );
+  /** Presses a key; whether the browser then does its own part (in a search field, empties it). */
+  const key = async (target: Element | null, name: string) => {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+    await act(async () => {
+      target?.dispatchEvent(event);
     });
+    return !event.defaultPrevented;
+  };
   const show = () =>
     act(async () => {
       root.render(
@@ -208,7 +210,7 @@ describe('on a phone', () => {
       expect(host.querySelector('[role="dialog"] a')).not.toBeNull();
     });
     // Escape closes the results first, then the field.
-    await key(field(), 'Escape');
+    expect(await key(field(), 'Escape')).toBe(false);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(field()?.value).toBe('big');
     await key(field(), 'Escape');
