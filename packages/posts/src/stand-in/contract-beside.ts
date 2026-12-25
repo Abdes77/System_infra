@@ -22,6 +22,7 @@ import {
   KINDS,
   LATE,
   must,
+  NEARLY_EMPTY,
   SECOND,
   Sending,
   STRANGE,
@@ -158,6 +159,11 @@ function accountsFound(one: Sending): void {
 function sayNothing(one: Sending): void {
   const { wire } = one.stage;
   const { account } = one.plan;
+  const { removedIsEmpty, someId = 'p' } = one.stage;
+  must(
+    !removedIsEmpty || wire.remove !== undefined,
+    'the stage says how a removal is answered, and the wire has no remove',
+  );
   const readers: [string, Read<unknown>][] = [['accounts', (r) => wire.readAccounts(r, null)]];
   const add = (name: string, read: Read<unknown> | undefined) => {
     if (read !== undefined) readers.push([name, read]);
@@ -166,23 +172,26 @@ function sayNothing(one: Sending): void {
   const { comments, figures, readGranted, readFacts } = wire;
   add('granted', readGranted && ((r) => readGranted(r)));
   add('facts', readFacts && ((r) => readFacts(r, account)));
-  if (wire.edit) sent('edit', wire.edit(account, 'p', CHANGED));
-  if (wire.remove) sent('remove', wire.remove(account, 'p'));
+  if (wire.edit) sent('edit', wire.edit(account, someId, CHANGED));
+  if (wire.remove) sent('remove', wire.remove(account, someId));
   if (comments?.hide) sent('hide', comments.hide(account, 'c', true));
   if (comments) {
     const { list, one: single, answer, notices, names } = comments;
-    add('list', list && ((r) => list.read(r, account, 'p', null, null)));
+    add('list', list && ((r) => list.read(r, account, someId, null, null)));
     add('one', single && ((r) => single.read(r, account, 'c')));
     add('answer', (r) => answer.read(r));
     add('notices', notices && ((r) => notices.read(r, account, one.plan.now, null)));
     add('names', names && ((r) => names.read(r, ['a'], null)));
   }
-  add('figures', figures && ((r) => figures.read(r, ['p'])));
+  add('figures', figures && ((r) => figures.read(r, [someId])));
   for (const [name, read] of readers) {
-    for (const r of [...STRANGE, ...EMPTY]) {
+    const isDocumented = name === 'remove' && removedIsEmpty === true;
+    for (const r of [...STRANGE, ...EMPTY, ...(isDocumented ? NEARLY_EMPTY : [])]) {
       const said = read(r);
-      const what = `${name}, status ${r.status} with ${r.body.length} bytes`;
-      must(!said.ok && said.error.class === 'unclear', `${what}: ${JSON.stringify(said)}`);
+      const what = `${name}, status ${r.status} with ${r.body.length} bytes: ${JSON.stringify(said)}`;
+      if (isDocumented && r.status === 200 && new TextDecoder().decode(r.body) === '{}')
+        must(said.ok, what);
+      else must(!said.ok && said.error.class === 'unclear', what);
     }
   }
 }

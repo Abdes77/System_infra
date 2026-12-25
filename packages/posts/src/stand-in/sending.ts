@@ -28,6 +28,11 @@ export interface Stage {
   secret?: string;
   /** A post of this form that the network takes. Asked only for the forms its rules allow. */
   plan(form: PostForm): SendPlan;
+  /** The network documents an empty JSON object as its answer to a removal that was done. Then exactly
+   *  this has to be read as done, and all else that says nothing stays `unclear`. Default: no. */
+  removedIsEmpty?: true;
+  /** An id in the network's form, for requests that are only built. Default: `p`. */
+  someId?: string;
 }
 export interface WireCase {
   name: string;
@@ -220,4 +225,10 @@ export const EMPTY: readonly WireResponse[] = [
   answerOf(200, HTML),
   answerOf(200, ''),
   answerOf(200, '{}'),
+];
+/** Only like the empty object; asked where a stage says that one means a removal was done. */
+export const NEARLY_EMPTY: readonly WireResponse[] = [
+  answerOf(204, ''),
+  answerOf(201, '{}'),
+  answerOf(200, '{'),
 ];
