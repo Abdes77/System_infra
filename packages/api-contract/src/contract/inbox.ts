@@ -182,12 +182,19 @@ export const inboxDeliveryStateSchema = z.object({
   failedAt: z.string().nullable(),
 });
 
-/** A message record with its conversation, the channel kind and its delivery state. */
+/**
+ * A message record with its conversation, the channel kind and its delivery state. `senderProven` is of
+ * a stored incoming email: true when its sender is proven to be the person of the conversation; false
+ * when that could not be confirmed, which does not say that the mail is forged; null when nothing can be
+ * known: the provider of the mailbox gives no proof that is believed, or the message is from before
+ * this was kept. Null too for every other message.
+ */
 export const inboxMessageItemSchema = z.object({
   row: recordRowSchema,
   conversationId: z.string(),
   channel: inboxChannelKindSchema.nullable(),
   deliveryState: inboxDeliveryStateSchema.nullable(),
+  senderProven: z.boolean().nullable(),
 });
 
 /**
@@ -615,6 +622,8 @@ export const inbox = {
        * The last assessment of a lead (TINB4S08): `values` by assessment key (`score`, `qualified`,
        * `reasons`, `missing`, the facts), read from the lead record as the caller sees it: a field
        * hidden from them, and one without a value, is absent; empty without a lead binding.
+       * `unconfirmed` names the keys of `values` whose fact comes from an email whose sender is not
+       * confirmed: nobody proven, and no member, has said it since.
        * `assessedAt` is the exact time of the last assessment (`values.assessedAt` can be up to an
        * hour older), null when there is none or its field is hidden. `state` is `pending` from when
        * the job took the request up until the assessment is on the record. `NOT_FOUND` when the lead
@@ -626,6 +635,7 @@ export const inbox = {
           z.object({
             leadId: z.string(),
             values: z.record(z.string(), fieldValueSchema),
+            unconfirmed: z.array(z.string()),
             assessedAt: z.string().nullable(),
             state: z.enum(['idle', 'pending']),
           }),

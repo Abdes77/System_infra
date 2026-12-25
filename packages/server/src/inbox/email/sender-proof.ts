@@ -11,7 +11,9 @@
 // every message they receive. Everything unknown, missing or malformed is not proven.
 //
 // The answer is kept on the message (`tenant.inbox_messages.sender_proven`): judge a stored message by
-// that column, never again by its text.
+// that column, never again by its text. Null there says that nothing can be known (`senderProof`): the
+// members are not told "not confirmed" of every mail of such a mailbox. Whoever acts on the column takes
+// null as not proven, like false.
 import { domainOf } from './addresses.ts';
 import type { ParsedEmail } from './mime/parse.ts';
 
@@ -107,6 +109,20 @@ function dmarcPassed(results: readonly string[], domain: string): boolean {
   return from.length === 1 && from[0] === domain;
 }
 
+/** The provider of the mailbox at `imapHost` whose header is believed; undefined for any other. */
+function believed(imapHost: string): Receiver | undefined {
+  const host = imapHost.trim().toLowerCase();
+  return RECEIVERS.find((r) => r.off === undefined && r.hosts.includes(host));
+}
+
+/**
+ * What is kept of the sender of `email`, read from the mailbox at `imapHost`: whether it is proven
+ * (`senderProven`), or null when the word of that mailbox's provider is not believed.
+ */
+export function senderProof(email: ParsedEmail, imapHost: string): boolean | null {
+  return believed(imapHost) ? senderProven(email, imapHost) : null;
+}
+
 /** Whether the sender of `email`, read from the mailbox at `imapHost`, is proven. */
 export function senderProven(email: ParsedEmail, imapHost: string): boolean {
   const from = email.from?.address ?? null;
@@ -116,8 +132,7 @@ export function senderProven(email: ParsedEmail, imapHost: string): boolean {
   // A Reply-To without an address that can be read counts as another one.
   if (email.headers.has('reply-to') && email.replyTo.length !== 1) return false;
   if (email.replyTo.some((reply) => reply.address !== from)) return false;
-  const host = imapHost.trim().toLowerCase();
-  const receiver = RECEIVERS.find((r) => r.off === undefined && r.hosts.includes(host));
+  const receiver = believed(imapHost);
   const topmost = email.headers.get('authentication-results')?.[0];
   if (receiver === undefined || topmost === undefined) return false;
   const said = resultsOf(topmost);

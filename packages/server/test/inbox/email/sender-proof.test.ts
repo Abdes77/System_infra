@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { failedDmarc } from '../../../src/inbox/email/classify.ts';
 import { parseEmail } from '../../../src/inbox/email/mime/parse.ts';
-import { senderProven } from '../../../src/inbox/email/sender-proof.ts';
+import { senderProof, senderProven } from '../../../src/inbox/email/sender-proof.ts';
 import { rawEmail } from './fixtures.ts';
 
 const GMAIL = 'imap.gmail.com';
@@ -137,5 +137,27 @@ describe('senderProven', () => {
     const raw = `Authentication-Results: ${PASS.replace('dmarc=pass', 'dmarc=fail')}\r\n${rawEmail({ from: FROM })}`;
     const email = await parseEmail(raw);
     expect([failedDmarc(email), senderProven(email, GMAIL)]).toEqual([true, false]);
+  });
+});
+
+describe('senderProof', () => {
+  it('is null for every email of a mailbox whose server is not believed, and else what `senderProven` says', async () => {
+    const raw = (result: string, options = {}) =>
+      `Authentication-Results: ${result}\r\n${rawEmail({ from: FROM, ...options })}`;
+    const mails = [
+      raw(PASS),
+      raw(PASS.replace('dmarc=pass', 'dmarc=fail')),
+      raw(PASS, { replyTo: 'p@example.com' }),
+      raw(PASS, { from: 'nobody' }),
+      rawEmail({ from: FROM }),
+    ];
+    const judged = async (host: string) => {
+      const emails = await Promise.all(mails.map((mail) => parseEmail(mail)));
+      return emails.map((email) => senderProof(email, host));
+    };
+    expect(await judged(GMAIL)).toEqual([true, false, false, false, false]);
+    expect(await judged(' IMAP.Googlemail.com ')).toEqual([true, false, false, false, false]);
+    for (const host of ['mail.example.test', 'imap.gmail.com.evil.test', MICROSOFT, ''])
+      expect(await judged(host), host).toEqual([null, null, null, null, null]);
   });
 });

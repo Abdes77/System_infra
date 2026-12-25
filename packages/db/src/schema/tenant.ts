@@ -1822,6 +1822,8 @@ export const inboxLeadAssessments = tenantSchema.table(
     assessedAt: at('assessed_at'),
     /** What the row and the record hold was made with emails nobody proved (3634). */
     fromUnproven: boolean('from_unproven').notNull().default(false),
+    /** The fields whose fact comes from an email nobody proved (3635); ids only. */
+    unconfirmed: jsonb('unconfirmed').notNull().default({}),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.leadId] }),
@@ -1853,6 +1855,14 @@ export const inboxLeadAssessments = tenantSchema.table(
     check(
       'inbox_lead_assessments_written_size',
       sql`octet_length(${t.writtenValues}::text) <= 65536`,
+    ),
+    check(
+      'inbox_lead_assessments_unconfirmed_object',
+      sql`jsonb_typeof(${t.unconfirmed}) = 'object'`,
+    ),
+    check(
+      'inbox_lead_assessments_unconfirmed_size',
+      sql`octet_length(${t.unconfirmed}::text) <= 8192`,
     ),
     check('inbox_lead_assessments_hash_check', sql`${t.assessmentHash} ~ '^[0-9a-f]{64}$'`),
     check('inbox_lead_assessments_not_a_fit_check', sql`${t.notAFitCode} ~ '^[a-z][a-z_]{0,39}$'`),

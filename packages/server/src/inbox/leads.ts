@@ -5,8 +5,9 @@
 //
 // The rule every function here keeps: a record is read only through the caller's own record
 // store (`store`, the request's `ctx.store`), and operational state (a thread's channel kind and
-// state, a message's delivery state, a lead's unread count) is read only for ids that store
-// returned in the same call. Every filter given to the store is built from ids the store gave
+// state, a message's delivery state and its sender's proof, a lead's unread count) is read only
+// for ids that store returned in the same call.
+// Every filter given to the store is built from ids the store gave
 // (the lead, its conversations), never from input alone, so a timeline cannot show a
 // conversation of another lead nor one the caller cannot read. `inbox_lead_state` is a copy keyed
 // by tenant, type and lead id: the `unreadOnly` page takes only ids from it and the rows from
@@ -87,6 +88,16 @@ export interface DeliveryState {
   failedAt: string | null;
 }
 
+/** What is known of a message beside its record. */
+export interface MessageState {
+  delivery: DeliveryState;
+  /**
+   * Of an incoming email that is stored: `inbox_messages.sender_proven`, null where the proof of its
+   * mailbox is not believed (`email/sender-proof.ts`). Null for every other message.
+   */
+  senderProven: boolean | null;
+}
+
 export interface LeadState {
   unreadCount: number;
   lastInboundAt: string | null;
@@ -137,14 +148,14 @@ export async function threadStates(
   return out;
 }
 
-/** The delivery state of each message id (ids the store returned). */
+/** The delivery state and the sender's proof of each message id (ids the store returned). */
 export async function deliveryStates(
   db: TenantDb,
   typeId: string,
   messageIds: readonly string[],
-): Promise<Map<string, DeliveryState>> {
+): Promise<Map<string, MessageState>> {
   const ids = [...new Set(messageIds)].filter((id) => UUID.test(id));
-  const out = new Map<string, DeliveryState>();
+  const out = new Map<string, MessageState>();
   if (ids.length === 0) return out;
   const rows = await db.read((tx) =>
     tx.query<{
@@ -156,8 +167,11 @@ export async function deliveryStates(
       delivered_at: Date | null;
       read_at: Date | null;
       failed_at: Date | null;
+      sender_proven: boolean | null;
     }>(
-      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at
+      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at,
+              case when direction = 'in' and state <> 'staged' then sender_proven end
+                as sender_proven
          from tenant.inbox_messages
         where tenant_id = $1::uuid and type_id = $2::uuid and message_id = any($3::uuid[])`,
       [tx.tenantId, typeId, ids],
@@ -165,13 +179,16 @@ export async function deliveryStates(
   );
   for (const r of rows) {
     out.set(r.message_id, {
-      direction: r.direction,
-      state: r.state,
-      errorCode: r.error_code,
-      sentAt: iso(r.sent_at),
-      deliveredAt: iso(r.delivered_at),
-      readAt: iso(r.read_at),
-      failedAt: iso(r.failed_at),
+      delivery: {
+        direction: r.direction,
+        state: r.state,
+        errorCode: r.error_code,
+        sentAt: iso(r.sent_at),
+        deliveredAt: iso(r.delivered_at),
+        readAt: iso(r.read_at),
+        failedAt: iso(r.failed_at),
+      },
+      senderProven: r.sender_proven,
     });
   }
   return out;
@@ -215,6 +232,7 @@ export interface MessageItem {
   conversationId: string;
   channel: ChannelKind | null;
   deliveryState: DeliveryState | null;
+  senderProven: boolean | null;
 }
 
 export interface LeadItem {
@@ -247,7 +265,8 @@ export async function conversationItems(
 
 /**
  * Message rows the store returned, each with its conversation, that conversation's channel kind
- * (from `channels`, the threads of conversations the store returned) and its delivery state.
+ * (from `channels`, the threads of conversations the store returned), its delivery state and
+ * whether its sender is proven.
  */
 async function messageItems(
   db: TenantDb,
@@ -259,11 +278,13 @@ async function messageItems(
   const field = b.inbox_message.fields.conversation;
   return rows.map((row) => {
     const conversationId = String(row.values[field] ?? '');
+    const state = states.get(row.id);
     return {
       row,
       conversationId,
       channel: channels.get(conversationId)?.channelKind ?? null,
-      deliveryState: states.get(row.id) ?? null,
+      deliveryState: state?.delivery ?? null,
+      senderProven: state?.senderProven ?? null,
     };
   });
 }

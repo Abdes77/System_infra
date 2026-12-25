@@ -92,6 +92,7 @@ interface SettingsAnswer {
 interface Assessment {
   leadId: string;
   values: Record<string, unknown>;
+  unconfirmed: string[];
   assessedAt: string | null;
   state: string;
 }
@@ -349,6 +350,7 @@ describe('inbox.settings.bindLeads', () => {
     expect(await ok<Assessment>('inbox.leads.assessment.get', { leadId: x })).toEqual({
       leadId: x,
       values: {},
+      unconfirmed: [],
       assessedAt: null,
       state: 'idle',
     });
@@ -500,6 +502,7 @@ describe('inbox.leads.assessment.get', () => {
     expect(await get(leadId, ws.mover)).toEqual({
       leadId,
       values: visible,
+      unconfirmed: [],
       assessedAt: null,
       state: 'idle',
     });

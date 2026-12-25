@@ -78,6 +78,7 @@ interface MessageItem {
   conversationId: string;
   channel: string | null;
   deliveryState: { direction: string; state: string; errorCode: string | null } | null;
+  senderProven: boolean | null;
 }
 interface LeadItem {
   row: Row;
@@ -596,6 +597,66 @@ describe('inbox.leads.timeline', () => {
     const all = new Set(page.items.map((i) => i.row.id));
     for (const id of [...people.kim.messages, ...people.sam.messages])
       expect(all.has(id)).toBe(false);
+  });
+
+  it('says whether the sender of each message is proven, as `inbox.messages.list` does: true, false, or null where nothing is known', async () => {
+    const from = 'proof@example.test';
+    const mail = (text: string, minutesAgo: number, senderProven?: boolean | null) => {
+      const message = emailMessage({
+        from,
+        name: 'Pia',
+        thread: null,
+        sentAt: at(minutesAgo),
+        text,
+      });
+      return { ...message, metadata: senderProven === undefined ? {} : { senderProven } };
+    };
+    const chat = await receive(
+      testChannel,
+      testMessage({ from: 'pia-visitor', email: from, name: 'Pia', sentAt: at(10), text: 'Pia' }),
+    );
+    const proven = await receive(emailChannel, mail('Pia proven', 9, true));
+    const refuted = await receive(emailChannel, mail('Pia not proven', 8, false));
+    // The adapter says nothing: an email is not proven then.
+    const silent = await receive(emailChannel, mail('Pia unjudged', 7));
+    // The word of the mailbox's provider is not believed (`email/sender-proof.ts`).
+    const unknown = await receive(emailChannel, mail('Pia unknown', 6.5, null));
+    const old = await receive(emailChannel, mail('Pia before the column', 6, true));
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_messages set sender_proven = null
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, old.messageId],
+      ),
+    );
+    const { leadId, conversationId } = proven;
+    expect(chat.leadId).toBe(leadId);
+    const reply = await ok<MessageItem>('inbox.messages.send', {
+      leadId,
+      conversationId,
+      text: 'Our answer',
+      commandId: newId(),
+    });
+    expect(reply.senderProven).toBeNull();
+
+    const byMail: [string, boolean | null][] = [
+      [reply.row.id, null],
+      [old.messageId, null],
+      [unknown.messageId, null],
+      [silent.messageId, false],
+      [refuted.messageId, false],
+      [proven.messageId, true],
+    ];
+    const answered = (page: Page<MessageItem>) =>
+      page.items.map((i) => [i.row.id, i.senderProven] as [string, boolean | null]);
+    const timeline = await ok<Page<MessageItem>>('inbox.leads.timeline', { leadId });
+    expect(answered(timeline)).toEqual([...byMail, [chat.messageId, null]]);
+    expect(answered(await ok('inbox.messages.list', { conversationId }))).toEqual(byMail);
+    // It stands beside the delivery state, not in it.
+    for (const item of timeline.items)
+      expect(item.deliveryState).not.toHaveProperty('senderProven');
+    // The member of the email desk is told the same of what they read, and nothing of the chat.
+    expect(answered(await ok('inbox.leads.timeline', { leadId }, desk))).toEqual(byMail);
   });
 
   it('leaves out a conversation the member cannot read, without a sign', async () => {

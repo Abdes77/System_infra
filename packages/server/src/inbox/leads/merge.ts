@@ -29,6 +29,11 @@
 // and moves, or finds the lead merged and writes nothing (`merged.ts`). When both leads have a future
 // booking the kept one has two: a merge cancels none, and no further one is made while either is ahead.
 //
+// Facts nobody confirmed (TINB4S08d, `unconfirmed.ts`). A merge carries no fact an assessment wrote: the
+// kept lead is assessed again. The one exception is a name nobody confirmed, which a kept lead without a
+// name gets with its mark. A value of the kept lead with the mark gives way to one of the merged lead
+// without it.
+//
 // The cursor holds step names, field ids, record ids and command ids, never a value of a record or a
 // key, and nothing of it comes from input. Every statement names the run's tenant.
 import { createHash } from 'node:crypto';
@@ -74,6 +79,14 @@ import {
   INBOX_LEADS_MERGE_JOB,
   unprovenPairSql,
 } from './match.ts';
+import { isEmpty, same } from './same.ts';
+import {
+  clearUnconfirmed,
+  factFields,
+  isNameless,
+  markUnconfirmed,
+  unconfirmedFields,
+} from './unconfirmed.ts';
 
 /** How long one run works before it answers `again`. */
 export const MERGE_BUDGET_MS = 15_000;
@@ -459,6 +472,8 @@ interface MergeCursor {
   conversations?: Record<string, string>;
   /** Step 4: the merged lead's fields that hold what an assessment wrote. */
   assessed?: string[];
+  /** Step 4: the merged lead's name fields whose name nobody confirmed. */
+  unconfirmed?: string[];
   /** Step 6: the command ids of the two lead updates, before the updates. */
   fill?: string;
   mark?: string;
@@ -885,14 +900,27 @@ async function updateOnce(
  * which is assessed again from the whole history. What it wrote to the merged record is remembered by
  * field: step 6 does not carry it over either, where it would pass for a member's value. That is told
  * by comparing with the record, so a record read before the assessment's last write is read again.
+ *
+ * A name nobody confirmed is carried all the same: it is remembered as such, and the kept lead's name is
+ * marked here, before step 6 fills it, when that lead has none.
+ *
+ * The merged record keeps its facts, and members can still open it: its row is made anew with the marks
+ * of those and nothing else.
  */
 async function dropAssessment(
   run: MergeRun,
   records: MergeRecords,
 ): Promise<MergeResult | undefined> {
   for (let attempt = 0; ; attempt++) {
-    const { merge } = await readLeads(run, records);
-    const found = await dropAssessmentOf(run, merge, attempt < 2);
+    const { keep, merge } = await readLeads(run, records);
+    const marks = merge ? await marksOf(run, records, merge) : new Set<string>();
+    const unconfirmed = nameFields(records).filter((fieldId) => marks.has(fieldId));
+    const fills = unconfirmed.filter((fieldId) => keep && isNameless(keep.values[fieldId]));
+    const found = await dropAssessmentOf(run, merge, attempt < 2, {
+      unconfirmed,
+      fills,
+      left: [...marks],
+    });
     if (found === 'open') return { state: 'again', afterSeconds: PENDING_ASSESSMENT_SECONDS };
     if (found === 'dropped') return;
   }
@@ -906,6 +934,7 @@ async function dropAssessmentOf(
   run: MergeRun,
   merge: RecordRow | undefined,
   mayBeStale: boolean,
+  marks: { unconfirmed: string[]; fills: string[]; left: string[] },
 ): Promise<'dropped' | 'open' | 'stale'> {
   let found: 'dropped' | 'open' | 'stale' = 'dropped';
   await mergeChange(run, 4, async (tx) => {
@@ -926,9 +955,40 @@ async function dropAssessmentOf(
         where tenant_id = $1::uuid and lead_id = $2::uuid`,
       [tx.tenantId, run.mergeId],
     );
-    return { ...run.cursor, assessed: [...assessed], step: 5 };
+    if (merge) {
+      for (const fieldId of marks.left) {
+        await markUnconfirmed(tx, { id: run.mergeId, typeId: merge.typeId }, fieldId);
+      }
+    }
+    for (const fieldId of marks.fills) {
+      await markUnconfirmed(tx, { id: run.keepId, typeId: merge?.typeId as string }, fieldId);
+    }
+    const unconfirmed = new Set([...(run.cursor.unconfirmed ?? []), ...marks.unconfirmed]);
+    return {
+      ...run.cursor,
+      assessed: [...assessed],
+      ...(unconfirmed.size > 0 ? { unconfirmed: [...unconfirmed] } : {}),
+      step: 5,
+    };
   });
   return found;
+}
+
+/** The bound name fields of a lead, of the inbox's binding and the lead binding. */
+const nameFields = ({ bindings, lead }: MergeRecords): string[] => [
+  ...new Set([bindings.lead.fields.name, lead.fields.name].flatMap((id) => id ?? [])),
+];
+
+/** The fields of a lead whose value comes from an email whose sender is not confirmed. */
+async function marksOf(
+  run: MergeRun,
+  { store, bindings, lead }: MergeRecords,
+  row: RecordRow,
+): Promise<Set<string>> {
+  const { name, email, phone } = bindings.lead.fields;
+  const assessed = await unconfirmedFields(run.db, store, row, factFields(lead));
+  const own = await unconfirmedFields(run.db, store, row, { name, email, phone });
+  return new Set([...assessed, ...own]);
 }
 
 /** The fields of a lead (as the store answered it) that hold what an assessment wrote. */
@@ -944,17 +1004,6 @@ async function assessedFields(
   return Object.entries(row?.written ?? {})
     .filter(([fieldId, value]) => value !== null && same(lead.values[fieldId], value))
     .map(([fieldId]) => fieldId);
-}
-
-/** Two stored values, objects compared whatever the order of their keys (`jsonb` keeps its own). */
-export function same(a: unknown, b: unknown): boolean {
-  const text = (value: unknown) =>
-    JSON.stringify(value, (_key, v) =>
-      typeof v === 'object' && v !== null && !Array.isArray(v)
-        ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
-        : v,
-    );
-  return text(a) === text(b);
 }
 
 // ---------- 5: the unread state ----------
@@ -1003,13 +1052,16 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   const { fill, mark } = run.cursor as Required<Pick<MergeCursor, 'fill' | 'mark'>>;
   let there = false;
   const refused = new Set<string>();
+  /** The kept lead's fields that were marked and have a value now that is not. */
+  const confirmed = new Set<string>();
   for (;;) {
     let filled: string[] = [];
     try {
       await updateOnce(store, typeId, run.keepId, fill, async (keep) => {
         there = true;
         const merge = await store.get(typeId, run.mergeId);
-        const patch = merge ? await fillPatch(run, records, keep, merge, refused) : {};
+        confirmed.clear();
+        const patch = merge ? await fillPatch(run, records, keep, merge, refused, confirmed) : {};
         filled = Object.keys(patch).filter((id) => patch[id] !== null && !refused.has(id));
         return patch;
       });
@@ -1041,24 +1093,35 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   await mergeHooks.afterWrite?.(6, run.mergeId);
   await mergeChange(run, 6, async (tx) => {
     await holdRun(tx, run);
+    if (confirmed.size > 0) await clearUnconfirmed(tx, run.keepId, [...confirmed]);
     return { ...run.cursor, step: 7 };
   });
 }
 
-export const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
-
-/** What the merged lead gives the kept one, without the values of the fields the store `refused`. */
+/**
+ * What the merged lead gives the kept one, without the values of the fields the store `refused`.
+ * `confirmed` gets the fields where that replaces, or repeats, a value of the kept lead nobody confirmed.
+ */
 async function fillPatch(
   run: MergeRun,
   records: MergeRecords,
   keep: RecordRow,
   merge: RecordRow,
   refused: ReadonlySet<string>,
+  confirmed: Set<string>,
 ): Promise<ValuesPatch> {
   const f = records.bindings.lead.fields;
   const { mergedInto, ...assessment } = records.lead.fields;
   const values: Record<string, unknown> = {};
   const assessed = new Set(run.cursor.assessed);
+  const unsure = new Set(run.cursor.unconfirmed);
+  const marked = await marksOf(run, records, keep);
+  /** Puts a value of the merged lead in the place of one nobody confirmed. */
+  const replace = (fieldId: string, value: unknown) => {
+    if (isEmpty(value)) return;
+    confirmed.add(fieldId);
+    if (!same(keep.values[fieldId], value)) values[fieldId] = value;
+  };
   const given = (fieldId: string) =>
     assessed.has(fieldId) || refused.has(fieldId) ? undefined : merge.values[fieldId];
 
@@ -1109,6 +1172,8 @@ async function fillPatch(
           : given(fieldId);
     if (isEmpty(keep.values[fieldId])) {
       if (!isEmpty(value)) values[fieldId] = value;
+    } else if (marked.has(fieldId)) {
+      replace(fieldId, value);
     } else if (isTyped('keep', fieldId) && run.cursor.proven?.merge) {
       values[fieldId] = value ?? null;
     }
@@ -1119,9 +1184,15 @@ async function fillPatch(
   for (const fieldId of [mergedInto, f.channels, ...latest, ...contacts.keys()])
     rest.delete(fieldId);
   for (const fieldId of rest) {
-    const value = given(fieldId);
+    // A name an assessment wrote is carried too when nobody confirmed it: no other run finds it again.
+    const isUnsure = unsure.has(fieldId);
+    const value = isUnsure && !refused.has(fieldId) ? merge.values[fieldId] : given(fieldId);
     // The stand-in name of a sender nobody named counts as none.
     const stored = keep.values[fieldId];
+    if (marked.has(fieldId)) {
+      if (!isUnsure && !(fieldId === f.name && isNameless(value))) replace(fieldId, value);
+      continue;
+    }
     const empty = isEmpty(stored) || (fieldId === f.name && stored === unknown);
     if (empty && !isEmpty(value) && !same(stored, value)) values[fieldId] = value;
   }
@@ -1216,7 +1287,8 @@ async function originsOf(
 /**
  * Looks again, under the locks of the keys both leads have now, which are the ones step 2 held and
  * any added since: an ingest that had read the merged lead before step 2 has ended by then. If
- * something still points at the merged lead, steps 2 to 6 run again.
+ * something still points at the merged lead, steps 2 to 6 run again. The row step 4 leaves, which has
+ * marks and nothing of a run, is not such a thing.
  */
 async function checkNothingLeft(
   run: MergeRun,
@@ -1234,7 +1306,9 @@ async function checkNothingLeft(
            or exists (select 1 from tenant.inbox_lead_state
                        where tenant_id = $1::uuid and lead_id = $2::uuid and unread_count > 0)
            or exists (select 1 from tenant.inbox_lead_assessments
-                       where tenant_id = $1::uuid and lead_id = $2::uuid)
+                       where tenant_id = $1::uuid and lead_id = $2::uuid
+                         and (assessed_seq > 0 or writing_seq is not null
+                              or requested_at is not null or last_run_at is not null))
            or exists (select 1 from tenant.schedule_holds
                        where tenant_id = $1::uuid and caller_kind = 'inbox_lead'
                          and caller_key = $2::uuid::text and state <> 'cancelled') as found`,
