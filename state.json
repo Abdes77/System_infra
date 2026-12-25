@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T02:56:48.792Z",
+   "beat": "2026-12-25T03:09:46.040Z",
    "slots": 26,
    "read": 692
   },
@@ -754,6 +754,14 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-25T02:42:21.933Z"
+  },
+  {
+   "pr": 231,
+   "what": "TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app)",
+   "branch": "claude/final-build-tadb",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T03:09:46.040Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
