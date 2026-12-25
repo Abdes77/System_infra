@@ -4,6 +4,7 @@
 // the workspace's administrator has stated that only the company's people can sign in through the
 // application (`oidc.companyOnly`). Pure: no request, no database. The rule that uses it is
 // `./oidc.ts`; what an unproved address may still do is `./identity.ts`.
+import { parseUrl } from '@erp/egress';
 
 /**
  * - `google`: accounts of every organisation and of nobody's; the claim `hd` names the organisation.
@@ -38,8 +39,8 @@ export function issuerKind(
   issuer: string,
   known: { verifiedDomains: readonly string[]; companyOnly?: boolean },
 ): OidcIssuerKind {
-  if (URL.canParse(issuer)) {
-    const url = new URL(issuer);
+  const url = parseUrl(issuer);
+  if (url !== null) {
     const host = url.hostname.replace(/\.$/, '');
     if (host === 'accounts.google.com') return 'google';
     // The shared ones first: whatever is said or verified, they stay shared.

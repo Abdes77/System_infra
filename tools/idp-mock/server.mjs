@@ -141,6 +141,15 @@ function signJwt(claims, privateKey) {
   return `${head}.${body}.${b64url(signature)}`;
 }
 
+/** True for a text the engine reads as an address. */
+function isAddress(value) {
+  try {
+    return typeof value === 'string' && Boolean(new URL(value));
+  } catch {
+    return false;
+  }
+}
+
 const isRedirectUri = (value) => {
   try {
     const parsed = new URL(value);
@@ -622,10 +631,7 @@ export async function startIdpMock(options = {}) {
     if (!Array.isArray(uris) || uris.length === 0 || !uris.every(isRedirectUri))
       return bad('redirectUris is a list of absolute http or https addresses');
     const { tokenIssuer } = input;
-    if (
-      tokenIssuer !== undefined &&
-      !(typeof tokenIssuer === 'string' && URL.canParse(tokenIssuer))
-    )
+    if (tokenIssuer !== undefined && !isAddress(tokenIssuer))
       return bad('tokenIssuer is an absolute address');
     const clients = oidcClients.get(input.issuer) ?? new Map();
     oidcClients.set(input.issuer, clients);
