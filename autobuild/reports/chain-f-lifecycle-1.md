@@ -180,3 +180,8 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   room for the new suite (83 s to be found against about 174 needed), put to the chain session; and the
   form of the CI step (a condition in the shell, because the rule allows no `if` on a step), to be judged
   by the reviewer and shown openly in the pull request.
+- Chain session, 02:02 UTC: measure the new suite, take only the room the rule gives after pull request
+  138's 16 s; if that is not enough, land without the acceptance entry, with GitHub running it and one open
+  line in the pull request and in docs/DECISIONS.md; no cap is raised. CI: a job of its own that the joining
+  job `browser` needs is preferred, if ci-workflow.test.ts allows it unchanged; the shell condition is second
+  choice; the plan's reviewer decides. `NOT_FOR_PLANS` is on the board for chain D.
