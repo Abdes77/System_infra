@@ -55,7 +55,7 @@ The kpi hook is `beforeAll` of `runSuite` in `tools/kpi/test/kpi.test.ts` (10 s 
 
 # Current state (newest; it wins over everything above)
 
-Written 25 December 2026, 03:52 UTC. The closed-forms rewrite of the permit is built and tested; only the final checks and the report are open. The account is full at about 05:05 UTC: a full verify starts by 04:12 or not before the next window.
+Written 25 December 2026, 05:02 UTC. Both hostile readings of the permit are repaired and in place; the tree holds only whole pieces. Open are the last checks on the final source, one full verify and the report.
 
 ## Repaired, each with a red-then-green case, recorded in findings.json and the lock
 - F-39 to F-46: above. F-47 to F-60: readings permit, rows, merge (entries in findings.json name file and case).
@@ -77,15 +77,18 @@ Written 25 December 2026, 03:52 UTC. The closed-forms rewrite of the permit is b
 
 - Every part of the reader was undone and its case failed (`.tmp/mutate3.py`, log `.tmp/mut.log`), but for four that other rules cover twice: the foreign mark, two typed parts (a case was added), the question mark at the end, `isSame` for options.
 
-## Passed on the final source (25 December, 03:59 UTC)
-- `--only check`: exit 0 (typecheck and lint run in the full verify). Findings three commands: exit 0.
-- The four test paths with procedures/assistant, api-contract-admin, inbox/ai and webhooks: 78 files, 2215 passed, exit 0.
-- `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`: exit 0 (p95 1.219 ms; 0 of 12000; 8432 of 8432).
+## The third hostile reading, H1 to H11 (`TAS8S11r.reading-permit-3.md`)
+- Repaired, each case red against the reader before it and green now: H1 = F-82, H5 and H6 = F-83, H2 = F-84, H3 = F-85, H9 and H11 = F-86, H7 = F-87, H4 and H8 = F-88, H10 = F-89 (`permit.test.ts`; H9, H10 also `resolve.test.ts`). Changed: `assistant/{permit,permit-forms,resolve}.ts`, `findPeople` in `notifications/people.ts`; findings and `docs/DECISIONS.md` are written.
+- In a working copy: `permit.test.ts` 429 passed, `resolve.test.ts` 17 passed, all of `test/assistant*`, isolation/assistant and notifications 1528 passed and one time limit of 5 s missed beside the running verify (`assistant-files/procedures.test.ts:255`, to be seen green alone).
+
+## The full verify of 03:59 UTC (source before F-82)
+Typecheck, lint and check ok; it cannot end with 0: `packages/server/test/adapters/tax-provider-stripe-decimals.test.ts` missed the limit of 5 s ("any amount and tax ...", 5014 ms) and the case behind it failed with it. Outside this track; my own runs ran beside it. To be seen green alone: `pnpm test packages/server/test/adapters/tax-provider-stripe-decimals.test.ts`.
 
 ## Open, in this order (exact next command first)
-1. The full verify, started 03:59 UTC in the background, log `.tmp/verify-TAS8S11r.log`: `tail -3 .tmp/verify-TAS8S11r.log`. Its last line is `Verify: exit <n> in <seconds> s`; without that line and without a running `pnpm verify` it was stopped, start it again: `s=$(date +%s); pnpm verify > .tmp/verify-TAS8S11r.log 2>&1; echo "Verify: exit $? in $(( $(date +%s)-s )) s" >> .tmp/verify-TAS8S11r.log`.
-2. `node tools/verify.mjs --only typecheck` and `--only lint` on their own.
-3. `autobuild/reports/TAS8S11r.md` from `.tmp/report.md` (git-ignored; a full draft): put the `Verify: ...` line for `@@VERIFY@@`. Writing it is the last action, then the hand-off.
+1. Done at 05:01 UTC on the final source: `--only check` exit 0; the four test paths with procedures/assistant and notifications: all passed. The two time limits of 5 s (Stripe decimals, `assistant-files/procedures.test.ts:255`) were missed beside the running verify and are green alone (101 passed).
+2. `node tools/verify.mjs --only typecheck`, `--only lint`; `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`; findings three commands (they passed at 04:50 UTC). Then the four test paths once more with nothing beside them, for the count in the report.
+3. One full verify with nothing beside it (33 to 50 minutes): `s=$(date +%s); pnpm verify > .tmp/verify-TAS8S11r.log 2>&1; echo "Verify: exit $? in $(( $(date +%s)-s )) s" >> .tmp/verify-TAS8S11r.log`.
+4. `autobuild/reports/TAS8S11r.md` from `.tmp/report.md` (git-ignored; a full draft): the `Verify: ...` line for `@@VERIFY@@`, counts, F-82 to F-89, and the last paragraph of reading 3 under "For TAS1". Writing it is the last action, then the hand-off.
 
 Report only, no code: S1, S9, S10, R3 store part, two records of one name (R8), the caller's notes of `reading-run.md` ("For TAS1"), `billing.plans` and `billing.preview` offered but refused (R9), S4 after the feature is given back.
 

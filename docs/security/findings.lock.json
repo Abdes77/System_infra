@@ -568,5 +568,53 @@
     "step": "TAS8S11r",
     "severity": "low",
     "fix": "Beside \"Acme\" a record \"Acme Stage\" was never looked up, and \"Bosch and Volvo\" could be two records or one. Closed by TAS8S11r: every name that any way to read the sentence could mean is looked up, and two of them give no permit; a name that holds a word of the forms or an everyday word needs quotation marks."
+  },
+  {
+    "id": "F-82",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "\"Set the parent of Bosch to Acme Inc.\" saved \"Acme Inc\" although \"Acme Inc.\" is there too. Closed by TAS8S11r: the last word is read with the mark and without it, and a second record, person or option of the other reading gives no permit; two labels that differ only in marks are twins."
+  },
+  {
+    "id": "F-83",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "\"Mark The Hub as Lost\" changed the record \"Hub\" beside a record \"The Hub\", and the German \"Die Zeit\" the record \"Zeit\": a reading whose name holds a common word was dropped, not counted. Closed by TAS8S11r: every reading of a name is looked up; one that is not surely a name is never changed, but its record is a second one to mean."
+  },
+  {
+    "id": "F-84",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "\"Setze diese Deals auf Verloren\" changed the one deal that is open, and so did \"dieser Deals\" and \"von diesen Deals\". Closed by TAS8S11r: \"diese\" and \"dieser\", which are the plural too, are no words for the open record, and the type has no ending where it could be a plural."
+  },
+  {
+    "id": "F-85",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "With a record open that has a field \"Note\", \"Add a note ...\" made a new record of the type \"Note\". Closed by TAS8S11r: a type that is also called like a field of the open record gives no permit for a new one."
+  },
+  {
+    "id": "F-86",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "The lookup asked for the typed words letter for letter, so a twin with a character inside a word, wide or joined letters was not among the rows; a new record beside it was made. Characters that no class of invisible marks holds could also stand in the message. Closed by TAS8S11r: the lookup also asks for wide and joined letters, for halves of the words beside an unseen character, and for names without their marks; a typed name in letters that only look like others is asked, and so is a message with any ignorable character."
+  },
+  {
+    "id": "F-87",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "Options, fields and types were compared letter for letter, so \"Lost\" beside \"Lost\" with an invisible character, or \"On hold\" with two spaces, was one. Closed by TAS8S11r: words of the schema are compared as they look, and two of one look give no permit."
+  },
+  {
+    "id": "F-88",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "\"1000,000\" was saved as 1000, and Arabic digits in a web or e-mail address were rewritten. Closed by TAS8S11r: a sign before three digits (or six) is asked whatever stands before it, and digits are only read in numbers, amounts, dates and telephone numbers; an address with digits of another script is asked."
+  },
+  {
+    "id": "F-89",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "\"Set Acme to Sales\" set the option \"Sales\" although the type also links to an organisation unit \"Sales\". Closed by TAS8S11r: units and companies are looked up like linked records and people, and one of that name gives no permit."
   }
 ]

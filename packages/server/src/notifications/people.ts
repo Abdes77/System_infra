@@ -116,6 +116,15 @@ export async function listPeople(tenantId: string, q: PeopleQuery = {}): Promise
   return found.slice(0, limit).map((p) => ({ id: p.id, name: p.name }));
 }
 
+/** All members whose name satisfies `test`: for names that are equal in another way than `query`. */
+export async function findPeople(
+  tenantId: string,
+  test: (name: string) => boolean,
+): Promise<Person[]> {
+  const people = await membersOf(tenantId);
+  return people.filter((p) => p.name !== '' && test(p.name)).map(({ id, name }) => ({ id, name }));
+}
+
 /** Whether the user is a member of the tenant now (asked of the sign-in library, never cached). */
 export function isMember(tenantId: string, userId: string): Promise<boolean> {
   return libraryIsMember(tenantId, userId);

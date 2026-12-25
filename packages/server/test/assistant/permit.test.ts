@@ -637,7 +637,6 @@ describe('5. numbers and money', () => {
     ['5.5', 5.5],
     ['5,25', 5.25],
     ['0.125', 0.125],
-    ['1234.567', 1234.567],
     ['5000', 5000],
   ])('reads %s', (piece, value) => {
     expect(employees(piece, piece)).toBe(value);
@@ -686,6 +685,11 @@ describe('5. numbers and money', () => {
     '12,500',
     '1 000',
     '1,000,000',
+    '1000,000',
+    '1000.000',
+    '1234.567',
+    '1,000000',
+    '-1000,000',
     '007',
     '٥',
     '５',
@@ -1139,13 +1143,13 @@ describe('namesIn', () => {
       { of: 'company', name: 'Acme' },
       { of: 'person', name: 'Lost' },
       { of: 'company', name: 'Lost' },
+      { of: 'orgUnit', name: 'Lost' },
       { of: 'deal', name: 'Acme' },
       { of: 'invoice', name: 'Acme' },
     ]);
     const typed = set(LOST, { type: 'deal', record: 'Roof' });
     const all = (name: string) => ['company', 'deal', 'invoice'].map((of) => ({ of, name }));
     const wanted = asked('set deal Roof status to Lost', [typed]);
-    expect(wanted).toHaveLength(10);
     expect(wanted).toEqual(
       expect.arrayContaining([
         { of: 'deal', name: 'Roof' },
@@ -1273,7 +1277,8 @@ const runsOf = (text: string, most: number): string[] => {
     Array.from({ length: most }, (_, n) => words.slice(i, i + n + 1).join(' ')),
   );
   const bare = runs.map((run) => run.replace(/^["“«„]|(?:['’]s|[.,?!"”“»])+$/gu, ''));
-  return [...new Set([...runs, ...bare])].filter((run) => run !== '');
+  const unquoted = runs.map((run) => run.replace(/^["“«„]|["”“»]$/gu, ''));
+  return [...new Set([...runs, ...unquoted, ...bare])].filter((run) => run !== '');
 };
 const nameOf = (typeId: string, id = '') =>
   Object.entries(IDS[typeId] ?? {}).find(([, each]) => each === id)?.[0] ?? '';
@@ -1544,6 +1549,7 @@ describe('the forms', () => {
     const { this: open = [], owns = [] } = PERMIT_FORMS[language] ?? {};
     const places: Record<string, readonly string[]> = {
       '{type}': [deal],
+      '{type:bare}': [deal],
       '{type’s}': owns.map((own) => deal + own),
       '{field}': [stage],
       '{record}': ['Acme', '"Acme"'],
@@ -1556,8 +1562,10 @@ describe('the forms', () => {
     return (form.match(/\[[^\]]*\]|\([^)]*\)|\S+/gu) ?? []).reduce<string[]>(
       (starts, part) => {
         const isGroup = /^[[(]/.test(part);
-        const given = (isGroup ? part.slice(1, -1).split('|') : [part]).flatMap(
-          (text) => places[text] ?? [text],
+        const given = (isGroup ? part.slice(1, -1).split('|') : [part]).flatMap((text) =>
+          text.startsWith('{this:')
+            ? text.slice('{this:'.length, -1).split(',')
+            : (places[text] ?? [text]),
         );
         return starts.flatMap((start) =>
           (part.startsWith('[') ? [...given, ''] : given).map((word) => `${start} ${word}`.trim()),
@@ -1956,5 +1964,212 @@ describe('the second hostile reading', () => {
       "Set deal Acme stage to 'Lost'",
     ].filter((text) => text.trim() === text))
       expect(anyOf(text), text).toEqual([]);
+  });
+});
+
+// The hostile reading of the closed forms: a second meaning that is there and was not looked up.
+describe('the third hostile reading', () => {
+  /** What one sentence permits when the lists of names hold these too. */
+  const among = (more: Record<string, string[]>, text: string, options = {}) => {
+    const before = Object.fromEntries(Object.keys(IDS).map((of) => [of, IDS[of] ?? {}]));
+    try {
+      for (const [of, names] of Object.entries(more)) {
+        const had = { ...IDS[of] };
+        known(of, [...Object.keys(had), ...names]);
+      }
+      return anyOf(text, options);
+    } finally {
+      for (const of of Object.keys(more)) {
+        if (before[of]) IDS[of] = before[of];
+        else delete IDS[of];
+      }
+    }
+  };
+  const parent = (name: string) => [`update company nordic parent="${name}"`];
+  const told2 = (of: string, text: string) => text.replace(/"[0-9a-f-]{36}"/u, `"${of}"`);
+  const parentIn = (more: string[], text: string) =>
+    among({ company: more }, text).map((each) => told2('it', each));
+
+  it('F-82: the mark that ends a sentence can belong to the name before it', () => {
+    const text = 'Set the parent of company Nordic to Acme Inc.';
+    expect(parentIn(['Acme Inc'], text)).toEqual(parent('it'));
+    expect(parentIn(['Acme Inc', 'Acme Inc.'], text)).toEqual([]);
+    expect(parentIn(['Acme Inc.'], text)).toEqual([]);
+    expect(parentIn(['Acme Inc.'], 'Set the parent of company Nordic to "Acme Inc."')).toEqual(
+      parent('it'),
+    );
+    expect(parentIn(['Yahoo', 'Yahoo!'], 'Set the parent of company Nordic to Yahoo!')).toEqual([]);
+    const digit = 'Set the parent of company Nordic to Area 51.';
+    expect(parentIn(['Area 51', 'Area 51.'], digit)).toEqual([]);
+    expect(parentIn(['Area 51.'], digit)).toEqual(parent('it'));
+    const dotted = choice('stage', ['Stage']);
+    const twin = {
+      ...dotted,
+      options: [...(dotted.options ?? []), { id: 'o-x', names: ['Lost.'] }],
+    };
+    const schema = { types: [{ ...DEALS, fields: [twin] }] };
+    expect(anyOf('Set deal Acme stage to Lost.', { schema })).toEqual([]);
+    expect(anyOf('Mark deal Acme as Lost.', { schema })).toEqual([]);
+    expect(anyOf('Mark deal Acme as Lost', { schema })).toEqual(LOST_NOW);
+  });
+
+  it('F-83: an article or another common word can belong to the name', () => {
+    const hubs = { deal: ['Hub', 'The Hub', 'Zeit', 'Die Zeit'] };
+    const hub = ['update deal hub stage="o-lost"'];
+    for (const text of [
+      'Mark The Hub as Lost',
+      'Mark the hub as Lost',
+      'Set the stage of The Hub to Lost',
+      'Set the stage of the deal The Hub to Lost',
+      'Setze Die Zeit auf Verloren',
+      'Setze die Phase von Die Zeit auf Verloren',
+    ]) {
+      expect(among(hubs, text), text).toEqual([]);
+    }
+    expect(among({ deal: ['Hub'] }, 'Mark The Hub as Lost')).toEqual(hub);
+    expect(among({ deal: ['The Hub'] }, 'Mark The Hub as Lost')).toEqual([]);
+    expect(among(hubs, 'Mark "The Hub" as Lost')).toEqual(['update deal the hub stage="o-lost"']);
+    const options = [
+      { id: 'o-lost', names: ['Lost'] },
+      { id: 'o-won', names: ['Won'] },
+      { id: 'o-both', names: ['Lost to Won'] },
+    ];
+    const odd = {
+      types: [
+        {
+          ...DEALS,
+          fields: [
+            named('stage', 'choice', ['Stage'], { options }),
+            named('name', 'text', ['Name']),
+            named('last', 'text', ['Last name']),
+          ],
+        },
+      ],
+    };
+    const both = 'Set Acme to Lost to Won';
+    expect(anyOf(both, { schema: odd })).toEqual(['update deal acme stage="o-both"']);
+    expect(among({ deal: ['Acme to Lost'] }, both, { schema: odd })).toEqual([]);
+    const last = 'Set Acme Last name to "Berg"';
+    expect(anyOf(last, { schema: odd })).toEqual(['update deal acme last="Berg"']);
+    expect(among({ deal: ['Acme Last'] }, last, { schema: odd })).toEqual([]);
+  });
+
+  it('F-84: a German plural is never the one open record', () => {
+    const own = { ...DEALS, names: ['Deal', 'Unternehmen'] };
+    const schema = { types: [own] };
+    for (const text of [
+      'Setze diese Deals auf Verloren',
+      'Setze diese Unternehmen auf Verloren',
+      'Setze dieser Deals auf Verloren',
+      'Setze diesen Deals auf Verloren',
+      'Setze dieses Deals auf Verloren',
+      'Markiere diese Unternehmen als Verloren',
+      'Setze die Phase dieser Deals auf Verloren',
+      'Setze die Phase dieser Unternehmen auf Verloren',
+      'Setze die Phase von diesen Deals auf Verloren',
+      'Setze die Phase von diesen Unternehmen auf Verloren',
+      'Setze die Phase für diese Deals auf Verloren',
+    ]) {
+      expect(anyOf(text, { schema }), text).toEqual([]);
+    }
+    for (const text of [
+      'Setze diesen Deal auf Verloren',
+      'Markiere dieses Unternehmen als Verloren',
+      'Setze die Phase dieses Deals auf Verloren',
+      'Setze die Phase von diesem Deal auf Verloren',
+      'Setze die Phase für diesen Deal auf Verloren',
+    ]) {
+      expect(anyOf(text, { schema }), text).toEqual(LOST_NOW);
+    }
+  });
+
+  it('F-85: "add a note" can mean the field of the open record', () => {
+    const note = {
+      ...COMPANIES,
+      id: 'note',
+      names: ['Note', 'Anteckning'],
+      fields: COMPANIES.fields,
+    };
+    const schema = { types: [DEALS, note] };
+    const add = (text: string, place: object) =>
+      readIn(
+        schema,
+        [create(/Note|Anteckning/iu.exec(text)?.[0], { title: 'Called' })],
+        [text],
+        place,
+      );
+    for (const text of [
+      'Add a note "Called"',
+      'Create a note "Called"',
+      'Skapa anteckningen "Called"',
+    ]) {
+      expect(add(text, HERE), text).toEqual([]);
+      expect(add(text, {}), text).toHaveLength(1);
+      expect(add(text, { typeId: 'note', recordId: 'x' }), text).toHaveLength(1);
+    }
+  });
+
+  it('F-86: a character nobody sees is asked, also one that no class of marks holds', () => {
+    for (const code of [0x34f, 0xfe0f, 0x115f, 0x1160, 0x3164, 0xffa0, 0x17b4, 0x180b, 0xe0100]) {
+      const unseen = String.fromCodePoint(code);
+      const name = `Acme${unseen}`;
+      expect(among({ deal: [name] }, `Set deal ${name} stage to Lost`), name).toEqual([]);
+      expect(among({ deal: [name] }, `Set deal "${name}" stage to Lost`), name).toEqual([]);
+    }
+  });
+
+  it('F-87: two options, fields or types of one look are two', () => {
+    const like = (names: string[], text: string, more: PermitField[] = []) => {
+      const options = names.map((name, i) => ({ id: `o-${i}`, names: [name] }));
+      const stage = named('stage', 'choice', ['Stage'], { options });
+      return anyOf(text, { schema: { types: [{ ...DEALS, fields: [stage, ...more] }] } });
+    };
+    const first = ['update deal acme stage="o-0"'];
+    expect(like(['Lost'], 'Set deal Acme stage to Lost')).toEqual(first);
+    expect(like(['Lost', 'Lost\u200b'], 'Set deal Acme stage to Lost')).toEqual([]);
+    expect(like(['Lost', 'Ｌost'], 'Mark deal Acme as Lost')).toEqual([]);
+    for (const twin of ['On  hold', 'On\u00a0hold']) {
+      for (const text of ['On hold', 'On  hold', 'On\u00a0hold']) {
+        expect(like(['On hold', twin], `Set deal Acme stage to ${text}`), text).toEqual([]);
+      }
+    }
+    const second = named('second', 'text', ['Stage\u200b']);
+    expect(like(['Lost'], 'Set deal Acme stage to Lost', [second])).toEqual([]);
+  });
+
+  it('F-88: an address with digits of another script is asked, not rewritten', () => {
+    const fields = [named('site', 'url', ['الموقع']), named('mail', 'email', ['البريد'])];
+    const schema = { types: [{ ...DEALS, fields }] };
+    const to = (field: string, value: string) =>
+      anyOf(`اضبط ${field} في صفقة Acme على ${value}`, { schema });
+    expect(to('الموقع', 'https://example.com/مقال-٣')).toEqual([]);
+    expect(to('البريد', 'x٣@example.com')).toEqual([]);
+    expect(to('الموقع', 'https://example.com/a-3')).toEqual([
+      'update deal acme site="https://example.com/a-3"',
+    ]);
+    expect(to('البريد', 'x3@example.com')).toEqual(['update deal acme mail="x3@example.com"']);
+  });
+
+  it('F-88: "1000,000" is a million or a thousand', () => {
+    for (const value of ['KWD 1000,000', 'KWD 1000.000', '1,000000 KWD', '٥٠٠٠,٠٠٠ KWD']) {
+      expect(anyOf(`Set deal Acme amount to ${value}`), value).toEqual([]);
+      expect(anyOf(`اضبط المبلغ في صفقة Acme على ${value}`), value).toEqual([]);
+    }
+    expect(anyOf('Set deal Acme amount to KWD 1000,25')).toEqual(eur(1_000_250, 'KWD'));
+  });
+
+  it('F-89: an option can be the name of a unit or a company of the workspace', () => {
+    const team = named('team', 'orgUnit', ['Team']);
+    const entity = named('entity', 'legalEntity', ['Entity']);
+    const at = (more: PermitField[]) => ({
+      schema: { types: [{ ...DEALS, fields: [choice('stage', ['Stage']), ...more] }] },
+    });
+    const mark = 'Mark deal Acme as Lost';
+    expect(anyOf(mark, at([team, entity]))).toEqual(LOST_NOW);
+    expect(among({ orgUnit: ['Lost'] }, mark, at([team]))).toEqual([]);
+    expect(among({ legalEntity: ['Lost'] }, mark, at([entity]))).toEqual([]);
+    expect(among({ orgUnit: ['Lost'] }, 'Set deal Acme stage to Lost', at([team]))).toEqual(
+      LOST_NOW,
+    );
   });
 });

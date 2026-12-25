@@ -9,7 +9,8 @@
 //   {type} {field}      a name of the schema, also in the shapes `ends` and `article` give it
 //   {record}            the name of a record
 //   {record's} {type's} the same with an ending that says whose (`owns`)
-//   {this}              a word for the open record
+//   {this}              a word for the open record; {this:a,b} only these
+//   {type:bare}         a name of the schema without an ending
 //   {value}             the value of the field the form names
 //   {option}            the name of an option; its field is the only one of the type that has it
 //   {name}              what a new record is called, always in quotation marks
@@ -73,18 +74,22 @@ export const PERMIT_FORMS: Readonly<Record<string, LanguageForms>> = {
   },
   de: {
     please: ['bitte'],
-    this: ['diesen', 'diese', 'dieses', 'dieser', 'diesem'],
+    // Not "diese" and "dieser": they are the plural too ("diese Unternehmen"), and nobody knows
+    // here which one a word is. For the same reason the type has no ending where it could be one.
+    this: ['diesen', 'dieses', 'diesem'],
     ends: ['', 's', 'es'],
     owns: ['s'],
     update: [
       '(setze|setz|ändere) [den|die|das] {field} (von|für) [den|die|das|dem|der] [{type}] {record} auf {value}',
       '(setze|setz|ändere) [den|die|das] {field} (vom|des|der) {type} {record} auf {value}',
-      '(setze|setz|ändere) [den|die|das] {field} [von|für] {this} {type} auf {value}',
+      '(setze|setz|ändere) [den|die|das] {field} {this:dieses} {type} auf {value}',
+      '(setze|setz|ändere) [den|die|das] {field} von {this:diesem} {type:bare} auf {value}',
+      '(setze|setz|ändere) [den|die|das] {field} für {this:diesen,dieses} {type:bare} auf {value}',
       '(setze|setz|ändere) {record’s} {field} auf {value}',
       '(setze|setz) [den|die|das] [{type}] {record} auf {option}',
-      '(setze|setz) {this} {type} auf {option}',
+      '(setze|setz) {this:diesen,dieses} {type:bare} auf {option}',
       'markiere [den|die|das] [{type}] {record} als {option}',
-      'markiere {this} {type} als {option}',
+      'markiere {this:diesen,dieses} {type:bare} als {option}',
     ],
     create: [
       '(erstelle|erstell) [einen|eine|ein] [neuen|neue|neues] {type} [namens|mit dem Namen] {name}',

@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 95 findings, 85 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 103 findings, 93 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -436,6 +436,14 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-79 | low | What a value was counted as what it is to be | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-80 | low | Pasted text on a line or in a sentence of its own was not looked at | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-81 | low | Which of two names was meant was the word of the model | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-82 | medium | The mark that ends a sentence was cut from a name without a second look | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-83 | medium | An article or a common word was taken for a word of the sentence only | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-84 | medium | A German plural was read as the one open record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-85 | low | "Add a note" could make a record where a field was meant | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-86 | low | Names that differ in what nobody sees were not found as twins | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-87 | low | Two options that look the same were not two | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-88 | low | A number with a doubtful sign and an address were read as something else | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-89 | low | An option was not compared with units and companies of the workspace | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 
 ## Skipped live checks
 
