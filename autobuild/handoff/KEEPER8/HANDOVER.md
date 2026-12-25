@@ -33,5 +33,5 @@ An earlier whole verify at dbbb03a20, with the log of lock waits, was green too 
 
 - c and e have no cause shown: these time-outs can come back.
 - The last small edits after the reviews (item d's two last points, one more status in the test of item f) were not read again; the whole verify ran on them.
-- Main 0f415bde3 was joined AFTER the whole verify and the browser suites. Only four record files conflicted (both sides kept) and no code file was changed on both sides. On the joined tree only typecheck, lint, check and the two gates ran; the whole suite on it is the pull request's.
+- Main 0f415bde3 was joined AFTER the whole verify and the browser suites. Only four record files conflicted (both sides kept) and no code file was changed on both sides. On the joined tree (d2b7aa42c) typecheck, lint, check and the two gates are ok, K1 has 0 leaks in 3,982 cases, and the 15 test files this branch changes pass (500 tests). The whole suite and the browser suites did not run on it: they are the pull request's.
 - The three request cases of item d have a limit of 60 s (5 s before) and the "12 columns of 100,000" case 60 s (30 s before), because counting takes four runs; the count is the bound (K8R3).
