@@ -1,4 +1,4 @@
-# TS10BS14 · the record store serves a moved type from its own table
+# TS10BS14a · the record store serves a moved type from its own table
 
 **When: after TS10A is merged into this branch** (the merge is the orchestrator's, not a step). If
 `autobuild/archive/TS10A` is missing, the step was started too early: change nothing and report `STATUS: BLOCKED`.
@@ -99,7 +99,7 @@ would make the next `pnpm db:migrate --target test` create its table. Use the he
 `applyGeneratedMigrations`; purge what you made in `afterAll`. These helpers open raw connections. `getTenantDb`,
 `commitChange`, `createRecordStore` and the queue read only the process environment, so a test that uses them imports
 a support file that sets `process.env` from `localDbEnv('moved')` at import (`packages/records/test/move/support.ts`,
-made by TS10BS14); such a file never also uses `test`.
+made by TS10BS14a); such a file never also uses `test`.
 
 A new case that builds an index concurrently beside other test files uses its own scratch database, as
 `packages/db/test/generated/again.test.ts` does since the review of TS10BS12: on the shared `moved` such a build and
@@ -129,7 +129,7 @@ text is built outside its callback).
   `pnpm test:contract:indexed packages/records packages/permissions/test/contract` and `pnpm test:legacy` pass, with
   every title above
 - the report lists every place that asks for `storage` and what it sees
-- the record line of `docs/contracts/records.md` names `autobuild/reports/TS10BS14.review.md`
+- the record line of `docs/contracts/records.md` names `autobuild/reports/TS10BS14a.review.md`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0, and the report has the line `Verify:
   exit 0`
 

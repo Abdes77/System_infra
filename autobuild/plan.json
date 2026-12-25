@@ -802,7 +802,7 @@
       "skip_verify": true
     },
     {
-      "id": "TS10BS14",
+      "id": "TS10BS14a",
       "title": "After TS10A is merged: the record store serves a moved type from its own table",
       "milestone": "M3",
       "kind": "build",
@@ -821,18 +821,18 @@
       "checks": [
         "test -d autobuild/archive/TS10A || { echo 'autobuild/archive/TS10A is missing: merge claude/final-build-ts10a (or a main that has it) first'; exit 1; }; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS14 --min=28 packages/records/test/move -- 'outside a transaction and without a placement the type is the same object' 'every method answers the same before and after the move' 'writes go to the generated table and the shared table stays as it was' 'a reference rule finds a moved target' 'a read rule of a moved type follows its own link field' 'a number fill whose pattern needs a legal entity numbers a moved type and counts the rest' 'a delete rule and a number fill write the moved table' 'a formula recalculation writes the moved table' 'a new owner and the stored totals read and write the moved table' 'a hidden field stays hidden after the move' 'a field without a column is read from and written to extra' 'a type moving back is still read from its own table' 'two tenants with one type id each read their own table' 'pages sorted by createdAt and by updatedAt are exact on a moved type' 'a store on the reporting handle reads the table its own transaction names'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS14a --min=28 packages/records/test/move -- 'outside a transaction and without a placement the type is the same object' 'every method answers the same before and after the move' 'writes go to the generated table and the shared table stays as it was' 'a reference rule finds a moved target' 'a read rule of a moved type follows its own link field' 'a number fill whose pattern needs a legal entity numbers a moved type and counts the rest' 'a delete rule and a number fill write the moved table' 'a formula recalculation writes the moved table' 'a new owner and the stored totals read and write the moved table' 'a hidden field stays hidden after the move' 'a field without a column is read from and written to extra' 'a type moving back is still read from its own table' 'two tenants with one type id each read their own table' 'pages sorted by createdAt and by updatedAt are exact on a moved type' 'a store on the reporting handle reads the table its own transaction names'",
           "timeout_s": 1200
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/records packages/permissions/test/contract && pnpm test:contract:indexed packages/records packages/permissions/test/contract && pnpm test:legacy",
           "timeout_s": 3000
         },
-        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep \"docs/contracts/records.md\" | grep -q \"TS10BS14.review.md\"",
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep \"docs/contracts/records.md\" | grep -q \"TS10BS14a.review.md\"",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS14.md || { echo 'autobuild/reports/TS10BS14.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS10BS14a.md || { echo 'autobuild/reports/TS10BS14a.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "packages/records/test/contract",
@@ -854,7 +854,7 @@
       "effort": "high",
       "why": "Query plans that decide the 300 ms target at 2,000,000 records, over database and store, so opus at high for build and review.",
       "depends_on": [
-        "TS10BS14"
+        "TS10BS14a"
       ],
       "covers": [
         "Q33.45"
@@ -894,7 +894,7 @@
       "effort": "medium",
       "why": "One check in the write paths of one package, with the error, its answer and its test titles already given, and a test that finds a path without the check, so sonnet at medium with an opus review at high.",
       "depends_on": [
-        "TS10BS14",
+        "TS10BS14a",
         "TS10BS02"
       ],
       "covers": [

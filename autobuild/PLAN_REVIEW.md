@@ -357,3 +357,9 @@ added or split (42). The gates ask for five titles more, two existing ones, and 
 - Merge of main (c74b6ade9), reviewed and approved (`reports/TS10BmergemainA.review.md`). Its one full `pnpm verify` ended red on
   `tools/db/prune-test-tenants.test.ts`, case (d), at its 120 s limit (known; passes alone). For the closing report:
   `request-path.test.ts`, "a locked tenant answers 402", sits near its 5 s limit, on main too (order 19 on the board).
+
+## TS10BS14 is TS10BS14a (25 December 2026)
+
+`ab.mjs` had issued TS10BS14 before `main` f4948a84c was merged and the briefs were corrected. No builder was started. Its
+guard held the old plan and briefs, and its review would have read all of `main`. The step got a new id, so that it is
+issued fresh on the merged tree; brief, checks and dependencies are the same. Older reports say TS10BS14.

@@ -4,8 +4,8 @@ Nothing failed. The board says who holds the track; if another chain took it ove
 
 **Where it stands.** 16 of 42 steps are done and reviewed (01 to 05, 06a, 07a, 08, 09, 09a, 10, 11, 12, 12a, 13, 13a).
 Nothing is issued. The run is paused for the merge of `main` f4948a84c, which is made (`reports/TS10B.merge3.md`) and
-was reviewed (`reports/TS10B.merge3.review.md`). It holds the keeper's repairs 5, for which TS10BS14 had waited (board orders 448, 450, 455, 458).
-The next step is TS10BS14, whose full `pnpm verify` is the first one on this merge.
+was reviewed (`reports/TS10B.merge3.review.md`). It holds the keeper's repairs 5, for which TS10BS14a had waited (board orders 448, 450, 455, 458).
+The next step is TS10BS14a, whose full `pnpm verify` is the first one on this merge.
 
 **To go on:**
 
@@ -13,7 +13,7 @@ The next step is TS10BS14, whose full `pnpm verify` is the first one on this mer
    `pnpm db:migrate --target test`, `--target moved --no-generated`. In a new session `node autobuild/ab.mjs takeover`.
 2. Switch the check-in of this session on (`watchdog` in `state.json`; a new session makes its own).
 3. Have the merge reviewed. No migration was needed.
-4. The briefs TS10BS14 and TS10BS15 and their titles in `plan.json` were corrected with the merge: run
+4. The briefs TS10BS14a and TS10BS15 and their titles in `plan.json` were corrected with the merge: run
    `node autobuild/ab.mjs validate`, then `replan`.
 5. `node autobuild/ab.mjs resume`, then `next`.
 

@@ -195,7 +195,7 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   Migration 3812 gives `record_type_placements`, `record_type_columns` and `record_type_move_dirty` the
   treatment `leave` of Q33.69, and the old tables `records` and `record_index` too for a tenant in the layout `split` (by its own state row, or by the database's default without one):
   there the guard trigger lets the functions pass, which run as the migrator. Closed in TS10BS09a, with tests that
-  fail first and an independent review, before any step lets a placement choose a table (TS10BS10, TS10BS14).
+  fail first and an independent review, before any step lets a placement choose a table (TS10BS10, TS10BS14a).
 - **Q33.68 One tenant never stalls the phase** (finding of the review of TS10A, repaired there in step
   TS10AS17). What this track adds to the generated phase waits at most the item's `lock_timeout`; the item
   stays pending and the next tenant's follows. Its other side: a tenant of which one item met a lock still gets the

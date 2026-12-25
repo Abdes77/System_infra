@@ -309,5 +309,5 @@
   "watchdog": "trig_0176G4DtWtw3JosfwGZQKS9y",
   "runner_started_at": "2026-12-23T00:09:32Z",
   "taken_over_at": "2026-12-24T21:52:56Z",
-  "reason": "merge of main f4948a84c or newer (keeper's repairs 5) and its review, before TS10BS14"
+  "reason": "TS10BS14 becomes TS10BS14a: it was issued before the merge of main"
 }
