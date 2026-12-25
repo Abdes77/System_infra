@@ -2955,7 +2955,7 @@ What an answer of the server does to the device, on every path: `device.open` at
 | `NETWORK_NOT_ALLOWED` (track T12F: the workspace may not be used from this network), also as the answer to a queued change | wiped | wiped | wiped | kept; no change is failed, dropped or counted as tried | the replay stops and asks `me.get` again (5 to 132 seconds apart); the changes are sent once the same user is answered from an allowed network |
 | `TENANT_MOVING` (track TS6A), `SERVICE_UNAVAILABLE` (track TS7A) | kept | kept | kept | kept; a change stays `pending` | today's start; an open page asks again at its next check, `openAgain` every 15 seconds, the replay with its back-off (5 to 132 seconds) |
 
-A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
+What the server refuses leaves the runtime's query cache in the tick of the refusal, with offline use and without (`followRefusals` in `data/cache.ts`); other reads of the same record type, and the search hits, are forgotten off screen and read again on screen. A failure that refuses nothing keeps the last answer. A cursor the server does not take any more (`invalid_cursor`) refuses no row: the list is read anew from its first page, once. A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
 
 ## 10. API contracts
 
@@ -3212,7 +3212,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   the tables, columns and endpoints both instances really generate. Email texts live in
   `packages/server/src/emails/locales/en.json`. Sessions last 30 days, cookies are
   host-only, ids come from `newId()`. Users cannot create organizations; an organization is
-  created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
+  created only by provisioning. The member limit is the tenant's seat limit; the seats are counted
+  and the invitation or membership is written in one transaction under a lock of the tenant's seats
+  (`auth/seats.ts`), so requests at one moment do not pass it together. Better Auth's own
   roles are ignored: access comes from `tenant.user_roles`. Users created by server code
   (`findOrCreateUser`: provisioning, seeds) start with an unproven address; their first
   sign-in by code makes the library reserve a `verification` row under a key it derives
@@ -3269,7 +3271,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   The redeem route reads it with `handoff_staff` and writes the tenant's `tenant.staff_access` row
   through `commitChange` (audit `staff_access.start`, event `staff_access.started`) before the
   session is created; when that row cannot be written, or the hand-off has no staff name, there
-  is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
+  is no session. `support.start` names who typed the reason (`staffId`): when the session is another
+  staff member's by then (two people, one browser), it answers `CONFLICT` `other_staff`, writes
+  nothing, and the console reads `me` again. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
 - Every sign-in method (track T05: password, authenticator, passkey, Google, Microsoft, the tenant's policy, the session rule and the carried hand-off proof) is described in the section "Every sign-in method (track T05)" at the end of this document; where it differs from the statements above, that section is the built state.
@@ -4161,7 +4165,7 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 | `pnpm test:e2e` | Playwright suite of `e2e/` except `e2e/pwa` and `e2e/perf` (the `e2e/a11y` scans included) on the development servers |
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
-| `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases, and a server that does not wait for the disk (`tools/db/throwaway.mjs`: only because nothing in it is worth keeping); migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
@@ -4241,7 +4245,7 @@ Playwright; an install that hangs is cut and tried again. The workflow `.github/
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
-`tests`, a matrix of three shards (`node tools/verify.mjs --only test --shard <n>/3`; Vitest's own
+`tests`, a matrix of five shards (`node tools/verify.mjs --only test --shard <n>/5`; Vitest's own
 `--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
 that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
@@ -7093,6 +7097,13 @@ never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The
 limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
 (`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
 
+**What a run says of itself.** A script may replace any built-in, so the runtime hands its answer over as finished JSON
+text made of primitives (`runText` in `core.mjs`), and nothing the script changed is asked on the way. Its process is
+still the script's: it can write an answer of its own. Both adapters therefore cut a run's answer to the run's limits
+(`src/claims.ts`: 200 log lines, 2 kB a line, 16 kB, `limits.calls`, 1 MB of output, no error beside an `ok`), and
+`dispatch.mjs` passes on no time and no `timeout` that the user Worker claims. Within the limits `status`, `logs` and
+`calls` are the script's word; nothing that must be true may rest on them.
+
 **Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
 `platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
 column); `platform.script_deployments` where a version is deployed; `platform.script_operations` the staff operations
@@ -7359,7 +7370,10 @@ no screen.
   `createApp` mounts one limiter per row after the build check and before the open routes, so a
   flood is refused before the host stage and any database read. The address comes from `clientIp`
   of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
-  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The sign-in
+  limits of both instances count by `countedAddress` (`network.ts`: the same
+  settings, no `x-real-ip`), which `withClientAddress` (`auth/rate-limit.ts`) hands to the library;
+  without a usable address they share one count. The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
   webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
   the platform did not yet remove from reports.
 - **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts
@@ -7368,7 +7382,9 @@ no screen.
 - **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
   `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
   the dead jobs of the last hour (the `staff` queue left out), the production predicate of
-  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  `domain.ts` for the missing settings, `signInWithoutAddress` (`auth/rate-limit.ts`, handed in by
+  `routes/index.ts`) for sign-in requests counted without a client address (null in a local run and
+  in the portal, whose bundle holds no member sign-in). Each database read has a 5 s deadline, and the databases are
   read in parallel. The migrations fact is left null in the client API.
 - **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
   for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
@@ -12130,6 +12146,83 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Setting up the company and bringing data in (track TUI06)
+
+Screens for what was built before without one. No migration, no variable and no new feature key.
+
+**The pages and their conditions.** Each page is a file of `apps/client/src/screens/` ("The shell (track TUI01)" below;
+the app host answers not found). `apps/client/src/views/settings/data-in-access.ts` has the menu label key,
+feature and grant; `loadData` and the page both ask its `pageAllowed`. The router does not import it, because a module
+that the router and a page share is cut into a chunk of the first load.
+
+| Address | Label key | Feature | Grant |
+| --- | --- | --- | --- |
+| `/settings/legal-entities` | `money:entities.menu` | `money.entities` | `customize` |
+| `/settings/currencies` | `money:currencies.menu` | `money.currencies` | `customize` |
+| `/settings/imports` | `imports:menu` | `imports.scheduled` | `config.edit.workflows` |
+
+Each has an entry in Settings with this label, feature and grant, registered in `packages/server/src/procedures/money.ts`
+(two) and `import-schedules.ts`. Each page is its own chunk. With `money.packs` the company page also shows each
+company's country pack, with "Apply" and "Update".
+
+**Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
+neither closes nor submits while saving), `PageFrame` (loading, error with "Try again", empty), `return-focus.ts`,
+`countries.ts`, `controls.ts`, `problem.ts`.
+
+**Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
+a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
+currency; a save sent before the answer can still store it in `USD`. A shown value (`fields/MoneyValue.tsx`) has the
+amount in the base currency beside it, except in list and board cells. `hasMoneyRates()` (`packages/blocks/src/hooks.ts`)
+says whether the workspace has `money.currencies`. It exists because `useMoney` always asks the server: without the
+feature no rate table is asked for, and a page without a money value asks nothing about money. Nothing converted is shown
+without a default company, for the base currency, without a rate, or for an amount too large to convert exactly.
+
+**`convertMoney`** is an optional setting of `figure`, `chart`, `board` and `list` (`docs/BLOCKS.md`, "Converted totals").
+The answer screens know it as `plain` (`packages/server/src/assistant/screen-refs.ts`): it adds nothing a person may not
+see.
+
+**The running import.** A file of more than 200 rows (`IMPORT_DIRECT_MAX_ROWS`) runs as a job on the server; up to 200 it
+is written at once. `packages/runtime/src/data/use-import-jobs.ts` gives the blocks `CsvTransfer.jobs` and is in the first
+load; `import-jobs.ts`, which starts and reads, is loaded once a list shows its import button. A start whose code did not
+come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`).
+- What is known of an import is an entry of the runtime's query client under `['importJobs', tenant, user, type]`, at most
+  one per record type, never observed and never written to the device.
+- It is emptied with the client (another tenant or user, `UNAUTHENTICATED`, a new `permissionsVersion`,
+  `clearRuntimeCache`), and its reading stops. It is read through the `ownCache` of its user, so a late answer for one user
+  writes nothing for the next, and after somebody else signed in no file goes out from what the earlier user chose.
+- After a reload nothing is known of it, while it runs on: no procedure lists one's own imports.
+- `records.importStatus` is read every 2 seconds, every 10 from two minutes after the start, one request at a time, not in
+  a hidden tab, and after the wait a `RATE_LIMITED` names. `created` and `updated` are counted only at the end.
+
+**Outside data.** The block `datasource.table` is in `docs/BLOCKS.md`, "Outside rows". The builder's section "Data sources"
+(`packages/builder/src/datasource-editor/`) is shown with `datasources.core` to a holder of `config.edit.workflows`; with
+`connectors.core` it offers the connections, else the key is typed. The inputs of an operation are one module,
+`@erp/builder/operation-inputs`, for the connections page, the editor and the schedule drawer. "Try it" (`TryPanel.tsx`) is
+offered to a holder of `config.publish`; it saves the draft first and then asks the preview client once per click.
+
+**The imports page** (`views/settings/imports.tsx` and `imports/`): the schedules, an opened row with why it stopped, run
+now, pause, resume, take over, delete and the last five runs ("Show errors" for the owner only, with `records.csv`), and a
+drawer to add or edit one with a preview. `imports/reasons.ts` gives every code of the server a text and a next step;
+`apps/client/test/import-reasons.test.ts` reads the server's sources, so that a new code is noticed.
+
+**Connected accounts** (`views/settings/oauth-accounts.tsx`, on the Connections page): the state of a sign-in and
+"Connect", with `connectors.oauth`. Only an `https:` address is opened. Anybody can write a return address, so
+`oauth=ok` names a connection only when a status shows a sign-in of the code flow from the last ten minutes; else the page
+says only that the sign-in has finished. `oauth` and `code` are taken out of the address, and an unknown code is never
+printed.
+
+**Silent paths** (`apps/client/src/api.ts`, `QUOTA_SHOWN_BY_CALLER`): a `QUOTA_EXCEEDED` of `dataSources.rows` or
+`importSchedules.preview` raises no app event, since they write nothing; the block and the editor say it where it happened.
+
+**First load.** `packages/blocks/package.json` says `"sideEffects": false`, so that a lazy page's use of `@erp/blocks` does
+not bring its modules into the first load. `tools/bundle/test/blocks-side-effects.test.ts`, with
+`tools/bundle/test/import-effects.ts`, keeps that true.
+
+**Also.** `TABLE_HEAD_CLASS` (`packages/blocks/src/tableHead.ts`) is the one class of a table's head on the screens this
+track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
+its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
+without one has an empty note.
 
 ## The shell (track TUI01)
 

@@ -19,10 +19,14 @@ import {
 } from '@erp/ui';
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import { type KeyboardEvent, useMemo, useState } from 'react';
-import type { BlockProps, RecordSort } from '../../contract.ts';
+import type { BlockProps, RecordSort, TotalsQuery } from '../../contract.ts';
+import { ConvertedNote } from '../../fields/ConvertedNote.tsx';
+import { ConvertGate } from '../../fields/ConvertGate.tsx';
+import { conversionSummary, shownAmounts } from '../../fields/convertedTotal.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
 import { FieldValue } from '../../fields/index.ts';
-import { type MeasureMoney, useCsv, usePageScope, useRecords, useTotals } from '../../hooks.ts';
+import { useConvertedTotals } from '../../fields/useConvertedTotals.ts';
+import { type MeasureMoney, useCsv, usePageScope, useRecords } from '../../hooks.ts';
 import { CsvTools } from './CsvTools.tsx';
 import { FilterEditor } from './FilterEditor.tsx';
 import {
@@ -137,7 +141,11 @@ function ListView({
             );
           },
           cell: ({ row }) => (
-            <FieldValue field={field.field} value={cellValue(row.original, field)} />
+            <FieldValue
+              field={field.field}
+              value={cellValue(row.original, field)}
+              converted={false}
+            />
           ),
         }),
       ),
@@ -247,12 +255,20 @@ function ListView({
             ))}
           </TableBody>
           {totals ? (
-            <TotalsRow
-              query={totals.query}
-              index={totals.index}
-              shown={shown}
-              label={t('list.total')}
-            />
+            <ConvertGate
+              on={settings.convertMoney}
+              pending={<TotalsFooter index={totals.index} shown={shown} label={t('list.total')} />}
+            >
+              {(convert) => (
+                <TotalsRow
+                  query={totals.query}
+                  convert={convert}
+                  index={totals.index}
+                  shown={shown}
+                  label={t('list.total')}
+                />
+              )}
+            </ConvertGate>
           ) : null}
         </Table>
       </div>
@@ -305,26 +321,38 @@ function ListStatus({
 
 function TotalsRow({
   query,
-  index,
-  shown,
-  label,
-}: {
-  query: Parameters<typeof useTotals>[0];
+  convert,
+  ...rest
+}: FooterProps & { query: TotalsQuery; convert: boolean }) {
+  const totals = useConvertedTotals(query, convert);
+  return <TotalsFooter {...rest} totals={totals} />;
+}
+
+interface FooterProps {
   index: ReadonlyMap<string, number>;
   shown: readonly Shown[];
   label: string;
-}) {
+}
+
+function TotalsFooter({
+  index,
+  shown,
+  label,
+  totals,
+}: FooterProps & { totals?: ReturnType<typeof useConvertedTotals> }) {
   const { i18n } = useTranslation();
   const lang = i18n.language;
-  const totals = useTotals(query);
-  const values = totals.groups[0]?.values ?? [];
+  const values = totals?.groups[0]?.values ?? [];
   const show = (v: number | null | MeasureMoney[] | undefined): string => {
     if (v === null || v === undefined) return '—';
-    if (Array.isArray(v))
-      return v.length === 0 ? '—' : v.map((m) => formatMoney(m, lang)).join(', ');
+    if (Array.isArray(v)) {
+      const amounts = shownAmounts(v, totals?.conversion);
+      return amounts.length === 0 ? '—' : amounts.map((m) => formatMoney(m, lang)).join(', ');
+    }
     return formatNumber(v, lang);
   };
   const firstWithout = shown.findIndex(({ column }) => !index.has(column.field));
+  const noted = totals?.refused || conversionSummary(totals?.conversion) !== null;
   return (
     <TableFooter>
       <TableRow data-slot="list-totals">
@@ -336,7 +364,7 @@ function TotalsRow({
                 i === firstWithout ? (
                   <span className="text-muted-foreground">{label}</span>
                 ) : null
-              ) : totals.status === 'success' ? (
+              ) : totals?.status === 'success' ? (
                 show(values[at])
               ) : (
                 '…'
@@ -345,6 +373,13 @@ function TotalsRow({
           );
         })}
       </TableRow>
+      {totals && noted ? (
+        <TableRow data-slot="list-totals-note">
+          <TableCell colSpan={shown.length} className="px-3">
+            <ConvertedNote conversion={totals.conversion} refused={totals.refused} />
+          </TableCell>
+        </TableRow>
+      ) : null}
     </TableFooter>
   );
 }

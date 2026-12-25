@@ -1,7 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/design`, `/settings/scheduling`, `/settings/staff-access`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
-import { useTranslation } from '@erp/i18n';
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -17,7 +16,7 @@ import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import { isAway } from './offline-view';
-import { pageChunk } from './page-chunk';
+import { chunkPending, pageChunk } from './page-chunk';
 import { cachedMe, dropNavigation, homePageId, loadRuntimePage } from './page-data';
 import { ModuleView, screenRoutes } from './screens';
 import { BillingPage } from './views/billing/billing';
@@ -62,16 +61,6 @@ const LazyGroups = pageChunk(
   (m) => m.GroupsPage,
 );
 
-/**
- * The loading text of a settings page that is its own chunk, as its route's pending view: the
- * page's own catalog key, element and classes (the shell cannot import the page's chunk).
- */
-function chunkPending(namespace: string, key: string) {
-  return function ChunkPending() {
-    const { t } = useTranslation(namespace);
-    return <p className="text-sm text-muted-foreground">{t(key)}</p>;
-  };
-}
 const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');

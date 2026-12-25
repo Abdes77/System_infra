@@ -16,6 +16,14 @@ const SETTINGS = [
     'manageMembers',
   ],
   ['groups', 'shell:userGroups.menu', '/settings/groups', 'org.units', 'manageMembers'],
+  [
+    'legal-entities',
+    'money:entities.menu',
+    '/settings/legal-entities',
+    'money.entities',
+    'customize',
+  ],
+  ['currencies', 'money:currencies.menu', '/settings/currencies', 'money.currencies', 'customize'],
   ['domain', 'shell:domain.menu', '/settings/domain', 'domains.custom', 'customize'],
   ['email', 'shell:email.menu', '/settings/email', 'email.domains', 'customize'],
   [
@@ -25,6 +33,7 @@ const SETTINGS = [
     'connectors.core',
     'config.edit.workflows',
   ],
+  ['imports', 'imports:menu', '/settings/imports', 'imports.scheduled', 'config.edit.workflows'],
   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;

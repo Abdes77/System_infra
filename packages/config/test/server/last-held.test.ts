@@ -3,7 +3,8 @@
 // whole bodies, and `lastHeld`, the object an id last was in the versions of the tenant: in the
 // newest version that has it, by that version's own document or else by a template layer it
 // pinned. Both are read under the lock of the write, are the same in both storages and after a
-// move between them, and never show what another tenant holds. The check may be asynchronous.
+// move between them, and never show what another tenant holds. The check may be asynchronous. The
+// check of `publish` and `rollback` is given the same `lastHeld` (§7.3; TUI02-F2).
 import { newId } from '@erp/db/id';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ConfigDoc, ConfigObject, DraftOp, Pin } from '../../src/index.ts';
@@ -14,7 +15,10 @@ import {
   type DraftOpsTarget,
   getDraft,
   getPublished,
+  listVersions,
+  type PublishCheck,
   publish,
+  rollback,
 } from '../../src/server/index.ts';
 import {
   publishVersion,
@@ -264,6 +268,48 @@ describe.each([1, 2] as const)(
       );
       expect(asked).toBe(true);
       expect(view.doc.objects.map((o) => o.id)).toContain(id);
+    }, 60_000);
+  },
+);
+
+describe.each([1, 2] as const)(
+  'what the check of publish and rollback is given (TUI02-F2), storage %i',
+  (storage) => {
+    it('lastHeld answers as in a draft, also after a move; a check that refuses writes nothing', async () => {
+      const template = newId();
+      const layered = newId();
+      await publishVersion(template, 1, docOf(type(layered, 'Layered', '')));
+      await publishVersion(template, 2, docOf());
+      const [own, never] = [newId(), newId()];
+      const pins = [{ templateId: template, version: 1 }];
+      const t = await tenantWith(docOf(type(own, 'Own 1')), pins, storage);
+      await published(t, [update(own, 'Own 2')]);
+      await published(t, [remove(own)]);
+      await upgrade(t, [{ templateId: template, version: 2 }]);
+
+      const asked = async (write: 'publish' | 'rollback') => {
+        const names: Record<string, string> = {};
+        const check: PublishCheck = async ({ lastHeld: ask }) => {
+          for (const [id, o] of await ask([own, layered, never])) {
+            names[id] = (o.body as { name: { en: string } }).name.en;
+          }
+          throw stop;
+        };
+        const input = write === 'publish' ? await draftWith(t, [add(newId(), 'New')]) : null;
+        const before = [await listVersions(t.db), await getDraft(t.db)];
+        const run = input
+          ? publish(t.db, staffActor, input, check)
+          : rollback(t.db, staffActor, { toVersion: 1 }, check);
+        await expect(run).rejects.toBe(stop);
+        expect([await listVersions(t.db), await getDraft(t.db)]).toEqual(before);
+        return names;
+      };
+      const want = { [own]: 'Own 2', [layered]: 'Layered' };
+      expect(await asked('rollback')).toEqual(want);
+      expect(await asked('publish')).toEqual(want);
+      if (storage === 1) await toRows(t.db);
+      else await toDocuments(t.db);
+      expect(await asked('rollback')).toEqual(want);
     }, 60_000);
   },
 );
