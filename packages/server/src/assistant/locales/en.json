@@ -614,7 +614,7 @@
       "areaLedger": "general ledger",
       "areaAll": "all areas",
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
-      "periodOpens": "What is dated after that day can be posted in this area again"
+      "periodOpens": "This lock no longer stops what is dated after that day"
     },
     "statement": {
       "create": "To be created: {{what}}.",

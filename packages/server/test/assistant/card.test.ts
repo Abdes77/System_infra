@@ -20,8 +20,8 @@ import {
   ruleOf,
 } from '../../src/assistant/rules/index.ts';
 import { offeredAction } from '../../src/assistant/run.ts';
-import { hasAssistantText } from '../../src/assistant/text.ts';
-import { lockPeriod } from '../../src/finance/periods.ts';
+import { assistantText, hasAssistantText } from '../../src/assistant/text.ts';
+import { lockPeriod, periodAreas } from '../../src/finance/periods.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -660,6 +660,33 @@ describe('what a card never leaves out', () => {
     expect(throughOf(sales)).toBe('2026-03-31');
     expect(other && shownAt(other, 'area')).toBe('fixed_assets');
     expect(throughOf(other)).toBeNull();
+    // Each known area by a word of its own.
+    const words = [];
+    for (const area of periodAreas()) {
+      words.push([
+        area,
+        shownAt(await cardOf(owner, 'finance.periods.lock', { ...day, area }), 'area'),
+      ]);
+    }
+    expect(Object.fromEntries(words)).toEqual({
+      sales: 'sales',
+      purchases: 'purchases',
+      inventory: 'inventory',
+      ledger: 'general ledger',
+      all: 'all areas',
+    });
+    // Both locks stand: the card of either tells the day of that one, and promises nothing that
+    // the other still stops.
+    await lockPeriod({ db, actor }, { ...day, through: '2026-02-28' });
+    const again = { ...day, reason: 'A late invoice', expectedVersion: 1 };
+    const [ofSales, ofAll] = await Promise.all(
+      ['sales', 'all'].map((area) => cardOf(owner, 'finance.periods.reopen', { ...again, area })),
+    );
+    expect(throughOf(ofSales)).toBe('2026-03-31');
+    expect(throughOf(ofAll)).toBe('2026-02-28');
+    expect(assistantText('assistant.card.periodOpens')).toBe(
+      'This lock no longer stops what is dated after that day',
+    );
     // A company of another workspace has no name here.
     const theirs = { ...day, legalEntityId: w.b.ids.entityId };
     expect(await cardOf(owner, 'finance.periods.lock', theirs)).toEqual(HIDDEN);

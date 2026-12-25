@@ -14,7 +14,8 @@ const AREA_WORDS: Readonly<Record<string, string>> = {
 };
 /**
  * The company, the area by its word, the day with the day its lock stands at now, and what the
- * change does: a person must see that posting stops, or starts again.
+ * change does. A reopening speaks of its own lock only: an area is also closed by the lock of `all`,
+ * and one of its own can still stand when that is reopened.
  */
 const periodCard =
   (effect: 'periodCloses' | 'periodOpens'): CardOf =>
