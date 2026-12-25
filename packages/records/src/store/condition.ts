@@ -36,7 +36,7 @@ export const ACCESS_BRANCHES_MAX = 20;
 export type CompiledRule = { condition: RowCondition | null } | null;
 
 /** What compiling a rule reads of the store: the scope, the schema, the policy and the tenant. */
-type RuleContext = Pick<StoreContext, 'actor' | 'now' | 'schema' | 'policy' | 'db'>;
+export type RuleContext = Pick<StoreContext, 'actor' | 'now' | 'schema' | 'policy' | 'db'>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A typed type's table name, as `tableOf` (get.ts) accepts it. */
@@ -137,13 +137,16 @@ function targetRule(ctx: RuleContext, target: RecordTypeDef, action: BranchActio
  * What a branch asks of its target (design part 12, 2.9): the target's read condition, and for a
  * branch with `action: 'update'` its update condition as well, both without their own branches
  * (one step). The store lets a caller update only what they may read, so "may update the target"
- * is both. Null when no row of the target passes; else the conditions, none for "every row".
+ * is both. Null when no row of the target passes; else the conditions, none for "every row". An
+ * action that is neither is refused here too, whatever checked the branch before: it is never
+ * read as the weaker `read`. Exported for its test.
  */
-function targetConditions(
+export function targetConditions(
   ctx: RuleContext,
   target: RecordTypeDef,
   action: BranchAction,
 ): RowCondition[] | null {
+  if (!(BRANCH_ACTIONS as readonly unknown[]).includes(action)) return null;
   const read = targetRead(ctx, target);
   if (read === null) return null;
   const conditions = read.condition ? [read.condition] : [];
