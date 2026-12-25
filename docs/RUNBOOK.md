@@ -1822,6 +1822,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   customer of that connector is hit within the hour. Correct the client id and secret in the environment and
   deploy; no customer signs in again, each connection is asked again within 30 minutes ("Connections: an OAuth
   refresh failed"). It resolves two hours after the last refusal.
+- `oauth_refusal_unlisted` (warning): a vendor refuses to renew a customer's token, three times in a row or more,
+  with a code our code does not know. After a day the connection ends and the customer's administrators are told.
+  Look the code up at the vendor and list it in `packages/server/src/connectors/oauth/refresh.ts`. It resolves two
+  hours after the last refusal.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or

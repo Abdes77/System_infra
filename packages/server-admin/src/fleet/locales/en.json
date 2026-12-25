@@ -32,6 +32,10 @@
       "title": "A vendor refuses our own sign-in app: {{connector}}",
       "body": "The vendor of the connector {{connector}} refuses the platform's own OAuth client ({{code}}), so no customer's connection of it can renew its token. Usually the client secret is wrong or has run out: check the client id and secret of this connector in the server's environment against the app at the vendor, correct them and deploy. No customer has to sign in again: every connection is asked again within 30 minutes."
     },
+    "oauth_refusal_unlisted": {
+      "title": "A vendor refuses token renewals with an unknown code: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code does not know. After a day of it the connection ends and the customer's administrators are told to sign in again. Look the code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."

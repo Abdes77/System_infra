@@ -264,6 +264,24 @@ describe('the rules', () => {
         },
       ],
       [
+        'oauth_refusal_unlisted',
+        'warning',
+        'platform',
+        300,
+        {
+          connector: [
+            'google_calendar',
+            'microsoft_calendar',
+            'google_ads',
+            'meta_ads',
+            'microsoft_ads',
+            'tiktok_ads',
+            'linkedin_ads',
+          ],
+          code: 'code',
+        },
+      ],
+      [
         'ads_wrong_account',
         'critical',
         'tenant',
@@ -423,7 +441,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 9 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

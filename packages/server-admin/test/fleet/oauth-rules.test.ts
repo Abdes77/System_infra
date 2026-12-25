@@ -8,7 +8,10 @@ import { withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { evaluateRules } from '../../src/fleet/alerts.ts';
-import { OAUTH_CLIENT_REFUSED_RULE } from '../../src/fleet/oauth-rules.ts';
+import {
+  OAUTH_CLIENT_REFUSED_RULE,
+  OAUTH_REFUSAL_UNLISTED_RULE,
+} from '../../src/fleet/oauth-rules.ts';
 import { alertText } from '../../src/fleet/text.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
@@ -64,6 +67,29 @@ describe('oauth_client_refused', () => {
     const { title, body } = alertText('oauth_client_refused', params);
     expect(`${title} ${body}`).not.toMatch(/\{\{/);
     for (const part of Object.values(params)) expect(body).toContain(part);
+  });
+
+  it('names a code nobody listed to staff, one alert per connector and code', async () => {
+    const wipe = () =>
+      sql(`delete from platform.oauth_refresh_outcomes where seen_at > '2900-01-01'`);
+    await wipe();
+    for (const outcome of ['refreshed', 'oauth_admin_policy_enforced', 'http_403']) {
+      await sql(
+        `insert into platform.oauth_refresh_outcomes values ('google_calendar', $1, $2::timestamptz)
+         on conflict (connector, outcome) do update set seen_at = excluded.seen_at`,
+        [outcome, NOW.toISOString()],
+      );
+    }
+    const found = await OAUTH_REFUSAL_UNLISTED_RULE.evaluate({ now: later(1) });
+    expect(found.map((c) => c.key)).toEqual([
+      'oauth_refusal_unlisted:google_calendar:http_403',
+      'oauth_refusal_unlisted:google_calendar:oauth_admin_policy_enforced',
+    ]);
+    expect(await OAUTH_REFUSAL_UNLISTED_RULE.evaluate({ now: later(121) })).toEqual([]);
+    const { body } = alertText('oauth_refusal_unlisted', found[1]?.params ?? {});
+    expect(body).toContain('oauth_admin_policy_enforced');
+    expect(body).not.toMatch(/\{\{/);
+    await wipe();
   });
 
   it('the client role notes a refusal through the function only, one row per connector', async () => {

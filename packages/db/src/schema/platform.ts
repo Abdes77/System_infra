@@ -1072,6 +1072,25 @@ export const oauthClientRefusals = platformSchema.table(
 );
 
 /**
+ * When a refresh of a connector type last worked (`refreshed`) and when it was last refused with a
+ * code nobody listed (migration 3743): written by erp_client only through
+ * `oauth_refresh_outcome_note`.
+ */
+export const oauthRefreshOutcomes = platformSchema.table(
+  'oauth_refresh_outcomes',
+  {
+    connector: text('connector').notNull(),
+    outcome: text('outcome').notNull(),
+    seenAt: at('seen_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connector, t.outcome] }),
+    check('oauth_refresh_outcomes_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_refresh_outcomes_outcome_check', sql`${t.outcome} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+/**
  * Our manager credential at each advertising platform, one row each (track TADH, migration 4101):
  * encrypted for the client side in `inbox`, sealed by it in `box`, never plain. Staff write the
  * row; erp_client reaches it only through `platform_api.ads_manager_*`.

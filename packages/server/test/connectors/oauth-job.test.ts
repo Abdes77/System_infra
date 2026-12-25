@@ -466,6 +466,24 @@ describe('a refused refresh', () => {
     await expectNoLeak();
   });
 
+  it('tells the administrators once when a day of refusals nobody listed ends a connection', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    fake.mode.error = { status: 400, error: 'admin_policy_enforced', description: VENDOR_TEXT };
+    await run();
+    await run();
+    expect(tokenRequests()).toHaveLength(1);
+    expect(await failedNotifications()).toHaveLength(1);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_code: 'oauth_refresh_refused' });
+    await expectNoLeak();
+  });
+
   it('asks again for a row an earlier version marked for a fault of ours', async () => {
     const id = await connectionOf();
     await connect(id, 40 * MINUTE);

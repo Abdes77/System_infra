@@ -45,6 +45,8 @@
   "EXECUTE on platform_api.ads_hold_clear",
   "EXECUTE on platform_api.ads_alarm_note",
   "EXECUTE on platform_api.oauth_client_refusal_note",
+  "EXECUTE on platform_api.oauth_refresh_outcome_note",
+  "EXECUTE on platform_api.oauth_refreshed_at",
   "EXECUTE on platform_api.ads_manager_get",
   "EXECUTE on platform_api.ads_manager_lease",
   "EXECUTE on platform_api.ads_manager_store",

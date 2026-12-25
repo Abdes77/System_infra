@@ -1200,6 +1200,16 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         code,
       ]);
     },
+    async oauth_refresh_outcome_note(connector, outcome) {
+      await rows('select platform_api.oauth_refresh_outcome_note($1::text, $2::text)', [
+        connector,
+        outcome,
+      ]);
+    },
+    async oauth_refreshed_at(connector) {
+      const r = await first('select platform_api.oauth_refreshed_at($1::text) as at', [connector]);
+      return r?.at ? new Date(r.at as Date | string) : null;
+    },
     async ads_manager_get(platform) {
       const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
       if (!r) return null;

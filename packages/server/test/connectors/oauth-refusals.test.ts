@@ -259,10 +259,7 @@ describe('LinkedIn’s invalid_request', () => {
 
 describe('a refusal that passes', () => {
   it.each([
-    ['403', { status: 403, body: '' }],
-    ['404', json(404, { message: 'gone' })],
     ['408', { status: 408, body: 'late' }],
-    ['a page of HTML with 200', { status: 200, body: '<html>maintenance</html>' }],
     ['400 temporarily_unavailable', json(400, { error: 'temporarily_unavailable' })],
   ])('%s writes nothing, and the next caller asks again', async (_, passing) => {
     const id = await connected();
@@ -280,6 +277,83 @@ describe('a refusal that passes', () => {
     });
     answer = good();
     expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+  });
+});
+
+describe('a refusal nobody listed', () => {
+  const REFUSED = json(400, { error: 'admin_policy_enforced' });
+  const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  /** The row as if it had been refused `tries` times over `hours`, its pause at an end. */
+  const age = (id: string, tries: number, hours: number) =>
+    asMigrator(
+      `update tenant.integration_oauth
+          set refresh_retry_at = now(), refresh_tries = $2::int,
+              refresh_refused_since = now() - make_interval(hours => $3::int)
+        where connection_id = $1::uuid`,
+      [id, tries, hours],
+    );
+
+  it.each([
+    ['400 admin_policy_enforced', REFUSED, 'oauth_admin_policy_enforced'],
+    ['403', { status: 403, body: '' }, 'http_403'],
+    ['404', json(404, { message: 'gone' }), 'http_404'],
+    ['a page of HTML with 200', { status: 200, body: '<html>no</html>' }, 'oauth_bad_answer'],
+  ])('%s keeps its code and pauses; it heals when the vendor says yes', async (_, no, code) => {
+    const id = await connected();
+    answer = no;
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(asked).toBe(1);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_refused_code: code,
+      refresh_refused_since: expect.anything(),
+      refresh_tries: 1,
+    });
+    answer = good();
+    await endPause(id);
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(await rowOf(id)).toMatchObject({
+      refresh_refused_code: null,
+      refresh_refused_since: null,
+      refresh_tries: 0,
+    });
+  });
+
+  it('ends the connection after a day of it, not before, nor after few refusals', async () => {
+    const id = await connected();
+    answer = REFUSED;
+    await refresh(id);
+    await age(id, 30, 23);
+    expect(await refresh(id)).toEqual(PAUSED);
+    await age(id, 3, 30);
+    expect(await refresh(id)).toEqual(PAUSED);
+    await age(id, 30, 25);
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_code: 'oauth_refresh_refused',
+      refresh_refused_code: 'oauth_admin_policy_enforced',
+    });
+    const calls = asked;
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(asked).toBe(calls);
+  });
+
+  it('is shown to staff from the third in a row, with the code and no customer', async () => {
+    const seen = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(`select outcome from platform.oauth_refresh_outcomes
+                  where connector = 'refusals_two' and outcome <> 'refreshed'`),
+      );
+    const id = await connected(twoDef);
+    answer = REFUSED;
+    await refresh(id, twoDef);
+    await endPause(id);
+    await refresh(id, twoDef);
+    expect(await seen()).toEqual([]);
+    await endPause(id);
+    await refresh(id, twoDef);
+    expect(await seen()).toEqual([{ outcome: 'oauth_admin_policy_enforced' }]);
   });
 });
 

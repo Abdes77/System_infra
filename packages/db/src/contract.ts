@@ -811,6 +811,13 @@ export interface PlatformApi {
    */
   oauth_client_refusal_note(connector: string, code: string): Promise<void>;
   /**
+   * Notes that a refresh of the connector type worked (`refreshed`) or was refused with a code
+   * nobody listed, for the staff alert `oauth_refusal_unlisted`; names no tenant.
+   */
+  oauth_refresh_outcome_note(connector: string, outcome: string): Promise<void>;
+  /** When a refresh of the connector type last worked, for any customer; null for never. */
+  oauth_refreshed_at(connector: string): Promise<Date | null>;
+  /**
    * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
    * (`inbox`); null without a row. This and the next four are the client role's alone.
    */
