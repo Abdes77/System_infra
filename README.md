@@ -910,7 +910,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 781; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 781; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T05:03Z, orders read 781 of 781; 12 places
-- d: last heard from 2026-12-25T05:03Z, orders read 779 of 781; 15 places
+- d: last heard from 2026-12-25T05:03Z, orders read 779 of 781; 12 places
 - e: last heard from 2026-12-25T04:51Z, orders read 776 of 781; 26 places
 - f: last heard from 2026-12-25T05:03Z, orders read 780 of 781; 27 places
 
