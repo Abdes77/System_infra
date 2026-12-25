@@ -2,7 +2,9 @@
 // the sources: a file that names one of the adapter's three ways to a model and is not listed here
 // turns this red, so a new caller is a decision, not an oversight. `job` files (or the file that
 // starts the call for them) ask `refuseAiCall`; a `request` is asked by `authorizeProcedure`, which
-// `QUOTA_SITES` and the check `quota-sites` hold; the `platform` pays where no tenant does.
+// `QUOTA_SITES` and the check `quota-sites` hold; the `platform` pays where no tenant does. `nobody`
+// starts the call yet: no other source names the function that makes it, and the step that adds the
+// first one turns this red until it says here who asks.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,11 +16,14 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
 type Asked =
   | { by: 'request'; procedures: string[] }
   | { by: 'job'; in: string }
-  | { by: 'platform' };
+  | { by: 'platform' }
+  | { by: 'nobody'; starts: RegExp };
 const CALLERS: Record<string, Asked> = {
   'packages/server/src/ai/loop.ts': { by: 'request', procedures: ['ai.ask', 'ai.converse'] },
   'packages/server/src/procedures/ai.ts': { by: 'request', procedures: ['ai.ask', 'ai.converse'] },
   'packages/server/src/ai/builder-help.ts': { by: 'request', procedures: ['aiBuilder.propose'] },
+  // The assistant's turns: `assistant.send` and `assistant.continue` come with TAS1S04.
+  'packages/server/src/assistant/turns/call.ts': { by: 'nobody', starts: /\brunCall\b/ },
   'packages/server/src/workflows/ai-step.ts': {
     by: 'job',
     in: 'packages/server/src/workflows/steps/ai.ts',
@@ -77,7 +82,8 @@ function sources(): string[] {
 describe('the callers of the model adapter', () => {
   it('are the ones listed, and each is asked for the allowance of the month', () => {
     const adapter = /^packages\/server\/src\/adapters\//;
-    const found = sources().filter(
+    const all = sources();
+    const found = all.filter(
       (path) => !adapter.test(path) && /\b(askModel|askText|runModelSteps)\b/.test(codeOf(path)),
     );
     expect(found.sort()).toEqual(Object.keys(CALLERS).sort());
@@ -88,6 +94,9 @@ describe('the callers of the model adapter', () => {
         }
       } else if (asked.by === 'job') {
         expect(codeOf(asked.in), path).toMatch(/refuseAiCall\(|intakeAiHooks\.quota\(/);
+      } else if (asked.by === 'nobody') {
+        const starts = all.filter((other) => other !== path && asked.starts.test(codeOf(other)));
+        expect(starts, path).toEqual([]);
       }
     }
   });

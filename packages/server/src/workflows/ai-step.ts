@@ -172,7 +172,7 @@ const NOTHING_SPENT: AiStepSpent = {
  * A request the provider refused for what it is (a 4xx other than a timeout, a conflict or a
  * rate limit): it would fail the same way on every retry.
  */
-function refusedRequest(error: unknown): boolean {
+export function refusedRequest(error: unknown): boolean {
   if (!APICallError.isInstance(error)) return false;
   const status = error.statusCode;
   return (

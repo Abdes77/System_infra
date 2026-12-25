@@ -14,7 +14,7 @@ import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
 import { answerShown } from '../../src/ai/conversations.ts';
 import { collectGrounds } from '../../src/ai/grounds.ts';
 import { MAX_DISPLAY_PARTS } from '../../src/ai/parts.ts';
-import { callClock } from '../../src/assistant/turns/budget.ts';
+import { callClock, TURN_LIMITS } from '../../src/assistant/turns/budget.ts';
 import {
   type TurnCall,
   TurnFullError,
@@ -156,6 +156,10 @@ function newRun(over: Partial<ToolRun> = {}, parts: TurnPart[] = []): TestRun {
       row: { parts, calls: [] } as unknown as TurnRow,
     },
     clock: callClock(Date.now()),
+    deps: {
+      state: async () => ({ mode: 'on', featuresOn: true }),
+      text: async () => 'Stopped.',
+    },
     signal: controller.signal,
     ended: null,
     end(reason: EndReason, error?: unknown) {
@@ -165,6 +169,7 @@ function newRun(over: Partial<ToolRun> = {}, parts: TurnPart[] = []): TestRun {
     },
     waiting: [],
     shown: [],
+    given: { calls: 0, bytes: 0 },
     grounds: collectGrounds(),
     holdsValues: false,
     ...over,
@@ -829,6 +834,14 @@ describe('readAgain', () => {
     expect([run.waiting, run.shown, run.grounds.result()]).toEqual([[], [], untouched]);
     const many = await readAgain(reader, run, again('totals', count(MANY)));
     expect(many.grounds).toBe('overflow');
+  });
+
+  it('is no call of the turn: it runs also when the thirty are used', async () => {
+    const run = newRun();
+    run.held.row.toolCalls = TURN_LIMITS.toolCalls;
+    const call = again('list_records', list(NOTE));
+    expect((await readAgain(reader, run, call)).outcome).toBe('read');
+    expect(code(await caller(reader, run)('list_records', list(NOTE)))).toBe('limit_calls');
   });
 
   it('is refused after the role was taken away', async () => {

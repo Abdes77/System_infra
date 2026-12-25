@@ -8,7 +8,7 @@
 // tool throws, and then ask it again. So nothing is thrown out of a tool: a refusal becomes a code,
 // and everything else ends the run (`ToolRun.end`) and answers a fixed text. What a tool gives is made
 // neutral, measured, and its records are noted, before the model gets it.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable, isWriteHeldUp, TenantBusyError } from '@erp/db';
 import { QueryLimitError } from '@erp/records';
 import { jsonSchema, type ToolSet, tool } from 'ai';
 import { z } from 'zod';
@@ -26,7 +26,8 @@ import {
 import { neutral } from '../../knowledge/model.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { hostingRefusal } from '../../middleware/hosting.ts';
-import type { CallClock } from './budget.ts';
+import { type CallClock, TURN_LIMITS } from './budget.ts';
+import type { TurnDeps } from './call.ts';
 import {
   type Lease,
   type NewCall,
@@ -85,6 +86,8 @@ export interface ToolRun {
   /** `row` as last written. */
   held: { lease: Lease; row: TurnRow };
   clock: CallClock;
+  /** What the call asks of its surroundings: the stop of the staff, the features, texts. */
+  deps: TurnDeps;
   signal: AbortSignal;
   ended: EndReason | null;
   /** Sets `ended` (the first reason stays) and aborts the run. */
@@ -93,6 +96,8 @@ export interface ToolRun {
   waiting: { call: NewCall; answer: ToolAnswer }[];
   /** The parts of the calls in `waiting`; written and emptied with them, `held.row` then has them. */
   shown: ShownPart[];
+  /** What the wrapper has given the model in this run: calls answered, and the bytes of the results. */
+  given: { calls: number; bytes: number };
   /** Of the whole turn: the history given to the model and earlier calls included. */
   grounds: GroundsCollector;
   /** The turn has a proposal that is no workflow start, rows of earlier calls included. */
@@ -269,17 +274,26 @@ function toolsOf(ctx: TenantContext): AssistantTool[] {
 
 // ---------- the one wrapper ----------
 
-/** The bytes the model was given in one step. */
 interface Step {
+  /** The bytes the model was given in it. */
   bytes: number;
+  /** Its calls count among those of the turn; not when a read runs again. */
+  counts: boolean;
 }
 
+/** The calls in `waiting` that count: all but those refused because the turn has no more. */
+export const countedCalls = ({ waiting }: Pick<ToolRun, 'waiting'>): number =>
+  waiting.filter(({ call }) => call.outcome !== 'limit_calls').length;
+
 /** Why an error that is no refusal ends the run. */
-function reasonOf(error: unknown): EndReason {
+export function reasonOf(error: unknown): EndReason {
   if (error instanceof TurnLostError) return error.why === 'cancelled' ? 'cancelled' : 'lost';
   if (error instanceof TurnFullError) return 'calls_full';
   const busy =
-    error instanceof TenantBusyError || hostingRefusal(error) !== null || isDbUnavailable(error);
+    error instanceof TenantBusyError ||
+    isWriteHeldUp(error) ||
+    hostingRefusal(error) !== null ||
+    isDbUnavailable(error);
   return busy ? 'busy' : 'error';
 }
 
@@ -355,7 +369,10 @@ async function answerCall(
   if (run.ended) return null;
   let answer: ToolAnswer;
   try {
-    const given = await perform(ctx, run, name, input);
+    const full = step.counts && run.held.row.toolCalls + countedCalls(run) >= TURN_LIMITS.toolCalls;
+    const given = full
+      ? refusal('limit_calls', 'no tool call is left for this message: answer with what you have')
+      : await perform(ctx, run, name, input);
     // The tool, or another one beside it, may have ended the run meanwhile.
     if (run.ended) return null;
     answer = settled(run, step, given);
@@ -363,7 +380,10 @@ async function answerCall(
     run.end(reasonOf(error), error);
     return null;
   }
-  step.bytes += Buffer.byteLength(JSON.stringify(answer.output));
+  const bytes = Buffer.byteLength(JSON.stringify(answer.output));
+  step.bytes += bytes;
+  run.given.calls += 1;
+  run.given.bytes += bytes;
   if (answer.grounds === 'overflow') run.grounds.markOverflow();
   else if (answer.grounds) run.grounds.add(answer.grounds);
   if (answer.part) run.shown.push(answer.part);
@@ -375,7 +395,7 @@ async function answerCall(
 export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
   // The SDK gives all calls of one step the same array of messages, and those of the next another.
   let of: unknown;
-  let step: Step = { bytes: 0 };
+  let step: Step = { bytes: 0, counts: true };
   return Object.fromEntries(
     toolsOf(ctx).map(({ name, description, input: schema }) => [
       name,
@@ -384,7 +404,7 @@ export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
         // Without a check of the SDK, whose refusal would be a raw text: `perform` checks.
         inputSchema: jsonSchema<unknown>(z.toJSONSchema(schema, { io: 'input' }) as never),
         execute: async (input, { messages }) => {
-          if (messages !== of) [of, step] = [messages, { bytes: 0 }];
+          if (messages !== of) [of, step] = [messages, { bytes: 0, counts: true }];
           return (await answerCall(ctx, run, name, input, step))?.output ?? STOPPED_TEXT;
         },
       }),
@@ -398,7 +418,7 @@ export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
  */
 export async function readAgain(
   ctx: TenantContext,
-  at: Pick<ToolRun, 'held' | 'clock'>,
+  at: Pick<ToolRun, 'held' | 'clock' | 'deps'>,
   call: TurnCall,
 ): Promise<ToolAnswer> {
   if (call.outcome !== 'read') throw new TypeError('readAgain: only a read may run again');
@@ -406,6 +426,7 @@ export async function readAgain(
   const run: ToolRun = {
     held: at.held,
     clock: at.clock,
+    deps: at.deps,
     signal: new AbortController().signal,
     ended: null,
     end(reason, error) {
@@ -415,10 +436,12 @@ export async function readAgain(
     },
     waiting: [],
     shown: [],
+    given: { calls: 0, bytes: 0 },
     grounds: collectGrounds(),
     holdsValues: false,
   };
-  const answer = await answerCall(ctx, run, call.name, call.input, { bytes: 0 });
+  const step: Step = { bytes: 0, counts: false };
+  const answer = await answerCall(ctx, run, call.name, call.input, step);
   if (!answer) throw thrown;
   return answer;
 }

@@ -572,13 +572,22 @@ export async function takeLease(
   return lease ? { lease, row } : { none };
 }
 
-/** Locks the turn a call works on; throws `TurnLostError` when it is not its own any more. */
-export async function lockTurn(tx: TenantWriteTx, lease: Lease): Promise<TurnRow> {
-  const row = await findTurn(tx, lease.userId, lease.turnId, 'for update');
+/** The row when the call with this lease may work on it; throws `TurnLostError` when not. */
+function own(row: TurnRow | null, lease: Lease): TurnRow {
   if (row?.state === 'cancelled') throw new TurnLostError('cancelled');
   if (row?.state !== 'working') throw new TurnLostError('ended');
   if (row.leaseId !== lease.leaseId) throw new TurnLostError('lease');
   return row;
+}
+
+/** Locks the turn a call works on; throws `TurnLostError` when it is not its own any more. */
+export async function lockTurn(tx: TenantWriteTx, lease: Lease): Promise<TurnRow> {
+  return own(await findTurn(tx, lease.userId, lease.turnId, 'for update'), lease);
+}
+
+/** The turn as it is now, without a lock and without a write; throws as `lockTurn`. */
+export async function ownTurn(db: TenantDb, lease: Lease): Promise<TurnRow> {
+  return own(await readTurn(db, lease.userId, lease.turnId), lease);
 }
 
 /**
