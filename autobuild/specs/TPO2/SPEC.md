@@ -54,6 +54,8 @@ Needs: TPO1, TWS18.
 - **Q58.223 Tabs without a use.** The `tabs` block hides a tab when it holds blocks and the features of all of them are off; the first tab left is open, also when the address names a hidden one; with none left the block draws nothing. A tab without blocks and the builder stay as they are.
 - **Q58.224 What will happen first.** `posts.removePreview` (`read`): per target `delete`, `give_up`, `look_first`, `by_hand` with the address, or `not_yours`. `posts.remove` takes the targets of the caller's units and is refused with `channel_not_yours` when none is left. `posts.channels.removePreview` and the card of a channel get the number of planned posts that are held.
 
+- **Q58.208a After a person's *send it again* (found by TPO12, 25 December 2026; it narrows design part 58 section 6).** The first sending may still appear late, so the sender looks before EVERY try, not only the first, and stops when the look cannot be read or shows a post of ours. A refusal, a 429 or a 401 of the second sending, and the end of its tries, leave the target `unsure`, never `refused` or `waiting`. Histories to take over: `packages/posts-wire-google/test/caller.test.ts`, `[send again]`.
+
 ## KPIs of this track
 
 | KPI | Measures | Target | Command |
