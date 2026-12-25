@@ -492,6 +492,39 @@ export interface TimelineAccess {
   edit(id: string, body: string): Promise<TimelineEntry>;
   remove(id: string): Promise<void>;
 }
+
+/**
+ * One version of a record, as `records.history` gives it: who changed which field, and when.
+ * `changes` holds only fields the reader may see now, by field id, each as `[old, new]`; null is
+ * an empty value.
+ */
+export interface HistoryEntry {
+  /** The record's version after the change; it names the entry within its record. */
+  version: number;
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: support made the change (the person is not named); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: Record<string, [FieldValue | null, FieldValue | null]>;
+  /** What made the change when it was not made on this record itself. */
+  cause?: { kind: 'link' | 'number'; typeId?: string; recordId?: string };
+}
+/** The loaded pages of a record's history, newest first. */
+export interface HistoryState {
+  entries: HistoryEntry[];
+  /** True until the first page is there or refused; a further page or a refetch leaves it false. */
+  isLoading: boolean;
+  /**
+   * Why the last read failed. The entries read before it stay, except when the user may not read
+   * the record any more or it is gone (`NOT_FOUND`, `FORBIDDEN`): then there are none.
+   */
+  error: BlockDataError | null;
+  /** True when a further page exists. */
+  hasMore: boolean;
+  /** Loads the next page; does nothing when there is none. */
+  loadMore(): void;
+  refetch(): void;
+}
 /** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
 export interface PrintPaper {
   widthMm: number;
@@ -681,6 +714,11 @@ export interface BlockRuntime {
   people?: PeopleLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
   timeline?: TimelineAccess;
+  /**
+   * Who changed which field of a record and when; absent without the feature `records.history` or
+   * its client. A null id reads nothing.
+   */
+  useRecordHistory?(typeId: string, id: string | null): HistoryState;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
@@ -911,6 +949,18 @@ export function useTimeline(
     remove: timeline.remove,
     available: true,
   };
+}
+/**
+ * Who changed which field of a record and when, newest first, page by page; a null `id` reads
+ * nothing. `null` when the runtime offers no history (the tenant does not have `records.history`).
+ * The tenant may gain or lose that key while a block is on screen, and the hooks behind the member
+ * come and go with it: a block whose own feature is another key calls this in a component of its
+ * own, with `useBlockRuntime().useRecordHistory !== undefined` in its `key`.
+ */
+export function useRecordHistory(typeId: string, id: string | null): HistoryState | null {
+  const runtime = useBlockRuntime('useRecordHistory');
+  // The member never changes within one runtime, so its hooks run on every render or on none.
+  return runtime.useRecordHistory ? runtime.useRecordHistory(typeId, id) : null;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

@@ -77,6 +77,16 @@ const SAMPLES: Record<string, Settings> = {
     weekStart: 'locale',
     allowMove: true,
   },
+  timeline: {
+    typeId: TYPE,
+    recordId: { var: 'page.item' },
+    title: { en: 'Activity' },
+    comments: true,
+    changes: true,
+    events: true,
+    compose: true,
+    pageSize: 25,
+  },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -126,6 +136,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
   },
+  timeline: async (h) => {
+    await setValue(byLabel(h, 'Entries shown'), '5');
+    return (s) => s.pageSize;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -139,6 +153,7 @@ const EXPECTED: Record<string, unknown> = {
   button: 'outline',
   chat: { en: 'Ask me' },
   calendar: 'week',
+  timeline: 5,
 };
 
 interface Seen {

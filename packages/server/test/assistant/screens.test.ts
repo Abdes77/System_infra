@@ -238,8 +238,19 @@ describe('screen references', () => {
     }
   });
 
-  it('refuses a page variable and leaves the ids of tabs to the server', () => {
-    expect(SCREEN_REFS.detail['recordId.var']).toEqual({ is: 'refused' });
+  it('refuses a saved view, a page variable, a delete button and the feature of a tab, and nothing else', () => {
+    expect(all.filter((l) => l.ref.is === 'refused').map((l) => l.name)).toEqual([
+      'figure viewId',
+      'chart viewId',
+      'list viewId',
+      'board viewId',
+      'detail recordId.var',
+      'detail showDelete',
+      'tabs tabs[].feature',
+    ]);
+  });
+
+  it('leaves the ids of tabs to the server', () => {
     expect(SCREEN_REFS.tabs['tabs[].id']).toEqual({ is: 'made', as: 'tab' });
     expect(SCREEN_REFS.tabs.variable).toEqual({ is: 'made', as: 'variable' });
   });
@@ -884,6 +895,33 @@ describe('checkScreen', () => {
     // Whether it can be read is not said here: an invented one passes like an unreadable one.
     accepted(check(detail({ value: newId() })));
     accepted(checkScreen(contextOf('conditional'), detail({ value: RECORD.jobOther })));
+  });
+
+  it('refuses a delete button, switched on or off, for whoever may delete', () => {
+    for (const value of [true, false, 'my secret']) {
+      expect(issues(plant('detail', 'showDelete', value))).toEqual([
+        ['root.settings.showDelete', 'settings'],
+      ]);
+    }
+    // Below another block as well, and beside the other switch of the block, which stays allowed.
+    const below = plant('detail', 'showDelete', true).root;
+    expect(issues(draft('text', { text: {} }, { children: [below] }))).toEqual([
+      ['root.children.0.settings.showDelete', 'settings'],
+    ]);
+    accepted(check(plant('detail', 'showPdf', true)));
+  });
+
+  it('refuses the feature of a tab, one that is on too, without repeating it', () => {
+    for (const value of [WORLD.features[0], 'my secret', '']) {
+      const input = plant('tabs', 'tabs[].feature', value);
+      expect(issues(input)).toEqual([['root.settings.tabs.0.feature', 'settings']]);
+    }
+    const tabs = [
+      { id: 'a', label: { en: 'A' } },
+      { id: 'b', label: { en: 'B' }, feature: 'core' },
+    ];
+    accepted(check(draft('tabs', { tabs: tabs.slice(0, 1) })));
+    expect(issues(draft('tabs', { tabs }))).toEqual([['root.settings.tabs.1.feature', 'settings']]);
   });
 
   // ---------- 6. references ----------
@@ -1866,6 +1904,26 @@ describe('trimScreen', () => {
     await gives([input], input, 0);
   });
 
+  it('the text of the create button is free text: dropText takes it, a cut without it does not', async () => {
+    const createLabel = { en: 'My secret', nl: 'Geheim' };
+    const { screen } = await gives([list({ createLabel }), 'full', BARE], list(), 0);
+    expect(screen?.root.settings).not.toHaveProperty('createLabel');
+    expect(JSON.stringify(screen)).not.toMatch(/secret|geheim/i);
+    await gives([list({ createLabel })], list({ createLabel }), 0);
+  });
+
+  it('a stored block with a delete button, and tabs with a feature, go', async () => {
+    const detail = oneJob(RECORD.jobOwn);
+    Object.assign(detail.root.settings as Settings, { showDelete: true });
+    const [first] = (tabs({ a: [figure()] }).root.settings as { tabs: Settings[] }).tabs;
+    const featured = tabs({ a: [figure()] });
+    Object.assign(featured.root.settings as Settings, { tabs: [{ ...first, feature: 'core' }] });
+    for (const options of BOTH) {
+      await gives([detail, 'full', options], null, 1);
+      await gives([featured, 'full', options], null, 1);
+    }
+  });
+
   it('dropText takes a text block, by the rule of containers when it holds something', async () => {
     await gives([shut(), 'full', BARE], null, 1);
     await gives([over(figure()), 'full', BARE], container(figure()), 1);
@@ -2597,7 +2655,7 @@ describe('screen tools', () => {
       const noise = [...names].filter((n) => n.startsWith('x-') || n === '$schema');
       expect(noise, type).toEqual([]);
       const left = leavesOf(settings as Schema).map((l) => l.path);
-      const untold = ['variable', 'recordId.var', 'viewId'];
+      const untold = ['variable', 'recordId.var', 'viewId', 'showDelete', 'tabs[].feature'];
       const wanted = Object.keys(SCREEN_REFS[type]).filter((path) => !untold.includes(path));
       expect(new Set(left), type).toEqual(new Set(wanted));
     }

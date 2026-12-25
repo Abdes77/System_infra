@@ -47,6 +47,7 @@ import {
   useView,
 } from '../../hooks.ts';
 import { listWithView } from '../view.ts';
+import { CreateButton } from './CreateButton.tsx';
 import { CsvTools } from './CsvTools.tsx';
 import { FilterEditor } from './FilterEditor.tsx';
 import {
@@ -99,6 +100,7 @@ function Cell({ row, field, read }: { row: RecordRow; field: ListField; read: bo
       value={cellValue(row, field)}
       entry={computed.entry(row.id, field.ref)}
       loading={read && computed.loading}
+      choiceAs="badge"
     />
   );
 }
@@ -274,7 +276,6 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
             <Button
               type="button"
               variant="outline"
-              size="sm"
               aria-expanded={filterOpen}
               onClick={() => setFilterOpen((o) => !o)}
             >
@@ -292,11 +293,7 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
               canImport={canImport}
             />
           ) : null}
-          {canCreate ? (
-            <Button type="button" size="sm" className="ms-auto" onClick={() => emit('create')}>
-              {t('newRecord')}
-            </Button>
-          ) : null}
+          {canCreate ? <CreateButton label={settings.createLabel} emit={emit} /> : null}
         </div>
       ) : null}
       {settings.userFilter && filterOpen ? (

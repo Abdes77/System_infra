@@ -86,6 +86,20 @@
         "title": "Users may filter",
         "x-label": "records:list.settings.userFilter",
         "type": "boolean"
+      },
+      "createLabel": {
+        "title": "Text of the create button",
+        "x-label": "records:list.settings.createLabel",
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 35
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 200
+        }
       }
     },
     "required": ["typeId", "columns"]

@@ -14,7 +14,7 @@ export const CALENDAR_MAX_PAGES = 5;
 
 export type DateKind = 'date' | 'dateTime';
 
-/** A source the user can show: its type and start field are visible. */
+/** A source the user can show: its records may be read, its type and start field are visible. */
 export interface VisibleSource {
   /** The index of the source in the settings. */
   index: number;
@@ -31,7 +31,11 @@ export interface VisibleSource {
 
 const isDateKind = (type: string): type is DateKind => type === 'date' || type === 'dateTime';
 
-/** The sources whose type and start field are among the record types the user sees. */
+/**
+ * The sources whose type and start field are among the record types the user sees. A type he may
+ * not read is among them when another action is allowed (create, for example): its source is left
+ * out, because its records would only be refused.
+ */
 export function visibleSources(
   settings: CalendarSettings,
   recordTypes: readonly ResolvedRecordType[],
@@ -40,7 +44,7 @@ export function visibleSources(
   settings.sources.forEach((source, index) => {
     const type = recordTypes.find((t) => t.id === source.typeId);
     const start = type?.fields.find((f) => f.id === source.startFieldId);
-    if (!type || !start || !isDateKind(start.type)) return;
+    if (!type?.access.read.allow || !start || !isDateKind(start.type)) return;
     const fieldOf = (id: string | undefined) =>
       id === undefined ? undefined : type.fields.find((f) => f.id === id);
     const end = fieldOf(source.endFieldId);

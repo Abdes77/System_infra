@@ -1,6 +1,7 @@
 // The display of one stored value, whatever the field type.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
+import { Badge } from '@erp/ui';
 import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
 import {
   formatDate,
@@ -14,6 +15,8 @@ export interface FieldValueProps {
   field: WidgetField;
   /** The stored value; `null` or `undefined` when the field has none. */
   value: StoredValue | null | undefined;
+  /** How a `choice` shows: as text, or as a badge (detail and list). */
+  choiceAs?: 'text' | 'badge';
 }
 
 function ReferenceValue({ typeId, id }: { typeId: string; id: string }) {
@@ -33,7 +36,7 @@ function isMoney(v: unknown): v is { amount: number; currency: string } {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && 'amount' in v;
 }
 
-export function FieldValue({ field, value }: FieldValueProps) {
+export function FieldValue({ field, value, choiceAs = 'text' }: FieldValueProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const people = hasPeople();
@@ -92,7 +95,13 @@ export function FieldValue({ field, value }: FieldValueProps) {
     case 'boolean':
       return <span {...attrs}>{value === true ? t('field.yes') : t('field.no')}</span>;
     case 'choice':
-      return <span {...attrs}>{optionLabel(String(value))}</span>;
+      return choiceAs === 'badge' ? (
+        <Badge {...attrs} variant="secondary">
+          {optionLabel(String(value))}
+        </Badge>
+      ) : (
+        <span {...attrs}>{optionLabel(String(value))}</span>
+      );
     case 'multiChoice':
       return (
         <span {...attrs} className="inline-flex flex-wrap gap-1">

@@ -421,7 +421,9 @@ describe('AnswerScreen', () => {
 
   it('offers no way to change a record to a person who may do all of it on a page', async () => {
     const offers = (host: Element) => ({
-      buttons: words(host, 'button').filter((w) => /New record|Import|Edit|PDF/.test(w ?? '')),
+      buttons: words(host, 'button').filter((w) =>
+        /New job|New record|Import|Edit|PDF/.test(w ?? ''),
+      ),
       movable: all(host, '[data-draggable]').length,
     });
     const onPage: Record<string, ReturnType<typeof offers>> = {};
@@ -434,7 +436,7 @@ describe('AnswerScreen', () => {
     }
     app = undefined;
     expect(onPage).toMatchObject({
-      list: { buttons: ['Import', 'New record'] },
+      list: { buttons: ['Import', 'New job'] },
       board: { movable: 1 },
     });
     expect(onPage.calendar?.movable).toBeGreaterThan(0);

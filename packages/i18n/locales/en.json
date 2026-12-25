@@ -403,7 +403,8 @@
         "dir": "Direction",
         "pageSize": "Rows per page",
         "userFilter": "Users may filter",
-        "viewId": "Saved view"
+        "viewId": "Saved view",
+        "createLabel": "Text of the create button"
       },
       "system": {
         "id": "Id",
@@ -539,12 +540,22 @@
         "defaultFrom": "Value from",
         "defaultValue": "Value",
         "defaultVar": "Page variable",
-        "defaultPayload": "Member of the payload"
+        "defaultPayload": "Member of the payload",
+        "copyFrom": "Values from other records",
+        "copyTypeId": "Record type to copy from",
+        "copyRecordId": "Record to copy from",
+        "copyFields": "Copied fields",
+        "copyFromField": "Field of that record",
+        "copyToField": "Id of the field to fill"
       },
       "fieldsShown": "Shown: {{names}}",
       "fieldsHidden": "Hidden: {{names}}",
       "ruleFailed": "A rule of this record type does not hold, so the record was not saved.",
-      "ruleError": "This rule could not be checked, so the record was not saved: {{message}}"
+      "ruleError": "This rule could not be checked, so the record was not saved: {{message}}",
+      "waiting": "Waiting for the currency…",
+      "noCurrency": "The currency of this workspace could not be loaded, so nothing was saved. Your input is kept; try again in a moment.",
+      "enterAgain": "Amounts are entered in {{currency}} here. Check this amount and enter it again.",
+      "requiredNote": "Fields marked * are required."
     },
     "detail": {
       "unavailable": "This view is not available.",
@@ -563,7 +574,23 @@
         "sections": "Sections",
         "sectionTitle": "Section title",
         "fields": "Fields",
-        "field": "Field"
+        "field": "Field",
+        "showDelete": "Show delete button"
+      },
+      "delete": "Delete",
+      "deleteTitle": "Delete {{label}}?",
+      "deleteWarning": "This cannot be undone here.",
+      "deleteCancel": "Cancel",
+      "deleting": "Deleting…",
+      "deleteWaiting": "No connection. The record is deleted as soon as the connection is back.",
+      "deleted": "Deleted.",
+      "deleteRefused": {
+        "referenced": "Other records still point at this one, so it cannot be deleted.",
+        "changed": "The record changed. Look at it again before you delete it.",
+        "forbidden": "You may not delete this record.",
+        "notFound": "This record does not exist any more, or you may not see it.",
+        "offline": "No answer from the server. Check the connection and try again.",
+        "other": "The record could not be deleted. Try again."
       }
     },
     "text": {
@@ -576,7 +603,8 @@
         "tabs": "Tabs",
         "tabId": "Tab id",
         "label": "Label",
-        "variable": "Variable"
+        "variable": "Variable",
+        "feature": "Feature"
       }
     },
     "screen": {
@@ -969,6 +997,45 @@
     "view": {
       "unavailable": "This view is not available to you",
       "tooComplex": "The filter of this view and the filter of this block are too large together."
+    },
+    "timeline": {
+      "title": "Latest activity",
+      "loading": "Loading…",
+      "empty": "Nothing has happened yet.",
+      "failed": {
+        "comments": "The comments could not be loaded.",
+        "events": "The events could not be loaded.",
+        "changes": "The changes of the record could not be loaded."
+      },
+      "retry": "Try again",
+      "loadMore": "Load more",
+      "edited": "edited",
+      "inReply": "in reply to a comment",
+      "deleted": "This comment was deleted",
+      "actor": {
+        "staff": "Support",
+        "system": "The system"
+      },
+      "changed": "{{name}} changed {{fields}}",
+      "record": {
+        "create": "{{name}} created the record",
+        "update": "{{name}} changed the record",
+        "delete": "{{name}} deleted the record"
+      },
+      "before": "before:",
+      "after": "now:",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "title": "Title",
+        "comments": "Show comments",
+        "changes": "Show field changes",
+        "events": "Show events",
+        "compose": "People can write comments",
+        "pageSize": "Entries shown"
+      }
     }
   },
   "builder": {
@@ -1163,7 +1230,8 @@
         "tabs": "Tabs",
         "button": "Button",
         "chat": "Chat",
-        "calendar": "Calendar"
+        "calendar": "Calendar",
+        "timeline": "Timeline"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {

@@ -60,6 +60,10 @@ export const listSettings = z
       .meta(label('sort', 'Sort', { 'x-from-view': 'sort' })),
     pageSize: z.number().int().min(1).max(200).default(25).meta(label('pageSize', 'Rows per page')),
     userFilter: z.boolean().default(true).meta(label('userFilter', 'Users may filter')),
+    createLabel: z
+      .record(z.string().min(1).max(35), z.string().max(200))
+      .optional()
+      .meta(label('createLabel', 'Text of the create button')),
     viewId: z
       .string()
       .regex(UUID)

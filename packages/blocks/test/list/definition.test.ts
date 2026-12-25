@@ -68,6 +68,16 @@ describe('list block definition', () => {
     expect(listBlock.settings.safeParse({ ...minimal, filter: pageItem }).success).toBe(true);
   });
 
+  it('takes an optional text of the create button as a language map', () => {
+    const named = { ...minimal, createLabel: { en: 'New quote' } };
+    expect(listBlock.settings.parse(named).createLabel).toEqual({ en: 'New quote' });
+    expect(listBlock.settings.parse(minimal)).not.toHaveProperty('createLabel');
+    expect(listBlock.settings.safeParse({ ...minimal, createLabel: 'New quote' }).success).toBe(
+      false,
+    );
+    expect(listBlock.version).toBe(2);
+  });
+
   it('labels every setting for the generated form', () => {
     const schema = settingsJsonSchema(listBlock) as {
       properties: Record<string, Record<string, unknown>>;

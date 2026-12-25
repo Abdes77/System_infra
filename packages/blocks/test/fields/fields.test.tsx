@@ -106,6 +106,30 @@ describe('FieldValue: display of a stored value', () => {
     );
     expect(text(host)).toBe(want);
   });
+  it('shows a choice as plain text unless a badge is asked for', async () => {
+    const host = await show(<FieldValue field={f('choice', { options })} value="b" />);
+    expect(host.querySelector('[data-slot="badge"], [data-variant]')).toBeNull();
+    expect(host.querySelector('span[data-slot="field-value"]')?.textContent).toBe('Beta');
+  });
+  it('shows a choice as a secondary badge with the attributes of the text', async () => {
+    const field = f('choice', { options });
+    const host = await show(<FieldValue field={field} value="b" choiceAs="badge" />);
+    const badge = host.querySelector('[data-variant="secondary"]');
+    expect(badge?.getAttribute('data-slot')).toBe('field-value');
+    expect(badge?.getAttribute('data-type')).toBe('choice');
+    expect(badge?.textContent).toBe('Beta');
+  });
+  it('shows an empty choice as empty, never as a badge', async () => {
+    const field = f('choice', { options });
+    const host = await show(<FieldValue field={field} value={null} choiceAs="badge" />);
+    expect(host.querySelector('[data-variant]')).toBeNull();
+    expect(host.querySelector('[data-empty]')?.textContent).toBe('—');
+  });
+  it('leaves the markup of a money value as it was', async () => {
+    const money = { amount: 1234, currency: 'EUR' };
+    const host = await show(<FieldValue field={f('money')} value={money} choiceAs="badge" />);
+    expect(host.innerHTML).toBe('<span data-slot="field-value" data-type="money">€12.34</span>');
+  });
   it('links email, phone and url', async () => {
     const host = await show(
       <>

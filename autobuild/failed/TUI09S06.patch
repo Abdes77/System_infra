@@ -1,0 +1,775 @@
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 238c90786..e57c212e9 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -484,6 +484,36 @@ export interface TimelineAccess {
+   edit(id: string, body: string): Promise<TimelineEntry>;
+   remove(id: string): Promise<void>;
+ }
++
++/**
++ * One version of a record, as `records.history` gives it: who changed which field, and when.
++ * `changes` holds only fields the reader may see now, by field id, each as `[old, new]`; null is
++ * an empty value.
++ */
++export interface HistoryEntry {
++  /** The record's version after the change; it names the entry within its record. */
++  version: number;
++  at: string;
++  action: 'create' | 'update' | 'delete';
++  /** `staff`: support made the change (the person is not named); `system`: neither a user nor staff. */
++  actor: { userId: string | null; staff: boolean; system: boolean };
++  changes: Record<string, [FieldValue | null, FieldValue | null]>;
++  /** What made the change when it was not made on this record itself. */
++  cause?: { kind: 'link' | 'number'; typeId?: string; recordId?: string };
++}
++/** The loaded pages of a record's history, newest first. */
++export interface HistoryState {
++  entries: HistoryEntry[];
++  /** True until the first page is there or refused; a further page or a refetch leaves it false. */
++  isLoading: boolean;
++  /** Why the last read failed; the entries read before it stay. */
++  error: BlockDataError | null;
++  /** True when a further page exists. */
++  hasMore: boolean;
++  /** Loads the next page; does nothing when there is none. */
++  loadMore(): void;
++  refetch(): void;
++}
+ /** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
+ export interface PrintPaper {
+   widthMm: number;
+@@ -673,6 +703,11 @@ export interface BlockRuntime {
+   people?: PeopleLookup;
+   /** Comments and activity of a record; absent without the feature `records.comments`. */
+   timeline?: TimelineAccess;
++  /**
++   * Who changed which field of a record and when; absent without the feature `records.history` or
++   * its client. A null id reads nothing.
++   */
++  useRecordHistory?(typeId: string, id: string | null): HistoryState;
+   /** Print templates and files; absent without the feature `print.templates` or its client. */
+   print?: PrintRuntime;
+   /** Exports of a report page; absent without the feature `reports.export` or its client. */
+@@ -904,6 +939,18 @@ export function useTimeline(
+     available: true,
+   };
+ }
++/**
++ * Who changed which field of a record and when, newest first, page by page; a null `id` reads
++ * nothing. `null` when the runtime offers no history (the tenant does not have `records.history`).
++ * The tenant may gain or lose that key while a block is on screen, and the hooks behind the member
++ * come and go with it: a block whose own feature is another key calls this in a component of its
++ * own, with `useBlockRuntime().useRecordHistory !== undefined` in its `key`.
++ */
++export function useRecordHistory(typeId: string, id: string | null): HistoryState | null {
++  const runtime = useBlockRuntime('useRecordHistory');
++  // The member never changes within one runtime, so its hooks run on every render or on none.
++  return runtime.useRecordHistory ? runtime.useRecordHistory(typeId, id) : null;
++}
+ /** Page parameters, variables, user and the visible record types. */
+ export function usePageScope(): PageScope {
+   return useBlockRuntime('usePageScope').usePageScope();
+diff --git a/packages/blocks/test/record-history.test.tsx b/packages/blocks/test/record-history.test.tsx
+new file mode 100644
+index 000000000..9b7807dc0
+--- /dev/null
++++ b/packages/blocks/test/record-history.test.tsx
+@@ -0,0 +1,65 @@
++// `useRecordHistory()`: null without `BlockRuntime.useRecordHistory`, otherwise the runtime's
++// history of the record, unchanged.
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { describe, expect, it, vi } from 'vitest';
++import {
++  type BlockRuntime,
++  BlockRuntimeContext,
++  type HistoryState,
++  useRecordHistory,
++} from '../src';
++import { fakeRuntime } from './contract/helpers.tsx';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++function render(runtime: BlockRuntime, id: string | null): (HistoryState | null)[] {
++  const seen: (HistoryState | null)[] = [];
++  const Probe = () => {
++    seen.push(useRecordHistory('task', id));
++    return null;
++  };
++  const root = createRoot(document.createElement('div'));
++  act(() =>
++    root.render(
++      <BlockRuntimeContext.Provider value={runtime}>
++        <Probe />
++      </BlockRuntimeContext.Provider>,
++    ),
++  );
++  act(() => root.unmount());
++  return seen;
++}
++
++describe('useRecordHistory', () => {
++  it('is null when the runtime has no history, whatever the features say', () => {
++    expect(render(fakeRuntime(['core']), 'a')).toEqual([null]);
++    expect(render(fakeRuntime(['core', 'records.history']), 'a')).toEqual([null]);
++  });
++
++  it('gives what the runtime gives, for the type and id asked', () => {
++    const state: HistoryState = {
++      entries: [
++        {
++          version: 2,
++          at: '2026-12-01T12:00:00.000Z',
++          action: 'update',
++          actor: { userId: 'u1', staff: false, system: false },
++          changes: { title: ['Old', null] },
++          cause: { kind: 'link', typeId: 'project', recordId: 'p1' },
++        },
++      ],
++      isLoading: false,
++      error: null,
++      hasMore: true,
++      loadMore: vi.fn(),
++      refetch: vi.fn(),
++    };
++    const member = vi.fn(() => state);
++    const runtime: BlockRuntime = { ...fakeRuntime(['core']), useRecordHistory: member };
++    expect(render(runtime, 'a')[0]).toBe(state);
++    expect(member).toHaveBeenLastCalledWith('task', 'a');
++    render(runtime, null);
++    expect(member).toHaveBeenLastCalledWith('task', null);
++  });
++});
+diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
+index 9cfffd510..072462956 100644
+--- a/packages/runtime/src/data/RuntimeDataProvider.tsx
++++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
+@@ -3,7 +3,8 @@
+ // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
+ // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
+ // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
+-// `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
++// `records.comments` also a record's timeline (`timeline.ts`); with `records.history` in its client
++// and that feature the history of a record (`history.ts`); with `print.*` the printing of
+ // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+ // `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
+ // ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
+@@ -22,6 +23,7 @@ import {
+   type BlockRuntime,
+   BlockRuntimeContext,
+   type CsvTransfer,
++  type HistoryState,
+   type LabelsState,
+   type MoneyRates,
+   type MoneyState,
+@@ -97,6 +99,7 @@ import {
+ } from './errors.ts';
+ import { startFeed } from './feed.ts';
+ import { createFormulasAccess, type FormulasApi } from './formulas.ts';
++import { historyOptions, historyState } from './history.ts';
+ import {
+   labelsKey,
+   listKey,
+@@ -148,10 +151,15 @@ type RecordsClient = ContractRouterClient<TenantContract>['records'];
+  * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+  */
+ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
++/**
++ * The procedures a client may leave out: the import job, and `history` (feature
++ * `records.history`), without which the runtime offers no history of a record.
++ */
++type OptionalRecords = JobImport | 'history';
+ 
+ /** The part of the tenant API the data layer calls. */
+ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+-  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
++  records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
+   /**
+    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
+    * user's stored conversations (feature `ai.history`; offered only when the client has all four)
+@@ -862,6 +870,17 @@ function useTimelineImpl(
+   );
+ }
+ 
++function useRecordHistoryImpl(typeId: string, id: string | null): HistoryState {
++  const { api, tenantId } = useData();
++  const q = useInfiniteQuery({
++    ...historyOptions(api.records, tenantId, typeId, id ?? ''),
++    enabled: id !== null,
++  });
++  const { data } = q;
++  const entries = useMemo(() => data?.pages.flatMap((p) => p.entries) ?? [], [data]);
++  return historyState(q, entries, id !== null);
++}
++
+ // ---------- changes ----------
+ 
+ interface MutationContext {
+@@ -1424,6 +1443,9 @@ function MeGate({
+         : undefined,
+     [hasTimeline, comments, client, tenantId, userId, userName],
+   );
++  // A record's history exists for a tenant with `records.history` whose client can call it.
++  const hasRecordHistory =
++    (features?.includes('records.history') ?? false) && api.records.history !== undefined;
+   // Plans and computed values exist when the client can call `formulas.plans` and
+   // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
+   // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
+@@ -1468,6 +1490,7 @@ function MeGate({
+             ...(csv ? { csv } : {}),
+             ...(hasPeopleList ? { people: peopleLookup } : {}),
+             ...(timeline ? { timeline } : {}),
++            ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
+             ...(printer ? { print: printer } : {}),
+             ...(reporter ? { reports: reporter } : {}),
+             ...(formulasAccess ? { formulas: formulasAccess } : {}),
+@@ -1517,6 +1540,7 @@ function MeGate({
+       asker,
+       hasPeopleList,
+       timeline,
++      hasRecordHistory,
+       printer,
+       formulasAccess,
+       reporter,
+diff --git a/packages/runtime/src/data/history.ts b/packages/runtime/src/data/history.ts
+new file mode 100644
+index 000000000..4c295b9a3
+--- /dev/null
++++ b/packages/runtime/src/data/history.ts
+@@ -0,0 +1,84 @@
++// The history of a record in the data layer: the infinite query of `records.history` behind
++// `useRecordHistory` of `@erp/blocks`. Read only: a save of the record changes it on the server,
++// and its key is under the record type's, so whatever re-reads the type re-reads it.
++import type { HistoryEntry, HistoryState } from '@erp/blocks';
++import { infiniteQueryOptions } from '@tanstack/react-query';
++import { toDataError } from './errors.ts';
++import { historyKey } from './keys.ts';
++import type { RuntimeApi } from './RuntimeDataProvider.tsx';
++
++type HistoryRecords = Pick<RuntimeApi['records'], 'history'>;
++type HistoryOutput = Awaited<ReturnType<NonNullable<HistoryRecords['history']>>>;
++
++// The entry of the contract's `records.history` and the `HistoryEntry` of `@erp/blocks` are one
++// type: `pnpm typecheck` fails on a drift, an optional member that only one of them has included
++// (which being assignable both ways would let through).
++type Same<A, B> =
++  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
++/** `T` written out member by member, so that an interface and an inferred type compare alike. */
++type Plain<T> = T extends object ? { [K in keyof T]: Plain<T[K]> } : T;
++export const HISTORY_ENTRY_MATCHES_CONTRACT: Same<
++  Plain<HistoryEntry>,
++  Plain<HistoryOutput['entries'][number]>
++> = true;
++
++/** Entries of one page. */
++export const HISTORY_PAGE = 25;
++
++export const historyOptions = (
++  records: HistoryRecords,
++  tenantId: string,
++  typeId: string,
++  id: string,
++) =>
++  infiniteQueryOptions({
++    queryKey: historyKey(tenantId, typeId, id),
++    initialPageParam: undefined as string | undefined,
++    queryFn: ({ pageParam }): Promise<HistoryOutput> => {
++      if (!records.history) throw new Error('records.history is not in the client');
++      return records.history({
++        typeId,
++        id,
++        limit: HISTORY_PAGE,
++        ...(pageParam ? { cursor: pageParam } : {}),
++      });
++    },
++    getNextPageParam: (last) => last.nextCursor,
++  });
++
++/** What a null id gives: nothing is read, and the calls do nothing. */
++const NOTHING: HistoryState = Object.freeze({
++  entries: [],
++  isLoading: false,
++  error: null,
++  hasMore: false,
++  loadMore: () => {},
++  refetch: () => {},
++}) as HistoryState;
++
++/** The state a block sees from the infinite query's result; `reading` is false for a null id. */
++export function historyState(
++  q: {
++    isPending: boolean;
++    error: unknown;
++    hasNextPage: boolean;
++    isFetchingNextPage: boolean;
++    fetchNextPage(): Promise<unknown>;
++    refetch(): Promise<unknown>;
++  },
++  entries: HistoryEntry[],
++  reading: boolean,
++): HistoryState {
++  if (!reading) return NOTHING;
++  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
++  return {
++    entries,
++    isLoading: q.isPending,
++    error: q.error ? toDataError(q.error) : null,
++    hasMore: hasNextPage,
++    loadMore: () => {
++      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
++    },
++    refetch: () => void refetch(),
++  };
++}
+diff --git a/packages/runtime/src/data/keys.ts b/packages/runtime/src/data/keys.ts
+index 47373a622..7aa43d687 100644
+--- a/packages/runtime/src/data/keys.ts
++++ b/packages/runtime/src/data/keys.ts
+@@ -23,6 +23,14 @@ export const recordKey = (tenantId: string, typeId: string, id: string) =>
+ export const recordPrefix = (tenantId: string, typeId: string) =>
+   [...typeKey(tenantId, typeId), 'record'] as const;
+ 
++/**
++ * The history of one record (`records.history`, an infinite query). Under the type's key, so a
++ * save, the change feed or a re-read of the type refreshes it; its sixth member keeps it out of
++ * the device copy, which stores keys of five only (`shapeOf` of `device/persist.ts`).
++ */
++export const historyKey = (tenantId: string, typeId: string, id: string) =>
++  [...typeKey(tenantId, typeId), 'history', id, 'pages'] as const;
++
+ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
+   [
+     ...typeKey(tenantId, q.typeId),
+diff --git a/packages/runtime/test/data/helpers.tsx b/packages/runtime/test/data/helpers.tsx
+index 5bad707d5..33be6c831 100644
+--- a/packages/runtime/test/data/helpers.tsx
++++ b/packages/runtime/test/data/helpers.tsx
+@@ -1,4 +1,4 @@
+-import type { BlockRuntime, TimelineEntry } from '@erp/blocks';
++import type { BlockRuntime, HistoryEntry, TimelineEntry } from '@erp/blocks';
+ import { useAction, useLabels, useRecord, useRecords, useTotals } from '@erp/blocks';
+ import type { RecordRow } from '@erp/records/model';
+ import type { QueryClient } from '@tanstack/react-query';
+@@ -250,6 +250,41 @@ export function fakeComments(entries: TimelineEntry[] = []) {
+   return { comments: { list, create, edit, remove }, list, create, edit, remove };
+ }
+ 
++/** One version of a record, as `records.history` gives it: `title` changed. */
++export const version = (n: number, over: Partial<HistoryEntry> = {}): HistoryEntry => ({
++  version: n,
++  at: new Date(Date.parse('2026-12-01T12:00:00.000Z') + n * 60_000).toISOString(),
++  action: n === 1 ? 'create' : 'update',
++  actor: { userId: 'u2', staff: false, system: false },
++  changes: { title: [n === 1 ? null : `Title ${n - 1}`, `Title ${n}`] },
++  ...over,
++});
++
++/**
++ * A fake of `records.history` over one record's versions (newest first): pages with the index of
++ * the next entry as the cursor, and no `nextCursor` on the last page, as the server does.
++ */
++export function fakeHistory(entries: HistoryEntry[]) {
++  return vi.fn(
++    async (input: {
++      typeId: string;
++      id: string;
++      cursor?: string;
++      limit?: number;
++    }): Promise<{
++      entries: HistoryEntry[];
++      nextCursor?: string;
++    }> => {
++      const from = input.cursor ? Number(input.cursor) : 0;
++      const to = from + (input.limit ?? 25);
++      return {
++        entries: entries.slice(from, to),
++        ...(to < entries.length ? { nextCursor: String(to) } : {}),
++      };
++    },
++  );
++}
++
+ /** A built document as `print.preview` answers it. */
+ export const previewDoc = (title = 'Invoice A') => ({
+   html: `<h1>${title}</h1>`,
+diff --git a/packages/runtime/test/history.test.tsx b/packages/runtime/test/history.test.tsx
+new file mode 100644
+index 000000000..5cc13d57d
+--- /dev/null
++++ b/packages/runtime/test/history.test.tsx
+@@ -0,0 +1,374 @@
++// The history of a record in the data layer (step TUI09S06): the runtime's `useRecordHistory`
++// exists with the feature `records.history` and `records.history` in the client; it pages the
++// procedure under the record type's key, so a save or the change feed refreshes it, and the
++// device copy never stores it.
++import {
++  type BlockRuntime,
++  type HistoryEntry,
++  useAction,
++  useBlockRuntime,
++  useRecordHistory,
++} from '@erp/blocks';
++import { QueryClient } from '@tanstack/react-query';
++import { act } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { createFeedAnswers } from '../src/data/feed.ts';
++import { historyKey, recordKey, typeKey } from '../src/data/keys.ts';
++import {
++  type DeviceStore,
++  importDeviceKey,
++  openDeviceStore,
++  PERSIST_INTERVAL_MS,
++  type PersistRules,
++  persistQueries,
++  type RuntimeApi,
++  wipeAllDeviceCopies,
++} from '../src/index.ts';
++import {
++  deferred,
++  FakeApiError,
++  fakeApi,
++  fakeHistory,
++  flush,
++  type Mounted,
++  meOf,
++  mountRuntime,
++  row,
++  tick,
++  version,
++} from './data/helpers.tsx';
++import { rawKey } from './device/fake-idb.ts';
++
++const TYPE = 'task';
++const RECORD = 'rec-1';
++const FEATURES = ['core', 'records.history'];
++
++type Seen = ReturnType<typeof useRecordHistory>;
++let mounted: Mounted | undefined;
++let runtime: BlockRuntime | undefined;
++let action: ReturnType<typeof useAction> | undefined;
++/** What every render saw, the last one at the end. */
++let renders: Seen[] = [];
++
++function Probe({ id = RECORD }: { id?: string | null }) {
++  runtime = useBlockRuntime();
++  action = useAction();
++  renders.push(useRecordHistory(TYPE, id));
++  return null;
++}
++
++/**
++ * The probe in a component of its own per presence of the history, as a block must do that stays on
++ * screen when the tenant gains or loses the key: the hooks behind the member come and go with it.
++ */
++function KeyedProbe() {
++  return <Probe key={String(useBlockRuntime().useRecordHistory !== undefined)} />;
++}
++
++function hist(): NonNullable<Seen> {
++  const last = renders.at(-1);
++  if (!last) throw new Error('the runtime offers no history');
++  return last;
++}
++const versions = () => hist().entries.map((e) => e.version);
++
++/** Versions `n` to 1, newest first. */
++const entries = (n: number): HistoryEntry[] => Array.from({ length: n }, (_, k) => version(n - k));
++const down = (from: number, to: number) =>
++  Array.from({ length: from - to + 1 }, (_, k) => from - k);
++
++function withHistory(list: HistoryEntry[] = entries(3), features: string[] = FEATURES) {
++  const fake = fakeApi([row(RECORD, { title: 'A' })]);
++  fake.me.mockImplementation(async () => ({ ...meOf(), features }));
++  const history = fakeHistory(list);
++  const api = { ...fake.api, records: { ...fake.api.records, history } } as unknown as RuntimeApi;
++  return { ...fake, api, history };
++}
++
++describe('useRecordHistory', () => {
++  beforeEach(() => {
++    vi.useFakeTimers();
++    renders = [];
++    runtime = undefined;
++    action = undefined;
++  });
++  afterEach(async () => {
++    await mounted?.unmount();
++    mounted = undefined;
++    vi.useRealTimers();
++  });
++
++  it('is null without the feature records.history, and nothing is asked', async () => {
++    const { api, history } = withHistory(entries(3), ['core']);
++    mounted = await mountRuntime(api, <Probe />);
++    await tick(31_000);
++    expect(runtime).toBeDefined();
++    expect(runtime?.useRecordHistory).toBeUndefined();
++    expect(renders.at(-1)).toBeNull();
++    expect(history).not.toHaveBeenCalled();
++  });
++
++  it('is null without records.history in the client, even with the feature', async () => {
++    const fake = fakeApi();
++    fake.me.mockImplementation(async () => ({ ...meOf(), features: FEATURES }));
++    mounted = await mountRuntime(fake.api, <Probe />);
++    await flush();
++    expect(runtime?.features).toContain('records.history');
++    expect(runtime?.useRecordHistory).toBeUndefined();
++    expect(renders.at(-1)).toBeNull();
++  });
++
++  it('follows the feature: gone when the tenant loses it, back when it returns', async () => {
++    const { api, me, history } = withHistory();
++    mounted = await mountRuntime(api, <KeyedProbe />);
++    await flush();
++    expect(versions()).toEqual([3, 2, 1]);
++    me.mockImplementation(async () => ({ ...meOf({ version: 2 }), features: ['core'] }));
++    await tick(30_000);
++    expect(renders.at(-1)).toBeNull();
++    const calls = history.mock.calls.length;
++    await tick(31_000);
++    expect(history).toHaveBeenCalledTimes(calls);
++    me.mockImplementation(async () => ({ ...meOf({ version: 3 }), features: FEATURES }));
++    await tick(31_000);
++    expect(versions()).toEqual([3, 2, 1]);
++  });
++
++  it('reads the first page of 25, loading until it is there', async () => {
++    const { api, history } = withHistory(entries(3));
++    const answer = deferred<{ entries: HistoryEntry[] }>();
++    history.mockImplementationOnce(() => answer.promise);
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    expect(hist()).toMatchObject({ entries: [], isLoading: true, error: null, hasMore: false });
++    await act(async () => answer.resolve({ entries: entries(3) }));
++    await flush();
++    expect(history).toHaveBeenCalledTimes(1);
++    expect(history).toHaveBeenCalledWith({ typeId: TYPE, id: RECORD, limit: 25 });
++    expect(hist()).toMatchObject({
++      entries: entries(3),
++      isLoading: false,
++      error: null,
++      hasMore: false,
++    });
++  });
++
++  it('loads page after page with loadMore, and nothing after the last one', async () => {
++    const { api, history } = withHistory(entries(60));
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    expect(versions()).toEqual(down(60, 36));
++    expect(hist().hasMore).toBe(true);
++
++    await act(async () => hist().loadMore());
++    await flush();
++    expect(history).toHaveBeenLastCalledWith({
++      typeId: TYPE,
++      id: RECORD,
++      limit: 25,
++      cursor: '25',
++    });
++    expect(versions()).toEqual(down(60, 11));
++    expect(hist()).toMatchObject({ hasMore: true, isLoading: false });
++
++    await act(async () => hist().loadMore());
++    await flush();
++    expect(versions()).toEqual(down(60, 1));
++    expect(hist().hasMore).toBe(false);
++    const calls = history.mock.calls.length;
++    await act(async () => hist().loadMore());
++    await flush();
++    expect(history).toHaveBeenCalledTimes(calls);
++  });
++
++  it('gives a refusal as error, and the entries after a refetch', async () => {
++    const { api, history } = withHistory();
++    history.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    expect(hist()).toMatchObject({ entries: [], isLoading: false, hasMore: false });
++    expect(hist().error).toMatchObject({ code: 'NOT_FOUND' });
++    expect(history).toHaveBeenCalledTimes(1);
++
++    await act(async () => hist().refetch());
++    await flush();
++    expect(history).toHaveBeenCalledTimes(2);
++    expect(hist().error).toBeNull();
++    expect(versions()).toEqual([3, 2, 1]);
++  });
++
++  it('keeps the loaded pages when a further one is refused, and loadMore asks for it again', async () => {
++    const { api, history } = withHistory(entries(30));
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    history.mockRejectedValueOnce(new FakeApiError('INTERNAL'));
++    await act(async () => hist().loadMore());
++    await flush();
++    expect(hist().error).toMatchObject({ code: 'INTERNAL' });
++    expect(versions()).toEqual(down(30, 6));
++    expect(hist()).toMatchObject({ hasMore: true, isLoading: false });
++    await act(async () => hist().loadMore());
++    await flush();
++    expect(hist().error).toBeNull();
++    expect(versions()).toEqual(down(30, 1));
++  });
++
++  it('asks nothing for a null id, not even by refetch or loadMore', async () => {
++    const { api, history } = withHistory();
++    mounted = await mountRuntime(api, <Probe id={null} />);
++    await flush();
++    expect(hist()).toMatchObject({ entries: [], isLoading: false, error: null, hasMore: false });
++    await act(async () => {
++      hist().refetch();
++      hist().loadMore();
++    });
++    await tick(31_000);
++    expect(history).not.toHaveBeenCalled();
++  });
++
++  it("never shows another tenant the first one's entries", async () => {
++    const { api, me, history } = withHistory();
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    expect(versions()).toEqual([3, 2, 1]);
++
++    // The same type and record id in the second tenant, whose answer is still under way.
++    const answer = deferred<{ entries: HistoryEntry[] }>();
++    history.mockImplementation(() => answer.promise);
++    me.mockImplementation(async () => ({ ...meOf({ tenant: 't2' }), features: FEATURES }));
++    renders = [];
++    await tick(30_500);
++    const second = renders.slice(renders.findIndex((s) => s?.entries.length === 0));
++    expect(second.length).toBeGreaterThan(0);
++    expect(second.every((s) => s?.entries.length === 0)).toBe(true);
++    expect(hist()).toMatchObject({ entries: [], isLoading: true });
++    expect(mounted.client.getQueryData(historyKey('t1', TYPE, RECORD))).toBeUndefined();
++
++    await act(async () => answer.resolve({ entries: [version(7)] }));
++    await flush();
++    expect(versions()).toEqual([7]);
++  });
++
++  it('is refreshed by updateRecord of the type', async () => {
++    const list = entries(2);
++    const { api, update, history } = withHistory(list);
++    update.mockImplementationOnce(async () => {
++      list.unshift(version(3));
++      return row(RECORD, { title: 'Title 3' }, 3);
++    });
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    expect(versions()).toEqual([2, 1]);
++    await act(async () => {
++      await action?.updateRecord(TYPE, RECORD, 2, { title: 'Title 3' });
++    });
++    await flush();
++    expect(history).toHaveBeenCalledTimes(2);
++    expect(versions()).toEqual([3, 2, 1]);
++  });
++
++  it('is kept by a refused updateRecord', async () => {
++    const { api, update } = withHistory(entries(30));
++    update.mockRejectedValueOnce(new FakeApiError('CONFLICT'));
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    await act(async () => hist().loadMore());
++    await flush();
++    await act(async () => {
++      await expect(action?.updateRecord(TYPE, RECORD, 1, { title: 'X' })).rejects.toMatchObject({
++        code: 'CONFLICT',
++      });
++    });
++    await flush();
++    expect(versions()).toEqual(down(30, 1));
++    expect(hist().error).toBeNull();
++  });
++
++  it('is refreshed by a change of its type in the feed, not of another type', async () => {
++    const list = entries(2);
++    const { api, history } = withHistory(list);
++    mounted = await mountRuntime(api, <Probe />);
++    await flush();
++    const feed = createFeedAnswers({
++      client: mounted.client,
++      tenantId: 't1',
++      onVersions: () => {},
++      focus: { isFocused: () => true, subscribe: () => () => {} },
++    });
++    const answer = (typeId: string) => ({
++      cursor: 'c1',
++      permissionsVersion: 1,
++      configVersion: 1,
++      types: [{ typeId, ids: [RECORD], partial: false }],
++      subjects: [],
++      all: false,
++      reset: false,
++      pollSeconds: 15,
++    });
++    list.unshift(version(3));
++    await act(async () => feed.handle(answer('invoice')));
++    await flush();
++    expect(history).toHaveBeenCalledTimes(1);
++    await act(async () => feed.handle(answer(TYPE)));
++    await flush();
++    expect(versions()).toEqual([3, 2, 1]);
++    feed.stop();
++  });
++});
++
++describe('the device copy', () => {
++  const TENANT = '0190f400-0000-7000-8000-00000000000a';
++  let store: DeviceStore;
++  let client: QueryClient;
++  let stop: () => void = () => {};
++
++  beforeEach(async () => {
++    await wipeAllDeviceCopies();
++    const key = await importDeviceKey(rawKey().raw);
++    store = await openDeviceStore(`${TENANT}:0190f400-0000-7000-8000-00000000000b`, key);
++    await store.setProfile({ storeId: 'AAAAAAAAAAAAAAAAAAAAAA', branding: null });
++    client = new QueryClient({
++      defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } },
++    });
++    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
++  });
++  afterEach(async () => {
++    stop();
++    vi.useRealTimers();
++    client.clear();
++  });
++
++  it('never stores the history, while the record beside it is stored', async () => {
++    const rules: PersistRules = {
++      versions: () => ({ permissionsVersion: 1, configVersion: 1 }),
++      type: () => ({ digest: 'd-task-0000000001', offDevice: [] }),
++      preview: false,
++      enabled: () => true,
++    };
++    const key = historyKey(TENANT, TYPE, RECORD);
++    expect(key).toHaveLength(6);
++    expect(key.slice(0, 3)).toEqual([...typeKey(TENANT, TYPE)]);
++    stop = persistQueries(client, store, rules);
++    // The history first: were it stored, it would be written no later than the record.
++    await client.fetchInfiniteQuery({
++      queryKey: key,
++      initialPageParam: undefined as string | undefined,
++      queryFn: async () => ({ entries: entries(3) }),
++      getNextPageParam: () => undefined,
++    });
++    await client.fetchQuery({
++      queryKey: recordKey(TENANT, TYPE, RECORD),
++      queryFn: async () => row(RECORD),
++    });
++    await vi.advanceTimersByTimeAsync(PERSIST_INTERVAL_MS);
++    // The store seals on Node's thread pool: wait in real turns until it has written.
++    const until = performance.now() + 10_000;
++    let keys: string[] = [];
++    while (performance.now() < until) {
++      keys = (await store.load()).map((e) => JSON.stringify(e.queryKey));
++      if (keys.length > 0) break;
++      await new Promise<void>((resolve) => setImmediate(resolve));
++    }
++    expect(keys).toEqual([JSON.stringify(recordKey(TENANT, TYPE, RECORD))]);
++  });
++});

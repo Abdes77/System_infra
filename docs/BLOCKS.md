@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `list`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -47,6 +47,9 @@ an object or a union too (the operand's `value` and `var`): the form shows every
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
 `parseExpr`. Give defaults with `.default()`; refuse what the block cannot show.
 
+Block `form` lays its fields out in two columns from 480 px of its own width (long text and
+multiple choice over both) and alone draws its buttons, in `data-slot="form-footer"`.
+
 Block `form` has the optional setting `defaults`, a list of `{ field, from }` (at most 60, a field
 once): a create form starts with these values, shown in the inputs and saved with the record,
 unless the person changed the field. `from` is `{ value }`, `{ var }` (`page.<name>`, `vars.<name>`,
@@ -56,6 +59,28 @@ runtime passes none today, so it gives no value). Example:
 not fit the field's type, a read-only or hidden field, `money` and `multiChoice` give no default.
 A date-time reaches a drawer as a page parameter of type `text` (page parameters have no
 date-time type) holding an ISO instant with `Z` or an offset.
+
+Block `form` has the optional setting `copyFrom` (at most 3), for mode `create` only: a list of
+`{ typeId, recordId, fields: [{ from, to }] }`. The form reads that record and starts field `to`
+with the value of its field `from` (at most 30 pairs, a `to` once per source). Of a field's
+starting value the highest wins: what the person typed, a copied value, a value of `defaults`.
+A value the target field does not take, an empty or hidden source field, a hidden or read-only
+target and a missing or failed record give nothing; `money` and `multiChoice` are copied between
+fields of that type. While a record is being read, Save is off and says "Loading…". Example:
+`"copyFrom": [{ "typeId": "<deal type id>", "recordId": { "var": "page.deal" },
+"fields": [{ "from": "<x_company of the deal>", "to": "<x_company of the quote>" }] }]`.
+
+Block `form` never saves an amount in a currency nobody chose (`form/money.tsx`). An amount typed
+into an empty money field before `money.context` has answered is remembered as guessed and read
+again in the base currency by its major units; one that has more decimals than that currency is
+asked for again, never rounded. A save that needs the answer waits for it ("Waiting for the
+currency…") and goes on by itself; when the context fails it is refused in an alert, nothing is
+sent and the input stays. The currency of a stored or copied value and a chosen one never change.
+The context is asked only when the form shows a money field the person can edit. Every reason a
+save may wait for stands in one list in `form/Component.tsx` (`holds`, of `SaveHold`).
+
+Block `list` has the optional setting `createLabel` (a language map): the text of its button that
+makes a record; without it "New record".
 
 ## Data needs
 
@@ -75,6 +100,7 @@ date-time type) holding an ISO instant with `Z` or an offset.
 - `usePageScope().recordTypes` holds only what the user may see: a field missing there is
   hidden, so leave it out; a missing type shows a short notice, not an error.
 - Show values with `FieldValue` and edit them with `FieldInput` (`packages/blocks/src/fields`).
+  `choiceAs="badge"` shows a `choice` as a badge; only `detail` and `list` pass it.
 - Built-in text comes from the catalog (`useTranslation('records')`), labels from the language
   maps of the configuration (`text(map, lang)`). Use `start/end` classes, never `left/right`.
 - Keep only UI state in the component (sort chosen, filter open, a form's unsaved edits);
@@ -84,6 +110,21 @@ date-time type) holding an ISO instant with `Z` or an offset.
   focusable and open with Enter, a board card moves with Space and the arrow keys (announced
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
+
+## Detail: delete, and tabs that need a feature
+
+`detail` has the setting `showDelete`: a button "Delete" for a user whose resolved type allows
+deleting. The dialog names the record (its label field where that reads as a name, else the type)
+and calls `removeRecord` with the version shown. The runtime takes the row out of its cache before
+the server answers, so the row, the dialog and the state live in the outer block (`useDelete.ts`).
+A refusal stays in the open dialog; `CONFLICT` with the reason `referenced` and any other
+`CONFLICT` have their own texts, and the second re-reads the record. When the connection goes while
+the delete runs, the dialog says that the delete waits: the runtime sends it again. The event `deleted` carries
+the last plain values; the block then says "Deleted." and reads the record no more.
+
+A tab of `tabs` may name a `feature`: without that key the tab is not offered, the first shown tab
+opens in its place, and with no tab left the block shows nothing. The row of tabs scrolls inside
+itself.
 
 ## Calendar
 
@@ -106,6 +147,9 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Events: `open` with `{ id, typeId }` (a click on an entry, or Enter on it); `create` with
   `{ date: 'YYYY-MM-DD', start }` (a click on the empty part of a day, or Enter on a focused day;
   `start` is the instant of that day's local midnight, in the week view of the hour clicked).
+- Look (mock-up 23, TUI09S05): toolbar Previous, Today, Next and the range at the start; views as one segmented control and the PDF button at the end; month and week grids in a `Card` that scrolls by itself (`relative`, so hidden cell texts stay inside), grid at least 640 px wide; an entry reads time then title and shows the title first.
+- Phone (TUI09S05a, `phone.ts`; the window below 640 px, Tailwind's `sm`): the page never scrolls sideways, the week scrolls inside its card, and the month fits the screen in a short form. A day with entries shows a dot and the number of its entries in place of the titles (a 36 px button, `data-slot="calendar-more"`, `aria-expanded`, read out as `common:items`); a press lists that day's entries under its week (`data-slot="calendar-day"`, a region named by the full date), one day at a time, and there they open, move by Enter or drag as in a cell. The weekday heads show one letter. Every day keeps its hidden full date, the long weekday names stay for the screen reader, and Enter or a press on the empty part of a day still emits `create`.
+- Rights: a source shows only when its type may be read (`access.read.allow`) and its type and start field are among those the user sees; it is not asked for otherwise, nor declared, nor printed. With no such source the block says `calendar.unavailable`. A source that names a hidden start, end or filter field is taken out before, by `resolveConfig` (docs/contracts/configuration.md §5.9).
 - Markup: `data-slot="calendar-block"`; the month and week grids are `role="grid"` with weekday
   `columnheader`s and `gridcell`s carrying `data-day` (week hour cells also `data-hour`), one
   cell focusable; entries are buttons with `data-entry-key` (`<source index>:<record id>`).
@@ -116,6 +160,21 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
 - Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
 - Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
+
+## Timeline
+
+Block `timeline` (feature `records.comments`, off unless granted; version 1) shows what happened to one record: comments with their replies, events and field changes in one list, newest first. Only reading is built so far.
+
+- Settings: `typeId`, `recordId` (an operand, as in `detail`), `title?` (language map; without it "Latest activity"), `comments`, `changes`, `events` and `compose` (all default true; `compose` has no effect yet), `pageSize` (5 to 50, default 25). It has no `data`, no `print` and no events.
+- Data: `useTimeline` (comments and events, pages of `pageSize`) and `useRecordHistory` (field changes, pages of 25; absent without the feature `records.history`, then the block shows the rest and says nothing of it). `useRecordHistory` is called in a component keyed by whether the runtime offers it, because the tenant may gain or lose that key while the block shows.
+- `entries.ts` (no React) turns each source into a feed of one entry shape (`kind`, `id`, `at`, and the kind's part), merges the feeds with `mergeTimeline` and decides what shows. A new source is one more `Feed` and one more `kind`.
+- How much shows: the newest `pageSize` entries, replies under their comment not counted. "Load more" shows `pageSize` more and, only when the loaded entries do not fill that, loads the one feed that `mergeTimeline` names in `next`. The button is gone when nothing is hidden and `next` is null.
+- Replies stand under their comment, oldest first. While the comment does not show (older than the last entry shown, or not loaded) the reply is an entry of its own with "in reply to a comment".
+- A comment's body (`body.ts`) is plain text with line breaks. Only `@[<user id>]` (a mention, `@Name` in bold) and `https://` addresses (a link in a new tab) are more than text; HTML, Markdown and other schemes stay text.
+- A change names the person ("Support" for staff, "The system") and the fields, with old and new value through `FieldValue`; a long text is only named; a field the type does not have for this user is left out, and with none left it says "changed the record". A new record is one line without its first values. A field type the block does not know shows as plain text.
+- States: skeleton lines (`role="status"`) for a feed that loads, beside what is there; one line with "Try again" for each feed that failed, which hides nothing else; `NOT_FOUND` or `FORBIDDEN` of either feed takes everything away and says `detail.notFound` until a read succeeds; no type or no record as `detail`.
+- Names: one `usePeopleNames` call for everybody shown, at most 100 ids.
+- Markup: `data-slot="timeline-block"`; one `<ol>`; each entry and reply `data-slot="timeline-entry"` with `data-kind` (`comment`, `event`, `change`) and `data-entry-id`; `timeline-loading`, `timeline-failed` (with `data-feed`) and `timeline-more`. Texts are `records:timeline.*`.
 
 ## Tests
 

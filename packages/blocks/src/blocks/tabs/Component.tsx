@@ -1,12 +1,13 @@
 // The tabs block in the page. The active tab is the page variable named in the settings (the first
 // tab when it holds nothing valid). Choosing a tab sets the variable and writes it to the address,
 // so a reload or a shared link opens the same tab; the address is read once, when the block shows.
+// A tab that names a feature the company does not have is not offered.
 // On a surface that only shows (`ShowOnlyContext`) the address is neither read nor written, and a
 // tab whose label was cut away is named by its number.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { type KeyboardEvent, useContext, useEffect, useRef } from 'react';
 import type { BlockProps } from '../../contract.ts';
-import { usePageScope } from '../../hooks.ts';
+import { useBlockRuntime, usePageScope } from '../../hooks.ts';
 import { ShowOnlyContext } from '../../show-only.ts';
 import type { TabsSettings } from './settings.ts';
 
@@ -20,7 +21,9 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
   const { t, i18n } = useTranslation('records');
   const showOnly = useContext(ShowOnlyContext);
   const { scope, setVariable } = usePageScope();
-  const { tabs, variable } = settings;
+  const { features } = useBlockRuntime();
+  const { variable } = settings;
+  const tabs = settings.tabs.filter((tab) => !tab.feature || features.includes(tab.feature));
   const ids = tabs.map((tab) => tab.id);
   const held = scope.vars?.[variable];
   const active = typeof held === 'string' && ids.includes(held) ? held : (ids[0] as string);
@@ -31,6 +34,17 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
     const fromAddress = new URL(window.location.href).searchParams.get(variable);
     if (fromAddress && ids.includes(fromAddress)) setVariable(variable, fromAddress);
   }, []);
+
+  // The row scrolls inside itself; only that row is moved, never the page.
+  useEffect(() => {
+    const button = buttons.current[active];
+    const row = button?.parentElement;
+    if (!button || !row) return;
+    const tab = button.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    if (tab.left < box.left) row.scrollLeft += tab.left - box.left;
+    else if (tab.right > box.right) row.scrollLeft += tab.right - box.right;
+  }, [active]);
 
   const choose = (tab: string) => {
     setVariable(variable, tab);
@@ -58,29 +72,33 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
     buttons.current[next]?.focus();
   };
 
+  if (tabs.length === 0) return null;
+
   return (
     <section data-slot="tabs-block" data-block-id={id} className="flex flex-col gap-3">
-      <div role="tablist" className="flex gap-1 border-b">
-        {tabs.map((tab, i) => (
-          <button
-            key={tab.id}
-            ref={(el) => {
-              buttons.current[tab.id] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${tab.id}`}
-            aria-selected={tab.id === active}
-            aria-controls={`${id}-panel-${tab.id}`}
-            tabIndex={tab.id === active ? 0 : -1}
-            data-tab-id={tab.id}
-            className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm aria-selected:border-primary aria-selected:font-medium"
-            onClick={() => choose(tab.id)}
-            onKeyDown={(e) => onKeyDown(e, i)}
-          >
-            {labelOf(tab, i)}
-          </button>
-        ))}
+      <div className="border-b">
+        <div role="tablist" className="-mb-px flex gap-1 overflow-x-auto">
+          {tabs.map((tab, i) => (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                buttons.current[tab.id] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${tab.id}`}
+              aria-selected={tab.id === active}
+              aria-controls={`${id}-panel-${tab.id}`}
+              tabIndex={tab.id === active ? 0 : -1}
+              data-tab-id={tab.id}
+              className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap focus-visible:-outline-offset-2 aria-selected:border-primary aria-selected:font-medium"
+              onClick={() => choose(tab.id)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+            >
+              {labelOf(tab, i)}
+            </button>
+          ))}
+        </div>
       </div>
       <div
         role="tabpanel"
