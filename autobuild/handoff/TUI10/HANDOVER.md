@@ -15,6 +15,14 @@ its wake. Who continues after chain E: check the claim on the board, copy the br
   (`packages/runtime/src/data/print.ts`, `stillMine` before the call and before the link is opened).
 - S08's two low findings stand in S18's brief; S09's reviewer reads both merges of main.
 
+## S09, half done (09:25 UTC)
+
+Built, not reviewed. `TUI10S09.patch` here is the whole work (code, tests, report, pictures) on the commit before this one.
+The full verify was green (3382 s) with `TUI10S09-pdf-later.patch` on top; the gate took that part out again, because the step
+may not change `packages/runtime`. Open is only the `shell` check, limit 326.27 kB. Measured with `pnpm bundle:report`: main
+9d38f8b310 alone 323.38; this branch with S09 328.42; with the second patch 327.02 (3.64 over main). The limit is the 321.27 of the
+track's start plus 5; main has grown by 2.11 since. The chain session was asked how to go on; no limit was changed.
+
 ## Next
 
 `node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S09, S10, S11 and so on as in `plan.json`.
