@@ -564,15 +564,30 @@ describe('the source guard', () => {
     expect(
       files.filter((f) => f.rel.startsWith('procedures/') && named(f)).map((f) => f.rel),
     ).toEqual([]);
-    // The folder is reached from the fleet tick alone, apart from the two files of the staff API.
+    // The folder is reached from the fleet tick alone, apart from the two files of the staff API and
+    // the loop that asks the AI, which the package hands to the staff worker.
     const importers = files.filter(
       (f) =>
         !f.rel.startsWith('experiments/') && /from '\.\.?\/(\.\.\/)?experiments\//.test(f.text),
     );
     expect(importers.map((f) => f.rel).sort()).toEqual([
       'fleet/tick.ts',
+      'index.ts',
       'procedures/experiments.ts',
     ]);
+    const handedOut = files.find((f) => f.rel === 'index.ts')?.text ?? '';
+    expect(TICK.test(handedOut)).toBe(false);
+    expect(handedOut.match(/export \{[^}]*\} from '\.\/experiments\/[^']+'/g)).toEqual([
+      expect.stringMatching(
+        /^export \{\s+type ProposalTickOptions,\s+type ProposalTickResult,\s+runProposalTick,\s+startProposalRunner,\s+\} from '\.\/experiments\/index\.ts'$/,
+      ),
+    ]);
+    // No request of the staff runs that loop: it belongs to the worker alone.
+    expect(
+      files
+        .filter((f) => /\b(runProposalTick|startProposalRunner)\b/.test(f.text))
+        .map((f) => f.rel),
+    ).toEqual(['experiments/index.ts', 'experiments/propose/runner.ts', 'index.ts']);
     const procedure = files.find((f) => f.rel === 'procedures/experiments.ts')?.text ?? '';
     expect(procedure.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)?.sort()).toEqual([
       "from '../experiments/staff-read.ts'",

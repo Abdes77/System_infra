@@ -1,10 +1,7 @@
 // `askProposal` (TAB4S03a): at most two requests, what fits and what does not, what was spent in
 // every case, and that nothing of the texts leaves by an error, the console or a report.
 import { readFileSync } from 'node:fs';
-import { format } from 'node:util';
 import type { Json } from '@erp/experiments';
-import { settleReports } from '@erp/jobs';
-import { APICallError } from 'ai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -18,8 +15,12 @@ import { askProposal } from '../../../src/experiments/propose/ask.ts';
 import {
   by,
   declines,
+  hangs,
+  heard,
   kindOf,
+  MARK,
   question,
+  refusedBy,
   requestText,
   type Step,
   says,
@@ -32,8 +33,6 @@ import {
 const FITS = { words: 'Start now' };
 const MISFIT = { word: 'Start now' };
 const NONE = used(0);
-/** Stands in the facts and in what the model hands in; it may be in no error, log or report. */
-const MARK = 'PLANTED-7f3a';
 
 const use = (...steps: Step[]) => {
   const model = scripted(...steps);
@@ -270,24 +269,6 @@ describe('what does not fit', () => {
 
 // ---------- failures ----------
 
-const refusedBy =
-  (statusCode?: number): Step =>
-  () => {
-    throw new APICallError({
-      message: `refused ${MARK}`,
-      url: 'https://provider.invalid',
-      requestBodyValues: { facts: MARK },
-      responseBody: MARK,
-      ...(statusCode === undefined ? {} : { statusCode }),
-    });
-  };
-/** Never answers; ends as a request does when its signal ends. */
-const hangs: Step = ({ abortSignal }) =>
-  new Promise((_resolve, reject) => {
-    const end = () => reject(abortSignal?.reason);
-    if (abortSignal?.aborted) end();
-    abortSignal?.addEventListener('abort', end);
-  });
 const misfit = submits({ [MARK]: MARK });
 
 interface Failure {
@@ -318,24 +299,6 @@ const FAILURES: Failure[] = [[], [misfit]].flatMap((steps) => {
     failure('an abort', hangs, 'stopped', 'unknown', 'caller'),
   ];
 });
-
-/** Everything written to the console and sent to the error reporter while `work` runs. */
-async function heard<T>(work: () => Promise<T>): Promise<{ result: T; said: string }> {
-  const said: string[] = [];
-  for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const) {
-    vi.spyOn(console, name).mockImplementation((...args) => void said.push(format(...args)));
-  }
-  vi.stubEnv('SENTRY_DSN', 'https://key@sentry.invalid/1');
-  const before = globalThis.fetch;
-  vi.stubGlobal('fetch', async (url: unknown, init?: { body?: string }) => {
-    if (!String(url).includes('sentry')) return before(url as string, init as RequestInit);
-    said.push(String(init?.body));
-    return new Response();
-  });
-  const result = await work();
-  await settleReports();
-  return { result, said: said.join('\n') };
-}
 
 describe('a failure is a code, with what was spent and without a word of the texts', () => {
   it.each(FAILURES)('$what', async ({ steps, last, ends, code, cost }) => {

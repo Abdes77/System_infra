@@ -1,7 +1,6 @@
 // The platform's home of proposals (TAB4S02b), on the real database: a question is claimed once, paid
 // once and saved once, whatever two processes do at the same time and wherever one of them is killed.
 // Other test files share the tables, so this one works in 2001, with subjects of its own.
-import { type ChildProcess, spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +26,7 @@ import { createPlatformTest } from '../../../src/experiments/store.ts';
 import { deleteTests } from '../platform-home.ts';
 import { testInput, version } from '../stories/input.ts';
 import { holdAiSettings } from './ai-settings-lock.ts';
+import { killChildren, startChild } from './child.ts';
 import { COST, IN_USE, KIND, SPENT, TENANT_KIND, useStoreKinds, written } from './store-kinds.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -352,42 +352,10 @@ describe('a lease', () => {
 });
 
 describe('a process that is killed', () => {
-  const children: ChildProcess[] = [];
-  afterAll(() => {
-    for (const child of children) child.kill('SIGKILL');
-  });
+  afterAll(killChildren);
 
   /** Starts store-child.ts; its connections are named `app`. */
-  function start(app: string, input: object) {
-    const child = spawn(
-      process.execPath,
-      ['--import', 'tsx', join(here, 'store-child.ts'), JSON.stringify(input)],
-      { cwd: root, env: { ...process.env, PGAPPNAME: app }, stdio: ['ignore', 'pipe', 'pipe'] },
-    );
-    children.push(child);
-    let said = '';
-    let complaints = '';
-    const closed = new Promise<void>((resolve) => child.on('close', () => resolve()));
-    const saves = new Promise<void>((resolve, reject) => {
-      // Its libraries may write lines of their own.
-      child.stdout.on('data', (d) => {
-        said += String(d);
-        if (/^saved$/m.test(said)) resolve();
-        else if (/^not saved: .*$/m.test(said)) reject(new Error(said));
-      });
-      child.stderr.on('data', (d) => {
-        complaints += String(d);
-      });
-      child.on('close', () => reject(new Error(`ended: ${said}${complaints}`)));
-    });
-    // Waited for in one of the two cases only.
-    saves.catch(() => {});
-    const kill = () => {
-      child.kill('SIGKILL');
-      return closed;
-    };
-    return { saves, kill };
-  }
+  const start = (app: string, input: object) => startChild('store-child.ts', app, input);
   const connections = async (app: string, waiting: boolean) =>
     (
       await db.query(
@@ -455,7 +423,7 @@ describe('a process that is killed', () => {
       const { subject } = await due();
       const held = what === 'finish' ? await home.begin(of(subject), holder, t0) : undefined;
       const child = start(`tab4-${newId()}`, { do: what, subject, holder, now: t0, held });
-      await child.saves;
+      await child.saved;
       await child.kill();
       expect(await rowOf(subject)).toMatchObject({ state, costMicroUsd: cost });
       expect(await monthCost()).toBe(cost);

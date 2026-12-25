@@ -9,6 +9,12 @@ export {
   type NotNow,
   type SubjectFacts,
 } from './propose/choose.ts';
+export {
+  type ProposalTickOptions,
+  type ProposalTickResult,
+  runProposalTick,
+  startProposalRunner,
+} from './propose/runner.ts';
 export { noteStaffRead } from './staff-read.ts';
 export {
   createPlatformTest,

@@ -174,12 +174,7 @@ export function platformHome(): ProposalHome {
         if (!(error instanceof ExperimentError && error.code === 'tried_before')) throw error;
       }
       // The same version was proposed before, and that transaction is undone with its money.
-      const again: NewValues = {
-        ...set,
-        state: 'refused',
-        codes: ['tried_before'],
-        sha256: null,
-      };
+      const again = answered({ ...saved, state: 'refused', codes: ['tried_before'] });
       return save(held, again, saved.spent, now);
     },
 

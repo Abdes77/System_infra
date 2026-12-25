@@ -3,6 +3,7 @@
 // and no other place says when. Choosing is called by the runner of the proposals alone, never by the
 // fleet tick: that also runs where there is no model, and would write rows nobody asks.
 import { platformApi } from '@erp/db';
+import type { Json } from '@erp/experiments';
 import { type TestKind, testKinds, unstorableText } from '@erp/server/experiments';
 import { claimSlot } from '../../fleet/cursors.ts';
 import { dayOf } from '../../fleet/tick.ts';
@@ -89,14 +90,15 @@ export function mayEnter(facts: SubjectFacts, proposalId: string, now: Date): No
 }
 
 /** A kind the AI writes versions of in this home. Automations are written by parts 41 and 44. */
-const proposes = (home: ProposalHome, kind: TestKind): boolean =>
+export const proposes = (home: ProposalHome, kind: TestKind): boolean =>
   kind.propose !== undefined && kind.scope === home.scope && kind.family !== 'automation';
 
 /** A failure by a code and the kind: a subject may name what a log must not hold. */
 const report = (error: unknown, kind: TestKind): void => {
   reportFailure(error, 'choose', ` for the kind ${kind.key}`);
 };
-const fault = (code: string) => Object.assign(new Error(code), { code });
+/** An error of our own that a report names by its code. */
+export const fault = (code: string) => Object.assign(new Error(code), { code });
 
 const storable = (subject: unknown): subject is string =>
   typeof subject === 'string' &&
@@ -144,13 +146,33 @@ async function turnOf(home: ProposalHome, kind: TestKind, now: Date): Promise<Tu
   return { kind, last, due: due.map((d) => d.subject) };
 }
 
+/** What a question is about: the version in use and the figures. */
+export interface Known {
+  inUse: { ref: string; content: Json };
+  facts: Json;
+}
+
+/**
+ * What the kind says of the subject; null when nothing is in use. Throws what the kind throws, and
+ * when it is silent.
+ */
+export async function knownOf(
+  home: ProposalHome,
+  kind: TestKind,
+  subject: string,
+): Promise<Known | null> {
+  const inUse = await answerOf(Promise.resolve().then(() => kind.current(home.read, subject)));
+  if (!inUse) return null;
+  const facts = await answerOf(
+    Promise.resolve().then(() => kind.propose?.facts(home.read, subject)),
+  );
+  return { inUse, facts: facts ?? null };
+}
+
 /** Whether the kind has something in use and figures for the subject. */
 async function canBeAsked(home: ProposalHome, kind: TestKind, subject: string): Promise<boolean> {
   try {
-    const inUse = await answerOf(Promise.resolve().then(() => kind.current(home.read, subject)));
-    if (!inUse) return false;
-    await answerOf(Promise.resolve().then(() => kind.propose?.facts(home.read, subject)));
-    return true;
+    return (await knownOf(home, kind, subject)) !== null;
   } catch (error) {
     report(error, kind);
     return false;

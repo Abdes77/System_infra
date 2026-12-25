@@ -43,6 +43,12 @@ export {
   runMonthlyCredits,
 } from './credits/index.ts';
 export {
+  type ProposalTickOptions,
+  type ProposalTickResult,
+  runProposalTick,
+  startProposalRunner,
+} from './experiments/index.ts';
+export {
   CREDITS_PENDING_RULE,
   DATABASE_LAST_OPEN_RULE,
   FLEET_RULES,

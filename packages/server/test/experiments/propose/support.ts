@@ -1,6 +1,10 @@
 // A kind, a question and a scripted model for the tests of `askProposal` and `proposePrompt`.
+import { format } from 'node:util';
 import type { Json } from '@erp/experiments';
+import { settleReports } from '@erp/jobs';
+import { APICallError } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
+import { vi } from 'vitest';
 import { type ZodType, z } from 'zod';
 import type { TestKind } from '../../../src/experiments/kinds.ts';
 import type { AskInput } from '../../../src/experiments/propose/ask.ts';
@@ -102,3 +106,45 @@ export const requestText = (model: MockLanguageModelV4, at: number): string => {
   const { prompt, tools } = model.doGenerateCalls[at] as Options;
   return JSON.stringify({ prompt, tools });
 };
+
+// ---------- failures ----------
+
+/** Stands in the facts and in what the model hands in; it may be in no error, log or report. */
+export const MARK = 'PLANTED-7f3a';
+
+export const refusedBy =
+  (statusCode?: number): Step =>
+  () => {
+    throw new APICallError({
+      message: `refused ${MARK}`,
+      url: 'https://provider.invalid',
+      requestBodyValues: { facts: MARK },
+      responseBody: MARK,
+      ...(statusCode === undefined ? {} : { statusCode }),
+    });
+  };
+/** Never answers; ends as a request does when its signal ends. */
+export const hangs: Step = ({ abortSignal }) =>
+  new Promise((_resolve, reject) => {
+    const end = () => reject(abortSignal?.reason);
+    if (abortSignal?.aborted) end();
+    abortSignal?.addEventListener('abort', end);
+  });
+
+/** Everything written to the console and sent to the error reporter while `work` runs. */
+export async function heard<T>(work: () => Promise<T>): Promise<{ result: T; said: string }> {
+  const said: string[] = [];
+  for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+    vi.spyOn(console, name).mockImplementation((...args) => void said.push(format(...args)));
+  }
+  vi.stubEnv('SENTRY_DSN', 'https://key@sentry.invalid/1');
+  const before = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: unknown, init?: { body?: string }) => {
+    if (!String(url).includes('sentry')) return before(url as string, init as RequestInit);
+    said.push(String(init?.body));
+    return new Response();
+  });
+  const result = await work();
+  await settleReports();
+  return { result, said: said.join('\n') };
+}

@@ -294,7 +294,8 @@ export function answered(saved: Saved): NewValues {
     state,
     codes,
     reason,
-    sha256: proposalHash(content),
+    // Null for a repeat: the unique index holds each version of a subject once.
+    sha256: codes.includes('tried_before') ? null : proposalHash(content),
     versions: [
       { key: 'a', ref: inUse.ref, content: inUse.content, ...alive },
       { key: 'b', ref: null, content, ...alive },

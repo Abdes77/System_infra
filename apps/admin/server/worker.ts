@@ -2,10 +2,11 @@
 // It runs the jobs of queue `staff` as the admin role and writes its heartbeat every 10 seconds;
 // it does not dispatch (the client worker sends `staff.*` jobs to its queue). After it started it
 // runs the fleet tick every 30 seconds (part 11, 2.9), in a second loop the rollout tick every
-// 30 seconds (part 11, 2.23) and in a third the playbook runner (part 37, M9; without an AI model
-// it says so and the worker goes on), all three unless FLEET_TICKS=off, and in a fourth loop the
-// lifecycle tick (part 11, 2.9: deletions, exports, hourly parts) every 30 seconds, unless
-// LIFECYCLE_TICKS=off. Start it with
+// 30 seconds (part 11, 2.23), in a third the runner of the proposals (part 43: it asks the AI what to
+// test next; without an AI model it asks nothing) and in a fourth the playbook runner (part 37, M9;
+// without an AI model it says so and the worker goes on), all four unless FLEET_TICKS=off, and in a
+// fifth loop the lifecycle tick (part 11, 2.9: deletions, exports, hourly parts) every 30 seconds,
+// unless LIFECYCLE_TICKS=off. Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
 import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
@@ -21,6 +22,7 @@ import {
   runRolloutTick,
   startFleetTicks,
   startPlaybookRunner,
+  startProposalRunner,
   withFleetTicks,
 } from '@erp/server-admin';
 
@@ -49,7 +51,7 @@ const worker = await startWorker({
   dispatch: false,
   build: process.env.BUILD_ID?.trim() || null,
 });
-// Read once at start: `off` keeps this process from running fleet, rollout and playbook work.
+// Read once at start: `off` keeps this process from running fleet, rollout, proposal and playbook work.
 const ticks =
   process.env.FLEET_TICKS?.trim().toLowerCase() === 'off'
     ? null
@@ -60,6 +62,7 @@ const ticks =
           everyMs: ROLLOUT_WORKER_EVERY_MS,
           budgetMs: ROLLOUT_WORKER_BUDGET_MS,
         }),
+        startProposalRunner(),
         startPlaybookRunner(),
       ];
 // Read once at start: `off` keeps this process from running lifecycle work.
