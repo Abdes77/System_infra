@@ -1,7 +1,8 @@
 // Whose account a finished request acts on, so that the server can refuse one for a foreign account. Only
 // what this package writes is known: its headers, names, lists of fields and paths. Every other request is
 // null and is not sent, or a TypeError. The request is read as the wire wrote it, with its placeholders, and
-// never normalised: a host, a version or a path that is only nearly ours is unknown.
+// never normalised: a host, a version or a path that is only nearly ours is unknown. Only a path of the
+// person's own (`me`) is looked for behind every host and version, because a null is sent there.
 import type { WireAccount, WireRequest } from '@erp/posts';
 import { API_VERSION, HOST } from './constants.ts';
 import { at, idOf } from './read.ts';
@@ -59,8 +60,11 @@ const IN_QUERY: ReadonlySet<string> = new Set(['fields', 'limit', 'after', 'hide
 const START = `https://${HOST}/${API_VERSION}/`;
 /** Signs that a reader of addresses drops or changes, or reads as the end of a member. */
 const UNSAFE = /[\s\p{Cc}\\#;]/u;
-/** A path of the person's own, as a reader sees it that has resolved dots and escapes. */
-const ME = /^\/+(?:v[\d.]+\/+)?me(?![a-z\d_])/i;
+/**
+ * A part `me` anywhere in a path, as a reader sees it that has resolved dots and escapes: behind any
+ * version or none, and behind an escaped slash too. No word of ours begins so (`media` goes on).
+ */
+const ME = /(?:^|[/\\])me(?![a-z\d_])/i;
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -83,6 +87,25 @@ function decoded(text: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Each escape undone by itself, so that a broken one beside it hides nothing; only ASCII is read here. */
+const unescaped = (text: string): string =>
+  text.replace(/%[\da-f]{2}/gi, (sign) => String.fromCharCode(Number.parseInt(sign.slice(1), 16)));
+
+/**
+ * Whether the address is one of the person's own (`me`), whatever host or version stands before it: Meta
+ * answers those too, and the sender lets a null through for the lists of the person.
+ */
+function isOfPerson(url: string): boolean {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    // No address at all: the text itself is looked at.
+    path = url.split(/[?#]/, 1)[0] as string;
+  }
+  return ME.test(unescaped(path));
 }
 
 /** `ids[]` is `ids` to the reader at the other end. */
@@ -135,9 +158,16 @@ function namesOfBody(body: string | Uint8Array): readonly string[] | null {
 
 /** Exactly the headers that `request.ts` writes. */
 function hasOurHeaders(r: WireRequest): boolean {
-  const ours = Object.entries(headersFor(r.body !== undefined));
-  const isWhole = ours.every(([name, value]) => r.headers[name] === value);
-  return isWhole && Object.keys(r.headers).length === ours.length;
+  const ours = headersFor(r.body !== undefined);
+  // Every name a sender could find: also one that is inherited, or that a list of the names leaves out.
+  const names = new Set<string | symbol>(Reflect.ownKeys(r.headers));
+  for (const name in r.headers) names.add(name);
+  const isOurs = (name: string | symbol) =>
+    typeof name === 'string' &&
+    Object.hasOwn(ours, name) &&
+    Object.hasOwn(r.headers, name) &&
+    r.headers[name] === ours[name];
+  return names.size === Object.keys(ours).length && [...names].every(isOurs);
 }
 
 /** Whether it is `accounts` or `granted` of `accounts.ts`, sign for sign. */
@@ -156,15 +186,15 @@ function isListOfPerson(r: WireRequest): boolean {
 function seen(r: WireRequest, wire: Wire): Seen | null {
   const { method, url, body } = r;
   // An upload is held by its address, which the sender compares with the one Meta handed out.
-  if (r.uploadOf !== undefined || !url.startsWith(START)) return null;
+  if (r.uploadOf !== undefined) return null;
   // The sender lets a null through for the lists of the person, so what is only nearly one of them must
-  // not be null: without our `fields` Meta answers the token of every Page.
-  const { pathname } = new URL(url);
-  if (ME.test(decoded(pathname) ?? pathname)) {
+  // not be null: without our `fields` Meta answers the token of every Page. Asked before the start of
+  // the address is: Meta answers `/me/accounts` without a version, and with another one, as well.
+  if (isOfPerson(url)) {
     if (isListOfPerson(r)) return null;
     throw new TypeError('the request is none of the lists of the person');
   }
-  if (r.bodyOf !== undefined || UNSAFE.test(url)) return null;
+  if (!url.startsWith(START) || r.bodyOf !== undefined || UNSAFE.test(url)) return null;
   if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') return null;
   const rest = url.slice(START.length);
   const cut = rest.indexOf('?');

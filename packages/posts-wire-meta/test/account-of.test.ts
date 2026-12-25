@@ -329,6 +329,50 @@ describe('headers', () => {
     isNull({ ...req('GET', '/3001/feed'), headers });
     isNull({ ...req('DELETE', '/9101'), headers });
   });
+
+  // A sender that walks the headers with `for in`, or by their own names, finds these too.
+  it.each<[string, () => Record<string, string>]>([
+    [
+      'an inherited authorization beside another method',
+      () => Object.assign(Object.create(BARE), { 'x-http-method-override': 'DELETE' }),
+    ],
+    [
+      'an inherited method beside ours',
+      () => Object.assign(Object.create({ 'x-http-method-override': 'DELETE' }), BARE),
+    ],
+    [
+      'a method that a list of the names leaves out',
+      () =>
+        Object.defineProperty({ ...BARE }, 'x-http-method-override', {
+          value: 'DELETE',
+          enumerable: false,
+        }),
+    ],
+    ['ours, all inherited', () => Object.create(BARE)],
+  ])('%s is null', (_name, headers) => {
+    isNull({ ...req('GET', '/3001/feed'), headers: headers() });
+    isNull({ ...req('DELETE', '/9101'), headers: headers() });
+    const withBody = Object.assign(headers(), { 'content-type': 'application/json' });
+    isNull(written({ message: 'x' }, { headers: withBody }));
+  });
+
+  it('a member that every object has, with the value it has there, is no header of ours', () => {
+    for (const name of ['constructor', 'toString', 'hasOwnProperty'] as const) {
+      const headers = { [name]: Object.prototype[name] } as unknown as Record<string, string>;
+      isNull({ ...req('GET', '/3001/feed'), headers });
+      isNull({ ...req('DELETE', '/9101'), headers });
+      isNull(
+        written({ message: 'x' }, { headers: { ...headers, authorization: BARE.authorization } }),
+      );
+    }
+  });
+
+  it('ours without the members that every object has pass', () => {
+    const bare = Object.assign(Object.create(null), BARE);
+    expect(accountOfFacebook({ ...req('GET', '/3001/feed'), headers: bare })).toBe(OWN);
+    const withBody = Object.assign(Object.create(null), JSON_HEADERS);
+    expect(accountOfFacebook(written({ message: 'x' }, { headers: withBody }))).toBe(OWN);
+  });
 });
 
 describe('fields', () => {
@@ -589,6 +633,54 @@ describe('a path of the person', () => {
     refused(withQuery(path, PROOF));
   });
 
+  // Meta answers the lists of the person without a version and with another one too, and the sender
+  // lets a null through there.
+  it.each([
+    ['no version', 'https://graph.facebook.com'],
+    ['another version', 'https://graph.facebook.com/v26.0'],
+    ['a version in capitals', 'https://graph.facebook.com/V27.0'],
+    ['the version twice', `${G}/v27.0`],
+    ['a capital host', 'https://GRAPH.facebook.com/v27.0'],
+    ['a port', 'https://graph.facebook.com:443/v27.0'],
+    ['a dot behind the host', 'https://graph.facebook.com./v27.0'],
+    ['user info', 'https://x@graph.facebook.com/v27.0'],
+    ['a backslash behind the host', 'https://graph.facebook.com\\v27.0'],
+    ['another host', 'https://graph.instagram.com/v27.0'],
+    ['no https', 'http://graph.facebook.com/v27.0'],
+    ['no scheme', 'graph.facebook.com/v27.0'],
+  ])('behind %s both lists are refused, as we write them and bare', (_name, start) => {
+    for (const r of [accounts(null), accounts('QQ=='), granted()]) {
+      refused({ ...r, url: r.url.replace(G, start) });
+    }
+    refused({ ...LIST, url: `${start}/me/accounts?${PROOF}` });
+    refused({ ...LIST, url: `${start}/me/accounts` });
+    refused({ ...LIST, url: `${start}/m%65/accounts?${PROOF}` });
+  });
+
+  it.each([
+    '/3001/me',
+    '/3001/me/accounts',
+    '/3001/..%2Fme/accounts',
+    '/3001%2F..%2Fme/accounts',
+    '/3001%5C..%5Cme/accounts',
+    '/m%65%2Faccounts',
+    '/m%65/accounts%ff',
+    '/m%65/accounts;%ff',
+    '/%ff/me/accounts',
+    '/m%45/accounts%',
+  ])('the part me anywhere, also beside a broken escape (%j), is refused', (path) => {
+    refused(withQuery(path, QUERY));
+    refused(withQuery(path, PROOF));
+  });
+
+  it('an upload stays null there too', () => {
+    for (const of of Object.values(WIRES)) {
+      expect(
+        of({ ...LIST, url: `https://graph.facebook.com/me/accounts?${PROOF}`, uploadOf: 'reel' }),
+      ).toBeNull();
+    }
+  });
+
   it('the own lists written, and the permissions with a query, are refused', () => {
     refused(req('POST', '/me/accounts'));
     refused(req('GET', '/me/permissions', { query: 'limit=5' }));
@@ -597,7 +689,14 @@ describe('a path of the person', () => {
   });
 
   it('a word that only begins so is no such path', () => {
-    for (const path of ['/media', '/me_5', '/3001/media']) {
+    for (const path of [
+      '/media',
+      '/me_5',
+      '/3001/media',
+      '/3001_me',
+      '/3001/mentions',
+      '/9101/home',
+    ]) {
       expect(accountOfFacebook(req('GET', path, { account: OWN }))).toBeNull();
     }
   });
