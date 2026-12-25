@@ -1,18 +1,18 @@
-# TADM: hand-over (kept current; last change 25 December 2026, 10:20 UTC)
+# TADM: hand-over (kept current; last change 25 December 2026, 11:25 UTC)
 
-Branch `claude/final-build-tadm-e`, track TADM of chain E. Plan: 79 steps, 21 closed (last: TADMS07c). Not in `main`: TADS, for which 39 steps wait.
+Branch `claude/final-build-tadm-e`, track TADM of chain E. Plan: 79 steps, 22 closed (last: TADMS05d). Not in `main`: TADS, for which 39 steps wait.
+The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888). No Fable agent before 31 December, 21:00 UTC.
 Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuild/PLAN_REVIEW.md`, the part of 25 December 2026.
 
 ## Where each step in work is
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS05d with TADM-F34 | built, reviewed, issued; its full verify goes since 10:15 UTC | `TADMS05d.patch` (as it stands in the main checkout, F34 included) |
-| TADMS20e | built, reviewed (Fable) | `TADMS20e.patch` |
+| TADMS20e | built, reviewed (Fable), issued; its full verify starts now | `TADMS20e.patch` |
 | TADMS05e | built, reviewed | `TADMS05e.patch` |
 | TADMS26a, 14a, 16d, 16c | built, reviewed; start from TADMS05d | their patches |
 
-Order of joining: 05d, 20e, 05e, 26a, 16c, 16d, 14a, one at a time.
+Order of joining: 20e, 05e, 26a, 16c, 16d, 14a, one at a time.
 
 ## How a step joins
 
