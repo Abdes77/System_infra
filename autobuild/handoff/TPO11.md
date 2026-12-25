@@ -1,6 +1,8 @@
-# Hand-over of track TPO11, 25 December 2026, 10:07 UTC
+# Hand-over of track TPO11, 25 December 2026, 12:59 UTC
 
-**Now: S02a is closed (sixth full verify: exit 0). TPO9 31a198e21 and `main` 6dac108cf are merged, the corrected plan of 16 steps is installed. Next: S02b, and from there on the loop of `ab.mjs`, each step closed by `tpo11-checks.mjs prove` and `closed`. What stands below about S02a, the merges and `replan.patch` is history.**
+**Now: S01a to S03 are closed, S14 is reviewed and its full verify (`prove`) runs, S05 is being built. Loop: `ab.mjs next`, agent, `gate`; after each review `tpo11-checks.mjs prove <id>` in the background, then `closed <id>` and its line (without a leading dash) into `autobuild/handoff/TPO11/runs.md` before the next build's gate. What stands below about S02a, the merges and `replan.patch` is history.**
+
+**To do before S11b is issued:** one question more under "For the live check" of docs/research/posting-linkedin.md (from the review of TPO11S14): does `paging.count` of the role list hold LinkedIn's own page size or the 50 we asked for? If it repeats ours while fewer rows come, organisations could be left out of the list.
 
 Kept current because the account may stop at its weekly limit (orders 492, 627). Session: session_016RdqYiekRyqCdXyACGjXB7, check-in trig_012a5FLAVjoJsxBMN12ko5vA (minute 44).
 
