@@ -25,7 +25,7 @@ import {
 } from '@erp/config';
 import { authDb, type Json, type JsonObject, type Row, type TenantDb } from '@erp/db';
 import type { SchemaView } from '@erp/records/model';
-import { changedRoles, publishedObjects } from './roles.ts';
+import { boundIds, changedRoles, publishedObjects } from './roles.ts';
 
 type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
 
@@ -221,11 +221,15 @@ export async function accessReview(live: TenantDb, point: ReviewPoint): Promise<
     schema ??= toSchemaView(side);
     return schema;
   };
+  const bound = await boundIds(
+    live,
+    roleDefinitionsChanged.map((role) => String(role.roleId)),
+  );
   for (const role of roleDefinitionsChanged) {
     const id = String(role.roleId);
     const def = config === null ? undefined : expandedRoleDef(config, id, schemaOf(config));
     // What is bound to the role is part of what comes back: one more key gets the rights too.
-    review.push(`role:${id}:${md5(ordered([def ?? GONE, role]))}`);
+    review.push(`role:${id}:${md5(ordered([def ?? GONE, role, bound.get(id) ?? '']))}`);
   }
 
   const configAccessChanged: { kind: string; id: string }[] = [];

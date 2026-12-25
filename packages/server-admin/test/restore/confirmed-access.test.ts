@@ -320,6 +320,25 @@ describe('what came after the look of the counting phase', () => {
   );
 });
 
+describe('the keys of a role that comes back', () => {
+  it(
+    'are part of what was confirmed: one revoked and another made is a change',
+    async () => {
+      await publish(keyed, config({ read: ALLOW }));
+      const dry = await preview(keyed);
+      const runId = await start(keyed, dry, { confirmAccessChanges: true });
+      await onTenant(keyed.tenantId, (q) =>
+        q(`update tenant.api_keys set status = 'revoked' where tenant_id = $1::uuid`, [
+          keyed.tenantId,
+        ]),
+      );
+      await makeKey();
+      expect(ended(await runToEnd(runId))).toEqual(REFUSED);
+    },
+    CASE_MS,
+  );
+});
+
 describe('a person removed after the preview', () => {
   it(
     'does not come back, whenever in the run it happened',

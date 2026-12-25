@@ -89,6 +89,36 @@ async function boundTo(db: TenantDb, roles: readonly string[]): Promise<Map<stri
 }
 
 /**
+ * Per role of `roles`, the ids of what `boundTo` counts, in one text: one key revoked and another
+ * made is another list, though the count is the same (docs/DECISIONS.md F12-21).
+ */
+export async function boundIds(
+  db: TenantDb,
+  roles: readonly string[],
+): Promise<Map<string, string>> {
+  if (roles.length === 0) return new Map();
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select r.id::text as id, string_agg(b.id::text, ' ' order by b.id) as bound
+         from unnest($2::uuid[]) as r(id)
+         join lateral (
+           select k.id from tenant.api_keys k
+            where k.tenant_id = $1::uuid and k.role_id = r.id and k.status = 'active'
+              and (k.expires_at is null or k.expires_at > now())
+           union all
+           select u.id from tenant.portal_users u
+            where u.tenant_id = $1::uuid and r.id = any(u.role_ids) and u.status <> 'disabled'
+           union all
+           select w.id from tenant.webhook_endpoints w
+            where w.tenant_id = $1::uuid and w.role_id = r.id and w.status <> 'disabled') b on true
+        group by r.id`,
+      [tx.tenantId, [...roles]],
+    ),
+  );
+  return new Map(rows.map((r) => [String(r.id), String(r.bound)]));
+}
+
+/**
  * The roles of the snapshot's published configuration, member and portal roles alike, that the
  * restore gives back otherwise than they are live (`roleDefChanged`: grants, rules, field rules,
  * and the tag rules worked out over each side's own fields; or the audience), or that are gone
