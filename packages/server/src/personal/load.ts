@@ -4,7 +4,13 @@
 // the one `personalReader` answers. Whatever goes wrong, the app opens without the layer.
 import { type PersonalAnswer, personalSchema } from '@erp/api-contract';
 import { appIds, type PersonalOwn, type ResolvedConfig } from '@erp/config';
-import { ownRows, type PersonalPart, type PersonalUser, type TenantReadTx } from '@erp/db';
+import {
+  ownRows,
+  type PersonalPart,
+  type PersonalUser,
+  type TenantDb,
+  type TenantReadTx,
+} from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { type RequestContext, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
@@ -29,6 +35,38 @@ interface Loaded {
   fields?: unknown;
   pages?: unknown;
   layouts?: unknown;
+}
+
+/**
+ * `db`, all of whose reads share one read transaction from the first of them until `end`. The
+ * settings and the user's row are both read at each start of the app, and a transaction of its own
+ * for each cost more than the reading (KUP4, TUP5S08a). Nothing is opened when nothing is read, and
+ * what `end` meets is of no interest: each read has answered or thrown by then.
+ */
+function oneTransaction(db: TenantDb): { db: TenantDb; end(): Promise<void> } {
+  let opened: Promise<TenantReadTx> | undefined;
+  let whole: Promise<void> | undefined;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const open = () => {
+    opened ??= new Promise((resolve, reject) => {
+      whole = db.read((tx) => {
+        resolve(tx);
+        return released;
+      });
+      whole.catch(reject);
+    });
+    return opened;
+  };
+  return {
+    db: { ...db, read: async (fn) => fn(await open()) },
+    async end() {
+      release();
+      await whole?.catch(() => {});
+    },
+  };
 }
 
 /** The user's row by its key; null without one. `gone_since` says nothing here: the user is back. */
@@ -114,12 +152,16 @@ export async function loadPersonal(
   options: LoadPersonalOptions = {},
 ): Promise<PersonalAnswer | undefined> {
   const { parts = PERSONAL_PARTS, report = reportError } = options;
+  const one = ctx.db ? oneTransaction(ctx.db) : null;
   try {
-    const reader = await personalReader(ctx);
+    // The same request, but for the transaction its settings are read in.
+    const asked = one ? { ...ctx, db: one.db } : ctx;
+    const reader = await personalReader(asked);
     if (reader === null) return undefined;
     const { who, can } = reader;
     const member = tenantContext(ctx);
-    const { fields, pages, layouts } = await member.db.read(async (tx): Promise<Loaded> => {
+    const reading = tenantContext(asked);
+    const { fields, pages, layouts } = await reading.db.read(async (tx): Promise<Loaded> => {
       const on = await partsToLoad(tx, who, can);
       if (on === null) return {};
       const { loaded, own } = await loadOwnParts(tx, who, member, on, parts);
@@ -130,7 +172,7 @@ export async function loadPersonal(
     return personalSchema.parse({
       can,
       layouts: layouts ?? {},
-      keep: await keptIds(member, config),
+      keep: await keptIds(reading, config),
       fields: fields ?? [],
       pages: pages ?? [],
     });
@@ -144,5 +186,7 @@ export async function loadPersonal(
     });
     throttledReport(report, 'personal:load', safe, { requestId });
     return undefined;
+  } finally {
+    await one?.end();
   }
 }

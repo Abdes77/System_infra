@@ -362,15 +362,25 @@ describe('config.resolved and what the user made of the app', () => {
     const error = quiet();
     const ctx = await w.contextOf(w.owner);
     const lost = new Error('the connection was lost');
-    // The first read is the settings', the second the row's.
+    // The first statement is the settings', the second the row's; and no transaction at all.
     for (const [good, event] of [
+      [-1, 'personal.reader_failed'],
       [0, 'personal.reader_failed'],
       [1, 'personal.load_failed'],
     ] as const) {
       let reads = 0;
       const db: TenantDb = {
         tenantId: ctx.db.tenantId,
-        read: (fn) => (reads++ < good ? ctx.db.read(fn) : Promise.reject(lost)),
+        read: (fn) =>
+          good < 0
+            ? Promise.reject(lost)
+            : ctx.db.read((tx) =>
+                fn({
+                  ...tx,
+                  query: (text, params) =>
+                    reads++ < good ? tx.query(text, params) : Promise.reject(lost),
+                }),
+              ),
       };
       const answer = await resolved(like(ctx, { db }));
       expect(Object.keys(answer), event).toEqual(['version', 'config']);
@@ -379,6 +389,47 @@ describe('config.resolved and what the user made of the app', () => {
       expect(reads).toBe(good + 1);
       error.mockClear();
     }
+  });
+
+  it('load: the settings and the row are read in one transaction, which ends with the call', async () => {
+    const ctx = await w.contextOf(w.owner);
+    await mark(w.a.db, w.owner.userId, NO_MARKS);
+    /** How many transactions of the tenant `run` opened, and how many are still open after it. */
+    const transactions = async (run: (db: TenantDb) => Promise<unknown>) => {
+      let [opened, open] = [0, 0];
+      await run({
+        ...ctx.db,
+        async read(fn) {
+          opened += 1;
+          open += 1;
+          return ctx.db.read(fn).finally(() => {
+            open -= 1;
+          });
+        },
+      });
+      return { opened, open };
+    };
+    const once = { opened: 1, open: 0 };
+    expect(await transactions((db) => load(like(ctx, { db })))).toEqual(once);
+    // A part reads in it too; and it ends when one throws or when nobody is to be answered.
+    await mark(w.a.db, w.owner.userId, ALL_MARKS);
+    const { parts, asked } = filled();
+    expect(await transactions((db) => load(like(ctx, { db }), { parts }))).toEqual(once);
+    expect(asked).toHaveLength(3);
+    quiet();
+    const broken = spoiled('pages', () => Promise.reject(new Error('no')));
+    const report = vi.fn();
+    expect(await transactions((db) => load(like(ctx, { db }), { parts: broken, report }))).toEqual(
+      once,
+    );
+    await setPersonal(w.a.db, PERSONAL_OFF_FOR, [w.owner.userId]);
+    try {
+      expect(await transactions((db) => load(like(ctx, { db })))).toEqual(once);
+    } finally {
+      await setPersonal(w.a.db, PERSONAL_OFF_FOR, []);
+    }
+    const off = without(ctx, ...PARTS);
+    expect(await transactions((db) => load(like(off, { db })))).toEqual({ opened: 0, open: 0 });
   });
 
   it('load: the configuration is the very object of before, also in the read-only stage', async () => {

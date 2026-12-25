@@ -1,10 +1,10 @@
 # TUP5, hand-over (written again at every push)
 
-Written: 25 December 2026, 04:25 UTC, while S08a is being built. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; from about 05:45 UTC its account is empty until 29 December 21:00 UTC. Enough is here to go on without asking.
+Written: 25 December 2026, 04:45 UTC, after the build of S08a. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; from about 05:45 UTC its account is empty until 29 December 21:00 UTC. Enough is here to go on without asking.
 
 ## Where it stands (14 steps in `autobuild/plan.json`; `autobuild/state.json` is right when this file is late)
 - Closed and reviewed: S01 e7d170c42, S02 4b322514b, S03 d25362465, S04 a1ef03543, S05 c1e1a53e6, S05a 45ba0d4c7, S06 e6fcd9f85, S07 8a18aa38a, S08 837ee2d6b.
-- Under way: S08a (the measures, tools/kpi/personal/): written, NOT proven: its first full verify was red (the cause is in the builder's change of packages/records/test/owner/callers.test.ts), the second runs since 03:53 UTC. The work is `autobuild/handoff/TUP5/S08a-unfinished.patch` until the gate commits it: `git apply` it on this branch, run `pnpm verify`, then the gate, then the independent review.
+- Under way: S08a (the measures, tools/kpi/personal/): built, all five measures pass, full verify exit 0 in 2699 s. The commit "TUP5S08a: Measuring" is its build; the independent review follows (`node autobuild/ab.mjs next` prints it).
 - Merged from `main`: f7bb759b8 (aaffa6cca), 2e056ed73 (cb441ab8a). Not yet: f4948a84c and later.
 - Not reviewed yet: the hand-made part of cb441ab8a: apps/client/src/api.ts (`readMe`) and the export `ownerOf` in packages/runtime/src/data/index.ts (chain C's file, told to it as order 599). S08a's reviewer and S09 read both.
 
@@ -15,7 +15,7 @@ Written: 25 December 2026, 04:25 UTC, while S08a is being built. Branch `claude/
 ## Rulings to keep
 - No agent on Fable. S09 writes the owed review into `autobuild/FABLE_OWED.md`. S08's or any sonnet step's second try runs on opus, high.
 - S10: "when TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)"; whichever track lands second does it. This sentence also goes into the pull request. The form rule (an untouched save changes nothing) and the two users of one browser are in the brief.
-- KUP13's verdict rests on `interactive` and `automation`; the wait on `bulk` is reported as a number, never as met.
+- KUP13's verdict rests on `interactive` and `automation`; the wait on `bulk` is reported as a number, never as met: 13.9 s at p95 under the sweep of 500 tenants, up to about 2.5 minutes at 5,000 (kpi:jobs allows 5 s for its own queues).
 - At the next merge of `main` (order 705): lists sorted by a time page by microseconds, an old cursor is refused; use `utcText` (packages/records/src/store/get.ts) and `afterSql` (store/cursor.ts), drop own copies if any. Order 250: read the lines removed from main's side in every conflict file.
 
 ## Foreign commits carried
