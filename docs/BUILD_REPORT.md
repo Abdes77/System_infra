@@ -7376,8 +7376,7 @@ In the table of suites above, the result and seconds of the suites named there a
 says fail: that reading is of 23 December (main's), and this track did not run it.
 
 Not verified: everything of `docs/HUMAN_TODO.md`, 12.TWS9-1 (the real Stripe, the two runs of
-`pnpm test:live payments`), and the lookup of a site's address, which does not exist. A full `pnpm verify` of the
-closing is still to run.
+`pnpm test:live payments`), and the lookup of a site's address, which does not exist.
 
 Closing merge of `main` f4948a84c (25 December 2026, `autobuild/reports/TWS9merge.md`): K1 0 leaks in 3,924 cases
 (133 of 133 tables, 310 of 310 procedures, 73 of 73 jobs), run directly in 283 s, so **missed on time, complete run
@@ -7387,6 +7386,22 @@ passed**; K2 24,131 of 24,131 in 101 s against 100 s; KWS20 all five counts 0 in
 **Known gap: a refund asked for before a workspace is closed is never sent today** (finding TWS9-F1 in
 `autobuild/FINDINGS.md`). The jobs of a closed workspace are skipped, and the row goes with the workspace. The rule and
 the follow-up are in `docs/DECISIONS.md`; until then `docs/HUMAN_TODO.md`, 12.TWS9-1, says what not to do.
+
+Closing runs on the final code (25 December 2026, four CPUs, `main` f4948a84c merged in):
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 2,998 s on 55f51c59b: 112,224 passed, 68 skipped, 0 failed. After it only documents and one test case changed (`hook.test.ts`, 45 passed) |
+| `pnpm test:e2e` | exit 0 in 2,109 s: 209 passed, 0 failed |
+| K1 | 0 leaks in 3,924 cases, 133 of 133 tables, 310 of 310 procedures, 73 of 73 jobs; 273 s against 240 s: **missed on time, complete run passed** |
+| K2 | 24,131 of 24,131 in 92 s of 100 s |
+| KWS20 | 0, 0, 0, 0, 0 in 1,000 histories (seed 920501), 202 kills, 221 s |
+| K3, K4 | list p95 45.2 ms, total 695.5 ms; 0 of 5,115 requests failed, 0 jobs lost or run twice |
+| K5, K6, K7 | sign-up 6.69 s, provisioning 1.31 s; navigation p95 72.2 ms, shell 320.85 kB; 70 of 70 |
+
+After a closed workspace is opened again, a first refund made in Stripe's dashboard, or a dispute, on a payment older
+than three days that came while it was closed stays unknown (`autobuild/reports/TWS9closed.review.md`); the follow-up
+of TWS9-F1 can end this too.
 
 Not built: screens (`autobuild/UI_DEFERRED.md`, "Track TWS9"), a procedure that lists payments, a procedure that
 accepts a sum that differs (TWS10 offers it).
