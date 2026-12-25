@@ -1782,6 +1782,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
      `'overflow'` when it holds a value or an id of a record it does not name with its type
      (totals, a rendered page). An answer is shown again later only while the user may still read
      every record named here, so a record left out is a leak.
+     A row whose procedure has a grant is `'overflow'` when it runs, whatever it says: nobody checks
+     the grant again when an answer is shown again.
    - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
      `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
      `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
@@ -1839,11 +1841,15 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 3. `async () => false` needs its reason in a comment above it, and there are two good ones: what the
    code does reaches nobody and starts nothing else (it writes computed values, without a version or
    an event), or it takes no event of a save (`record.deleted` only).
+   The file then stands in `NEVER_REACTS` of `tools/checks/assistant-actions.mjs` with every topic
+   it takes that follows a save, once per reader; the check fails for any other. A new line there
+   needs an independent review.
 4. The topic of `onEvent` is a text or a constant the check can follow (same file, relative or
    `@erp/*` import). For a topic that is only known when the code runs, register. Import `onEvent`,
    `registerOutboxHandlers`, `outboxHandlers`, `processOutbox` and `registerRecordReaction` under
    their own names. The check asks once per file: when you add a second reader to a file that
-   registers already, above all one that answers `false`, look at that answer again yourself.
+   registers already, look at its answer again yourself; for one that answers `false` the check
+   asks for it. `formula.values.changed`, which follows a save, counts as an event of a record.
 5. Add a case that says yes and one that says no to `packages/server/test/assistant/reactions.test.ts`.
    Run that test and `node tools/checks/assistant-actions.mjs`.
 6. Think of what reads the record later, not only of what takes this event: a call that waits sends

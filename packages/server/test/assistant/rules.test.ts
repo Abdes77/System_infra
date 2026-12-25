@@ -104,6 +104,53 @@ describe('the rows', () => {
     }
   });
 
+  // Written out here too: the check reads its own lists, so a change of one would answer for itself.
+  it('the closed lists are these and no more', () => {
+    const write = [
+      'inbox.leads.markRead',
+      'notifications.archive',
+      'notifications.markRead',
+      'notifications.prefsSet',
+      'print.outputAttach',
+      'print.render',
+      'records.create',
+      'records.update',
+      'reports.export',
+    ];
+    const covers = ['records.create', 'records.update'];
+    const asking = ['delete', 'invite', 'pay', 'post', 'publish', 'remove', 'rollback', 'send'];
+    const paths = (is: (rule: ActionRule) => boolean) =>
+      [...rules].flatMap(([path, rule]) => (is(rule) ? [path] : [])).sort();
+    expect(paths((rule) => rule.class === 'write')).toEqual(write);
+    expect(paths((rule) => 'covers' in rule && rule.covers !== undefined)).toEqual(covers);
+    const check = readFileSync('tools/checks/assistant-actions.mjs', 'utf8');
+    const listOf = (name: string) =>
+      [
+        ...(new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(check)?.[1] ?? '').matchAll(
+          /'([^']+)'/g,
+        ),
+      ]
+        .map((m) => m[1])
+        .sort();
+    expect(listOf('WRITE_ROWS')).toEqual(write);
+    expect(listOf('COVERS_ROWS')).toEqual(covers);
+    expect(listOf('ASKING_NAMES')).toEqual(asking);
+  });
+
+  it('the assistant is offered nothing of its own switch, conversations and files', () => {
+    const own = [...rules].filter(([path]) => /^assistant[A-Za-z]*\./.test(path));
+    expect(own.length).toBeGreaterThan(1);
+    expect(own.filter(([, rule]) => rule.class !== 'never').map(([path]) => path)).toEqual([]);
+    // One file writes the switch: a second one would need a look at what the assistant may call.
+    const files = readdirSync('packages/server/src', { recursive: true, encoding: 'utf8' });
+    const writers = files.filter(
+      (file) =>
+        file.endsWith('.ts') &&
+        /tenant\.assistant_settings/.test(readFileSync(`packages/server/src/${file}`, 'utf8')),
+    );
+    expect(writers).toEqual(['procedures/assistant.ts']);
+  });
+
   it('of class write are listed in docs/HOWTO.md as in the check', () => {
     const check = readFileSync('tools/checks/assistant-actions.mjs', 'utf8');
     const listed = /const WRITE_ROWS = \[([^\]]*)\]/.exec(check)?.[1] ?? '';

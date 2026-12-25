@@ -31,6 +31,7 @@ import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { procedures } from '../procedures/index.ts';
 import { type AssistantMode, assistantMode } from './mode.ts';
 import { type ActionClass, type ActionRule, type Grounds, ruleOf } from './rules/index.ts';
+import { visibleText } from './unseen.ts';
 
 export type ActionResult =
   | { ok: true; output: unknown; grounds: Grounds | 'overflow' }
@@ -228,15 +229,23 @@ export async function runAction(
     if (stop !== null) return refusal(stop);
 
     const output = await callAsUser(ctx, path, meta, input, deps);
-    return { ok: true, output, grounds: groundsOfRun(rule, output, input) };
+    return { ok: true, output, grounds: groundsOfRun(action, output, input) };
   } catch (thrown) {
     return failure(thrown, ctx.requestId, deps.report ?? reportError);
   }
 }
 
-/** The records an output holds; what a save answers can hold a record nobody named. */
-function groundsOfRun(rule: OfferedRule, output: unknown, input: unknown): Grounds | 'overflow' {
-  if (rule.class !== 'read') return 'overflow';
+/**
+ * The records an output holds; what a save answers can hold a record nobody named. A stored answer
+ * is shown again after its records were checked, and nothing checks a grant again: what stands
+ * behind one is therefore `overflow`, whatever the row says.
+ */
+function groundsOfRun(
+  { rule, meta }: OfferedAction,
+  output: unknown,
+  input: unknown,
+): Grounds | 'overflow' {
+  if (rule.class !== 'read' || meta.grant !== undefined) return 'overflow';
   if (rule.grounds === 'none') return {};
   return rule.grounds === 'overflow' ? 'overflow' : rule.grounds(output, input);
 }
@@ -255,7 +264,8 @@ export function cutText(value: string, max: number, mark = ''): string {
   return value.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end) + mark;
 }
 
-const modelText = (value: string): string => cutText(neutral(value), MODEL_TEXT_MAX, TEXT_MARK);
+const modelText = (value: string): string =>
+  cutText(visibleText(neutral(value)), MODEL_TEXT_MAX, TEXT_MARK);
 
 /** The members of an object with the keys a model is given; two that became equal are both kept. */
 function modelMembers(value: object): Record<string, unknown> {
@@ -271,7 +281,7 @@ function modelMembers(value: object): Record<string, unknown> {
 
 /**
  * An output as JSON text for a model: every text and every key without `<`, `>` and half
- * characters and cut to 500 characters, the whole cut to 8,000 with a mark at its end.
+ * characters, with what a person would not see as an escape, and cut to 500 characters, the whole cut to 8,000 with a mark at its end.
  */
 export function forModel(output: unknown): string {
   const json = JSON.stringify(output, (_key, value: unknown) => {

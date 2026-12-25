@@ -14,12 +14,14 @@ export interface FoundAction {
   title: string;
   about: string;
   class: 'read' | 'write' | 'always';
-  /** The JSON Schema of the input as text, cut to 4,000 characters. */
+  /** The JSON Schema of the input as text; one over 4,000 characters is cut and says so. */
   input: string;
 }
 
 const LIMIT_MAX = 10;
 const INPUT_MAX = 4_000;
+/** Without it the rest of a cut schema would count as not there, a required member too. */
+const INPUT_MARK = '… [cut: the input takes more than this]';
 /** What is read of a query, so that a long one takes no longer. */
 const QUERY_CHARS_MAX = 1_000;
 const QUERY_WORDS_MAX = 32;
@@ -67,7 +69,7 @@ function indexedActions(): readonly IndexedAction[] {
     const { rule, meta } = action;
     const title = assistantText(`assistant.actions.${path}`);
     // A procedure without an input schema takes anything, as the empty schema does.
-    const input = cutText(JSON.stringify(action.input ?? {}), INPUT_MAX);
+    const input = cutText(JSON.stringify(action.input ?? {}), INPUT_MAX, INPUT_MARK);
     return [
       {
         found: { path, title, about: rule.about, class: rule.class, input },
@@ -102,9 +104,11 @@ function scoreOf(asked: readonly string[], { parts }: IndexedAction): number {
   return score;
 }
 
-/** 1 to 10; 10 without a number. */
-const limitOf = (limit = LIMIT_MAX): number =>
-  Number.isNaN(limit) ? LIMIT_MAX : Math.min(LIMIT_MAX, Math.max(1, Math.trunc(limit)));
+/** 1 to 10; 10 without a number: a model may have written the limit. */
+const limitOf = (limit: unknown): number =>
+  typeof limit !== 'number' || Number.isNaN(limit)
+    ? LIMIT_MAX
+    : Math.min(LIMIT_MAX, Math.max(1, Math.trunc(limit)));
 
 /**
  * The actions `query` finds, best first and equal ones by path, among those the user passes at the
@@ -115,7 +119,8 @@ export function findActions(
   q: { query: string; limit?: number },
 ): FoundAction[] {
   if (outsideAssistant(ctx)) return [];
-  const asked = [...wordsOf(q.query.slice(0, QUERY_CHARS_MAX))].slice(0, QUERY_WORDS_MAX);
+  const query = typeof q.query === 'string' ? q.query : '';
+  const asked = [...wordsOf(query.slice(0, QUERY_CHARS_MAX))].slice(0, QUERY_WORDS_MAX);
   return indexedActions()
     .map((action) => ({ action, score: scoreOf(asked, action) }))
     .filter(({ action, score }) => score > 0 && passesGate(ctx, action.meta))

@@ -52,3 +52,31 @@ The kpi hook is `beforeAll` of `runSuite` in `tools/kpi/test/kpi.test.ts` (10 s 
 ## Still to do
 1. Get `5dd9cbf30` onto the branch (a merge of `main` is the orchestrator's) or report BLOCKED naming `tools/kpi/test/kpi.test.ts`.
 2. One full verify with exit 0, then `TAS8S11r.md` with its `Verify:` line.
+
+# Current state (newest; it wins over everything above)
+
+Written 25 December 2026, 02:31 UTC. The order of work is the coordinator's: permit repair, then the points of the readings `switch` and `run`, then the final checks. No full `pnpm verify` before 03:20 UTC.
+
+## Repaired, each with a red-then-green case, recorded in findings.json and the lock
+- F-39 to F-46: above. F-47 to F-60: readings permit, rows, merge (entries in findings.json name file and case).
+- F-61 permit, every typed word accounted for (en, sv, de, ar): `permit.test.ts` (254 passed; 105 failed against the old reader).
+- Reading run: R1 = F-64, R2 = F-63, R3 (the plain row) = F-62, R4 = F-65, R8 marks = F-66 (`card.test.ts`); R5 = F-67 (`grounds.test.ts`); R6 = F-69, R9 limit and query (`find.test.ts`); R7 = F-68 (`for-model.test.ts`).
+- Reading switch: S2 = F-70 (`mode.test.ts`); S3 = F-71 (`packages/server-admin/test/assistant-switch.test.ts`); S4 = F-72 (`packages/server/test/procedures/assistant.test.ts`); S5 and S8 are two ordinary cases in `rules.test.ts`; S6 and S7 in `tools/checks/assistant-actions.mjs` (rule 12, `FOLLOWS_SAVE`; fixtures `second.ts`, `formula-recompute.ts`, `record-jobs.ts`, `follows.ts`).
+- Every one of F-62 to F-72 was undone in two batches and its case failed (`.tmp/mutate2.py`, git-ignored).
+- `docs/DECISIONS.md` and `docs/HOWTO.md` are written.
+
+## Passed on the final source (25 December, 02:28 UTC)
+- Findings `--closed TAS8S11r`, `--schema`, `--report`: exit 0.
+- The four test paths, with procedures/assistant, api-contract-admin, inbox/ai and webhooks: 78 files, 2049 passed, exit 0 (after it only words in comments of `permit.ts` and `card.ts` changed).
+- `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`: exit 0 (p95 1.19 ms; 0 of 12000 differ; 8432 of 8432).
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0.
+
+## Open
+1. One full `pnpm verify`, started 02:31 UTC in the background, output in `.tmp/verify-TAS8S11r.log`; the last line says `Verify: exit <n> in <seconds> s`. Without that line it was stopped: start it again.
+2. `autobuild/reports/TAS8S11r.md`, last (draft in `.tmp/report.md`, git-ignored).
+
+Report only, no code: S1, S9, S10, R3 store part, two records of one name (R8), the caller's notes of `reading-run.md` ("For TAS1"), `billing.plans` and `billing.preview` offered but refused (R9), S4 after the feature is given back.
+
+## Commands that passed
+- `pnpm kpi:k1:selftest --whole`: exit 0 in 2001 s (once; not needed again).
+- Before the permit word repair: the four test paths (1215 passed), kpi:assistant `--gate`, typecheck, lint, check.

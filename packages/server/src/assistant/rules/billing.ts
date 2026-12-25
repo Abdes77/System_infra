@@ -8,19 +8,19 @@ defineRules('billing', {
     about:
       "Tells the workspace's plan, seats and payment state. Use it for trial end, overdue payment or who pays.",
     words: ['subscription', 'invoice', 'trial', 'seats'],
-    grounds: 'none',
+    grounds: 'overflow',
   },
   plans: {
     class: 'read',
     about: 'Lists the current plan and the public plans with their prices and limits on seats.',
     words: ['subscription', 'pricing', 'price', 'upgrade'],
-    grounds: 'none',
+    grounds: 'overflow',
   },
   preview: {
     class: 'read',
     about: 'Calculates what a change of plan or seats would cost, without changing anything.',
     words: ['subscription', 'price', 'cost', 'quote'],
-    grounds: 'none',
+    grounds: 'overflow',
   },
   change: {
     class: 'never',

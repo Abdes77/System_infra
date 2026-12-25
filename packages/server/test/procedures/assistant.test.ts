@@ -25,22 +25,27 @@ interface Person {
 const DEFAULTS: Settings = { askBeforeSaving: true, speakAnswers: false };
 const app = testApp();
 
-/** A workspace with one signed-in person per address, with the assistant unless `on` is false. */
-async function workspace(emails: string[], on = true): Promise<Person[]> {
+const ASSISTANT = ['assistant.core', 'assistant.autosave'];
+/** Gives a workspace these features beside those of its plan. */
+async function setFeatures(tenantId: string, keys: string[]): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
+      [keys],
+    );
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update set features = excluded.features`,
+      [tenantId, JSON.stringify(Object.fromEntries(keys.map((key) => [key, true])))],
+    );
+  });
+}
+
+/** A workspace with one signed-in person per address and the features given. */
+async function workspace(emails: string[], features = ASSISTANT): Promise<Person[]> {
   const subdomain = unique('asst').toLowerCase();
   const seeded = await seedTenant({ subdomain, plan: 'standard', users: emails });
-  if (on) {
-    await withConn('migrator', 'platform', async (c) => {
-      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-        'assistant.core',
-      ]);
-      await c.query(
-        `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"assistant.core": true}'::jsonb)`,
-        [seeded.tenantId],
-      );
-    });
-  }
+  await setFeatures(seeded.tenantId, features);
   const people: Person[] = [];
   for (const email of emails) {
     people.push({
@@ -235,13 +240,41 @@ describe('assistant settings', () => {
   });
 
   it('is NOT_FOUND without the feature assistant.core', async () => {
-    const [off] = (await workspace([address()], false)) as [Person];
+    const [off] = (await workspace([address()], [])) as [Person];
     expect(await get(off)).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
     expect(await set(off, { speakAnswers: true })).toMatchObject({
       status: 404,
       data: { code: 'NOT_FOUND' },
     });
     expect(await storedOf(off)).toEqual(NOTHING);
+  });
+
+  // Every save is asked there, so a stored "do not ask" would wait unseen for the day it counts.
+  it('F-72: without the feature assistant.autosave the assistant asks, and nobody can say otherwise', async () => {
+    const [fay] = (await workspace([address()], ['assistant.core'])) as [Person];
+    for (const input of [
+      { askBeforeSaving: false },
+      { askBeforeSaving: false, speakAnswers: true },
+    ]) {
+      expect(await set(fay, input)).toMatchObject({ status: 403, data: { code: 'FORBIDDEN' } });
+    }
+    expect(await storedOf(fay)).toEqual(NOTHING);
+    const speaks = { askBeforeSaving: true, speakAnswers: true };
+    expect(await set(fay, { speakAnswers: true })).toEqual({ status: 200, data: speaks });
+    // What was chosen while it counted is not told as if it still did.
+    const [gus] = (await workspace([address()])) as [Person];
+    expect((await set(gus, { askBeforeSaving: false })).data).toEqual({
+      askBeforeSaving: false,
+      speakAnswers: false,
+    });
+    await setFeatures(gus.tenantId, ['assistant.core']);
+    // The features of a workspace are kept for a moment by each app.
+    const later = testApp().as(gus.session, gus.host);
+    const speak = () =>
+      answer<Settings>(later.call('assistant.settingsSet', { speakAnswers: true }));
+    expect(await later.call('assistant.settingsGet')).toEqual({ status: 200, data: DEFAULTS });
+    expect(await speak()).toEqual({ status: 200, data: speaks });
+    expect(await speak()).toEqual({ status: 200, data: speaks });
   });
 
   it('refuses the set in a workspace that may only read, and still answers the get', async () => {

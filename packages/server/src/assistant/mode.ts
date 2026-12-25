@@ -3,8 +3,9 @@
 // when it is asked, at most every 5 s. A change therefore reaches every process within 10 s: 5 s
 // of cache and at most 4 s for one read. Nothing is read when the file is loaded, so no app needs
 // the database or a variable for this to start. What cannot be read stops: a failed read answers
-// the last value read for less than 5 minutes, then `off`.
+// the last value read for less than 5 minutes, then `off`; it is reported, once a minute at most.
 import { platformApi } from '@erp/db';
+import { type ErrorReporter, reportError } from '../middleware/report.ts';
 
 const MODES = ['on', 'ask_always', 'read_only', 'off'] as const;
 /**
@@ -23,11 +24,17 @@ const LAST_KNOWN_MS = 5 * 60_000;
  * the rest of the server uses.
  */
 const READ_TIMEOUT_MS = 4_000;
+/** The shortest time between two reports of failed reads. */
+const REPORT_MS = 60_000;
+/** What a report of a failed read is filed under: it belongs to no one request. */
+const REPORTED_AS = 'assistant-mode';
 
 export interface AssistantModeOptions {
   /** Reads the stored word; default `platformApi().assistant_mode()`. */
   read?: () => Promise<string>;
   readTimeoutMs?: number;
+  /** Receives a failed read, at most one a minute; default `reportError`. */
+  report?: ErrorReporter;
 }
 
 /** The word as a mode; a word nobody knows is `off`. */
@@ -54,9 +61,11 @@ export function assistantModeReader(
 ): (now?: number) => Promise<AssistantMode> {
   const read = options.read ?? (async () => platformApi().assistant_mode());
   const timeout = options.readTimeoutMs ?? READ_TIMEOUT_MS;
+  const report = options.report ?? reportError;
   /** The last value read, and when its read began (the value may be as old as that). */
   let known: { mode: AssistantMode; at: number } | null = null;
   let reading: Promise<AssistantMode | null> | null = null;
+  let reportedAt: number | null = null;
 
   /** The last value while it is younger than `ms`; a clock that went back makes it too old. */
   const knownWithin = (now: number, ms: number): AssistantMode | null => {
@@ -64,13 +73,27 @@ export function assistantModeReader(
     const age = now - known.at;
     return age >= 0 && age < ms ? known.mode : null;
   };
+  /** Says that a read failed and why; a reporter that fails changes no answer. */
+  const failed = async (cause: unknown, at: number): Promise<void> => {
+    if (reportedAt !== null && Math.abs(at - reportedAt) < REPORT_MS) return;
+    reportedAt = at;
+    try {
+      const answered = knownWithin(at, LAST_KNOWN_MS) ?? 'off';
+      const why = cause instanceof Error ? cause.message : String(cause);
+      const message = `the assistant mode was not read, "${answered}" is answered: ${why}`;
+      await report(new Error(message, { cause }), { requestId: REPORTED_AS });
+    } catch {
+      // Nobody is left to tell.
+    }
+  };
   /** One read; null when it failed. */
   const readOnce = async (at: number): Promise<AssistantMode | null> => {
     try {
       const mode = modeOf(await within(read, timeout));
       known = { mode, at };
       return mode;
-    } catch {
+    } catch (error) {
+      void failed(error, at);
       return null;
     } finally {
       reading = null;

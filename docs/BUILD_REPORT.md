@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 74 findings, 64 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 86 findings, 76 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -415,6 +415,18 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-58 | medium | An unasked save could be read from outside with an API key | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
 | F-59 | low | A card failed instead of hiding for a delivery id that is no id | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
 | F-60 | low | The assistant relied on another file to keep API keys out | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-61 | medium | A permit ignored the words it did not know | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-62 | low | The card of a deletion did not say what goes with it | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-63 | low | A number the store gives itself stood on the card as saved | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-64 | medium | Words of the model could stand on the card as a member the action never gets | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-65 | low | The card of a reply did not say where it goes | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-66 | low | A name could close the quotation marks of the sentence | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-67 | low | An answer from behind a grant could be shown again after the grant was gone | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-68 | low | A model was given text no person sees | closed by TAS8S11r (`packages/server/test/assistant/for-model.test.ts`) |
+| F-69 | low | A cut input schema did not say that it was cut | closed by TAS8S11r (`packages/server/test/assistant/find.test.ts`) |
+| F-70 | low | Nobody was told that the assistant's mode could not be read | closed by TAS8S11r (`packages/server/test/assistant/mode.test.ts`) |
+| F-71 | low | A late change could lift a stop another staff member had just set | closed by TAS8S11r (`packages/server-admin/test/assistant-switch.test.ts`) |
+| F-72 | low | "Do not ask" could be stored before it counted | closed by TAS8S11r (`packages/server/test/procedures/assistant.test.ts`) |
 
 ## Skipped live checks
 

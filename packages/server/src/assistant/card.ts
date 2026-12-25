@@ -18,12 +18,11 @@ import {
   isRefusal,
   isUuid,
   type Named,
-  oneLine,
-  visible,
 } from './names.ts';
 import type { ActionRule, CardRow, CardValue, IdKind, IdMembers } from './rules/index.ts';
 import { offeredAction, outsideAssistant } from './run.ts';
 import { assistantText, hasAssistantText } from './text.ts';
+import { oneLine, visible } from './unseen.ts';
 
 export type ActionCard =
   | { kind: 'card'; path: string; titleKey: string; rows: CardRow[] }
@@ -325,7 +324,7 @@ export const STATEMENT_MAX = 400;
 const LINE_BREAK = '⏎';
 
 /** Every mark that reads like a double quotation mark, whatever script or block it is from. */
-const QUOTE_MARKS = /["“”„‟‶‷″‴⁗〝〞〟＂«»❝❞❠⹂ʺˮ˝״\u{1F676}-\u{1F678}]/gu;
+const QUOTE_MARKS = /[“”„‟‶‷″‴⁗〝〞〟＂«»❝❞❠⹂ʺˮ˝״\u{1F676}-\u{1F678}]/gu;
 
 /**
  * A text of the data in the sentence. All but a single word stands in quotation marks that no text
@@ -380,7 +379,7 @@ const RECORD_STATEMENTS: Readonly<Record<string, string>> = {
 };
 
 /**
- * What a card asks, in one sentence of the server's: "To be saved: Deal, Acme: Stage Lost." Null
+ * What a card asks, in one sentence of the server's: "To be saved: Order, Acme: Stage Lost." Null
  * for a hidden card and for a sentence of more than `STATEMENT_MAX` characters.
  */
 export function statementOf(card: ActionCard, lang: string): string | null {

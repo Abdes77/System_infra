@@ -9,6 +9,8 @@ assistant-actions check failed:
   packages/server/src/jobs/constant-file.ts: reads record events (onEvent "*") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/constant-package.ts: reads record events (onEvent "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/direct.ts: reads record events (onEvent "record.created", the text "record.created") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/follows.ts: reads record events (onEvent "formula.*", onEvent "formula.values.changed", the text "formula.values.changed") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/formula-recompute.ts: answers no whatever is saved and takes formula.values.changed, record.*, record.*, but NEVER_REACTS says formula.values.changed, record.* (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/late.ts: calls registerRecordReaction inside another call or function: call it at module level
   packages/server/src/jobs/renamed-register.ts: imports registerRecordReaction under another name: call it by its own
   packages/server/src/jobs/renamed.ts: outboxHandlers under another name: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
@@ -16,6 +18,7 @@ assistant-actions check failed:
   packages/server/src/jobs/renamed.ts: processOutbox under the name deliver: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/renamed.ts: registerOutboxHandlers not called by its name: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/renamed.ts: registerOutboxHandlers under the name give: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/second.ts: answers no whatever is saved and takes record.updated, record.updated, but NEVER_REACTS says nothing of it (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/shadowed.ts: onEvent: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/text.ts: reads record events (the text "record.", the text "record.created", the text "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/jobs/typed.ts: calls registerRecordReaction but is not imported by packages/server/src/assistant/index.ts (docs/HOWTO.md "Tell the assistant that something reacts to a save")

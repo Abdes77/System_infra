@@ -18,17 +18,20 @@
 // reacts to a saved record (docs/HOWTO.md, "Tell the assistant that something reacts to a save"):
 // the assistant saves without asking only where nothing does. It fails for:
 //   8. a file that reads record events and does not call `registerRecordReaction` at module level.
-//      Reading them is a topic of `onEvent` or a key of `outboxHandlers` that starts with `record.`
-//      or is a wildcard over it, or a text in code that names such an event;
+//      Reading them is a topic of `onEvent` or a key of `outboxHandlers` that starts with `record.`,
+//      is one of FOLLOWS_SAVE or is a wildcard over them, or a text in code that names such an event;
 //   9. a topic that cannot be resolved to a text, in a file that does not register. A constant is
 //      followed in its file and through relative and `@erp/*` imports; a call, a template with a
 //      part in it, or `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`
 //      under another name is not;
-//  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`.
+//  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`;
 //  11. a file of another package or app, outside its tests, that takes events at all (it imports
 //      `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`): only the server
 //      can register, so only the server takes them. `packages/jobs` and `packages/db`, which define
-//      them, may.
+//      them, may;
+//  12. a file that registers a constant no (`async () => false`) and is not in NEVER_REACTS with
+//      exactly the topics it takes: its no is an answer about these readers and about no other, so
+//      a reader added there, for the same topic too, is looked at again.
 // A job that polls saved records on a schedule cannot be seen here; the HOWTO says it registers.
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -60,6 +63,18 @@ const HOWTO = 'docs/HOWTO.md "Tell the assistant about a new procedure"';
 const REACTIONS = 'packages/server/src/assistant/index.ts';
 /** Where the readers of record events live. */
 const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
+/**
+ * The files that say no whatever is saved, each with every topic it takes that follows a save, once
+ * per reader. A new line or topic needs an independent review of what the reader does.
+ */
+const NEVER_REACTS = {
+  // Writes the links of a deleted record; a deletion is never saved without asking.
+  'packages/server/src/jobs/record-jobs.ts': ['record.deleted'],
+  // Write computed values and totals, which nobody is told of, without a version or a record event.
+  'packages/server/src/jobs/formula-recompute.ts': ['formula.values.changed', 'record.*'],
+  'packages/server/src/jobs/totals-check.ts': [],
+  'packages/server/src/jobs/totals-sync.ts': [],
+};
 /** The packages that define how events are taken. */
 const EVENT_HOMES = ['packages/jobs', 'packages/db'];
 /** The folders of a package or app that no process of the product runs. */
@@ -191,21 +206,25 @@ if (missing.length === 0) {
 // ---------- who reacts to a saved record ----------
 
 /** A text in code that names a record event of a save, a wildcard over them or their prefix. */
-const EVENT_TEXT = /record\.(created|updated)\b|\brecord\.[*%]|^record\.$/;
+const EVENT_TEXT =
+  /record\.(created|updated)\b|\brecord\.[*%]|^record\.$|\bformula\.values\.changed\b/;
 /** Files without any of these words have nothing to look at. */
 const EVENT_WORDS =
-  /record\.|onEvent|outboxHandlers|registerOutboxHandlers|processOutbox|registerRecordReaction/;
+  /record\.|formula\.values|onEvent|outboxHandlers|registerOutboxHandlers|processOutbox|registerRecordReaction/;
 const REGISTER = 'registerRecordReaction';
 /** What this check knows by its name, so none of them may be imported under another one. */
 const KNOWN_NAMES = ['onEvent', 'registerOutboxHandlers', 'outboxHandlers', 'processOutbox'];
 
-/** Whether a topic, exact or with a wildcard, takes events of records. */
+/** Topics that are no `record.` event and are written because a record was saved. */
+const FOLLOWS_SAVE = ['formula.values.changed'];
+
+/** Whether a topic, exact or with a wildcard, takes events of records or what follows a save. */
 function takesRecords(topic) {
-  if (topic.startsWith('record.')) return true;
+  if (topic.startsWith('record.') || FOLLOWS_SAVE.includes(topic)) return true;
   const star = topic.indexOf('*');
   if (star === -1) return false;
   const prefix = topic.slice(0, star);
-  return prefix === '.' || 'record.'.startsWith(prefix);
+  return prefix === '.' || ['record.', ...FOLLOWS_SAVE].some((each) => each.startsWith(prefix));
 }
 
 let parseSync;
@@ -353,23 +372,47 @@ function calledName(callee) {
   return inner?.type === 'Identifier' ? inner.value : undefined;
 }
 
+/** Whether a function answers `false` whatever it is asked: `async () => false`. */
+function saysNo(rel, node) {
+  const inner = bare(node);
+  if (inner?.type === 'Identifier') {
+    const own = declared(rel, inner.value);
+    return own?.init ? saysNo(rel, own.init) : false;
+  }
+  if (!['ArrowFunctionExpression', 'FunctionExpression'].includes(inner?.type)) return false;
+  const { body } = inner;
+  // A body in braces with nothing but `return false`, or the expression itself.
+  const [only, more] = body?.stmts ?? [];
+  const answer = body?.stmts ? (more ? null : bare(only?.argument)) : bare(body);
+  return answer?.type === 'BooleanLiteral' && answer.value === false;
+}
+
 /** What a file does with events: `reads` (what it takes), `unknown` (topics not resolved). */
 function readerOf(rel, tree) {
   const reads = new Set();
   const unknown = new Set();
+  /** Every topic taken that follows a save, once per reader. */
+  const takes = [];
   /** Calls of `registerRecordReaction`, and those of them that run when the file is loaded. */
   let calls = 0;
-  const atLoad = tree.filter(
+  const registrations = tree.filter(
     (node) =>
       node.type === 'ExpressionStatement' &&
       node.expression.type === 'CallExpression' &&
       calledName(node.expression.callee) === REGISTER,
-  ).length;
+  );
+  const atLoad = registrations.length;
+  const never = registrations.some((node) => saysNo(rel, node.expression.arguments[1]?.expression));
 
+  const take = (text, where) => {
+    if (!takesRecords(text)) return;
+    takes.push(text);
+    reads.add(`${where} "${text}"`);
+  };
   const topic = (node, where) => {
     const text = textOf(rel, node);
     if (text === null) unknown.add(where);
-    else if (takesRecords(text)) reads.add(`${where} "${text}"`);
+    else take(text, where);
   };
   /** The keys of a map of handlers by topic. */
   const handlers = (node, where) => {
@@ -389,8 +432,7 @@ function readerOf(rel, tree) {
       if (property.type === 'SpreadElement') handlers(property.arguments, where);
       else if (property.key?.type === 'Computed') topic(property.key.expression, `${where} key`);
       else {
-        const key = String((property.key ?? property).value);
-        if (takesRecords(key)) reads.add(`${where} key "${key}"`);
+        take(String((property.key ?? property).value), `${where} key`);
       }
     }
   };
@@ -454,13 +496,20 @@ function readerOf(rel, tree) {
       if (isHandlers(node.left)) handlers(node.right, 'outboxHandlers');
       else if (object && isHandlers(object)) {
         if (property.type === 'Computed') topic(property.expression, 'outboxHandlers key');
-        else if (takesRecords(property.value)) reads.add(`outboxHandlers key "${property.value}"`);
+        else take(property.value, 'outboxHandlers key');
       }
     }
     return true;
   };
   walk(tree, visit);
-  return { reads: [...reads].sort(), unknown: [...unknown].sort(), calls, atLoad };
+  return {
+    reads: [...reads].sort(),
+    unknown: [...unknown].sort(),
+    takes: takes.sort(),
+    calls,
+    atLoad,
+    never,
+  };
 }
 
 let registering = 0;
@@ -471,7 +520,7 @@ for (const rel of sourceFiles(root, { skip: outside, extensions: codeExtensions 
   if (!EVENT_WORDS.test(read(root, rel))) continue;
   const tree = treeOf(rel);
   if (tree === null) continue;
-  const { reads, unknown, calls, atLoad } = readerOf(rel, tree);
+  const { reads, unknown, takes, calls, atLoad, never } = readerOf(rel, tree);
   if (calls > atLoad) {
     errors.push(
       `${rel}: calls ${REGISTER} inside another call or function: call it at module level`,
@@ -482,6 +531,13 @@ for (const rel of sourceFiles(root, { skip: outside, extensions: codeExtensions 
     if (!loaded.has(rel)) {
       errors.push(
         `${rel}: calls ${REGISTER} but is not imported by ${REACTIONS} (${REACTIONS_HOWTO})`,
+      );
+    }
+    const known = Object.hasOwn(NEVER_REACTS, rel) ? NEVER_REACTS[rel].join(', ') : null;
+    const now = [...takes, ...unknown.map((where) => `${where}, not resolved`)].join(', ');
+    if (never && known !== now) {
+      errors.push(
+        `${rel}: answers no whatever is saved and takes ${now || 'no event'}, but NEVER_REACTS says ${known === null ? 'nothing of it' : known || 'no event'} (${REACTIONS_HOWTO})`,
       );
     }
     continue;

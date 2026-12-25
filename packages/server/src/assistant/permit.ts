@@ -707,7 +707,7 @@ function arrange(change: Change, target: Target, ctx: Reading): Arranged | null 
         [i, field] = [i + other.text.length, undefined];
         continue;
       }
-      // "Create company Norr and Nord": past the new ones listed before this one.
+      // "Create customer Norr and Nord": past the new ones listed before this one.
       const listed = isNew && found.size === 0 ? beside.get(key(part, i)) : undefined;
       if (listed) {
         const from = past(listed.span);
@@ -729,7 +729,7 @@ function arrange(change: Change, target: Target, ctx: Reading): Arranged | null 
 
   const typePlaces =
     change.type === undefined ? [] : placesOf(parts, { text: change.type, fits: wholeName });
-  /** The type beside the record: "company Acme", "this company". */
+  /** The type beside the record: "customer Acme", "this customer". */
   const typeOf = (record: Span): Span | undefined =>
     before(typePlaces, record) ??
     typePlaces.find(
@@ -742,7 +742,7 @@ function arrange(change: Change, target: Target, ctx: Reading): Arranged | null 
       const text = parts[part] ?? '';
       return wholeName(text, start, end) && !/^\s*[,;:]/u.test(text.slice(end));
     });
-  /** Whether the last order before a place is one of this kind: "set deal Acme …" makes no deal. */
+  /** Whether the last order before a place is one of this kind: "set order Acme …" makes no order. */
   const isOrdered = (anchor: Span, values: Span[]): boolean => {
     const lastOf = (kind: Change['kind']): number =>
       Math.max(
@@ -859,7 +859,7 @@ const isQuoted = ({ part, start, end }: Span, parts: readonly string[]): boolean
   /^["'“”‘’«»]/u.test((parts[part] ?? '').slice(end));
 
 /**
- * Whether the name of a record is written as one. "Mark the new deal as Lost" does not mean the deal
+ * Whether the name of a record is written as one. "Mark the new offer as Lost" does not mean the offer
  * that is called New: a name has a capital that does not only begin the sentence, a digit alone, an
  * "'s", or quotation marks, which is what a script without capitals needs.
  */
@@ -876,7 +876,7 @@ function isNameLike(span: Span, parts: readonly string[]): boolean {
  * Whether a text of the user is taken whole: no small word beside it that could be its own first or
  * last one ("to the Hague" for "Hague", "to buy on" for "buy"). One "to" or "with" goes before it,
  * and behind it comes a mark, the end, or "and" or "with" with what goes on (`isWhole`). What a new
- * record is called stands without one: "create company in Oslo" makes none called Oslo.
+ * record is called stands without one: "create customer in Oslo" makes none called Oslo.
  */
 function isWholeText(span: Span, named: boolean, type: Type, ctx: Reading): boolean {
   const { part, start, end } = span;

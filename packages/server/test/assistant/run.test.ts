@@ -246,8 +246,8 @@ describe('the same call over HTTP and through runAction', () => {
   });
 
   it("a read whose row says none has no records: `{}`, one that cannot say has 'overflow'", async () => {
-    const status = await runAction(contexts.admin, 'limits.status', undefined, 'none');
-    expect(status).toMatchObject({ ok: true, grounds: {} });
+    const prefs = await runAction(contexts.admin, 'people.list', {}, 'none');
+    expect(prefs).toMatchObject({ ok: true, grounds: {} });
     const totals = { typeId: DEAL, measures: [{ fn: 'count' }] };
     const counted = await runAction(contexts.admin, 'records.totals', totals, 'none');
     expect(asSent(counted)).toEqual(await http('admin', 'records.totals', totals));

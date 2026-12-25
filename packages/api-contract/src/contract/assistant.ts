@@ -7,7 +7,10 @@ import { procedure } from '../meta.ts';
 const own = { feature: 'assistant.core', scope: 'tenant' } as const;
 
 export const assistantSettingsSchema = z.object({
-  /** The assistant asks before it saves something; `true` while the user never set it. */
+  /**
+   * The assistant asks before it saves something; `true` while the user never set it, and always
+   * without the feature `assistant.autosave`: `false` is then refused `FORBIDDEN`.
+   */
   askBeforeSaving: z.boolean(),
   /** The assistant speaks its answers; `false` while the user never set it. */
   speakAnswers: z.boolean(),

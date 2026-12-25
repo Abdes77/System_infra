@@ -2,10 +2,12 @@
 // request path has checked the feature `assistant.core`. Every statement names the request's
 // tenant and `t.user.id`; no input names a user. `settingsSet` is refused to a support session,
 // whose user is the looked-at one, and to every request that asks for a preview (`previewAsked`):
-// nobody switches another person's asking off.
+// nobody switches another person's asking off. Without the feature `assistant.autosave` every save
+// is asked: `settingsGet` says so, and "do not ask" is refused, or it would wait unseen until the
+// day the feature comes.
 import { commitChange } from '@erp/db';
 import { previewAsked } from '../device/mode.ts';
-import { tenantContext } from '../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 interface Settings {
@@ -21,6 +23,12 @@ const settingsOf = (row: Row | undefined): Settings =>
   row
     ? { askBeforeSaving: row.ask_before_saving, speakAnswers: row.speak_answers }
     : { ...DEFAULTS };
+
+/** Whether the workspace has the feature that lets a save go unasked. */
+const mayNotAsk = (t: TenantContext): boolean => t.runtime.features.includes('assistant.autosave');
+/** The settings as they count now. */
+const counting = (t: TenantContext, settings: Settings): Settings =>
+  mayNotAsk(t) ? settings : { ...settings, askBeforeSaving: true };
 
 /** Thrown inside the change when the stored settings already are the asked ones: rolls back. */
 class NothingToChange extends Error {
@@ -39,12 +47,13 @@ export const assistant = {
         [tx.tenantId, t.user.id],
       ),
     );
-    return settingsOf(rows[0]);
+    return counting(t, settingsOf(rows[0]));
   }),
 
   settingsSet: impl.assistant.settingsSet.handler(async ({ context, input, errors }) => {
     const t = tenantContext(context);
     if (t.actor.staffId || previewAsked(t.headers)) throw errors.FORBIDDEN();
+    if (input.askBeforeSaving === false && !mayNotAsk(t)) throw errors.FORBIDDEN();
     try {
       const { after } = await commitChange(t.db, {
         actor: t.actor,
@@ -82,9 +91,9 @@ export const assistant = {
         audit: ({ changed }) => ({ ...changed }),
         events: ({ changed }) => [{ topic: 'assistant.settings', payload: { ...changed } }],
       });
-      return after;
+      return counting(t, after);
     } catch (error) {
-      if (error instanceof NothingToChange) return error.settings;
+      if (error instanceof NothingToChange) return counting(t, error.settings);
       throw error;
     }
   }),

@@ -40,13 +40,27 @@ export async function storedAssistantSwitch(
 
 export const assistantSwitchGet = impl.assistantSwitch.get.handler(() => storedAssistantSwitch());
 
+/** Another mode is stored than the one the person saw. */
+export class SwitchChangedError extends Error {
+  constructor() {
+    super('assistantSwitch.set: another mode is stored than the expected one');
+    this.name = 'SwitchChangedError';
+  }
+}
+
 /**
  * Stores the mode inside the caller's transaction `tx` and writes the audit row there; a missing
- * row is written again.
+ * row is written again. `SwitchChangedError` when `expected` is not the mode stored (`off` without
+ * a row): the caller's transaction must end with it.
  */
 export async function storeAssistantSwitch(
   tx: SqlRunner,
-  change: { mode: AssistantSwitchMode; reason: string; staffId: string },
+  change: {
+    mode: AssistantSwitchMode;
+    reason: string;
+    staffId: string;
+    expected?: AssistantSwitchMode;
+  },
   audit: Pick<StaffAuditScope, 'record'>,
 ): Promise<AssistantSwitch> {
   const values = [change.mode, change.reason, change.staffId];
@@ -73,6 +87,9 @@ export async function storeAssistantSwitch(
     );
   }
   if (!stored) throw new Error('assistantSwitch.set: the row was not written');
+  if (change.expected !== undefined && change.expected !== (previous ?? 'off')) {
+    throw new SwitchChangedError();
+  }
   // The summary of the input cuts a long text; the reason is kept whole here.
   await audit.record(tx, {
     target: TARGET,
@@ -89,12 +106,15 @@ export const assistantSwitchSet = impl.assistantSwitch.set.handler(
         data: { issues: [{ path: 'reason', code: 'too_short' }] },
       });
     }
-    return authDb('admin').transaction((tx) =>
-      storeAssistantSwitch(
-        tx,
-        { mode: input.mode, reason, staffId: context.staff.staffId },
-        context.audit,
-      ),
-    );
+    const { mode, expected } = input;
+    const change = { mode, expected, reason, staffId: context.staff.staffId };
+    try {
+      return await authDb('admin').transaction((tx) =>
+        storeAssistantSwitch(tx, change, context.audit),
+      );
+    } catch (error) {
+      if (!(error instanceof SwitchChangedError)) throw error;
+      throw (errors as Raise).CONFLICT?.({ data: { reason: 'stale' } });
+    }
   },
 );

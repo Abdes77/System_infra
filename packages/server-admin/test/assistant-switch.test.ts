@@ -140,6 +140,30 @@ describe('assistantSwitch', () => {
     );
   });
 
+  it('F-71: a set for a mode someone else has changed meanwhile changes nothing', async () => {
+    const stop = { mode: 'off', reason: 'It writes nonsense', expected: 'on' };
+    expect((await set(stop, owner.cookie)).status).toBe(200);
+    const [row, audits] = [await storedRow(), await auditOf(owner.staffId)];
+    // Read before the stop, sent after it.
+    const late = { mode: 'ask_always', reason: 'As agreed this morning', expected: 'on' };
+    expect(await set(late, owner.cookie)).toMatchObject({
+      status: 409,
+      data: { code: 'CONFLICT', data: { reason: 'stale' } },
+    });
+    expect(await storedRow()).toEqual(row);
+    expect(await auditOf(owner.staffId)).toEqual(audits);
+    // Of two that saw the same mode one is stored.
+    const both = await Promise.all(
+      ['ask_always', 'read_only'].map((mode) =>
+        set({ mode, reason: 'Two saw the same', expected: 'off' }, owner.cookie),
+      ),
+    );
+    expect(both.map((a) => a.status).sort()).toEqual([200, 409]);
+    // Whoever says nothing of what they saw stops it in any case.
+    expect((await set({ mode: 'off', reason: 'Stop' }, owner.cookie)).status).toBe(200);
+    expect((await set({ ...stop, expected: 'paused' }, owner.cookie)).status).toBe(400);
+  });
+
   it('changes nothing when the audit row cannot be written', async () => {
     const change = { mode: 'read_only' as const, reason: 'No audit', staffId: owner.staffId };
     const audit = { record: () => Promise.reject(new Error('no audit')) };

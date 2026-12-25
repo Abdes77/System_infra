@@ -514,6 +514,20 @@ describe('the grounds of every read row', () => {
     });
   }
 
+  // A stored answer is shown again after its records were checked, and nothing checks a grant again.
+  it("F-67: what stands behind a grant is 'overflow', whatever its row says", () => {
+    const groundsOf = (path: string) =>
+      (runs.get(path) ?? []).map(({ result }) => (result.ok ? result.grounds : 'refused'));
+    const behind = READS.filter(({ path }) => offeredAction(path)?.meta.grant !== undefined);
+    expect(behind.filter(({ rule }) => rule.grounds !== 'overflow').length).toBeGreaterThan(20);
+    const wrong = behind.filter(({ path }) => groundsOf(path).some((g) => g !== 'overflow'));
+    expect(wrong.map(({ path }) => path)).toEqual([]);
+    // The handlers of `billing` ask for the billing user themselves.
+    for (const path of ['billing.status', 'billing.plans', 'billing.preview']) {
+      expect(new Set(groundsOf(path)), path).toEqual(new Set(['overflow']));
+    }
+  });
+
   // Without these answers the cases above would pass for a row that names neither.
   it('met a history with a cause, and a page of leads whose cursor holds a lead it does not show', () => {
     const outputs = (path: string) =>

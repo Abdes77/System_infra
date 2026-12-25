@@ -442,5 +442,77 @@
     "step": "TAS8S11r",
     "severity": "low",
     "fix": "`outsideAssistant` refused a program with an API key only because such a context has no user. Closed by TAS8S11r: it refuses a context with an API key by itself, for `runAction`, `cardOf` and `findActions`."
+  },
+  {
+    "id": "F-61",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "A sentence could turn, condition or limit the change in words the reader left aside (\"Set the stage to Won unless Anna says no\") and still give a permit. Closed by TAS8S11r: every word and mark the user typed must be accounted for, in English, Swedish, German and Arabic; one that is left ends the permit."
+  },
+  {
+    "id": "F-62",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "The card of `records.remove` named one record, though the save also deletes or empties the records that point to it. Closed by TAS8S11r: the card says so when a field of any type points there; it gives no count, which could tell of records the user may not read."
+  },
+  {
+    "id": "F-63",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "The store drops a value sent for a field with `autoNumber` without an error, so the card promised a change that never happens. Closed by TAS8S11r: such a card is hidden."
+  },
+  {
+    "id": "F-64",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "The contract drops an unknown member before the handler, but the card showed it: \"Reversible yes\" on a change of roles, a new stage on a deletion. Closed by TAS8S11r: an input with a member the contract does not name or drops has no card."
+  },
+  {
+    "id": "F-65",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "Without `conversationId` a reply goes to the conversation the lead wrote in last at the moment it is sent, which can change between the card and the confirmation. Closed by TAS8S11r: such a card is hidden; one that names the conversation is drawn."
+  },
+  {
+    "id": "F-66",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "Only the two marks of the sentence itself were replaced in a text of the data, not the many that look the same. Closed by TAS8S11r: every mark that reads like a double quotation mark is replaced."
+  },
+  {
+    "id": "F-67",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "A stored answer is shown again while its records can be read; a list of members or connections names none, and nobody checks the grant again. Closed by TAS8S11r: the grounds of every read row whose procedure has a grant, and of the billing rows, are `overflow`."
+  },
+  {
+    "id": "F-68",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "`forModel` left invisible, direction and tag characters in a record text as they are, so a customer could write to the model what nobody reads on the screen. Closed by TAS8S11r: they are escapes, as on the card (`assistant/unseen.ts`)."
+  },
+  {
+    "id": "F-69",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "A schema over 4,000 characters ended inside a word, and the required members, which stand last, counted as not there. Closed by TAS8S11r: the cut ends with a mark."
+  },
+  {
+    "id": "F-70",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "A process that cannot read the mode answers the last one for up to 5 minutes, also `on` after staff stopped the assistant, or `off` for ever, without a line anywhere. Closed by TAS8S11r: the failure goes to the error reporter with the mode that is answered, once a minute."
+  },
+  {
+    "id": "F-71",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "`assistantSwitch.set` wrote whatever was stored. Closed by TAS8S11r: the optional `expected` names the mode the person saw; another one stored is `CONFLICT` `stale` and nothing is written. The staff screen (a later step) sends it; a stop needs none."
+  },
+  {
+    "id": "F-72",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "Without the feature `assistant.autosave` a user could store `askBeforeSaving: false` unnoticed; it would have counted from the day the feature came. Closed by TAS8S11r: it is refused, and the settings say that the assistant asks."
   }
 ]

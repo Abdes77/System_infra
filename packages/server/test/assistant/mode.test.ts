@@ -16,7 +16,7 @@ function stored(word: string) {
     if (state.fails) throw new Error('the platform database is away');
     return state.word;
   };
-  return { state, mode: assistantModeReader({ read }) };
+  return { state, mode: assistantModeReader({ read, report: () => {} }) };
 }
 
 describe('assistantMode', () => {
@@ -122,6 +122,30 @@ describe('assistantMode', () => {
     word = 'on';
     expect(await mode(T0 + 5 * MINUTE)).toBe('on');
     expect(reads).toBe(4);
+  });
+
+  it('F-70: a failed read is reported once a minute, with what is answered meanwhile', async () => {
+    const reports: string[] = [];
+    let fails = false;
+    const mode = assistantModeReader({
+      read: async () => {
+        if (fails) throw new Error('no such function');
+        return 'on';
+      },
+      report: (error, { requestId }) => {
+        reports.push(`${requestId}: ${(error as Error).message}`);
+        throw new Error('the reporter is away');
+      },
+    });
+    expect(await mode(T0)).toBe('on');
+    expect(reports).toEqual([]);
+    fails = true;
+    for (let i = 0; i < 50; i += 1) expect(await mode(T0 + 5_000 + i * 1_000)).toBe('on');
+    const told = (answered: string) =>
+      `assistant-mode: the assistant mode was not read, "${answered}" is answered: no such function`;
+    expect(reports).toEqual([told('on')]);
+    expect(await mode(T0 + 5 * MINUTE)).toBe('off');
+    expect(reports).toEqual([told('on'), told('off')]);
   });
 
   it('does not keep a value for longer because the clock went back', async () => {

@@ -1625,9 +1625,19 @@ export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
 
 const assistantSwitch = {
   get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
-  /** For every workspace, within 10 s. One staff audit row per call, with the mode and the reason. */
+  /**
+   * For every workspace, within 10 s. One staff audit row per call, with the mode and the reason.
+   * `expected` is the mode the person saw: when another one is stored by now, nothing is changed
+   * and the answer is `CONFLICT` `stale`. Without it the mode is set whatever is stored.
+   */
   set: adminProcedure('jobs.manage')
-    .input(z.object({ mode: assistantSwitchModeSchema, reason: z.string().trim().min(3).max(500) }))
+    .input(
+      z.object({
+        mode: assistantSwitchModeSchema,
+        reason: z.string().trim().min(3).max(500),
+        expected: assistantSwitchModeSchema.optional(),
+      }),
+    )
     .output(assistantSwitchSchema),
 };
 

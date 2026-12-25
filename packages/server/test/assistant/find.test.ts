@@ -84,20 +84,25 @@ describe('what is found', () => {
   });
 
   it('nothing for a query without a word that says something', () => {
-    for (const query of ['', '   ', 'the of and', '?!', 'qqqzzz']) {
+    for (const query of ['', '   ', 'the of and', '?!', 'qqqzzz', null as never, 7 as never]) {
       expect(paths(everything, query), query).toEqual([]);
     }
   });
 
-  it('cuts an input schema at 4,000 characters', () => {
+  it('F-69: cuts an input schema at 4,000 characters and says so', () => {
     const [draft] = findActions(everything, { query: 'builder.draftApply change the draft' });
     expect(draft?.path).toBe('builder.draftApply');
     expect(draft?.input).toHaveLength(4000);
+    // F-69: the rest, a required member too, would count as not there.
+    let cut = 0;
     for (const path of offered()) {
       for (const { input } of findActions(everything, { query: path })) {
         expect(input.length).toBeLessThanOrEqual(4000);
+        if (input.endsWith('… [cut: the input takes more than this]')) cut += 1;
+        else expect(() => JSON.parse(input), path).not.toThrow();
       }
     }
+    expect(cut).toBeGreaterThan(0);
   });
 
   it('at most 10, at most the limit, in the same order every time', () => {
@@ -112,6 +117,10 @@ describe('what is found', () => {
       [11, 10],
       [Number.POSITIVE_INFINITY, 10],
       [Number.NaN, 10],
+      // What a model wrote, handed on as it is.
+      ['ten' as never, 10],
+      [{} as never, 10],
+      [null as never, 10],
     ] as const) {
       expect(paths(everything, 'list', limit), String(limit)).toHaveLength(count);
     }

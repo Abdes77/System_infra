@@ -45,6 +45,19 @@ describe('forModel', () => {
     });
   });
 
+  it('F-68: writes what no person sees as an escape, in a text and in a key', () => {
+    const hidden = ['\u{E0041}', '\u202E', '\u200B', '\u2066', '\u00AD', '\uFEFF', '\u0007'];
+    for (const char of hidden) {
+      const text = forModel({ [`a${char}`]: `x${char}y` });
+      expect(text.includes(char), JSON.stringify(char)).toBe(false);
+      const [[key, value]] = Object.entries(JSON.parse(text)) as [[string, string]];
+      expect(`${key} ${value}`).toMatch(/^a\\u\S+ x\\u\S+y$/);
+    }
+    // Lines, tabs, and what holds an emoji or a script together stay.
+    const plain = 'a\tb\r\nc \u{1F468}\u200D\u{1F469} \u2764\uFE0F \u0645\u06CC\u200C\u0634';
+    expect(parsed(plain)).toBe(plain);
+  });
+
   it('cuts a text at 500 characters and shows it', () => {
     const full = 'a'.repeat(500);
     expect(parsed(full)).toBe(full);
