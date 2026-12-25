@@ -8,8 +8,8 @@ Read `autobuild/state.json` first; this file says what the state does not.
   - `TIMPVAS03a.patch`: built and reviewed (both reports inside). When the step is issued: `git apply` it
     without `TIMPVAS03a.review.md`, run the gate; when its review is issued, the review report is there already:
     apply the reviewer's changes (`TIMPVAS03a-review.patch`) and run the gate.
-  - `TIMPVAS03.patch`: the source, on top of 02 and 03a; its tests may not have run yet: the builder of the step
-    starts from it, runs everything and writes the report.
+  - `TIMPVAS03.patch`: the source, on top of 02 and 03a (with the review changes of 03a); built, its gate tests passed (1,789);
+    report inside, review running.
 - **Briefs** of 03, 03b, 04a, 04, 05 were corrected after three readings (`autobuild/wip/TIMPVA/readings/`).
   Points marked SUSPECTED there count only when a test shows them.
 - **For the chain session, once TIMPVAS04a's tests show them:** the shared sign-in code (G1: a refresh ends a
@@ -27,3 +27,10 @@ Read `autobuild/state.json` first; this file says what the state does not.
   (the three lines of the brief), then the gate.
 - `next-plan/` holds the corrected plan and briefs of 03 to 05. They go into `autobuild/` between two steps:
   copy, `ab.mjs validate`, `ab.mjs takeover --lean`, `ab.mjs watchdog <id>`, `ab.mjs next`.
+
+## 03:15 UTC
+
+- The repeat of the full verify for TIMPVAS02 runs since about 03:10 UTC, detached: `.tmp/s02-full.log`, exit code in
+  `.tmp/va-verify-TIMPVAS02.exit`. Green: report line "Verify: exit 0", then the gate. The review is done already.
+- Beside it: review of TIMPVAS03 (worktree `va-s03`), build of TIMPVAS03b (worktree `va-s03b`); both test after it.
+- Two faults of `connectors/call.ts` are repaired on `claude/chain-f-repairs-7` (chain session, 02:41 UTC), not here.
