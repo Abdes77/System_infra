@@ -123,3 +123,16 @@ Each finding was checked against the code first; all eight held.
 - S04d stays free: it takes plain numbers and no type of TADS, and it judges what holds under any answer to asks 25 to 29. The cases of `cap.json` change there, those of `order.json` in the new TADF2S09c, after TADS is merged. S07 shrinks to the wait for the first limit.
 - **Found while working it in:** our own second request asked for the new count plus the rest (102.00 with 2.00 counted anew); that is the mistake TADS names. `limitAgain` asks for what is left of the change.
 - The lock for each Page is TADI's (notes, 24).
+
+### TADS's verdicts on the five cases (25 December 2026, on paper)
+
+- S04d can be built when the chain session writes "confirmed"; what another result would change stands in the notes under "The verdicts". It also takes the name of ours that is too long (review of S04c).
+- **S07 builds nothing any more.** It is a proof with our binding, after S10; no file of the core is ours to change there or in S20 but the lines of S06.
+- Asks 30 (a limit in doubt and a newer reading) and 31 (two sums that begin on different days) are new.
+- From S04h's report and review: S05a (point 17), S05b, S08, S16. From order 764: no suite of ours in the acceptance run (S21).
+
+### S04g was blocked, rightly (25 December 2026)
+
+- New step TADF2S04i before S04g: the door reads the one long number Meta wants, by its exact text, at one place. The way (`JSON.rawJSON` and the comparison with the text) was tried in a scratch file over 27 bodies; no line of the door was changed. S04g takes its saved files up again.
+- `tadf2-checks.mjs free` counts what stands in `origin/main` as there: without it S04d, a free step that now comes after S04i and S04g, could never pass.
+- S05a, S09a, S14, S18, S20, S21 follow.
