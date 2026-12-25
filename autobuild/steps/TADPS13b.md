@@ -34,6 +34,8 @@ fault we plant is found.
 
 ## Interfaces and what is settled
 
+- `withRules` of `generate.ts` is there besides the names below. A generated day holds the pace as `paceState` answers it, not the
+  `PaceRows` behind it (TADPS13a.md, "Plan changes needed").
 - `node tools/kpi/ads-policies.mjs --only <KAD6|KAD6a> [--histories n] [--seed n] [--plant <name>|all] [--gate]`; it writes
   autobuild/kpi.json and a row of docs/KPI_LOG.md with the seed. TADPS13c adds KAD6b to KAD6e to the same tool: leave the place.
 - KAD6: 10,000 generated account days, each decided three times with rows in another order; 200 of them through the database

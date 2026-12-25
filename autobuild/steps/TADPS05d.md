@@ -34,6 +34,8 @@ answer names the largest budgets that pass now and when more will.
 
 ## Interfaces and what is settled
 
+- `after` of `judgeLaunch` holds **every** campaign of ours that runs in the account afterwards, also those of other plans; one left
+  out is not counted in the sum and money would pass the pace (TADPS13a.md, "Plan changes needed"); a test with a second plan in the account.
 - After the difference is computed and under the lock on `ads_settings`: no start and no raise in it, nothing is asked. Else, per
   account, `judgeLaunch` with the pauses of the difference done. Any account does not fit: nothing at all is written, for no
   account, and the answer is `{ code: 'pace_too_large', accounts: [{ accountId, campaigns, until }] }`.

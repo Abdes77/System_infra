@@ -33,6 +33,15 @@ tenant or account.
 
 ## Interfaces and what is settled
 
+- **This wins over what stands below and in the spec** (TADPS13a.md, "Plan changes needed"), and read TADPS13a.review.md, "For TADPS07c":
+  - Figure rows are read for as many days as the **longest window of the rules in force** (`windowDays` up to 90, `recent` + `before` up
+    to 74), not 28: a read day without a row counts as zeros, so a lead of day 40 would be missing and a good keyword paused (TADP-F6).
+  - The bound of 60,000 rows (Q41.1330) stays. A level that would pass it is not read in part: its rules judge nothing that day
+    (counted in `_day`, alarm `rule_note` once a week). With rule set 1 the large account of KAD6c (2,000 keywords, 28 days) fits. One
+    line in docs/DECISIONS.md; tests for a lead on day 40 with a window of 90, and for a level over the bound.
+  - `DayInput` has no end day: a person's campaign whose end day is past is handed as `active: false`; `pausedByCourse` is false for one
+    of ours whose end day is past, or `keep_course` holds room for a start that runs nothing.
+  - A campaign with `startWaits` has `openChange` true; only a waiting raise is excepted.
 - `readDay(db, { accountId, now }): Promise<{ input: DayInput; decided: boolean } | null>`: null for an account that is closed,
   stopped or not connected; `decided` when the `_day` row exists. `day` is the local day of `now`; `settledThrough` comes from
   `settleHours`; `rules` from `rulesOfDay`.

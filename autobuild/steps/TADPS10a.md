@@ -34,6 +34,8 @@ same changes and no others.
 
 ## Interfaces and what is settled
 
+- Missing figures give one row `_day` with outcome `figures_missing`: store nothing then. `bad_input` rows have no log line; the job
+  writes it (TADPS13a.md, "Plan changes needed").
 - `toChange(input, decision): Change`: `pause` is `set_status paused`, `start` is `set_status active`, `set_budget`, `block_term`
   is `add_negative_keywords` with one text; basis `{ kind: 'policy', policyKey, policyVersion, day }`, `policyVersion` the number
   of the rule set; key by `changeKey`; `reason.code` the rule's key; `reason.figures` the decision's figures with `ruleSet` and,

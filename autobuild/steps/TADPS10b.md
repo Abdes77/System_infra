@@ -36,6 +36,8 @@ it, and old rows go away in small steps.
 
 ## Interfaces and what is settled
 
+- `advertising.decide` waits in an account that does not pay: once `defineJob({ account })` is in main (packages/jobs/src/account.ts,
+  board order 684) it names `account: 'waits'`; until then the wanted value stands in the report.
 - `advertising.decide`: queue `automation`, feature `advertising.policies` (TADPS06b made it). One job per tenant, accounts one
   after another in order of id, at most 4 seconds before `again`.
 - Due, as TADS runs it: `ads_due_begin` is the first act, `ads_due_done` the last, with 26 hours ahead; a tenant without the key

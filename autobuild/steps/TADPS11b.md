@@ -33,6 +33,8 @@ blocked. No other word is kept anywhere.
 
 ## Interfaces and what is settled
 
+- The sums are `TermSum` of `terms.ts` (`campaignId`, `termId`, `spendMinor`, `clicks`, `leads`). The reader also fills
+  `terms.brands` from `facts.brands` of the plan version (TADPS13a.md, "Plan changes needed").
 - Only where the binding has both operations; else `terms` stays null and nothing is asked. Only on a Monday of the account's
   zone, before the account is decided.
 - All pages with the helper of TADS (`readPages`), one page per slice, at most 10,000 rows, the cursor in `ads_reads` with kind

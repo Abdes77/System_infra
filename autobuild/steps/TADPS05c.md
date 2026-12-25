@@ -39,6 +39,8 @@ named instant; one that can never fit is refused with the largest budget that wo
 
 ## Interfaces and what is settled
 
+- `PaceQuestion.action` for an end day has `wasPast` and no `toDay`; `judgePace` throws `pace: wrong rule` for basis `policy` with
+  `rule: null` (TADPS13a.md, "Plan changes needed"): the claim never asks so, and a policy change without its rule is refused, not thrown.
 - `paceVerdict(tx, change): Promise<PaceAnswer>` builds a `PaceQuestion` from rows of the claim's transaction and asks
   `judgePace`, both through `policyParts()`. Called after `guardChanges` said `allowed` and before the exposure is written; not
   called when the guard did not allow. A test records the order.

@@ -43,6 +43,8 @@ its running daily budgets added up to over time, and one function builds the inp
 
 ## Interfaces and what is settled
 
+- `paceState` answers `known: false` also when something is in flight for a campaign that is not listed. Its answer type is not
+  exported: `ReturnType<typeof paceState>` (TADPS13a.md, "Plan changes needed").
 - `pace.ts`: the import (`@erp/ads` only) and `fullDaily` exactly as in the block of Q41.1302: the smallest of
   `largestMovableDaily({ platform, limitMinor, spentThisMonthMinor: 0, startDay, moveBy: 3 })` for the 1st of each of the 12
   months after the month of `today`. The comparison with the block in `pace.test.ts` now has no exception. If TADA's `pace.ts` is
