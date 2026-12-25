@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/grammar",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The second page of the second stage.",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": null,
+    "marker": "abcdefgh2345",
+    "cursor": {
+      "$cursor": {
+        "stage": "asset_group",
+        "token": "333"
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, asset_group.id, asset_group.name, asset_group.status, asset_group.primary_status, asset_group.primary_status_reasons, asset_group.final_urls, asset_group.final_url_suffix, campaign.status FROM asset_group WHERE asset_group.name LIKE '%[[]abcdefgh2345[]]%' AND asset_group.id > 333 ORDER BY asset_group.id LIMIT 500"
+    }
+  }
+}

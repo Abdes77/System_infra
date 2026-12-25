@@ -8,8 +8,6 @@ import {
   type DetermineResult,
   determineTax,
   EU_COUNTRIES,
-  STARTER_CHECKED_ON,
-  starterCodes,
   vatPrefixOf,
 } from '@erp/tax';
 import { describe, expect, it } from 'vitest';
@@ -32,7 +30,7 @@ import {
   validatePack,
 } from '../../src/index.ts';
 
-/** The day `starter.ts` of `@erp/tax` was read: the comparison day of the whole track. */
+/** The day the rates of this file are asked for: the comparison day of the whole track T14S. */
 const DAY = '2026-12-08';
 
 /** The nine sales codes of `se` (Q14.71) and the rate class each S code stands for. */
@@ -210,7 +208,6 @@ describe('rates', () => {
   });
 
   it('gives no state two classes at the same rate on 2026-12-08', () => {
-    expect(STARTER_CHECKED_ON).toBe(DAY);
     const states = [...new Set(FOREIGN.map((f) => f.country))].sort();
     expect(states).toEqual([...EU_COUNTRIES]);
     for (const cc of states) {
@@ -226,13 +223,24 @@ describe('rates', () => {
     expect(new Set(own).size).toBe(own.length);
   });
 
-  it('keeps every se rate of 2026-12-08 equal to starterCodes(SE) and to the layer', () => {
-    const starter = starterCodes('SE');
-    expect(starter.map((s) => s.code).sort()).toEqual([...SALES].sort());
-    for (const s of starter) {
-      const c = codeOf(s.code);
-      expect([s.code, on(c.rates)]).toEqual([s.code, on(s.rates)]);
-      expect([s.code, c.category, c.rateClass]).toEqual([s.code, s.category, s.rateClass]);
+  it('keeps every se rate of 2026-12-08 as written here and equal to the layer', () => {
+    // Per sales code: rate on 2026-12-08, category, rate class.
+    const facts: Record<(typeof SALES)[number], [string, string, string]> = {
+      S25: ['25', 'S', 'standard'],
+      S12: ['12', 'S', 'reduced'],
+      S6: ['6', 'S', 'reduced2'],
+      Z: ['0', 'Z', 'zero'],
+      E: ['0', 'E', 'none'],
+      AE: ['0', 'AE', 'none'],
+      K: ['0', 'K', 'none'],
+      G: ['0', 'G', 'none'],
+      O: ['0', 'O', 'none'],
+    };
+    const sales = CODES.filter((c) => c.purchaseKind === undefined).map((c) => c.code);
+    expect(sales.sort()).toEqual([...SALES].sort());
+    for (const code of SALES) {
+      const c = codeOf(code);
+      expect([code, on(c.rates), c.category, c.rateClass]).toEqual([code, ...facts[code]]);
     }
     // Every purchase code self-assesses at rate 0 (its VAT comes from the S code of its class).
     for (const c of CODES.filter((x) => x.purchaseKind !== undefined)) {

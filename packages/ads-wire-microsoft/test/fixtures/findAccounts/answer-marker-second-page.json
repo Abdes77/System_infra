@@ -1,0 +1,55 @@
+{
+  "operation": "findAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/searchaccounts?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "cursor": "1",
+    "marker": "AB12CD34EF56"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Accounts": [
+        {
+          "Id": "9000000104",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example Plumbing [AB12CD34EF56]",
+          "Number": "X000EX04",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Active",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "9000000104",
+          "managerId": "9000000201",
+          "name": "Example Plumbing [AB12CD34EF56]",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": true,
+          "payable": true,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

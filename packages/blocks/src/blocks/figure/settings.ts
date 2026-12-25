@@ -58,6 +58,10 @@ export const figureSettings = z.object({
     .enum(FIGURE_FORMATS)
     .default('standard')
     .meta(label('figure', 'format', 'Number format')),
+  convertMoney: z
+    .boolean()
+    .optional()
+    .meta(label('figure', 'convertMoney', 'Convert amounts to the base currency')),
 });
 
 export type FigureSettings = z.infer<typeof figureSettings>;

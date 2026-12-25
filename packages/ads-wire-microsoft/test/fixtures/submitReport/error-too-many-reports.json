@@ -1,0 +1,43 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/services-protocol?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page names no time to wait; 60 seconds are our choice. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFaultDetail",
+      "BatchErrors": [],
+      "OperationErrors": [
+        {
+          "Code": 207,
+          "Details": null,
+          "ErrorCode": "ConcurrentRequestOverLimit",
+          "Message": "You have already reached the maximum number of concurrent report requests. Please wait until the previous reports are completed and then try to submit a new request."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "207",
+      "message": "You have already reached the maximum number of concurrent report requests. Please wait until the previous reports are completed and then try to submit a new request.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

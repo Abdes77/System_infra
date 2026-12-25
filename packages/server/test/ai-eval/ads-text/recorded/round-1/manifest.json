@@ -1,0 +1,305 @@
+{
+  "round": 1,
+  "requests": [
+    {
+      "number": "001",
+      "id": "ads.text.abogado-inmigracion",
+      "sha256": "c521cc9e0bd7db11f7616e0462e5fd3e464d4cf074d53d6f352cfb3daa6f15e8"
+    },
+    {
+      "number": "002",
+      "id": "ads.text.agente-inmobiliaria",
+      "sha256": "d8e72e24ceddc3097b6e4ae3323a13911319638b4e820326496b572224306876"
+    },
+    {
+      "number": "003",
+      "id": "ads.text.apartments-lease-up",
+      "sha256": "f4b24f9c4fefcf44e411d7881e03072302789ce350be47d25126ec1bcabfe038"
+    },
+    {
+      "number": "004",
+      "id": "ads.text.appliance-repair-no-keywords",
+      "sha256": "f6ff1efddd0c97fde093ad06e2d26089534bb2ae6ca8cd3c377930d14afc02f5"
+    },
+    {
+      "number": "005",
+      "id": "ads.text.auto-detailing-loud",
+      "sha256": "d3d369461a0a8f7e1a9400a792a79abd6f4d70db6b46ed1d694ceceee8cfb9e2"
+    },
+    {
+      "number": "006",
+      "id": "ads.text.auto-repair-scraped-page",
+      "sha256": "b01066e8ed8f59153e036e2e71d456ce9028e23523237a42d95feb9c1cd879f8"
+    },
+    {
+      "number": "007",
+      "id": "ads.text.barberia-nueva",
+      "sha256": "401a90184213113907f14d046f9d54a84f534fe75fb4f20397eed10c0e17e857"
+    },
+    {
+      "number": "008",
+      "id": "ads.text.bike-shop-ebikes",
+      "sha256": "772a2cbffb76bac10b09fbab3bd073fc196f1886a96a2093739022672b6b3a6d"
+    },
+    {
+      "number": "009",
+      "id": "ads.text.bookkeeper-small-shops",
+      "sha256": "211485b81554de94b71452e944ac27414ebf2c1af6e03da92d1a3f2ec2e2af72"
+    },
+    {
+      "number": "010",
+      "id": "ads.text.boutique-plus-sizes",
+      "sha256": "41a3fff9c572036bfba9e05557f300b2c910cd6acd4592eb18b894205b7a3bb9"
+    },
+    {
+      "number": "011",
+      "id": "ads.text.car-wash-membership",
+      "sha256": "35583ef9b2578a19886bf19971283cd4d08a0078902a4c76d64d192e0886291b"
+    },
+    {
+      "number": "012",
+      "id": "ads.text.chiropractor-back-pain",
+      "sha256": "955dcd68fb33c22071001efe1d4f9fe47128de61009fce00eef99801affacee7"
+    },
+    {
+      "number": "013",
+      "id": "ads.text.clases-de-ingles",
+      "sha256": "f7f6b6fc728a7fd888bbcf523a93a13198bca3552d79bf3fadd2d55ef11407fb"
+    },
+    {
+      "number": "014",
+      "id": "ads.text.coffee-roaster-subscription",
+      "sha256": "465155753c2e8efa4886dc2a7bc53e411decdd4cbc5c9dc22630f6f10c944e08"
+    },
+    {
+      "number": "015",
+      "id": "ads.text.coworking-team-rooms",
+      "sha256": "b26fb1b31ab60fd86c839845bb93573f0cd2fadace043b7ecb8620123b9c48eb"
+    },
+    {
+      "number": "016",
+      "id": "ads.text.dance-studio-fall-classes",
+      "sha256": "b307903891f70a8201d28f7ec811c33022b44247ac8ffbcc35d212f5b93a6378"
+    },
+    {
+      "number": "017",
+      "id": "ads.text.daycare-open-spots",
+      "sha256": "cbb9f0a7f6b1f12ff0fe573bc8d592f6936279460125e0c0c8c944d60f476e19"
+    },
+    {
+      "number": "018",
+      "id": "ads.text.dentist-new-patients",
+      "sha256": "70fb50edf9573ff2be68a2b1228f793d482fb2670c661c263c49da13c1c49ee3"
+    },
+    {
+      "number": "019",
+      "id": "ads.text.electricista-paneles",
+      "sha256": "12c49dc387ad62bea8c43c636536910c949a48384363361e80caedef431358e0"
+    },
+    {
+      "number": "020",
+      "id": "ads.text.escape-room-new-game",
+      "sha256": "3d25e6f33004a6318e39014d0949e152e843d0f62cce105fb6e59b25e5c501c3"
+    },
+    {
+      "number": "021",
+      "id": "ads.text.escuela-de-manejo",
+      "sha256": "c737b3b10280f97db99fd8e585e8f055236c49f5d54d1238d9ba7f8fecca5252"
+    },
+    {
+      "number": "022",
+      "id": "ads.text.florist-same-day",
+      "sha256": "24b76b2f0e2da02531f6f185292286b2a5f6bf1e94b02482dc22136dfbf963ac"
+    },
+    {
+      "number": "023",
+      "id": "ads.text.food-truck-schedule",
+      "sha256": "c14d0fbc492a434779fc838f553dc2938151bda061fbc9852c17e0a2d9ae68ad"
+    },
+    {
+      "number": "024",
+      "id": "ads.text.freight-broker-produce",
+      "sha256": "865769c83eae94b4cc6b06203b932c289f9f0240b7dbdc7ac10dab28ba1a8ee5"
+    },
+    {
+      "number": "025",
+      "id": "ads.text.furniture-store-sale",
+      "sha256": "e797e50c020ca1ed23c5659315b2fac055ece35613f02dd55cd0641163fa164a"
+    },
+    {
+      "number": "026",
+      "id": "ads.text.garage-door-springs",
+      "sha256": "cfce5b5a9c1722790741563051da79694e6ca0bcada64597f7bfcd56c54418a1"
+    },
+    {
+      "number": "027",
+      "id": "ads.text.gym-new-year",
+      "sha256": "589bfbaebf2168989c64524badb604e60ae3ff270f13480bce979b3569826a7e"
+    },
+    {
+      "number": "028",
+      "id": "ads.text.home-care-agency",
+      "sha256": "52b61b35deb9e2ec33862ef3c523430e1971f94a1d44f383174660c89e4a30c7"
+    },
+    {
+      "number": "029",
+      "id": "ads.text.house-cleaning-moms",
+      "sha256": "426e04d22d9651981a482383cb434369971a7d32ce7bf88bf1d6a71829fc26c6"
+    },
+    {
+      "number": "030",
+      "id": "ads.text.hvac-spring-tune-up",
+      "sha256": "d702ea6097ed0e1cbd851158d13ef228aaab4e7c5bf9c47388bb5768279a7d5c"
+    },
+    {
+      "number": "031",
+      "id": "ads.text.impuestos-itin",
+      "sha256": "b569f3f7290291dce78288a6cbfbdb989c0f0b48c8fd4d35bf45fd2b9280bf4c"
+    },
+    {
+      "number": "032",
+      "id": "ads.text.insurance-agency-independent",
+      "sha256": "17c468b2ea72f85df584a9c1e3c7ccb8d43da301ee782bcec9e242d76cc5646b"
+    },
+    {
+      "number": "033",
+      "id": "ads.text.it-support-offices",
+      "sha256": "92eb0afdda9847338fcae6c39af90b213caa9954b492df6ab3f4b0b6deb4c592"
+    },
+    {
+      "number": "034",
+      "id": "ads.text.janitorial-hiring",
+      "sha256": "0a85e13630e9253460224ff3a766860bb18fc1ff3ce04e2535ac8d009b984fec"
+    },
+    {
+      "number": "035",
+      "id": "ads.text.kitchen-remodeler",
+      "sha256": "f0d1529e4871beba5f2b383aeda295189c8341d99dbea79f3fc97d578293b8ea"
+    },
+    {
+      "number": "036",
+      "id": "ads.text.landscaper-patios",
+      "sha256": "7d9b5c9dd1c1a86861a823abe7fdaba9d4598ed6c68108487f530dca56a13445"
+    },
+    {
+      "number": "037",
+      "id": "ads.text.limpieza-de-casas",
+      "sha256": "d8e46e91d089a6fa683b84fc3223c47ddaea5fbd7344bb47edaf7a31ef1b21bf"
+    },
+    {
+      "number": "038",
+      "id": "ads.text.locksmith-no-facts",
+      "sha256": "4607a92d0054fbb2b4324033419f61d5b29c6611e49bc0b106c08a6576685af4"
+    },
+    {
+      "number": "039",
+      "id": "ads.text.med-spa-injectables",
+      "sha256": "0bb843c4eb980fca7268bab0f7b7ee906289c57cc6771f76789f3ba5a72ed079"
+    },
+    {
+      "number": "040",
+      "id": "ads.text.mortgage-broker-first-home",
+      "sha256": "c49f73fd502cbed1e49fa61f6dd5d88b2a19bef27d85e5bb5664b88c03c730f4"
+    },
+    {
+      "number": "041",
+      "id": "ads.text.movers-long-distance",
+      "sha256": "4f8239f1a05ed685efe8c3d1e92e9fb3ffe62e35fd7c80639a0d69b64206f5c3"
+    },
+    {
+      "number": "042",
+      "id": "ads.text.nail-salon-walk-ins",
+      "sha256": "cd6b2077d70186a93f5cba195486277cbcd89ff689f4b1aaa362230bdd0d813f"
+    },
+    {
+      "number": "043",
+      "id": "ads.text.nomina-para-contratistas",
+      "sha256": "d1eb1bb22e0ae7a9ada278974258efc879c6354594c52a7b9890816b26cf9f41"
+    },
+    {
+      "number": "044",
+      "id": "ads.text.panaderia-pasteles",
+      "sha256": "83bc1fe92aab167fb1dd4070a445aa8f5733a81f60c8ebe189d1f42ef2cbdfc0"
+    },
+    {
+      "number": "045",
+      "id": "ads.text.pest-control-termites",
+      "sha256": "c1f506e2f3eff37b46e477a2c27b48d9d2b8727ee19978eb7f96eb4103d3d04b"
+    },
+    {
+      "number": "046",
+      "id": "ads.text.pet-groomer-new-shop",
+      "sha256": "c17bda35d71f41ca46e928b06f4d817e39296dfdeac0426927d7918f332f65a8"
+    },
+    {
+      "number": "047",
+      "id": "ads.text.plumber-drains-mesa",
+      "sha256": "96c4b9d78d918d124d854c0f059035832a577462a99d42d1b5eaeaef46afd830"
+    },
+    {
+      "number": "048",
+      "id": "ads.text.property-manager-landlords",
+      "sha256": "802a2702c4331174371b7028cc372f2deddb5940096b2dc76dfc97759a594604"
+    },
+    {
+      "number": "049",
+      "id": "ads.text.roofer-hail-repair",
+      "sha256": "926667fc624099361c889532b24200577d97942e629aca0bd887c09840533fdb"
+    },
+    {
+      "number": "050",
+      "id": "ads.text.safety-training-crews",
+      "sha256": "1deaec3a14df0a7025d6119e71587f17d61930bd9340c6cad483f70dcbb16c72"
+    },
+    {
+      "number": "051",
+      "id": "ads.text.salon-quinceaneras",
+      "sha256": "00a116d8ace67d950146a1d4757f8ac4ab202f96afdb93583822872d7623f1db"
+    },
+    {
+      "number": "052",
+      "id": "ads.text.sign-shop-storefronts",
+      "sha256": "f1cae0c7f6ca3030daef39f7b4f5e62c49c79702fc878e64fcb05c1e2e0ece82"
+    },
+    {
+      "number": "053",
+      "id": "ads.text.solar-installer-long-page",
+      "sha256": "23b19e1bcf75bdfffeccad83c07b4f052b8b00a979b2456a4058e83bb68ebfac"
+    },
+    {
+      "number": "054",
+      "id": "ads.text.taqueria-martes",
+      "sha256": "2964d8e8f4e5140521eaa6ec9d05a5bd9db3fc3e19be6f8ecc77b9de20039a6e"
+    },
+    {
+      "number": "055",
+      "id": "ads.text.tattoo-studio-flash-day",
+      "sha256": "e5a532cc1658d27e8202bd47cd041b91b0d972c1e88977ad4ce037f03753d01e"
+    },
+    {
+      "number": "056",
+      "id": "ads.text.towing-rough-note",
+      "sha256": "20e5110a8bca61e7404ac7d3feac1cde0cf96b4b393632d3cc437c7eca1eac4c"
+    },
+    {
+      "number": "057",
+      "id": "ads.text.tree-service-many-keywords",
+      "sha256": "57697b9ed4cfe888606272c97a7067c7c347b2dcfdecb73b536e1d8dd95baed9"
+    },
+    {
+      "number": "058",
+      "id": "ads.text.used-cars-in-house-financing",
+      "sha256": "f24713a6f1e8fe1889b6f50d7c044a97e59e51f13747b66ca2f608613cdb8e2a"
+    },
+    {
+      "number": "059",
+      "id": "ads.text.wedding-photographer",
+      "sha256": "24fabf9dc054b019292d500284710b7a1f554ae901cd8de68207d85ae12ad2a5"
+    },
+    {
+      "number": "060",
+      "id": "ads.text.yoga-studio-beginners",
+      "sha256": "b2fab36e564b3b022e4bfc8fc46fdf5a30becbc8051a1f407e3ed958f916cb23"
+    }
+  ]
+}

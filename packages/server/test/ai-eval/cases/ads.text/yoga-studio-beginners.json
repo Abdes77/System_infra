@@ -1,0 +1,89 @@
+{
+  "id": "ads.text.yoga-studio-beginners",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Low Tide Yoga",
+      "what": "Slow flow, yin, chair yoga, prenatal. Yoga heals back pain, anxiety and insomnia. Beginners always welcome, mats are there.",
+      "where": "Long Beach, California",
+      "tone": "soft and slow"
+    },
+    "offer": "Two weeks unlimited for $39",
+    "audience": "Stressed office workers, people with back pain, expecting mothers",
+    "keywords": [],
+    "facts": {
+      "proven": ["Two weeks unlimited for $39", "Mats and props provided"],
+      "brands": ["Low Tide"],
+      "otherBrands": []
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": ["Slow Down With Us", "Yoga by the Water", "Beginners Welcome"],
+          "longHeadlines": [],
+          "descriptions": [
+            "Slow classes in Long Beach. Mats are there, just walk in.",
+            "Yin, slow flow and chair yoga in a small studio."
+          ],
+          "primaryTexts": [],
+          "paths": [],
+          "businessName": ""
+        },
+        "verdict": "worse"
+      }
+    ],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Two weeks unlimited for $39",
+              "An unhurried yoga class",
+              "Come and try a yin class"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Two weeks unlimited for $39. Come to slow flow, stay for yin.",
+              "Try each class at Low Tide and see which pace you like.",
+              "Long holds, soft light, quiet music. Join a class in Long Beach."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Mats and props provided",
+              "Chair yoga in Long Beach",
+              "Roll out a mat and breathe"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Mats and props provided. Wear something soft and come by.",
+              "Slow flow, yin, chair and prenatal yoga at Low Tide in Long Beach.",
+              "New to yoga? We go through each pose slowly, with time to settle in."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: yoga studio. One earlier text; health results are what the owner believes in."
+}

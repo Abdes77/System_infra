@@ -1,0 +1,42 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The definition calls the name of an asset optional and the headline of a form required: the headline stands in for the name.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00223"
+  },
+  "body": {
+    "results": [
+      {
+        "asset": {
+          "resourceName": "customers/1234567890/assets/666",
+          "id": "666",
+          "leadFormAsset": {
+            "headline": "Free roof check"
+          }
+        }
+      }
+    ],
+    "fieldMask": "asset.id,asset.name,asset.leadFormAsset.headline"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "666",
+          "name": "Free roof check",
+          "active": true
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

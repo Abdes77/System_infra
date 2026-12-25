@@ -1,7 +1,7 @@
 // Who hears of an AI handover (TINB3S07; autobuild/SPEC.md QINB.47; docs/design/part-36.md D14):
 // the notification `inbox.handoff` instead of the source's SMTP, Twilio and WhatsApp alerts
 // (`packages/handoff/src/alerts`, not ported). Sent for every AI handover (`handOver` of
-// `commit.ts`) and, once a UTC day, when the tenant's daily AI limit stopped a turn.
+// `commit.ts`) and, once a UTC day, when the tenant's AI limit (day or month) stopped a turn.
 //
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
@@ -76,7 +76,7 @@ export async function handoffRecipients(
   return { typeId, userIds };
 }
 
-/** The `dedupeKey` of the daily-limit notice: one per UTC day. */
+/** The `dedupeKey` of the AI-limit notice (the day's or the month's): one per UTC day. */
 export function aiLimitDedupeKey(now: Date): string {
   return `${INBOX_HANDOFF.key}:ai_limit:${now.toISOString().slice(0, 10)}`;
 }

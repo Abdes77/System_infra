@@ -8,6 +8,7 @@ import {
   formatNumber as sNumber,
 } from '../../blocks/src/fields/format.ts';
 import { printValue } from '../../blocks/src/fields/printValue.ts';
+import { withOtherDigits } from '../../money/test/other-digits.ts';
 import { FIELD_TYPE_KEYS } from '../../records/src/model/index.ts';
 import {
   formatDate,
@@ -127,5 +128,21 @@ describe('helpers', () => {
       '12.34 nope',
     );
     expect(formatValue({ type: 'date' }, 'not-a-date', opts)).toBe('not-a-date');
+  });
+});
+
+describe('money where the own currency digits of Intl differ (RSD in Chromium 159)', () => {
+  it('is read and shown with the digits it was written with, on paper as on the screen', () => {
+    for (const [currency, want] of [
+      ['RSD', 'RSD 1,234.56'],
+      ['KWD', 'KWD 123.456'],
+      ['JPY', '¥123,456'],
+    ] as const) {
+      const m = { amount: 123_456, currency };
+      const [paper, screen] = withOtherDigits(() => [formatMoney(m, 'en'), sMoney(m, 'en')]);
+      expect(paper?.replace(/\s/g, ' '), currency).toBe(want);
+      expect(screen, currency).toBe(paper);
+    }
+    expect(withOtherDigits(() => ['RSD', 'KWD', 'JPY'].map(minorDigits))).toEqual([2, 3, 0]);
   });
 });
