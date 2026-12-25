@@ -138,7 +138,7 @@ finding is recorded, E1-F5.
 |---|---|---|
 | All tests of the packages and apps both sides touch, `packages/runtime` and `tools` | 6d93e2130 | 39,747 passed, 66 skipped, 1 failed in 4,078 s; the one is `portal/quota.test.ts` above |
 | K1 `--gate` | 6cf4e637d | 0 leaks, 4,101 cases, 137 of 137 tables, 322 of 322 procedures, 70 of 70 jobs; 292 s |
-| The three repaired test files, and the tests pull request 251 touches | with 251 | @@THREE@@ |
+| The three repaired test files, and the tests pull request 251 touches | with 251 | 114 of 114, and 704 of 704 |
 
 Pull request 251 (test tools and records) went to main first and is joined too, without a conflict.
 
