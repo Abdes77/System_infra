@@ -2,9 +2,7 @@
 // role and the runs come in, and wherever a run stops, no database is left in which erp_ops holds less
 // or more; and what the pass and the lock `erp:staff-reach` cost those who work meanwhile.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Change } from '../../src/contract.ts';
 import { generatedTableName } from '../../src/generated/plan.ts';
-import { newId } from '../../src/id.ts';
 import { commitChange } from '../../src/index.ts';
 import { runOnline } from '../../src/online.ts';
 import { REACH_LOCK, reachDifference, reachPass } from '../../src/ops-reach.ts';
@@ -12,8 +10,10 @@ import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { pollUntil } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
 import {
+  change,
   differences,
   type Env,
+  generatedType,
   makeOps,
   on,
   open,
@@ -24,6 +24,7 @@ import {
   roleCluster,
   run,
   tenantFiles,
+  tenantIn,
   tenantRights,
   tenantUrl,
   written,
@@ -40,22 +41,6 @@ const ending = async (env: Env) => ({
   platform: await on(platformUrl(env), (sql) => platformRights(sql, 'erp_ops')),
   differences: await differences(env),
 });
-
-/** A tenant of a scratch database that holds both sides. */
-async function tenantIn(db: ScratchDb): Promise<string> {
-  const id = newId();
-  const sql = db.connect();
-  await sql.unsafe(
-    `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict (key) do nothing`,
-  );
-  await sql.unsafe(
-    `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
-     select $1::uuid, 'Reach', $2, 'active', d.region, d.id, 'testing'
-       from platform.databases d where d.id = 'main'`,
-    [id, `r${id.replaceAll('-', '').slice(-14)}`],
-  );
-  return id;
-}
 
 describe('on a database built from nothing', () => {
   it(
@@ -230,22 +215,7 @@ it(
   async () => {
     const db = await scratch.createMigrated();
     const sql = db.connect();
-    const tenantId = await tenantIn(db);
-    const typeId = newId();
-    await sql.begin(async (tx) => {
-      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-      await tx.unsafe(
-        `insert into tenant.record_type_placements
-           (tenant_id, type_id, state, plan, flagged_at, planned_at)
-         values ($1, $2, 'planned', $3::jsonb, now(), now())`,
-        [tenantId, typeId, { v: 1, typeId, columns: [] }],
-      );
-    });
-    await sql.unsafe(
-      `insert into platform.record_type_moves (tenant_id, type_id, state, ddl_pending)
-       values ($1, $2, 'planned', true)`,
-      [tenantId, typeId],
-    );
+    const { tenantId, typeId } = await generatedType(sql);
     await sql.unsafe('revoke select on tenant.records from erp_ops');
     const ran = await run(db.env, { generated: 'only' });
     const table = generatedTableName(tenantId, typeId);
@@ -269,7 +239,7 @@ describe('beside tenants that write', () => {
   beforeAll(async () => {
     db = await scratch.createMigrated();
     await run(db.env);
-    tenantId = await tenantIn(db);
+    tenantId = await tenantIn(db.connect());
   }, SCRATCH_TIMEOUT_MS);
   afterAll(() => endTenantPools());
 
@@ -284,19 +254,6 @@ describe('beside tenants that write', () => {
       )
       .simple();
     expect(await differences(db.env)).toHaveLength(3);
-  };
-  const change = (): Change<string> => {
-    const request = newId();
-    return {
-      actor: { userId: null, staffId: null, requestId: request },
-      action: 'test.reach',
-      object: { kind: 'test', id: request },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async () => 'written',
-      audit: () => ({ request }),
-      events: () => [{ topic: 'test.reach', payload: { request } }],
-    };
   };
 
   it(

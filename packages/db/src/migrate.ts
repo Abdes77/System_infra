@@ -10,7 +10,9 @@
 // 33, 2.2): `--generated` runs that phase alone, `--no-generated` leaves it out.
 // `erp_ops` holds in each tenant database what `erp_admin` holds there (track T12H, ops-reach.ts):
 // inside the transaction of each file and once more at the end of each database's run. The last
-// lines name the state of each tenant database, as `pnpm db:ops-reach --state` does.
+// lines name the state of each tenant database, as `pnpm db:ops-reach --state` does. A database in
+// state B stays there: `erp_ops` keeps the rights and `erp_admin` gets none. No run changes the state
+// but of a local database, and only while `OPS_REACH_GATE` is `open` (`flipsByItself`).
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -18,19 +20,32 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
-import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { commandEnv, type Env, isMigrateTarget, loadDbEnv, targetFromArgs } from './env.ts';
 import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
 import { JSON_TYPES } from './json-types.ts';
 import {
+  flipToOps,
   followInFile,
+  followInStateB,
   formatReachState,
   hasReachRecord,
+  listHoldsBooks,
   lockReach,
+  lostRights,
   mayGiveToOps,
   ownDatabaseId,
+  ReachRefusedError,
+  type ReachState,
+  reachGate,
   reachPass,
   reachState,
+  readyInStateB,
+  stateBProblems,
+  unsafeInStateB,
 } from './ops-reach.ts';
+import { withTryLock } from './runner-lock.ts';
+
+export { assertLockHolder, LockLostError, withTryLock } from './runner-lock.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
 
@@ -71,6 +86,16 @@ export interface MigrateResult {
   retries: number;
   /** What the generated-migrations phase did; absent when it was skipped. */
   generated?: ApplyGeneratedResult;
+  /** The tenant files applied to a database in state B that name `erp_admin`; absent when none. */
+  namedAdmin?: { database: string; name: string }[];
+}
+
+/** A database in state B whose `erp_ops` is missing or no safe role: the run did its work and fails. */
+export class ReachUnsafeError extends Error {
+  constructor(problems: string[]) {
+    super(`${problems.join('; ')}: it holds the rights of a database in state B`);
+    this.name = 'ReachUnsafeError';
+  }
 }
 
 export class PoolerUrlError extends Error {
@@ -156,61 +181,6 @@ export async function withAdvisoryLock<T>(
   } finally {
     await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
   }
-}
-
-/** The connection that held a session advisory lock is gone, and the lock with it. */
-export class LockLostError extends Error {
-  /** One of the driver's connection codes: such an error ends a run and is never retried. */
-  readonly code = 'CONNECTION_LOCK_LOST';
-  constructor() {
-    super('the connection that held the migration lock was lost');
-    this.name = 'LockLostError';
-  }
-}
-
-/**
- * Holds a session advisory lock named `name` on `sql` while `fn` runs, taking it with
- * `pg_try_advisory_lock` in a short loop: a session waiting in a lock statement holds a snapshot,
- * which a `create index concurrently` of the lock's holder waits for (a deadlock). Without `wait`
- * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `onWait` is
- * called once, when the first try found the lock taken. `fn` gets the backend that holds the lock:
- * the driver opens a new connection without an error when one ends between two statements, so work
- * that needs the lock compares it (`assertLockHolder`).
- */
-export async function withTryLock<T>(
-  sql: postgres.Sql,
-  name: string,
-  fn: (backend: number) => Promise<T>,
-  wait?: { ms: number; busy: () => Error },
-  onWait?: () => void,
-): Promise<T> {
-  const started = Date.now();
-  let backend: number;
-  let waiting = false;
-  for (;;) {
-    const [row] = await sql.unsafe(
-      'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok, pg_backend_pid() as backend',
-      [name],
-    );
-    if (row?.ok === true) {
-      backend = Number(row.backend);
-      break;
-    }
-    if (wait && Date.now() - started >= wait.ms) throw wait.busy();
-    if (!waiting) onWait?.();
-    waiting = true;
-    await sleep(100);
-  }
-  try {
-    return await fn(backend);
-  } finally {
-    await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
-  }
-}
-
-/** Throws `LockLostError` unless `backend`, read on the connection now, is the lock's holder. */
-export function assertLockHolder(holder: number, backend: unknown): void {
-  if (Number(backend) !== holder) throw new LockLostError();
 }
 
 // lock_not_available, serialization_failure, deadlock_detected, query_canceled, and the
@@ -309,9 +279,10 @@ export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path:
 /**
  * The bookkeeping schema and its tables, and who on the staff side reads them: `erp_admin` where the
  * database has the platform side or no record of a state, and the role of the state where it has the
- * record (`staff_reach.staff_role()`). In state A `erp_ops` follows `erp_admin` at once, on these
- * objects alone: an online run has no pass after it. It reads the state to write rights, so it runs
- * in one transaction under the lock of ops-reach.ts.
+ * record (as `staff_reach.staff_role()` names it). In state A `erp_ops` follows `erp_admin` at once,
+ * on these objects alone: an online run has no pass after it. In state B its list takes them in; what
+ * the list holds already and `erp_ops` lost is not given again. It reads the state to write rights, so
+ * it runs in one transaction under the lock of ops-reach.ts.
  */
 export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promise<void> {
   const s = quoteIdent(schema);
@@ -335,26 +306,33 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
     // The tenant restore (design part 38, 2.11) reads which migrations and online steps a database
     // and its snapshot have, as the staff role: reading only, and only these two tables. A grant
     // writes its catalog row even when it is there already, so only what lacks is granted.
-    const staffRole = state === null ? 'null' : 'staff_reach.staff_role()';
+    const [platform] = await tx.unsafe(
+      `select pg_catalog.to_regnamespace('platform') is not null as present`,
+    );
+    const admin = state !== 'B' || platform?.present === true;
     const [ops] = await tx.unsafe(
       `select pg_catalog.has_schema_privilege(r.oid, '${schema}', 'USAGE')
               and pg_catalog.has_table_privilege(r.oid, '${s}.schema_migrations', 'SELECT')
               and pg_catalog.has_table_privilege(r.oid, '${s}.online_steps', 'SELECT') as reads
          from pg_catalog.pg_roles r where r.rolname = 'erp_ops'`,
     );
-    const follows = state === 'A' && ops?.reads === false && (await mayGiveToOps(tx));
+    const lacks = ops?.reads === false;
+    const follows = state === 'A' && lacks && (await mayGiveToOps(tx));
+    const takesIn =
+      state === 'B' &&
+      lacks &&
+      (await unsafeInStateB(tx)) === null &&
+      !(await listHoldsBooks(tx, schema));
+    const lost = takesIn ? await lostRights(tx) : null;
     await tx.unsafe(`do $grant$
     declare
-      v_platform boolean := pg_catalog.to_regnamespace('platform') is not null;
-      v_staff name := ${staffRole};
       v_role name;
       v_table regclass;
     begin
       for v_role in
         select r.rolname from pg_catalog.pg_roles r
-         where r.rolname = v_staff
-            or (r.rolname = 'erp_admin' and (v_platform or v_staff is null))
-            or (r.rolname = 'erp_ops' and ${follows})
+         where (r.rolname = 'erp_admin' and ${admin})
+            or (r.rolname = 'erp_ops' and ${follows || takesIn})
       loop
         if not pg_catalog.has_schema_privilege(v_role, '${schema}', 'USAGE') then
           execute pg_catalog.format('grant usage on schema ${s} to %I', v_role);
@@ -367,6 +345,7 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
         end loop;
       end loop;
     end $grant$`);
+    if (takesIn) await followInStateB(tx, lost);
     await ensureGeneratedLedger(tx, schema);
   });
 }
@@ -394,6 +373,8 @@ interface Settings {
   retries: number;
   retryPauseMs: number;
   log: (line: string) => void;
+  /** What the run calls its databases (`targetName`). */
+  target: string;
   /** Whether a job of GitHub runs it on databases of its environment: a warning is then the job's too. */
   onGitHub: boolean;
 }
@@ -458,7 +439,12 @@ async function runStatement(sql: postgres.Sql, file: MigrationFile): Promise<voi
   if (left) throw new IndexNotValidError(left);
 }
 
-async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): Promise<void> {
+/** Applies one file and answers the state of the database it was applied in. */
+async function applyFile(
+  sql: postgres.Sql,
+  file: MigrationFile,
+  s: Settings,
+): Promise<ReachState | null> {
   const record = `insert into ${quoteIdent(s.schema)}.schema_migrations (kind, name, checksum)
     values ($1, $2, $3)`;
   const params = [file.kind, file.name, file.checksum];
@@ -470,19 +456,49 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
       await sql.unsafe('reset lock_timeout').simple();
     }
     await sql.unsafe(record, params);
-    return;
+    return reachState(sql);
   }
-  await sql.begin(async (tx) => {
+  return (await sql.begin(async (tx) => {
     // Before the lock timeout: waiting for another run is no failure of the file.
     const recorded = await hasReachRecord(tx);
     let state = recorded ? await lockReach(tx) : null;
+    const lost = state === 'B' ? await lostRights(tx) : null;
     await tx.unsafe(`set local lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
     await tx.unsafe(file.sql).simple();
     await tx.unsafe(record, params);
     // The file that makes the record: nobody else sees it before this transaction ends.
     if (!recorded) state = await reachState(tx);
-    await followInFile(tx, state);
-  });
+    await followInFile(tx, state, lost);
+    return state;
+  })) as ReachState | null;
+}
+
+/** Whether the SQL of a file names `erp_admin`, comments aside. */
+export function namesAdmin(file: { sql: string }): boolean {
+  return /\berp_admin\b/.test(withoutComments(file.sql));
+}
+
+/** Names the scratch databases of the tests (`<prefix><unix seconds>_<8 hex>`) and a template being built. */
+const SCRATCH_DATABASE = /^erp_(?:[a-z0-9_]+_[0-9]{10}_[0-9a-f]{8}|tpl_[0-9a-f]{16}_new_[0-9]+)$/;
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * Whether a migrate run takes the database at `url` to state B by itself: only while the gate
+ * (`OPS_REACH_GATE`, closed unless it says `open`) is open, only at a loopback address, and only when
+ * the run names one of the local targets (`dbTargets`) or builds a scratch database of the tests. A
+ * hosted database changes its state by command alone (docs/design/part-12.md).
+ */
+export function flipsByItself(run: {
+  gate: 'open' | 'closed';
+  /** What the run calls its databases (`targetName`). */
+  target: string;
+  url: string;
+}): boolean {
+  if (run.gate !== 'open') return false;
+  const { hostname, searchParams } = new URL(run.url);
+  // A `host` parameter would lead the driver elsewhere than the address says.
+  if (!LOOPBACK_HOSTS.includes(hostname.toLowerCase()) || searchParams.has('host')) return false;
+  return isMigrateTarget(run.target) || SCRATCH_DATABASE.test(databaseName(run.url));
 }
 
 /** `<host>/<database name>` of a URL: never its user or password. */
@@ -580,6 +596,23 @@ async function maintainParts(sql: postgres.Sql, database: string, s: Settings): 
   }
 }
 
+/** Takes a local database to state B, or says why it stays in state A. */
+async function flipLocal(
+  sql: postgres.Sql,
+  database: string,
+  databaseId: string,
+  s: Settings,
+): Promise<void> {
+  const { log, warn } = reachLines(database, s);
+  try {
+    await flipToOps(sql, databaseId, { log });
+    log('erp_ops holds the rights now, and erp_admin none (OPS_REACH_GATE=open)');
+  } catch (error) {
+    if (!(error instanceof ReachRefusedError)) throw error;
+    warn(`it stays in state A: ${error.message}`);
+  }
+}
+
 async function migrateDatabase(
   url: string,
   { groups, databaseId }: PlannedDatabase,
@@ -597,6 +630,10 @@ async function migrateDatabase(
         `select kind, name, checksum from ${quoteIdent(s.schema)}.schema_migrations`,
       );
       const done = new Map(rows.map((r) => [`${r.kind}/${r.name}`, String(r.checksum)]));
+      const pending = groups.some(({ files }) =>
+        files.some((file) => !done.has(`${file.kind}/${file.name}`)),
+      );
+      await readyInStateB(sql, { pending, log: reachLines(database, s).log });
       for (const { files } of groups) {
         for (const file of files) {
           const key = `${file.kind}/${file.name}`;
@@ -605,9 +642,10 @@ async function migrateDatabase(
             if (before !== file.checksum) throw new MigrationChangedError(file.kind, file.name);
             continue;
           }
+          let state: ReachState | null;
           for (let attempt = 0; ; attempt++) {
             try {
-              await applyFile(sql, file, s);
+              state = await applyFile(sql, file, s);
               break;
             } catch (e) {
               if (attempt >= s.retries || !isTransient(e)) throw e;
@@ -619,6 +657,9 @@ async function migrateDatabase(
           }
           result.applied.push({ database, kind: file.kind, name: file.name });
           s.log(`migrate: applied ${key} to ${database}`);
+          if (state === 'B' && file.kind === 'tenant' && namesAdmin(file)) {
+            result.namedAdmin = [...(result.namedAdmin ?? []), { database, name: file.name }];
+          }
         }
       }
       // After the tenant files, still under the lock: the database's own id.
@@ -627,6 +668,13 @@ async function migrateDatabase(
         await maintainParts(sql, database, s);
       }
       await reachPass(sql, reachLines(database, s));
+      if (
+        databaseId !== undefined &&
+        flipsByItself({ gate: reachGate(), target: s.target, url }) &&
+        (await reachState(sql)) === 'A'
+      ) {
+        await flipLocal(sql, database, databaseId, s);
+      }
     };
     await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
       s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
@@ -659,6 +707,17 @@ export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
   }
 }
 
+/** Names each file that wanted to take something from `erp_admin` where `erp_ops` holds the rights. */
+function tellNamedAdmin(result: MigrateResult, s: Settings): void {
+  for (const { database, name } of result.namedAdmin ?? []) {
+    const line =
+      `migrate: tenant/${name} names erp_admin, and ${database} is in state B: what the file takes ` +
+      'from erp_admin was not taken from erp_ops';
+    s.log(line);
+    if (s.onGitHub) s.log(`::warning::${line}`);
+  }
+}
+
 export async function migrate(options: MigrateOptions = {}): Promise<MigrateResult> {
   const env = commandEnv(options.target, options.env);
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
@@ -669,6 +728,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     retries: options.retries ?? 5,
     retryPauseMs: options.retryPauseMs ?? 500,
     log: options.log ?? ((line) => console.log(line)),
+    target: targetName(options.target, options.env),
     onGitHub: warnsOnGitHub(options.target, options.env),
   };
   // Refuse before any connection is made.
@@ -697,17 +757,24 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
   const result: MigrateResult = { applied: [], retries: 0 };
   const mode = options.generated ?? 'also';
   if (mode !== 'only') {
-    for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
+    try {
+      for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
+    } catch (error) {
+      // The next run does not apply those files again, so it would not name them.
+      tellNamedAdmin(result, s);
+      throw error;
+    }
     s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
   }
   if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
-  for (const { line, state } of await reachStates(
-    targetName(options.target, options.env),
-    tenantUrls,
-  )) {
+  tellNamedAdmin(result, s);
+  const problems: string[] = [];
+  for (const { line, state, lost, unsafe } of await reachStates(s.target, tenantUrls)) {
     s.log(line);
-    if (s.onGitHub && state !== 'B') s.log(`::warning::${line}`);
+    if (s.onGitHub && (state !== 'B' || lost)) s.log(`::warning::${line}`);
+    if (unsafe) problems.push(`${line}: ${unsafe}`);
   }
+  if (problems.length > 0) throw new ReachUnsafeError(problems);
   return result;
 }
 
@@ -727,17 +794,29 @@ export function warnsOnGitHub(target: string | undefined, env: Env = process.env
   return env.GITHUB_ACTIONS === 'true' && targetName(target, env) === 'env';
 }
 
+/** The state of one tenant database, as `reachStates` answers it. */
+export interface DatabaseReach {
+  line: string;
+  state: ReachState | null;
+  /** State B: `erp_ops` lacks something of its list. */
+  lost: boolean;
+  /** State B: why `erp_ops` may not hold the rights, or null. */
+  unsafe: string | null;
+}
+
 /** The state of each tenant database, with its line; a database of several ids has one for each. */
 export async function reachStates(
   target: string,
   tenantUrls: Record<string, string>,
-): Promise<{ line: string; state: 'A' | 'B' | null }[]> {
-  const out: { line: string; state: 'A' | 'B' | null }[] = [];
+): Promise<DatabaseReach[]> {
+  const out: DatabaseReach[] = [];
   for (const [databaseId, url] of Object.entries(tenantUrls)) {
     const sql = connect(url);
     try {
       const state = await reachState(sql);
-      out.push({ line: formatReachState(target, databaseId, state), state });
+      const lost = state === 'B' && (await stateBProblems(sql)).lost.length > 0;
+      const unsafe = state === 'B' ? await unsafeInStateB(sql) : null;
+      out.push({ line: formatReachState(target, databaseId, state, lost), state, lost, unsafe });
     } finally {
       await sql.end({ timeout: 5 });
     }

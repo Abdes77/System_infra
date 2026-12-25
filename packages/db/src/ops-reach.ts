@@ -1,22 +1,30 @@
-// What `erp_ops` holds in a database, kept equal to what `erp_admin` holds in its tenant schemas
-// (track T12H, Q12.90; docs/contracts/tenancy.md §1.7). State A of `staff_reach.record`, in which
-// every database is: the rights of `erp_admin` are the truth. State B is left alone here.
+// What `erp_ops` holds in the tenant schemas of a database (track T12H, Q12.90;
+// docs/contracts/tenancy.md §1.7), by the state in `staff_reach.record`:
+// - A: the rights of `erp_admin` are the truth, and `erp_ops` is kept equal to them;
+// - B: `erp_ops` holds the rights and `erp_admin` none (`giveBack` leads back). The truth is the list
+//   `rights` of the record, written only in the transaction that changes the rights.
+// `flipToOps` and `giveBack` change the state; every migrate run keeps it.
 //
-// One comparison in both directions, what `erp_ops` lacks and what it holds beyond `erp_admin`, over
+// State A: one comparison in both directions, what `erp_ops` lacks and what it holds beyond `erp_admin`, over
 // rights in effect (`has_*_privilege`: a grant, PUBLIC, a membership), with the schemas and policies
 // read from the catalog. Two callers write by it, each under the one fixed lock (`lockReach`): the
 // transaction of each migration file (`followInFile`) and the pass at the end of a run (`reachPass`).
-// `erp_admin` never changes. On the platform side `erp_ops` holds a fixed list
+// `erp_admin` never changes there. On the platform side `erp_ops` holds a fixed list
 // of functions (`PLATFORM_FUNCTIONS`) and nothing else, in either state.
 //
 // A right through a membership of `erp_admin` (`pg_read_all_data`, say) would become a standing grant
 // of `erp_ops`: while `erp_admin` is not a plain role nothing is given.
 //
+// State B: a right that `erp_ops` lost although the list holds it is never given again by a run, only
+// reported, because it may be what somebody took away; a role made anew (another oid) lost everything
+// at once and is given the whole list (`readyInStateB`).
+//
 // `scratchTemplateName` (testing.ts) hashes this file and what it imports: a scratch database of a
 // test must hold the rights this code gives.
 import type postgres from 'postgres';
 import type { ISql } from 'postgres';
-import { plainRoleProblem, unsafeRoleReason } from './role-safety.ts';
+import { plainRoleProblem, roleAdministrators, unsafeRoleReason } from './role-safety.ts';
+import { assertLockHolder, withTryLock } from './runner-lock.ts';
 
 type Tx = postgres.TransactionSql;
 
@@ -344,8 +352,11 @@ export async function tablesWithoutPolicy(sql: ISql): Promise<string[]> {
 // ---------------------------------------------------------------------------------------------
 // Writing
 
-/** The statements that mend `rows` (policies aside), what is taken first: one for each object. */
-function statementsOf(rows: Row[]): string[] {
+/**
+ * The statements that give `role` what `rows` say it lacks and take what it holds beyond (policies
+ * aside), what is taken first: one for each object.
+ */
+function statementsOf(rows: Row[], to: 'erp_ops' | 'erp_admin' = 'erp_ops'): string[] {
   const groups = new Map<string, { row: Row; option: boolean; rights: string[] }>();
   for (const row of rows) {
     if (row.kind === 'policy' || row.kind === 'role') continue;
@@ -357,8 +368,11 @@ function statementsOf(rows: Row[]): string[] {
   }
   const statements = [...groups.values()].map(({ row, option, rights }) => {
     const gives = row.change === 'lacks';
-    // What `erp_ops` itself gave on with a grant option goes along (`cascade`).
-    const [verb, role] = gives ? ['grant', 'to erp_ops'] : ['revoke', 'from erp_ops cascade'];
+    // What `erp_ops` itself gave on with a grant option goes along (`cascade`). What `erp_admin` gave
+    // on may be a right of another role: then the statement fails and somebody looks at it.
+    const [verb, role] = gives
+      ? ['grant', `to ${to}`]
+      : ['revoke', to === 'erp_ops' ? 'from erp_ops cascade' : 'from erp_admin'];
     const what = `${verb} ${option ? 'grant option for ' : ''}${rights.join(', ')}`;
     if (row.kind === 'default') {
       const objects = row.object.split(' ')[0];
@@ -407,16 +421,14 @@ function lockPlace(table: string): number {
 }
 
 /**
- * Changes the policies of `rows`: their tables locked first, all in one statement, for at most
- * `POLICY_LOCK_MS` altogether (`lock_timeout` counts for each table, `statement_timeout` for all).
- * Not got: the statement fails and the caller's transaction or savepoint is undone. The tables alone,
- * not their partitions, which a policy of the parent does not touch.
+ * Locks the tables whose policies are to change, all in one statement, for at most `POLICY_LOCK_MS`
+ * altogether (`lock_timeout` counts for each table, `statement_timeout` for all). Not got: the
+ * statement fails and the caller's transaction or savepoint is undone. The tables alone, not their
+ * partitions, which a policy of the parent does not touch.
  */
-async function changePolicies(tx: Tx, rows: Row[]): Promise<void> {
-  if (rows.length === 0) return;
-  const tables = [...new Set(rows.map((row) => row.object))].sort(
-    (a, b) => lockPlace(a) - lockPlace(b),
-  );
+async function lockTables(tx: Tx, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  const tables = [...new Set(names)].sort((a, b) => lockPlace(a) - lockPlace(b));
   const [before] = await tx.unsafe(
     `select pg_catalog.current_setting('lock_timeout') as lock,
             pg_catalog.current_setting('statement_timeout') as statement`,
@@ -432,6 +444,14 @@ async function changePolicies(tx: Tx, rows: Row[]): Promise<void> {
     `lock table ${tables.map((t) => `only ${t}`).join(', ')} in access exclusive mode`,
   );
   await limits(before?.lock, before?.statement);
+}
+
+/** Changes the policies of `rows`, their tables locked first (`lockTables`). */
+async function changePolicies(tx: Tx, rows: Row[]): Promise<void> {
+  await lockTables(
+    tx,
+    rows.map((row) => row.object),
+  );
   for (const row of rows) {
     // A policy for `erp_ops` alone: without it the role holds what `erp_admin` holds.
     await tx.unsafe(
@@ -496,6 +516,15 @@ async function lostByAdmin(sql: ISql): Promise<string[]> {
   return rows.map((row) => String(row.name));
 }
 
+/** Runs `work` in a savepoint: what cannot be done now because something is in use is undone. */
+async function attempt(tx: Tx, work: (sp: Tx) => Promise<void>): Promise<void> {
+  try {
+    await tx.savepoint(work);
+  } catch (error) {
+    if (!isBusy(error)) throw error;
+  }
+}
+
 /**
  * Makes `erp_ops` equal inside the transaction of a migration file, after its SQL, so a run that
  * stops later leaves nothing unequal behind. `state` is the one the
@@ -504,25 +533,27 @@ async function lostByAdmin(sql: ISql): Promise<string[]> {
  * a failure here would count as one of the file. Nothing happens while `erp_ops` is missing or not
  * safe; a new database gives PUBLIC the right to temporary objects until migration 0095, so there
  * the role is not safe before that file.
+ *
+ * In state B `erp_admin` loses what the file gave it by name and `erp_ops` gets it, and the list is
+ * written anew: what the file took from `erp_ops` is gone from it, also when a later file fails.
+ * `lost` is what `lostRights` answered in the same transaction before the file's SQL.
  */
-export async function followInFile(tx: Tx, state: ReachState | null): Promise<void> {
+export async function followInFile(
+  tx: Tx,
+  state: ReachState | null,
+  lost: LostRights | null = null,
+): Promise<void> {
+  if (state === 'B') await followInStateB(tx, lost);
   const tenantSide = state === 'A';
   const rows = await compare(tx, tenantSide);
   if (rows.length === 0 || (await reasonNotToGive(tx, tenantSide)) !== null) return;
   if (tenantSide && (await lostByAdmin(tx)).length > 0) return;
-  const attempt = async (work: (sp: Tx) => Promise<void>): Promise<void> => {
-    try {
-      await tx.savepoint(work);
-    } catch (error) {
-      if (!isBusy(error)) throw error;
-    }
-  };
   let left = rows;
-  await attempt(async (sp) => {
+  await attempt(tx, async (sp) => {
     left = (await writeRights(sp, tenantSide, rows)).left;
   });
   const policies = left.filter((row) => row.kind === 'policy');
-  if (policies.length > 0) await attempt((sp) => changePolicies(sp, policies));
+  if (policies.length > 0) await attempt(tx, (sp) => changePolicies(sp, policies));
 }
 
 export interface ReachPassOptions {
@@ -542,6 +573,8 @@ export interface ReachPassResult {
   changed: ReachDifference[];
   /** Why something was left as it was, one line each. */
   warnings: string[];
+  /** State B: what the pass did there, one line each. */
+  notes?: string[];
 }
 
 async function passOnce(tx: Tx): Promise<ReachPassResult> {
@@ -566,15 +599,31 @@ async function passOnce(tx: Tx): Promise<ReachPassResult> {
   // Neither side: the fixture folders of the migration tests.
   if (state === null && platform?.present !== true) return { state, changed: [], warnings: [] };
 
+  const b = state === 'B' ? await passInStateB(tx) : { notes: [], warnings: [] };
   const reason = await reasonNotToGive(tx, tenantSide);
-  if (reason) return { state, changed: [], warnings: [`${reason}: nothing was given to it`] };
+  if (reason) {
+    return {
+      state,
+      changed: [],
+      notes: b.notes,
+      warnings: [
+        state === 'B'
+          ? `${reason}, and it is the role that holds the rights in state B`
+          : `${reason}: nothing was given to it`,
+        ...b.warnings,
+      ],
+    };
+  }
   const { written, left } = await writeRights(tx, tenantSide, await compare(tx, tenantSide));
   const policies = left.filter((row) => row.kind === 'policy');
   await changePolicies(tx, policies);
   const still = policies.length > 0 ? await compare(tx, tenantSide) : left;
-  const warnings = still.map((row) => `${formatReachDifference(row)}, and this run cannot mend it`);
+  const warnings = [
+    ...b.warnings,
+    ...still.map((row) => `${formatReachDifference(row)}, and this run cannot mend it`),
+  ];
   if (state !== null) warnings.push(...(await plantedDefaults(tx)).map((l) => `${l}: ignored`));
-  return { state, changed: [...written, ...policies], warnings };
+  return { state, changed: [...written, ...policies], notes: b.notes, warnings };
 }
 
 /**
@@ -583,8 +632,11 @@ async function passOnce(tx: Tx): Promise<ReachPassResult> {
  * and the database's own id written into the record. One transaction, all or nothing. A role that is
  * missing or not safe is given nothing: a warning, and the run goes on. A table of a policy that
  * stays in use: rolled back, a pause, again; at the end a warning, and the next run does it. Throws
- * `ReachBrokenError` when `erp_admin` lacks usage on `tenant` or `tenant_fn`: nothing is touched. In
- * state B only the platform side and the id are looked after.
+ * `ReachBrokenError` when `erp_admin` lacks usage on `tenant` or `tenant_fn`: nothing is touched.
+ *
+ * In state B: a role made anew is given the list again, what `erp_admin` got meanwhile goes to
+ * `erp_ops`, the list takes in what is new (generated tables), and what `erp_ops` lacks of it is told
+ * with the statement that would give it.
  */
 export async function reachPass(
   sql: postgres.Sql,
@@ -612,8 +664,950 @@ export async function reachPass(
     const lacked = result.changed.filter((d) => d.change === 'lacks').length;
     log(`erp_ops: ${lacked} right(s) given, ${result.changed.length - lacked} taken`);
   }
+  for (const line of result.notes ?? []) log(line);
   for (const line of result.warnings) warn(line);
   return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// State B: what each role holds, and the list of the record
+
+/** One right of a role on one object, named as in `ReachDifference`. */
+interface Right {
+  kind: 'schema' | 'table' | 'sequence' | 'function' | 'default';
+  object: string;
+  right: string;
+  /** `on ...` of the grant; of a default privilege its schema (empty: every schema). */
+  target: string;
+}
+
+/** A policy whole; `roles` as SQL writes them, empty for PUBLIC. */
+interface Policy {
+  table: string;
+  name: string;
+  command: string;
+  permissive: boolean;
+  roles: string[];
+  using: string | null;
+  check: string | null;
+}
+
+interface HeldRight extends Right {
+  admin: boolean;
+  ops: boolean;
+  /** `erp_admin` keeps it in state B. */
+  kept: boolean;
+  /** `erp_ops` gets it when a file gave it to `erp_admin`. */
+  moves: boolean;
+}
+interface HeldPolicy extends Policy {
+  admin: boolean;
+  ops: boolean;
+}
+interface Holdings {
+  rights: HeldRight[];
+  policies: HeldPolicy[];
+}
+
+/** `rights` of the record: everything `erp_ops` must hold in the tenant schemas in state B. */
+interface ReachList {
+  v: 1;
+  /**
+   * The oid of the table `staff_reach.record`: another one in a dump restored elsewhere, where a new
+   * role may have the oid of the old one by chance. A copy of the database keeps it.
+   */
+  record: string;
+  objects: { kind: Right['kind']; object: string; rights: string[] }[];
+  defaults: { objects: string; schema: string; rights: string[] }[];
+  policies: Policy[];
+}
+
+/** What `erp_ops` lacks of the list on objects that exist. */
+export interface LostRights {
+  rights: Right[];
+  /** Each policy of the list that is gone, does not name `erp_ops`, or reads otherwise (`now`). */
+  policies: { want: Policy; now: Policy | undefined }[];
+}
+
+// Rights in effect of both roles on every object of the tenant schemas, one row for each right that
+// either holds. `erp_admin` keeps in state B (`kept`): `staff_reach.state()`, and the bookkeeping
+// schema of a migrate run where the database has the platform side as well (the restore reads it
+// there). To `erp_ops` never goes (`moves`) the right to create, anything else of `staff_reach`, or a
+// default privilege for every schema, which would reach the platform side. A right on a column is a
+// row only where the role does not hold it on the whole table.
+const HOLDINGS = `
+  with ids as materialized (
+    select (select oid from pg_catalog.pg_roles where rolname = 'erp_admin') as admin,
+           (select oid from pg_catalog.pg_roles where rolname = 'erp_ops') as ops,
+           (select oid from pg_catalog.pg_roles where rolname = 'erp_migrator') as migrator
+  ),
+  ns as materialized (
+    select n.oid as id, n.nspname, n.nspname = 'staff_reach' as reach,
+           pg_catalog.to_regnamespace('platform') is not null
+             and 2 = (select count(*) from pg_catalog.pg_class c
+                       where c.relnamespace = n.oid and c.relkind = 'r'
+                         and c.relname in ('schema_migrations', 'online_steps')) as books
+      from pg_catalog.pg_namespace n
+     where n.nspname !~ '^pg_'
+       and n.nspname not in ('information_schema', 'public', 'auth', 'staff', 'platform',
+                             'platform_api')
+  ),
+  rel as materialized (
+    select c.oid as id, c.relkind, ns.reach, ns.books,
+           pg_catalog.format('%I.%I', ns.nspname, c.relname) as name
+      from pg_catalog.pg_class c join ns on ns.id = c.relnamespace
+     where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+  ),
+  rights as (
+    select 'schema' as kind, pg_catalog.format('%I', ns.nspname) as object, v as "right",
+           pg_catalog.format('%I', ns.nspname) as target,
+           pg_catalog.has_schema_privilege(ids.admin, ns.id, v) as admin,
+           pg_catalog.has_schema_privilege(ids.ops, ns.id, v) as ops,
+           ns.books or (ns.reach and v = 'USAGE') as kept, v = 'USAGE' as moves
+      from ids, ns, unnest(array['USAGE', 'CREATE']) v
+    union all
+    select 'table', rel.name, v, rel.name,
+           pg_catalog.has_table_privilege(ids.admin, rel.id, v),
+           pg_catalog.has_table_privilege(ids.ops, rel.id, v), rel.books, not rel.reach
+      from ids, rel,
+           unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES',
+                        'TRIGGER']) v
+     where rel.relkind <> 'S'
+    union all
+    select 'table', rel.name, pg_catalog.format('%s (%I)', v, a.attname), rel.name,
+           pg_catalog.has_column_privilege(ids.admin, rel.id, a.attnum, v)
+             and not pg_catalog.has_table_privilege(ids.admin, rel.id, v),
+           pg_catalog.has_column_privilege(ids.ops, rel.id, a.attnum, v)
+             and not pg_catalog.has_table_privilege(ids.ops, rel.id, v), rel.books, not rel.reach
+      from ids, rel
+           join pg_catalog.pg_attribute a on a.attrelid = rel.id and a.attnum > 0
+                and not a.attisdropped and a.attacl is not null,
+           unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) v
+     where rel.relkind <> 'S'
+    union all
+    select 'sequence', rel.name, v, rel.name,
+           pg_catalog.has_sequence_privilege(ids.admin, rel.id, v),
+           pg_catalog.has_sequence_privilege(ids.ops, rel.id, v), rel.books, not rel.reach
+      from ids, rel, unnest(array['USAGE', 'SELECT', 'UPDATE']) v
+     where rel.relkind = 'S'
+    union all
+    select 'function', p.oid::pg_catalog.regprocedure::pg_catalog.text, 'EXECUTE',
+           p.oid::pg_catalog.regprocedure::pg_catalog.text,
+           pg_catalog.has_function_privilege(ids.admin, p.oid, 'EXECUTE'),
+           pg_catalog.has_function_privilege(ids.ops, p.oid, 'EXECUTE'),
+           ns.books or (ns.reach and p.proname = 'state'), not ns.reach
+      from ids, pg_catalog.pg_proc p join ns on ns.id = p.pronamespace
+    union all
+    select 'default',
+           d.objects || case when d.schema = '' then '' else ' in schema ' || d.schema end,
+           d.privilege_type, d.schema, bool_or(d.grantee = ids.admin), bool_or(d.grantee = ids.ops),
+           d.books, d.schema <> '' and not d.reach
+      from ids, (select a.grantee, a.privilege_type, x.defaclrole,
+                        coalesce(pg_catalog.quote_ident(ns.nspname), '') as schema,
+                        coalesce(ns.books, false) as books, coalesce(ns.reach, false) as reach,
+                        case x.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences'
+                             when 'f' then 'functions' when 'T' then 'types' else 'schemas' end
+                          as objects
+                   from pg_catalog.pg_default_acl x left join ns on ns.id = x.defaclnamespace,
+                        pg_catalog.aclexplode(x.defaclacl) a
+                  where ns.id is not null or x.defaclnamespace = 0) d
+     where d.defaclrole = ids.migrator and d.grantee in (ids.admin, ids.ops)
+     group by d.objects, d.schema, d.privilege_type, d.books, d.reach
+  )
+  select kind, object, "right", target, coalesce(admin, false) as admin,
+         coalesce(ops, false) as ops, kept, moves
+    from rights where admin or ops
+   order by 1, 2, 3`;
+
+// The policies of the tenant schemas that name either role, and those of the names `$1`.
+const POLICIES = `
+  select pg_catalog.format('%I.%I', n.nspname, c.relname) as "table",
+         pg_catalog.format('%I', p.polname) as name,
+         case p.polcmd when 'r' then 'select' when 'a' then 'insert' when 'w' then 'update'
+              when 'd' then 'delete' else 'all' end as command,
+         p.polpermissive as permissive,
+         array(select pg_catalog.format('%I', r.rolname) from pg_catalog.pg_roles r
+                where r.oid = any (p.polroles)
+                order by pg_catalog.array_position(p.polroles, r.oid)) as roles,
+         pg_catalog.pg_get_expr(p.polqual, p.polrelid) as "using",
+         pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid) as "check",
+         coalesce(ids.admin = any (p.polroles), false) as admin,
+         coalesce(ids.ops = any (p.polroles), false) as ops
+    from (select (select oid from pg_catalog.pg_roles where rolname = 'erp_admin') as admin,
+                 (select oid from pg_catalog.pg_roles where rolname = 'erp_ops') as ops) ids,
+         pg_catalog.pg_policy p
+         join pg_catalog.pg_class c on c.oid = p.polrelid
+         join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname !~ '^pg_'
+     and n.nspname not in ('information_schema', 'public', 'auth', 'staff', 'platform',
+                           'platform_api')
+     and (ids.admin = any (p.polroles) or ids.ops = any (p.polroles)
+          or pg_catalog.format('%I', p.polname) = any ($1::pg_catalog.text[]))
+   order by 1, 2`;
+
+async function holdings(tx: Tx, list?: ReachList | null): Promise<Holdings> {
+  const rights = await tx.unsafe(HOLDINGS);
+  const policies = await tx.unsafe(POLICIES, [(list?.policies ?? []).map((p) => p.name)]);
+  return {
+    rights: rights.map((r) => ({ ...r })) as unknown as HeldRight[],
+    policies: policies.map((p) => ({ ...p })) as unknown as HeldPolicy[],
+  };
+}
+
+/**
+ * Runs `work` with `search_path` on the catalog alone, so that the names and expressions read from it
+ * carry their schemas whatever the session or a file has set: the list is compared by them.
+ */
+async function onCatalogPath<T>(tx: Tx, work: () => Promise<T>): Promise<T> {
+  const setPath = (path: unknown) =>
+    tx.unsafe(`select pg_catalog.set_config('search_path', $1, true)`, [String(path)]);
+  const [before] = await tx.unsafe(`select pg_catalog.current_setting('search_path') as path`);
+  await setPath('pg_catalog');
+  const result = await work();
+  // After an error the transaction, or its savepoint, is undone and the setting with it.
+  await setPath(before?.path);
+  return result;
+}
+
+interface ReachRecord {
+  list: ReachList;
+  /** The oid `erp_ops` has now is not the one the rights were given to, or this is a restored dump. */
+  remade: boolean;
+  /** Whether the role exists. */
+  role: boolean;
+}
+
+/** The record of a database in state B. */
+async function readRecord(tx: Tx): Promise<ReachRecord> {
+  const [row] = await tx.unsafe(
+    `select r.rights::pg_catalog.text as rights, r.ops_oid::pg_catalog.text as ops_oid,
+            'staff_reach.record'::pg_catalog.regclass::pg_catalog.oid::pg_catalog.text as record,
+            (select oid::pg_catalog.text from pg_catalog.pg_roles where rolname = 'erp_ops') as now
+       from staff_reach.record r`,
+  );
+  const list = JSON.parse(String(row?.rights)) as ReachList;
+  if (list?.v !== 1) throw new Error('staff_reach.record holds a list of rights of another form');
+  return {
+    list,
+    role: row?.now !== null,
+    remade: row?.now !== null && (row?.now !== row?.ops_oid || row?.record !== list.record),
+  };
+}
+
+const defaultObject = (objects: string, schema: string): string => `${objects} in schema ${schema}`;
+
+/** The rights of the list, policies aside, one by one. */
+const rightsOfList = (list: ReachList): Right[] => [
+  ...list.objects.flatMap(({ kind, object, rights }) =>
+    rights.map((right) => ({ kind, object, right, target: object })),
+  ),
+  ...list.defaults.flatMap(({ objects, schema, rights }) =>
+    rights.map((right) => ({
+      kind: 'default' as const,
+      object: defaultObject(objects, schema),
+      right,
+      target: schema,
+    })),
+  ),
+];
+
+const keyOf = (r: Right): string => [r.kind, r.object, r.right].join('\0');
+const samePlace = (a: Policy, b: Policy): boolean => a.table === b.table && a.name === b.name;
+/** All of a policy but `erp_admin`, which comes and goes with the state. */
+const definition = (p: Policy): string =>
+  JSON.stringify([
+    p.command,
+    p.permissive,
+    p.roles.filter((role) => role !== 'erp_admin').sort(),
+    p.using,
+    p.check,
+  ]);
+
+/** The list as the record keeps it: one entry for each object, in a fixed order. */
+function listOf(record: string, rights: Right[], policies: Policy[]): ReachList {
+  const groups = new Map<string, Right[]>();
+  for (const right of [...rights].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1))) {
+    const key = [right.kind, right.object].join('\0');
+    groups.set(key, [...(groups.get(key) ?? []), right]);
+  }
+  const list: ReachList = { v: 1, record, objects: [], defaults: [], policies: [] };
+  for (const group of groups.values()) {
+    const { kind, object, target } = group[0] as Right;
+    const names = group.map((r) => r.right);
+    if (kind === 'default') {
+      const objects = object.split(' ')[0] ?? '';
+      list.defaults.push({ objects, schema: target, rights: names });
+    } else list.objects.push({ kind, object, rights: names });
+  }
+  list.policies = policies
+    .map(({ table, name, command, permissive, roles, using, check }) => ({
+      table,
+      name,
+      command,
+      permissive,
+      roles: roles.filter((role) => role !== 'erp_admin'),
+      using,
+      check,
+    }))
+    .sort((a, b) => ([a.table, a.name].join('\0') < [b.table, b.name].join('\0') ? -1 : 1));
+  return list;
+}
+
+/** What `erp_ops` holds of the kinds the list keeps. */
+const listed = (held: Holdings): Right[] => held.rights.filter((r) => r.ops && (r.moves || r.kept));
+
+/** Of `rights` those `role` does not hold (`everything`: all of them) on objects that exist. */
+async function lacking(
+  tx: Tx,
+  role: 'erp_ops' | 'erp_admin',
+  rights: Right[],
+  everything = false,
+): Promise<Right[]> {
+  if (rights.length === 0) return [];
+  const entries = rights.map((r, n) => {
+    const [, verb, column] = /^(\w+)(?: \((.*)\))?$/s.exec(r.right) ?? [];
+    return { n, kind: r.kind, object: r.target, verb, col: column ?? null };
+  });
+  const rows = await tx.unsafe(
+    `with e as (
+       select e.*, r.oid as role,
+              case when e.kind in ('schema', 'default')
+                   then pg_catalog.to_regnamespace(e.object)::pg_catalog.oid end as ns,
+              case when e.kind = 'function'
+                   then pg_catalog.to_regprocedure(e.object)::pg_catalog.oid end as fn,
+              c.oid as rel, a.attnum
+         from pg_catalog.jsonb_to_recordset($2::pg_catalog.text::pg_catalog.jsonb)
+                as e(n pg_catalog.int4, kind pg_catalog.text, object pg_catalog.text,
+                     verb pg_catalog.text, col pg_catalog.text)
+              left join pg_catalog.pg_roles r on r.rolname = $1
+              left join pg_catalog.pg_class c
+                on e.kind in ('table', 'sequence') and c.oid = pg_catalog.to_regclass(e.object)
+                   and (c.relkind = 'S') = (e.kind = 'sequence')
+              left join pg_catalog.pg_attribute a
+                on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                   and pg_catalog.quote_ident(a.attname) = e.col
+     )
+     select e.n from e
+      where case e.kind
+              when 'default' then e.ns is not null
+              when 'schema' then e.ns is not null
+                and ($3 or pg_catalog.has_schema_privilege(e.role, e.ns, e.verb) is not true)
+              when 'function' then e.fn is not null
+                and ($3 or pg_catalog.has_function_privilege(e.role, e.fn, e.verb) is not true)
+              when 'sequence' then e.rel is not null
+                and ($3 or pg_catalog.has_sequence_privilege(e.role, e.rel, e.verb) is not true)
+              else case when e.col is null then e.rel is not null
+                          and ($3 or pg_catalog.has_table_privilege(e.role, e.rel, e.verb) is not true)
+                        else e.attnum is not null
+                          and ($3 or pg_catalog.has_column_privilege(e.role, e.rel, e.attnum, e.verb)
+                                     is not true) end
+            end
+      order by e.n`,
+    [role, JSON.stringify(entries), everything],
+  );
+  return rows.map((row) => rights[Number(row.n)] as Right);
+}
+
+/** Which of `tables` exist. */
+async function existing(tx: Tx, tables: string[]): Promise<Set<string>> {
+  if (tables.length === 0) return new Set();
+  const rows = await tx.unsafe(
+    `select t as name from unnest($1::pg_catalog.text[]) t where pg_catalog.to_regclass(t) is not null`,
+    [tables],
+  );
+  return new Set(rows.map((row) => String(row.name)));
+}
+
+/** What `erp_ops` lacks of `list`; an entry whose object is gone is not lacking. */
+async function lostOf(tx: Tx, list: ReachList, held: Holdings): Promise<LostRights> {
+  const has = new Set(held.rights.filter((r) => r.ops).map(keyOf));
+  const rights = await lacking(
+    tx,
+    'erp_ops',
+    rightsOfList(list).filter((r) => !has.has(keyOf(r))),
+  );
+  const policies = list.policies
+    .map((want) => ({ want, now: held.policies.find((p) => samePlace(p, want)) }))
+    .filter(({ want, now }) => !now?.ops || definition(now) !== definition(want));
+  const tables = await existing(
+    tx,
+    policies.map((p) => p.want.table),
+  );
+  return { rights, policies: policies.filter((p) => tables.has(p.want.table)) };
+}
+
+/** Before the SQL of a file: what `erp_ops` lacks already, which that file did not take. */
+export function lostRights(tx: Tx): Promise<LostRights> {
+  return onCatalogPath(tx, async () => {
+    const { list } = await readRecord(tx);
+    return lostOf(tx, list, await holdings(tx, list));
+  });
+}
+
+/**
+ * Writes the list anew when it changed: what `erp_ops` holds now, and what it had `lost` before (see
+ * `lostRights`) and still lacks. Of a lost policy the entry of the list stays unless it changed since.
+ */
+async function writeList(tx: Tx, before: ReachList, lost: LostRights): Promise<void> {
+  const held = await holdings(tx, before);
+  const has = new Set(held.rights.filter((r) => r.ops).map(keyOf));
+  const still = await lacking(
+    tx,
+    'erp_ops',
+    lost.rights.filter((r) => !has.has(keyOf(r))),
+  );
+  const tables = await existing(
+    tx,
+    lost.policies.map((p) => p.want.table),
+  );
+  const missed = lost.policies
+    .filter(({ want, now }) => {
+      const after = held.policies.find((p) => samePlace(p, want));
+      const same = after && now ? definition(after) === definition(now) : after === now;
+      return same && tables.has(want.table);
+    })
+    .map((p) => p.want);
+  const policies = held.policies.filter((p) => p.ops && !missed.some((m) => samePlace(m, p)));
+  const next = listOf(before.record, [...listed(held), ...still], [...policies, ...missed]);
+  const flat = (list: ReachList) =>
+    JSON.stringify([
+      rightsOfList(list).map(keyOf).sort(),
+      list.policies.map((p) => [p.table, p.name, definition(p)].join('\0')).sort(),
+    ]);
+  if (flat(next) === flat(before)) return;
+  await tx.unsafe('update staff_reach.record set rights = $1::pg_catalog.text::pg_catalog.jsonb', [
+    JSON.stringify(next),
+  ]);
+}
+
+const asRows = (rights: Right[], change: ReachDifference['change']): Row[] =>
+  rights.map((r) => ({ ...r, change, roles: null }));
+
+/** `erp_admin` still holds it in state B, and may not. */
+const strayRights = (held: Holdings): HeldRight[] => held.rights.filter((r) => r.admin && !r.kept);
+const strayPolicies = (held: Holdings): HeldPolicy[] => held.policies.filter((p) => p.admin);
+
+/**
+ * Takes from `erp_admin` what it may not hold in state B, policies aside, and gives `erp_ops` what of
+ * it that role lacks. Answers what was taken. What stays (a right of PUBLIC) is for the caller.
+ */
+async function takeRights(tx: Tx): Promise<Right[]> {
+  const taken = new Map<string, Right>();
+  let last = '';
+  for (let round = 0; round < ROUNDS; round++) {
+    const strays = strayRights(await holdings(tx));
+    const now = strays.map(keyOf).join('\n');
+    if (now === last) {
+      for (const right of strays) taken.delete(keyOf(right));
+      break;
+    }
+    last = now;
+    for (const right of strays) taken.set(keyOf(right), right);
+    const given = asRows(
+      strays.filter((r) => r.moves && !r.ops),
+      'lacks',
+    );
+    await run(tx, statementsOf(given));
+    await run(tx, statementsOf(asRows(strays, 'beyond'), 'erp_admin'));
+  }
+  return [...taken.values()];
+}
+
+/** Puts `erp_ops` in the place of `erp_admin` in `policies`; their tables are locked. */
+async function takePolicies(tx: Tx, policies: HeldPolicy[]): Promise<void> {
+  for (const p of policies) {
+    const roles = [...p.roles.filter((r) => !['erp_admin', 'erp_ops'].includes(r)), 'erp_ops'];
+    await tx.unsafe(`alter policy ${p.name} on ${p.table} to ${roles.join(', ')}`);
+  }
+}
+
+const createPolicy = (p: Policy, roles: string[]): string =>
+  `create policy ${p.name} on ${p.table} as ${p.permissive ? 'permissive' : 'restrictive'} ` +
+  `for ${p.command} to ${roles.join(', ')}` +
+  (p.using === null ? '' : ` using (${p.using})`) +
+  (p.check === null ? '' : ` with check (${p.check})`);
+
+/** The statements that make the policy `now` (undefined: gone) what the list says. */
+function mendPolicy({ want, now }: LostRights['policies'][number], roles = want.roles): string[] {
+  if (!now) return [createPolicy(want, roles)];
+  const parts = (p: Policy) => [p.command, p.permissive, p.using === null, p.check === null].join();
+  // `alter policy` changes neither the command nor the kind, and takes no expression away.
+  if (parts(now) !== parts(want)) {
+    return [`drop policy ${want.name} on ${want.table}`, createPolicy(want, roles)];
+  }
+  return [
+    `alter policy ${want.name} on ${want.table} to ${roles.join(', ')}` +
+      (want.using === null ? '' : ` using (${want.using})`) +
+      (want.check === null ? '' : ` with check (${want.check})`),
+  ];
+}
+
+/** Of the roles `names`, as SQL writes them, those that exist. */
+async function knownRoles(tx: Tx, names: string[]): Promise<Set<string>> {
+  const rows = await tx.unsafe(
+    `select pg_catalog.format('%I', rolname) as name from pg_catalog.pg_roles
+      where pg_catalog.format('%I', rolname) = any ($1::pg_catalog.text[])`,
+    [names],
+  );
+  return new Set(rows.map((row) => String(row.name)));
+}
+
+/** Gives a role made anew the whole list and notes its oid. Answers how much it lacked. */
+async function giveListAgain(tx: Tx, list: ReachList): Promise<number> {
+  const lost = await lostOf(tx, list, await holdings(tx, list));
+  await run(tx, statementsOf(asRows(lost.rights, 'lacks')));
+  await lockTables(
+    tx,
+    lost.policies.map((p) => p.want.table),
+  );
+  const known = await knownRoles(
+    tx,
+    lost.policies.flatMap((p) => p.want.roles),
+  );
+  for (const policy of lost.policies) {
+    const roles = policy.want.roles.filter((role) => known.has(role));
+    for (const statement of mendPolicy(policy, roles)) await tx.unsafe(statement);
+  }
+  await tx.unsafe(
+    `update staff_reach.record
+        set ops_oid = (select oid from pg_catalog.pg_roles where rolname = 'erp_ops'),
+            rights = pg_catalog.jsonb_set(rights, '{record}', pg_catalog.to_jsonb(
+              'staff_reach.record'::pg_catalog.regclass::pg_catalog.oid::pg_catalog.text))`,
+  );
+  return lost.rights.length + lost.policies.length;
+}
+
+/** What lacks of the list, one line each, with the statement that would give it. */
+function lostLines(lost: LostRights): string[] {
+  const line = (what: string, statements: string[]) =>
+    `erp_ops lacks what the list of its rights holds: ${what}; to give it: ${statements.join('; ')}`;
+  const objects = new Map<string, Right[]>();
+  for (const right of lost.rights) {
+    const key = [right.kind, right.object].join('\0');
+    objects.set(key, [...(objects.get(key) ?? []), right]);
+  }
+  return [
+    ...[...objects.values()].map((rights) => {
+      const { kind, object } = rights[0] as Right;
+      const verbs = rights.map((r) => r.right).join(', ');
+      return line(`${verbs} on ${kind} ${object}`, statementsOf(asRows(rights, 'lacks')));
+    }),
+    ...lost.policies.map((p) => line(`policy ${p.want.name} on ${p.want.table}`, mendPolicy(p))),
+  ];
+}
+
+const strayLines = (held: Holdings): string[] => [
+  ...strayRights(held).map((r) => `erp_admin still holds ${r.right} on ${r.kind} ${r.object}`),
+  ...strayPolicies(held).map((p) => `erp_admin is still named in policy ${p.name} on ${p.table}`),
+];
+
+/** How many lines about lost rights a run writes; `pnpm db:ops-reach --check` writes them all. */
+const LOST_LINES = 20;
+
+/**
+ * `followInFile` in state B; `ensureMetaTables` calls it too, after it gave `erp_ops` new objects.
+ * `lost` is the answer of `lostRights` before the change.
+ */
+export async function followInStateB(tx: Tx, lost: LostRights | null): Promise<void> {
+  await onCatalogPath(tx, async () => {
+    const { list } = await readRecord(tx);
+    await attempt(tx, async (sp) => {
+      await takeRights(sp);
+    });
+    const policies = strayPolicies(await holdings(tx));
+    if (policies.length > 0) {
+      await attempt(tx, async (sp) => {
+        await lockTables(
+          sp,
+          policies.map((p) => p.table),
+        );
+        await takePolicies(sp, policies);
+      });
+    }
+    await writeList(tx, list, lost ?? { rights: [], policies: [] });
+  });
+}
+
+/** The tenant side of `reachPass` in state B. */
+function passInStateB(tx: Tx): Promise<{ notes: string[]; warnings: string[] }> {
+  return onCatalogPath(tx, async () => {
+    const notes: string[] = [];
+    const { list, role, remade } = await readRecord(tx);
+    // Without the role, or with one that may not have the list, everything stays as it is; the
+    // caller says why.
+    if (!role || (remade && (await unsafeRoleReason(tx, 'erp_ops', 'ops')))) {
+      return { notes, warnings: strayLines(await holdings(tx)) };
+    }
+    if (remade) notes.push(givenAgain(await giveListAgain(tx, list)));
+    const { list: before } = await readRecord(tx);
+    const lost = await lostOf(tx, before, await holdings(tx, before));
+    const taken = await takeRights(tx);
+    const policies = strayPolicies(await holdings(tx));
+    await lockTables(
+      tx,
+      policies.map((p) => p.table),
+    );
+    await takePolicies(tx, policies);
+    await writeList(tx, before, lost);
+    const moved = taken.length + policies.length;
+    if (moved > 0)
+      notes.push(`erp_admin: ${moved} right(s) taken, which are of erp_ops in state B`);
+    const lines = lostLines(lost);
+    const more = lines.length - LOST_LINES;
+    return {
+      notes,
+      warnings: [
+        ...strayLines(await holdings(tx)).map((line) => `${line}, and this run cannot take it`),
+        ...lines.slice(0, LOST_LINES),
+        ...(more > 0 ? [`erp_ops lacks ${more} more: pnpm db:ops-reach --check names all`] : []),
+      ],
+    };
+  });
+}
+
+const givenAgain = (n: number): string =>
+  `erp_ops was made anew: ${n} right(s) of its list given again`;
+
+/** A run in state B cannot go on: the role that holds the rights is not there, or not safe. */
+export class ReachStoppedError extends Error {
+  constructor(why: string) {
+    super(
+      `${why}, and this database is in state B, where that role holds the rights: nothing was applied; ` +
+        'follow docs/RUNBOOK.md, "The role erp_ops is lost in state B"',
+    );
+    this.name = 'ReachStoppedError';
+  }
+}
+
+/**
+ * Before anything of a run is applied to a database in state B: a role made anew (dropped and made
+ * again, or a dump restored elsewhere) is given its list, so that the files narrow what it holds and
+ * new tables reach it. With `pending` work a role that is missing, or made anew and not safe, stops
+ * the run (`ReachStoppedError`): what a file takes from a role that holds nothing would be given back
+ * later. Without pending work the pass at the end tells it.
+ */
+export async function readyInStateB(
+  sql: postgres.Sql,
+  options: { pending: boolean; log?: (line: string) => void; tries?: number; pauseMs?: number },
+): Promise<void> {
+  const { pending, log = () => {}, tries = 20, pauseMs = 500 } = options;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const line = (await sql.begin(async (tx) => {
+        if ((await lockReach(tx)) !== 'B') return null;
+        const { list, role, remade } = await onCatalogPath(tx, () => readRecord(tx));
+        if (role && !remade) return null;
+        const reason = role ? await unsafeRoleReason(tx, 'erp_ops', 'ops') : null;
+        if (!role || reason) {
+          if (!pending) return null;
+          throw new ReachStoppedError(
+            role
+              ? `the role erp_ops was made anew and is not a safe role (${reason})`
+              : 'the role erp_ops does not exist',
+          );
+        }
+        await tx.unsafe(`set local lock_timeout = '1s'`);
+        return givenAgain(await onCatalogPath(tx, () => giveListAgain(tx, list)));
+      })) as string | null;
+      if (line) log(line);
+      return;
+    } catch (error) {
+      if (!isBusy(error)) throw error;
+      if (attempt < tries) await sleep(pauseMs);
+      else if (pending) throw error;
+      else return;
+    }
+  }
+}
+
+/** Whether the list of the record holds the reading of the bookkeeping schema `schema`. */
+export async function listHoldsBooks(tx: Tx, schema: string): Promise<boolean> {
+  const { list } = await readRecord(tx);
+  const holds = (kind: Right['kind'], object: string) =>
+    list.objects.some((o) => o.kind === kind && o.object === object);
+  return (
+    holds('schema', schema) &&
+    holds('table', `${schema}.schema_migrations`) &&
+    holds('table', `${schema}.online_steps`)
+  );
+}
+
+/** What is wrong with the rights in a database in state B. */
+export interface StateBProblems {
+  /** What `erp_admin` still holds. */
+  admin: string[];
+  /** What `erp_ops` lacks of its list, with the statement that would give it. */
+  lost: string[];
+  /** What `erp_ops` holds or lacks beside its fixed list on the platform side. */
+  platform: string[];
+}
+
+/** Reads, as the migrator and in one snapshot, what is wrong in a database in state B. */
+export async function stateBProblems(sql: postgres.Sql): Promise<StateBProblems> {
+  return (await sql.begin('isolation level repeatable read read only', (tx) =>
+    onCatalogPath(tx, async () => {
+      const { list, role, remade } = await readRecord(tx);
+      const held = await holdings(tx, list);
+      const lost = lostLines(await lostOf(tx, list, held));
+      if (!role) lost.unshift('the role erp_ops does not exist');
+      else if (remade)
+        lost.unshift('the role erp_ops was made anew: the next migrate gives it its list');
+      return {
+        admin: strayLines(held),
+        lost,
+        platform: role ? (await compare(tx, false)).map(formatReachDifference) : [],
+      };
+    }),
+  )) as StateBProblems;
+}
+
+/** Why `erp_ops` may not hold the rights of a database in state B, or null: a run there fails. */
+export async function unsafeInStateB(sql: ISql): Promise<string | null> {
+  return reasonNotToGive(sql, false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The change of the state
+
+/** The state was not changed, and nothing else was. */
+export class ReachRefusedError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'ReachRefusedError';
+  }
+}
+
+export interface ChangeStateOptions {
+  /** Takes each line; default: none is written. */
+  log?: (line: string) => void;
+  /** How long the change is tried while something it needs is in use; default a minute. */
+  forMs?: number;
+  /** The pause between two tries, in milliseconds. */
+  pauseMs?: number;
+}
+
+export interface ChangedState {
+  /** The state the database is in now. */
+  state: ReachState;
+  /** False: it was in that state already, and nothing changed. */
+  changed: boolean;
+  /**
+   * The roles that manage `erp_ops` (`roleAdministrators`): each can still make itself a full member
+   * or set the password. Empty where nothing changed and after `giveBack`.
+   */
+  administrators: string[];
+}
+
+/** The first of `names`, and how many more there are. */
+const someOf = (names: string[]): string =>
+  names.slice(0, 5).join('; ') + (names.length > 5 ? `; and ${names.length - 5} more` : '');
+
+/**
+ * One change of the state of the database of `sql`, a connection of its own of the migrator
+ * (`connect` of migrate.ts): under the lock of a migrate run, so that no file and no generated table
+ * is half made beside it, and in one transaction that begins as every other that writes rights.
+ * While a table or a catalog row it needs is in use it is undone, waits and begins again.
+ */
+async function changeState(
+  sql: postgres.Sql,
+  databaseId: string,
+  options: ChangeStateOptions,
+  to: ReachState,
+  work: (tx: Tx) => Promise<string[]>,
+): Promise<ChangedState> {
+  const { log = () => {}, forMs = 60_000, pauseMs = 500 } = options;
+  const once = async (tx: Tx, lockHolder: number): Promise<ChangedState> => {
+    const [backend] = await tx.unsafe('select pg_catalog.pg_backend_pid() as id');
+    assertLockHolder(lockHolder, backend?.id);
+    const state = await lockReach(tx);
+    if (state === null) {
+      throw new ReachRefusedError(
+        'this database has no record of a state (staff_reach.record): migrate it first',
+      );
+    }
+    const own = await ownDatabaseId(tx);
+    if (own !== databaseId) {
+      throw new ReachRefusedError(
+        `this database says it is ${own ?? 'none yet'}, not ${databaseId}: nothing was changed`,
+      );
+    }
+    if (state === to) return { state, changed: false, administrators: [] };
+    await tx.unsafe(`set local lock_timeout = '1s'`);
+    const administrators = await onCatalogPath(tx, () => work(tx));
+    return { state: to, changed: true, administrators };
+  };
+  return withTryLock(
+    sql,
+    'erp:migrate:meta',
+    async (lockHolder) => {
+      const started = Date.now();
+      for (;;) {
+        try {
+          return (await sql.begin((tx) => once(tx, lockHolder))) as ChangedState;
+        } catch (error) {
+          if (!isBusy(error)) throw error;
+          if (Date.now() - started + pauseMs > forMs) {
+            const seconds = Math.round((Date.now() - started) / 1000);
+            throw new ReachRefusedError(
+              `something it needs stayed in use for ${seconds} s (${(error as Error).message}): ` +
+                'nothing was changed; try again when no long transaction runs',
+            );
+          }
+          await sleep(pauseMs);
+        }
+      }
+    },
+    undefined,
+    () => log('a migrate run holds the lock of this database; waiting for it'),
+  );
+}
+
+/** Why `erp_admin` cannot lose its rights to `erp_ops` in a database in state A, or null. */
+async function reasonNotToFlip(tx: Tx): Promise<string | null> {
+  const [missing] = await missingRoles(tx);
+  if (missing) return `the role ${missing} does not exist`;
+  const plain = await plainRoleProblem(tx, 'erp_ops');
+  if (plain) return `erp_ops is not a plain role (${plain})`;
+  const unsafe = await unsafeRoleReason(tx, 'erp_ops', 'ops');
+  if (unsafe) return `erp_ops is not a safe role (${unsafe})`;
+  // What it holds through a membership has no entry that a revoke could remove.
+  const admin = await plainRoleProblem(tx, 'erp_admin');
+  if (admin) return `erp_admin is not a plain role (${admin})`;
+  const differences = (await compare(tx, true)).map(formatReachDifference);
+  return differences.length === 0
+    ? null
+    : `erp_ops does not hold what erp_admin holds (${someOf(differences)}): run pnpm db:migrate first`;
+}
+
+/**
+ * State A to state B: `erp_ops` keeps what it holds, which becomes the list of the record, and
+ * `erp_admin` loses everything in the tenant schemas but `staff_reach.state()` and, where the
+ * database has the platform side as well, the bookkeeping of the migrate runs. Refuses with
+ * `ReachRefusedError`, nothing changed, when `erp_ops` is not a safe role or not complete, when
+ * `erp_admin` is not a plain role or would keep a right (one of PUBLIC, say), when the database is
+ * another than `databaseId`, or when a table of a policy stays in use for a minute.
+ */
+export function flipToOps(
+  sql: postgres.Sql,
+  databaseId: string,
+  options: ChangeStateOptions = {},
+): Promise<ChangedState> {
+  return changeState(sql, databaseId, options, 'B', async (tx) => {
+    const reason = await reasonNotToFlip(tx);
+    if (reason) throw new ReachRefusedError(`${reason}: nothing was changed`);
+    const administrators = await roleAdministrators(tx, 'erp_ops');
+    const policies = strayPolicies(await holdings(tx));
+    await lockTables(
+      tx,
+      policies.map((p) => p.table),
+    );
+    await takeRights(tx);
+    await takePolicies(tx, policies);
+    const held = await holdings(tx);
+    const left = strayLines(held);
+    if (left.length > 0) {
+      throw new ReachRefusedError(`${someOf(left)}, which no revoke takes: nothing was changed`);
+    }
+    const [record] = await tx.unsafe(
+      `select 'staff_reach.record'::pg_catalog.regclass::pg_catalog.oid::pg_catalog.text as oid`,
+    );
+    const list = listOf(
+      String(record?.oid),
+      listed(held),
+      held.policies.filter((p) => p.ops),
+    );
+    await tx.unsafe(
+      `update staff_reach.record
+          set state = 'B', since = pg_catalog.now(), database_id = $1,
+              rights = $2::pg_catalog.text::pg_catalog.jsonb,
+              ops_oid = (select oid from pg_catalog.pg_roles where rolname = 'erp_ops')`,
+      [databaseId, JSON.stringify(list)],
+    );
+    return administrators;
+  });
+}
+
+/**
+ * State B to state A: `erp_admin` gets every right of the list whose object exists and what `erp_ops`
+ * holds beyond it now (generated tables); `erp_ops` keeps what it holds, and may have lost anything or
+ * be gone. Refuses with `ReachRefusedError`, nothing changed, when `erp_admin` would not hold all of
+ * it, usage on `tenant` first of all, when the database is another than `databaseId`, or when a table
+ * of a policy stays in use for a minute.
+ */
+export function giveBack(
+  sql: postgres.Sql,
+  databaseId: string,
+  options: ChangeStateOptions = {},
+): Promise<ChangedState> {
+  return changeState(sql, databaseId, options, 'A', async (tx) => {
+    const problem = await plainRoleProblem(tx, 'erp_admin');
+    if (problem === 'no-role') {
+      throw new ReachRefusedError('the role erp_admin does not exist: nothing was changed');
+    }
+    const { list } = await readRecord(tx);
+    const held = await holdings(tx, list);
+    const wanted = new Map([...rightsOfList(list), ...listed(held)].map((r) => [keyOf(r), r]));
+    // What a role with powers holds in effect may go with them: it gets each right by name.
+    const rights = await lacking(tx, 'erp_admin', [...wanted.values()], problem !== null);
+
+    const places = [
+      ...list.policies,
+      ...held.policies.filter((p) => p.ops && !list.policies.some((l) => samePlace(l, p))),
+    ];
+    const tables = await existing(
+      tx,
+      places.map((p) => p.table),
+    );
+    const policies = places
+      .map((want) => ({ want, now: held.policies.find((p) => samePlace(p, want)) }))
+      // One that names nobody holds for PUBLIC, so for `erp_admin` too.
+      .filter(({ want, now }) => tables.has(want.table) && !now?.admin && now?.roles.length !== 0);
+    await lockTables(
+      tx,
+      policies.map((p) => p.want.table),
+    );
+    await run(tx, statementsOf(asRows(rights, 'lacks'), 'erp_admin'));
+    const known = await knownRoles(
+      tx,
+      policies.flatMap((p) => p.want.roles),
+    );
+    for (const { want, now } of policies) {
+      const statement = now
+        ? `alter policy ${now.name} on ${now.table} to ${[...now.roles, 'erp_admin'].join(', ')}`
+        : createPolicy(want, [...want.roles.filter((role) => known.has(role)), 'erp_admin']);
+      await tx.unsafe(statement);
+    }
+
+    const lost = await lostByAdmin(tx);
+    if (lost.length > 0) {
+      throw new ReachRefusedError(
+        `erp_admin would have no usage on schema ${lost.join(', ')}: nothing was changed`,
+      );
+    }
+    const has = new Set((await holdings(tx)).rights.filter((r) => r.admin).map(keyOf));
+    const left = (await lacking(tx, 'erp_admin', [...wanted.values()])).filter(
+      (r) => !has.has(keyOf(r)),
+    );
+    if (left.length > 0) {
+      const names = left.map((r) => `${r.right} on ${r.kind} ${r.object}`);
+      throw new ReachRefusedError(
+        `erp_admin could not be given ${someOf(names)}: nothing was changed`,
+      );
+    }
+    await tx.unsafe(
+      `update staff_reach.record
+          set state = 'A', since = pg_catalog.now(), rights = null, ops_oid = null, database_id = $1`,
+      [databaseId],
+    );
+    return [];
+  });
+}
+
+/** Whether `OPS_REACH_GATE` lets a migrate run flip a local database by itself (`flipsByItself`). */
+export function reachGate(
+  env: Record<string, string | undefined> = process.env,
+): 'open' | 'closed' {
+  return env.OPS_REACH_GATE === 'open' ? 'open' : 'closed';
 }
 
 /** The state of the database of `sql` as the migrator reads it, or null without a record. */
@@ -621,11 +1615,15 @@ export function reachState(sql: ISql): Promise<ReachState | null> {
   return readState(sql, false);
 }
 
-/** `<target> <database id>: A`, a line of `pnpm db:ops-reach --state` and of the end of a migrate. */
+/**
+ * `<target> <database id>: A`, a line of `pnpm db:ops-reach --state` and of the end of a migrate;
+ * `: B (rights lost)` when `erp_ops` lacks something of its list there.
+ */
 export function formatReachState(
   target: string,
   databaseId: string,
   state: ReachState | null,
+  lost = false,
 ): string {
-  return `${target} ${databaseId}: ${state ?? 'no record'}`;
+  return `${target} ${databaseId}: ${state ?? 'no record'}${lost ? ' (rights lost)' : ''}`;
 }

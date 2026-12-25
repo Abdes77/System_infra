@@ -47,7 +47,7 @@ import {
   reachLines,
   withTryLock,
 } from '../migrate.ts';
-import { reachPass } from '../ops-reach.ts';
+import { reachPass, readyInStateB } from '../ops-reach.ts';
 import {
   GeneratedPlanError,
   generatedTableName,
@@ -1242,6 +1242,8 @@ async function applyDatabase(
     };
     await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
       await ensureMetaTables(sql, s.schema);
+      // In state B a new table reaches `erp_ops` by the default privileges it must hold by now.
+      await readyInStateB(sql, { pending: rows.length > 0, log: reachLines(database, s).log });
       await work(lockHolder);
       // `--generated` runs this phase alone: the end of the files' run is not there to do it.
       await reachPass(sql, reachLines(database, s));

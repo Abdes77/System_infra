@@ -424,8 +424,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'logs-switch.ts',
         'migrate.ts',
         'online.ts',
-        // T12HS02a: grants for erp_ops, from the catalog alone, on the migrator's connection of a
-        // migrate run (not exported from the entry); no row of a tenant is read or written.
+        // T12HS02a, T12HS02b: the rights of erp_ops and erp_admin, from the catalog and the record of
+        // the state alone, on the migrator's connection of a migrate run or of the command that
+        // changes the state (not exported from the entry); no row of a tenant is read or written.
         'ops-reach.ts',
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
@@ -433,6 +434,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',
+        // T12HS02b: the advisory lock of a migrate run, on the migrator's connection of the caller
+        // (not exported from the entry); no table is read or written.
+        'runner-lock.ts',
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',

@@ -7,10 +7,18 @@ import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll } from 'vitest';
 import { envOf, startCluster } from '../../../../tools/standby/pg-local.mjs';
-import type { SqlRunner } from '../../src/contract.ts';
+import type { Change, SqlRunner } from '../../src/contract.ts';
+import { newId } from '../../src/id.ts';
 import { JSON_TYPES } from '../../src/json-types.ts';
 import { type MigrateOptions, type MigrateResult, migrate } from '../../src/migrate.ts';
-import { type ReachDifference, reachDifference } from '../../src/ops-reach.ts';
+import {
+  type ReachDifference,
+  type ReachState,
+  reachDifference,
+  reachState,
+  stateBProblems,
+} from '../../src/ops-reach.ts';
+import { type ScratchInState, scratchInState } from '../../src/testing.ts';
 import { rightsOf } from '../finder-import.ts';
 
 export type Env = Record<string, string>;
@@ -122,11 +130,90 @@ export function tenantFiles(): (files: Record<string, string>) => MigrateOptions
     });
 }
 
+/** A tenant of a scratch database that holds both sides, by a connection of the migrator. */
+export async function tenantIn(sql: postgres.Sql): Promise<string> {
+  const id = newId();
+  await sql.unsafe(
+    `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict (key) do nothing`,
+  );
+  await sql.unsafe(
+    `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+     select $1::uuid, 'Reach', $2, 'active', d.region, d.id, 'testing'
+       from platform.databases d where d.id = 'main'`,
+    [id, `r${id.replaceAll('-', '').slice(-14)}`],
+  );
+  return id;
+}
+
+/** A tenant with a record type that waits for its generated table. */
+export async function generatedType(
+  sql: postgres.Sql,
+): Promise<{ tenantId: string; typeId: string }> {
+  const tenantId = await tenantIn(sql);
+  const typeId = newId();
+  await sql.begin(async (tx) => {
+    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await tx.unsafe(
+      `insert into tenant.record_type_placements
+         (tenant_id, type_id, state, plan, flagged_at, planned_at)
+       values ($1, $2, 'planned', $3::jsonb, now(), now())`,
+      [tenantId, typeId, { v: 1, typeId, columns: [] }],
+    );
+  });
+  await sql.unsafe(
+    `insert into platform.record_type_moves (tenant_id, type_id, state, ddl_pending)
+     values ($1, $2, 'planned', true)`,
+    [tenantId, typeId],
+  );
+  return { tenantId, typeId };
+}
+
+/** A change that writes no row of its own: what every write does beside it (audit, outbox, feed). */
+export function change(): Change<string> {
+  const request = newId();
+  return {
+    actor: { userId: null, staffId: null, requestId: request },
+    action: 'test.reach',
+    object: { kind: 'test', id: request },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => 'written',
+    audit: () => ({ request }),
+    events: () => [{ topic: 'test.reach', payload: { request } }],
+  };
+}
+
+/** `scratchInState`, whose databases are dropped after the file. */
+export function statesOfFile(): (state: ReachState) => Promise<ScratchInState> {
+  const made: ScratchInState[] = [];
+  afterAll(() => Promise.all(made.splice(0).map((db) => db.drop())));
+  return async (state) => {
+    const db = await scratchInState(state);
+    made.push(db);
+    return db;
+  };
+}
+
+/**
+ * The state of a database, when it is whole: in A both roles hold the same, in B `erp_admin` holds
+ * nothing and `erp_ops` its list. Else what is wrong.
+ */
+export async function cleanState(sql: postgres.Sql): Promise<ReachState | string[] | null> {
+  const state = await reachState(sql);
+  const wrong =
+    state === 'B'
+      ? Object.values(await stateBProblems(sql)).flat()
+      : (await reachDifference(sql)).map((d) => `${d.change} ${d.right} on ${d.object}`);
+  return wrong.length === 0 ? state : wrong;
+}
+
 type Cluster = Awaited<ReturnType<typeof startCluster>>;
 
 export interface RoleCluster {
   /** Statements as the superuser, one after another, in the database `postgres`. */
   sql(...statements: string[]): Promise<void>;
+  /** The server itself. */
+  cluster: Cluster;
   /** A database migrated while `erp_ops` did not exist, as every hosted database is today. */
   migrated(name: string): Promise<Env>;
   /** An empty database. */
@@ -152,6 +239,7 @@ export async function roleCluster(): Promise<RoleCluster & { base: Ran }> {
   const base = await run(await empty('base'));
   return {
     base,
+    cluster,
     sql,
     empty,
     // A copy takes the privileges of the database not over by itself (`createFromScratchTemplate`).
