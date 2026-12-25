@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPVAS04a",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "f520248cbe4bb3165176774e258a5c14085f6417",
-    "issued": true,
-    "issued_at": "2026-12-25T05:26:22Z"
+    "issued": false,
+    "issued_at": "2026-12-25T07:41:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPVAS01": {
@@ -55,7 +57,7 @@
     },
     "TIMPVAS04a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TIMPVAS04": {
       "status": "todo",
@@ -79,5 +81,13 @@
   "watchdog": "trig_01F4yhDKKk2dHFHbDJvsKos1",
   "runner_started_at": "2026-12-25T00:01:56Z",
   "taken_over_at": "2026-12-25T04:26:28Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "last_failure": {
+    "id": "TIMPVAS04a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"mkdir -p .tmp && rm -f .tmp/va-TIMPVAS04a.json && pnpm exec vitest run packages/server/test/intake/sources packages/server/test/connectors --reporter=json --outputFile=.tmp/va-TIMPVAS04a.json >/dev/null; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/va-TIMPVAS04a.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const want={'packages/server/test/intake/sources/airtable-signin-harden.test.ts': ['connector', 'H10', 'H11', 'H13', 'H15'], 'packages/server/test/intake/sources/airtable-files.test.ts': [], 'packages/server/test/intake/sources/airtable.test.ts': [], 'packages/server/test/intake/sources/airtable-connector.test.ts': [], 'packages/server/test/intake/sources/airtable-cells.test.ts': [], 'packages/server/test/intake/sources/airtable-fake.test.ts': []};for(const [f,ds] of Object.entries(want)){const own=j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');if(own.length===0)bad.push('no passing test in '+f);for(const d of ds)if(own.some((a)=>a.ancestorTitles.some((x)=>x===d||x.startsWith(d+' ')))===false)bad.push('no passing test in the describe '+d)}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"\" exited with code 1 (twice in a row). Last output:\n…gins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nno passing test in the describe connector",
+    "log": "autobuild/logs/TIMPVAS04a.build.1.log",
+    "at": "2026-12-25T07:41:15Z"
+  }
 }

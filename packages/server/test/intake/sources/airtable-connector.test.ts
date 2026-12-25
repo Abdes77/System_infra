@@ -197,6 +197,15 @@ const ALL: readonly [operation: string, input: JsonObject][] = [
 ];
 const BAD_ANSWER = { error: 'bad_answer' };
 
+/** An answer nobody can read: a code of the source, and for the test of a connection a failed call. */
+async function isBad(operation: string, input: JsonObject, what: string): Promise<void> {
+  const want =
+    operation === 'current_user'
+      ? { ok: false, code: 'invalid_answer' }
+      : { ok: true, output: BAD_ANSWER };
+  expect(await call(operation, input), what).toMatchObject(want);
+}
+
 describe('registered', () => {
   const OPERATIONS = [
     'import_account',
@@ -293,16 +302,20 @@ describe.each(ENTRIES)('operations of %s', (key) => {
       expect(await output(operation)).toEqual({ id: airtableVendor.account.id });
       expect(asked()).toEqual(get('/v0/meta/whoami'));
       isSigned();
-      const person = { id: 'usrSomebody00001', email: 'maja@example.com', scopes: ['a:b'] };
+      const person = {
+        id: 'usrSomebody00001',
+        email: 'maja@example.com',
+        scopes: airtableSignin.oauth?.scopes ?? [],
+      };
       s.fault = says(person);
       expect(await output(operation)).toEqual({ id: person.id });
       const odd: Json[] = [{}, { id: null }, { id: 7 }, { id: '' }, [person], 'x', null];
       for (const body of odd) {
         s.fault = says(body);
-        expect(await output(operation), JSON.stringify(body)).toEqual(BAD_ANSWER);
+        await isBad(operation, {}, JSON.stringify(body));
       }
       s.fault = faults.empty(204);
-      expect(await output(operation)).toEqual(BAD_ANSWER);
+      await isBad(operation, {}, 'a 204');
     },
   );
 
@@ -431,7 +444,7 @@ describe.each(ENTRIES)('operations of %s', (key) => {
     }
   });
 
-  it.each(ALL)('%s %j never throws: bad_answer', async (operation, input) => {
+  it.each(ALL)('%s %j never throws: bad_answer, or a test that fails', async (operation, input) => {
     const levels = `{"records":${'['.repeat(10_000)}${']'.repeat(10_000)}}`;
     const broken: Record<string, Fault> = {
       'no JSON': faults.notJson(),
@@ -442,7 +455,7 @@ describe.each(ENTRIES)('operations of %s', (key) => {
     };
     for (const [what, fault] of Object.entries(broken)) {
       s.fault = fault;
-      expect(await output(operation, input), what).toEqual(BAD_ANSWER);
+      await isBad(operation, input, what);
     }
   });
 });
@@ -1103,8 +1116,10 @@ describe('switches', () => {
   });
 
   // Airtable's terms forbid this use without its permission. `createConnection` and `callConnector` ask
-  // for the connector's own key only, and both are closed to this track: TIMPVH closes it for `import_*`.
-  it('known gap: with the key of the token alone a connection is made, tested, and read by a workflow', async () => {
+  // for the connector's own key only, and both are closed to this track. TIMPVH closes the reading, with
+  // `sources: ['import']` on every `import_*`: then the call of `import_page` by a workflow is refused
+  // and nothing is asked. The way through the settings page is in airtable-signin-harden.test.ts.
+  it('known gap: with the key of the token alone a connection is made, tested, and read by a workflow (turn round when repaired)', async () => {
     await begin('airtable');
     const alone = ['connectors.core', TOKEN];
     const connectionId = newId();

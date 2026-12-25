@@ -35,6 +35,8 @@
 // - The form `{ errors: [{ error }] }` of a 429 (from a third party), and the body around
 //   `PUBLIC_API_BILLING_LIMIT_EXCEEDED`. Both forms are read.
 // - Any header that says what is left of a limit. None is named, so no answer carries `waitMs`.
+// - That no answer writes a letter, a digit or one of `-._~+/=` as a `\u` escape. JSON needs none, and
+//   one is `bad_answer` (`spelledOut`), since the gate finds a token in its usual forms only.
 //
 // Two things the rest of the platform does not do yet; track TIMPVH closes both:
 // - `readError` names the refusal, but the runner of the sources sees the status only. So the calls of a
@@ -122,10 +124,29 @@ const isObject = (value: Json | undefined): value is JsonObject =>
 
 const textOf = (value: Json | undefined): string => (typeof value === 'string' ? value : odd());
 
+/** How an account id is written: no page says more than its beginning, `usr`. */
+const ACCOUNT = /^[!-~]{1,200}$/;
+
 /** Who the token belongs to, and nothing else of the person. */
 function accountOf(value: Json): Record<string, Json> {
   const id = isObject(value) ? textOf(value.id) : odd();
-  return id === '' ? odd() : { id };
+  return ACCOUNT.test(id) ? { id } : odd();
+}
+
+/** What the sign-in asks for: to read, and nothing else. */
+const SCOPES = ['data.records:read', 'schema.bases:read'];
+
+/**
+ * As `accountOf`, for the test of a connection: the rights of the token must be the two asked for.
+ * Airtable names them for a sign-in only, so a pasted token with more is not noticed.
+ */
+function testedOf(value: Json): Record<string, Json> {
+  const scopes = isObject(value) ? value.scopes : undefined;
+  if (scopes !== undefined) {
+    const given = new Set(Array.isArray(scopes) ? scopes : []);
+    if (given.size !== SCOPES.length || !SCOPES.every((scope) => given.has(scope))) odd();
+  }
+  return accountOf(value);
 }
 
 /** The objects of the list `name`; an answer without it is not one without rows. */
@@ -169,10 +190,43 @@ const recordsOf = (body: Json): Record<string, Json> => ({
   ...nextOf(body),
 });
 
+/** By its code, 1 for every sign a bearer token may hold (RFC 6750). */
+const TOKEN_SIGNS = Uint8Array.from({ length: 0x100 }, (_, code) =>
+  /[A-Za-z0-9._~+/=-]/.test(String.fromCharCode(code)) ? 1 : 0,
+);
+const [BACKSLASH, LETTER_U, ZERO] = [0x5c, 0x75, 0x30];
+const hexDigit = (byte = 0): number => (byte <= 0x39 ? byte - ZERO : (byte | 0x20) - 0x57);
+
+/**
+ * Whether a text that is JSON writes a sign of a token as an escape. The gate cleans a token written
+ * back as it is, percent-encoded or as JSON writes it; of `\u0070at…` the parser makes the token only
+ * after that. A `/` as `\/`, which many servers write, is let through, so a token with one would be too.
+ * Every byte is looked at once, and what stands behind a backslash is not taken for the next one.
+ */
+function spelledOut(json: Uint8Array): boolean {
+  for (let at = 0; at < json.length; at += 1) {
+    if (json[at] !== BACKSLASH) continue;
+    at += 1;
+    if (json[at] !== LETTER_U || json[at + 1] !== ZERO || json[at + 2] !== ZERO) continue;
+    if (TOKEN_SIGNS[hexDigit(json[at + 3]) * 16 + hexDigit(json[at + 4])] === 1) return true;
+  }
+  return false;
+}
+
 const reading =
   (pick: (value: Json) => Record<string, Json>): ConnectorOperation['read'] =>
   (res) =>
-    readAnswer(res, pick);
+    readAnswer(res, (value) => (spelledOut(res.body) ? odd() : pick(value)));
+
+/**
+ * The answer to the test of a connection. The caller looks at the status alone, so an odd answer is
+ * thrown: `callConnector` makes `invalid_answer` of it, without a status, and the test fails.
+ */
+const readingTest: ConnectorOperation['read'] = (res) => {
+  const answer = reading(testedOf)(res);
+  if (Object.hasOwn(answer, 'error')) refuse('invalid_answer', 'answer');
+  return answer;
+};
 
 /**
  * As `reading`; a 204 or 304 without a body is no rows, and says so. `readAnswer` gives `null` for it
@@ -181,7 +235,7 @@ const reading =
 const readingRows =
   (pick: (value: Json) => Record<string, Json>): ConnectorOperation['read'] =>
   (res) =>
-    readAnswer(res, (value) => (res.body.length === 0 ? { rows: [], empty: true } : pick(value)));
+    reading((value) => (res.body.length === 0 ? { rows: [], empty: true } : pick(value)))(res);
 
 // ---------- the refusals ----------
 
@@ -289,12 +343,12 @@ export function airtableOperations(at: {
     read,
     readError,
   });
-  const account = (key: string) =>
-    get(key, [], () => ({ path: '/meta/whoami' }), reading(accountOf));
+  const account = (key: string, read: ConnectorOperation['read']) =>
+    get(key, [], () => ({ path: '/meta/whoami' }), read);
 
   return [
     // The same call twice: a source may use `import_*` only, and the test of a connection is not one.
-    account('import_account'),
+    account('import_account', reading(accountOf)),
     get(
       'import_bases',
       [OFFSET_FIELD],
@@ -321,7 +375,7 @@ export function airtableOperations(at: {
       }),
       readingRows(recordsOf),
     ),
-    account('current_user'),
+    account('current_user', readingTest),
   ];
 }
 
@@ -348,7 +402,7 @@ export const airtableSignin = defineConnector({
     authorizeUrl: `https://${SIGN_IN_HOST}/oauth2/v1/authorize`,
     tokenUrl: `https://${SIGN_IN_HOST}/oauth2/v1/token`,
     clientAuth: 'basic',
-    scopes: ['data.records:read', 'schema.bases:read'],
+    scopes: [...SCOPES],
     clientIdEnv: 'OAUTH_AIRTABLE_CLIENT_ID',
     clientSecretEnv: 'OAUTH_AIRTABLE_CLIENT_SECRET',
   },
