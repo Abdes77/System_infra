@@ -3802,7 +3802,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion").
 
-**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment). Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
@@ -5491,9 +5491,14 @@ no store.
 
 **Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
 the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
-whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
+whose status is neither `uploading` nor `failed`, and the `failed` ones a record keeps because the
+scanner can never judge them (`KEEPS_BYTES`, `files/stored.ts`, which the storage limit's own sum reads
+too). The staff export (`tenants.export`) holds the bytes
 of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
-row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
+row whose object is missing gets no entry. The export holds the tenant's own data whatever the scanner
+said, so files still `scanning` and files nobody can check (`failed`, `cannot be scanned`) are in it,
+although the platform never serves them: `notClean` of `manifest.json` counts those entries by status,
+and `status` and `scan_detail` of each are in the lines of `file_objects`. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 
 **Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
@@ -7023,6 +7028,7 @@ is refused), captures the console and `ctx.log`, enforces the output size and lo
 standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
 exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
 per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
+The requests behind it get their turn in the order they came; one that has not looked for 200 ms is taken for cancelled and passed over, and has its old place again if it does look.
 `packages/script-sdk/test/workerd.test.ts` runs `core.mjs` and `worker.mjs` in `workerd`, the open-source Workers runtime
 (a development dependency), with the adapter's compatibility date; Cloudflare's hosted service itself is still the
 owner's live check.

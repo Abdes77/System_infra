@@ -22,6 +22,8 @@ const WALL_CEILING_MS = 15_000;
 const GRACE_MS = 1_000;
 /** How often a waiting request looks whether the isolate is free. */
 const LOOK_AGAIN_MS = 10;
+/** A waiting request that has not looked for this long was cancelled: its timers fire no more. */
+const SILENT_MS = 200;
 
 // One run at a time per isolate: concurrent runs would share `globalThis` (the replaced `fetch`
 // and `console`), so each request waits for the run before it to finish. A run that never
@@ -29,6 +31,39 @@ const LOOK_AGAIN_MS = 10;
 // something) holds its turn only until its wall clock and the grace have passed; the request
 // waiting behind it then goes on with its own timer, so one stuck run cannot block the isolate.
 let current = null;
+
+// The requests that wait, in the order they came: a list linked by `next`, of objects without a
+// prototype, so nothing a script replaced is asked.
+let front = null;
+let tickets = 0;
+
+/** Puts `me` in the line behind every request that came before it. */
+function join(me) {
+  let before = null;
+  let after = front;
+  while (after !== null && after.ticket < me.ticket) {
+    before = after;
+    after = after.next;
+  }
+  me.next = after;
+  me.waits = true;
+  if (before === null) front = me;
+  else before.next = me;
+}
+
+/**
+ * Whether nobody who came before `me` still waits; `since` is when `me` looked the time before.
+ * Whoever was silent for `SILENT_MS` by then is taken out of the line. Judged from that look and
+ * not from now: after a run that kept the isolate busy every request looks silent, until each has
+ * had the time to look again.
+ */
+function isFirst(me, since) {
+  while (front !== me && front.lookedAt + SILENT_MS < since) {
+    front.waits = false;
+    front = front.next;
+  }
+  return front === me;
+}
 
 /** The run's wall clock from its limits, at most the ceiling (the ceiling when missing). */
 function wallOf(body) {
@@ -39,12 +74,23 @@ function wallOf(body) {
     : WALL_CEILING_MS;
 }
 
-/** Waits until no run holds the isolate (or the one that does is past its time), then holds it. */
+/**
+ * Waits until every request that came before had its turn and no run holds the isolate (or the one
+ * that does is past its time), then holds it.
+ */
 async function turn(wallMs) {
+  tickets += 1;
+  const me = { __proto__: null, ticket: tickets, lookedAt: clock(), waits: false, next: null };
   for (;;) {
     const now = clock();
+    const since = me.lookedAt;
+    me.lookedAt = now;
+    // The first time, or taken for cancelled and here after all: back to its own place.
+    if (!me.waits) join(me);
+    const first = isFirst(me, since);
     const held = current;
-    if (held === null || held.until <= now) {
+    if (first && (held === null || held.until <= now)) {
+      front = me.next;
       // Checked and taken in the same step: no other request can slip in between.
       const until = now + wallMs + GRACE_MS;
       const slot = { __proto__: null, until, end: undefined };

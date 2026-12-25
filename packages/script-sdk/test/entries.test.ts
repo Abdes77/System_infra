@@ -378,6 +378,61 @@ apply(then, worker.fetch(sent), [(res) => {
 }]);
 `;
 
+  // Requests 1 to 5 come in turn behind a run of 1,500 ms. Request 1 is cancelled while it waits, as
+  // the platform cancels one: its timers never fire again. Request 2 looks again late, after longer
+  // than a waiting request may be silent.
+  const LINE_RUNNER = `import process from 'node:process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+const who = new AsyncLocalStorage();
+const timer = setTimeout;
+const looks = {};
+globalThis.setTimeout = (fn, ms) => {
+  const n = who.getStore();
+  if (ms !== 10 || n === undefined) return timer(fn, ms);
+  looks[n] = (looks[n] ?? 0) + 1;
+  if (n === 1 && looks[n] > 3) return undefined;
+  return timer(fn, n === 2 && looks[n] === 4 ? 600 : ms);
+};
+const { default: worker } = await import('./worker.mjs');
+const stringify = JSON.stringify;
+const body = JSON.parse(process.argv[2]);
+const sleep = (ms) => new Promise((resolve) => timer(resolve, ms));
+const send = (n) => who.run(n, async () => {
+  const input = { n, ms: n === 0 ? 1500 : 0 };
+  const res = await worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body: stringify({ ...body, input }) }));
+  return JSON.parse(await res.text()).output;
+});
+const runs = [];
+for (let n = 0; n <= 5; n++) {
+  const run = send(n);
+  if (n !== 1) runs.push(run);
+  await sleep(20);
+}
+await Promise.all(runs);
+const order = await send(6);
+process.stdout.write(stringify(order) + '\\n', () => process.exit(0));
+`;
+
+  it(
+    'keeps the order of the waiting requests, past one that was cancelled and for one that is late',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default async (ctx) => {
+  (globalThis.order ??= []).push(ctx.input.n);
+  if (ctx.input.ms) await new Promise((resolve) => setTimeout(resolve, ctx.input.ms));
+  return [...globalThis.order];
+};
+`);
+      await writeFile(join(dir, 'runner.mjs'), LINE_RUNNER);
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ['runner.mjs', JSON.stringify(requestFor(null))],
+        { cwd: dir, timeout: 20_000 },
+      );
+      expect(JSON.parse(stdout)).toEqual([0, 2, 3, 4, 5, 6]);
+    },
+  );
+
   it('answers the summarise example as runOnce does in process', TIMEOUT, async () => {
     const request = requestFor('invoice');
     const dir = await folder(await exampleSource('summarise'));

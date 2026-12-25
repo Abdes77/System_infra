@@ -44,6 +44,7 @@ export interface Manifest {
   snapshot: string;
   counts: Record<string, number>;
   entries: Record<string, number>;
+  notClean: Record<string, number>;
 }
 
 /** A file of the export read back: its entries by name (and in order) and its manifest. */

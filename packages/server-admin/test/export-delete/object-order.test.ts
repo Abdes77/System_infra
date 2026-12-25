@@ -43,7 +43,7 @@ vi.mock('@erp/db', async (original) => {
         const after = params[0] as string | null;
         return fakes.rows
           .filter((r) => r.deleted_at === null && (after === null || String(r.id) > after))
-          .map((r) => ({ id: r.id }));
+          .map((r) => ({ id: r.id, status: 'clean' }));
       }
       throw new Error(`unexpected query: ${sql}`);
     },
