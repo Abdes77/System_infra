@@ -2398,7 +2398,10 @@ with the migrator's connection, then resend. Name the event id and the signup or
 incident note. The resend is then an ordinary run: it reads the subscription from Stripe and
 saves nothing from the event's own old copy.
 
-Stripe keeps an event for resending for 30 days. For an older row of list 1 change nothing in
+An event can be resent from Stripe's dashboard for 15 days after it was made, and with Stripe's
+command line (`stripe events resend <event id> --webhook-endpoint=<endpoint id>`) for 30. A
+resend by hand does not stop Stripe's own repeats of an event that failed; they find it done.
+For an older row of list 1 change nothing in
 the database: any change of the subscription in Stripe (for example a metadata note) makes a new
 `customer.subscription.updated` event, which writes the row and the seat limit of the workspace
 of the signup that the subscription's metadata names. An older row of list 2, 3 or 4 goes to a

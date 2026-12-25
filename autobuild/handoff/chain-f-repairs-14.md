@@ -17,9 +17,11 @@ again after the independent review `autobuild/reviews/chain-f/R14-repairs-14.md`
    first run is answered 409. A run that died is taken over after 300 seconds; only the run that
    holds a claim can finish or free it (review S1).
 2. **Every run judges by what Stripe holds now (review M1).** A subscription event saves the
-   subscription read from Stripe; an invoice event starts the non-payment clock only when the
-   subscription is unpaid there and clears it only when it is not. A read that fails releases
-   the event.
+   subscription read from Stripe. A failed payment starts the non-payment clock when the
+   subscription is unpaid there or the invoice itself, read again, is still open after an
+   attempt; a payment clears it only when no attempted invoice of the subscription is left open
+   (one read of at most 100). A read that fails releases the event. The Stripe stand-in
+   (`tools/stripe-mock/server.mjs`) answers an invoice by id and the list by subscription for it.
 3. **An event that is never done is seen (review S2).** It stays in the claims table; the fleet
    rule `billing_event_open` (`packages/server-admin/src/fleet/billing-events.ts`) alerts after an
    hour. A Checkout reference that is no id is an unknown signup, done.
@@ -33,6 +35,10 @@ again after the independent review `autobuild/reviews/chain-f/R14-repairs-14.md`
 
 - M1: built, as decided: every run, the first too. Red before: `expected 6 to be 4`; a clock on
   an active subscription; a failing read not noticed.
+- After M1, decided by the coordinator: the run does not rest on Stripe already showing
+  `past_due`; the invoice is read as well. Red before: no clock on an active subscription with
+  an open failed invoice; the payment of one of two failed invoices cleared the clock. What
+  Stripe's documentation promises about order and repeats was read and is quoted in DECISIONS.
 - M2 a, b: as the review says. M2 c: the write is limited to a `checkout.session` event after
   `processed: false`, but it is still a `delete`, not an update. With the done rows untouched
   (the next point) there is no column to set back, and after M1 the resend of a freed id is an
@@ -62,7 +68,7 @@ request 232".
 
 ## Tests
 
-`packages/server/test/billing/webhooks.test.ts`, 35 tests (15 of them of this branch), and
+`packages/server/test/billing/webhooks.test.ts`, 40 tests (20 of them of this branch), and
 `packages/server-admin/test/fleet/billing-events.test.ts`, 3. Three older webhook tests and the
 exact list of fleet rules were changed; DECISIONS says which and why.
 
@@ -75,4 +81,5 @@ exact list of fleet rules were changed; DECISIONS says which and why.
 - **Not built.** A staff page for the RUNBOOK lists; a mark of which Stripe session paid a signup
   or workspace; the first invoice that fails on a subscription that never ran.
 - **Not run here.** `pnpm verify` as a whole and the browser suites; they run on GitHub. No call
-  to Stripe was made; what is said of Stripe's repeats is from memory of its documentation.
+  to Stripe was made; what is said of Stripe's order and repeats is from its documentation,
+  what Stripe does at the moment of a failed payment is not known and no longer relied on.

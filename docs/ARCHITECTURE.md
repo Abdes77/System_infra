@@ -3284,9 +3284,10 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   that was taken over after the 300 seconds can neither free nor finish the event under the run
   at work. The handlers are each safe to run twice and beside themselves. No run saves what an
   event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
-  (an event that says the end is saved as it is), the non-payment clock starts only when the
-  subscription is `past_due` or `unpaid` there and is cleared only when it is not, and a read
-  that fails releases the event. An event that is never done stays in the claims table and
+  (an event that says the end is saved as it is); the non-payment clock starts when the
+  subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
+  still open after an attempt, and it is cleared only when no attempted invoice of the
+  subscription is left open; a read that fails releases the event. An event that is never done stays in the claims table and
   raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
   changed: a build that still calls it records an event before its work, and does not see claims.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
