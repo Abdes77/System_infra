@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
   "lean": true,
-  "current": {
-    "id": "TAS1S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "38cdc28e8e1ed4b94a50b89c0a7533234e72a788",
-    "issued": false,
-    "issued_at": "2026-12-25T19:29:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -120,8 +111,12 @@
       "review": "applied"
     },
     "TAS1S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T21:06:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S04c": {
       "status": "todo",
@@ -230,5 +225,6 @@
     "TAS1S15"
   ],
   "watchdog": "trig_01ApYesNBSEYR22zMpqQSwJ1",
-  "runner_started_at": "2026-12-24T23:52:04Z"
+  "runner_started_at": "2026-12-24T23:52:04Z",
+  "reason": "merge of main c235e15c79"
 }

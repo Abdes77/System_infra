@@ -12783,6 +12783,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TAS1S04: a turn without room waits 5 seconds (`retryAfterMs`). It is told by `attempts = 0`: no call has ever held it. The browser waits at most a minute for one turn, so a longer wait would leave it few tries.
 - TAS1S04: a text with a character that the database cannot store (NUL, half a surrogate pair) is refused at `text` with `invalid`, before anything is stored, as API keys and offline devices do; otherwise it would be an internal error after the refusals.
 - TAS1S04: the time of a call is counted from the start of its handler, because the request context does not hold when the request arrived. The checks before it (session, access, quota) are not in it; the budget of 25 of 30 seconds leaves room for them.
+- TAS1S04 (review): `send` only looks whether each file was handed over by the caller (`checkFile`) and reads none. `fileStatus` reads a scanned file nobody has read yet and stores that with an audit row, so an own waiting file before a foreign one was a write before the refusal. Whoever gives the files to the model reads them (`ownFile`).
 
 ## Final build, track TAS8
 

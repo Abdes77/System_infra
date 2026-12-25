@@ -20,7 +20,7 @@ import { NotFoundError } from '@erp/records';
 import { ModelUnavailableError } from '../adapters/model.ts';
 import { actorOf, closedFor, digestOf, findAsked, findConversation } from '../ai/conversations.ts';
 import { MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
-import { fileStatus } from '../assistant/files/store.ts';
+import { checkFile } from '../assistant/files/store.ts';
 import { assistantMode } from '../assistant/mode.ts';
 import { outsideAssistant } from '../assistant/run.ts';
 import { assistantText } from '../assistant/text.ts';
@@ -124,7 +124,8 @@ async function checkGiven(
     }
   }
   if (files.length === 0 || (await isKnown(t, turnId))) return;
-  for (const fileId of new Set(files)) await fileStatus(t, fileId);
+  // Looked for only: reading one stores what was read, and a later one may be refused.
+  for (const fileId of new Set(files)) await checkFile(t, fileId);
 }
 
 // ---------- the switch ----------

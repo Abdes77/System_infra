@@ -217,7 +217,7 @@ const stored = async () =>
               (select count(*)::int from tenant.ai_conversations where tenant_id = $1) as conversations,
               (select count(*)::int from tenant.ai_messages where tenant_id = $1) as messages,
               (select count(*)::int from tenant.audit_log where tenant_id = $1
-                and (action like 'assistant.%' or action like 'ai.%')) as audits`,
+                and (action like 'assistant%' or action like 'ai.%')) as audits`,
     )
   )[0];
 /** What was counted of the AI since `from`, once the writes of the requests are through. */
@@ -528,7 +528,7 @@ describe('attack 4: ids that are not the caller’s', () => {
   });
 
   it('a file of a colleague, of another tenant, of nobody, and an own one not handed over', async () => {
-    const file = async (tenantId: string, ownerId: string, given = true) => {
+    const file = async (tenantId: string, ownerId: string, given = true, waiting = false) => {
       const id = newId();
       await asOwner(
         tenantId,
@@ -543,8 +543,11 @@ describe('attack 4: ids that are not the caller’s', () => {
           tenantId,
           `insert into tenant.assistant_files
              (tenant_id, file_id, user_id, kind, state, sha256, pages, lines, expires_at)
-           values ($1::uuid, $2::uuid, $3::uuid, 'text', 'ready', repeat('a', 64), 1,
-                   '[[1, "line"]]'::jsonb, now() + interval '24 hours')`,
+           values ($1::uuid, $2::uuid, $3::uuid, 'text', ${
+             waiting
+               ? `'waiting', null, null, null`
+               : `'ready', repeat('a', 64), 1, '[[1, "line"]]'`
+           }, now() + interval '24 hours')`,
           [id, ownerId],
         );
       }
@@ -557,15 +560,32 @@ describe('attack 4: ids that are not the caller’s', () => {
       newId(),
       await file(ws.tenantId, me.userId, false),
     ];
+    // One that nobody has read yet: reading it would be a write before the refusal.
+    const unread = await file(ws.tenantId, me.userId, true, true);
+    const state = async () =>
+      (
+        await asOwner(
+          ws.tenantId,
+          'select state from tenant.assistant_files where tenant_id = $1 and file_id = $2',
+          [unread],
+        )
+      )[0];
+    const theirs = message({ text: 'Theirs' });
+    scripted(says('Theirs.'));
+    await turnOf('send', theirs, { member: colleague });
     const { text: unknown } = await call('turn', { turnId: newId() });
     await countsNothing(async () => {
       for (const id of foreign) {
         for (const text of ['', 'Look at this']) {
-          const reply = await call('send', message({ text, files: [own, id] }));
+          const reply = await call('send', message({ text, files: [own, unread, id] }));
           expect([reply.status, reply.text]).toEqual([404, unknown]);
         }
       }
+      const { turnId } = theirs;
+      const reply = await call('send', message({ turnId, files: [unread] }));
+      expect([reply.status, reply.text]).toEqual([404, unknown]);
     });
+    expect(await state()).toEqual({ state: 'waiting' });
     // An own one is enough, without a word; the message again does not need it any more.
     const input = message({ text: '', files: [own] });
     scripted(says('Seen.'));
@@ -578,6 +598,23 @@ describe('attack 4: ids that are not the caller’s', () => {
       [own],
     );
     expect(await turnOf('send', input)).toEqual(turn);
+  });
+});
+
+describe('attack 4: the place', () => {
+  it('ids of another tenant and of nobody give the model the ids alone', async () => {
+    const secret = `SECRET-${newId()}`;
+    const theirs = await contextOf(other, stranger, FEATURES);
+    const { id } = await theirs.store.create(FIRM, {
+      values: { [FIRM_NAME]: secret } as ValuesPatch,
+    });
+    const place = { pageId: newId(), typeId: FIRM, recordId: id };
+    const model = scripted(uses('list_records', { typeId: FIRM }), says('Nothing there.'));
+    const turn = await turnOf('send', message({ text: 'What is this record?', place }));
+    expect(turn.state).toBe('done');
+    expect(model.prompts).toHaveLength(2);
+    expect(model.prompts[0]).toContain(id);
+    expect(model.prompts.join() + JSON.stringify(turn)).not.toContain(secret);
   });
 });
 
