@@ -22,7 +22,7 @@
 // or stores the credential, and no handler gets it: the context's headers leave it out.
 import { inspect } from 'node:util';
 import { contract, contractToJson, type ProcedureMeta, publicContract } from '@erp/api-contract';
-import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import type { Router } from '@orpc/server';
 import type { Context, MiddlewareHandler } from 'hono';
@@ -30,6 +30,7 @@ import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
+import { busySeconds } from '../middleware/busy.ts';
 import { clientIp } from '../middleware/client-ip.ts';
 import {
   type AppEnv,
@@ -213,7 +214,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
       return response;
     } catch (error) {
       // The database cap is answered with 429, everything else with a 500 or 503.
-      if (error instanceof TenantBusyError) status = 429;
+      if (busySeconds(error) !== null) status = 429;
       throw error;
     } finally {
       const address = clientIp(request);
@@ -285,8 +286,9 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
       // check: answered here, as in `authorizeProcedure`, so the answer has the `RateLimit-*`
       // headers of the charges already made. A lost connection is the app's `onError`'s (503).
       const requestId = c.get('requestId');
-      if (error instanceof TenantBusyError) {
-        response = tenantBusyResponse(error.retryAfterSeconds, requestId);
+      const busy = busySeconds(error);
+      if (busy !== null) {
+        response = tenantBusyResponse(busy, requestId);
       } else if (hostingRefusal(error)) {
         response = hostingRefusalResponse(requestId);
       } else {

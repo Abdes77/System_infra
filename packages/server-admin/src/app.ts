@@ -29,6 +29,7 @@ import {
   throttledReport,
 } from '@erp/jobs';
 import {
+  busySeconds,
   CRON_BUDGET_MS,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
@@ -44,6 +45,8 @@ import {
   serviceUnavailable,
   serviceUnavailableError,
   staffSettingsRefusal,
+  tenantBusyError,
+  tenantBusyResponse,
   withRetryAfter,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
@@ -305,6 +308,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    const busy = busySeconds(error);
+    if (busy !== null) return tenantBusyResponse(busy, requestId);
     logDatabaseMismatch(error);
     try {
       void Promise.resolve(report(error, { requestId })).catch(() => {});
@@ -491,6 +496,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
           const refusal = hostingRefusal(error);
           if (refusal)
             throw new ORPCError(...hostingRefusalError(options.context as object, refusal));
+          // A save held up by the swap of a restore: try again (docs/DECISIONS.md KR3-23).
+          const busy = busySeconds(error);
+          if (busy !== null) throw tenantBusyError(busy);
           logDatabaseMismatch(error);
           if (!(error instanceof ORPCError) || error.status >= 500) {
             try {

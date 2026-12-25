@@ -16,13 +16,14 @@
 // 20, 2.18).
 // The gate runs before the host routes and before usage (DECISIONS, T20AS04): a portal that is off
 // answers 404 on bootstrap and sign-in too, and a refused request records no usage.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
+import { busySeconds } from '../middleware/busy.ts';
 import {
   bodyLimitStage,
   originStage,
@@ -145,9 +146,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // The cap on database work (design part 6, 2.9) refused a transaction outside a handler (the
     // settings read of the gate, a sign-in route, the session read): an answer, not a failure,
     // as in the member API.
-    if (error instanceof TenantBusyError) {
-      return tenantBusyResponse(error.retryAfterSeconds, requestId);
-    }
+    const busy = busySeconds(error);
+    if (busy !== null) return tenantBusyResponse(busy, requestId);
     // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
     // stays the internal error and writes its one log line of database ids.
