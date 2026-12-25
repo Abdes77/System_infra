@@ -611,6 +611,46 @@ describe('world', () => {
     expect([all.length, new Set(all).size]).toEqual([48, 47]);
   });
 
+  it('takes a new row before or behind all others of a list', () => {
+    const names = ['clients', 'properties', 'requests', 'quotes', 'jobs', 'visits', 'invoices'];
+    for (const name of [...names, 'users']) {
+      const world = jobberWorld();
+      const active = name === 'users' ? ', filter: { status: ACTIVATED }' : '';
+      const closed = name === 'users' ? ', filter: { status: DEACTIVATED }' : '';
+      const idsOf = (filter: string) => rowsOf(world, name, 'id', filter).map((r) => r.id);
+      const old = [idsOf(active), idsOf(closed)] as const;
+      const [first, second, last] = [
+        world.insertRow(name, 'first'),
+        world.insertRow(name, 'first'),
+        world.insertRow(name, 'last'),
+      ];
+      expect(new Set([first, second, last, ...old[0]]).size).toBe(old[0].length + 3);
+      if (name === 'users') {
+        expect(idsOf(active)).toEqual([second, first, ...old[0]]);
+        expect(idsOf(closed)).toEqual([...old[1], last]);
+      } else expect(idsOf('')).toEqual([second, first, ...old[0], last]);
+    }
+    const world = jobberWorld();
+    const quote = world.insertRow('quotes', 'first');
+    const lines = ask(world, REST, { id: quote, first: 20 }).data.quote.lineItems;
+    expect(lines).toMatchObject({ nodes: [], totalCount: 0 });
+    expect(() => world.insertRow('quote_lines', 'first')).toThrow('no list');
+  });
+
+  it('moves the rows by one behind a new first row, only after `shift`', () => {
+    for (const [shift, next] of [
+      [false, 6],
+      [true, 5],
+    ] as const) {
+      const world = jobberWorld();
+      if (shift) world.shift();
+      const page = names(world);
+      world.insertRow('clients', 'first');
+      expect(second(world, page.pageInfo.endCursor)).toBe(gid('Client', next));
+      expect(names(world).totalCount).toBe(164);
+    }
+  });
+
   it('can name an old version', () => {
     const world = jobberWorld();
     world.oldVersion();

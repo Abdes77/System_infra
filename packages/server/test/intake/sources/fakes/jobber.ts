@@ -556,6 +556,18 @@ export type HiddenType =
   | 'Account'
   | 'CustomFieldConfiguration';
 
+/** What the ids of a list's rows name. */
+const TYPE_OF: Record<ListName, HiddenType> = {
+  clients: 'Client',
+  properties: 'Property',
+  requests: 'Request',
+  quotes: 'Quote',
+  jobs: 'Job',
+  visits: 'Visit',
+  invoices: 'Invoice',
+  users: 'User',
+};
+
 /** The keys of an answer under which objects of a type stand. */
 const HOLDS: Record<HiddenType, readonly string[]> = {
   Client: ['clients', 'client'],
@@ -582,6 +594,8 @@ export interface JobberWorld extends FakeWorld {
   setNotes(clientId: string, texts: readonly string[]): void;
   repeatLine(quoteId: string): void;
   shift(): void;
+  /** A new row before or behind all others of a list, with no lines and notes; gives its id. */
+  insertRow(object: string, where: 'first' | 'last'): string;
   oldVersion(): void;
   /** From now on `updatedAt: { after }` takes the very moment too; only one source says it does not. */
   inclusive(): void;
@@ -646,6 +660,7 @@ export function jobberWorld(): JobberWorld {
   /** The making order of a row, which stays when rows before it go. */
   const seqs = new WeakMap<Row, number>();
   let seq = 0;
+  let before = 0;
   const seqOf = (row: Row): number => {
     let n = seqs.get(row);
     if (n === undefined) {
@@ -668,6 +683,7 @@ export function jobberWorld(): JobberWorld {
   let lineNo = data.lineNo;
   let noteNo = data.noteNo;
   let added = 0;
+  let inserted = 0;
   let shifted = false;
   let old = false;
   let inclusive = false;
@@ -1027,6 +1043,31 @@ export function jobberWorld(): JobberWorld {
     },
     shift() {
       shifted = true;
+    },
+    insertRow(object, where) {
+      if (!Object.hasOwn(lists, object)) throw new Error(`fake: no list ${object}`);
+      const name = object as ListName;
+      const rows = lists[name];
+      const beside = rows.at(where === 'first' ? 0 : -1);
+      if (beside === undefined) throw new Error(`fake: ${object} is empty`);
+      inserted += 1;
+      const id = gid(TYPE_OF[name], 9_000 + inserted);
+      const row: Row = {
+        ...beside,
+        id,
+        ...('notes' in beside && { notes: [] }),
+        ...('lineItems' in beside && { lineItems: [] }),
+        ...(name === 'users' && { isAccountOwner: false, isAccountAdmin: false }),
+      };
+      if (where === 'first') {
+        before -= 1;
+        seqs.set(row, before);
+        rows.unshift(row);
+      } else {
+        seqOf(row);
+        rows.push(row);
+      }
+      return id;
     },
     oldVersion() {
       old = true;
