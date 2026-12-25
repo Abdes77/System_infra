@@ -922,7 +922,7 @@ the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients
 runs no online steps.
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
-   moved from `docs/ci/`. It runs `pnpm verify` (split over four machines, gathered by the job `verify`) and the browser suite
+   moved from `docs/ci/`. It runs `pnpm verify` (split over six machines, gathered by the job `verify`) and the browser suite
    on pull requests and on pushes to `main`; a push to any other branch starts nothing.
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
@@ -1227,13 +1227,13 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 12.T06C-4 (from T06C, before `LIMITS_ENFORCE=1`) **Build the import dialog first.** Before setting `LIMITS_ENFORCE=1`: the import dialog of `autobuild/UI_DEFERRED.md` (track T06C) must call `records.importStart`; until then an import of more than 200 rows from the existing dialog would be refused. When it is built, also let `records.importStart` and `records.importStatus` report the columns of computed fields the import dropped: today only `records.importCsv` names them in `notices` (the value is dropped on every path, but the importer of a large file is not told; adding `notices` there is a contract change).
    - Confirm: in `enforce`, the dialog imports a file of 1,000 rows through `records.importStart` and shows its progress.
-12.T06C-5 (from T06C, design part 6 section 8) **Two weeks after release: open admin → Limits, raise limits for tenants that are over for good reason, then set `LIMITS_ENFORCE=1`.** Until the staff route is built (`autobuild/UI_DEFERRED.md`), read the same rows with the staff procedure `limits.report { days: 14 }` and raise a limit with `overrides.setLimit` (RUNBOOK "Tenant limits"). Read `over.db.concurrent` with care: in `observe` one request that would have waited can be counted twice, once by the front door and once by the database cap, so it overstates how often a tenant would have waited. Do 12.T06C-3 and 12.T06C-4 first.
-   - Confirm: `LIMITS_ENFORCE=1` is set in the client API and worker projects, and `limits.status` of a tenant answers `mode: "enforce"`.
+12.T06C-5 (from T06C, design part 6 section 8) **Two weeks after release: open admin → Limits, raise limits for tenants that are over for good reason, then set `LIMITS_ENFORCE=1`.** (The portal project too: "Portals", item 8.) Until the staff route is built (`autobuild/UI_DEFERRED.md`), read the same rows with the staff procedure `limits.report { days: 14 }` and raise a limit with `overrides.setLimit` (RUNBOOK "Tenant limits"). Read `over.db.concurrent` with care: in `observe` one request that would have waited can be counted twice, once by the front door and once by the database cap, so it overstates how often a tenant would have waited. Do 12.T06C-3 and 12.T06C-4 first.
+   - Confirm: `LIMITS_ENFORCE=1` is set in the client API, worker and portal projects, and `limits.status` of a tenant answers `mode: "enforce"`.
 - [ ] Autobuild could not build step T06CS11b "Acceptance: run the track's commands and record the readings": its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the "T06C: plan" commit). Left out because they depend on it: T06CS12. Brief: autobuild/steps/T06CS11b.md. Its partial work is saved as autobuild/failed/T06CS11b.patch (apply with "git apply").
    - Closed at the track's closing (owner, 18 December 2026: a step stopped only by timing is closed with a note): every target was met; the documents of T06CS12 were written and K3, K5, K6 and K7 were measured again against main (`docs/BUILD_REPORT.md`, "Final build, track T06C"). The paths above are now under `autobuild/archive/T06C/`.
 
-12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives.
-   - Confirm: the made-up value never shows; what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
+12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
+   - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
 12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 
@@ -1271,6 +1271,9 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    portal only signs downloads) before a tenant shows files in its portal. Without them the portal starts and
    lists files, and a download answers `files_not_configured`.
    - Confirm: on tenant one's portal, `portal.files.download` of a clean file answers a link that downloads it.
+8. **T20C: when `LIMITS_ENFORCE=1` is set (12.T06C-5), set it on the portal project too** (a process of
+   its own) and redeploy.
+   - Confirm: more than 120 requests in a minute of one portal user answer 429 with `Retry-After`.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1498,6 +1501,13 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
 
+### Part 49: buying and intake
+
+- **Accountant, Sweden** (before `buying.part_payment`, `buying.settlements` or `buying.consignment` is switched on for a customer): confirm in writing (1) that a unit taken in part payment is set off as a payment and the sale invoice shows full price and full tax; (2) what a self-made receipt for a purchase from a private person must contain, that such sellers may share one supplier record with the name on the bill and the receipt, and the tax code "purchase without tax"; (3) booking a loan larger than the value over a balance account, outside the scope of tax, and the text of that invoice; (4) consignment in own name with tax on the margin, in own name for a business owner, what the buyer's document must state when the unit is sold in the owner's name, and that an owner whose commission and costs are more than the price gets an invoice with tax over the rest. *Confirmed by:* the signed answer stored with the sources of the Swedish country pack, and its `version` raised.
+- **Accountant or tax lawyer, United States, per state wanted:** may the value of a part payment lower the taxed amount, and what holds for consignment. Until then both are off there. *Confirmed by:* the pack rule for that state with its source.
+- **Lawyer, Sweden and each further country:** the wording of the consignment agreement and of the purchase receipt; how long an identity number and a bank account of a private seller may be kept; whether and up to what amount cash may be paid out, and which identity checks the rules against money laundering ask for. *Confirmed by:* the approved texts in the print templates, and the amount in the setting `cashPayoutLimit` (cash is off until then).
+- **Contract for market data, only if wanted (C49-6):** no supplier is chosen; which ones fit depends on the trade. For Swedish vehicles ask Bilvision and Autovista Group (Eurotax), for the United States J.D. Power and Black Book, for boats a separate search. These names are from memory and were not checked: ask each for an interface, price, and the right to store answers. *Confirmed by:* contract and key, then `MARKET_DATA_SOURCE` set and a test question answered.
+
 ### Part 50: inspection and preparation
 
 None blocks the build (`docs/design/part-50.md`, section 18).
@@ -1506,6 +1516,28 @@ None blocks the build (`docs/design/part-50.md`, section 18).
 - 12.TPREP5-1 (**owner**) **A carrier with a system for bookings.** The build report names WeDrive; any carrier whose system can quote, book, find a booking by our own reference, tell its state and cancel will do. Needed: its description of the system, a test access, and its yes to being used from inside our app. Until then transports are written by hand and `transports.booking` stays off. To confirm: one test booking with the carrier's test access appears once at the carrier and with its number in the app.
 - 12.TPREP6-1 (**anyone with the phones**) **Photos on a real iPhone and a real Android phone**, after TPREP1 and again after TPREP6. Open a checklist, take ten photos, one of them sideways; they must appear upright within a minute. After TPREP6 also: aeroplane mode, ten photos, close the app, open it, switch the connection on; all ten arrive once. No browser in our tests has a real camera or a phone's storage rules.
 
+### Part 52: sales and agreements
+
+None blocks the build (`docs/design/part-52.md`, section 18). Until an account exists the stand-in answers and the screen says "not connected"; the way by hand always works.
+
+- **52-1 (owner). A service for electronic signatures**, with national identities where customers want them. Needed: processing in the EU, a test access, signing by link without an account, a file sealed by the service, finding a request by our own reference, signed webhooks. Then set its keys as variables; the names stand in the driver's file. Confirm: a test file signed by two people comes back with the state "signed".
+- **52-2 (owner). A supplier of telephone numbers** that rents numbers by an API, forwards calls and reports missed ones. Each number costs money every month: decide whether plans contain some or each is billed. No recording is built.
+- **52-3 (owner). A supplier for credit and company checks, and one for checking identity**, per country. Read the terms on how long an answer may be kept.
+- **52-4 (owner). Access to an official register** where changes of owner are reported, per country and class of unit. Only for the first country you name (C52-2).
+- **52-5 (Claude, when the first company wants campaigns). A sender domain for newsletters** beside the one for ordinary mail, and a look at what the e-mail provider allows for newsletters and at which price: some want them on a separate stream or account. Confirm: a test campaign arrives, and pausing it stops no invoice.
+- **52-6 (owner, with a lawyer).** The starting texts of agreements and condition sheets, the rule for newsletters per country (C52-3), and how long papers are kept (C52-4), before `agreements.core` and `campaigns.core` are sold in a country. Filling in PDF forms of others (forms of a trade association, for example) stays "not connected" until D12 (`docs/OPEN_QUESTIONS.md`) is answered with yes.
+- **52-7 (anyone with the devices).** Sign one file on a real iPhone, a real Android phone and a tablet, once with a finger and once with a typed name; the file must be readable before signing.
+
+### Part 53: financing and money around a sale
+
+- **Lender (part 53, TFIN2).** Sweden: ask Santander Consumer Bank, DNB Finans and Wasa Kredit for access to their application interface for dealers' systems. United States: RouteOne or Dealertrack. These are proposals; contracts, prices and interfaces were not checked. Confirmed when a test application is approved in their test system.
+- **Insurance and guarantees (TFIN3).** Sweden: If or Länsförsäkringar, and a company for guarantees; United States: none proposed yet. Confirmed by a test policy number.
+- **Swish (TFIN10).** Get access to the test environment and its certificate. Each company later signs with its own bank and uploads its own certificate. Confirmed by one test payment and one test refund.
+- **Fortnox and Visma eAccounting (TFIN7).** Register the platform as an integration partner with each, and set `OAUTH_FORTNOX_CLIENT_ID`, `OAUTH_FORTNOX_CLIENT_SECRET`, `OAUTH_VISMA_EACCOUNTING_CLIENT_ID`, `OAUTH_VISMA_EACCOUNTING_CLIENT_SECRET`. Confirmed when the test voucher and its reverse agree.
+- **Lawyer (TFIN1 to TFIN3).** Sweden: what must stand beside a monthly cost, whether showing or arranging credit and insurance needs a licence or registration (the consumer credit act in force since 20 November 2026), and the sentence that the seller earns a commission. United States: the same under federal and state rules. Confirmed by a written answer with the day; it goes into the country pack.
+- **Accountant, Sweden (TFIN5, TFIN6, TFIN12).** Confirm on the worked examples of `docs/design/part-53.md` 4.6, 4.7 and 4.12: the accounts 3211, 3212, 2616; that the purchase price share of a margin sale belongs in no box of the return; tax on an advance at receipt and the exceptions; the advance as a negative line on the final bill; whether money paid before a sale taxed on the margin is taxed when it comes (we hold it without tax until the sale); 2420 and 2890; unit costs into stock and to cost of goods sold, on accounts of their own (1461 and 4961 are our proposal), also for a unit that is ordered and not received yet; the limits for new units that are not counted in distance. Confirmed by a written yes per example.
+- **Accountant, United States (TFIN5, TBUY3).** Which states tax only the difference when a unit is taken in part payment, and whether the tax provider can be told. Until then setting off such a unit is off there. Also (TFIN14): who reports a payout that a payment provider carries to a supplier, on Form 1099-K or 1099-NEC. Until then such payouts are off for legal entities in the United States.
+
 ### Part 54: service, work orders and staff time
 
 None blocks the build (`docs/design/part-54.md`, section 17).
@@ -1513,6 +1545,39 @@ None blocks the build (`docs/design/part-54.md`, section 17).
 - **54-1. A supplier of parts and technical data.** One contract per trade and country, with the right to show its data inside our app. Until then only the stand-in answers and the feature `work.catalogues` stays off.
 - **54-2. A lawyer's look at staff data**, per country, before `work.time`, `work.attendance` and `messages.staff` are sold there: rules for recording working time and how long it is kept, reasons of absence (illness is health data), agreement with staff representatives, private messages at work.
 - **54-3. To know, nothing to do.** Until track T12I (erasing a person, part 12) is built, forgetting a customer or a member empties the workshop's records but not their change history and audit log. Until then no company should be told that a person was forgotten completely.
+
+### Part 55: rental and storage
+
+No supplier has to be contracted for this part. Signing is a supplier of part 52, payments and deposits of part 53.
+
+- **An accountant confirms, for each country in use (Sweden first), four points** (tracks TRNT2, TRNT3, TRNT6): (1) the tax date of rent and storage billed in advance and afterwards; (2) whether damage, own risk and charges for a late return carry VAT or are outside it; (3) how a deposit that is held is booked; (4) when a cost of a supplier is passed on as the company's own sale and when as an outlay in the customer's name. Proposed: the accountant of the first company that rents. Done when the answers, with date and name, are lines in `docs/DECISIONS.md`; until then nothing is assumed for point (2): such an invoice cannot be posted before a person at the company has chosen the tax.
+- **A lawyer confirms, for each country in use, the standard terms for private customers** (tracks TRNT1, TRNT5): own risk, late return, agreements that renew by themselves and how the customer must be told, notice, and what may be done with goods nobody fetches, and how long names, telephone numbers and photos of renters may be kept. Until then the platform ships no legal text of its own; the company writes its clauses. Done when the approved text is stored with its date and country.
+- **Try one real label printer and one real scanner** with the printed codes (track TRNT4). Proposed: any label printer the first company already has; no purchase is needed for the build. Done when 20 printed labels are all read by an iPhone, an Android telephone and the scanner.
+- **Try the customer's photo link on an iPhone and an Android telephone** (track TRNT3), with a photo taken in the browser. Done when both pictures are seen beside the rental.
+
+### Part 56: showroom, portal, marketplace and auctions between companies
+
+None blocks the build (`docs/design/part-56.md`, section 14). No official legal text could be opened when this was designed; what it says about the law rests on summaries, which is why the first three lines matter.
+
+- 12.TSHO-1 (**owner**, with a lawyer) **The showroom and orders on a company's website.** Seven questions: may page views of a unit be counted without asking, when nothing about the visitor is kept; is a cookie allowed without asking when the visitor himself presses "remember this one"; is the lowest price of the last 30 days right beside a reduced price of one single used thing; which rights has a private buyer who orders one unit at a distance and pays a deposit; which words must stand beside a monthly cost; are the words beside *Accept* (an offer) and *Book* (a service) enough for a private buyer; and within how many days must a deposit go back when a bill that used it must be credited first. Until then counting stays off and the rest is built the strict way.
+  - Confirm: the answers stand in `docs/DECISIONS.md`, one line each.
+- 12.TSHO-2 (**owner**, with a lawyer) **The terms of the market between companies**, and how reports, stops and appeals must work under the EU's rules for online platforms; and whether a seller may cancel an auction that has bids until its end, with a typed reason, although a bid binds the bidder (built so). Claude writes the draft. Until then no company gets the market.
+  - Confirm: the checked text is in the repository with its version, and `docs/DECISIONS.md` says who checked it.
+- 12.TSHO-3 (**owner**, with a tax adviser) **Must deals between companies be reported to a tax authority by us as the platform?** The figures for it are kept from the first deal; nothing is sent. And one question about orders on a company's website: does the tax on a deposit arise on the day the buyer pays or on the day the company says yes? Until the answer it is the day of payment, booked when the company says yes, and paid back untaxed when it says no.
+  - Confirm: the answer stands in `docs/DECISIONS.md`.
+- 12.TSHO-4 (**owner**) **A name and an address for the public marketplace**, when it is wanted. Then Claude sets `MARKET_HOST`. Until then the marketplace does not exist.
+  - Confirm: the address opens the marketplace.
+- 12.TSHO-5 (**owner**, only when wanted) **A contract with a company that checks a buyer's identity online.** Until then the selling company checks by hand before it approves an order.
+  - Confirm: one check with the test access appears on a test order.
+- 12.TSHO-6 (**owner**, only when wanted) **A contract with a company that works out driving distances**, for a delivery price per kilometre. Until then prices go by areas that each company draws.
+  - Confirm: one test address gives a distance and a price.
+
+### Part 57: figures and advice
+
+- **Trade statistics by make and district (TFIG9).** Contract and access with a supplier per country. Proposed from memory, to be checked with each supplier first: vehicles in Sweden, Mobility Sweden; other trades and countries, the national trade body. General statistics need nothing: Eurostat has no key; Statistics Sweden is open, its terms still to be read. Confirmed when: Claude Code runs the live check of the adapter with the new key and one published number matches the supplier's own table.
+- **Lawyer, per country: figures about single employees and rankings (TFIG2, TFIG3).** To confirm, written here from memory: GDPR duties to inform and to weigh interests, Sweden's co-determination act (MBL section 11), Germany's works council right (BetrVG section 87(1) no. 6). Confirmed when: the lawyer has approved the text shown when the setting `figures.people` is turned on.
+- **Lawyer: EU AI Act (TFIG1).** To confirm that the summary, which gets no figure about a person, is outside Annex III point 4(b), and the date from which those duties apply (law firms report 2 December 2027; the Official Journal was not checked). Confirmed when: a line in `docs/DECISIONS.md` names the answer and its date.
+- **Accountant: the wording of group totals (TFIG8).** To confirm the sentence "management total, not statutory group accounts; profit on goods and units still held inside the group is not removed" and the use of each month's last exchange rate. Confirmed when: the sentence stands approved in `docs/DECISIONS.md`.
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
@@ -1670,3 +1735,8 @@ The part of the Google connection that writes the requests and reads the answers
   - **Two more points:** whether Google ever gives a negative conversion value (one would make a whole page of figures unreadable), and whether the list of leads can hold a lead whose form belongs to another account, for example a manager account (it would make the whole page unreadable).
 - **TADG-2** **Google's version `v26` ends in November 2027.** Somebody raises the version before that date (`docs/HOWTO.md`, "Raise the Google Ads API version"). Google names only the month, so plan to be done before 1 November 2027.
 - **TADG-3** **In each advertising account that uses lead forms or sends results back, a person accepts Google's terms once, by hand:** the terms for lead forms and the terms for customer data, in Google's web interface. Until then Google refuses.
+## Several databases: copies and sleep (track TS6C)
+
+- **TS6C-1** (once databases are registered) Switch the copy job to the registry. In the job's secrets, never in a hosting project: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL` (the direct address of the platform database as `erp_backup`) and `DATABASE_SECRET_KEYS`; in `tools/backup/aws/backup.yml` these are the secret of `DatabasesSecretArn` (the word `registry`) and the parameters `PlatformSecretArn` and `DatabaseKeysSecretArn`. Seal each database's `backup` credential (`pnpm db:databases set-credential --id <id> --role backup`). Confirm: the next morning `pnpm backup:verify --registry` ends with `verify: ok`. While the platform and `main` are one database, it is copied twice (`docs/RUNBOOK.md`, "The nightly copy over the registry").
+- **TS6C-2** (only worth it once a dedicated database exists) Sleeping stays off until the job workers and the staff app with TS6CS10 run, and for a customer until finding TS6C-L2-2 is repaired (some repair jobs, quotas among them, can run up to two hours late). Then `pnpm db:databases sleep on` (`docs/RUNBOOK.md`, "Switch sleeping on or off"). Confirm: `pnpm db:databases list` shows `sleep=on` or `asleep until <time>` for the dedicated database.
+- **TS6C-3** (nothing to do; waits for the answer on the time budget of the acceptance run) Three test suites of this track, `sleep`, `worker-registry` and `backup-registry`, are not in the acceptance run yet: the step "acceptance with its own suites" is not met. They need 109 s. `pnpm verify` runs all their cases.

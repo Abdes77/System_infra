@@ -80,7 +80,7 @@ export function timelineState(
     error: unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
-    fetchNextPage(): Promise<unknown>;
+    fetchNextPage(): void;
     refetch(): Promise<unknown>;
   },
   entries: TimelineEntry[],
@@ -93,7 +93,7 @@ export function timelineState(
     error: reading && q.error ? toDataError(q.error) : null,
     hasMore: reading && hasNextPage,
     loadMore: () => {
-      if (reading && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (reading && hasNextPage && !isFetchingNextPage) fetchNextPage();
     },
     refetch: () => {
       if (reading) void refetch();
@@ -151,8 +151,11 @@ function holding(client: OwnCache, prefix: QueryKey, id: string): Saved {
     .filter(([, data]) => data?.pages.some((p) => p.entries.some((e) => e.id === id)));
 }
 
+/** Puts what was saved back, but nothing that left the cache meanwhile (a refusal, a new role). */
 function restore(client: OwnCache, saved: Saved): void {
-  for (const [key, data] of saved) client.setQueryData(key, data);
+  for (const [key, data] of saved) {
+    if (client.getQueryData(key) !== undefined) client.setQueryData(key, data);
+  }
 }
 
 /** Changes every cached page under `prefix` (or only the timelines `keys`). */
