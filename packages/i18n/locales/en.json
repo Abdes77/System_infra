@@ -1115,7 +1115,10 @@
         "tabs": "Tabs",
         "button": "Button",
         "chat": "Chat",
-        "calendar": "Calendar"
+        "calendar": "Calendar",
+        "inboxLeads": "Inbox: leads",
+        "inboxConversation": "Inbox: conversation",
+        "meetings": "Meetings"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -2112,6 +2115,10 @@
       "design.manage": {
         "label": "Choose the default design",
         "description": "Choose the design pack every workspace shows unless it has chosen its own."
+      },
+      "intake.profiles": {
+        "label": "Review import profiles",
+        "description": "Review the import profiles workspaces offer, and publish, replace, rename and retire them."
       },
       "tenants.restore": {
         "label": "Restore tenants",
@@ -3172,6 +3179,7 @@
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
       "ai_unavailable_route": "No AI model is available to the workspace for this step.",
       "ai_daily_limit": "The workspace used all the AI requests its plan allows today.",
+      "ai_monthly_limit": "The workspace used all the AI its plan allows this month.",
       "ai_request_refused": "The AI provider refused the request this step made."
     },
     "callErrors": {
@@ -3343,7 +3351,8 @@
       "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
       "knowledge_crawl_failed": "The website could not be read.",
       "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first.",
-      "knowledge_ai_limit": "The workspace has used this month's AI requests.",
+      "knowledge_ai_limit": "The workspace has used today's AI requests.",
+      "knowledge_ai_month_limit": "The workspace has used this month's AI allowance.",
       "knowledge_spend_paused": "AI features are paused because the spending limit was reached.",
       "knowledge_extract_failed": "The facts of this page could not be read.",
       "knowledge_not_found": "This fact or source no longer exists.",
@@ -3419,6 +3428,472 @@
   },
   "money": {
     "unknownEntity": "Unknown company"
+  },
+  "inbox": {
+    "loading": "Loading…",
+    "unavailable": "The inbox is not available here.",
+    "missingFields": "Something this view needs is not there. You may not see it, or it was changed: ask an administrator.",
+    "settings": {
+      "inboxLeads": {
+        "label": "Label"
+      },
+      "inboxConversation": {
+        "leadId": "Lead",
+        "recordValue": "Record id",
+        "recordVar": "Page variable"
+      }
+    },
+    "noRight": "You may not see the inbox. Ask an administrator.",
+    "loadFailed": "This could not be loaded. Try again.",
+    "tryAgain": "Try again",
+    "notSetUp": {
+      "title": "The inbox is not set up yet.",
+      "member": "The inbox is not set up yet. Ask an administrator.",
+      "admin": "The inbox is not set up yet. Connect it in the settings."
+    },
+    "list": {
+      "name": "Name",
+      "time": "Time",
+      "channels": "Channels",
+      "assignedTo": "Assigned to",
+      "unknownLead": "Unknown",
+      "unread_one": "{{count}} unread",
+      "unread_other": "{{count}} unread",
+      "unreadHint": "Unread for the whole team",
+      "loadMore": "Load more",
+      "empty": "No messages yet. New messages from customers appear here.",
+      "emptyFilter": "No lead matches these filters.",
+      "emptySoFar": "No lead found so far. Load more to look further.",
+      "clearFilters": "Clear filters",
+      "filter": {
+        "label": "Filters",
+        "channel": "Channel",
+        "allChannels": "All channels",
+        "assignedTo": "Assigned to",
+        "all": "Everyone",
+        "me": "Me",
+        "nobody": "Nobody",
+        "person": "A person",
+        "search": "Find a person",
+        "unreadOnly": "Unread only"
+      }
+    },
+    "channel": {
+      "email": "Email",
+      "whatsapp": "WhatsApp",
+      "messenger": "Messenger",
+      "instagram": "Instagram",
+      "widget": "Website chat",
+      "test": "Test channel"
+    },
+    "conversation": {
+      "notFound": "This lead is not there or you may not see it.",
+      "newMessages": "New messages",
+      "older": "Earlier messages",
+      "log": "Messages",
+      "empty": "No messages yet.",
+      "noText": "This message has no text.",
+      "senderNotConfirmed": "Sender not confirmed",
+      "senderNotConfirmedHint": "The sender's address could not be confirmed.",
+      "email": "Email",
+      "phone": "Phone",
+      "subject": "Subject: {{subject}}",
+      "author": {
+        "customer": "Customer",
+        "member": "A member",
+        "ai": "AI",
+        "system": "System"
+      },
+      "state": {
+        "label": "Status",
+        "open": "Open",
+        "pending": "Waiting",
+        "closed": "Closed"
+      },
+      "leadAssignedTo": "Lead assigned to",
+      "assignedTo": "Conversation assigned to",
+      "nobody": "Nobody",
+      "conflict": "Somebody else changed this. You see the new value now.",
+      "readOnlyRights": "You can see this but not change it. The person it belongs to, a manager or an administrator can."
+    },
+    "delivery": {
+      "stored": "Received",
+      "draft": "Draft",
+      "staged": "Being sent",
+      "queued": "Waiting to be sent",
+      "sending": "Being sent",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "failed": "Not sent",
+      "undelivered": "Not delivered",
+      "skipped": "Not sent"
+    },
+    "notSent": {
+      "title": "Not sent",
+      "general": "The message could not be sent. Try again later.",
+      "undelivered": "The message was sent, but it could not be delivered.",
+      "suppressed": "This address is on the do-not-contact list. Nothing was sent.",
+      "no_adapter": "This channel cannot send yet. Ask an administrator.",
+      "no_recipient": "There is no address to send to. Add one to the lead.",
+      "invalid_recipient": "The address is not valid. Correct it on the lead.",
+      "channel_gone": "This channel was removed. Answer on another one.",
+      "channel_disabled": "This channel is switched off. Ask an administrator.",
+      "channel_paused": "This channel stayed paused too long. Ask an administrator, then send again.",
+      "channel_unverified": "This mailbox was not confirmed. Ask an administrator.",
+      "secrets_unavailable": "The channel could not sign in. Ask an administrator to connect it again.",
+      "message_gone": "The message was deleted before it could be sent.",
+      "empty": "The message has no text. Write one and send it.",
+      "inbox_window_closed": "The customer wrote too long ago for a free message.",
+      "template_invalid": "The approved message could not be read. Choose it again.",
+      "send_failed": "The channel did not confirm this message, so it may have arrived. Check before you send it again.",
+      "takeover": "A colleague took over, so this was not sent.",
+      "opted_out": "The customer asked not to get messages."
+    },
+    "reply": {
+      "label": "Your answer",
+      "send": "Send",
+      "shortcut": "Ctrl or Cmd with Enter sends.",
+      "answerOn": "Answer on",
+      "choose": "Choose where to answer.",
+      "noRight": "You can read this but not answer. Ask an administrator.",
+      "cannotAnswer": "This conversation can no longer be answered. Choose another.",
+      "noConversation": "There is no conversation to answer yet.",
+      "sending": "Being sent",
+      "unknown": "Not known whether this was sent",
+      "repeat": "Try again",
+      "retry": "Send again",
+      "windowSoon": "You can answer freely until {{time}}.",
+      "windowClosedChat": "The customer has to write first. Then you can answer."
+    },
+    "templates": {
+      "title": "Approved messages",
+      "closed": "The customer wrote more than 24 hours ago. Send an approved message.",
+      "choose": "Choose a message.",
+      "search": "Search by name",
+      "none": "No message matches.",
+      "noApproved": "There is no approved message that can be sent from here. Ask an administrator.",
+      "unbound": "Approved messages are not set up yet. Ask an administrator.",
+      "cut": "Only the first 200 messages are shown.",
+      "noBody": "Only WhatsApp shows what this message says.",
+      "preview": "Preview",
+      "buttons": "Buttons: {{names}}",
+      "value": "Value for {{name}}",
+      "send": "Send",
+      "kept": "The text you typed is kept for later.",
+      "valueRequired": "Fill this in.",
+      "valueTooLong": "Use at most 1,024 characters.",
+      "valueLines": "Use one line, without long runs of spaces."
+    },
+    "ai": {
+      "badge": "AI",
+      "on": "The AI is on for this lead. It answers, or writes drafts for a member to send.",
+      "onAuto": "The AI is on for this lead. It can answer the customer by itself.",
+      "onDraft": "The AI is on for this lead. It writes drafts for a member to send.",
+      "paused": "The AI is paused for this lead.",
+      "pausedUntil": "The AI is paused for this lead until {{time}}.",
+      "pausedUntilReleased": "The AI is paused for this lead until someone gives it back.",
+      "off": "The AI is off here.",
+      "unread": "It could not be checked just now whether the AI is on for this lead.",
+      "takeOver": "Take over",
+      "takeOverUntilReleased": "Take over until I give it back",
+      "giveBack": "Give back",
+      "wholeLead": "This applies to the whole lead, on every channel.",
+      "stillPaused": "A colleague holds another conversation with this lead. The AI stays paused.",
+      "draft": "AI draft",
+      "editLabel": "Edit the draft",
+      "draftSend": "Send",
+      "draftEdit": "Edit",
+      "draftCancel": "Cancel",
+      "draftDiscard": "Discard",
+      "discardTitle": "Discard this draft?",
+      "discardText": "It will not be sent and cannot be brought back.",
+      "discardKeep": "Keep it",
+      "draftSent": "This draft was already sent.",
+      "draftReplaced": "The AI wrote a new draft instead.",
+      "draftDiscarded": "This draft was discarded.",
+      "editKept": "Your edited text is now in the answer box."
+    },
+    "files": {
+      "file": "File",
+      "download": "Download",
+      "open": "Open",
+      "checking": "This file is being checked.",
+      "blocked": "This file was blocked for safety.",
+      "failed": "This file could not be stored.",
+      "notReady": "This file is not ready yet. Try again in a moment.",
+      "notConfigured": "Files are not set up. Ask an administrator.",
+      "gone": "This file is not there anymore.",
+      "linkFailed": "The file could not be opened. Try again."
+    },
+    "error": {
+      "inbox_not_bound": "The inbox is not set up yet. Ask an administrator.",
+      "inbox_binding_stale": "The inbox setup no longer fits your data. Ask an administrator to connect it again.",
+      "inbox_no_channel": "This lead cannot be reached on that channel. Choose another.",
+      "required": "Write something first.",
+      "too_long": "The text is too long. Make it shorter.",
+      "inbox_send_limit": "This channel reached its limit for today. Try again tomorrow.",
+      "key_reused": "This message was not sent. Press Send again.",
+      "inbox_window_closed": "The customer wrote too long ago for a free message. Send an approved message.",
+      "inbox_window_closed_chat": "The customer wrote too long ago. You can answer when they write again.",
+      "inbox_template_not_approved": "This message is not approved. Choose another.",
+      "inbox_template_params": "Some values are missing or do not fit. Check them and send again.",
+      "inbox_template_channel": "Approved messages can be sent on WhatsApp only.",
+      "inbox_template_unbound": "Approved messages are not set up yet. Ask an administrator.",
+      "inbox_text_with_template": "Send either your text or an approved message, not both.",
+      "inbox_not_failed": "This message did not fail, so it cannot be sent again.",
+      "inbox_not_draft": "This draft is no longer waiting. Look at the conversation.",
+      "member_required": "A support session cannot answer. Ask a member of the workspace.",
+      "draft": "The draft changed meanwhile. Look at the conversation.",
+      "version": "Somebody else changed this. Look at the new value and try again.",
+      "FORBIDDEN": "You may not do this. Ask an administrator.",
+      "NOT_FOUND": "This is not there anymore, or you may not see it.",
+      "general": "That did not work. Try again.",
+      "no_answer": "No answer came, so it is not known whether this was done. Check before you try again.",
+      "RATE_LIMITED": "Too many requests. Try again in a moment.",
+      "TENANT_BUSY": {
+        "read": "The workspace is busy. Try again in a moment.",
+        "write": "The workspace is busy, so it is not known whether this was done. Check before you try again."
+      },
+      "SERVICE_UNAVAILABLE": {
+        "read": "The service is not reachable. Try again in a moment.",
+        "write": "The service did not answer, so it is not known whether this was done. Check before you try again."
+      },
+      "TENANT_MOVING": {
+        "read": "The workspace is being moved. Try again in a few minutes.",
+        "write": "The workspace is being moved, so it is not known whether this was done. Check again in a few minutes."
+      },
+      "QUOTA_EXCEEDED": "The limit of your plan is reached. Ask an administrator.",
+      "TENANT_READ_ONLY": "The workspace can only be read at the moment. Ask an administrator.",
+      "QUERY_LIMIT": {
+        "read": "There are too many records to look through in time. Ask an administrator.",
+        "write": "There are too many records to look through in time, so it is not known whether this was done. Ask an administrator."
+      },
+      "SIGNIN_REQUIRED": "Sign in again. What you typed stays.",
+      "TENANT_LOCKED": "This workspace is locked. Ask an administrator.",
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
+      "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
+      "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
+    }
+  },
+  "meetings": {
+    "loading": "Loading…",
+    "unavailable": "Meetings are not available here.",
+    "missingFields": "Something this view needs is not there. You may not see it, or it was changed: ask an administrator.",
+    "settings": {
+      "block": {
+        "label": "Label",
+        "bookingId": "Booking",
+        "recordValue": "Record id",
+        "recordVar": "Page variable"
+      },
+      "title": "Meeting hours",
+      "intro": "When customers can book a meeting.",
+      "save": "Save",
+      "saved": "Saved.",
+      "hours": {
+        "title": "Hours",
+        "closed": "Closed",
+        "from": "From",
+        "to": "To",
+        "add": "Add hours",
+        "remove": "Remove hours",
+        "copyAll": "Copy to all weekdays",
+        "intro": "The times of each day when a meeting can be booked."
+      },
+      "zone": {
+        "label": "Time zone",
+        "search": "Find a time zone",
+        "none": "No time zone matches."
+      },
+      "lengths": {
+        "title": "Lengths",
+        "meeting": "Meeting length (minutes)",
+        "step": "A new time every (minutes)",
+        "bufferBefore": "Free time before (minutes)",
+        "bufferAfter": "Free time after (minutes)",
+        "intro": "How long a meeting takes and the free time around it."
+      },
+      "limits": {
+        "title": "Limits",
+        "notice": "Shortest notice (hours)",
+        "ahead": "How far ahead (days)",
+        "perDay": "Most meetings a day",
+        "noLimit": "No limit",
+        "intro": "How soon and how far ahead customers can book."
+      },
+      "conflict": "Somebody else saved these settings. What you typed is kept.",
+      "loadNew": "Load the new values",
+      "notKnown": "It is not known whether this was saved. What you typed is kept.",
+      "forbidden": "You may not change these settings. Ask an administrator.",
+      "leave": {
+        "title": "Leave without saving?",
+        "text": "Your changes will be lost.",
+        "stay": "Stay",
+        "leave": "Leave"
+      },
+      "notSetUp": {
+        "text": "Meetings are not set up yet.",
+        "setUp": "Set up meetings",
+        "missing": "They cannot be set up yet, because something is missing:",
+        "schedule_type_missing": "The record type {{key}} is missing.",
+        "schedule_field_missing": "The field {{key}} is missing.",
+        "schedule_field_type": "The field {{key}} has the wrong type.",
+        "stale": "The setup of meetings no longer fits your data. Set it up again.",
+        "done": "Meetings are set up."
+      },
+      "problem": {
+        "timeZone": "Choose a time zone from the list.",
+        "time": "Enter a time like 09:00.",
+        "closeBeforeOpen": "The end must be after the start.",
+        "overlap": "These hours overlap. Change one of them.",
+        "tooManySpans": "Add hours at most four times a day.",
+        "step": "Use steps of {{step}}.",
+        "tooSmall": "Use at least {{min}}.",
+        "tooBig": "Use at most {{max}}.",
+        "whole": "Use a whole number.",
+        "required": "Fill this in."
+      },
+      "calendly": {
+        "title": "Calendly",
+        "intro": "Meetings booked in Calendly appear here.",
+        "connection": "Connection",
+        "none": "There is no Calendly connection yet.",
+        "add": "Add one in Settings, Connections",
+        "inactive": "The Calendly connection is switched off.",
+        "open": "Open Settings, Connections",
+        "noRight": "You may not see the connections. Ask an administrator.",
+        "connectorsOff": "Connections are not part of your plan.",
+        "connect": "Connect",
+        "connected": "Connected",
+        "disconnected": "Calendly is disconnected.",
+        "lastCheck": "Last check: {{time}}",
+        "lastGood": "Last check that worked: {{time}}",
+        "neverChecked": "Not checked yet.",
+        "lastError": "The last check failed. Disconnect and connect again if it stays.",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect Calendly?",
+        "disconnectText": "Meetings booked before stay.",
+        "keep": "Keep it",
+        "error": {
+          "schedule_calendly_connected": "Calendly is already connected. Disconnect it first.",
+          "schedule_calendly_call_failed": "Calendly did not answer, or did not accept this. Check the connection and try again.",
+          "secrets_unavailable": "The key of the connection cannot be read. Connect the account again in Connections.",
+          "feature_off": "Calendly is not part of your plan.",
+          "NOT_FOUND": "This connection is gone. Choose another.",
+          "general": "That did not work. Try again."
+        }
+      }
+    },
+    "noRight": "You may not see meetings. Ask an administrator.",
+    "loadFailed": "This could not be loaded. Try again.",
+    "tryAgain": "Try again",
+    "notSetUp": {
+      "title": "Meetings are not set up yet.",
+      "member": "Meetings are not set up yet. Ask an administrator.",
+      "admin": "Set them up under Meeting hours."
+    },
+    "hours": "Meeting hours",
+    "book": {
+      "button": "Book a meeting",
+      "title": "Book a meeting",
+      "leadTitle": "Meeting with {{name}}",
+      "day": "Day",
+      "time": "Time",
+      "nextFree": "Next free time",
+      "none": "No free time in the coming months.",
+      "noTimes": "No free time on this day. Choose another.",
+      "businessZone": "Times are in {{zone}}.",
+      "yourTime": "{{time}} your time",
+      "titleField": "Title",
+      "name": "Customer name",
+      "email": "Email",
+      "phone": "Phone",
+      "place": "Place",
+      "notes": "Notes",
+      "submit": "Book",
+      "close": "Close",
+      "booked": "Booked for {{day}} at {{time}}.",
+      "unknown": "It is not known whether this was booked.",
+      "notBooked": "The meeting was not booked. What you typed is kept.",
+      "repeat": "Try again",
+      "changedAfterUnknown": "Look at the list of meetings before you book again.",
+      "loadFailed": "Free times could not be loaded.",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "chooseTime": "Choose a day and a time."
+    },
+    "upcoming": {
+      "title": "Coming meetings",
+      "empty": "No meetings are coming up.",
+      "timesIn": "Times are in {{zone}}.",
+      "yourTime": "{{time}} your time",
+      "cancel": "Cancel meeting",
+      "cancelTitle": "Cancel this meeting?",
+      "cancelText": "{{title}} at {{time}}.",
+      "cancelCalendly": "It stays in Calendly. You must cancel it there too.",
+      "cancelNotTold": "This sends no message to the customer. Tell them yourself.",
+      "keep": "Keep it",
+      "gone": "This meeting was already gone.",
+      "origin": {
+        "member": "Booked by a member",
+        "ai": "Booked by the AI",
+        "calendly": "From Calendly"
+      },
+      "state": {
+        "held": "Reserved",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled"
+      },
+      "later": "Later meetings are in the calendar.",
+      "notFound": "This meeting is not there or you may not see it.",
+      "email": "Email",
+      "phone": "Phone",
+      "person": "Responsible: {{name}}",
+      "place": "Place",
+      "notes": "Notes"
+    },
+    "error": {
+      "schedule_not_bound": "Meetings are not set up yet. Ask an administrator.",
+      "schedule_binding_stale": "The setup of meetings no longer fits your data. Ask an administrator to set it up again.",
+      "schedule_slot_unavailable": "This time is not free anymore. Choose another.",
+      "schedule_day_full": "This day is full. Choose another day.",
+      "schedule_slot_taken": "Somebody else just took this time. Choose another.",
+      "invalid_format": "This does not have the right form. Correct it.",
+      "required": "Fill this in.",
+      "too_long": "This is too long. Make it shorter.",
+      "invalid_date": "This date is not valid. Choose another.",
+      "version": "Somebody else changed this meeting. Look at it and try again.",
+      "FORBIDDEN": "You may not book meetings. Ask an administrator.",
+      "cancelForbidden": "Only the person it belongs to, a manager or an administrator can cancel this meeting.",
+      "NOT_FOUND": "This meeting is not there anymore, or you may not see it.",
+      "general": "That did not work. Try again.",
+      "no_answer": "No answer came, so it is not known whether this was done. Check before you try again.",
+      "RATE_LIMITED": "Too many requests. Try again in a moment.",
+      "TENANT_BUSY": {
+        "read": "The workspace is busy. Try again in a moment.",
+        "write": "The workspace is busy, so it is not known whether this was done. Check before you try again."
+      },
+      "SERVICE_UNAVAILABLE": {
+        "read": "The service is not reachable. Try again in a moment.",
+        "write": "The service did not answer, so it is not known whether this was done. Check before you try again."
+      },
+      "TENANT_MOVING": {
+        "read": "The workspace is being moved. Try again in a few minutes.",
+        "write": "The workspace is being moved, so it is not known whether this was done. Check again in a few minutes."
+      },
+      "QUOTA_EXCEEDED": "The limit of your plan is reached. Ask an administrator.",
+      "TENANT_READ_ONLY": "The workspace can only be read at the moment. Ask an administrator.",
+      "QUERY_LIMIT": {
+        "read": "There are too many records to look through in time. Ask an administrator.",
+        "write": "There are too many records to look through in time, so it is not known whether this was done. Ask an administrator."
+      },
+      "SIGNIN_REQUIRED": "Sign in again. What you typed stays.",
+      "TENANT_LOCKED": "This workspace is locked. Ask an administrator.",
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
+      "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
+      "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
+    }
   },
   "origins": {
     "sources": {

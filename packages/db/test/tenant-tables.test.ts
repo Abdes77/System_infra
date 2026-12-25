@@ -119,6 +119,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // TAB1S03 adds the three tables of tests with real visitors or cases as `keep`: a test and who saw
   // which version are a record of what happened outside.
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
+  // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
+  // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
   // TADIS03 adds the six tables of leads and origins (`ads_lead_*`, `record_origins`), all `keep`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
@@ -126,15 +128,15 @@ describe('the kinds of design part 38, 2.4', () => {
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 70 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, TADI)', () => {
+  it('keeps the change log and the feed epoch, 71 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TADI)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(70);
+    expect(of('keep')).toHaveLength(71);
   });
 
-  it('has 56 restore, 68 keep, two counters, five transient and three guard', () => {
-    expect(of('restore')).toHaveLength(56);
+  it('has 58 restore, 69 keep, two counters, five transient and three guard', () => {
+    expect(of('restore')).toHaveLength(58);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(68);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(69);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
