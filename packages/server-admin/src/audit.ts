@@ -61,6 +61,12 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'changeSets.list',
   'changeSets.get',
   'changeSets.preview',
+  'automations.list',
+  'automations.tenantSwitches',
+  'automations.get',
+  'automations.versions',
+  'automations.differences',
+  'automations.events',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -161,7 +167,7 @@ export const REDACTED = '[redacted]';
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
  * to the builder help or to a playbook's research anything a person writes, and a playbook
- * document stays in its own table.
+ * document or the content of an automation's version stays in its own table.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
@@ -169,6 +175,7 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'templates.aiPropose': ['description'],
   'staff.playbooks.generate': ['description'],
   'staff.playbooks.edit': ['document'],
+  'automations.write': ['content'],
 };
 
 /**

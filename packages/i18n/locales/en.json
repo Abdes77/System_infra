@@ -2093,6 +2093,14 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "automations.read": {
+        "label": "Read automations",
+        "description": "See what the platform does by itself, its versions, what happened to them and the switches."
+      },
+      "automations.manage": {
+        "label": "Manage automations",
+        "description": "Write a version, put an earlier one back, and switch automations to the version of the code."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."

@@ -4,6 +4,17 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
+import {
+  automationsDifferences,
+  automationsEvents,
+  automationsGet,
+  automationsList,
+  automationsPutBack,
+  automationsSwitch,
+  automationsTenantSwitches,
+  automationsVersions,
+  automationsWrite,
+} from './automations.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import {
@@ -244,6 +255,17 @@ export const implemented: Tree = {
     get: changeSetsGet,
     preview: changeSetsPreview,
     apply: changeSetsApply,
+  },
+  automations: {
+    list: automationsList,
+    tenantSwitches: automationsTenantSwitches,
+    get: automationsGet,
+    versions: automationsVersions,
+    differences: automationsDifferences,
+    events: automationsEvents,
+    write: automationsWrite,
+    putBack: automationsPutBack,
+    switch: automationsSwitch,
   },
 };
 

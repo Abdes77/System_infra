@@ -5,6 +5,7 @@
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { automations } from './automations.ts';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
@@ -1802,5 +1803,6 @@ export const adminContract = {
   design,
   rollouts,
   changeSets,
+  automations,
 };
 export type AdminContract = typeof adminContract;

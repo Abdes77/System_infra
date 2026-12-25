@@ -314,6 +314,17 @@ describe('no record data in a staff answer', () => {
       'changeSets.get': { changeSetId: newId() },
       'changeSets.preview': { changeSetId: newId(), templateIds: [newId()] },
       'changeSets.apply': { changeSetId: newId(), templateIds: [newId()] },
+      // Automations are platform content; `tenantSwitches` names the tenant and its switches. Every
+      // write is refused: nobody has this automation.
+      'automations.list': undefined,
+      'automations.tenantSwitches': { tenantId },
+      'automations.get': { key: 'nr.no_such' },
+      'automations.versions': { key: 'nr.no_such' },
+      'automations.differences': { key: 'nr.no_such', number: 1 },
+      'automations.events': { limit: 5 },
+      'automations.write': { key: 'nr.no_such', basedOn: 1, content: {} },
+      'automations.putBack': { key: 'nr.no_such', number: 1, rev: 0, reason: 'sentinel test' },
+      'automations.switch': { scope: 'tenant', tenantId, key: 'nr.no_such', base: true, rev: 0 },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);

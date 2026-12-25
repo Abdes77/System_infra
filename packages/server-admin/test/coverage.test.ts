@@ -108,9 +108,11 @@ describe('the staff contract is served', () => {
 });
 
 describe('support is held to its permissions', () => {
-  it('the procedures outside its permissions are the write side', () => {
+  it('the procedures outside its permissions are the write side and the automations', () => {
     const refused = new Set(outsideSupport.map((p) => p.meta.permission));
     expect([...refused].sort()).toEqual([
+      'automations.manage',
+      'automations.read',
       'config.edit',
       'credits.manage',
       'design.manage',

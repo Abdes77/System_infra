@@ -18,11 +18,12 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts and changeSets', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts, changeSets and automations', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
         'audit',
+        'automations',
         'billingPolicies',
         'changeSets',
         'connectorTypes',
@@ -414,5 +415,72 @@ describe('the rollout and change set groups (T11ES04)', () => {
     expect(targets.safeParse({ rolloutId: 'r', state: 'rolled_back', wave: 0 }).success).toBe(true);
     expect(targets.safeParse({ rolloutId: 'r', state: 'done' }).success).toBe(false);
     expect(targets.safeParse({ rolloutId: 'r', wave: -1 }).success).toBe(false);
+  });
+});
+
+describe('the automations group (TSI1S10)', () => {
+  const KEY = 'knowledge.extract';
+
+  it('six reads need automations.read, three writes automations.manage, and only the owner holds them', () => {
+    const permissionOf = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('automations.'))
+        .map((p) => [p.path, p.meta]),
+    );
+    const needs = (permission: string) => ({ feature: 'admin.core', permission });
+    expect(permissionOf).toEqual({
+      'automations.list': needs('automations.read'),
+      'automations.tenantSwitches': needs('automations.read'),
+      'automations.get': needs('automations.read'),
+      'automations.versions': needs('automations.read'),
+      'automations.differences': needs('automations.read'),
+      'automations.events': needs('automations.read'),
+      'automations.write': needs('automations.manage'),
+      'automations.putBack': needs('automations.manage'),
+      'automations.switch': needs('automations.manage'),
+    });
+    for (const name of ['automations.read', 'automations.manage']) {
+      expect(STAFF_PERMISSIONS as readonly string[]).toContain(name);
+      expect(STAFF_ROLES.owner as readonly string[]).toContain(name);
+      expect(STAFF_ROLES.support as readonly string[]).not.toContain(name);
+    }
+  });
+
+  it('the lists take a limit of 1 to 100; numbers and `rev` stay within what the database holds', () => {
+    for (const list of [adminContract.automations.versions, adminContract.automations.events]) {
+      const input = inputOf(list);
+      expect(input.safeParse({ key: KEY, cursor: 'c', limit: 1 }).success).toBe(true);
+      expect(input.safeParse({ key: KEY, limit: 100 }).success).toBe(true);
+      expect(input.safeParse({ key: KEY, limit: 0 }).success).toBe(false);
+      expect(input.safeParse({ key: KEY, limit: 101 }).success).toBe(false);
+    }
+    expect(inputOf(adminContract.automations.events).safeParse({}).success).toBe(true);
+    const get = inputOf(adminContract.automations.get);
+    expect(get.safeParse({ key: KEY, number: 2 ** 31 - 1 }).success).toBe(true);
+    for (const number of [0, -1, 1.5, 2 ** 31]) {
+      expect(get.safeParse({ key: KEY, number }).success, String(number)).toBe(false);
+    }
+    const back = inputOf(adminContract.automations.putBack);
+    const input = { key: KEY, number: 1, rev: 0, reason: 'because' };
+    expect(back.safeParse(input).success).toBe(true);
+    expect(back.safeParse({ ...input, confirm: true }).success).toBe(true);
+    expect(back.safeParse({ ...input, rev: -1 }).success).toBe(false);
+    expect(back.safeParse({ ...input, rev: 2 ** 31 }).success).toBe(false);
+    const { reason: _, ...silent } = input;
+    expect(back.safeParse(silent).success).toBe(false);
+  });
+
+  it('write takes an object, and switch one of three scopes with the `rev` of its row', () => {
+    const write = inputOf(adminContract.automations.write);
+    expect(write.safeParse({ key: KEY, basedOn: 1, content: { any: 1 } }).success).toBe(true);
+    expect(write.safeParse({ key: KEY, basedOn: 1, content: 'text' }).success).toBe(false);
+    expect(write.safeParse({ key: KEY, basedOn: 1 }).success).toBe(false);
+    expect(write.safeParse({ key: KEY, content: {} }).success).toBe(false);
+    const change = inputOf(adminContract.automations.switch);
+    for (const scope of ['all', 'automation', 'tenant']) {
+      expect(change.safeParse({ scope, base: true, rev: 0 }).success, scope).toBe(true);
+    }
+    expect(change.safeParse({ scope: 'plan', base: true, rev: 0 }).success).toBe(false);
+    expect(change.safeParse({ scope: 'all', base: true }).success).toBe(false);
   });
 });

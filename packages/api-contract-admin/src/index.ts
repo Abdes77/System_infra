@@ -1,6 +1,26 @@
 // @erp/api-contract-admin: the staff contract (docs/ARCHITECTURE.md section 13) and the staff
 // roles. Staff only: never imported by the client app.
 export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-contract';
+export {
+  type AutomationDetail,
+  type AutomationEvent,
+  type AutomationPart,
+  type AutomationPartValue,
+  type AutomationSummary,
+  type AutomationSwitch,
+  type AutomationVersion,
+  type AutomationVersionHead,
+  automationDetailSchema,
+  automationEventSchema,
+  automationFigureSchema,
+  automationLimitSchema,
+  automationPartSchema,
+  automationPartValueSchema,
+  automationSummarySchema,
+  automationSwitchSchema,
+  automationVersionHeadSchema,
+  automationVersionSchema,
+} from './automations.ts';
 export { permissionProblems } from './check.ts';
 export {
   type AdminContract,
