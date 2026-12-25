@@ -1,7 +1,14 @@
 // The access policy from roles and rules (docs/contracts/permissions.md §2). Pure: no I/O, no
 // clock, the arguments are not changed. Safe for the browser.
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { AccessBranch, AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
+import {
+  type AccessBranch,
+  type AccessPolicy,
+  type AccessRule,
+  BRANCH_ACTIONS,
+  type BranchAction,
+  type TypePolicy,
+} from '@erp/records/model';
 import {
   CONFIG_GRANT_KEYS,
   EXPORT_ACTION,
@@ -73,27 +80,46 @@ function attributesOf(user: PolicyUser): RoleAttributes | null {
   return attrs as unknown as RoleAttributes;
 }
 
+/** One entry of a role action's `via`: its field and, when it names one, what it asks of the target. */
+interface ViaEntry {
+  field: string;
+  action?: BranchAction;
+}
+
+/** Whether `action` is one a link-rule branch may name (`BRANCH_ACTIONS`). */
+const isBranchAction = (action: unknown): action is BranchAction =>
+  (BRANCH_ACTIONS as readonly unknown[]).includes(action);
+
 /**
- * The fields of a role action's `via` (permissions.md §1.3; design part 12, 2.9, 2.10):
+ * The entries of a role action's `via` (permissions.md §1.3; design part 12, 2.9, 2.10):
  * `undefined` when it has none, `null` when it is malformed. Well formed is a list of 1 to 20
- * entries, each exactly `{ field }` with a non-empty string; the object form `{ field }` of
- * design 2.9 is not accepted. A malformed `via` never allows (fail closed, like a broken condition).
+ * entries, each `{ field }` with a non-empty string, or `{ field, action }` with `action` one of
+ * `BRANCH_ACTIONS`; the object form `{ field }` of design 2.9 is not accepted. An entry without
+ * `action` is kept without one, so a rule written before the member existed gives the policy it
+ * always gave. A malformed `via` never allows (fail closed, like a broken condition): an entry
+ * with any other member, or an action nobody knows, is never read as the weaker `read`.
  */
-function viaFields(r: Record<string, unknown>): string[] | null | undefined {
+function viaEntries(r: Record<string, unknown>): ViaEntry[] | null | undefined {
   if (!has(r, 'via')) return undefined;
   const via: unknown = r.via;
   if (!Array.isArray(via) || via.length < 1 || via.length > VIA_BRANCHES_MAX) return null;
-  const fields: string[] = [];
+  const entries: ViaEntry[] = [];
   for (let i = 0; i < via.length; i++) {
     const entry: unknown = via[i];
     if (!isObject(entry) || Array.isArray(entry)) return null;
     const keys = Reflect.ownKeys(entry);
-    if (keys.length !== 1 || keys[0] !== 'field') return null;
+    if (!keys.includes('field') || keys.some((k) => k !== 'field' && k !== 'action')) return null;
     const field: unknown = entry.field;
     if (typeof field !== 'string' || field === '') return null;
-    fields.push(field);
+    if (!keys.includes('action')) {
+      entries.push({ field });
+      continue;
+    }
+    const action: unknown = entry.action;
+    if (!isBranchAction(action)) return null;
+    entries.push({ field, action });
   }
-  return fields;
+  return entries;
 }
 
 /**
@@ -130,15 +156,15 @@ function effect(rule: TypeRule, action: RuleAction, attrs: RoleAttributes | null
 /** What one role's action rule `r` (one of the four, or a named action) allows; see `effect`. */
 function effectOf(r: unknown, attrs: RoleAttributes | null): Effect {
   if (!isObject(r) || r.allow !== true) return null;
-  const via = viaFields(r);
+  const via = viaEntries(r);
   if (via === null) return null;
   const when = conditionOf(r, attrs);
   if (when === null) return null;
   if (via === undefined) return when;
   return {
     kind: 'via',
-    branches: via.map((field) =>
-      when === 'all' ? { field } : { field, when: structuredClone(when) },
+    branches: via.map((entry) =>
+      when === 'all' ? { ...entry } : { ...entry, when: structuredClone(when) },
     ),
   };
 }
@@ -174,8 +200,8 @@ function union(allowing: Plain[]): AccessRule {
  * Union of the effects of several roles for one action (§2.2; design part 12, 2.10). `effects`
  * are in role-id order. Roles without `via` combine as `union`; an unconditional one absorbs
  * everything. The branches of the roles with `via` follow in role order, then in their order in
- * the role, each equal branch (same field, same canonical `when`) once; more than 20 refuse the
- * action. With branches the rule always has `when`: the union of the plain conditions, or the
+ * the role, each equal branch (same field, same canonical `when`, same action) once; more than 20
+ * refuse the action. With branches the rule always has `when`: the union of the plain conditions, or the
  * false condition when no plain role allows. A refused union refuses the action (fail closed).
  */
 function combine(effects: Effect[]): AccessRule {
@@ -189,8 +215,10 @@ function combine(effects: Effect[]): AccessRule {
       continue;
     }
     for (const branch of e.branches) {
-      // `when` is the output of `parseExpr`, so its JSON is canonical.
-      const key = JSON.stringify([branch.field, branch.when ?? null]);
+      // `when` is the output of `parseExpr`, so its JSON is canonical. The action is part of the
+      // key: "may read the target" and "may update the target" are two branches. An absent action
+      // and `read` are the same branch (the first one met is kept as it was written).
+      const key = JSON.stringify([branch.field, branch.when ?? null, branch.action ?? 'read']);
       if (seen.has(key)) continue;
       seen.add(key);
       branches.push(branch);
@@ -526,7 +554,8 @@ export function intersectPolicies(a: AccessPolicy, b: AccessPolicy): AccessPolic
 /**
  * A rule as `actionPolicy` keeps it, every object new: its `when` after `parseExpr` (a rule with
  * `via` and no `when` gets the false condition, fail closed), its branches checked (a list of at
- * most 20 `{ field, when? }`, each `when` after `parseExpr`). Throws on anything else.
+ * most 20 `{ field, when?, action? }`, each `when` after `parseExpr`, each `action` one of
+ * `BRANCH_ACTIONS`). Throws on anything else.
  */
 function checkedRule(rule: AccessRule): AccessRule {
   if (rule.allow !== true) return { allow: false };
@@ -540,9 +569,14 @@ function checkedRule(rule: AccessRule): AccessRule {
       if (!isObject(branch) || typeof branch.field !== 'string' || branch.field === '') {
         throw new Error('via');
       }
-      return branch.when === undefined
-        ? { field: branch.field }
-        : { field: branch.field, when: parseExpr(branch.when) };
+      const out: AccessBranch = { field: branch.field };
+      if (branch.when !== undefined) out.when = parseExpr(branch.when);
+      // The action is kept, never dropped: a branch without it would ask less of the target.
+      if (has(branch, 'action')) {
+        if (!isBranchAction(branch.action)) throw new Error('via');
+        out.action = branch.action;
+      }
+      return out;
     });
   }
   return out;

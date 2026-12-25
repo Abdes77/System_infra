@@ -40,6 +40,8 @@ const state: Readonly<Record<string, string>> = {
   'src/inbox/times.tsx': 'let timer: ReturnType<typeof setInterval> | undefined;',
   // Tells two refusals with the same words apart: counted when one is shown.
   'src/blocks/inboxConversation/reply-context.ts': 'let count = 0;',
+  // Who reads the class of a unit: set by a call of `setPanelClassReader` at start, not by the import.
+  'src/panels.ts': 'let classReader: PanelClassReader | null = null;',
 };
 const effectsIn = (file: string, source: string) =>
   effects(source).filter((line) => line !== state[file]);

@@ -34,6 +34,8 @@ type ThreatRow =
   | 'CF-10'
   | 'CF-TS6A-1'
   | 'CF-TS6C-1'
+  | 'CF-TS6C-2'
+  | 'CF-TS6C-3'
   | 'CF-TPO1-1'
   | 'CF-TPO1-2'
   | 'CF-TPO1-3'
@@ -91,6 +93,7 @@ const SURFACE: Record<string, Surface> = {
   auth_subscription_by_stripe_id: at('CF-3', 'recommended'),
   auth_subscription_seats: at('CF-3', 'recommended'),
   auth_customer_of_tenant: at('CF-3', 'recommended'),
+  billing_subscription_ids: at('CF-3', 'recommended'),
   auth_verification_by_identifier: at('CF-3', 'recommended'),
   auth_verification_get: at('CF-3', 'recommended'),
   // CF-4: the rows those keys reach, changed in any tenant.
@@ -123,6 +126,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7: billing, signup and provisioning state of any tenant.
   billing_set_past_due: at('CF-7', 'recommended'),
   billing_event_once: at('CF-7', 'recommended'),
+  billing_event_begin: at('CF-7', 'recommended'),
+  billing_event_finish: at('CF-7', 'recommended'),
+  billing_event_release: at('CF-7', 'recommended'),
   // CF-7 too: what a company paid (track TAB2, migration 4312; pg_temp last): rows written once,
   // for the company the database finds by the Stripe subscription id the webhook passes.
   revenue_put: at('CF-7', 'recommended'),
@@ -250,6 +256,8 @@ const SURFACE: Record<string, Surface> = {
   signin_handoff_create: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
+  // Closes the open invitations of one address in the named tenant (migration 3744; pg_temp last).
+  signin_invitations_close: at('CF-10'),
   // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),
@@ -271,6 +279,12 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the payment accounts of track TWS9 (migration 4530; pg_temp last), read, bound and
+  // set by the tenant id the server passes; found by the provider's account id alone.
+  payment_account_get: at('CF-8'),
+  payment_account_find: at('CF-8'),
+  payment_account_put: at('CF-8'),
+  payment_account_set: at('CF-8'),
   // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
   // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
   // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing
@@ -298,6 +312,13 @@ const SURFACE: Record<string, Surface> = {
   ads_hold_put: at('CF-8'),
   ads_hold_clear: at('CF-8'),
   ads_alarm_note: at('CF-8'),
+  // CF-8 too: that a vendor refused our own OAuth client (migration 3742; pg_temp last), one row per
+  // connector type, of no tenant; it answers nothing.
+  oauth_client_refusal_note: at('CF-8'),
+  // And what refreshes came to per connector type (migration 3743; pg_temp last), of no tenant: a
+  // note that answers nothing, and a time.
+  oauth_refresh_outcome_note: at('CF-8'),
+  oauth_refreshed_at: at('CF-8'),
   // CF-8 too: our manager credential at each advertising platform (migration 4101; pg_temp last), a
   // row of no tenant: read sealed, leased, stored under the lease's id.
   ads_manager_get: at('CF-8'),

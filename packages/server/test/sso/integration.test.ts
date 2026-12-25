@@ -59,10 +59,12 @@ const LEADS = 'Team leads';
 interface Person {
   sub: string;
   email: string;
+  emailVerified: boolean;
 }
 const person = (name: string): Person => ({
   sub: unique('sub'),
   email: `${name}.${unique('p')}@${domain}`,
+  emailVerified: true,
 });
 const [anna, bo] = [person('anna'), person('bo')];
 
@@ -467,7 +469,7 @@ describe('the seams between sign-on and the directory', () => {
   it('a renamed person whose account is in a domain the company gave up is refused, no code mailed', async () => {
     const former = `${unique('former')}.test`;
     await verifyDomain(w, former);
-    const before = { sub: unique('sub'), email: `${unique('p')}@${former}` };
+    const before = { ...person('before'), email: `${unique('p')}@${former}` };
     await withMore(before);
     everyone.pop();
     const after = person('moved');

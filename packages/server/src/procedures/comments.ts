@@ -56,6 +56,7 @@ function callerOf(context: RequestContext): CommentCaller {
   return {
     db: t.db,
     store: t.store,
+    access: { schema: t.schema, policy: t.policy },
     actor: t.actor,
     features: t.features,
     lang: headerLocale(t.headers) ?? 'en',

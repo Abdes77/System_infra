@@ -6,6 +6,7 @@ import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsManager,
   BillingAdvance,
+  BillingEventClaim,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
@@ -36,6 +37,7 @@ import type {
   MeterDue,
   MeterMetric,
   OAuthState,
+  PaymentAccountRow,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
@@ -83,6 +85,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'ACCOUNT_TAKEN',
   'SIGNUP_NOT_STARTED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
@@ -334,6 +337,15 @@ const oauthStateOf = (r: Row): OAuthState => ({
   tenantId: r.tenant_id as string,
   connectionId: r.connection_id as string,
   codeVerifierBox: r.code_verifier_box as JsonObject,
+});
+
+/** A row of `payment_account_get` or `payment_account_put`. */
+const paymentAccountOf = (r: Row): PaymentAccountRow => ({
+  provider: r.provider as PaymentAccountRow['provider'],
+  accountId: r.account_id as string,
+  state: r.state as PaymentAccountRow['state'],
+  checkedAt: r.checked_at as Date,
+  updatedAt: r.updated_at as Date,
 });
 
 /** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
@@ -692,6 +704,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_event_begin(eventId, token) {
+      const r = await first(
+        'select platform_api.billing_event_begin($1::text, $2::uuid) as claim',
+        [eventId, token],
+      );
+      return (r as Row).claim as BillingEventClaim;
+    },
+    async billing_event_finish(eventId, token) {
+      const r = await first('select platform_api.billing_event_finish($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
+    },
+    async billing_event_release(eventId, token) {
+      const r = await first('select platform_api.billing_event_release($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
     },
     async revenue_put(entries) {
       const batch = entries.map((e) => ({
@@ -1261,6 +1294,41 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
     },
+    async payment_account_get(tenantId) {
+      const r = await first('select * from platform_api.payment_account_get($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        ...paymentAccountOf(r),
+        accounts: r.accounts as number,
+        askedAt: r.asked_at as Date,
+      };
+    },
+    async payment_account_find(accountId) {
+      const r = await first('select * from platform_api.payment_account_find($1::text)', [
+        accountId,
+      ]);
+      if (!r) return null;
+      return {
+        tenantId: r.tenant_id as string,
+        state: r.state as PaymentAccountRow['state'],
+        updatedAt: r.updated_at as Date,
+      };
+    },
+    async payment_account_put(tenantId, provider, accountId) {
+      const r = await first(
+        'select * from platform_api.payment_account_put($1::uuid, $2::text, $3::text)',
+        [tenantId, provider, accountId],
+      );
+      return paymentAccountOf(r as Row);
+    },
+    async payment_account_set(tenantId, accountId, state, askedAt) {
+      const r = await first(
+        `select platform_api.payment_account_set($1::uuid, $2::text, $3::text, $4::timestamptz)
+           as stored`,
+        [tenantId, accountId, state, askedAt],
+      );
+      return (r as Row).stored as boolean;
+    },
     async databases_list() {
       const result = await rows('select * from platform_api.databases_list()');
       return result.map((r) => ({
@@ -1367,6 +1435,22 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
         code,
       ]);
+    },
+    async oauth_client_refusal_note(connector, code) {
+      await rows('select platform_api.oauth_client_refusal_note($1::text, $2::text)', [
+        connector,
+        code,
+      ]);
+    },
+    async oauth_refresh_outcome_note(connector, outcome) {
+      await rows('select platform_api.oauth_refresh_outcome_note($1::text, $2::text)', [
+        connector,
+        outcome,
+      ]);
+    },
+    async oauth_refreshed_at(connector) {
+      const r = await first('select platform_api.oauth_refreshed_at($1::text) as at', [connector]);
+      return r?.at ? new Date(r.at as Date | string) : null;
     },
     async ads_manager_get(platform) {
       const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);

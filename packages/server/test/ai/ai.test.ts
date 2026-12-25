@@ -8,6 +8,7 @@ import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
+import { APICallError } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
@@ -16,6 +17,7 @@ import {
   setMockFixtures,
 } from '../../src/adapters/model.ts';
 import {
+  CONVERSE_TIME_MS,
   countDaily,
   DEFAULT_DAILY_REQUESTS,
   LIST_LIMIT,
@@ -483,6 +485,74 @@ describe('a declined question and an unreachable provider (T13CS02)', () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('a model turn that fails after one that was paid (chain F, repairs 13)', () => {
+  const metric = (name: string) =>
+    usage
+      .filter((u) => u.tenantId === ws.tenantId && u.metric === name)
+      .reduce((n, u) => n + u.value, 0);
+  /** Asks a question whose second model turn throws `error`, `afterMs` of the clock later. */
+  async function failingSecond(error: unknown, afterMs = 0) {
+    const real = turns.getMockImplementation();
+    if (!real) throw new Error('test: the model spy has no implementation');
+    const now = performance.now.bind(performance);
+    let jump = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + jump);
+    turns.mockImplementation(async (input) => {
+      if (turns.mock.calls.length < 2) return real(input);
+      jump = afterMs;
+      throw error;
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      return { res: await ask(ws.members.admin, 'How many deals do we have?') };
+    } finally {
+      turns.mockImplementation(real);
+      log.mockRestore();
+      clock.mockRestore();
+    }
+  }
+  const refusal = (statusCode: number, message: string) =>
+    new APICallError({
+      message,
+      url: 'https://provider.test/v1/messages',
+      requestBodyValues: {},
+      statusCode,
+    });
+  /** The first turn is written, as one request. */
+  const paidOnce = () => {
+    expect(metric('ai_requests')).toBe(1);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_tokens')).toBe(metric('ai_input_tokens') + metric('ai_output_tokens'));
+  };
+
+  it('answers step_limit when the request got too large for the model', async () => {
+    const { res } = await failingSecond(refusal(400, 'prompt is too long: 210000 tokens'));
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ answer: '', stopped: 'step_limit', steps: 1 });
+    paidOnce();
+    // The provider refused it before any work: nothing is missing in the figures.
+    expect(metric('ai_turns_unmetered')).toBe(0);
+  });
+
+  it('leaves any other refused request a 500, with the paid turn written', async () => {
+    const { res } = await failingSecond(refusal(401, 'invalid x-api-key'));
+    expect(res.status).toBe(500);
+    paidOnce();
+  });
+
+  it('ends in its time as step_limit, and counts the turn whose cost nobody told', async () => {
+    const stop = new DOMException('the turn timed out', 'TimeoutError');
+    const { res } = await failingSecond(stop, CONVERSE_TIME_MS);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ answer: '', stopped: 'step_limit', steps: 1 });
+    const given = inputs().map((i) => i.timeoutMs ?? Number.NaN);
+    expect(given[0]).toBeGreaterThan(0);
+    expect(given[0]).toBeLessThanOrEqual(CONVERSE_TIME_MS);
+    paidOnce();
+    expect(metric('ai_turns_unmetered')).toBe(1);
   });
 });
 

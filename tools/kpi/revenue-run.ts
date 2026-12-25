@@ -52,7 +52,7 @@ class CutOff extends Error {
 
 /**
  * The platform, whose `write`-th write from `arm()` on throws, once: before it was made, or after (the
- * answer was lost). The three functions here are those the webhook writes with.
+ * answer was lost). The functions here are those the webhook writes with.
  */
 export function cutting(platform: PlatformApi, write: number, isAfter: boolean) {
   let left: number | null = null;
@@ -66,7 +66,8 @@ export function cutting(platform: PlatformApi, write: number, isAfter: boolean) 
   const wrapped: PlatformApi = {
     ...platform,
     revenue_put: (rows) => cut(() => platform.revenue_put(rows)),
-    billing_event_once: (id) => cut(() => platform.billing_event_once(id)),
+    billing_event_begin: (id, token) => cut(() => platform.billing_event_begin(id, token)),
+    billing_event_finish: (id, token) => cut(() => platform.billing_event_finish(id, token)),
     billing_set_past_due: (tenant, since) =>
       cut(() => platform.billing_set_past_due(tenant, since)),
   };
@@ -215,7 +216,7 @@ async function play(seed: number, isCut: boolean): Promise<Played> {
     const queue = [...history.deliveries];
     const places = queue.flatMap((d, i) => (isMoney(d) ? [i] : []));
     // One of the next three writes from a delivery of the first half on. Each such delivery writes at least
-    // once (it marks its event), so with fewer left than three the write is one of the first.
+    // once (it takes and records its event), so with fewer left than three the write is one of the first.
     const place = random.below(Math.ceil(places.length / 2));
     const armAt = isCut ? places[place] : undefined;
     const write = random.between(1, Math.min(3, places.length - place));
@@ -254,6 +255,14 @@ async function play(seed: number, isCut: boolean): Promise<Played> {
         }
         if (cut.made() && !wasMade) {
           played.cut = true;
+          // It comes again later than the 300 seconds that a cut-off run holds its event for.
+          await withConn('migrator', 'platform', (c) =>
+            c.query(
+              `update platform.billing_event_claims
+                  set claimed_at = claimed_at - interval '301 seconds' where event_id = $1`,
+              [event.id],
+            ),
+          );
           // Stripe sends it again after some other deliveries, or the daily reading has to find it.
           if (random.chance(50)) queue.splice(random.below(4), 0, next);
         } else {

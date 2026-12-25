@@ -562,6 +562,7 @@ describe('signin start', () => {
       db: getTenantDb(main.tenantId),
       requestId: 'p-send-fails',
       email,
+      network: null,
       minMs: 0,
       sleep: async () => {},
       send: async (input) => {
@@ -1279,6 +1280,7 @@ describe('attacks on what a challenge id tells', () => {
             db,
             requestId: 'p-challenge-ids',
             email,
+            network: null,
             minMs: 0,
             sleep: async () => {},
             send: async () => {},

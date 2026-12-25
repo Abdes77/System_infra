@@ -15,7 +15,8 @@ import {
   normalText,
   rulesOf,
 } from '../src/index.ts';
-import { aiLineDue } from '../src/text.ts';
+import { aiLineDue, MANY_MARKS } from '../src/text.ts';
+import { readsOf } from './reads.ts';
 
 const weights: { text: string; weight: number; exact: boolean }[] = JSON.parse(
   readFileSync(new URL('./x-weights.json', import.meta.url), 'utf8'),
@@ -100,6 +101,124 @@ describe('normalText', () => {
   it('composes before a run of marks longer than any language writes', () => {
     const marks = '\u0301'.repeat(1000);
     expect(normalText(`a e${marks} e\u0301`)).toBe(`a é${marks.slice(1)} é`);
+  });
+});
+
+describe('a run of 256 marks', () => {
+  /** What `MANY_MARKS` was: the same answer, but it begins anew at each mark of a shorter run. */
+  const FROM_ANY_MARK = /\p{M}{256}/u;
+  const MARK = '\u0301';
+  /** A mark outside the basic plane, and its halves. */
+  const FAR_MARK = '\u{1D165}';
+  const [HIGH, LOW] = ['\uD834', '\uDD65'];
+  const run = (count: number, mark = MARK) => mark.repeat(count);
+
+  const cases: [name: string, text: string, isThere: boolean][] = [
+    ['no text', '', false],
+    ...[255, 256, 257].flatMap((count): typeof cases => [
+      [`${count} alone`, run(count), count > 255],
+      [`${count} at the start`, `${run(count)}ab`, count > 255],
+      [`${count} in the middle`, `ab${run(count)}cd`, count > 255],
+      [`${count} at the end`, `ab${run(count)}`, count > 255],
+      [`${count} behind a shorter run`, `a${run(200)}b${run(count)}c`, count > 255],
+      [`${count} outside the basic plane`, `a${run(count, FAR_MARK)}b`, count > 255],
+      [`${count} outside the basic plane at the start`, run(count, FAR_MARK), count > 255],
+      [`${count} behind a sign outside the basic plane`, `😀${run(count)}`, count > 255],
+      [`${count} behind a lone high half`, `${HIGH}${run(count)}`, count > 255],
+      [`${count} behind a lone low half`, `a${LOW}${run(count)}`, count > 255],
+      ...['\n', '\r', '\r\n', '\u2028', '\u2029'].map((end): (typeof cases)[number] => [
+        `${count} behind the line break ${JSON.stringify(end)}`,
+        `a${end}${run(count)}`,
+        count > 255,
+      ]),
+    ]),
+    ['two runs of 200 with a sign between', `a${run(200)}b${run(200)}c`, false],
+    ['two runs of 200 with a line break between', `${run(200)}\n${run(200)}`, false],
+    ['two runs of 200 with a lone half between', `${run(200)}${HIGH}${run(200)}`, false],
+    ['two kinds of marks in one run', `a${run(128)}${run(128, FAR_MARK)}`, true],
+    ['two halves that make the 256th mark', `a${run(255)}${HIGH}${LOW}`, true],
+  ];
+
+  it.each(cases)('is found as before: %s', (_name, text, isThere) => {
+    expect(FROM_ANY_MARK.test(text)).toBe(isThere);
+    expect(MANY_MARKS.test(text)).toBe(isThere);
+  });
+
+  const signs = fc.oneof(
+    fc.constantFrom('a', ' ', '\n', '\r', '\u2028', 'é', '日', '😀', HIGH, LOW, MARK, FAR_MARK),
+    fc
+      .record({
+        count: fc.constantFrom(2, 56, 127, 128, 200, 254, 255, 256, 257),
+        mark: fc.constantFrom(MARK, FAR_MARK, '\u0903', '\u20DD', '\uFE0F'),
+      })
+      .map(({ count, mark }) => run(count, mark)),
+  );
+  const texts = fc.array(signs, { maxLength: 12 }).map((all) => all.join(''));
+
+  it('is found as before in generated texts', async () => {
+    let there = 0;
+    await fc.assert(
+      fc.property(texts, (text) => {
+        const isThere = FROM_ANY_MARK.test(text);
+        if (isThere) there += 1;
+        expect(MANY_MARKS.test(text)).toBe(isThere);
+      }),
+      { numRuns: 2000 },
+    );
+    // Both answers came often enough for the comparison to say something.
+    expect(there).toBeGreaterThan(200);
+    expect(there).toBeLessThan(1800);
+  });
+
+  // The work is counted and not timed: each sign is looked at once as a beginning, once as a part of
+  // its run, and once as the end of the run before it.
+  const most = (text: string) => 3 * [...text].length;
+  const slow: [name: string, text: string][] = [
+    ['runs of 255', `a${run(255)}`.repeat(40)],
+    ['runs of 255 outside the basic plane', `a${run(255, FAR_MARK)}`.repeat(40)],
+    ['runs of 255, the first at the start', `${run(255)}a`.repeat(40)],
+    ['runs of 100', `a${run(100)}`.repeat(100)],
+    ['single marks', `a${MARK}`.repeat(5000)],
+    ['no marks', 'a'.repeat(10_000)],
+  ];
+
+  it.each(slow)('is looked for with at most three reads a sign: %s', (_name, text) => {
+    const { found, reads } = readsOf(MANY_MARKS, text);
+    expect(found).toBe(false);
+    expect(reads).toBeLessThanOrEqual(most(text));
+  });
+
+  it('is looked for with at most three reads a sign in generated texts', async () => {
+    await fc.assert(
+      fc.property(texts, (text) => {
+        const { found, reads } = readsOf(MANY_MARKS, text);
+        expect(found).toBe(MANY_MARKS.test(text));
+        expect(reads).toBeLessThanOrEqual(most(text));
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it('is counted by a count that sees the fault', () => {
+    const text = `a${run(255)}`.repeat(40);
+    // At `a` one read; at the mark with k marks from it to the end of its run k, and the `a` behind
+    // the run, which the last run does not have.
+    expect(readsOf(FROM_ANY_MARK, text)).toEqual({
+      found: false,
+      reads: 40 * (1 + (255 * 256) / 2 + 255) - 255,
+    });
+    for (const other of [
+      /\p{M}+?/u,
+      /\p{M}{2,}/u,
+      /\p{L}{2}/u,
+      /(?=\p{M})/u,
+      /\uD834\uDD65/u,
+      /a/u,
+      new RegExp(MANY_MARKS.source),
+    ]) {
+      expect(() => readsOf(other, text)).toThrow('not counted');
+    }
+    expect(() => readsOf(/\p{M}/gu, text)).toThrow('not counted');
   });
 });
 

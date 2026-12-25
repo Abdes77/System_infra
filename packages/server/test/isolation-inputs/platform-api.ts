@@ -330,6 +330,29 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
+  // The same ids, taken for a run, finished and released (migration 0647): global too. The
+  // token is the run's own, of no tenant.
+  billing_event_begin: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_finish: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_release: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
   // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
   // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
   // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
@@ -836,6 +859,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The Stripe ids of a tenant's subscriptions (migration 0648), keyed as the two above.
+  billing_subscription_ids: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 20 },
+    ],
+  },
   // Tenant mail (T09CS01). The world plants for each tenant the verified sending domain
   // `k1-<subdomain>.example.test` and the noted send `k1-send-<tenant id>` (of its record).
   // The reading functions trust the tenant id, as tenant_runtime does (tenancy.md §3), and the
@@ -1215,6 +1245,14 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.ownerEmail },
     ],
   },
+  // The one that closes those invitations (migration 3744) trusts the server with the tenant id the
+  // same way; A's owner holds no invitation in B, so nothing of B changes.
+  signin_invitations_close: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.ownerEmail },
+    ],
+  },
   // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
   // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
   // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always
@@ -1351,6 +1389,59 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
+  // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
+  // names no tenant answers nothing.
+  payment_account_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The signed event of the provider names the account alone, so B's account answers B's tenant id,
+  // the account's state and its time, like `inbox_route_find`; an id that is no account answers
+  // nothing.
+  payment_account_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', 'tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['paymentAccountId'],
+  },
+  // With B's tenant id and A's account, or A's tenant id and B's account, the call is
+  // ACCOUNT_TAKEN and neither row moves; an id of B that names no tenant is TENANT_NOT_FOUND, and
+  // one in place of the account is refused by the table (23514).
+  payment_account_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'stripe' },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+    ],
+  },
+  // `closed` is the state that wins whatever the time, so it is the one an attack would use: with
+  // one id of B and one of A the answer is false and B's row stays `ready`.
+  payment_account_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'closed' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
   // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
   // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
   // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
@@ -1441,6 +1532,41 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'amazon' },
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => 'wrong_account' },
+    ],
+  },
+  // That a vendor refused our own OAuth client (migration 3742): one row per connector type, of no
+  // tenant. The id rides in the connector's name, which its check then refuses: nothing is written.
+  oauth_client_refusal_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'oauth_invalid_client' },
+    ],
+  },
+  // What refreshes came to per connector type (migration 3743), of no tenant: as above.
+  oauth_refresh_outcome_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refreshed' },
+    ],
+  },
+  oauth_refreshed_at: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
     ],
   },
   // Our manager credential at each advertising platform (TADHS07): one row per platform, of no

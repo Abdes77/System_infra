@@ -34,6 +34,8 @@ const KEYS = [
   'google_calendar',
   'microsoft_calendar',
   'pipedrive',
+  'monday',
+  'notion',
   ...ADS,
   ...SOCIAL,
 ];

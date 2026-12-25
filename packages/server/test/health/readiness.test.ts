@@ -16,6 +16,7 @@ const good: ReadinessFacts = {
   deadJobs: 0,
   missingConfiguration: [],
   signInWithoutAddress: false,
+  missingMailSettings: [],
 };
 const verdict = (over: Partial<ReadinessFacts>) => readinessVerdict({ ...good, ...over });
 
@@ -32,6 +33,7 @@ describe('readiness verdict', () => {
     ['jobs-dead', { deadJobs: 51 }],
     ['configuration-missing', { missingConfiguration: ['DATABASE_URL'] }],
     ['client-address-missing', { signInWithoutAddress: true }],
+    ['mail-missing', { missingMailSettings: ['RESEND_API_KEY'] }],
   ] as const)('a failing fact alone gives %s', (code, over) => {
     expect(verdict(over)).toEqual({ ready: false, codes: [code] });
   });
@@ -44,7 +46,14 @@ describe('readiness verdict', () => {
   });
 
   it('gives no code for null facts', () => {
-    expect(verdict({ migrationsPending: null, queueLagSeconds: null, deadJobs: null })).toEqual({
+    expect(
+      verdict({
+        migrationsPending: null,
+        queueLagSeconds: null,
+        deadJobs: null,
+        missingMailSettings: null,
+      }),
+    ).toEqual({
       ready: true,
       codes: [],
     });
@@ -58,6 +67,7 @@ describe('readiness verdict', () => {
       deadJobs: 999,
       missingConfiguration: ['X'],
       signInWithoutAddress: true,
+      missingMailSettings: ['X'],
     });
     expect(all.ready).toBe(false);
     expect(all.codes).toEqual([
@@ -67,6 +77,7 @@ describe('readiness verdict', () => {
       'jobs-dead',
       'configuration-missing',
       'client-address-missing',
+      'mail-missing',
     ]);
     expect(all.codes.every((c) => READINESS_CODES.includes(c))).toBe(true);
   });

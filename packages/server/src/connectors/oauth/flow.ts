@@ -68,6 +68,8 @@ export type TokenAnswer =
 export const MAX_TOKEN_BYTES = 16_384;
 /** The lifetime given to an access token that came with a refresh token but no `expires_in`. */
 export const DEFAULT_LIFETIME_SECONDS = 3600;
+/** The most scopes a connection keeps (`tenant.integration_oauth`). */
+export const MAX_SCOPES = 100;
 /** The policy limits of every token and revoke call. */
 export const OAUTH_TIMEOUT_MS = 10_000;
 export const OAUTH_MAX_RESPONSE_BYTES = 65_536;
@@ -389,10 +391,50 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
   };
 }
 
+/** The longest `scope` text taken from an answer. */
+const MAX_SCOPE_TEXT = 4096;
+
+/** A secret shorter than this is no secret, and would be found in every scope. */
+const MIN_SECRET = 8;
+
+/**
+ * The scopes of `texts` without any that holds one of `secrets`, as it is or as a URL writes it: a
+ * vendor may repeat a token in `scope`, and scopes are shown and kept in the audit log. A secret
+ * with a space in it is found before the text is split. At most `MAX_SCOPES`.
+ */
+function scopesOf(texts: readonly string[], secrets: readonly string[]): string[] {
+  const forms = secrets
+    .filter((s) => s.length >= MIN_SECRET)
+    .flatMap((s) => [s, encodeURIComponent(s), new URLSearchParams([['', s]]).toString().slice(1)])
+    .sort((a, b) => b.length - a.length);
+  return texts
+    .flatMap((text) =>
+      forms.reduce((rest, form) => rest.replaceAll(form, '\u0000'), text).split(' '),
+    )
+    .filter((scope) => scope !== '' && !scope.includes('\u0000'))
+    .slice(0, MAX_SCOPES);
+}
+
+/** What the caller of `readTokenAnswer` knows beside the answer. */
+export interface TokenAnswerContext {
+  /** What was sent to the vendor and must not come back in a scope: refresh token, client secret. */
+  sent?: readonly string[];
+  /**
+   * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
+   * can read loses only the scopes (the ones held stay), never the new tokens.
+   */
+  refresh?: boolean;
+  /**
+   * The connector's own scopes, which a dialect with `onlyAsked` keeps to. Left out: `requested`,
+   * which at a refresh holds the ones granted and may be fewer.
+   */
+  asked?: readonly string[];
+}
+
 /**
  * The end of the refresh token an answer names, as the member of `OAuthTokens`. A value that cannot
  * be read never refuses the answer: LinkedIn names the seconds that remain, so the last ones can be
- * 0, and a refused renewal is never asked again.
+ * 0, and with the answer of a renewal its new refresh token would be lost.
  */
 function refreshEndOf(value: unknown, now: Date): Pick<OAuthTokens, 'refreshEndsAt'> {
   const seconds = lifetimeOf(value);
@@ -403,15 +445,14 @@ function refreshEndOf(value: unknown, now: Date): Pick<OAuthTokens, 'refreshEnds
 /**
  * Reads a token answer (RFC 6749 5.1 and 5.2, or the `dialect`'s own). Returns the tokens, or a
  * code; never vendor text. Without `scope` in the answer the scopes are the ones asked for
- * (`requested`; at a renewal the caller gives the ones granted, and the connector's own as `asked`,
- * which a dialect with `onlyAsked` keeps to).
+ * (`requested`; at a renewal the caller gives the ones granted).
  */
 export function readTokenAnswer(
   res: EgressResponse,
   now: Date,
   requested: readonly string[] = [],
   dialect?: OAuthDialect,
-  asked: readonly string[] = requested,
+  { sent = [], refresh: refreshing = false, asked = requested }: TokenAnswerContext = {},
 ): TokenAnswer {
   let body: unknown;
   try {
@@ -435,16 +476,28 @@ export function readTokenAnswer(
   if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) return BAD;
   const lifetime = lifetimeOf(answer.expires_in);
   if (lifetime === 'bad') return BAD;
-  let scopes = [...requested];
-  if (answer.scope !== undefined && answer.scope !== null) {
-    if (typeof answer.scope !== 'string' || answer.scope.length > 4096) return BAD;
-    if (dialect?.onlyAsked === true) {
+  const secrets = [answer.access_token, ...(refresh ? [refresh as string] : []), ...sent];
+  let scopes = scopesOf(requested, secrets);
+  const { scope } = answer;
+  if (scope !== undefined && scope !== null) {
+    const readable = typeof scope === 'string' && (refreshing || scope.length <= MAX_SCOPE_TEXT);
+    if (readable && dialect?.onlyAsked === true) {
       // Our own words, never the vendor's: what else the answer names is dropped here.
-      const named = new Set(answer.scope.split(/[ ,]/));
-      scopes = asked.filter((s) => named.has(s));
+      const words = new Set(scope.split(/[ ,]/));
+      scopes = asked.filter((s) => words.has(s));
     } else {
-      scopes = answer.scope.split(' ').filter((s) => s !== '');
-      if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
+      let named = readable ? scopesOf([scope], secrets) : null;
+      if (named?.every((s) => SCOPE_TOKEN.test(s))) {
+        // Whole scopes up to the length a sign-in may name: only a refresh gets here with more.
+        let length = 0;
+        const all = named;
+        named = all.filter((s) => {
+          length += s.length + 1;
+          return length <= MAX_SCOPE_TEXT + 1;
+        });
+        // Not one of them fits: nothing readable, the scopes held stay.
+        if (named.length > 0 || all.length === 0) scopes = named;
+      } else if (!refreshing) return BAD;
     }
   }
   const hasRefresh = typeof refresh === 'string';
