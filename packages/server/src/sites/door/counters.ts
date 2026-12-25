@@ -10,6 +10,8 @@
 //           /48 of an IPv6 sender are counted before the site, each with a part of the number:
 //           above it that network alone is suspect and the site does not count it, so that one
 //           line cannot make everybody suspect. Below half they cost no statement and no row.
+//           They are counters of that window of the site: in the next one a network starts anew,
+//           and never with what a counter begun late in the window before has left.
 // Lane and passed are what every sending of a flood with solved sums pays, so they go to the table
 // in one call, in this order and with the same end as one by one; when it fails none is counted.
 // Two more are counted in the memory of this process, because they protect it and must write
@@ -145,6 +147,33 @@ function remember(key: string, ends: number): void {
   overLimit.set(key, ends);
 }
 
+/**
+ * The sites of which half of `perSite.max` is taken, remembered in this process and never written:
+ * `until` by the clock of this process, and `ends`, the end of that window of the site as the
+ * table has it, which names the window alike in every process (absent when a count given in the
+ * table's place does not say it). At most `MAX_REMEMBERED`, the oldest first.
+ */
+const halfTaken = new Map<string, { until: number; ends: number | undefined }>();
+
+function halfOf(key: string, at: number): { ends: number | undefined } | undefined {
+  const half = halfTaken.get(key);
+  if (half === undefined) return undefined;
+  if (half.until > at) return half;
+  halfTaken.delete(key);
+  return undefined;
+}
+
+function rememberHalf(key: string, until: number, ends: number | undefined): void {
+  halfTaken.delete(key);
+  if (halfTaken.size >= MAX_REMEMBERED) {
+    for (const oldest of halfTaken.keys()) {
+      halfTaken.delete(oldest);
+      break;
+    }
+  }
+  halfTaken.set(key, { until, ends });
+}
+
 /** Counted in this process only, the longest untouched first; at most `MAX_REMEMBERED`. */
 const inProcess = new Map<string, { count: number; ends: number }>();
 
@@ -215,8 +244,8 @@ export function doorCounters(options: {
     { key: keyOf(`${what}-everywhere`, whole), rule: { window, max: max * ALL_SITES_FACTOR } },
   ];
   /**
-   * What a network has of a number of the site runs for the longer of the two windows: it does not
-   * get it again while the site's still counts.
+   * What a network has of the site's trust runs for the longer of the two windows, and so does what
+   * it has of `perSite.max` where the end of the site's window is not known (`passedNetworks`).
    */
   const networkWindow = Math.max(window, rule.perSite.window);
   const addressTrust = rule.addressTrust ?? rule.perAddress.max;
@@ -242,22 +271,34 @@ export function doorCounters(options: {
   ];
   const passedSite: Counter = { key: keyOf('passed-site', siteHash), rule: rule.perSite };
   const [siteMax, addressMax] = [rule.perSite.max, rule.perAddress.max];
-  // The parts are less than the half that is left: a network alone does not reach the end, unless
-  // the site's number is so small that one address could.
-  const passedNetworks: Counter[] = networks
-    ? [
-        {
-          key: keyOf('passed-line', hereOf(networks.line)),
-          rule: { window: networkWindow, max: partOf(siteMax, 4, addressMax, ALL_SITES_FACTOR) },
-        },
-        {
-          key: keyOf('passed-block', hereOf(networks.block)),
-          rule: { window: networkWindow, max: partOf(siteMax, 3, addressMax, BLOCK_FACTOR) },
-        },
-      ]
-    : [];
-  /** Remembered in this process, never written: half of the site's number is taken. */
-  const halfTaken = keyOf('passed-half', siteHash);
+  /**
+   * The /56 and the /48 at this site in the window of the site that ends at `ends`. The parts are
+   * less than the half that is left: a network alone does not reach the end, unless the site's
+   * number is so small that one address could. For that the counters belong to one window of the
+   * site, whose end is in their keys: a counter that began late in a window would otherwise live
+   * into the next one, and the network would have there what it had left and then a part again.
+   * (At midnight UTC a network has a second part, as an address has a second window: the key of the
+   * day changes.) Without `ends` they run for `networkWindow` from their first count.
+   */
+  const passedNetworks = (ends: number | undefined): Counter[] => {
+    if (!networks) return [];
+    const inWindow = (who: string): string =>
+      ends === undefined
+        ? hereOf(who)
+        : short(mac(dayKey, ['here', site.tenantId, site.siteId, who, 'until', ends]));
+    const lasts = ends === undefined ? networkWindow : rule.perSite.window;
+    return [
+      {
+        key: keyOf('passed-line', inWindow(networks.line)),
+        rule: { window: lasts, max: partOf(siteMax, 4, addressMax, ALL_SITES_FACTOR) },
+      },
+      {
+        key: keyOf('passed-block', inWindow(networks.block)),
+        rule: { window: lasts, max: partOf(siteMax, 3, addressMax, BLOCK_FACTOR) },
+      },
+    ];
+  };
+  const halfKey = keyOf('passed-half', siteHash);
   const lane = (kind: TicketKind): Counter[] => ofAddress(kind, rule.perAddress.max);
   const sums = {
     key: keyOf('sums', everywhere),
@@ -299,7 +340,8 @@ export function doorCounters(options: {
     enter: async (kind) => {
       const own = lane(kind);
       if (known(own)) return { entered: false, inside: false };
-      const passed = isOver(halfTaken, now()) ? [...passedNetworks, passedSite] : [passedSite];
+      const half = halfOf(halfKey, now());
+      const passed = half ? [...passedNetworks(half.ends), passedSite] : [passedSite];
       const counters = known(passed) ? own : [...own, ...passed];
       const counted = await countAll(counters);
       // Without an `addressTrust` the lane is the address's one limit: after its last place the next
@@ -312,7 +354,7 @@ export function doorCounters(options: {
       const atSite = counted[counters.indexOf(passedSite)];
       if (atSite !== undefined && atSite.count > siteMax / 2) {
         const left = atSite.left ?? atSite.retryAfter ?? rule.perSite.window;
-        remember(halfTaken, now() + left * 1000);
+        rememberHalf(halfKey, now() + left * 1000, atSite.ends);
       }
       const all = (of: Counter[]): boolean => of.every((one) => held.includes(one));
       return { entered: all(own), inside: all(passed) };

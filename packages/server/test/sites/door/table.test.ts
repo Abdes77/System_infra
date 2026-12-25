@@ -260,6 +260,23 @@ describe('a sending that is let through', () => {
     }
   });
 
+  it('from one IPv6 line is counted at the site to half of its number and the part of the line (TWS18-F10)', async () => {
+    const site = newSite();
+    const rule = newRule({ perSite: { window: 600, max: 40 }, proofAfter: 0 });
+    const early = { ...deps, now: () => Date.now() - 5_000 };
+    let through = 0;
+    for (let i = 0; i < 60; i += 1) {
+      const asked = await openDoor(sending(site, { place: newPlace() }), site, rule, early);
+      const over = { ticket: confirmed(asked), ip: `2001:db8:5:${Math.floor(i / 10)}::1` };
+      if ((await openDoor(sending(site, over), site, rule, deps)).ok) through += 1;
+    }
+    // Nobody is refused. Six networks in two lanes of 10; the site to 21, then with the line, which
+    // has a quarter of 40: its counter to 11, that of its /48 to 10, the site to 31 of 40.
+    expect(through).toBe(60);
+    const counts = (await marks()).map((row) => row.count).sort((a, b) => a - b);
+    expect(counts).toEqual([...Array.from({ length: 13 }, () => 10), 11, 31]);
+  });
+
   it('and cannot be counted at the site is DoorUnavailable, and its address is not counted either', async () => {
     const [site, rule] = [newSite(), newRule({ proofAfter: 0 })];
     const open = async (ip: string) =>

@@ -255,7 +255,9 @@ describe('an IPv6 line and a whole site (TWS18-F10)', () => {
     expect(await solved(s, newSite(), rule, neighbour)).toMatchObject({ suspect: false });
     s.clock.at += 3_600_001;
     expect(await send(s, site, rule, 'plain', neighbour)).toBe('trusted');
-    for (const key of s.counts.writes) expect(key).not.toContain('2001');
+    // No key holds the address as written or in full. (Not "2001" alone: 32 hex signs of a hash
+    // hold those four by chance in one key of 2,300, and this case writes some 400 keys.)
+    for (const key of s.counts.writes) expect(key).not.toMatch(/2001:?0?db8/i);
   }, 60_000);
 
   it('one /48 does not either; 40 lines of eight of them still put a site into suspect, as admitted', async () => {
@@ -343,6 +345,49 @@ describe('an IPv6 line and a whole site (TWS18-F10)', () => {
     expect(await flood(150, 10)).toEqual({ through: 150 });
     expect(countersOf(s).filter((what) => what === 'passed-site')).toHaveLength(102 + 50);
     expect(await solved(s, site, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+  }, 30_000);
+
+  it('has its part once in a window of the site, also when its counter began in the window before', async () => {
+    const [s, site] = [standNow(), newSite()];
+    // A third of the site's number, 66, is the part of a /48: less than 25 x 10.
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const ofSite = () => s.counts.writes.filter((key) => key.includes(':passed-site:')).length;
+    let sent = 0;
+    /** Sendings of one /48: a new network after each 10, a new line after each 40. */
+    const block = (n: number) =>
+      sendMany(n, () => {
+        sent += 1;
+        const network = Math.floor(sent / 10);
+        return send(s, site, rule, 'plain', from(9, Math.floor(network / 4), network % 4));
+      });
+    // The window before: half is taken, and half an hour later the /48 is counted once.
+    await block(101);
+    s.clock.at += 1_800_000;
+    await block(1);
+    expect(ofSite()).toBe(102);
+    // The next window of the site. Half is free to all; then the /48 has its third of this window,
+    // not what its counter of the window before had left and a third again when that one ends.
+    s.clock.at += 1_800_001;
+    await block(101 + 65);
+    s.clock.at += 1_800_000;
+    expect(await block(66)).toEqual({ suspect: 66 });
+    expect(ofSite() - 102).toBe(101 + 66);
+    expect(await solved(s, site, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+  }, 30_000);
+
+  it('has its part also where a count given in place of the table does not say when the window ends', async () => {
+    const [s, site] = [standNow(), newSite()];
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const count: typeof s.deps.count = async (key, limit) => {
+      const { ends: _, ...counted } = await s.counts.count(key, limit);
+      return counted;
+    };
+    const stand = { ...s, deps: { ...s.deps, count } };
+    const seen = await sendMany(250, (i) =>
+      send(stand, site, rule, 'plain', from(3, 1, Math.floor(i / 10))),
+    );
+    expect(seen).toEqual({ suspect: 250 });
+    expect(countersOf(s).filter((what) => what === 'passed-site')).toHaveLength(101 + 50);
   }, 30_000);
 });
 

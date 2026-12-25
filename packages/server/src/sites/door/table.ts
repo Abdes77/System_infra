@@ -33,8 +33,11 @@ export interface DoorDecision {
   /** Whole seconds until the window ends; null when allowed. */
   retryAfter: number | null;
 }
-/** As the door reads it: also the seconds left when allowed, where they are known. */
-export type Counted = DoorDecision & { left?: number };
+/**
+ * As the door reads it: also the seconds left when allowed, where they are known, and the time
+ * (ms) at which the window ends as the table has it, the same for everybody who counts there.
+ */
+export type Counted = DoorDecision & { left?: number; ends?: number };
 export type CountMark = (key: string, rule: WindowRule) => Promise<Counted>;
 
 export interface Counter {
@@ -123,7 +126,8 @@ const platform = platformApi();
 function decided(row: DoorCount, rule: WindowRule): Counted {
   const allowed = row.count <= rule.max;
   const left = Math.max(0, Math.ceil((row.expiresAt.getTime() - Date.now()) / 1000));
-  return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
+  const ends = row.expiresAt.getTime();
+  return { allowed, count: row.count, retryAfter: allowed ? null : left, left, ends };
 }
 
 /** `count` for several counters, a call for each. */
