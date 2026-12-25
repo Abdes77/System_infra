@@ -13,8 +13,8 @@ the alerts they already get.
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `lint` and `check`, not the full
 `pnpm verify` (longer than its 1,000 s limit here); it asks for proof that you ran it. Last, when all else under "Done
-when" passes, run `pnpm verify` once to its end (in the background, then wait; 15 to 30 minutes). Only when it exits
-0, write a line of its own in the report, exactly:
+when" passes, run `pnpm verify` once to its end: in the background with `timeout` 7200000, then wait (3,349 s after
+the merge of 24 December). Only when it exits 0, write a line of its own in the report, exactly:
 
     Verify: exit 0
 
@@ -25,7 +25,8 @@ step's tests and the three `--only` commands instead.
 
 ## Read
 
-- `packages/server-admin/src/fleet/alert-rules.ts` (head comment, `CREDITS_PENDING_RULE`, `FLEET_RULES`),
+- `packages/server-admin/src/fleet/alert-rules.ts` (head comment, `CREDITS_PENDING_RULE`, `FLEET_RULES`) and
+  `ads-rules.ts` beside it, the form to follow: a file of its own for the rules of one subject, per tenant;
   `packages/server-admin/src/fleet/locales/en.json`, `packages/server-admin/test/fleet/{alert-rules,text}.test.ts`
 - `packages/db/migrations/platform/3300_record_type_moves.sql` lines 1 to 70; `packages/db/src/generated/mirror.ts`
   (what `last_error` holds)
@@ -35,18 +36,19 @@ step's tests and the three `--only` commands instead.
 
 ## Owns
 
-- `packages/server-admin/src/fleet/alert-rules.ts`, `packages/server-admin/src/fleet/locales/en.json` and the other
-  language files beside it, if any; `packages/server-admin/test/fleet/{alert-rules,text}.test.ts`
+- `packages/server-admin/src/fleet/type-move-rules.ts` (new), `alert-rules.ts` (two entries in `FLEET_RULES` and the
+  head comment), `packages/server-admin/src/fleet/locales/en.json`;
+  `packages/server-admin/test/fleet/{alert-rules,text}.test.ts`
 - `docs/DECISIONS.md`: lines `- TS10BSnn: ...` at the end of the section of track TS10B
 
 ## Do not change
 
 - Migrations; `docs/contracts/**` and frozen test files; `packages/db/src/generated/**`
-- The five alert rules there are, and the engine that runs them
+- The alert rules there are (seven in `FLEET_RULES`), and the engine that runs them
 
 ## Interfaces
 
-**Existing code**: `defineAlertRule` and its five rules. No package search.
+**Existing code**: `defineAlertRule` and `ADS_WRONG_ACCOUNT_RULE`. No package search.
 
 **The alerts** (`defineAlertRule`) read `platform.record_type_moves` joined to active tenants only, every 300 seconds,
 and respect `ctx.tenantIds`:
@@ -87,8 +89,8 @@ test that lists all rules gets the two lines.
 ## Out of scope
 
 - Log alerts outside the application (`docs/HUMAN_TODO.md`, TS10BS36).
-- No screen, no new browser test, no change under `apps/` or `e2e/` (builder rule 16); no limit raised, no test or
-  check made weaker or skipped.
+- Screens (part 59, tracks TUI20 and TUI24): no change under `apps/` or `e2e/`, no new browser test; no limit raised, no
+  test or check made weaker or skipped.
 
 ## For the reviewer
 

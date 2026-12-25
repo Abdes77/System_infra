@@ -3,7 +3,7 @@
 Part 33 of `docs/plan/BUILD_ORDER.md`, third track of work group S11 of `docs/plan/ROADMAP.md`. The
 design is `docs/design/part-33.md` (sections 2.1, 2.5 to 2.12, 2.15, 3.3, 4.3, 5.3, 6, 7, 9); it
 holds the exact names, states and shapes, and this spec points at its sections. Requirement ids
-`Q33.40` to `Q33.69`; the 41 steps are `autobuild/plan.json` (`TS10BS01` to
+`Q33.40` to `Q33.69`; the 42 steps are `autobuild/plan.json` (`TS10BS01` to
 `TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `12a`, `16a`, `28a` and `33a` between them). Migrations: tenant
 `3302`, and `3811` to `3814` in the block of part 38; no platform migration, no online step.
 Branch `claude/final-build-ts10b`.
@@ -90,12 +90,9 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   stopped half way (`records.importCsv`) names the rows it did not write, so sending them again makes no duplicate; an AI reply
   asks before the model call (TS10BS16a). (The form, list, board and inline-edit blocks showing `blocks:records.typeMoving` and keeping the input are deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q33.45 Lists on a moved type.** `planList` returns `native` for a moved type and never reads
-  the shared index table; the index of a text column holds the value's first 200 characters, as the
-  shared index does, so a flagged `url` keeps its index; the guard counts a field as indexed when its column is `live` and its
+  the shared index table; a text or a choice is indexed by its whole value up to 500 characters and by the md5 of any value (TS10BS13a), so a flagged `url` keeps its index and a value many records share is counted from the index alone, as today; only one of more than 500 characters shared by more than 20,000 records is slower; a sort by a text stays a scan; the guard counts a field as indexed when its column is `live` and its
   index `ready`; a formula field saved with its record gets a column like any other field; `suggestIndex` and `FILTER_INDEX_FILLING` follow; `maintainIndex` writes nothing
-  for a moved type; `countLiveByType` counts a moved type in its table and not its shadow rows. A
-  test reads `explain` and finds the generated table's index used for a filter and for a sort on an
-  indexed field of each kind of design 2.5.
+  for a moved type; `countLiveByType` counts a moved type in its table and not its shadow rows. A test reads `explain` under row security and finds the value in the index condition for every kind the shared index serves but numbers, and a number read from its index alone, as from the shared index (as fast as before, not faster).
 - **Q33.46 Detection and plans.** The watch (queue `bulk`, feature `core`) runs at the end of
   `records.counts` every ten minutes for a workspace with a placement or a type of at least
   `TYPE_MOVE_STAFF_MIN` records, so that a click acts within ten minutes, and as job

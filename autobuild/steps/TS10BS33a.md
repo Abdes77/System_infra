@@ -14,8 +14,8 @@ back before it began. What the merge brought is checked against this track's rul
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `lint` and `check`, not the full
 `pnpm verify` (longer than its 1,000 s limit here); it asks for proof that you ran it. Last, when all else under "Done
-when" passes, run `pnpm verify` once to its end (in the background, then wait; 15 to 30 minutes). Only when it exits
-0, write a line of its own in the report, exactly:
+when" passes, run `pnpm verify` once to its end: in the background with `timeout` 7200000, then wait (3,349 s after
+the merge of 24 December). Only when it exits 0, write a line of its own in the report, exactly:
 
     Verify: exit 0
 
@@ -55,16 +55,18 @@ step's tests and the three `--only` commands instead.
 ## Interfaces
 
 **First: what the merge brought** (as TS10BS08 did for TS10A, which is in `main` since 23 December 2026: only TS10S
-was missing). The difference is `git diff c74b6ade9 HEAD` without this track's own commits. `ls
+was missing). For the newest merge of `git log --first-parent --merges --oneline -5`, and any other since `73e7bb21d`
+(24 December, dealt with in `autobuild/reports/TS10B.merge2.md`), the difference is `git diff <merge>^1 <merge>`. `ls
 packages/db/migrations/*/33*` shows 3300, 3301, 3302 and 3310; `pnpm install`, `pnpm db:migrate`, `--target test` and
 `--target moved --no-generated` exit 0. Then look in the difference the merge brought for: a new caller that writes
-records or names a record table in SQL without `tableOf` or `refuseWhileMoving`; a new table of schema `tenant` that
-`rule_of_restore` must know (`packages/db/test/restore/rule.test.ts` says so; it happened with
-`country_pack_entities`, and 3813 is the pattern, 3814 the last file that makes the function: under `Plan changes
-needed:`, since this step writes no migration); a skipped test that `KNOWN_SKIPS` of `autobuild/steps/ts10b-tests.mjs`
-does not have, in a folder the checks of the steps to come run; a clause of a frozen document both sides changed
-without a merge record line; the sums of `tools/accept/suites.json` over 12,600 s or 16,200 s. Repair what is this
-track's; the rest goes under `Plan changes needed:`.
+records or names a record table in SQL without `tableOf` or `refuseWhileMoving`; code that takes its tables from the
+catalog, and so meets `rt_m_` tables; a new table of schema `tenant` that `rule_of_restore` must know
+(`packages/db/test/restore/rule.test.ts` says so; it happened with `country_pack_entities`, and 3813 is the pattern,
+3814 the last file that makes the function: under `Plan changes needed:`, since this step writes no migration); a
+skipped test that `KNOWN_SKIPS` of `autobuild/steps/ts10b-tests.mjs` does not have, in a folder the checks of the
+steps to come run; a clause of a frozen document both sides changed without a merge record line; the sums of
+`tools/accept/suites.json` over 12,600 s or 16,200 s. Repair what is this track's; the rest goes under `Plan changes
+needed:`.
 
 **The test**, on `moved`, in `packages/server-admin`, which may use `@erp/server`, `@erp/jobs` and `@erp/records`. A
 tenant with a json type of 30,000 records seeded with one `insert ... select`; `TYPE_MOVE_FLAG_AT=1000000`, so that
@@ -95,7 +97,9 @@ Titles starting as written:
   not stay `requested` for ever, also in a tenant that is not `split`;
 - "a request for an unknown or a small type is refused with its code, and may be made again";
 - "a cancel during the copy ends cancelled, and prepare starts it anew": the second `prepare` is newer than the answer
-  and is planned, the kept table is used again;
+  and is planned, the kept table is used again, and it reaches `ready` though the row may still hold the old cancel and
+  confirmation (the case holds whether or not TS10S clears them);
+- "a refused type asked again at the cap is listed as flagged with table_cap";
 - "a retry of a failed move ends moved": a value that does not fit is repaired between the two;
 - "a click that comes too late changes nothing": `cancel` in `switching` and `moved`, by TS10S's rules a refusal, and
   the job, given the same request by SQL, does nothing either;
@@ -118,8 +122,8 @@ smallest case in the step's own test file. The report has `Plan changes needed:`
 ## Out of scope
 
 - The staff page and any screen (`autobuild/UI_DEFERRED.md`).
-- No screen, no new browser test, no change under `apps/` or `e2e/` (builder rule 16); no limit raised, no test or
-  check made weaker or skipped.
+- Screens (part 59, tracks TUI20 and TUI24): no change under `apps/` or `e2e/`, no new browser test; no limit raised, no
+  test or check made weaker or skipped.
 
 ## For the reviewer
 

@@ -1,9 +1,9 @@
 # Plan review of track TS10B (22 December 2026)
 
 Round one: three read-only critics (architecture; step design; model, effort and cost) read the plan of 30
-steps. Each finding was checked against the code and then applied or rejected. The plan now has 41 steps. The numbers of
+steps. Each finding was checked against the code and then applied or rejected. The plan now has 42 steps. The numbers of
 round four stay; a step put in later has the number before it and an "a". `S08` means `TS10BS08`; `S06` is
-`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13` to `S16`, `S16a`, `S17` to `S25`, **`S28`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34` to `S36`.
+`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13`, `S13a`, `S14` to `S16`, `S16a`, `S17` to `S25`, **`S28`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34` to `S36`.
 
 ## The hold after TS10BS07a
 
@@ -287,6 +287,58 @@ Asked by chain A: `restore_swap` lets `erp_admin` plant a yes in `site_approvals
 5. **Part 50** (one entry in `REPLAY_REQUIRED`, `at` in the detail of `tenant.restore.applied`): no collision with `S28`, which changes how placement rows are compared and the manifest of a run; no later step reads that map or that detail as a whole. Both touch `replay.ts` and `swap.ts`, so at most a merge of text. One sentence in `S28`.
 6. `S19` reviews 3814 too and repairs a hole in the rule there; `S28`, `S33a`, `S35`, `S36`, K4 and `SPEC.md` name it.
 
+## Round nine (24 December 2026, before S14)
+
+Asked by the reports of `S13`: the index `left(f, 200)` is safe for saves and useless under forced row security. New step
+**`S13a`** (Opus high, review Opus high, as `S13`: it changes the DDL grammar) before `S14`; the count goes from 41 to 42.
+Finished steps and their briefs are unchanged. The reasons are the lines `TS10B plan, 24 December 2026` in `docs/DECISIONS.md`.
+
+1. **Measured** (`specs/TS10B/measure/`, a minute to repeat): `md5(f)`, whole text, date, date-time, uuid and `bigint` are
+   index conditions; `left`, `numeric` and a cast of a `numeric` are not, and no leakproof function takes a `numeric`.
+2. **Texts and choices:** `md5(f)`, and the whole value in byte order up to 500 characters in place of the ICU index. **Numbers:**
+   unchanged, as fast as through the shared index, which has the same limit. **Money** is a `bigint`: no limit.
+3. **`S15`**: its text and number lines, and one title replaced by five. `S23`, `S31`, `S34`, `S36`: one point each. The other
+   briefs name no index form; `S19` also reads the later merges of `main`. `S13a` and `S15` are over 140 lines, like `S20`: the
+   form, its check and its proof are one decision.
+4. **`main` of 24 December** (`60cd040ec`): `index-plan.ts`, `guard.ts`, `counts.ts`, `list.ts` and `index-fill.ts` are as the briefs
+   have them. New: `owner.ts` and `store/rollup` read and write records (`S14`, one title more); the field type `legalEntity`
+   (a `uuid`, indexed like an org unit: `columnsOf` takes it by itself, and "every field type gets the kind of its values" in
+   `columns.test.ts` needs its row **in the merge**); `k3ListQuery` stands in `tools/perf/model.ts` (`S31`).
+5. **Older forms:** no hosted table can exist, so nothing is converted; a leftover is refused, tested in `S13a`.
+
+**An independent critic** read round nine and repeated the measurement. Applied: the proof asks as `erp_client` (`asMovedTenant` is
+the owner); a legal entity among the uuids; pages at most as many as before, not 1.5 times; `suggestIndex` never names money; the
+real condition after a cursor is measured. Its three points on the whole value (a computed text breaks the save; a text many
+records share is slow by `md5`; ICU versions) are met by one form instead of three rules: byte order, up to 500 characters, for
+every text and choice, computed ones too. `text: false` for computed texts was not taken, because a field can become computed after
+its table was made. No RUNBOOK line for a reindex: no ICU index is left.
+
+## Round ten (25 December 2026, after the merges of `60cd040ec` and `b069e2035`)
+
+Every brief not yet done was compared with the merged tree, from `reports/TS10B.merge2.md`; nothing required changed and no step was
+added or split (42). The gates ask for five titles more, two existing ones, and more test folders in `S16`, `S28` and `S34`.
+
+| Writer or reader of record rows, new with `main` | Step |
+| --- | --- |
+| `store/owner.ts` (`setRecordOwner`) | `S14` reads and writes the placed type, `S16` refuses, `S19` reviews |
+| `store/numbering.ts` (`numberableSql`, the count): its text is built once, outside both reads | `S14`, a title of its own |
+| `store/condition.ts`, `compileBranch`: the link field's SQL is taken outside the transaction (older than the merge) | `S14`, a title of its own |
+| `store/totals-sql.ts`, `store/rollup/{maintain,sync}.ts` (they read, no record row is written) | `S14`, `S18`, `S19`; after a restore `S28` |
+| `lifecycle/export.ts`: tables from the catalog, over many runs | `S28` (the types that moved are fixed in the cursor), `S34` |
+| `lifecycle/delete.ts`, `purge.ts`, 1135: tables from the catalog | right as they are; `S28` proves it, `S34` |
+| `/api/v1`, the portal, the assistant's proposals, `schedule/book.ts`: through the store | `S16`; the AI turn `S16a` |
+
+1. **`S13a`**: the shared index of a `split` tenant is `record_index_v2`; records of a width at which PostgreSQL chooses the index of a
+   number by itself; what the two old tests may change (a number has one index, so one ledger row less).
+2. **`S16`** contradicted itself: the refusal cannot come before the claim of the command and still let a replay be answered. It comes
+   right after it, in the same transaction, which rolls the claim back.
+3. **`S28`**: `export-moved.test.ts` (from T11F) expects the table of a type that is only `created` in the archive; its set-up is turned to
+   `moved`. **`S27`**: `again` without `loop`, because a move has an end.
+4. **`S19`** named the merges by a command that lists 286 of them; now by their ids. `S33a` compares the merge with its first parent.
+5. A full `pnpm verify` takes about an hour now, longer than the default limit of a command in the background: every gate note says so.
+6. **Open, to be decided before `S32`:** the acceptance caps. The core list has 6 s of room and about 720 s of air; `test:legacy` alone needs some 530 s
+   more than its 225 s (501 s measured), before `test:moved` and `rehearse:typemove`.
+
 ## Warnings `ab.mjs validate` still gives
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.
@@ -298,6 +350,9 @@ Asked by chain A: `restore_swap` lets `erp_admin` plant a yes in `site_approvals
 - For `autobuild/FINDINGS.md` at closing (TS10B-F1): `packages/db/test/records-split-plan.test.ts`, "the catch-up copy looks up
   its ids in both tables", failed once in a full `pnpm verify` (Bitmap Heap Scan instead of an index scan) and passed alone 3 of
   3 times; cause not proven (`reports/TS10BS01.md`).
+- TS10B-F2, for the same file: a filter on a `number` reads every entry of the field, in the shared index of today (`v_num`) too,
+  because no comparison of a `numeric` is leakproof (`specs/TS10B/measure/index-forms.txt`; some 0.3 s at 2,000,000 records). A
+  `float8` column beside it would help both; not planned in this track.
 
 - Merge of main (c74b6ade9), reviewed and approved (`reports/TS10BmergemainA.review.md`). Its one full `pnpm verify` ended red on
   `tools/db/prune-test-tenants.test.ts`, case (d), at its 120 s limit (known; passes alone). For the closing report:

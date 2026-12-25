@@ -14,8 +14,8 @@ waits without calling the model.
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `lint` and `check`, not the full
 `pnpm verify` (longer than its 1,000 s limit here); it asks for proof that you ran it. Last, when all else under "Done
-when" passes, run `pnpm verify` once to its end (in the background, then wait; 15 to 30 minutes). Only when it exits
-0, write a line of its own in the report, exactly:
+when" passes, run `pnpm verify` once to its end: in the background with `timeout` 7200000, then wait (3,349 s after
+the merge of 24 December). Only when it exits 0, write a line of its own in the report, exactly:
 
     Verify: exit 0
 
@@ -28,8 +28,9 @@ step's tests and the three `--only` commands instead.
 
 - `packages/server/src/procedures/csv.ts` (`importCsv`: the loop over the rows),
   `packages/server/src/procedures/csv-import.ts` (`rowErrors`, which throws what it does not know)
-- `packages/server/src/inbox/ai/reply/job.ts` (the head comment, `runReply`, `REPLY_MOVING_WAIT_SECONDS`, `giveUp`);
-  `packages/server/src/inbox/records.ts` (`inboxRecords`)
+- `packages/server/src/inbox/ai/reply/job.ts` (the head comment, `runReply`, `REPLY_MOVING_WAIT_SECONDS`, `giveUp`,
+  `againAfterMove`); `packages/server/src/inbox/records.ts` (`inboxRecords`); `packages/server/src/schedule/book.ts`
+  (`finish`: the hold of a caller is given back when the booking type moves)
 - `packages/records/src/store/placement.ts` (`isMoving`, for use inside a tenant transaction)
 - `packages/server/test/records-moving/{api,jobs}.test.ts`, `support.ts`: "any procedure that writes a record answers
   it, not only records.*" and "a reply is not recorded as failed nor handed over..." (TS10BS02)
@@ -48,7 +49,7 @@ step's tests and the three `--only` commands instead.
 
 - Frozen test files; `rowErrors` and the job `records.import`, which writes each row under a command id and is safe
   already
-- Existing cases of `records-moving/`; the wait of 60 seconds and what `giveUp` does
+- Existing cases of `records-moving/`; the wait of 60 seconds and what `giveUp` does; `schedule/book.ts`
 
 ## Interfaces
 
@@ -73,7 +74,9 @@ whether the type of the inbox messages or that of the conversations is moving (`
 { afterSeconds: REPLY_MOVING_WAIT_SECONDS } }`: no lease, no presence, no model call, nothing written. Where the ids
 of the two types cost another read, use the bindings the job has or loads anyway, moved up, not a second load. The
 rule after the commit stays for a type that starts to move during the call. An answer that needs no model (a stop
-word) stays as it is.
+word) stays as it is. The types only a tool of the turn writes (a booking) are not asked about: most turns book
+nothing, and a move back would hold up every reply for minutes. Such a refusal goes on ending in `againAfterMove`:
+60 seconds, the lease and the hold given back (two cases of `jobs.test.ts`, which the gate asks for by title).
 
 The tests run on `test` with a real placement row in `switching`, written as the migrator with no platform row (as
 `packages/records/test/move/refused.test.ts` does it on `moved`), or with the thrown error of `support.ts` where the
@@ -93,8 +96,8 @@ model call"; "the same reply is given once when the type is back".
 ## Out of scope
 
 - A text for the new reason code in the import dialog (screens are deferred); the job `records.import`.
-- No screen, no new browser test, no change under `apps/` or `e2e/` (builder rule 16); no limit raised, no test or
-  check made weaker or skipped.
+- Screens (part 59, tracks TUI20 and TUI24): no change under `apps/` or `e2e/`, no new browser test; no limit raised, no
+  test or check made weaker or skipped.
 
 ## For the reviewer
 
