@@ -58,7 +58,8 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 70
+      "timeout": 70,
+      "extras": true
     },
     {
       "id": "rehearse:restore",
@@ -686,8 +687,7 @@
       "id": "regions-guard",
       "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
       "step": "TS7BS16",
-      "timeout": 90,
-      "extras": true
+      "timeout": 90
     },
     {
       "id": "regions-signup",
