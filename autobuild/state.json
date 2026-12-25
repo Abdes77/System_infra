@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-25T13:52:54Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "2117b3677e8318cad5fe03d16cb28b2efad24bf2"
   },
   "steps": {
     "TADRS01a": {

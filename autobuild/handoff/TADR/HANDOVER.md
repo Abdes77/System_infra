@@ -1,12 +1,44 @@
 # TADR: hand-over
 
-For a session that continues this track. Read `autobuild/CHAIN.md` ("A track session, step by step"), `autobuild/CHAIN_E.md`, then this. Where the run stands is in `autobuild/state.json` (`node autobuild/ab.mjs start`); the notes of `autobuild/plan.json` say where to pause and why.
+For a session that continues this track without having seen it. Read `autobuild/COORDINATION.md`, `autobuild/CHAIN.md` ("A track session, step by step"), `autobuild/CHAIN_E.md`, then this. Written 25 December 2026, 14:57 UTC.
 
-- **Built and reviewed:** see `autobuild/state.json` and `autobuild/reports/`. Each step has its own full `pnpm verify`, about 50 minutes here; none is shared between steps.
-- **Chain session:** session_01LiNex3EWvEKm6pVDSwp3dq (board orders 878, 888). Nothing to an earlier one, nothing to `@parent`.
-- **Where it stands:** 01a, 01f, 01b, 01c, 01e are closed (25 December 2026, 14:00 UTC); next is TADRS01d, whose brief also corrects two cases of 01e (ruling TADR-E1). If the run is paused: `node autobuild/ab.mjs resume`, then `next`. The account's week resets on Thursday 31 December, 21:00 UTC.
-- **No Fable agent** before that reset; a review named for it runs on Opus at high effort with a line in `autobuild/FABLE_OWED.md`.
-- **Blocked: the cap rule.** TADS's contract section 12 is not proven on its final text. TADRS02g waits for the chain session's words "cap rule confirmed", after the reset at the earliest. Everything from TADRS04 on waits for TADS and TADM in `main`. Until then a cap counts as an unknown change and is held.
-- **Agreed with the chain session (25 December 2026):** the rule of the United States held once (`autobuild/PLAN_NOTES.md`, "Proposal", with its conditions); one fact per platform, `registerCapUnits` filled by our `moneyFactsHold`; no raw comparison of caps.
-- **Never:** merge or copy from TADS's or TADM's branches; open or merge a pull request (the chain session does); write the attack steps of a fault that is not repaired in `main` into a pushed file.
-- **After a restart of the container:** `pg_ctlcluster 16 main start`, `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`; a verify that was cut off counts for nothing.
+## Where it stands
+
+- **5 of 39 steps are closed** (built, reviewed, full `pnpm verify` at exit 0 on the reviewed code): 01a and 01f (the shared types the five bindings import, in `packages/server/test/advertising/platforms/shared/`), 01b, 01c, 01e (about 325 shared cases).
+- **TADRS01d is built and committed** (2117b3677; full verify exit 0 in 2,855 s). **Its review is owed**: Opus at high effort, an agent that did not see the work.
+- No case has been played by any code: the runners come with TADRS03, 06c and 06d.
+- The run is **paused**; the working tree is clean and pushed. No patch is owed.
+
+## How to go on
+
+1. After a new container: `pg_ctlcluster 16 main start`, `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`. A verify that was cut off counts for nothing.
+2. The same session: switch the hourly check-in `trig_01YGZucVEDjrjpZxLBb5iV5z` on again. A new session: make its own check-in, `node autobuild/ab.mjs takeover`, `node autobuild/ab.mjs watchdog <id>`.
+3. `node autobuild/ab.mjs resume`, `lean on`, `next`: it prints the review of TADRS01d. Then the loop of `autobuild/ORCHESTRATOR.md`. The notes of `autobuild/plan.json` say after which steps to pause, and why.
+4. Order of the free steps left: 02a, 02b, 02c, 02d, 02f, 02e, 06a, 12a, 07a, 03, 05a. Then 02g and everything from 04 on wait (below).
+5. One full verify takes about 50 minutes here and has the container to itself; each step has its own, and a reviewer who changed code runs it again.
+
+## What waits, and for whom
+
+- **The cap rule** (TADS's contract, section 12) is not proven on its final text. TADRS02g waits for the chain session's words "cap rule confirmed". Until then a change of an account's cap counts as unknown and is held. Build nothing on `capCounter`, `capTraits`, `CapReading`, `facts.cap`, `limitMinor` or `waits: 'funds'`.
+- **TADS and TADM in `main`**: everything from TADRS04 on. Never merge or copy from their branches.
+
+## To do at the pause after TADRS03, before TADRS05a
+
+TADS closed its binding (07b) at c9d81c07d on `claude/final-build-tads-e`, not in `main`: read only. Check the briefs 05a, 05b, 06b and 13 once against its names (`packages/server/src/advertising/binding.ts`, `core/refuse.ts`, `core/objects.ts`; `autobuild/reports/TADSS07b.{prepared,review}.md` and `.md`). Our `OBJECT_KINDS` were compared on 25 December and are equal. The wrapper of the registration is ours to build.
+
+## Settled with the chain session, 25 December 2026
+
+- The rule of the United States is held once by the shared ground (`autobuild/PLAN_NOTES.md`, "Proposal", with its nine conditions).
+- One fact per platform: TADS's `registerCapUnits(platform, { confirmed })`, filled by our `moneyFactsHold`; anything but true counts as not confirmed. No raw comparison of caps: Meta reads the cap in the smallest unit and takes it in whole units.
+- TADR-E1, a pause whose answer was lost: repeated at once without a look, done only after a read, not repeated when superseded. In 01d, and checked by 04.
+- `wrong_account`: the door notes exactly one alarm for each refused request; the core notes none.
+
+## Rules in force
+
+- The chain session of chain E is session_01LiNex3EWvEKm6pVDSwp3dq (board orders 878, 888); nothing to an earlier one, nothing to `@parent`. It wakes this track after Thursday 31 December 2026, 21:10 UTC. If the board shows the track with another chain, push nothing more.
+- No Fable agent before that reset, and after it only under 70 % of the week; a review the plan names for Fable (05a, 05b, 15, 16, 17) otherwise runs on Opus at high effort with a line in `autobuild/FABLE_OWED.md`. No build ever runs on Fable, whatever the tool prints.
+- The repository is public: the attack steps of a fault not yet repaired in `main` go into no pushed file (order 685).
+- No `URL.canParse` (order 679). No suite is added to the core list of `tools/accept/suites.json`. No new screen, no row in `autobuild/UI_DEFERRED.md`.
+- `autobuild/coord.mjs` of this branch cannot read the board; `main`'s can: `git show origin/main:autobuild/coord.mjs` into a file outside the repository and run that from here.
+- `main` is merged only where the plan says so (after the free steps). Known then: platform migrations 4030 to 4034 and tenant 1500 to 1502 are taken; ours are 4196 and 4197.
+- The track opens and merges no pull request.
