@@ -1244,6 +1244,7 @@ const tenantRestore = {
         /**
          * Records deleted since the restore point that stay deleted: ids of the dry run's
          * `deleted.ids`, or `all`. Those a person asked to have deleted belong here.
+         * What was deleted because of one of them stays deleted with it.
          */
         keepDeleted: z.union([z.literal('all'), z.array(z.string()).max(10_000)]).optional(),
         /** Required when a deleted record comes back: the others of `deleted` may. */

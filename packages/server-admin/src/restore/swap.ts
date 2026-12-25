@@ -78,6 +78,7 @@ import {
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
+import { jobEvent } from '@erp/jobs';
 import {
   lockTotals,
   rebuildRollups,
@@ -86,7 +87,7 @@ import {
 } from '@erp/records/rollup-maintenance';
 import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
-import { deletedToKeep, keepDeleted } from './deleted.ts';
+import { DELETE_RULES_JOB, deletedToKeep, keepDeleted } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
 import {
@@ -466,6 +467,8 @@ interface SwapOutcome {
   detail: JsonObject;
   ids: string[];
   config: { version: number; from: number } | null;
+  /** The jobs of the delete rules of the records that stay deleted. */
+  rules: JsonObject[];
 }
 
 /** What the swap reads before its lock: the restore point never changes, the live rows do. */
@@ -682,8 +685,11 @@ function swapChange(
         totals: { marked: totals },
       };
       if (config !== null) detail.config = config;
-      if (keptDeleted > 0) detail.keptDeleted = keptDeleted;
-      return { detail, ids: outbox.ids, config };
+      if (keptDeleted.total > 0) {
+        detail.keptDeleted = keptDeleted.total;
+        detail.keptAlong = keptDeleted.along;
+      }
+      return { detail, ids: outbox.ids, config, rules: keptDeleted.rules };
     },
     audit: (o: SwapOutcome): Json => o.detail,
     events: (o: SwapOutcome): OutboxEvent[] => {
@@ -698,6 +704,7 @@ function swapChange(
           payload: { version: o.config.version, source: 'rollback' },
         });
       }
+      for (const rule of o.rules) events.push(jobEvent(DELETE_RULES_JOB, rule));
       return events;
     },
   };
@@ -746,6 +753,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
     swap: { ms: Number(detail.ms) || 0, tables: asObject(detail.tables) },
     undoAt: typeof detail.undoAt === 'string' ? detail.undoAt : null,
     keptDeleted: Number(detail.keptDeleted) || 0,
+    keptAlong: Number(detail.keptAlong) || 0,
     outbox: {
       setAside: Number(outbox.setAside) || 0,
       byTopic: asObject(outbox.byTopic),

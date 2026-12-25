@@ -60,15 +60,22 @@ export interface LinksApplyOptions {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`. */
-function deletedOf(ctx: JobContext): { typeId: string; recordId: string } | null {
+/**
+ * The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`.
+ * A tenant restore adds `cascade`, the only records the rule may still delete (F12-18).
+ */
+function deletedOf(
+  ctx: JobContext,
+): { typeId: string; recordId: string; cascade?: string[] } | null {
   const payload = ctx.event?.payload;
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
-  const { typeId, id, recordId } = payload as Record<string, unknown>;
+  const { typeId, id, recordId, cascade } = payload as Record<string, unknown>;
   const record = id ?? recordId;
   if (typeof typeId !== 'string' || !UUID.test(typeId)) return null;
   if (typeof record !== 'string' || !UUID.test(record)) return null;
-  return { typeId, recordId: record };
+  if (!Array.isArray(cascade)) return { typeId, recordId: record };
+  const only = cascade.filter((v): v is string => typeof v === 'string' && UUID.test(v));
+  return { typeId, recordId: record, cascade: only };
 }
 
 /**

@@ -6,7 +6,11 @@
 // - the start names those that stay deleted (`keepDeleted`: ids, or `all`) and confirms that the
 //   others come back (`confirmDeleted`), else `deleted_review_required`;
 // - what the preview did not name, because it was deleted later, stays deleted without a question.
-// A record stays deleted together with everything one delete took with it (the same `deleted_at`).
+// A record stays deleted together with every record its delete rules deleted (F12-18): the job of the
+// rules deletes those later, each with a time of its own, but the history row of such a delete names
+// the record it followed (`cause`), so they are found over every level. A restored record that still
+// points at a kept deletion, because its own delete or change had another reason, stays and loses
+// the pointer: the swap queues the job of the rules for it (`rulesToApply`).
 // In the swap (`deletedToKeep` before the rows are replaced, `keepDeleted` after) such a record gets
 // its `deleted_at` back and loses what a deleted record has none of: its own links, unique keys and
 // search row; its files are detached. Its index rows, which the admin role may not write, go in the
@@ -17,6 +21,7 @@ import {
   getTenantDb,
   type Json,
   type JsonObject,
+  OUTBOX_SOURCE,
   type Row,
   type TenantDb,
 } from '@erp/db';
@@ -156,7 +161,27 @@ export function deletedChoice(
 export interface KeptDeletions {
   ids: string[];
   times: string[];
+  /** Those of them that only followed another one by its delete rules. */
+  along: ReadonlySet<string>;
+  /**
+   * Per kept record whose delete rules have not had their turn yet: the records that point at it
+   * now, which the rule `cascade` may still delete.
+   */
+  pending: ReadonlyMap<string, readonly string[]>;
 }
+
+/** What `keepDeleted` did. */
+export interface KeptResult {
+  total: number;
+  along: number;
+  /** The payloads of the job of the delete rules (`DELETE_RULES_JOB`) to queue. */
+  rules: JsonObject[];
+}
+
+/** The job that applies the delete rules of one deleted record (`LINKS_APPLY_JOB` of the server). */
+export const DELETE_RULES_JOB = 'records.links.apply';
+/** More ids than this do not go into a job's payload: the rules then apply as they are set. */
+const PENDING_MAX = 1_000;
 
 /** Under the swap's lock, before the rows are replaced: the live deletions that stay. */
 export async function deletedToKeep(
@@ -168,17 +193,29 @@ export async function deletedToKeep(
   const deleted = asObject(preview.deleted);
   const all = run.options.keepDeleted === 'all';
   const rows = await q(
-    `with gone as (
-       select r.id, r.deleted_at from tenant.${table} r
+    `with recursive gone as materialized (
+       select r.id, r.type_id, r.deleted_at from tenant.${table} r
         where r.tenant_id = $1::uuid and r.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}),
-     named as (select distinct g.deleted_at from gone g where g.id = any($3::uuid[]))
+     root as materialized (
+       select g.id from gone g
+        where $4::boolean
+           or g.id = any($3::uuid[])
+           or case when $5::boolean then g.id <> all($6::uuid[])
+                   else g.deleted_at > $7::timestamptz end),
+     followed as materialized (
+       select g.id, v.cause ->> 'recordId' as after
+         from gone g
+         join tenant.record_versions v
+           on v.tenant_id = $1::uuid and v.type_id = g.type_id and v.record_id = g.id
+        where v.action = 'delete' and v.cause ->> 'kind' = 'link'),
+     kept as (
+       select id from root
+       union
+       select f.id from kept k join followed f on f.after = k.id::text)
      select g.id::text as id,
-            to_char(g.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
-       from gone g
-      where $4::boolean
-         or g.deleted_at in (select n.deleted_at from named n)
-         or case when $5::boolean then g.id <> all($6::uuid[])
-                 else g.deleted_at > $7::timestamptz end
+            to_char(g.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
+            g.id not in (select id from root) as along
+       from gone g join kept k on k.id = g.id
       order by g.id`,
     [
       run.tenantId,
@@ -190,17 +227,50 @@ export async function deletedToKeep(
       typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
     ],
   );
-  return { ids: rows.map((r) => String(r.id)), times: rows.map((r) => String(r.at)) };
+  const ids = rows.map((r) => String(r.id));
+  return {
+    ids,
+    times: rows.map((r) => String(r.at)),
+    along: new Set(rows.filter((r) => r.along === true).map((r) => String(r.id))),
+    pending: await rulesUnderWay(q, run.tenantId, table, ids),
+  };
 }
 
-/** After the rows are replaced: the records are deleted again. Answers how many. */
+/** Per record of `ids` whose delete rules still wait in the outbox: who points at it now. */
+async function rulesUnderWay(
+  q: Query,
+  tenantId: string,
+  table: RecordTable,
+  ids: readonly string[],
+): Promise<Map<string, string[]>> {
+  if (ids.length === 0) return new Map();
+  const rows = await q(
+    `select l.to_record_id::text as id, array_agg(distinct l.from_record_id::text) as pointing
+       from tenant.record_links l
+       join tenant.${table} r
+         on r.tenant_id = l.tenant_id and r.id = l.from_record_id and r.deleted_at is null
+      where l.tenant_id = $1::uuid and l.to_record_id = any($2::uuid[])
+        and l.to_record_id::text in (
+          select coalesce(o.payload ->> 'id', o.payload ->> 'recordId') from ${OUTBOX_SOURCE} o
+           where o.tenant_id = $1::uuid and o.processed_at is null
+             and o.topic in ('record.deleted', 'job.${DELETE_RULES_JOB}'))
+      group by l.to_record_id`,
+    [tenantId, ids],
+  );
+  return new Map(rows.map((r) => [String(r.id), (r.pointing as unknown[]).map(String)]));
+}
+
+/**
+ * After the rows are replaced: the records are deleted again. A restored record that points at one
+ * of them is left to the job of the delete rules, which writes as every save of the app does.
+ */
 export async function keepDeleted(
   q: Query,
   tenantId: string,
   table: RecordTable,
   kept: KeptDeletions,
-): Promise<number> {
-  if (kept.ids.length === 0) return 0;
+): Promise<KeptResult> {
+  if (kept.ids.length === 0) return { total: 0, along: 0, rules: [] };
   const rows = await q(
     `update tenant.${table} r set deleted_at = k.at
        from unnest($2::uuid[], $3::timestamptz[]) k(id, at)
@@ -208,7 +278,7 @@ export async function keepDeleted(
       returning r.id::text as id, r.type_id::text as type_id`,
     [tenantId, kept.ids, kept.times],
   );
-  if (rows.length === 0) return 0;
+  if (rows.length === 0) return { total: 0, along: 0, rules: [] };
   const pairs = [tenantId, rows.map((r) => String(r.id)), rows.map((r) => String(r.type_id))];
   const from = 'unnest($2::uuid[], $3::uuid[]) k(id, type_id)';
   await q(
@@ -234,7 +304,22 @@ export async function keepDeleted(
   await q(`update tenant.computed_fields set formula_hash = '' where tenant_id = $1::uuid`, [
     tenantId,
   ]);
-  return rows.length;
+  const pointedAt = await q(
+    `select distinct k.type_id::text as type_id, k.id::text as id from ${from}
+       join tenant.record_links l on l.tenant_id = $1::uuid and l.to_record_id = k.id
+      order by id`,
+    pairs,
+  );
+  return {
+    total: rows.length,
+    along: rows.filter((r) => kept.along.has(String(r.id))).length,
+    rules: pointedAt.map((r): JsonObject => {
+      const id = String(r.id);
+      const cascade = kept.pending.get(id) ?? [];
+      const target = { typeId: String(r.type_id), recordId: id };
+      return cascade.length > PENDING_MAX ? target : { ...target, cascade: [...cascade] };
+    }),
+  };
 }
 
 // ---- after the swap ----

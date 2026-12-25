@@ -1635,8 +1635,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    `deleted_review_required`: `keepDeleted` names those that stay deleted (their ids, or `all`), and
    `confirmDeleted: true` says that the others come back. An id that the preview does not name is
    refused (`keep_deleted_unknown`). A record deleted after the preview stays deleted without a
-   question, and with a kept record stays everything that was deleted in the same step. The report of
-   the run counts them (`keptDeleted`). In the restored history of a kept record its last content is
+   question. With a kept record stay deleted all records that were deleted because of it (the rule
+   "delete too" of a link field, over every level), also when you did not name them; to bring one of
+   them back, let the first one come back. A record that comes back or is there now and points at a
+   kept record stays, and a job empties that field of it a moment after the restore. The report of
+   the run counts the records kept deleted (`keptDeleted`) and how many of them only followed
+   another one (`keptAlong`). In the restored history of a kept record its last content is
    still there, as it is for every deleted record.
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
    deleted; an export of it waits for the end of a real run (`tenants.export` answers
