@@ -63,7 +63,8 @@ date-time type) holding an ISO instant with `Z` or an offset.
 Block `form` has the optional setting `copyFrom` (at most 3), for mode `create` only: a list of
 `{ typeId, recordId, fields: [{ from, to }] }`. The form reads that record and starts field `to`
 with the value of its field `from` (at most 30 pairs, a `to` once per source). Of a field's
-starting value the highest wins: what the person typed, a copied value, a value of `defaults`.
+starting value the highest wins: what the person typed, a copied value, a value of `defaults`,
+the field's own default formula (`startingValues` in `form/copy.ts`, the one place that says so).
 A value the target field does not take, an empty or hidden source field, a hidden or read-only
 target and a missing or failed record give nothing; `money` and `multiChoice` are copied between
 fields of that type. While a record is being read, Save is off and says "Loading…". Example:

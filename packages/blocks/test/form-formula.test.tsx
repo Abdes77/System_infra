@@ -1284,6 +1284,8 @@ describe('QU05.6: rules on Save', () => {
 
   it('shows them at the field or at the top, sends nothing and follows the edits', async () => {
     const rt = await show(w, { sections: [['title', 'quantity']] });
+    // Left empty, `title` might have a default the browser is not told of: the store decides then.
+    await rt.type('title', 'no');
     await rt.type('quantity', '0');
     expect(rt.messages('quantity')).toEqual([]);
     await rt.save();

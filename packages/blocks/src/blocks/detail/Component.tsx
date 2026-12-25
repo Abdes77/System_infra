@@ -7,8 +7,9 @@ import type { RecordRow } from '@erp/records/model';
 import { Card } from '@erp/ui';
 import { useMemo } from 'react';
 import type { BlockProps } from '../../contract.ts';
-import { FieldValue } from '../../fields/index.ts';
-import { usePageScope, useRecord } from '../../hooks.ts';
+import { ComputedNotes, ComputedValue } from '../../fields/ComputedValue.tsx';
+import { modesOf, useReadWhenReady, useRowComputed } from '../../fields/computed.ts';
+import { useFormulaPlans, usePageScope, useRecord } from '../../hooks.ts';
 import { resolveRecordId, resolveSections, storedValue } from '../form/model.ts';
 import { Actions } from './Actions.tsx';
 import { DeleteDialog, Deleted } from './DeleteDialog.tsx';
@@ -54,7 +55,7 @@ export default function DetailBlock(props: BlockProps<DetailSettings>) {
   const onDelete = props.settings.showDelete && type.access.delete.allow ? removal.open : undefined;
   return (
     <>
-      <DetailView {...props} type={type} row={row} onDelete={onDelete} />
+      <DetailView {...props} type={type} row={row} reread={record.refetch} onDelete={onDelete} />
       <DeleteDialog type={type} removal={removal} reread={record.refetch} />
     </>
   );
@@ -66,10 +67,12 @@ function DetailView({
   emit,
   type,
   row,
+  reread,
   onDelete,
 }: BlockProps<DetailSettings> & {
   type: ResolvedRecordType;
   row: RecordRow;
+  reread(): void;
   onDelete: ((row: RecordRow, opener: HTMLElement) => void) | undefined;
 }) {
   const { t, i18n } = useTranslation('records');
@@ -78,6 +81,11 @@ function DetailView({
     () => resolveSections(type, settings.sections, false),
     [type, settings.sections],
   );
+  const plans = useFormulaPlans(type.id);
+  const modes = modesOf(plans);
+  const fieldIds = sections.flatMap((s) => s.fields.map((f) => f.ref));
+  const computed = useRowComputed(type.id, [row.id], fieldIds, plans);
+  useReadWhenReady(computed, [row.id], fieldIds, reread);
   return (
     <section
       data-slot="detail-block"
@@ -102,13 +110,20 @@ function DetailView({
                   {f.system ? t(`list.system.${f.ref}`) : pickText(f.name ?? {}, lang) || f.ref}
                 </dt>
                 <dd className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold [overflow-wrap:anywhere] [&>[data-type=choice]]:max-w-full [&>[data-type=choice]]:shrink [&>[data-type=choice]]:whitespace-normal">
-                  <FieldValue field={f.field} value={storedValue(row, f)} choiceAs="badge" />
+                  <ComputedValue
+                    field={f.field}
+                    value={storedValue(row, f)}
+                    entry={computed.entry(row.id, f.ref)}
+                    loading={modes[f.ref] === 'read' && computed.loading}
+                    choiceAs="badge"
+                  />
                 </dd>
               </div>
             ))}
           </dl>
         </Card>
       ))}
+      <ComputedNotes entries={fieldIds.map((ref) => computed.entry(row.id, ref))} />
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import {
   type BlockDataError,
   type ComputedEntry,
+  type ComputedState,
   type LoadStatus,
   type TypePlans,
   useComputed,
@@ -36,13 +37,35 @@ export interface RowComputed {
 }
 
 const NO_IDS: readonly string[] = Object.freeze([]);
+const NO_VALUES: ComputedState['values'] = Object.freeze({});
+
+/** Answers that say the person may not read the records now, or that they are gone. */
+const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
+
+/**
+ * `useComputed`, without the values once a read is refused: the runtime keeps its last answer
+ * beside the error. A refusal stands until a read succeeds, so a fault of the server after it does
+ * not bring the old values back.
+ */
+function useReadable(typeId: string, ids: readonly string[]): ComputedState & { refused: boolean } {
+  const { values, loading, error } = useComputed(typeId, ids);
+  const before = useRef<string | null>(null);
+  const code = error?.code;
+  const open = code !== undefined || loading || ids.length === 0;
+  const refused = UNREADABLE.has(code ?? '') || (open && before.current === typeId);
+  useEffect(() => {
+    before.current = refused ? typeId : null;
+  }, [refused, typeId]);
+  return { values: refused ? NO_VALUES : values, loading, error, refused };
+}
 
 /**
  * The computed values of the rows `rowIds` for the shown fields `fieldIds`; asks nothing when
  * none of them has mode `read` or `job`. The last answer of each row is kept while the next one
  * is read (a further page changes the set of ids), and only while the row is shown: after a change
  * of the person's rights the rows are read anew, and a value from before it may not come back.
- * When the read fails, a cell without an answer gets an entry with the error.
+ * When the read fails, a cell without an answer gets an entry with the error; when it is refused,
+ * every cell asked for does.
  */
 export function useRowComputed(
   typeId: string,
@@ -54,20 +77,23 @@ export function useRowComputed(
     const mode = plans?.computed[id]?.mode;
     return mode === 'read' || mode === 'job';
   });
-  const { values, loading, error } = useComputed(typeId, asked.length > 0 ? rowIds : NO_IDS);
+  const { values, loading, error, refused } = useReadable(
+    typeId,
+    asked.length > 0 ? rowIds : NO_IDS,
+  );
   const kept = useRef({
     typeId,
     rows: new Map<string, Record<string, ComputedEntry>>(),
   });
   const shownKey = rowIds.join(',');
   useEffect(() => {
-    if (kept.current.typeId !== typeId) kept.current = { typeId, rows: new Map() };
+    if (kept.current.typeId !== typeId || refused) kept.current = { typeId, rows: new Map() };
     const shown = new Set(shownKey.split(','));
     for (const rowId of [...kept.current.rows.keys()]) {
       if (!shown.has(rowId)) kept.current.rows.delete(rowId);
     }
     for (const [rowId, fields] of Object.entries(values)) kept.current.rows.set(rowId, fields);
-  }, [typeId, values, shownKey]);
+  }, [typeId, values, shownKey, refused]);
 
   const askedKey = asked.join(',');
   const failed = error?.code;
@@ -77,13 +103,16 @@ export function useRowComputed(
       loading,
       entry(rowId, fieldId) {
         if (!needed.has(fieldId)) return undefined;
-        const last = kept.current.typeId === typeId ? kept.current.rows.get(rowId) : undefined;
+        // An answer without the row says that the person may not read it now: nothing stands in.
+        const answered = !loading && failed === undefined;
+        const mine = kept.current.typeId === typeId && !refused && !answered;
+        const last = mine ? kept.current.rows.get(rowId) : undefined;
         const fields = values[rowId] ?? last;
         if (fields) return fields[fieldId];
         return failed ? { value: null, partial: false, error: failed } : undefined;
       },
     };
-  }, [typeId, askedKey, values, loading, failed]);
+  }, [typeId, askedKey, values, loading, failed, refused]);
 }
 
 /**

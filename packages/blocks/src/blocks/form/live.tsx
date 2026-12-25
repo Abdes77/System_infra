@@ -7,20 +7,20 @@ import { text as pickText, useTranslation } from '@erp/i18n';
 import type { RecordRow, FieldValue as StoredValue, Values, ValuesPatch } from '@erp/records/model';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ComputedValue } from '../../fields/ComputedValue.tsx';
+import { useReadWhenReady, useRowComputed } from '../../fields/computed.ts';
 import type { WidgetField } from '../../fields/format.ts';
 import {
   type BlockDataError,
   type ComputedEntry,
   type TypePlans,
-  useComputed,
   useFormulaPlans,
   usePageScope,
 } from '../../hooks.ts';
+import { startingValues } from './copy.ts';
 import type { LiveValue } from './formula.ts';
-import { createValues, isEmpty, missingRequired, type SectionView } from './model.ts';
+import { createValues, type Draft, isEmpty, missingRequired, type SectionView } from './model.ts';
 
 type Code = typeof import('./formula.ts');
-type Draft = Readonly<Record<string, StoredValue | null>>;
 interface Starting {
   defaults: Values;
   copied?: Values;
@@ -36,6 +36,12 @@ export interface FormLogicInput {
   starting: Starting;
   /** The record the edits stand on; null when creating. */
   base: RecordRow | null;
+  /** The saved record as it is now, edits or not, and how to read it again. */
+  saved?: { row: RecordRow | null; refetch(): void };
+  /** A typed amount is in a currency nobody chose yet: what reads it is not worked out. */
+  guessing?: boolean;
+  /** Fields with a question to the person that stops the save: drawn whatever their condition. */
+  asked?: ReadonlyMap<string, unknown>;
 }
 
 /** A section that is shown; `key` is its place among all sections, stable when others go. */
@@ -50,12 +56,17 @@ export interface FormLogic {
   valueFor(field: string): StoredValue | null | undefined;
   /**
    * For `createRecord`: the starting values with the formula defaults of the fields shown, `null`
-   * for a cleared field that has a formula default.
+   * for a cleared field that has a default formula, so that the store does not fill it again.
    */
   valuesToCreate(): ValuesPatch;
+  /**
+   * The formula defaults of the money fields as they stand beneath what is typed in them: their
+   * currency is known. One over an amount whose currency is not known yet is left out.
+   */
+  beneath: Values;
   /** Checks the rules the browser can decide; false: messages show, nothing may be sent. */
   check(): boolean;
-  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`). */
+  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`, `required`). */
   refused(error: Partial<BlockDataError>): boolean;
   /** Forget refusals: after a save, a cancel, a reload. */
   reset(): void;
@@ -89,32 +100,35 @@ interface LogicParts {
   announce: string;
 }
 
-/** The one place that joins the starting values of a new record: the first that applies. */
-function startingValue(
-  field: string,
-  draft: Draft,
-  starting: Starting,
-  formula: Values,
-): StoredValue | null | undefined {
-  if (Object.hasOwn(draft, field)) return draft[field];
-  return starting.copied?.[field] ?? starting.defaults[field] ?? formula[field];
+/**
+ * Whether a plan over `deps` reads one of `wanted`, directly or through a formula of `plans` of
+ * another field.
+ */
+function reads(
+  plans: Pick<TypePlans, 'computed' | 'defaults'>,
+  deps: readonly string[],
+  wanted: ReadonlySet<string>,
+  seen = new Set<string>(),
+): boolean {
+  return deps.some((id) => {
+    if (wanted.has(id)) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    const next = [...(plans.computed[id]?.plan.deps ?? []), ...(plans.defaults[id]?.deps ?? [])];
+    return reads(plans, next, wanted, seen);
+  });
 }
 
-/** `startingValue` of every field that has one; a cleared or emptied one is `null`. */
-function joined(
-  draft: Draft,
-  starting: Starting,
-  formula: Values,
-): Record<string, StoredValue | null> {
-  const ids = new Set(
-    [formula, starting.defaults, starting.copied ?? {}, draft].flatMap((v) => Object.keys(v)),
-  );
-  return Object.fromEntries(
-    [...ids].map((id) => {
-      const value = startingValue(id, draft, starting, formula);
-      return [id, isEmpty(value) ? null : (value as StoredValue)];
-    }),
-  );
+/** `held` with the `job` values of `newest`: they are the store's own, never part of an edit. */
+function withJobValues(held: RecordRow, newest: RecordRow, plans: TypePlans): RecordRow {
+  const values: Values = { ...held.values };
+  for (const [id, { mode }] of Object.entries(plans.computed)) {
+    if (mode !== 'job') continue;
+    const value = newest.values[id];
+    if (value === undefined) delete values[id];
+    else values[id] = value;
+  }
+  return { ...held, values };
 }
 
 let loaded: Code | undefined;
@@ -162,12 +176,15 @@ interface Refusal {
   draft: Draft;
   rules: { id: string; code: 'rule_failed' | 'rule_error'; path: string }[];
   mix: string[];
+  /** Fields of the form the store found without a value. */
+  required: string[];
 }
 
 const NO_IDS: readonly string[] = [];
+const nothing = () => {};
 
 export function useFormLogic(input: FormLogicInput): FormLogic {
-  const { type, sections, editing, submitted, draft, starting, base } = input;
+  const { type, sections, editing, submitted, draft, starting, saved } = input;
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { scope } = usePageScope();
@@ -194,27 +211,49 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
     return mode === 'read' || mode === 'job';
   };
 
+  const newest = saved?.row ?? null;
+  const base = useMemo(() => {
+    const held = input.base;
+    if (!held || !plans || !newest || newest === held || newest.id !== held.id) return held;
+    return withJobValues(held, newest, plans);
+  }, [input.base, newest, plans]);
+
   // The saved values of `read` and `job` fields: shown, and read by show-when conditions.
-  const asks =
-    editing &&
-    base !== null &&
-    plans !== null &&
-    [...fields.map((f) => f.ref), ...Object.values(plans.showWhen).flatMap((p) => p.deps)].some(
-      later,
-    );
-  const computed = useComputed(type.id, asks ? [base.id] : NO_IDS);
-  const entries = base === null ? undefined : computed.values[base.id];
+  const conditions = Object.values(plans?.showWhen ?? {}).flatMap((p) => p.deps);
+  const laterIds = [...new Set([...fields.map((f) => f.ref), ...conditions])].filter(later);
+  const rowIds = editing && base !== null ? [base.id] : NO_IDS;
+  const computed = useRowComputed(type.id, rowIds, laterIds, plans);
+  useReadWhenReady(computed, rowIds, laterIds, saved?.refetch ?? nothing);
+  const entryOf = (field: string) => (base === null ? undefined : computed.entry(base.id, field));
 
   // The clock of one state of the form: a value over `NOW()` moves with the edits, not by itself.
   const clock = useMemo(() => ({ draft, base, now: new Date() }), [draft, base]);
   const at = { now: clock.now, userId };
 
-  const formula: Values =
-    code && plans && !editing
-      ? code.defaultsFor(plans, type, createValues(joined(draft, starting, {})), at)
-      : {};
+  const hasDefault = (id: string) =>
+    plans?.defaults[id] !== undefined ||
+    type.fields.find((f) => f.id === id)?.defaultValue !== undefined;
+  const copied = starting.copied ?? {};
+  /** What a new record is made of before the formula defaults; an emptied field is `null`. */
+  const sent: Record<string, StoredValue | null> = {};
+  if (!editing) {
+    for (const [id, value] of Object.entries(startingValues(draft, copied, starting.defaults))) {
+      sent[id] = isEmpty(value) ? null : value;
+    }
+  }
+  // Amounts in a currency nobody chose yet: nothing over them is shown, checked or built on.
+  const money = fields.filter(({ field }) => field.type === 'money').map((f) => f.ref);
+  const unsure = new Set(input.guessing ? money.filter((id) => !isEmpty(draft[id])) : []);
+  const isSure = (deps: readonly string[] = []) =>
+    unsure.size === 0 || plans === null || !reads(plans, deps, unsure);
+  const defaultsOn = (values: Draft): Values =>
+    code && plans && !editing ? code.defaultsFor(plans, type, createValues(values), at) : {};
+  const formula: Values = Object.fromEntries(
+    Object.entries(defaultsOn(sent)).filter(([id]) => isSure(plans?.defaults[id]?.deps)),
+  );
+  const entered = startingValues(draft, copied, starting.defaults, formula);
   const valueFor = (field: string): StoredValue | null | undefined => {
-    if (!editing) return startingValue(field, draft, starting, formula);
+    if (!editing) return entered[field];
     return Object.hasOwn(draft, field) ? draft[field] : base?.values[field];
   };
 
@@ -223,7 +262,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
     drawn: ReadonlySet<string>,
   ): { row: RecordRow; open?: ReadonlySet<string> } | null => {
     if (!code || !plans) return null;
-    if (!editing) return code.createRow(plans, type, joined(draft, starting, {}), drawn, at);
+    if (!editing) return code.createRow(plans, type, sent, drawn, at);
     if (!base) return null;
     // An empty answer of the server stays as `null`: a condition may read it, unlike a missing one.
     const values: ValuesPatch = { ...base.values };
@@ -231,12 +270,21 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
       if (value === null) delete values[id];
       else values[id] = value;
     }
-    for (const [id, entry] of Object.entries(entries ?? {})) {
+    for (const id of laterIds) {
+      const entry = entryOf(id);
+      if (!entry) continue;
       if (entry.error !== undefined) delete values[id];
       else values[id] = entry.value;
     }
     return { row: { ...base, values: values as Values } };
   };
+
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
+  /** Fields the store asks an answer for, until the person gives it. */
+  const unanswered = (refusal?.required ?? []).filter(
+    (id) => unchanged || !Object.hasOwn(draft, id),
+  );
 
   // ---------- which fields are drawn ----------
 
@@ -247,7 +295,11 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
     changed.length === 0
       ? before.kept.has(id)
       : before.visible.has(id) && changed.every((k) => k === id);
-  const required = new Set(missingRequired(fields, valueFor));
+  const required = new Set([
+    ...missingRequired(fields, valueFor, !editing),
+    ...(input.asked?.keys() ?? []),
+    ...unanswered,
+  ]);
   const all = new Set(fields.map((f) => f.ref));
   let visible: ReadonlySet<string> = all;
   let kept: ReadonlySet<string> = new Set();
@@ -279,18 +331,48 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
 
   const made = rowFor(visible);
   const dirty = Object.keys(draft).length > 0;
-  const live: Record<string, LiveValue> =
-    code && plans && made && (!editing || dirty)
-      ? code.liveValues(plans, type, made.row, at, made.open)
-      : {};
-  const rules =
-    code && plans && made
-      ? code.ruleIssues(plans, type, made.row, at, made.open)
-      : { failed: [], undecided: [] };
+  const live: Record<string, LiveValue> = {};
+  const rules: { failed: ReturnType<Code['ruleIssues']>['failed']; undecided: string[] } = {
+    failed: [],
+    undecided: [],
+  };
+  if (code && plans && made) {
+    if (!editing || dirty) {
+      const values = code.liveValues(plans, type, made.row, at, made.open);
+      for (const [id, value] of Object.entries(values)) {
+        if (isSure(plans.computed[id]?.plan.deps)) live[id] = value;
+      }
+    }
+    const { failed, undecided } = code.ruleIssues(plans, type, made.row, at, made.open);
+    // An empty field may have a default the browser is not told of, because it reads something
+    // hidden from the person (`bodyOf` in `@erp/config`): nothing here tells it from one without a
+    // default. So a rule that fails over an empty field of a record the store has yet to make is
+    // the store's to decide. Known to stay empty: a known default gave nothing or was emptied.
+    const { row } = made;
+    const maybeFilled = new Set(
+      editing && row.version > 0
+        ? []
+        : type.fields
+            .map((f) => f.id)
+            .filter((id) => isEmpty(row.values[id]) && !computedIds.has(id) && !hasDefault(id)),
+    );
+    const formulas = { computed: plans.computed, defaults: {} };
+    const depsOf = new Map(plans.rules.map((r) => [r.id, r.plan?.deps ?? []]));
+    const waits = plans.rules.filter((r) => !isSure(r.plan?.deps)).map((r) => r.id);
+    for (const { id } of failed) {
+      if (reads(formulas, depsOf.get(id) ?? [], maybeFilled)) waits.push(id);
+    }
+    rules.failed = failed.filter((f) => !waits.includes(f.id));
+    rules.undecided = [...undecided, ...waits];
+  }
+  const beneath: Values = {};
+  for (const id of money) {
+    const plan = plans?.defaults[id];
+    if (editing || !plan || !isSure(plan.deps)) continue;
+    const value = defaultsOn({ ...sent, [id]: null })[id];
+    if (value !== undefined) beneath[id] = value;
+  }
   const mixed = Object.keys(live).filter((id) => live[id]?.error === 'currency_mix');
-
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
 
   const messages = new Map<string, Message[]>();
   const top: Message[] = [];
@@ -316,6 +398,9 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
   }
   for (const id of serverMix) {
     add(id, { slot: 'field-computed-error', text: mixText, alert: true });
+  }
+  for (const id of unanswered) {
+    add(id, { slot: 'field-rule', text: t('form.required'), alert: true });
   }
   const failing = new Map<string, { code: 'rule_failed' | 'rule_error'; path: string }>();
   if (submitted) for (const f of rules.failed) failing.set(f.id, { code: f.code, path: '' });
@@ -404,7 +489,12 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
       return { value: value?.value, error: value?.error, pending: value === undefined };
     }
     if (later(field)) {
-      return { value: stored, entry: entries?.[field], loading: computed.loading, pending: false };
+      return {
+        value: stored,
+        entry: entryOf(field),
+        loading: computed.loading,
+        pending: false,
+      };
     }
     // Nothing edited: the saved value is what the record holds.
     if (!dirty || !plans) return { value: stored, pending: false };
@@ -417,15 +507,13 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
     sections: shownSections,
     valueFor,
     valuesToCreate() {
-      const out: ValuesPatch = createValues(joined(draft, starting, {}));
+      const out: ValuesPatch = createValues(sent);
       for (const id of computedIds) delete out[id];
-      for (const id of Object.keys(formula)) {
-        if (visible.has(id) && !Object.hasOwn(draft, id)) {
-          out[id] = startingValue(id, draft, starting, formula) as StoredValue;
-        }
+      for (const [id, value] of Object.entries(formula)) {
+        if (visible.has(id) && !Object.hasOwn(sent, id)) out[id] = value;
       }
-      for (const [id, value] of Object.entries(draft)) {
-        if (isEmpty(value) && plans?.defaults[id] && !computedIds.has(id)) out[id] = null;
+      for (const id of Object.keys(draft)) {
+        if (sent[id] === null && hasDefault(id) && !computedIds.has(id)) out[id] = null;
       }
       return out;
     },
@@ -441,14 +529,16 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
       return false;
     },
     refused(error) {
-      const next: Refusal = { draft, rules: [], mix: [] };
+      const next: Refusal = { draft, rules: [], mix: [], required: [] };
       for (const issue of error.issues ?? []) {
         if (issue.code === 'currency_mix') next.mix.push(issue.path);
         else if (issue.code === 'rule_failed' || issue.code === 'rule_error') {
           next.rules.push({ id: issue.ruleId ?? '', code: issue.code, path: issue.path });
+        } else if (issue.code === 'required' && all.has(issue.path)) {
+          next.required.push(issue.path);
         }
       }
-      if (next.rules.length === 0 && next.mix.length === 0) return false;
+      if (next.rules.length + next.mix.length + next.required.length === 0) return false;
       setRefusal(next);
       setFocusRequest((n) => n + 1);
       return true;
@@ -458,6 +548,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
       setBefore(NOTHING_SHOWN);
       setFocusRequest(0);
     },
+    beneath,
     parts: { computed: computedState, messages, top, topRef, controls, announce },
   };
 }

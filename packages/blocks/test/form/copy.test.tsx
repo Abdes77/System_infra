@@ -143,6 +143,29 @@ describe('copiedValues', () => {
       c: 'd',
     });
   });
+
+  it('QU05.8: takes the default formula last, after typed, copied and default', () => {
+    const f = { a: 'f', b: 'f', c: 'f', d: 'f' };
+    expect(startingValues({ a: 't' }, { a: 'c', b: 'c' }, { a: 'd', b: 'd', c: 'd' }, f)).toEqual({
+      a: 't',
+      b: 'c',
+      c: 'd',
+      d: 'f',
+    });
+  });
+
+  it('QU05.8: a cleared field gets no default formula, one nobody touched does', () => {
+    const f = { a: 'f', b: 'f' };
+    expect(startingValues({ a: null }, {}, {}, f)).toStrictEqual({ a: null, b: 'f' });
+    expect(startingValues({ a: '' }, {}, {}, f)).toStrictEqual({ a: '', b: 'f' });
+  });
+
+  it('QU05.8: answers as before when no default formula is given', () => {
+    const sources = [{ a: null }, { b: 'c' }, { b: 'd', c: 'd' }] as const;
+    expect(startingValues(...sources)).toStrictEqual({ a: null, b: 'c', c: 'd' });
+    expect(startingValues(...sources, {})).toStrictEqual(startingValues(...sources));
+    expect(startingValues({}, {}, {})).toStrictEqual({});
+  });
 });
 
 const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b3';
