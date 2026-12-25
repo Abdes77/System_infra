@@ -334,3 +334,58 @@ An agent that had not seen the work read parts 49 and 53 against part 48; anothe
 | S1 of the second report | A pair of `goods` entries makes one holding carried by the other; its costs, later bills too, go where the other's go: 10,450.00 cost of goods sold, margin 1,550.00 | 4.12; Q53.222 |
 
 Checked by a new script of the rule of 4.12: both cases of M6 and the set, in every order of the events, end as the examples say; 200,000 random lives with own and consigned holdings, sales, credits, releases, taken-back and rewritten costs, a set put into a unit and taken out again, events late, swapped and doubled: 0 differences between the accounts and the facts. The script leaves out days, locked months, currencies and several legal entities; KFN11 has them.
+
+## Fitting to parts 52 and 56, review
+
+25 December 2026, by an agent that wrote none of it. Read: the three commits after the files were brought over (the fitting of parts 49, 53, 55 and 57; the changes part 52 asked of parts 48, 50, 51 and 54; the repairs between the designs with the plan's numbers), against `docs/design/part-52.md` 5.4, `docs/design/part-56.md` 12 and the design each line stands in. The findings on parts 49, 55 and 57 stand here too, because the money of all four was read as one.
+
+**Verdict.** Every change that 5.4 and 12 ask of the four parts is made, and in the meaning written there. Four places were wrong about money and are repaired; three small ones too. One point is left for a decision.
+
+### Worked through with figures
+
+| Case | Figures | Result |
+| --- | --- | --- |
+| Own unit, tax on the margin, part credit | bought 80,000.00, sold 100,000.00, tax 4,000.00; credit 5,000.00: part 52 sets the price to 95,000.00, tax 3,000.00, net 92,000.00, margin 12,000.00; a second 5,000.00: 90,000.00, 2,000.00, 88,000.00, 8,000.00 | right, and never taken off twice: `setSalePrice` writes the whole price that is left, with `was` |
+| Two credits at once | both read 100,000.00; the second gets `price_changed` and reads again | right (part 48, 10.2) |
+| Credit under the purchase price | 75,000.00 left: tax 0.00, margin -5,000.00 | right |
+| Full credit, the price left standing | part 52 writes no zero; the line sells nothing any more | was open: the new wording could be read as 100,000.00 less 0.00 tax, a gain of 20,000.00 on a unit that is not sold. Repaired |
+| Consignment in our own name | 150,000.00, commission 8 %, costs 2,500.00: owner 135,500.00, tax 2,900.00, kept 9,600.00; credit 10,000.00: owner 126,300.00, tax 2,740.00, kept 8,960.00; the credit note books 9,840.00 and 160.00 | right in 4.6, in part 49's 13.5 and in Q49.68, all three ways |
+| Rounding | 18,666.50 gives 3,733.30; 2,345.67 gives 469.13 | right, half away from zero, once per line |
+| Deposit in two parts | 10,000.00 asked, 5,000.00 and 5,000.00 received | was open, see M3 |
+| Deposit, ordinary tax | 100,000.00 with tax, 10,000.00 paid: 8,000.00 and 2,000.00; final bill 72,000.00 net, 18,000.00 tax, 90,000.00 to pay | right; 10,000.02 leaves 0.01 in `rounding` |
+| Deposit, tax on the margin or another currency | `advanceKind` answers `security`; a payment on the posted bill, no line | right; the three reasons are all that `requestAdvance` checks |
+| Part payment | the sale invoice keeps price and tax, two payments set off | right: no credit, so the price of the unit does not move |
+| A case from a deal | covered for the price it was opened with; price, seller and currency frozen from `agreed` | right, with S2 and S3 |
+
+### MUST, repaired
+
+- **M1. `marginAllowed` said no for every unit on consignment.** Such a unit has no facts of its own before the sale (4.6), and Q53.98 answered `false` without facts. The offer would then carry full tax: 30,000.00 on 150,000.00 instead of 2,900.00, and part 49 says such a unit is sold in our own name only with tax on the margin. Now the facts are those the `check` finds, `consignmentPurchase` included. Design 10.1; Q53.98.
+- **M2. `marginAllowed` has no buyer, and its test said it equals `marginEligibility` over the twenty deals**, one of which has a buyer abroad. Now written: it answers for a sale at home to a private buyer on that day; the posting asks again and may refuse. Design 10.1; Q53.98. What is left: see "For a decision".
+- **M3. The command id of `applyAdvances` for a sale named "the sum that was receivable".** Read as `left`, two equal parts of a deposit give the same id, and the second 5,000.00 is never used: the customer is asked for it again on the final bill. Now: the sum is all that was ever received (`received`), which only grows; tests for two equal parts and for a use a person took back. Design 10.2; Q53.104.
+- **M4. A case linked to a sale could never pay for another.** `linkCaseToSale` frees the link only while the case is not `agreed`, and refuses another sale. A sale lost after the signature left the case tied to it also after `reopen`. Now `reopen` empties the link with the price and the terms. Part 49, 10; Q49.60.
+
+### SHOULD, repaired
+
+- **S1.** A line credited in full is answered as unsold (the full-credit row above). Design 4.6; Q53.97, with tests for the second credit, the loss and the full credit.
+- **S2.** `reopen` and `decide` refuse a case from a deal in every state, also after `endAgreedCase`: else a deal that ended could be agreed again at its old price without an approval. Part 49, D9; Q49.40.
+- **S3.** D9 said that nothing of the subject can change after the agreement, and `completeAgreedCase` writes identifier and class then. The exception is now written, with what it never touches. `docs/DECISIONS.md` said "a changed price needs its own approval" for a price that cannot be changed: corrected.
+
+### Checked and right
+
+- Needs: `TFIN2` and `TFIN4` need `TFIN1`, `TFIG2` needs `TBUY1`; `TSAL2` brings neither. All 285 tracks of parts 39 to 59 read by a script: no circle, also with `TWRK1` needing `TSAL0` (which needs `TUI01` only). No need in the four files that names a track of no file but those of the older catalog.
+- Priorities: every track that `main` has keeps `main`'s; the new ones have 6.
+- Steps: 20, 15, 16, 14, 9, 5 = 79 for part 49; each spec has as many step rows as its track says; the plan's 1,408 is the sum of parts 48 to 57.
+- The eight new requirement ids are used once each; `EXTENSION_ORDER` has six keys everywhere; no place still says "what is left of the line" or that `TSAL2` brings `TBUY1`.
+- Part 55: the purposes `rental` and `offer`, the source `offer_line` with `lineKey`, `sale.offer.accepted` and `sale.offer.line_removed`, `endAgreement` at the return and at the end of storage are part 52's names. Part 57: `undone` is counted by `decided_on` and with no amount; three, five and one more per period; 15 and 16 for the sellers.
+- Ranks: `market` 87, `campaigns` 85, `recurring.billing` 42 beside `work_orders` 40.
+
+### Decided by the chain session, written in with this review
+
+- **`TWRK1` needs `TSAL0`.** `TSAL0` makes the core of followers, the erasers and the redactions first; `TWRK1` uses them and writes no core. Part 54 (4.4, 15), part 52 (4.5, A54-52-3), the specs of `TWRK1` and `TSAL0`, `autobuild/tracks/part-54.json`.
+- **A part credit on an invoice that no sale of part 52 follows** stays as written: the price is not lowered, `TFIN12` names `sale_price_differs`, a person lowers the price. What the figures show, so that it is known: until then the unit's page and the report "outcome of one unit" (`figures.units.outcome`, which reads `unitMargin`) show the margin too high by the credit: 17,000.00 instead of 12,000.00 for the own unit, 18,960.00 instead of 8,960.00 for the consignment, which is S1 of the first review again for these invoices. No figure of sales or sellers is touched, because those read the sale's own fields. The name stands only in `unitStock.compare`.
+
+### For a decision
+
+1. **The margin when no sale follows the invoice.** One rule would close it without part 52 losing anything: the reader takes the lower of the price as it stands and what is left of the line. It equals the price whenever part 52's follower has run, is right in the seconds before, and never takes a credit off twice.
+2. **`marginAllowed` without a buyer.** For a buyer abroad the offer and a deal of the marketplace say "tax on the margin" and the posting refuses. Either parts 52 and 56 hand the buyer's country and VAT number in, or they say in their screens that the answer is for a sale at home.
+3. **The same origin with another price** gives the first case back with `repeated: true` (part 49 and part 56 agree on it). The cover is right; a refusal with a name would tell the caller that its price was not taken.
