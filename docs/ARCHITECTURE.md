@@ -3398,7 +3398,8 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   (an event that says the end is saved as it is); the non-payment clock starts when the
   subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
   still open after an attempt, and it is cleared only when no attempted invoice of the
-  subscription is left open; a read that fails releases the event. An event that is never done stays in the claims table and
+  subscription is left open; after either write Stripe is asked once more, because another event may
+  have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
   raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
   changed: a build that still calls it records an event before its work, and does not see claims.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel

@@ -375,7 +375,8 @@ async function forgiven(deps: BillingDeps, invoiceId: string | undefined): Promi
  * while no clock runs a payment asks Stripe nothing. The look and the write are apart, and no
  * lock is held while Stripe is asked: so a failure looks again after it wrote the clock, and a
  * failure that is not owed is an occasion to clear like a payment (its repeat, after a look that
- * got no answer, then clears what its first run wrote). A read that fails throws: the event is
+ * got no answer, then clears what its first run wrote), and a payment looks again after it cleared
+ * the clock (`clearClock`). A read that fails throws: the event is
  * released and repeated. An invoice that names no subscription says nothing about one, nor one
  * of a subscription without a row while the workspace runs on another, and an invoice of no
  * tenant changes nothing. `invoice.voided` and `invoice.marked_uncollectible` are
@@ -412,9 +413,45 @@ async function invoiceEvent(
   // Nothing of this invoice is owed (any more): the occasion to clear, as a payment is.
   if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
   if (writtenOff && !(await forgiven(deps, invoice.id))) return;
-  if (!(await settled(deps, refs.subscriptionId))) return;
-  await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, null));
-  noteBillingChange();
+  await clearClock(api, deps, tenantId, refs.subscriptionId);
+}
+
+/** How often a clock that other runs keep changing is judged anew. */
+const CLOCK_ROUNDS = 5;
+
+/**
+ * Clears the clock that runs, when nothing of the subscription is owed. A failure of another invoice
+ * may come between the look and the write: its run finds the clock running, leaves it and is done,
+ * and the write would then end the clock of a debt that is owed. So the look is repeated after the
+ * write, and the clock put back with the start it had when something is owed after all, or when that
+ * look got no answer (the event is then repeated, and has to find the clock). After it was put back
+ * the state is judged once more, since that debt may have been paid meanwhile.
+ */
+async function clearClock(
+  api: PlatformApi,
+  deps: BillingDeps,
+  tenantId: string,
+  subscriptionId: string,
+): Promise<void> {
+  const write = async (since: Date | null) => {
+    await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+    noteBillingChange();
+  };
+  for (let round = 0; round < CLOCK_ROUNDS; round += 1) {
+    const running = (await api.tenant_runtime(tenantId))?.pastDueSince;
+    if (!running || !(await settled(deps, subscriptionId))) return;
+    await write(null);
+    let still: boolean;
+    try {
+      still = await settled(deps, subscriptionId);
+    } catch (error) {
+      await write(running);
+      throw error;
+    }
+    if (still) return;
+    await write(running);
+  }
+  throw new Error('billing: the payment clock of a workspace kept changing');
 }
 
 /**

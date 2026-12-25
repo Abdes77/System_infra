@@ -972,6 +972,86 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(three.tenantId)).toBeNull();
   });
 
+  it('a payment judged before a newer failure and written after it leaves the clock of the newer debt', async () => {
+    /** The payment's run stops right before it clears the clock, once. */
+    const judgedNotCleared = async (
+      paid: Parameters<typeof onBillingEvent>[0],
+      stripe = rig.stripe,
+    ) => {
+      let write: () => void = () => {};
+      const mayWrite = new Promise<void>((resolve) => {
+        write = resolve;
+      });
+      let judged: () => void = () => {};
+      const atWrite = new Promise<void>((resolve) => {
+        judged = resolve;
+      });
+      const platform = new Proxy(platformApi(), {
+        get: (t, k) =>
+          k === 'billing_set_past_due'
+            ? async (tenantId: string, since: Date | null) => {
+                if (since === null) {
+                  judged();
+                  await mayWrite;
+                }
+                return t.billing_set_past_due(tenantId, since);
+              }
+            : Reflect.get(t, k),
+      });
+      const run = onBillingEvent(paid, { ...provisioning(), stripe, platform });
+      run.catch(() => {});
+      await atWrite;
+      return { run, write };
+    };
+    /** A clock runs for an invoice that was paid just now; its event is not applied yet. */
+    const paidDebt = async () => {
+      const made = await paidSignup(2);
+      const old = invoiceEventOf('invoice.payment_failed', made.sub, 'open');
+      expect((await rig.post(old)).status).toBe(200);
+      const since = await pastDueOf(made.tenantId);
+      expect(since).not.toBeNull();
+      Object.assign(rig.mock.state.invoices.get(old.data.object.id) ?? {}, { status: 'paid' });
+      return { ...made, since, paid: invoiceEventOf('invoice.paid', made.sub, 'paid') };
+    };
+
+    const one = await paidDebt();
+    const first = await judgedNotCleared(one.paid);
+    // The next invoice fails, and its event is applied, between the look and the write.
+    const next = invoiceEventOf('invoice.payment_failed', one.sub, 'open');
+    expect(await onBillingEvent(next, provisioning())).toBe(true);
+    first.write();
+    expect(await first.run).toBe(true);
+    expect(await pastDueOf(one.tenantId)).toEqual(one.since);
+    // Paid as well: now the clock stops.
+    Object.assign(rig.mock.state.invoices.get(next.data.object.id) ?? {}, { status: 'paid' });
+    expect((await rig.post(invoiceEventOf('invoice.paid', one.sub, 'paid'))).status).toBe(200);
+    expect(await pastDueOf(one.tenantId)).toBeNull();
+
+    // The look after the write gets no answer: the clock is put back, and the repeat judges anew.
+    const two = await paidDebt();
+    let lists = 0;
+    const invoices = new Proxy(rig.stripe.invoices, {
+      get: (t, k) =>
+        k === 'list'
+          ? async (...args: Parameters<typeof t.list>) => {
+              lists += 1;
+              if (lists === 2) throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
+              return t.list(...args);
+            }
+          : Reflect.get(t, k),
+    });
+    const deaf = new Proxy(rig.stripe, {
+      get: (t, k) => (k === 'invoices' ? invoices : Reflect.get(t, k)),
+    });
+    const second = await judgedNotCleared(two.paid, deaf);
+    second.write();
+    await expect(second.run).rejects.toThrow('no answer');
+    expect(await recorded(two.paid.id)).toBe(false);
+    expect(await pastDueOf(two.tenantId)).toEqual(two.since);
+    expect(await onBillingEvent(two.paid, provisioning())).toBe(true);
+    expect(await pastDueOf(two.tenantId)).toBeNull();
+  });
+
   it('a read of the invoice, or of the open invoices, that fails releases the event', async () => {
     const { tenantId, sub } = await paidSignup(2);
     const failingInvoices = (method: 'retrieve' | 'list') => {
