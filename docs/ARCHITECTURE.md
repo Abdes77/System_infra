@@ -3096,7 +3096,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   the tables, columns and endpoints both instances really generate. Email texts live in
   `packages/server/src/emails/locales/en.json`. Sessions last 30 days, cookies are
   host-only, ids come from `newId()`. Users cannot create organizations; an organization is
-  created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
+  created only by provisioning. The member limit is the tenant's seat limit; the seats are counted
+  and the invitation or membership is written in one transaction under a lock of the tenant's seats
+  (`auth/seats.ts`), so requests at one moment do not pass it together. Better Auth's own
   roles are ignored: access comes from `tenant.user_roles`. Users created by server code
   (`findOrCreateUser`: provisioning, seeds) start with an unproven address; their first
   sign-in by code makes the library reserve a `verification` row under a key it derives
@@ -6942,6 +6944,13 @@ never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The
 `tools/script-sandbox/cloudflare/`: `dispatch.mjs` (checks size and signature, then runs the user Worker with the run's
 limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
 (`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
+
+**What a run says of itself.** A script may replace any built-in, so the runtime hands its answer over as finished JSON
+text made of primitives (`runText` in `core.mjs`), and nothing the script changed is asked on the way. Its process is
+still the script's: it can write an answer of its own. Both adapters therefore cut a run's answer to the run's limits
+(`src/claims.ts`: 200 log lines, 2 kB a line, 16 kB, `limits.calls`, 1 MB of output, no error beside an `ok`), and
+`dispatch.mjs` passes on no time and no `timeout` that the user Worker claims. Within the limits `status`, `logs` and
+`calls` are the script's word; nothing that must be true may rest on them.
 
 **Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
 `platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
