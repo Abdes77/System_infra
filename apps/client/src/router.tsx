@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/second-factor`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
@@ -127,12 +127,6 @@ const ConnectionsPage = pageChunk(
   (m) => m.ConnectionsPage,
 );
 
-// The second-factor page is its own chunk: it holds the QR encoder.
-const SecondFactorPage = pageChunk(
-  () => import('./views/login-second-factor'),
-  (m) => m.SecondFactorPage,
-);
-
 const rootRoute = createRootRoute({ component: Root });
 
 const loginRoute = createRoute({
@@ -147,7 +141,12 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
-// Both kinds of address. The page itself finds out who is here, so it has no `beforeLoad`.
+const SecondFactorPage = pageChunk(
+  () => import('./views/login-second-factor'),
+  (m) => m.SecondFactorPage,
+);
+
+// On both kinds of address; its own chunk, which holds the QR encoder. The page itself finds out who is here, so it has no `beforeLoad`.
 const secondFactorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: SECOND_FACTOR_PATH,
