@@ -11,12 +11,12 @@ Every screen of the track lies as a picture at desktop and phone width for the o
 ## Read
 
 - autobuild/SPEC.md sections 4 and 8 (last lines); autobuild/steps/tui04-checks.mjs, only `SHOTS`; the reports of TUI04S10 and TUI04S16 (addresses, how a state is made)
-- e2e/{workflows.ts,helpers.ts}, tools/dev/stack.mjs 1 to 40; `test:pictures` in package.json and e2e/pictures when TUI01 brought them
+- e2e/{workflows.ts,helpers.ts}; docs/HOWTO.md "Add a screen to the shell" part 9; e2e/pictures/{pictures.ts,tui01a.shots.ts} (how a state is made: `page.route` with the server's answer and a part changed), playwright.pictures.config.ts
 - to compare, and only the lines named: autobuild/designs/vanyre/mockups/ShellDesktop.dc.html 52 to 100, BlockForm.dc.html 189 to 203, BlockDetail.dc.html 51 to 80, NavSettingsV2.dc.html 52 to 62, NavBottomMobile.dc.html 57 to 64
 
 ## Owns
 
-- autobuild/reports/TUI04-screens/*.jpg; the script: e2e/pictures/tui04.shots.ts when `test:pictures` exists, else autobuild/reports/TUI04-screens/shoot.mjs
+- autobuild/reports/TUI04-screens/*.jpg; e2e/pictures/tui04.shots.ts (new); e2e/pictures/pictures.ts only to export `still`
 - repairs of look, wording and missing states in the files of S02a to S15, each with a component test; a repaired text that a browser test names is changed there too, never a weaker assertion
 - `packages/i18n/locales/en.json` (only a repaired text) and the generated `ar-XB.json` (`pnpm i18n:test-language`); lines at the end of `docs/DECISIONS.md`
 
@@ -29,11 +29,12 @@ Every screen of the track lies as a picture at desktop and phone width for the o
 
 ## Interfaces
 
-- Against `pnpm dev:stack --target e2e` after a fresh `node tools/e2e/reset.mjs`, workspace `flows`, data that looks real ("Northwind Traders", "Discount over 10 %"), no ids of tests: each name of `SHOTS` as `<name>-desktop.jpg` (1440 x 900) and `<name>-phone.jpg` (390 x 844), quality 60 to 70, each at most 200 kB. A state that is hard to reach is made by answering its call in the browser.
+- **Blocks first** (`autobuild/RULES.md` 17): (a) an existing block with its settings on a configured page; (b) the existing block with one more setting, added to the block itself; (c) a general new block with settings, offered in the builder; (d) hand-coded only for what cannot be a block today, with the line `NOT FROM BLOCKS: <screen>: <reason>` in the report. Here: no new screen; a repair keeps the case and the line of its step.
+- With `pnpm test:pictures tui04` (its own servers and a fresh `erp_e2e` with the override of `flows`), workspace `flows`, data that looks real ("Northwind Traders", "Discount over 10 %"), no ids of tests: each name of `SHOTS` as `<name>-desktop.jpg` (1440 x 900) and `<name>-phone.jpg` (390 x 844), each at most 200 kB. `picture()` of pictures.ts writes PNG at twice the pixels to `.tmp`: the script takes its `SIZES` and waits as it does (`still`, pointer away), but writes the file itself: `page.screenshot({ type: 'jpeg', quality: 65, scale: 'css', path: 'autobuild/reports/TUI04-screens/<name>-<size>.jpg' })`. A state that is hard to reach is made by answering its call in the browser.
 - The dialog of the secret only with the field covered **before** the picture is taken (`address-secret-masked`).
 - Look at every picture: cut texts, sideways scroll, wrong tokens, an action out of reach, a state without words. One line per name under `Pictures:`; a difference from the mock-up stays only with its reason.
 - Nothing that decides who may see or do what is changed here: such a defect goes to S17 under `For S17:`.
-- After a repair its pictures are taken again. Stop the stack.
+- After a repair its pictures are taken again. No server is left running.
 
 ## Done when
 

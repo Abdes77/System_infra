@@ -18,7 +18,7 @@
     "QU04.3": "The step tree: lanes, add, move, remove, by keyboard and on the phone",
     "QU04.4": "Inputs for formulas (TUI05's editor, one component), texts with placeholders and author texts",
     "QU04.5": "Step forms: condition, create and update a record, wait, e-mail, notify, approval with recipients, call a connected system, AI step",
-    "QU04.6": "Run a workflow on a button; problems at their place; a refused publish explained",
+    "QU04.6": "Run a workflow on a button; problems at their place; a refused publish explained, and said before publishing what will be refused",
     "QU04.7": "Approvals: open and decided, approve, reject, the number at the menu entry",
     "QU04.8": "Settings, Workflows: runs of 7 days, failures, limits, cancel all; addresses with a secret shown once; runs with filters, one run, cancel, retry",
     "QU04.9": "Browser and accessibility suites from the editor to a finished run",
@@ -1841,7 +1841,7 @@
     },
     {
       "id": "TUI04S09b",
-      "title": "A refused publish is explained, and the draft's problems of a workflow",
+      "title": "A refused publish or rollback is explained",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
@@ -1950,6 +1950,112 @@
       "skip_verify": true
     },
     {
+      "id": "TUI04S09c",
+      "title": "What in a workflow will be refused, said before publishing",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package after a written spec with the tests named: sonnet at medium by the table of COORDINATION.md section 13; an opus review that did not see the work.",
+      "depends_on": [
+        "TUI04S09b"
+      ],
+      "covers": [
+        "QU04.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs tests packages/builder/test packages/i18n -- packages/builder/test/workflow-editor/draft-problems.test.tsx=4 packages/builder/test/workflow-editor/hidden-notice.test.tsx=8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs verified TUI04S09c",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/configuration.md",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "templates",
+        ".github",
+        ".claude",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/router.tsx",
+        "tools/seed",
+        "tools/e2e",
+        "apps",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/server-admin/src",
+        "packages/config/src",
+        "packages/runtime/src",
+        "packages/blocks/src",
+        "packages/ui/src/components",
+        "e2e",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI04S10",
       "title": "The editor in the browser: its workspace, the first half of the journey, the scans",
       "milestone": "M2",
@@ -1961,7 +2067,7 @@
         "TUI04S04",
         "TUI04S08",
         "TUI04S09a",
-        "TUI04S09b"
+        "TUI04S09c"
       ],
       "covers": [
         "QU04.9",
@@ -2077,7 +2183,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One app after a written spec with the tests named: sonnet at medium by the table of COORDINATION.md section 13; an opus review that did not see the work.",
+      "why": "One app and the one entry of the shell after a written spec with the tests named: sonnet at medium by the table of COORDINATION.md section 13; an opus review that did not see the work and reads that the entry states a right that stands.",
       "depends_on": [
         "TUI04S01"
       ],
@@ -2086,8 +2192,8 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n -- apps/client/test/approvals.test.tsx=18",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n packages/server/test/shell -- apps/client/test/approvals.test.tsx=18",
+          "timeout_s": 1500
         },
         {
           "cmd": "pnpm bundle:report",
@@ -2176,7 +2282,18 @@
         "apps/admin",
         "e2e",
         "tools/accept",
-        "packages/server/src"
+        "packages/server/src/[!p]*",
+        "packages/server/src/p[!r]*",
+        "packages/server/src/pr[!o]*",
+        "packages/server/src/pro[!c]*",
+        "packages/server/src/procedures/[!a]*",
+        "packages/server/src/procedures/a[!p]*",
+        "packages/server/src/procedures/ap[!p]*",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/gate.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/parts"
       ],
       "skip_verify": true
     },
@@ -2187,7 +2304,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One app after a written spec with the tests named: sonnet at medium by the table of COORDINATION.md section 13; an opus review that did not see the work.",
+      "why": "One app and the one entry of the shell after a written spec with the tests named: sonnet at medium by the table of COORDINATION.md section 13; an opus review that did not see the work and reads that the entry states a right that stands.",
       "depends_on": [
         "TUI04S11"
       ],
@@ -2196,8 +2313,8 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n -- apps/client/test/workflow-settings.test.tsx=14",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n packages/server/test/shell -- apps/client/test/workflow-settings.test.tsx=14",
+          "timeout_s": 1500
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2282,7 +2399,18 @@
         "apps/admin",
         "e2e",
         "tools/accept",
-        "packages/server/src"
+        "packages/server/src/[!p]*",
+        "packages/server/src/p[!r]*",
+        "packages/server/src/pr[!o]*",
+        "packages/server/src/pro[!c]*",
+        "packages/server/src/procedures/[!w]*",
+        "packages/server/src/procedures/w[!o]*",
+        "packages/server/src/procedures/workflow-hooks.ts",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/gate.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/parts"
       ],
       "skip_verify": true
     },
@@ -2388,7 +2516,12 @@
         "apps/admin",
         "e2e",
         "tools/accept",
-        "packages/server/src"
+        "packages/server/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/gate.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/parts"
       ],
       "skip_verify": true
     },
@@ -2494,18 +2627,23 @@
         "apps/admin",
         "e2e",
         "tools/accept",
-        "packages/server/src"
+        "packages/server/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/gate.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/parts"
       ],
       "skip_verify": true
     },
     {
       "id": "TUI04S15",
-      "title": "The seams with the other tracks: shell entries, the formula editor, the four limits",
+      "title": "The seams with the other tracks: what stands in main, checked, and the four limits",
       "milestone": "M3",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "It decides per seam what stands in main by then and changes four packages and two apps without a second copy, so opus at high; an opus review.",
+      "why": "It judges per seam what stands in main by then and changes limits, staff page and what has landed since without a second copy, so opus at high; an opus review.",
       "depends_on": [
         "TUI04S03",
         "TUI04S09a",
@@ -2610,7 +2748,12 @@
         "packages/server/src/notifications",
         "packages/api-contract/src",
         "tools/accept",
-        "e2e"
+        "e2e",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/gate.ts",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/formula-editor"
       ],
       "skip_verify": true
     },

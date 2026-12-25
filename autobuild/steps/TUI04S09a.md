@@ -12,7 +12,7 @@ Whoever builds a page can let a button, or another event of a block, run a workf
 
 - autobuild/SPEC.md sections 2.5 (last line), 4.4 (first paragraph)
 - W/button.ts and packages/builder/test/workflow-editor/button.test.ts (the data); packages/runtime/src/actions.ts 40 to 62 (what an operand can name: `field`, `var` with `page.<parameter>`)
-- packages/builder/src/forms/{ActionEditor.tsx,context.tsx,OperandEditor.tsx}, page-editor/{BlockPanel.tsx,PageEditor.tsx,lookups.ts}, puck/{config.tsx 80 to 150,env.tsx,PuckEditor.tsx}; packages/builder/test/forms/action-editor.test.tsx
+- packages/builder/src/forms/{ActionEditor.tsx,context.tsx,OperandEditor.tsx}, page-editor/{BlockPanel.tsx,PageEditor.tsx,lookups.ts}, puck/{config.tsx (`EventsField` and what gives it its lookups),env.tsx,PuckEditor.tsx}; packages/builder/test/forms/action-editor.test.tsx
 - packages/blocks/src/blocks/*/definition.ts, only `events`; packages/blocks/src/blocks/button/settings.ts (a button names no record type)
 
 ## Owns
@@ -29,6 +29,8 @@ Whoever builds a page can let a button, or another event of a block, run a workf
 
 ## Interfaces
 
+- **Blocks first** (`autobuild/RULES.md` 17): (a) an existing block with its settings on a configured page; (b) the existing block with one more setting, added to the block itself; (c) a general new block with settings, offered in the builder; (d) hand-coded only for what cannot be a block today, with the line `NOT FROM BLOCKS: <screen>: <reason>` in the report. Here: (b), the action editor every block's events share gets one more action; no new block, no line.
+- `FormLookups.workflows?` is optional, as `dataSources?` is, so no other caller changes. In `forms/context.tsx`, `page-editor/lookups.ts`, `BlockPanel.tsx` and `puck/config.tsx` lines are only added and no signature changes: TUI05 changes `lookupsOf` and `FormLookups` in its branch.
 - **Which record types a block's event can hand on** (`blockTypesOf(page, node)`): the block's own `settings.typeId`; for a block without one (a button) the record types named by any block of the page. The event editors stand outside every `TypeScopeProvider` today: both callers (`BlockPanel`, `EventsField` of puck) set it. Offered are the workflows of `workflowButtonChoices(objects, type)` over these types, plus those without a type, each once.
 - The record operand, only when the workflow takes a record, is preset: `{ field: 'id' }` for an event that carries an id (`rowClick`, `cardClick`, `open`, `edit`, `saved`), else `{ var: 'page.<name>' }` with the page's first parameter of type `id`, else empty with a sentence that says what is missing.
 - "Run a workflow" is offered when such a workflow exists or the action is one already; a tenant without the feature sees what it saw. An off workflow is marked ("off: the button will say that it was not found"), a removed one shown as unknown.
