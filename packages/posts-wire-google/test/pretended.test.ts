@@ -287,6 +287,7 @@ describe('what the shared cases do not compare', () => {
 });
 
 const POSTS = 'mybusiness.googleapis.com/v4/accounts/1001/locations/2001/localPosts';
+const PLACES = 'mybusinessbusinessinformation.googleapis.com/v1';
 const STANDARD = { languageCode: 'en', summary: 'Hello', topicType: 'STANDARD' };
 const EVENT = {
   title: 'Open day',
@@ -366,6 +367,10 @@ describe('the small Google', () => {
         elsewhere(list, 'pageSize=100', 'pageSize=101'),
         elsewhere(list, 'pageSize=100', 'pageToken=1'),
         elsewhere(good, '/localPosts', '/localPosts?requestId=1'),
+        // Google requires the mask, of one place and of a list of them.
+        asked('GET', `${PLACES}/locations/2001`),
+        asked('GET', `${PLACES}/accounts/1001/locations?pageSize=100`),
+        asked('GET', `${PLACES}/locations/2001?readMask=name,address`),
       ],
     ],
     [
@@ -476,6 +481,71 @@ describe('the small Google', () => {
       { text: 'Not this', state: 'refused', externalId },
     ]);
     expect(net.standing(after(HOUR), HERE.externalId).map(({ text }) => text)).toEqual(['Hello']);
+  });
+
+  it.each([
+    ['the newest first', false],
+    ['the oldest first', true],
+  ])('a post is in work for 7 minutes and in the list after one, %s', (_, isOldestFirst) => {
+    const net = smallGoogle({ ...STAGES['7 minutes'], isOldestFirst });
+    const t = plan();
+    const said = sent(net, t);
+    expect(said).toMatchObject({ ok: true, value: { state: 'accepted' } });
+    const id = said?.ok ? said.value.externalId : null;
+    const seen = (ms: number) => {
+      const [one, entry] = rawOf(net, `${id}`, after(ms));
+      return [one.state, entry?.state, net.standing(after(ms)).length];
+    };
+    expect(seen(MINUTE - 1)).toEqual(['PROCESSING', undefined, 0]);
+    expect(seen(MINUTE)).toEqual(['PROCESSING', 'PROCESSING', 0]);
+    expect(seen(7 * MINUTE - 1)).toEqual(['PROCESSING', 'PROCESSING', 0]);
+    expect(seen(7 * MINUTE)).toEqual(['LIVE', 'LIVE', 1]);
+  });
+
+  it('a refusal comes in the form of Google, with its own word', () => {
+    const net = smallGoogle();
+    const said = (r: WireRequest, token = OURS.token) => {
+      const { response, body } = ask(net, r, NOW, token) ?? {};
+      const { code, message, status, details, ...more } = body.error;
+      expect([Object.keys(body), typeof message, details, more]).toEqual([
+        ['error'],
+        'string',
+        [],
+        {},
+      ]);
+      expect(code).toBe(response?.status);
+      return [code, status, response?.headers['retry-after']];
+    };
+    expect(said(good, 'dead')).toEqual([401, 'UNAUTHENTICATED', undefined]);
+    expect(said(good, THEIRS.token)).toEqual([403, 'PERMISSION_DENIED', undefined]);
+    expect(said(asked('GET', `${POSTS}/7`))).toEqual([404, 'NOT_FOUND', undefined]);
+    net.fault({ kind: 'rate' });
+    expect(said(good)).toEqual([429, 'RESOURCE_EXHAUSTED', '60']);
+    net.fault({ kind: 'server_after' });
+    expect(said(good)).toEqual([500, 'INTERNAL', undefined]);
+    expect(net.standing(after(HOUR))).toHaveLength(1);
+  });
+
+  it('half a body comes also where the request was refused, and the wire reads it as unclear', () => {
+    const none = `${HERE.parentExternalId}/${HERE.externalId}/localPosts/7`;
+    const known = plan({ externalId: none });
+    const unclear = { class: 'unclear', code: 'unreadable', retryAfterMs: null };
+    const cut = (r: WireRequest | undefined, token = OURS.token) => {
+      if (r === undefined) throw new Error('the wire has lost a call');
+      const net = smallGoogle();
+      net.fault({ kind: 'unreadable_after' });
+      const [first] = net.handle(r, { now: NOW, token });
+      expect(first?.response.status).toBe(200);
+      expect(first && google.errorOf(first.response, r)).toEqual(unclear);
+      expect(net.standing(after(HOUR))).toEqual([]);
+    };
+    cut(google.publish(plan({ text: 'x'.repeat(5_000) }), NOTHING_PREPARED, 'a'));
+    cut(google.publish(plan(), NOTHING_PREPARED, 'a'), THEIRS.token);
+    cut(google.look(known, NOTHING_PREPARED, null));
+    cut(google.edit?.(HERE, none, 'Changed'));
+    cut(google.remove?.(HERE, none));
+    cut(google.facts?.(HERE), THEIRS.token);
+    cut(google.accounts(JSON.stringify({ open: ['accounts/1901'], places: null, accounts: null })));
   });
 
   it('[oldest first] the wire reads the same seven posts in both orders, ours on the last page', () => {

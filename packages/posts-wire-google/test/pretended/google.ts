@@ -440,7 +440,10 @@ export function createSmallGoogle(options: SmallGoogleOptions): SmallGoogle {
     };
   }
 
-  /** Google's answer to what was taken. `told`: what the pretended network says; undefined: half a body. */
+  /**
+   * Google's answer to what was taken. `told`: what the pretended network says; undefined: half a body.
+   * null: what was asked for is not there, so nothing was taken.
+   */
   function rightAnswer(asked: Asked, told: unknown, now: string, token: string | null) {
     const own = people.find((one) => one.token === token)?.accounts ?? [];
     const location = (place: GooglePlace, mask: readonly string[]) => {
@@ -473,27 +476,19 @@ export function createSmallGoogle(options: SmallGoogleOptions): SmallGoogle {
       }
       case 'place': {
         const place = own.flatMap(({ places }) => places).find(({ name }) => name === asked.place);
-        return answer(200, location(must(place), asked.mask));
+        return place === undefined ? null : answer(200, location(place, asked.mask));
       }
       case 'remove':
         return answer(200, {});
-      case 'create':
+      case 'create': {
         // The answer comes at the instant of the act: of a late one there is none.
-        return answer(
-          200,
-          localPost(
-            must(
-              known(now, asked.place)
-                .filter((post) => madeAt(post) === now)
-                .at(-1),
-            ),
-            now,
-          ),
-        );
+        const post = known(now, asked.place).findLast((one) => madeAt(one) === now);
+        return post === undefined ? null : answer(200, localPost(post, now));
+      }
       case 'one':
       case 'edit': {
         const post = known(now, asked.place).find(({ id }) => id === `post-${asked.id}`);
-        return answer(200, localPost(must(post), now, textIn(told)));
+        return post === undefined ? null : answer(200, localPost(post, now, textIn(told)));
       }
       case 'list': {
         const { place, from } = asked;
@@ -550,9 +545,11 @@ export function createSmallGoogle(options: SmallGoogleOptions): SmallGoogle {
       }
       const told = readJson(response.body);
       const right = rightAnswer(asked, told, now, token);
-      if (told !== undefined) return { afterMs, response: right };
-      const { body } = right;
-      return { afterMs, response: { ...right, body: body.slice(0, Math.floor(body.length / 2)) } };
+      if (told !== undefined) return { afterMs, response: must(right ?? undefined) };
+      // Also of a request that was refused: the pretended network cuts off its refusal the same way.
+      const { headers, body } = right ?? failure(404);
+      const half = body.slice(0, Math.floor(body.length / 2));
+      return { afterMs, response: { status: 200, headers, body: half } };
     });
   }
 

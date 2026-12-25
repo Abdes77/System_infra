@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
-  "current": {
-    "id": "TPO12S06a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0369a2aeec3e613a38881643bccbc758d250fd91",
-    "issued": false,
-    "issued_at": "2026-12-25T05:04:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO12S01": {
       "status": "done",
@@ -68,8 +59,12 @@
       "review": "applied"
     },
     "TPO12S06a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:47:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO12S06b": {
       "status": "todo",
@@ -120,5 +115,6 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z"
+  "runner_started_at": "2026-12-24T23:47:24Z",
+  "reason": "merge of main and the brief of TPO12S06b at the step boundary"
 }
