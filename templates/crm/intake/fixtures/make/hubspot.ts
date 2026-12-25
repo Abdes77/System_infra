@@ -12,6 +12,7 @@ import {
   type Draft,
   draft,
   joinedAddress,
+  leadStatus,
   link,
   newOption,
   option,
@@ -517,10 +518,12 @@ const LEAD_COLUMNS = columnsOf({
   'Lead Name': ['name'],
   'Lead Owner': ['assignee', 'ownerId'],
   'Lead Pipeline': ['pipeline'],
-  'Lead Pipeline Stage': ['status'],
+  'Lead Pipeline Stage': ['status', 'old_status'],
   'Lead Type': ['lead_type'],
 });
 const LEAD_STAGES = ['New', 'Attempting', 'Connected', 'Qualified', 'Disqualified'];
+/** What the stages mean in the template; none of its options means one of the other two. */
+const LEAD_OPTIONS = { New: 'new', Qualified: 'qualified', Disqualified: 'not_a_fit' };
 const LEAD_LABELS = ['Hot', 'Warm', null, 'Cold'];
 const LEAD_TYPES = ['New business', 'Re-attempting', null, 'Upsell'];
 const WISHES = ['nytt kök', 'målning av trapphus', 'byte av lås; tre dörrar', 'årlig service'];
@@ -534,7 +537,8 @@ function leads(): Draft[] {
     const pipeline = i % 6 === 5 ? 'Mässan i Göteborg' : 'Lead pipeline';
     const label = nth(LEAD_LABELS, i);
     const type = nth(LEAD_TYPES, i + 1);
-    return draft(
+    const status = leadStatus(LEAD_OPTIONS, stage);
+    const row = draft(
       leadId(i),
       {
         'Record ID': leadId(i),
@@ -549,17 +553,20 @@ function leads(): Draft[] {
       {
         name,
         ...ownedBy('assignee', i + 1),
-        status: newOption(stage),
+        status: status.issues.status ? undefined : status.value('status'),
+        old_status: status.value('old_status'),
         pipeline: newOption(pipeline),
         lead_label: label === null ? undefined : newOption(label),
         lead_type: type === null ? undefined : newOption(type),
       },
     );
+    for (const [to, code] of Object.entries(status.issues)) row.issues.push({ to, code });
+    return row;
   });
   blank(rows, [6, 24], 'Lead Name', 'name');
   blank(rows, [3, 17], 'Lead Owner', 'assignee', 'ownerId');
   blank(rows, [12], 'Lead Pipeline', 'pipeline');
-  blank(rows, [12, 30], 'Lead Pipeline Stage', 'status');
+  blank(rows, [12, 30], 'Lead Pipeline Stage', 'status', 'old_status');
   blank(rows, [21], 'Create date');
   return rows;
 }

@@ -8,7 +8,7 @@ import type { Cell, IntakeValue } from '../../../../../packages/intake/src/index
 import { zipped } from '../../../../../packages/intake-files/test/make/archive.ts';
 import { utf8 } from '../../../../../packages/intake-files/test/make/bytes.ts';
 import type { ExportTable, VendorExport } from '../types.ts';
-import { csv, link, newOption, option, otherTable, recordTable } from './frame.ts';
+import { csv, leadStatus, link, newOption, option, otherTable, recordTable } from './frame.ts';
 import {
   amountText,
   dayAfter,
@@ -382,6 +382,8 @@ function contacts(): ExportTable {
 // ---------- leads ----------
 
 const LEAD_STATUSES = ['Not Contacted', 'Attempted to Contact', 'Contact in Future', 'Junk Lead'];
+/** What the words mean in the template; none of its options means one of the other two. */
+const LEAD_OPTIONS = { 'Not Contacted': 'new', 'Junk Lead': 'not_a_fit' };
 const LEADS = 42;
 
 function leads(): ExportTable {
@@ -420,7 +422,14 @@ function leads(): ExportTable {
         (i) => ({ cell: employer(i).domain, value: `https://${employer(i).domain}` }),
       ],
       ['Lead Source', ['source'], (i) => choice(nth(SOURCES, i))],
-      ['Lead Status', ['status'], (i) => choice(nth(LEAD_STATUSES, i))],
+      [
+        'Lead Status',
+        ['status', 'old_status'],
+        (i) => {
+          const word = nth(LEAD_STATUSES, i);
+          return { cell: word, ...leadStatus(LEAD_OPTIONS, word) };
+        },
+      ],
       ['Industry', ['industry'], (i) => choice(employer(i).industry)],
       ['No. of Employees', ['employees'], (i) => number(employer(i).staff)],
       ['Annual Revenue', ['annual_revenue'], (i) => money((revenue[i] ?? 0) * 100)],

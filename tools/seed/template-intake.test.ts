@@ -106,6 +106,27 @@ describe('the loader', () => {
     expect(fieldOf('quote_line', 'amount')?.writable).toBe(false);
   });
 
+  it('loader: a required field with a default is not asked of an import', () => {
+    const { objects } = readTemplate(crm).doc as {
+      objects: { id: string; kind: string; key: string; body: Record<string, unknown> }[];
+    };
+    const bodyOf = (type: string, key: string) => {
+      const typeId = objects.find((o) => o.kind === 'record_type' && o.key === type)?.id;
+      return objects.find((o) => o.key === key && o.body.typeId === typeId)?.body;
+    };
+    // The store refuses neither: it gives a lead without a status `new`.
+    expect(bodyOf('lead', 'status')).toMatchObject({
+      required: true,
+      defaultValue: { formula: '"new"' },
+    });
+    expect(fieldOf('lead', 'status')).toMatchObject({ required: false, writable: true });
+    // Without a default the import has to bring it.
+    expect(bodyOf('deal', 'stage')).toMatchObject({ required: true });
+    expect(bodyOf('deal', 'stage')).not.toHaveProperty('defaultValue');
+    expect(fieldOf('deal', 'stage')?.required).toBe(true);
+    expect(fieldOf('lead', 'name')?.required).toBe(true);
+  });
+
   it('loader: labels come in every language, each once', () => {
     const folder = folderWith('languages', { 'concepts.json': GOOD });
     const file = join(folder, 'objects', 'company.json');

@@ -80,7 +80,7 @@ export const NEW_FIELDS: Record<string, Record<string, TargetField['type']>> = {
   },
   lead: {
     company_name: 'text',
-    status: 'choice',
+    old_status: 'choice',
     source: 'choice',
     description: 'longText',
     mobile_phone: 'phone',
@@ -89,7 +89,6 @@ export const NEW_FIELDS: Record<string, Record<string, TargetField['type']>> = {
     converted: 'boolean',
     salutation: 'text',
     job_title: 'text',
-    address: 'longText',
     website: 'url',
     fax: 'phone',
     email_2: 'email',

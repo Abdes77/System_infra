@@ -476,6 +476,49 @@ describe('all profiles', () => {
     expect(PROFILES.flatMap(joinedWords)).toEqual([]);
   });
 
+  it('lead: the status and the address are those of the template, in every profile', () => {
+    for (const key of ['status', 'address']) expect(NEW_FIELDS.lead).not.toHaveProperty(key);
+    const lead = crmTargets().find(({ key }) => key === 'lead');
+    const options = lead?.fields.find(({ key }) => key === 'status')?.options?.map(({ id }) => id);
+    const filled = PROFILES.flatMap((profile) =>
+      recordTables(profile).flatMap((table) =>
+        typeKeyOf(table) !== 'lead'
+          ? []
+          : table.object.fields.flatMap(({ to, transform }) => {
+              const key = valueKey(to);
+              const label = 'newField' in to ? to.newField.label : '';
+              if (!/status|address/i.test(`${key} ${label}`)) return [];
+              if (key === 'old_status') {
+                // The word as it was, every one of them: nothing of it is lost or reported.
+                expect(transform, profile.id).toEqual({ kind: 'choice', map: {}, other: 'new' });
+                return [`${profile.id}: ${key}`];
+              }
+              // A new field here would be a second one, whatever its key.
+              expect(to, profile.id).toEqual({ fieldKey: key });
+              if (transform.kind === 'choice') {
+                // A word that means none of the options is reported; it never becomes one more.
+                expect(transform.other, profile.id).toBe('error');
+                for (const [word, ref] of Object.entries(transform.map))
+                  expect(options, `${profile.id}: ${word}`).toContain(
+                    'optionId' in ref ? ref.optionId : ref,
+                  );
+              }
+              return [`${profile.id}: ${key}`];
+            }),
+      ),
+    );
+    expect(filled).toEqual([
+      'hubspot: status',
+      'hubspot: old_status',
+      'salesforce: address',
+      'salesforce: status',
+      'salesforce: old_status',
+      'zoho-crm: status',
+      'zoho-crm: old_status',
+      'zoho-crm: address',
+    ]);
+  });
+
   it('labels: one key of a new field has one label in every profile', () => {
     const labels = new Map<string, Set<string>>();
     for (const table of PROFILES.flatMap(recordTables))
@@ -821,6 +864,151 @@ describe('exports the fixtures do not show', () => {
       return [name, { type, rows: applied.map(({ values }) => values) }];
     });
     expect(Object.fromEntries(got)).toEqual(gives);
+  });
+
+  /** A CSV of leads alone: what the plan fills, and what each row becomes. */
+  async function leadsOf(profile: string, lines: string[]) {
+    const { match, objects, tables } = await planExport({
+      id: profile,
+      profile,
+      language: 'en',
+      files: [{ name: 'leads.csv', content: new TextEncoder().encode(lines.join('\r\n')) }],
+      tables: [],
+    });
+    const [object] = objects;
+    const [table] = tables;
+    if (!object || !table) throw new Error(`no leads of ${profile}`);
+    expect(match).toEqual({ ...match, profileId: profile });
+    expect(object.target).toEqual({ typeKey: 'lead' });
+    return {
+      fills: object.fields.map(({ to }) => to),
+      rows: table.rows.map((row) => applyPlan(object, table.columns, row, WORKSPACES.en)),
+    };
+  }
+
+  /** The status words of each system: the option that means the same; null: none does. */
+  const LEAD_STATUS: [profile: string, words: Record<string, string | null>][] = [
+    [
+      'hubspot',
+      {
+        New: 'new',
+        Attempting: null,
+        Connected: null,
+        Qualified: 'qualified',
+        Disqualified: 'not_a_fit',
+      },
+    ],
+    [
+      'salesforce',
+      {
+        New: 'new',
+        'Open - Not Contacted': 'new',
+        'Working - Contacted': null,
+        'Closed - Converted': 'qualified',
+        'Closed - Not Converted': 'lost',
+        Qualified: 'qualified',
+        Unqualified: 'not_a_fit',
+      },
+    ],
+    [
+      'zoho-crm',
+      {
+        'Not Contacted': 'new',
+        'Attempted to Contact': null,
+        Contacted: null,
+        'Contact in Future': null,
+        'Pre-Qualified': null,
+        Qualified: 'qualified',
+        'Not Qualified': 'not_a_fit',
+        'Junk Lead': 'not_a_fit',
+        'Lost Lead': 'lost',
+      },
+    ],
+  ];
+  const LEAD_HEADERS: Record<string, [headers: string, status: string]> = {
+    hubspot: ['Record ID;Lead Name;Lead Pipeline Stage', 'Lead Pipeline Stage'],
+    salesforce: ['Id;LastName;Status;Company;IsConverted;SystemModstamp', 'Status'],
+    'zoho-crm': ['Record Id;Last Name;Lead Status;Lead Owner', 'Lead Status'],
+  };
+
+  it.each(LEAD_STATUS)('lead status: %s', async (profile, words) => {
+    const [headers = '', column] = LEAD_HEADERS[profile] ?? [];
+    const { fills, rows } = await leadsOf(profile, [
+      headers,
+      ...Object.keys(words).map((word, i) => `${i + 1};Berg;${word};;;`),
+    ]);
+    expect(fills).toContainEqual({ fieldKey: 'status' });
+    // The word is kept on the lead too: the load stores an issue without its value.
+    expect(rows.map(({ values }) => values.old_status)).toEqual(
+      Object.keys(words).map((word) => ({ option: { newOption: word } })),
+    );
+    const got = rows.map(({ values, issues }) => ({ status: values.status, issues }));
+    expect(got).toEqual(
+      Object.entries(words).map(([word, id]) =>
+        id === null
+          ? // The word is told with its column, so nothing of the export goes in silence.
+            {
+              status: undefined,
+              issues: [{ to: 'status', column, value: word, code: 'unknown_option' }],
+            }
+          : { status: option(id), issues: [] },
+      ),
+    );
+  });
+
+  it.each([
+    [
+      'salesforce',
+      [
+        'Id;LastName;Company;Street;City;State;PostalCode;Country;IsConverted;SystemModstamp',
+        '1;Berg;Alfa;1 Main St;Austin;TX;78701;USA;0;2026-01-02',
+        `2;Lind;Alfa;${'x'.repeat(500)};Austin;TX;78701;USA;0;2026-01-02`,
+      ],
+    ],
+    [
+      'zoho-crm',
+      [
+        'Record Id;Last Name;Lead Owner;Street;City;State;Zip Code;Country',
+        '1;Berg;Eva;1 Main St;Austin;TX;78701;USA',
+        `2;Lind;Eva;${'x'.repeat(500)};Austin;TX;78701;USA`,
+      ],
+    ],
+  ])('lead address: %s', async (profile, lines) => {
+    const { fills, rows } = await leadsOf(profile, lines);
+    expect(fills).toContainEqual({ fieldKey: 'address' });
+    expect(fills.filter((to) => 'newField' in to && /address/.test(to.newField.key))).toEqual([]);
+    expect(rows[0]).toMatchObject({
+      values: { address: '1 Main St, Austin, TX, 78701, USA' },
+      issues: [],
+    });
+    // More than the store takes in a short text is told, not sent to be refused.
+    expect(rows[1]?.values).not.toHaveProperty('address');
+    expect(rows[1]?.issues).toMatchObject([{ to: 'address', code: 'too_long' }]);
+  });
+
+  it('lead: no export gives a second status or address, or one more status', async () => {
+    let leads = 0;
+    for (const made of EXPORTS) {
+      const { objects, tables } = await planExport(made);
+      for (const object of objects) {
+        if (!('typeKey' in object.target) || object.target.typeKey !== 'lead') continue;
+        const seconds = object.fields.flatMap(({ to }) =>
+          'newField' in to && /status|address/.test(to.newField.key) ? [to.newField.key] : [],
+        );
+        // The one field beside them keeps the old system's word.
+        expect(
+          seconds.filter((key) => key !== 'old_status'),
+          made.id,
+        ).toEqual([]);
+        const table = tables.find(({ name }) => name === object.source);
+        for (const row of table?.rows ?? []) {
+          leads += 1;
+          const { status } = applyPlan(object, table?.columns ?? [], row, WORKSPACES.en).values;
+          if (status !== undefined) expect(status, made.id).toHaveProperty('option.optionId');
+        }
+      }
+    }
+    expect(leads).toBeGreaterThan(100);
   });
 
   it('by name: a Zoho export without the id columns is recognised and linked by name', async () => {
