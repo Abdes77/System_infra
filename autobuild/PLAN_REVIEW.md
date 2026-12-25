@@ -215,7 +215,7 @@ and no allowed difference was changed.
 - T20C landed on 25 December 2026 (pull request 138, b0f3c081f) and is merged here in `main`'s form. It has no `portal:rate`
   entry in `tools/accept/suites.json`, so nothing is left for the closing merge to take; the keeper adds it when there is room
   (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands").
-- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. main b0f3c081f (with T20C) is merged. T20DS03a is done; T20DS03b is next.
+- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. main b0f3c081f (with T20C) is merged. T20DS03a is done; T20DS03b is done (its review's open point, a creator who is no member but holds roles, is in the brief of T20DS05); T20DS04a is next.
   Continue: `node autobuild/ab.mjs start`, start the agent it prints.
 - T20DS02a's review changed one rule: a `via` branch whose own condition is refused denies the whole rule (`linkedRule` in
   `packages/permissions/src/portal.ts`, design 4.5). A builder of T20DS02b follows the code there where a brief says "the branch goes".
