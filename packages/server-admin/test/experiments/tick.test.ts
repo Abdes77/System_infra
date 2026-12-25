@@ -10,6 +10,7 @@ import {
   tenantDatabases,
   withConn,
 } from '@erp/db/testing';
+import { resetReportThrottle } from '@erp/jobs/testing';
 import { readTenantTest, stopTenantTest } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -46,6 +47,12 @@ const seam = vi.hoisted(() => ({
   asked: [] as string[],
   /** What stands in for the database of a tenant. */
   dbs: new Map<string, (real: unknown) => unknown>(),
+  /** The reporter of the walk. */
+  reported: vi.fn(),
+}));
+vi.mock('@erp/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@erp/server')>()),
+  reportError: seam.reported,
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
@@ -81,6 +88,8 @@ beforeEach(() => {
   files += 1;
   prefix = `${ROOT}_${files}`;
   seam.asked.length = 0;
+  seam.reported.mockReset();
+  resetReportThrottle();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -443,6 +452,55 @@ describe('closing', () => {
     expect(await runStep(closingStep, all, { now: later(now, 300_000) })).toEqual({ units: 3 });
     expect(await stateOf(last, tests[3] as string)).toBe('ended');
   }, 20_000);
+
+  it('passes by a tenant that is being moved without a report, and does it in the next pass', async () => {
+    const [moving, silent, beside] = [await newTenant(), await newTenant(), await newTenant()];
+    const tests: string[] = [];
+    for (const t of [moving, silent, beside]) tests.push(await running(t));
+    const setHosting = (state: string | null) =>
+      asTenantOwner(moving, 'select hosting.set_state($1::uuid, $2, null)', [
+        moving.tenantId,
+        state,
+      ]);
+    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const tick = (now: Date) =>
+      experimentsPart({ steps: [closingStep] }).run({
+        now,
+        left: () => PLENTY,
+        cursorPrefix: prefix,
+        tenantIds: [moving, silent, beside].map((t) => t.tenantId),
+      });
+    const now = new Date();
+    await setHosting('read_only');
+    try {
+      expect(await tick(now)).toEqual({ ran: true, units: 2, detail: { closing: 2 } });
+      expect(console.error).not.toHaveBeenCalled();
+      expect(seam.reported).not.toHaveBeenCalled();
+      expect(said.mock.calls).toEqual([
+        [`experiments tick: closing passed by the tenant ${moving.tenantId}, which is moving`],
+      ]);
+      expect(await stateOf(moving, tests[0] as string)).toBe('running');
+      expect(await stateOf(beside, tests[2] as string)).toBe('ended');
+    } finally {
+      await setHosting(null);
+    }
+    expect(await tick(later(now, 300_000))).toMatchObject({ units: 1, detail: { closing: 1 } });
+    expect(await stateOf(moving, tests[0] as string)).toBe('ended');
+
+    // A database that does not answer is still a failure, and reported.
+    const again = await running(silent);
+    seam.dbs.set(silent.tenantId, (real) => ({
+      ...(real as TenantDb),
+      read: () => Promise.reject(Object.assign(new Error('no answer'), { code: 'no_answer' })),
+    }));
+    await tick(later(now, 600_000));
+    expect(console.error).toHaveBeenCalledWith(
+      `experiments tick: closing failed for the tenant ${silent.tenantId} (no_answer)`,
+    );
+    expect(seam.reported).toHaveBeenCalledTimes(1);
+    seam.dbs.delete(silent.tenantId);
+    expect(await stateOf(silent, again)).toBe('running');
+  });
 
   it('a budget that ends after page 1 goes on with page 2 at the next tick', async () => {
     // 100 tenants without the feature, each with an index row; the last one is on page 2.

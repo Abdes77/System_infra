@@ -370,6 +370,7 @@ Log lines to watch (`docs/HUMAN_TODO.md`, item 9.13 sets an alert on the first t
 | --- | --- |
 | `job.failed` | one run of a job failed (it may be tried again); has the job, queue, workspace id, code and try |
 | `tx.timeout` | a transaction ran past its limit (5 seconds in the app, 30 in a worker) and was cancelled |
+| `job.waits` | the workspace is being moved and its database refused a job, which waits and uses no try; has the job, workspace id and database id, at most one line a minute per workspace |
 | `drain.run` | the scheduled call did a pass of jobs, so no worker was alive |
 | `tx.slow` | a transaction took more than half of its limit |
 | `drain.error`, `worker.error` | a database, schedule or unexpected error in the stand-in or in a worker |

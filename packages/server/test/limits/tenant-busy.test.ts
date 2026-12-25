@@ -200,6 +200,7 @@ describe('the cap on database work in the job runner', () => {
   const completed: string[] = [];
   const failed: string[] = [];
   const queue = {
+    databaseId: 'main',
     send: async (name: string, data: QueueJobData, options?: unknown) => {
       sent.push({ queue: name, data, options });
       return newId();

@@ -13,12 +13,12 @@
 //    administrator stops it.
 // 3. A delivery in flight while the workspace's database is read-only for a move
 //    (`TenantMovingError` of `@erp/db`, never retried by the database layer). The job has no
-//    handling of its own for it: it is a database error, so the run fails and part 2 tries the
-//    job again. Refused at the claim: no call, no attempt used. Refused when the answer is saved:
-//    the call was made, its answer is lost, and the next run waits for the time the claim set,
-//    then calls once more with the same `webhook-id`. Refused until the job has ended for good:
-//    the delivery stays queued without a call, the cleanup ends it as `stuck`, and a person can
-//    send it again.
+//    handling of its own for it: the runner queues it again after 30 seconds, which uses no
+//    attempt of the job (TS6DS07e). Refused at the claim: no call, no attempt used. Refused when
+//    the answer is saved: the call was made, its answer is lost, and the next run waits for the
+//    time the claim set, then calls once more with the same `webhook-id`. Refused for long: the
+//    delivery stays queued without a call, and the cleanup leaves it alone. Had its job failed for
+//    good, the cleanup would end it as `stuck`, and a person can send it again.
 // 4. A delivery row that names a topic nobody defined with `defineWebhookEvent` (`personal.changed`
 //    and `personal.swept` of part 47 among them), with its event still in the outbox and a record
 //    its role reads: the job ends it without a call. The fan-out and the procedures refuse such
@@ -30,11 +30,18 @@
 // (docs/DECISIONS.md, "T09E closing review").
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
-import { registerPreCommitCheck, TenantMovingError, writeEvent } from '@erp/db';
+import {
+  failEvent,
+  registerPreCommitCheck,
+  TenantMovingError,
+  writeEvent,
+  writePointer,
+} from '@erp/db';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
 import { type TestSession, testApp } from '../../src/testing.ts';
+import { WEBHOOKS_DELIVER_JOB } from '../../src/webhooks/deliver.ts';
 import { redeliver } from '../../src/webhooks/store.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { grantFeatures, inChange } from '../inbox/support.ts';
@@ -396,12 +403,23 @@ describe('a workspace whose database is read-only for a move', () => {
     return seen;
   }
 
-  it('when the call is claimed: the run fails, no call is made and no attempt is used', async () => {
+  /** A pointer to the job as it is, so that it runs now and not when its wait is over. */
+  const runAgain = async (jobId: string): Promise<string[]> => {
+    await inChange(b.db, (tx) =>
+      writePointer(tx, { outboxId: jobId, topic: `job.${WEBHOOKS_DELIVER_JOB}` }),
+    );
+    return outcomesOf(await b.run(), jobId);
+  };
+
+  it('when the call is claimed: the run waits, no call is made and no attempt is used', async () => {
     const d = await newDelivery(b);
     const seen = moving('webhook.claim', 1);
-    expect(outcomesOf(await b.run(), d.jobId)).toEqual(['failed', 'done']);
+    expect(outcomesOf(await b.run(), d.jobId)).toEqual(['again']);
     expect(seen.refused).toBe(1);
+    expect(b.receiver.received).toEqual([]);
+    expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', attempts: 0 });
     // The one call is that of the run after the move.
+    expect(await runAgain(d.jobId)).toEqual(['done']);
     expect(b.receiver.received).toHaveLength(1);
     expect(await b.delivery(d.id)).toMatchObject({ status: 'delivered', attempts: 1 });
   });
@@ -409,8 +427,9 @@ describe('a workspace whose database is read-only for a move', () => {
   it('when the answer is saved: the answer is lost, and the next run calls once more, not before its time', async () => {
     const d = await newDelivery(b);
     const seen = moving('webhook.deliver', 1);
-    // The run fails with the call made; the run after it waits for the time the claim set.
-    expect(outcomesOf(await b.run(), d.jobId)).toEqual(['failed', 'again']);
+    // The run is refused with the call made; the run after it waits for the time the claim set.
+    expect(outcomesOf(await b.run(), d.jobId)).toEqual(['again']);
+    expect(await runAgain(d.jobId)).toEqual(['again']);
     expect(seen.refused).toBe(1);
     expect(b.receiver.received).toHaveLength(1);
     const waiting = await b.delivery(d.id);
@@ -437,22 +456,28 @@ describe('a workspace whose database is read-only for a move', () => {
     });
   });
 
-  it('until the job has ended for good: no call; the delivery ends stuck and can be sent again', async () => {
+  it('for as long as it lasts: no call and no attempt; the cleanup leaves it alone while its job waits', async () => {
     const d = await newDelivery(b);
     const seen = moving('webhook.claim', Number.POSITIVE_INFINITY);
     const outcomes = outcomesOf(await b.run(), d.jobId);
-    expect(outcomes.length).toBeGreaterThan(1);
-    expect(new Set(outcomes)).toEqual(new Set(['failed']));
+    // More runs than the queue gives a job that fails.
+    while (outcomes.length < 7) outcomes.push(...(await runAgain(d.jobId)));
+    expect(new Set(outcomes)).toEqual(new Set(['again']));
     expect(seen.refused).toBe(outcomes.length);
     stopCheck?.();
     stopCheck = null;
-    // Nothing runs it any more, and nothing was sent.
-    expect(outcomesOf(await b.run(), d.jobId)).toEqual([]);
     expect(b.receiver.received).toEqual([]);
     expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', attempts: 0 });
 
+    // The job still waits, so the cleanup leaves the delivery alone however old it is. Only of a job
+    // that failed for good the delivery is stuck.
     const tomorrow = new Date(Date.now() + 25 * HOUR);
-    await webhooksCleanupRun(jobContext(b.db, 'webhooks.cleanup'), { now: tomorrow });
+    const cleanup = () =>
+      webhooksCleanupRun(jobContext(b.db, 'webhooks.cleanup'), { now: tomorrow });
+    await cleanup();
+    expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', lastCode: null });
+    await failEvent(b.db, d.jobId);
+    await cleanup();
     expect(await b.delivery(d.id)).toMatchObject({ status: 'expired', lastCode: 'stuck' });
     await redeliver(b.db, actor(), d.id);
     await b.run();

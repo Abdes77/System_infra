@@ -4,7 +4,7 @@
 // itself. No statement names both.
 import { authDb, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
-import { reportError } from '@erp/server';
+import { hostingRefusal, reportError } from '@erp/server';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { duePass, type PageState, readCursor, updateCursor } from '../fleet/cursors.ts';
 import type { PlatformTickStep } from './tick.ts';
@@ -82,7 +82,8 @@ export interface Walk {
  * work: when the budget ends the next tick goes on with the first tenant that was not done, and a
  * process that is killed leaves its page to be walked again, which does no harm. A tenant that fails
  * is reported and passed by until the next pass, and so are the others of a database that does not
- * answer: waiting for each would use up the budget of every step.
+ * answer: waiting for each would use up the budget of every step. A tenant that is being moved is
+ * passed by the same way, with a log line and no report: its database refuses it for a while.
  */
 export async function walkTenants(
   ctx: StepContext,
@@ -110,6 +111,10 @@ export async function walkTenants(
       units += visited.units;
       return !visited.left;
     } catch (error) {
+      if (hostingRefusal(error)) {
+        console.log(`experiments tick: ${name} passed by the tenant ${tenantId}, which is moving`);
+        return true;
+      }
       if (runtime && error instanceof NoAnswer) silent.add(runtime.databaseId);
       reportFailure(error, name, ` for the tenant ${tenantId}`);
       return true;

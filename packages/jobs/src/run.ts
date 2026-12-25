@@ -15,6 +15,13 @@
 // limits; a run whose transaction found every place of its tenant taken for the whole wait
 // (`TenantBusyError`) is queued again after the wait the error names, like a continuation, and
 // uses no attempt. After every run the configured `afterRun` gets the tenant.
+//
+// A tenant that is being moved (design part 30, 2.21): a run the tenant's database refuses is
+// queued again after 30 seconds the same way, so a window of any length uses no attempt. The
+// process then remembers the tenant for a minute, and while it does, a run first asks whether the
+// tenant can be written, so a handler that calls another system before its commit does not repeat
+// the call at every refusal. A job for an event runs only from the queue of the database the
+// tenant is in now: a queue's keys work inside one database, and the event has a pointer there.
 import {
   type Change,
   commitChange,
@@ -32,7 +39,10 @@ import {
   settleEvents,
   TenantBusyError,
   type TenantDb,
+  TenantMovedError,
+  TenantMovingError,
   TenantNotFoundError,
+  TenantNotHostedError,
   type TenantWriteTx,
   tenantWorkSettingsOf,
 } from '@erp/db';
@@ -42,6 +52,7 @@ import {
   type QueueJob,
   type QueueJobData,
   SETTLE_JOB,
+  type WorkQueueName,
 } from '@erp/db/queue';
 import {
   configuredAfterRun,
@@ -50,6 +61,7 @@ import {
   type JobDef,
   type JobResult,
   jobByName,
+  registeredSchedules,
   scrubMessage,
   subscribersOf,
 } from './registry.ts';
@@ -59,6 +71,19 @@ import { reportableError, throttledReport } from './report.ts';
 const JOB_TOPIC = 'job.';
 /** The time limit of one run (design 2.5); pg-boss's expiry of 30 s is the backstop. */
 export const RUN_LIMIT_MS = 20_000;
+/** How long a job waits after the tenant's database refused it: the tenant is being moved. */
+const MOVING_RETRY_SECONDS = 30;
+/**
+ * How long after a refusal a run asks first whether the tenant can be written. Longer than the
+ * wait above, and every refusal starts it again, so a job that waits is asked for each time.
+ */
+const MOVING_REMEMBERED_MS = 60_000;
+/** One `job.waits` line per tenant in this time. */
+const WAITS_LINE_MS = 60_000;
+/** How far down `cause` an error is searched (as `hostingRefusal` of `@erp/server`). */
+const CAUSE_DEPTH = 4;
+/** How many keys an `@settle` job that waits is tried under before its run fails. */
+const SETTLE_KEYS = 1_000;
 const MAX_MESSAGE = 500;
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SCRUB_FAILED = 'error message withheld (the scrubber failed)';
@@ -112,10 +137,77 @@ class DoneElsewhere extends Error {
 type Decision =
   | { kind: 'done' | 'skipped' }
   // `n`: the number of the continuation's key.
-  | { kind: 'again'; afterSeconds: number; n: number; data: QueueJobData; def: JobDef }
+  | { kind: 'again'; afterSeconds: number; n: number; data: QueueJobData; queue: WorkQueueName }
   // `error` is the thrown value, kept in memory only for the report of a final failure: it is
   // never passed to the queue, to `failureOf` or to a log line.
   | { kind: 'failed'; code: string; message: string; error?: unknown };
+
+type HostingRefusal = TenantMovingError | TenantMovedError | TenantNotHostedError;
+
+/** The refusal of a tenant's database in `error` or in what it wraps, else null. */
+function refusalOf(error: unknown): HostingRefusal | null {
+  let e = error;
+  for (let i = 0; i < CAUSE_DEPTH && e !== undefined && e !== null; i++) {
+    if (
+      e instanceof TenantMovingError ||
+      e instanceof TenantMovedError ||
+      e instanceof TenantNotHostedError
+    ) {
+      return e;
+    }
+    e = (e as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+// The tenants whose database refused a job of this process lately: until when a run asks first,
+// and until when no further line is written.
+const refusedTenants = new Map<string, { askUntil: number; quietUntil: number }>();
+
+/** Remembers the refused tenant, and writes the line `job.waits` at most once a minute for it. */
+function rememberRefusal(job: string, { tenantId, databaseId }: HostingRefusal): void {
+  const now = Date.now();
+  for (const [id, { askUntil, quietUntil }] of refusedTenants) {
+    if (askUntil <= now && quietUntil <= now) refusedTenants.delete(id);
+  }
+  let quietUntil = refusedTenants.get(tenantId)?.quietUntil ?? 0;
+  if (quietUntil <= now) {
+    quietUntil = now + WAITS_LINE_MS;
+    console.log(`job.waits ${JSON.stringify({ job, tenantId, databaseId })}`);
+  }
+  refusedTenants.set(tenantId, { askUntil: now + MOVING_REMEMBERED_MS, quietUntil });
+}
+
+/** Ends the change of `askWritable` once the tenant's database let it in; never leaves it. */
+class Writable extends Error {}
+
+/**
+ * For a tenant whose database refused a job of this process within the last minute: throws the
+ * refusal when it still does. The change ends itself, so nothing is written. Asks nothing for any
+ * other tenant.
+ */
+async function askWritable(db: TenantDb, requestId: string): Promise<void> {
+  const { tenantId } = db;
+  const known = refusedTenants.get(tenantId);
+  if (!known || known.askUntil <= Date.now()) return;
+  try {
+    await commitChange(db, {
+      actor: { userId: null, staffId: null, requestId },
+      action: 'job.ask_writable',
+      object: { kind: 'tenant', id: tenantId },
+      authorize: async () => {},
+      validate: async () => {
+        throw new Writable();
+      },
+      apply: async () => {},
+      audit: () => ({}),
+      events: () => [],
+    });
+  } catch (error) {
+    if (!(error instanceof Writable)) throw error;
+  }
+  known.askUntil = 0;
+}
 
 interface EventRow {
   id: string;
@@ -164,6 +256,8 @@ async function doneAlready(tx: TenantWriteTx, ref: string, job: string): Promise
   return (await tx.query(IS_DONE, [tx.tenantId, ref, job])).length > 0;
 }
 
+const isScheduled = (def: JobDef): boolean => registeredSchedules().some((s) => s.job === def);
+
 const defaultSubscribers = (topic: string): string[] => subscribersOf(topic).map((j) => j.name);
 
 /** How a run records "done": held while builds overlap, else pointing at an older open event. */
@@ -185,15 +279,20 @@ function failureOf(error: unknown): { code: string; message: string } {
   return { code, message };
 }
 
-/** The continuation a run with the number `n` asks for: its delay and its number. */
-function againOf(result: JobResult, n: number): { afterSeconds: number; n: number } | null {
+/** The continuation a run with the number `n` asks for: its delay, its number, whether it loops. */
+function againOf(
+  result: JobResult,
+  n: number,
+): { afterSeconds: number; n: number; loop: boolean } | null {
   if (typeof result !== 'object' || result === null || !('again' in result)) return null;
   const again = result.again as { afterSeconds?: unknown; loop?: unknown } | null | undefined;
   const after = again?.afterSeconds;
+  const loop = again?.loop === true;
   return {
     afterSeconds: typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0,
     // A loop goes on as 1 and 2 in turn: never the key of this run, which is still taken.
-    n: again?.loop === true ? (n % 2) + 1 : n + 1,
+    n: loop ? (n % 2) + 1 : n + 1,
+    loop,
   };
 }
 
@@ -315,6 +414,8 @@ async function decide(
   }
   const runtime = await platformApi(role).tenant_runtime(tenantId);
   if (!runtime || runtime.status === 'closed') return { kind: 'skipped' };
+  // The tenant has moved since this job was queued: the pointer in its new database owns the event.
+  if (ref && options.queue.databaseId !== runtime.databaseId) return { kind: 'skipped' };
   setTenantWorkLimit(tenantId, tenantWorkSettingsOf(runtime.limits));
   const db = getTenantDb(tenantId, role);
   const subscribers = options.subscribersOf ?? defaultSubscribers;
@@ -351,6 +452,7 @@ async function decide(
     if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
     return { kind: 'skipped' };
   }
+  await askWritable(db, `job:${fetched.id}`);
   const result = await runHandler(
     fetched,
     data,
@@ -362,9 +464,54 @@ async function decide(
     options.timeLimitMs ?? RUN_LIMIT_MS,
   );
   const again = againOf(result, data.n);
-  if (again !== null) return { kind: 'again', ...again, data, def };
+  // The loop of a tenant that has moved: the schedule starts it in the tenant's new database, and
+  // the keys of two queues never meet, so beside that one this loop would go on for ever.
+  if (again?.loop && options.queue.databaseId !== runtime.databaseId && isScheduled(def)) {
+    return { kind: 'done' };
+  }
+  if (again !== null) {
+    const { afterSeconds, n } = again;
+    return { kind: 'again', afterSeconds, n, data, queue: def.queue };
+  }
   if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
   return { kind: 'done' };
+}
+
+/**
+ * The wait a run asks for that could not work: every place of the tenant was taken, or the
+ * tenant's database refused it. It is tried again and has used no attempt. An `@settle` job has
+ * no definition and goes back to the queue it came from. Null for every other error.
+ */
+function waitOf(error: unknown, fetched: QueueJob, data: QueueJobData): Decision | null {
+  const queue =
+    data.job === SETTLE_JOB ? (fetched.queue as WorkQueueName) : jobByName(data.job)?.queue;
+  if (!queue) return null;
+  let afterSeconds: number;
+  if (error instanceof TenantBusyError) {
+    afterSeconds = error.retryAfterSeconds;
+  } else {
+    const refusal = refusalOf(error);
+    if (!refusal) return null;
+    rememberRefusal(data.job, refusal);
+    afterSeconds = MOVING_RETRY_SECONDS;
+  }
+  // `n + 1` also for a loop: whether the job is one only its result says. A number that only
+  // grows never ends two loops at each other's key; `againOf` makes them one again.
+  return { kind: 'again', afterSeconds, n: data.n + 1, data, queue };
+}
+
+/**
+ * Queues the next run. When its key is taken, the job that has it does the same work, except for
+ * `@settle`: each holds ids of its own, whose pointers are deleted, so it takes the next free key.
+ */
+async function sendAgain(queue: Queue, d: Extract<Decision, { kind: 'again' }>): Promise<void> {
+  const options =
+    d.afterSeconds > 0 ? { startAfter: new Date(Date.now() + d.afterSeconds * 1000) } : {};
+  const tries = d.data.job === SETTLE_JOB ? SETTLE_KEYS : 1;
+  for (let i = 0; i < tries; i++) {
+    if ((await queue.send(d.queue, { ...d.data, n: d.n + i }, options)) !== null) return;
+  }
+  if (tries > 1) throw new RunFailure('settle_keys', 'No key is free for the events to settle.');
 }
 
 /** The configured `afterRun` for the tenant of a run; what it throws changes nothing of the run. */
@@ -396,12 +543,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
         if (error instanceof TenantNotFoundError || error instanceof DoneElsewhere) {
           return { kind: 'skipped' };
         }
-        // Every place of the tenant was taken: tried again after the wait, no attempt used.
-        const def = error instanceof TenantBusyError ? jobByName(data.job) : undefined;
-        if (def && error instanceof TenantBusyError) {
-          return { kind: 'again', afterSeconds: error.retryAfterSeconds, n: data.n + 1, data, def };
-        }
-        return { kind: 'failed', ...failureOf(error), error };
+        return waitOf(error, fetched, data) ?? { kind: 'failed', ...failureOf(error), error };
       })
     : {
         kind: 'failed',
@@ -410,12 +552,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
       };
   if (data) await afterRun(data.tenantId);
   if (d.kind === 'again') {
-    const next: QueueJobData = { ...d.data, n: d.n };
-    await queue.send(
-      d.def.queue,
-      next,
-      d.afterSeconds > 0 ? { startAfter: new Date(Date.now() + d.afterSeconds * 1000) } : {},
-    );
+    await sendAgain(queue, d);
     await queue.complete(fetched.queue, fetched.id);
     return 'again';
   }

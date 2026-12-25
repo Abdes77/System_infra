@@ -4690,6 +4690,15 @@ all with policy `exclusive` (`QUEUE_POLICY`):
   code checked, the message through the scrubber set by `configureJobs` (`scrubMessage`) and
   cut at 500 characters); one log line `job.failed {"job","queue","tenantId","code","attempt"}`.
   pg-boss retries it after the queue's delay.
+- **A tenant that is being moved** (track TS6D, TS6DS07e). A run that ends in `TenantMovingError`,
+  `TenantMovedError` or `TenantNotHostedError` (also as a `cause`) is `again`: queued as a new job
+  after 30 s with `n + 1`, no attempt used, no `job.failed`; `@settle` goes back to its own queue
+  with its refs. One line `job.waits {"job","tenantId","databaseId"}`, at most one a minute per tenant.
+  For 60 s after each refusal the process asks, before a handler of that tenant starts, whether the
+  tenant can be written (a change that ends itself), so an outside call is not repeated.
+- **One queue owns an event.** A job with a `ref` ends `skipped` when its queue's database is not the
+  one `tenant_runtime` names: the pointer in the tenant's new database owns the event. A job
+  without a `ref` runs, on the new database; a scheduled `loop` does not go on in the old queue.
 - **Expiry.** Every queue expires an active job after `JOB_EXPIRE_SECONDS` (30), the backstop of
   the 20-second limit. Only a supervise pass returns an expired job: the worker opens its queue
   with `supervise: true` (pg-boss's timer, every `superviseIntervalSeconds`, default 10), and
