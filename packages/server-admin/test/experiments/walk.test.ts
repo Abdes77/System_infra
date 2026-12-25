@@ -22,11 +22,17 @@ import {
   unitCounts,
 } from '../../../server/test/experiments/planted-tests.ts';
 import { closingStep } from '../../src/experiments/close.ts';
-import { TICK_MS } from '../../src/experiments/pace.ts';
+import { LATE_MS, TICK_MS } from '../../src/experiments/pace.ts';
 import { mendIndexStep } from '../../src/experiments/steps/mend-index.ts';
 import { upkeepStep } from '../../src/experiments/steps/upkeep.ts';
 import { experimentsPart, type PlatformTickStep } from '../../src/experiments/tick.ts';
-import { answerOf, type Walk, walkTenants } from '../../src/experiments/walk.ts';
+import {
+  answerOf,
+  notePosition,
+  UNFLUSHED,
+  type Walk,
+  walkTenants,
+} from '../../src/experiments/walk.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
 import { FLEET_STOP_MARGIN_MS } from '../../src/fleet/tick.ts';
 
@@ -444,6 +450,57 @@ describe('the time of the tick', () => {
     // 50 ms are three visits of 20 ms; the pass ends in its third tick and nothing is done after it.
     expect(perTick).toEqual([3, 3, 1, 0, 0]);
     expect(visited).toEqual(ids);
+  });
+
+  it('in a tick that something made late a daily walk has a short share, and still visits somebody', async () => {
+    const ids = await gone(9);
+    const visited: string[] = [];
+    let clock = tickClock();
+    let visitMs = 10;
+    const { step } = walker({
+      ...DAILY,
+      visit: async (id) => {
+        visited.push(id);
+        clock.spend(visitMs);
+        return { units: 1 };
+      },
+    });
+    const tickAt = async (tick: number, spent: number) => {
+      clock = tickClock(spent);
+      return (await run(step, ids, { now: later(tick * TICK_EVERY), left: clock.left })).units;
+    };
+    expect(await tickAt(0, TICK_MS)).toBe(5);
+    expect(await tickAt(1, LATE_MS)).toBe(2);
+    visitMs = 500;
+    expect(await tickAt(2, LATE_MS + 5_000)).toBe(1);
+    expect(await tickAt(3, LATE_MS)).toBe(1);
+    expect(visited).toEqual(ids);
+  });
+
+  it('a position is written without a wait for the disk, by whoever holds the lease last', async () => {
+    const ids = await gone(130);
+    const { step } = walker();
+    await run(step, ids);
+    const writes = seam.statements.filter((text) =>
+      text.includes('insert into platform.job_cursors'),
+    );
+    expect(writes.length).toBeGreaterThan(1);
+    for (const text of writes) expect(text).toContain(UNFLUSHED);
+    expect(seam.statements.filter((text) => /^\s*(insert|update)\b/.test(text))).toEqual([]);
+
+    // Only the transaction of the note itself goes without that wait.
+    const setting = `select current_setting('synchronous_commit') as value`;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query(`with ${UNFLUSHED} select * from unflushed`);
+      expect(await c.query(setting)).toEqual([{ value: 'off' }]);
+      await c.query('commit');
+      expect(await c.query(setting)).toEqual([{ value: 'on' }]);
+    });
+
+    const name = `${prefix}.experiments.note`;
+    for (const after of ids.slice(0, 2)) await notePosition(name, { after });
+    expect(await readCursor(name)).toEqual({ after: ids[1] });
   });
 
   it('a page that takes the whole share leaves time for a visit', async () => {

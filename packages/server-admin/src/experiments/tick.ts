@@ -8,7 +8,7 @@ import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.t
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
 import { dueUnitsStep, verdictsStep } from './figures.ts';
-import { leaving, leftOf } from './pace.ts';
+import { endingAt, leaving, leftOf } from './pace.ts';
 import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { recheckStep } from './steps/recheck.ts';
@@ -51,6 +51,19 @@ const stepLeaving = (ms: number, step: PlatformTickStep): PlatformTickStep => ({
 });
 
 /**
+ * The due units of 200 open tests take 0.6 to 1.3 s when each test has its slice in each tick: a slice of two units
+ * costs as many statements as one of 500, and a commit. So they end when the tick has had `DUE_UNTIL_MS`, but not
+ * before eight slices (the step asks before and after each). The next tick begins with the units that wait longest,
+ * so a result that is 14 days old comes some ticks later at most, and in fewer slices.
+ */
+const DUE_UNTIL_MS = 750;
+const DUE_LEAST_ASKS = 2 * 8;
+const dueUnitsInTurn: PlatformTickStep = {
+  name: dueUnitsStep.name,
+  run: (ctx) => dueUnitsStep.run(endingAt(ctx, DUE_UNTIL_MS, DUE_LEAST_ASKS)),
+};
+
+/**
  * The steps in the order they run: `returns`, the returns that are wanted; `closing`; the results of due
  * units, then the verdicts, so that the watch decides on the newest figures and on split counts that are
  * kept; `recheck`, the open tests of a kind whose list of limits is a newer one; `watch`, the next move of
@@ -62,7 +75,7 @@ const stepLeaving = (ms: number, step: PlatformTickStep): PlatformTickStep => ({
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   returnsStep,
   closingStep,
-  stepLeaving(FOR_VERDICTS_TOO_MS, dueUnitsStep),
+  stepLeaving(FOR_VERDICTS_TOO_MS, dueUnitsInTurn),
   stepLeaving(FOR_THE_WATCH_MS, verdictsStep),
   recheckStep,
   watchStep,

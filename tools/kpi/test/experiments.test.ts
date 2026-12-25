@@ -55,6 +55,7 @@ import {
   resultsReading,
   saveReading,
   TICK_COUNTS,
+  watchRoundsOf,
   withDeadline,
 } from '../experiments.mjs';
 import {
@@ -439,6 +440,12 @@ describe('KTB4, part tick', () => {
       ...Array.from({ length: 9 }, () => ({ start: START, after: 't3', done: true })),
       { start: NEXT, after: 't3', done: true },
     ],
+    // One test in the first tick, the two others in the second, then all of them.
+    watched: [
+      { after: 't1', units: 1 },
+      { after: 't3', units: 2 },
+      ...Array.from({ length: 58 }, () => ({ after: null, units: 3 })),
+    ],
     tests: ['t1', 't2', 't3'],
     count: 'one vacuum',
     platform: { before: none, after: { settled: 15_000, counted: 15_000, due: 3, judged: 200 } },
@@ -474,6 +481,9 @@ describe('KTB4, part tick', () => {
     expect(reading.detail).toContain(
       'first over 2 ticks, the longest over 2, at most 300 s between two looks at the same test; one vacuum;',
     );
+    expect(reading.detail).toContain(
+      'the watch looked at every open test within its first 2 ticks, and never left one alone for longer than 2 ticks',
+    );
     expect(reading.detail).toMatch(/answers cost nothing.* revenue takes 38.00 ms for 500 persons/);
   });
 
@@ -499,6 +509,32 @@ describe('KTB4, part tick', () => {
     // A pass that has not ended has no length, and one that found no time looked at nothing.
     expect(passesOf([null, ...one, at(NEXT, null)], tests)).toEqual({ lengths: [1], gap: 0 });
     expect(passesOf([...one, ...two.slice(0, 3)], tests)).toEqual({ lengths: [1], gap: 12 });
+  });
+
+  it('counts the rounds of the watch by its cursor', () => {
+    const tests = ['c', 'a', 'b', 'd'];
+    const to = (after: string | null, units = 1) => ({ after, units });
+    // Two ticks for the first round. `a` is looked at again in the third, `b` had to wait for the fourth.
+    expect(watchRoundsOf([to('b', 2), to('d', 2), to('a'), to('d', 3)], tests)).toEqual({
+      first: 2,
+      longest: 3,
+    });
+    // A tick that looked at all of them leaves the position where it was.
+    expect(watchRoundsOf([to('b', 2), to(null, 4), to('c'), to('b', 3)], tests)).toEqual({
+      first: 2,
+      longest: 2,
+    });
+    // Ticks without a look, one in the middle and three at the end.
+    expect(watchRoundsOf([to('d', 4), to('d', 0), to('a')], tests)).toEqual({
+      first: 1,
+      longest: 2,
+    });
+    const quiet = Array.from({ length: 3 }, () => to('d', 0));
+    expect(watchRoundsOf([to('d', 4), ...quiet], tests)).toEqual({ first: 1, longest: 3 });
+    // `d` never had its turn.
+    expect(watchRoundsOf([to('b', 2), to('c')], tests)).toEqual({ first: null, longest: 2 });
+    // Once round, to the same test again: all four were looked at.
+    expect(watchRoundsOf([to('b', 2), to('b', 4)], tests)).toEqual({ first: 2, longest: 2 });
   });
 
   it('takes the longest of all ticks, whichever it is', () => {

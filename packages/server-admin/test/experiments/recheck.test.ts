@@ -23,7 +23,7 @@ import {
   touchOfC,
 } from '../../../server/test/experiments/recheck-cases.ts';
 import { readPlatformTest, stopPlatformTest } from '../../src/experiments/index.ts';
-import { leftOf, TICK_MS } from '../../src/experiments/pace.ts';
+import { LATE_MS, leftOf, TICK_MS } from '../../src/experiments/pace.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import { experimentsPart } from '../../src/experiments/tick.ts';
 import { FLEET_STOP_MARGIN_MS, runFleetTick } from '../../src/fleet/tick.ts';
@@ -278,6 +278,40 @@ describe('its cost', () => {
       expect(revs).toEqual([...Array(8).fill(1), 2, 2]);
     }
   });
+});
+
+it('gives way in a tick that something made late, and still checks', async () => {
+  let ms = 0;
+  let checked = 0;
+  const kind = pricedKind('platform', {
+    facts: async (_read, { ref, content }) => {
+      if (ref === 'ref-0') {
+        ms += 10;
+        checked += 1;
+      }
+      return content as Record<string, number>;
+    },
+  });
+  const limitsRev = await saveList(kind, { price_floor: 500 });
+  for (let i = 0; i < 8; i += 1) await plant({ kind, limitsRev, versions: priced({}, CHEAP) });
+  await saveList(kind, { price_floor: 600 });
+  const cursorPrefix = `${PREFIX}_${newId().slice(-6)}`;
+  const tickThatTook = async (spent: number) => {
+    const from = ms;
+    const before = checked;
+    const ctx = {
+      ...{ now: new Date(), cursorPrefix, kinds: [kind] },
+      left: () => 20_000 - (ms - from),
+    };
+    leftOf(ctx);
+    ms += spent;
+    const { stopped } = await recheckStep.run(ctx);
+    return { checked: checked - before, stopped };
+  };
+  // The first test asks the budget alone; then 15 ms instead of 50.
+  expect(await tickThatTook(LATE_MS + 1_000)).toEqual({ checked: 3, stopped: 'budget' });
+  expect(await tickThatTook(LATE_MS)).toEqual({ checked: 3, stopped: 'budget' });
+  expect(await tickThatTook(TICK_MS)).toEqual({ checked: 2, stopped: undefined });
 });
 
 describe('`recheck` of the homes of the stories', () => {

@@ -3,7 +3,7 @@
   "status": "paused",
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "01LiNewyYEAuadggz98x8ksH",
-  "lean": false,
+  "lean": true,
   "current": null,
   "steps": {
     "TAB3S02a": {
@@ -157,6 +157,22 @@
     "TAB3S16": {
       "status": "todo",
       "attempts": 0
+    },
+    "TAB3S09c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:34:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S14a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S14b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -188,6 +204,6 @@
   ],
   "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "reason": "account pause until 29 December 2026; read autobuild/steps/TAB3-handover.md",
-  "taken_over_at": "2026-12-24T21:19:15Z"
+  "taken_over_at": "2026-12-24T21:19:15Z",
+  "reason": "insert TAB3S09d before the next step"
 }

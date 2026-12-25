@@ -1582,7 +1582,8 @@ interface TimedTick {
  * The staff worker's fleet tick with the part `experiments` alone, `count` times one after the other. The
  * first is at `start` and 30 seconds, each next one 30 seconds later. The steps are those of the product;
  * only a clock stands around each. `passes`: the passes of verdicts that began and came to their end; `looks`:
- * where the cursor of the verdicts stood after each tick.
+ * where the cursor of the verdicts stood after each tick; `watched`: the test the watch looked at last in each
+ * tick, by its cursor (null: at all of them), and how many looks went well.
  */
 async function ticks({ start, count }: { start: string; count: number }) {
   // As apps/admin/server/worker.ts does.
@@ -1595,6 +1596,7 @@ async function ticks({ start, count }: { start: string; count: number }) {
     costless(),
   ]);
   let steps: TimedTick['steps'] = {};
+  let watchEnded = false;
   const parts = [
     part.experimentsPart({
       steps: part.PLATFORM_TICK_STEPS.map((step) => ({
@@ -1602,6 +1604,7 @@ async function ticks({ start, count }: { start: string; count: number }) {
         run: async (ctx) => {
           const { ms, value } = await timed(() => step.run(ctx));
           steps[step.name] = { ms, units: value.units };
+          if (step.name === 'watch') watchEnded = value.stopped === undefined;
           return value;
         },
       })),
@@ -1610,6 +1613,7 @@ async function ticks({ start, count }: { start: string; count: number }) {
   const all: TimedTick[] = [];
   const passes = new Set<unknown>();
   const looks: unknown[] = [];
+  const watched: { after: unknown; units: number }[] = [];
   for (let i = 1; i <= count; i += 1) {
     const now = new Date(Date.parse(start) + i * fleet.FLEET_WORKER_EVERY_MS);
     steps = {};
@@ -1624,12 +1628,17 @@ async function ticks({ start, count }: { start: string; count: number }) {
     const pass = await cursors.readCursor('fleet.experiments.verdicts');
     if (pass?.done === true) passes.add(pass.start);
     looks.push(pass && { start: pass.start, after: pass.after, done: pass.done });
+    const round = await cursors.readCursor('fleet.experiments.watch');
+    watched.push({
+      after: watchEnded ? null : (round?.after ?? null),
+      units: steps.watch?.units ?? 0,
+    });
     const did = Object.entries(steps).map(
       ([name, step]) => `${name} ${step.ms.toFixed(0)} ms ${step.units}`,
     );
     console.log(`tick ${i}: ${ms.toFixed(0)} ms (${did.join(', ')})`);
   }
-  return { ticks: all, passes: passes.size, looks };
+  return { ticks: all, passes: passes.size, looks, watched };
 }
 
 /**

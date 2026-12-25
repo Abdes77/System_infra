@@ -41,7 +41,7 @@ import {
   record,
   stopPlatformTest,
 } from './store.ts';
-import { keptVerdictOf } from './verdict.ts';
+import { firstVerdictOf, keptVerdictOf } from './verdict.ts';
 import { answerOf } from './walk.ts';
 
 const WATCH: By = { origin: 'watch' };
@@ -76,6 +76,9 @@ async function eventsOf(
   return rows.map((row) => ({ ...row, at: row.at.toISOString() }));
 }
 
+/** `isJudged`: a verdict of the test was kept once, so the split of its units is counted. */
+type WatchedHere = Watched & { isJudged: boolean };
+
 /**
  * What the watch has to know of these open tests, in as many statements for 200 as for one. The units
  * of a test are counted only when one of its versions was refused often enough to be judged.
@@ -83,10 +86,13 @@ async function eventsOf(
 export async function readWatched(
   conn: SqlRunner,
   tests: readonly TestRow[],
-): Promise<(test: TestRow) => Watched> {
+): Promise<(test: TestRow) => WatchedHere> {
   const ids = tests.map(({ id }) => id);
   const applies = await standingApplies(conn, ids);
-  const events = byTest(await eventsOf(conn, ids, WATCHED_EVENTS));
+  const all = await eventsOf(conn, ids, [...WATCHED_EVENTS, 'verdict']);
+  const isVerdict = ({ event }: CodedEvent) => event === 'verdict';
+  const withVerdict = new Set(all.filter(isVerdict).map(({ testId }) => testId));
+  const events = byTest(all.filter((row) => !isVerdict(row)));
   const days = tests.flatMap((test) => {
     const since = stateSince(test, events.get(test.id) ?? []);
     return since ? [{ ...test, day: since.day }] : [];
@@ -124,6 +130,7 @@ export async function readWatched(
       events: events.get(id) ?? [],
       touches: touches.get(id) ?? [],
       units: Object.fromEntries((units.get(id) ?? []).map(({ version, n }) => [version, n])),
+      isJudged: withVerdict.has(id),
     };
   };
 }
@@ -179,14 +186,20 @@ const MOVES: WatchMoves = {
     }),
 };
 
+const FIRST_LOOK: WatchMoves = {
+  ...MOVES,
+  verdict: ({ id }, now) => answerOf(firstVerdictOf(id, now)),
+};
+
 /** `lookAtTest` for a test of the platform. */
 export const lookAt = (
   kind: TestKind,
   test: TestRow,
-  watched: Watched,
+  watched: WatchedHere,
   policy: Policy,
   now: Date,
-): Promise<Looked> => lookAtTest(MOVES, kind, test, watched, policy, now);
+): Promise<Looked> =>
+  lookAtTest(watched.isJudged ? MOVES : FIRST_LOOK, kind, test, watched, policy, now);
 
 /** Mode, limits and switch of a kind, read now. */
 export const policyNow = (kind: string): Promise<Policy> =>

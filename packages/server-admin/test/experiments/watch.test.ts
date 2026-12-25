@@ -43,12 +43,12 @@ import {
   stopPlatformTest,
   watchPlatformTest,
 } from '../../src/experiments/index.ts';
-import { leftOf, TICK_MS } from '../../src/experiments/pace.ts';
+import { leftOf, PART_UNTIL_MS, TICK_MS } from '../../src/experiments/pace.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import { returnsStep } from '../../src/experiments/steps/returns.ts';
 import { watchStep } from '../../src/experiments/steps/watch.ts';
 import { setVerdictsForTests } from '../../src/experiments/verdict.ts';
-import { NO_ANSWER } from '../../src/experiments/walk.ts';
+import { NO_ANSWER, UNFLUSHED } from '../../src/experiments/walk.ts';
 import { FLEET_STOP_MARGIN_MS } from '../../src/fleet/budget.ts';
 import { type Call, forgetThings, putThing, swapFns, thingsOf } from './apply-kinds.ts';
 import { crowd } from './figure-stories/home.ts';
@@ -1114,6 +1114,29 @@ describe('the stored figures', () => {
     expect(await reportOf(one.id)).toMatchObject({ outcome: 'broken', verdict: 'broken' });
   });
 
+  it('are counted for the split once: the first look keeps what it counted, though nothing moves', async () => {
+    const kind = await stand();
+    const shares = { a: 5000, b: 5000, c: 0 };
+    const stages = [{ no: 1, from: ago(5 * DAY), shares }];
+    const one = await running(kind, fiveDays({ stages }));
+    await hand(one, 1, NOBODY_WINS);
+    await plantUnits(one.id, crowd('ab', 200, { from: new Date(Date.now() - DAY) }));
+    const counting = () => seen.statements.filter((text) => text.includes('width_bucket')).length;
+    seen.statements.length = 0;
+    const now = new Date();
+    await tick(kind, { now });
+    expect(await one.row()).toMatchObject({
+      ...{ state: 'running', rev: 2, watchedUntil: confirmedAt(now) },
+    });
+    const first = await one.events();
+    expect(first.map(({ event }) => event)).toEqual(['split_counts', 'split_counts', 'verdict']);
+    // Outside the transaction that keeps them nobody counts, and the next look finds them.
+    expect(counting()).toBe(0);
+    await tick(kind);
+    expect(await one.events()).toEqual(first);
+    expect(counting()).toBe(0);
+  });
+
   it('are read over the connection of the apply: eight at once with a pool of four all end', async () => {
     const kind = await stand();
     const eight = await Promise.all(Array.from({ length: 8 }, () => running(kind, fiveDays())));
@@ -1286,6 +1309,88 @@ describe('200 open tests', () => {
       expect(await fullTick([silent, fine], now)).toEqual({ units: 20, stopped: 'budget' });
       expect(await untilOf(dead)).toEqual(old);
       expect((await untilOf(alive)).filter((until) => until === confirmedAt(now))).toHaveLength(20);
+    }, 30_000);
+
+    it('looks at each of 200 tests within 10 ticks, round after round, when a look takes longer', async () => {
+      const kind = await stand();
+      const one = await running(kind);
+      await copies(one, 199);
+      const ids = (
+        await db.query<{ id: string }>(
+          'select id::text as id from platform.experiments where kind = $1 order by id',
+          [kind.key],
+        )
+      ).map(({ id }) => id);
+      expect(ids).toHaveLength(200);
+      let tickNo = 0;
+      const lastLook = new Map(ids.map((id) => [id, -1]));
+      let gap = 0;
+      for (const id of ids) {
+        verdicts.set(id, async () => {
+          // Longer than the 10 ms at which the least share alone would hold a round.
+          ms += 14;
+          gap = Math.max(gap, tickNo - (lastLook.get(id) ?? 0));
+          lastLook.set(id, tickNo);
+          return QUIET;
+        });
+      }
+      const from = ms;
+      for (; tickNo < 30; tickNo += 1) {
+        const before = ms;
+        expect(await fullTick([kind], later(tickNo))).toMatchObject({ stopped: 'budget' });
+        // The part of a tick has an end of its own.
+        expect(ms - before).toBeLessThanOrEqual(PART_UNTIL_MS + 14);
+        if (tickNo === 9) expect([...lastLook.values()]).not.toContain(-1);
+      }
+      expect(ms).toBeGreaterThan(from);
+      expect(gap).toBeLessThanOrEqual(10);
+      expect(tickNo - Math.min(...lastLook.values())).toBeLessThanOrEqual(10);
+    }, 60_000);
+
+    it('looks that take very long end with the limit of the part', async () => {
+      const kind = await stand();
+      const all = await planted(kind, 30, async () => {
+        ms += 140;
+        return QUIET;
+      });
+      const old = await untilOf(all);
+      const now = later(0);
+      // 150 ms each; the part of a tick is four, and its time ends in the third.
+      expect(await fullTick([kind], now)).toEqual({ units: 3, stopped: 'budget' });
+      expect(await untilOf(all)).toEqual(all.map((_, i) => (i < 3 ? confirmedAt(now) : old[i])));
+    }, 30_000);
+
+    it('a slow piece before it takes nothing from the returns nor from its share', async () => {
+      const kind = await stand();
+      const back = await watched(kind);
+      const all = await planted(kind, 50);
+      await touch(back, 'b', 'price_floor', true);
+      const from = ms;
+      const ctx = {
+        ...{ now: later(0), cursorPrefix: prefix, kinds: [kind.key] },
+        left: () => 20_000 - (ms - from),
+      };
+      leftOf(ctx);
+      expect(await returnsStep.run(ctx)).toEqual({ units: 1 });
+      expect(await back.inUse()).toBe('old');
+      expect(ms).toBe(from);
+      // A commit that waited for the disk, in a step between the two.
+      ms += 3_000;
+      expect(await watchStep.run(ctx)).toEqual({ units: 20, stopped: 'budget' });
+      const until = await untilOf(all);
+      expect(until.filter((at) => at === confirmedAt(ctx.now))).toHaveLength(20);
+    }, 30_000);
+
+    it('its confirmation and its position wait for no disk', async () => {
+      const kind = await stand();
+      await planted(kind, 25);
+      seen.statements.length = 0;
+      expect(await fullTick([kind], later(0))).toEqual({ units: 20, stopped: 'budget' });
+      const writes = seen.statements.filter((text) =>
+        /\b(insert into|update) platform\./.test(text),
+      );
+      expect(writes).toHaveLength(2);
+      for (const text of writes) expect(text).toContain(UNFLUSHED);
     }, 30_000);
   });
 

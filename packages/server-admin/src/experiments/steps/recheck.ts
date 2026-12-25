@@ -4,12 +4,12 @@
 import { authDb } from '@erp/db';
 import { type RecheckHome, recheckTests } from '@erp/server/experiments';
 import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../../fleet/budget.ts';
-import { readCursorObject, updateCursor } from '../../fleet/cursors.ts';
+import { readCursorObject } from '../../fleet/cursors.ts';
 import { goingOnAfter, leftOf, paced } from '../pace.ts';
 import { readerOn } from '../policy.ts';
 import { movePlatformTest, readPlatformTest } from '../store.ts';
 import type { PlatformTickStep } from '../tick.ts';
-import { kindsOf, reportFailure } from '../walk.ts';
+import { kindsOf, notePosition, reportFailure } from '../walk.ts';
 
 type Listed = RecheckHome['tests'][number];
 
@@ -17,7 +17,7 @@ type Listed = RecheckHome['tests'][number];
 const RECHECK_LEAST_MS = 50;
 
 /** The kind and the test that were begun last when the time ended; `after`: the same test by kind. */
-interface RecheckState extends Record<string, unknown> {
+interface RecheckState {
   kind: string;
   after: Record<string, unknown>;
 }
@@ -61,7 +61,7 @@ export const recheckStep: PlatformTickStep = {
     const old = readCursorObject(rows[0]?.cursor);
     const tests = inTurn(rows, old);
     // The first test asks the budget alone, so that each tick checks one however slowly its list comes.
-    const goesOn = paced(ctx, RECHECK_LEAST_MS);
+    const goesOn = paced(ctx, RECHECK_LEAST_MS, { givesWay: true });
     let last: Listed | undefined;
     const { done, left, failed } = await recheckTests(
       {
@@ -84,7 +84,7 @@ export const recheckStep: PlatformTickStep = {
         tests.some((test) => test.kind === key),
       );
       const after = { ...Object.fromEntries(listed), [kind]: id };
-      await updateCursor<RecheckState>(cursor, () => ({ kind, after }));
+      await notePosition(cursor, { kind, after } satisfies RecheckState);
     }
     return { units: done, stopped: STOPPED_FOR_BUDGET };
   },

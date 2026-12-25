@@ -8,7 +8,7 @@ import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { ExperimentError, testKind } from '@erp/server/experiments';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
-import { duePass, type PageState, readCursor, updateCursor } from '../fleet/cursors.ts';
+import { duePass, type PageState, readCursor } from '../fleet/cursors.ts';
 import { leftOf, paced } from './pace.ts';
 import type { PlatformTickStep } from './tick.ts';
 
@@ -70,6 +70,28 @@ function silentIn(cursor: string, start: string): Set<string> {
   const databases = new Set<string>();
   silences.set(cursor, { start, databases });
   return databases;
+}
+
+/**
+ * A part of a `with` whose statement must read from it: the commit of that statement does not wait until the disk
+ * has it. That wait is a third of a millisecond, and was up to 321 ms on a disk that was busy. Only for a note
+ * whose loss does no harm: when the server of the database dies, the last ones before that may be gone, and the
+ * work they were about is done again. Whoever reads sees such a note at once, like any other.
+ */
+export const UNFLUSHED = `unflushed as materialized (
+       select set_config('synchronous_commit', 'off', true))`;
+
+/** Writes where a step of the tick stands. The caller holds the lease of the part: the last one to write wins. */
+export async function notePosition(
+  cursor: string,
+  position: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await authDb('admin').query(
+    `with ${UNFLUSHED}
+     insert into platform.job_cursors (name, cursor) select $1, $2 from unflushed
+     on conflict (name) do update set cursor = excluded.cursor, updated_at = now()`,
+    [cursor, JSON.stringify(position)],
+  );
 }
 
 /** Reports a failure by a code and `where`, which names ids only; answers the code. */
@@ -154,9 +176,10 @@ export async function walkTenants(
   if (pass === null) return { units: 0 };
   let { after } = pass;
   const save = (done: boolean) =>
-    updateCursor<PageState>(cursor, () => ({ start: pass.start, after, done }));
+    notePosition(cursor, { start: pass.start, after, done } satisfies PageState);
   const inBudget = () => leftOf(ctx) >= FLEET_STOP_MARGIN_MS;
-  const goesOn = everySeconds >= DAY_SECONDS ? paced(ctx, DAILY_LEAST_MS) : inBudget;
+  const goesOn =
+    everySeconds >= DAY_SECONDS ? paced(ctx, DAILY_LEAST_MS, { givesWay: true }) : inBudget;
   const silent = silentIn(cursor, pass.start);
   let units = 0;
 

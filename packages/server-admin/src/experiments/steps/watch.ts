@@ -11,23 +11,34 @@ import {
   watchedUntil,
 } from '@erp/server/experiments';
 import { STOPPED_FOR_BUDGET } from '../../fleet/budget.ts';
-import { readCursorObject, updateCursor } from '../../fleet/cursors.ts';
+import { readCursorObject } from '../../fleet/cursors.ts';
 import { goingOnAfter, paced } from '../pace.ts';
 import type { PlatformTickStep } from '../tick.ts';
-import { kindsOf, NO_ANSWER, reportFailure, reportUnknownKinds } from '../walk.ts';
+import {
+  kindsOf,
+  NO_ANSWER,
+  notePosition,
+  reportFailure,
+  reportUnknownKinds,
+  UNFLUSHED,
+} from '../walk.ts';
 import { lookAt, policyNow, readWatched } from '../watch.ts';
 
-/**
- * What the looks have in each tick, however full it is. A look takes about 10 ms at 50,000 units, so 200 open
- * tests are looked at within 10 ticks of 30 seconds: design 5.6 gives a move 5 minutes, the guard an hour.
- */
+/** What the looks have in each tick, however full it is. */
 const WATCH_LEAST_MS = 200;
+/**
+ * Every open test is looked at within so many ticks of 30 seconds, also when each of them is full: design 5.6 gives
+ * a move 5 minutes, which are 10, and one of them may be lost. A look takes 10 to 12 ms at 50,000 units, so at 200
+ * open tests the part of a tick takes longer than its least share.
+ */
+const ROUND_TICKS = 9;
 
 /**
  * Confirms the tests that were looked at, in one statement, which asks each row whether the steps before
  * worked for it too: no return is wanted any more, and it was checked against the list of its kind as
  * that is now. A row that somebody holds is passed by, and is looked at first by the next tick. The `rev`
- * stays: staff who look at a test would else hear `changed_since` every 30 seconds.
+ * stays: staff who look at a test would else hear `changed_since` every 30 seconds. A confirmation that is lost
+ * with the server of the database leaves the one before it, so its commit waits for no disk.
  */
 async function confirm(conn: SqlRunner, testIds: readonly string[], now: Date): Promise<void> {
   if (testIds.length === 0) return;
@@ -41,10 +52,11 @@ async function confirm(conn: SqlRunner, testIds: readonly string[], now: Date): 
           and e.return_wanted is null
           and e.limits_rev is not distinct from coalesce(k.limits_rev, 0)
         order by e.id
-          for update of e skip locked)
+          for update of e skip locked),
+     ${UNFLUSHED}
      update platform.experiments e
         set watched_until = $2::timestamptz
-       from looked_at
+       from looked_at, unflushed
       where e.id = looked_at.id`,
     [testIds, watchedUntil('platform', now)],
   );
@@ -75,12 +87,15 @@ export const watchStep: PlatformTickStep = {
     if (tests.length === 0) return { units: 0 };
     const watchedOf = await readWatched(db, tests);
 
-    let goesOn = paced(ctx, WATCH_LEAST_MS);
+    let begun = 0;
+    const part = Math.ceil(tests.length / ROUND_TICKS);
+    const share = () => paced(ctx, WATCH_LEAST_MS, { isDue: () => begun < part });
+    let goesOn = share();
     const report = (error: unknown, where: string): string => {
       const code = reportFailure(error, 'watch', where);
       // It waited for seconds. The other tests get their share all the same: a kind that never answers would else
       // leave them unconfirmed.
-      if (code === NO_ANSWER) goesOn = paced(ctx, WATCH_LEAST_MS);
+      if (code === NO_ANSWER) goesOn = share();
       return code;
     };
     /** By kind; null: its mode and limits cannot be read, or its figures do not come. */
@@ -105,6 +120,7 @@ export const watchStep: PlatformTickStep = {
         break;
       }
       after = test.id;
+      begun += 1;
       const kind = testKind(test.kind);
       const policy = await policyFor(test.kind);
       if (!kind || !policy) continue;
@@ -121,7 +137,7 @@ export const watchStep: PlatformTickStep = {
     }
     await confirm(db, lookedAt, ctx.now);
     if (!isShort) return { units };
-    if (after !== null) await updateCursor(cursor, () => ({ after }));
+    if (after !== null) await notePosition(cursor, { after });
     return { units, stopped: STOPPED_FOR_BUDGET };
   },
 };

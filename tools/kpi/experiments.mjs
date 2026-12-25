@@ -473,13 +473,43 @@ export function passesOf(looks, tests) {
 }
 
 /**
+ * How the watch went round the open tests. `watched`: after each tick the test it looked at last (null: it looked at
+ * all of them) and how many looks went well; it goes on behind that one, in the order of the ids, and with the first
+ * after the last. `first`: the ticks until every test was looked at once, null when some never was. `longest`: the
+ * most ticks from the begin or from one look at a test to its next one, or to the end.
+ */
+export function watchRoundsOf(watched, tests) {
+  const ids = [...tests].sort();
+  const last = new Map(ids.map((id) => [id, -1]));
+  let first = null;
+  let longest = 0;
+  let at = 0;
+  for (const [tick, { after, units }] of watched.entries()) {
+    if (units > 0 || after === null) {
+      const end = after === null ? at : (ids.indexOf(after) + 1) % ids.length;
+      const looks =
+        after === null ? ids.length : (end - at + ids.length) % ids.length || ids.length;
+      for (let i = 0; i < looks; i += 1) {
+        const id = ids[(at + i) % ids.length];
+        longest = Math.max(longest, tick - last.get(id));
+        last.set(id, tick);
+      }
+      at = end;
+    }
+    if (first === null && ![...last.values()].includes(-1)) first = tick + 1;
+  }
+  const open = watched.length - 1 - Math.min(...last.values());
+  return { first, longest: Math.max(longest, open) };
+}
+
+/**
  * KTB4-tick. The value is the longest of all timed ticks of the platform. `platform` and `tenant`: what the
  * tables of each home say `before` and `after`. Every unit a tick says it moved on must stand as settled
  * and be in the totals exactly once, and the round must have settled what was due and judged every test:
  * else something else was timed.
  */
 export function ktb4TickReading(
-  { size, ticks, passes, looks, tests, platform, tenant, round, revenue, seed, count },
+  { size, ticks, passes, looks, watched, tests, platform, tenant, round, revenue, seed, count },
   wanted = KTB4_SIZE,
 ) {
   const moved = ticks.reduce((sum, { steps }) => sum + (steps['due-units']?.units ?? 0), 0);
@@ -527,6 +557,7 @@ export function ktb4TickReading(
   const others = times.filter((_, i) => i !== at);
   const stopped = ticks.filter((tick) => tick.stopped).length;
   const { lengths, gap } = passesOf(looks, tests);
+  const watch = watchRoundsOf(watched, tests);
   const { platformMs, tenantP95Ms, roundMinutes } = TICK_MAX;
   return {
     value,
@@ -545,7 +576,8 @@ export function ktb4TickReading(
       `${stopped}; ${n(settled)} units settled and in the totals once, ${n(platform.after.due)} left due; ` +
       `${passes} passes of verdicts, the first over ${lengths[0]} ticks, the longest over ` +
       `${Math.max(...lengths)}, at most ${gap * TICK_EVERY_S} s between two looks at the same test; ` +
-      `${count}; a tenant's tick ${of(round.ms)}, longest ${inMs(Math.max(...round.ms))}, ` +
+      `${count}; the watch looked at every open test within its first ${watch.first ?? 'none of the'} ticks, ` +
+      `and never left one alone for longer than ${watch.longest} ticks, by its cursor; a tenant's tick ${of(round.ms)}, longest ${inMs(Math.max(...round.ms))}, ` +
       `${n(round.ms.length)} runs for ${n(round.tenants)} tenants, ${n(ofTenants)} units settled; the ` +
       `round ${counts.roundMinutes} min with ${round.workers} workers; ${n(size.tenants)} tenants, ` +
       `${n(size.tenantTests)} tenant tests, ${size.platformTests} open platform tests, ${n(size.units)} ` +
@@ -1275,6 +1307,24 @@ function figuresIn(schema, now) {
 }
 
 /**
+ * Lets the work that the seed left to the database come to its end, before the first tick and never between two:
+ * its daemons that vacuum, and the write of all changed pages, which would else go on under the ticks and keep
+ * their commits waiting for the disk. Answers what that took.
+ */
+async function afterSeed(sql) {
+  const from = performance.now();
+  for (;;) {
+    const [{ busy }] = await sql`
+      select count(*)::int as busy from pg_stat_activity
+       where backend_type = 'autovacuum worker' and datname = ${DATABASE}`;
+    if (busy === 0) break;
+    await sleep(500);
+  }
+  psql('checkpoint');
+  return `${((performance.now() - from) / 1000).toFixed(1)} s`;
+}
+
+/**
  * One hourly round of the tenants' job by `TICK_WORKERS` client workers: from the claim of the schedule to
  * the end of its last run, and each run from its fetch to its end, all by the rows and the clock of the
  * queue. A run that failed or was tried again breaks the measurement: its first time is gone.
@@ -1321,9 +1371,11 @@ async function measureKtb4Ticks({ units }) {
     );
     const tenant = { before: figuresIn('tenant', start) };
     const platform = { before: figuresIn('platform', start) };
+    const settled = await afterSeed(sql);
+    log(`KTB4: the database wrote out what the seed left, and its daemons ended, in ${settled}`);
     const child = new Child();
     const count = TICK_COUNTS.platformTicks;
-    const { ticks, passes, looks } = await child.get('ticks', {
+    const { ticks, passes, looks, watched } = await child.get('ticks', {
       start: start.toISOString(),
       count,
     });
@@ -1343,6 +1395,7 @@ async function measureKtb4Ticks({ units }) {
         ticks,
         passes,
         looks,
+        watched,
         tests,
         platform,
         tenant,
@@ -1351,7 +1404,7 @@ async function measureKtb4Ticks({ units }) {
         seed: seeded,
         count:
           `one vacuum (analyze) of the units by the harness between the seed and the ticks (${vacuumed}), ` +
-          `none between ticks; the units of one test are counted ${counted.join(', ')}`,
+          `then the end of its vacuum daemons and one checkpoint (${settled}), none between ticks; the units of one test are counted ${counted.join(', ')}`,
       },
       wanted,
     );
