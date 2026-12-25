@@ -30,7 +30,7 @@ TikTok, what protects the money, what is not confirmed and what staff do when Ti
 ## Do not change
 
 - Every other file of code. A proof that fails is reported with its output, and mended by a step of its own, not here
-- What other tracks wrote; the lines TADT-1 to TADT-5, TADT2-5 and TADT2-7 of `docs/HUMAN_TODO.md` (they stand)
+- What other tracks wrote; the lines TADT-1 to TADT-5, TADT2-5, TADT2-7 and TADT2-8 of `docs/HUMAN_TODO.md` (they stand)
 - `autobuild/` but for your report, `FINDINGS.md` and `UI_DEFERRED.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
   change and the report says so (`Also changed:`).
 

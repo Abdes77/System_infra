@@ -267,7 +267,8 @@ No other pair: every later step uses the database, or needs the one before. At m
     refused; then the campaign is paused.
 29. **Spending by country** (order 529): `tiktokAds.readSpendByCountry` (TADT2S02b), a read beside the wire. It is on the same path as the figures.
     TADT2S06 looks whether `transport/reach.ts` lets it through for a managed row, adds what is missing with an attack test, and TADT2S08 lists it as
-    `read`. TikTok calls the value the audience's country and does not say that the ad was shown there, so nobody may take it as proof of that.
+    `read`. TikTok calls the value the audience's country and does not say that the ad was shown there, so nobody may take it as proof of that:
+    `known` is false in every row until the live check TADT2-8 (order 534).
 
 ## 6. Names and shapes
 

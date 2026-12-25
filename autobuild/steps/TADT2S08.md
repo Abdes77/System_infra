@@ -44,7 +44,7 @@ name whether it raises, lowers, prepares or reads.
   `confirmed`.
 - `live.json`: `apiVersion` `v1.3`, `checkedOn` null, `everPassed` false, every point `open`. `money`: `budget_known`, `budget_set`, `made_paused`,
   `end_day_kept`, `stop_kept`. Other points: `approval`, `button_portfolio`, `button_list`, `custom_identity`, `ad_echo`, `list_lag`, `repeat_id`,
-  `video_name`, `figures_account`, `lead_hook`, `transfer_in`, `transfer_back`, `result_repeat`. The transfer points are not in `money`: connected
+  `video_name`, `country_served`, `figures_account`, `lead_hook`, `transfer_in`, `transfer_back`, `result_repeat`. The transfer points are not in `money`: connected
   accounts need no transfer.
 - `raising.ts`: a frozen record name → `{ kind: 'read' | 'setup' | 'lowers' | 'raises', why }`, names as contract 5.9. `raises`: `setStatus` active,
   `setBudget`, `setEndDay`, `manager.moveBalance`. `lowers`: `setStatus` paused and removed. `setup`: the three creates, **`createAd`** (no step may

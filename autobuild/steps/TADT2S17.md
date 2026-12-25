@@ -38,7 +38,8 @@ commit.
   `budget_set` (a **lowered** budget reads back to the minor unit; the only `setBudget` the tool may send), `made_paused`, `end_day_kept`
   (`SCHEDULE_START_END`, the day in the account's zone), `stop_kept`.
 - The others: `approval`, `button_portfolio`, `button_list`, `custom_identity`, `ad_echo`, `list_lag` (looks for 20 minutes), `repeat_id`,
-  `video_name`, `figures_account`, `lead_hook` (stays `open`), and the frame's `result_repeat`. `figures_account` needs an account that has spent,
+  `video_name`, `country_served` (contract 5.29: only prints the rows by country beside the places of the campaigns; a person decides, so the
+  command never sets it to `confirmed` by itself), `figures_account`, `lead_hook` (stays `open`), and the frame's `result_repeat`. `figures_account` needs an account that has spent,
   with `--yes-this-account <id>`; it only reads.
 - `button_list` and `custom_identity` are the only places that build `createAd`: the tool may, the binding may not. A `confirmed` there changes
   nothing by itself.

@@ -36,11 +36,15 @@ The binding can read what an account spent by country and day, and says plainly 
   `{ country: string | null, day, spendMinor, known: boolean }`. The request is that of `readFigures` for the account (`GET /report/integrated/get/`,
   `BASIC`, `AUCTION_ADVERTISER`) with the dimensions `advertiser_id`, `country_code`, `stat_time_day` and the metric `spend`. The same rules hold: the
   whole of every page, a list that was cut short is an error, amounts rounded up, wrong digits refused.
-- `known` is true for two capital letters. `None`, empty or anything else: `country` null, `known` false; the amount stays. A row of another account
+- **`known` is false in every row** until the live check TADT2-8 has shown that TikTok's country is the one where the ad was shown (order 534). One
+  constant in the file decides it, `COUNTRY_IS_SERVED = false`, with the page and the live check beside it; a test fails when it is true while the
+  point `country_served` of `live.json` is not `confirmed` (the test looks for the file and says so while TADT2S08 has not made it). With it true,
+  `known` holds for two capital letters. `country` is given in both cases; `None`, empty or anything else gives `country` null and `known` false. The
+  amount always stays. A row of another account
   is an error. Two rows for one country and day: an error.
 - **`country` is TikTok's "Audience country or region code".** No page says that it is the country where the ad was shown. The notes say so,
   `confirmed: false`, and the operation's comment too.
-- `splitByCountry(rows, accountSpend)`, pure, in the same file: per day the known countries, and `unassignedMinor` = the unknown rows plus what the
+- `splitByCountry(rows, accountSpend)`, pure, in the same file: per day the known countries, and `unassignedMinor` = every row that is not `known` plus what the
   account's own figure of that day has more than all rows. The rows together have more than the account: `differs` true, and nothing is taken off.
   Whoever sets a price counts `unassignedMinor` at the dearest rate: that is TADS's, not ours.
 - Nothing calls it yet. It opens no request by itself, and no campaign is allowed or refused because of it: contract 5.27 stays.
@@ -51,7 +55,8 @@ The binding can read what an account spent by country and day, and says plainly 
 - `countries.test.ts`: each rule above; 31 days refused; 1,000 generated reports: known, unknown and difference together are never less than the
   account's figure
 - `members.test.ts` expects the new export; the tests that swap ids and damage answers run for it
-- `speaker-countries.test.ts`: the check of TADT2S03a over the part; the real wire reads three countries, one of them unknown
+- `speaker-countries.test.ts`: the check of TADT2S03a over the part; the real wire reads three countries, one without a name; today all of them are unassigned, and
+  with the constant planted as true two are known
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tadm`, `node autobuild/steps/tadt2-checks.mjs contract`, `node autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests packages/ads-wire-tiktok
   packages/server/test/advertising/platforms/tiktok/speaker-countries.test.ts packages/server/test/advertising/platforms/tiktok/speaker.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S02b` exit 0; last, **builder only**,
