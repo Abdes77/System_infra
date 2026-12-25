@@ -8,3 +8,4 @@
 - Nothing else is free: TADIS01 needs TADK, TADH and TADS in `main`; the Meta subscription in 09b and 11c also TADF2S04h; 10d TADM; 14b TADV.
 - To go on when they are in `main`: merge it, `node autobuild/ab.mjs takeover` (a new session), `resume`, build TADIS01.
 - Everything the later steps must take in is in their briefs and in PLAN_NOTES; the KPIs were not measured since the merges.
+- Full `pnpm verify` on cc86a0f11 (the lock after its review, main 3709b473e merged): exit 0 (3637 s), 114,901 tests passed, 25 December 2026.
