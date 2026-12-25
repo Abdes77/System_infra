@@ -5,6 +5,7 @@
 import type { ResolvedConfig } from '@erp/config';
 import type { TargetField, TargetType } from '@erp/intake';
 import type { AccessPolicy, FieldDef, FieldTypeKey, SchemaView } from '@erp/records';
+import { isSystemField, typedTableOf } from '@erp/records/model';
 import {
   isComputed,
   lockedFields,
@@ -54,8 +55,9 @@ const isNumbered = ({ autoNumber }: FieldDef): boolean =>
 
 /**
  * The record types the person may create or update, each with the fields they may see. `writable` is
- * false for a computed, a numbered and a read-only field.
+ * false for a computed, a numbered and a read-only field, and for one the system alone writes.
  *
+ * - A type whose rows only the system makes (the tax rows of an invoice) is none.
  * - A type the person may update but neither read nor create is none: the store answers every update of
  *   it as one of an unknown record (permissions.md 4.3), so a plan for it could not write a single row.
  * - Of a type the person may not read only the fields they may write are given: for such a type the
@@ -64,8 +66,10 @@ const isNumbered = ({ autoNumber }: FieldDef): boolean =>
  */
 export function targetsFor({ schema, policy, config }: TargetAccess): TargetType[] {
   const reads = ({ id }: { id: string }) => policyOf(policy, id)?.read.allow === true;
-  const types = schema.types.filter((type) =>
-    mayImport(policyOf(policy, type.id), reads(type) ? 'upsert' : 'create'),
+  const types = schema.types.filter(
+    (type) =>
+      typedTableOf(type)?.rows !== 'system' &&
+      mayImport(policyOf(policy, type.id), reads(type) ? 'upsert' : 'create'),
   );
   const referable = new Map(types.filter(reads).map(({ id, key }) => [id, key]));
   const shownTypes = new Map(config.recordTypes.map((type) => [type.id, type]));
@@ -92,7 +96,11 @@ export function targetsFor({ schema, policy, config }: TargetAccess): TargetType
             labels: labelsOf(name),
             type: planType,
             required: field.required === true,
-            writable: !locked.has(field.id) && !isComputed(field) && !isNumbered(field),
+            writable:
+              !locked.has(field.id) &&
+              !isComputed(field) &&
+              !isNumbered(field) &&
+              !isSystemField(type, field),
             indexed: field.indexed === true,
             ...(field.options !== undefined && {
               options: field.options.map(({ id }) => ({

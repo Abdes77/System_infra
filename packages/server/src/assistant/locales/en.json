@@ -571,6 +571,7 @@
       "part": "{{label}}: {{text}}",
       "settingModules": {
         "assistant": "Voice",
+        "intake": "Import",
         "knowledge": "Knowledge base",
         "shell": "Navigation"
       },
@@ -578,6 +579,17 @@
         "assistant": {
           "voice": {
             "keepRecordings": "Keep voice recordings"
+          }
+        },
+        "intake": {
+          "ai": {
+            "sends": "What an import may send to the AI provider",
+            "options": {
+              "off": "Nothing",
+              "names": "Names",
+              "examples": "Examples",
+              "rows": "Whole rows"
+            }
           }
         },
         "knowledge": {

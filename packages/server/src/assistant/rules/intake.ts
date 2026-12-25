@@ -5,7 +5,7 @@
 import { defineRules } from './registry.ts';
 
 const WRITES =
-  'It prepares an import of up to thousands of records, more than a person can check on a card.';
+  'It belongs to preparing an import of up to thousands of records, too many to check on a card.';
 const PRIVATE =
   'It holds what one person stages from an old system: mass data that nobody else may read.';
 const DELETES = 'It ends or deletes work on an import that the person has to see to judge.';

@@ -22,8 +22,16 @@ import {
   type TargetType,
   type Transform,
 } from '@erp/intake';
-import { FIELD_TYPES, type FieldDef, type FieldTypeKey, type TypePolicy } from '@erp/records';
+import {
+  FIELD_TYPES,
+  type FieldDef,
+  type FieldTypeKey,
+  type RecordTypeDef,
+  type TypePolicy,
+} from '@erp/records';
+import { typedTableOf } from '@erp/records/model';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { invoiceSchema } from '../../../records/test/documents/support.ts';
 import { checkPlan, needsOf } from '../../src/intake/plan.ts';
 import { savePlan, stillOpen } from '../../src/intake/store.ts';
 import { type TargetAccess, targetsFor } from '../../src/intake/targets.ts';
@@ -303,6 +311,31 @@ describe('targetsFor', () => {
     expect(targetsFor(access(types, {}))).toEqual([]);
     const system = { ...access(types, {}), policy: { types: {}, all } };
     expect(targetsFor(system)).toHaveLength(6);
+  });
+
+  it('gives no type whose rows the system makes, and no field the system writes as writable', () => {
+    const { types } = invoiceSchema();
+    const targets = targetsFor({
+      schema: { types },
+      policy: { types: {}, all },
+      config: { recordTypes: [] } as unknown as TargetAccess['config'],
+    });
+    const system = types.filter((type) => typedTableOf(type)?.rows === 'system');
+    expect(system.map(({ table }) => table)).toEqual(['rt_invoice_tax']);
+    expect(targets.map(({ key }) => key)).toEqual(
+      types.filter((type) => !system.includes(type)).map(({ key }) => key),
+    );
+    const invoice = types.find(({ table }) => table === 'rt_invoice') as RecordTypeDef;
+    const writable = new Map(
+      targets
+        .find(({ key }) => key === invoice.key)
+        ?.fields.map((field) => [field.key, field.writable]),
+    );
+    const fieldOn = (column: string) => invoice.fields.find((f) => f.column === column)?.key ?? '';
+    for (const column of ['status', 'total']) {
+      expect(writable.get(fieldOn(column)), column).toBe(false);
+    }
+    expect([...writable.values()]).toContain(true);
   });
 });
 

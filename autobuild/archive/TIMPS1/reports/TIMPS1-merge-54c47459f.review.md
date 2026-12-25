@@ -1,0 +1,13 @@
+# Independent reading of the merge 54c47459f (main c235e15c7, Airtable, Jobber)
+
+25 December 2026, on Opus, by an agent that did not see the work; read only, nothing run. **Safe once M1 is repaired.**
+
+- MUST M1: `intake / ai.sends` had no words in the assistant's card (`assistant.card.settingModules`, `settingTexts`), so the card for sending whole rows to the AI provider showed raw keys. Two cases of `setting-card.test.ts` were red for it. **Repaired**: the words of its screen, in both catalogs.
+- SHOULD S1: `targetsFor` offered the fields and the tax rows that the system alone writes in main's invoice tables, which the CSV import refuses. **Repaired** (`packages/server/src/intake/targets.ts`), with a case in `packages/server/test/intake/plan.test.ts`.
+- NOTE N1: the reason of two rows of `assistant/rules/intake.ts` was loose; reworded.
+- NOTE N2: no run can reach Airtable or Jobber yet: only `files` has a collector, any other source ends `source_not_available`, as intended.
+- The four lines of 98a974319c (`fleet/alert-rules.test.ts`) match the registry of our branch, in its order.
+
+In order: the files both sides changed, `isQuiet` beside main's record reactions, the table counts, the 15 rows and that the assistant has no other way to staged data, the order of the restore hooks (`ai.sends` is never widened), migrations, export columns, the jobs' `account`.
+
+Not read: the insides of the two sources, `intake-propose.ts`, most of `intake-sweep.ts` and `stage.ts`, the SQL of the migrations, main's deletion code. The repairs of M1 and S1 were made after the reading.

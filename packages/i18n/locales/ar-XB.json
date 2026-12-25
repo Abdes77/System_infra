@@ -4713,6 +4713,7 @@
       "part": "⟦{{label}}: {{text}}⟧",
       "settingModules": {
         "assistant": "⟦Ṽöíçé⟧",
+        "intake": "⟦Íɱþöŕţ⟧",
         "knowledge": "⟦Ķñöŵļéðĝé ƀášé⟧",
         "shell": "⟦Ñáṽíĝáţíöñ⟧"
       },
@@ -4720,6 +4721,17 @@
         "assistant": {
           "voice": {
             "keepRecordings": "⟦Ķééþ ṽöíçé ŕéçöŕðíñĝš⟧"
+          }
+        },
+        "intake": {
+          "ai": {
+            "sends": "⟦Ŵĥáţ áñ íɱþöŕţ ɱáý šéñð ţö ţĥé ÅÍ þŕöṽíðéŕ⟧",
+            "options": {
+              "off": "⟦Ñöţĥíñĝ⟧",
+              "names": "⟦Ñáɱéš⟧",
+              "examples": "⟦Éẋáɱþļéš⟧",
+              "rows": "⟦Ŵĥöļé ŕöŵš⟧"
+            }
           }
         },
         "knowledge": {
