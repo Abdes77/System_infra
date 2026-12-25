@@ -12189,7 +12189,8 @@ come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`
   one per record type, never observed and never written to the device.
 - It is emptied with the client (another tenant or user, `UNAUTHENTICATED`, a new `permissionsVersion`,
   `clearRuntimeCache`), and its reading stops. It is read through the `ownCache` of its user, so a late answer for one user
-  writes nothing for the next, and after somebody else signed in no file goes out from what the earlier user chose.
+  writes nothing for the next, and once somebody else signed in, or the session ended in this tab, no file goes out from
+  what the earlier user chose.
 - After a reload nothing is known of it, while it runs on: no procedure lists one's own imports.
 - `records.importStatus` is read every 2 seconds, every 10 from two minutes after the start, one request at a time, not in
   a hidden tab, and after the wait a `RATE_LIMITED` names. `created` and `updated` are counted only at the end.
