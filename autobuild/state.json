@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:45:07Z",
   "runner": "016RdqYmk1GTFEK8bqcYL78Y",
   "lean": true,
-  "current": {
-    "id": "TIMPVHS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e8e04fc2826000ff3678c3f1c3f5716299e4a01d",
-    "issued": false,
-    "issued_at": "2026-12-25T00:17:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVHS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TIMPVHS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:44:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVHS03": {
       "status": "todo",
@@ -78,5 +73,6 @@
     "TIMPVHS09"
   ],
   "watchdog": "trig_01W7mXM3Bh8gxVVkKa3Mepns",
-  "runner_started_at": "2026-12-24T23:45:11Z"
+  "runner_started_at": "2026-12-24T23:45:11Z",
+  "reason": "correct briefs of S03 and S04b"
 }

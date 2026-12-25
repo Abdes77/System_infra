@@ -284,6 +284,25 @@ describe('the hosts of an account', () => {
     }
   });
 
+  it("H02: a name the connector's pattern does not match as a whole is refused", () => {
+    // Each refused name makes a good host: here the pattern alone says no.
+    const pattern = '[a-z]{4}|box--[0-9]{2}';
+    const narrow = accountDef({
+      setting: 'account',
+      label: { pattern, suffix: SUFFIX, seconds: SECONDS },
+    });
+    for (const name of ['acme', 'box--07', 'acme.sandbox', 'box--07.sandbox']) {
+      expect(hostOf(narrow, { account: name })).toBe(`${name}${SUFFIX}`);
+    }
+    for (const name of ['acm', 'acmes', 'acme1', '1acme', 'box--7', 'xbox--07', 'acmes.sandbox']) {
+      expect(hostOf(nameDef, { account: name })).toBe(`${name}${SUFFIX}`);
+      expect(hostsFor(narrow, { account: name }), name).toBe(REFUSED);
+      expect(settingIssues(narrow, { account: name }), name).toEqual([
+        { path: 'settings.account', code: 'invalid_setting' },
+      ]);
+    }
+  });
+
   it('H02: a listed second part, and a box name with two hyphens, called through the gate', async () => {
     for (const second of SECONDS) {
       const host = `acme--box.${second}${SUFFIX}`;
