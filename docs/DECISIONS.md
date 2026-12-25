@@ -11223,4 +11223,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVJ plan: the test of a connection is `current_account`, not an `import_*`, because TIMPVH will allow those to an import only.
 - TIMPVJ plan: `intake.jobber` is granted to no workspace before TIMPVH and TIMPVGS10a are in main, and there is no app and no live check before the terms are answered.
 - TIMPVJ plan: screens owed go to the closing report, not to `autobuild/UI_DEFERRED.md` (CHAIN_D.md, difference 5).
-- TIMPVJS01: the columns `salesperson` (quotes) and `sortOrder` (quote lines) are not built: their only source is one third party's code that is not shown to run live, and one unknown name refuses the whole document.
+- TIMPVJS01: the columns `salesperson` (quotes) and `sortOrder` (quote lines) are not built: their only source is one third party's code that `autobuild/JOBBER_FACTS.md` does not mark as live, and one unknown name refuses the whole document.
