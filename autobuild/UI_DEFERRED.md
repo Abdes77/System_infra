@@ -233,7 +233,7 @@ Unified inbox, lead-centred (owner, 10 December 2026):
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
-| TINB (and TINB2-4) | (new) | Inbox page lists leads, not conversations, ordered by latest message; each row: lead name, latest message preview and time, unread count, one icon per platform the person has used (email, WhatsApp, Messenger, Instagram, website chat, test). Clicking a lead opens one timeline of all that lead's conversations across platforms, each message marked with its platform; reply picks the platform. | the lead-centred inbox procedures of TINB (lead list with channels, lead timeline) |
+| TINB (and TINB2-4) | (new) | (Built on 24 December 2026 by TUI17: the pages `inbox` (`inboxLeads`) and `conversation` (`inboxConversation`).) Inbox page lists leads, not conversations, ordered by latest message; each row: lead name, latest message preview and time, unread count, one icon per platform the person has used (email, WhatsApp, Messenger, Instagram, website chat, test). Clicking a lead opens one timeline of all that lead's conversations across platforms, each message marked with its platform; reply picks the platform. | the lead-centred inbox procedures of TINB (lead list with channels, lead timeline) |
 | TRST1 | TRST1S07 (screen part) | Admin, tenant page, section "Restore to a past moment" (staff with `tenants.restore`): pick a time (UTC shown with the staff member's local time), a reason; start a preview; show the preview's report (rows per table that go, come back and stay; records per type; events set aside; access changes with user names from the tenant page's member list; missing files; refusals in plain words); start the real run with the typed subdomain and the two options (`restoreRemovedAccess`, `confirmAccessChanges`); progress by phase; cancel before the swap; the list of past runs with their undo point (`undoAt`); a switch for the feature `tenant_restore` on the tenant. Components in `packages/blocks-staff`, text from the catalog, logical directions | `tenantRestore.preview`, `tenantRestore.start`, `tenantRestore.cancel`, `tenantRestore.get`, `tenantRestore.list`, `overrides.get`, `overrides.setFeature` |
 
 Test hosting mode (track TDEP, 11 December 2026):
@@ -249,8 +249,8 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they st
 | --- | --- | --- | --- |
 | TINB | TINBS11 | Inbox settings: show whether the inbox is bound, the issues by key, a "Bind" button | `inbox.settings.get`, `inbox.settings.bind` |
 | TINB | TINBS11 | Channels page: list channels with kind, status, last error; add, edit, pause, remove a mailbox (IMAP and SMTP host, port, user, password write-only) or a test channel; "Test connection" with the result code | `inbox.channels.list`, `.create`, `.update`, `.remove`, `.test` |
-| TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
-| TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
+| TINB | TINBS11 | (Built on 24 December 2026 by TUI17: `inboxLeads` on the page `inbox`: channel, assignee and unread filters, "Load more".) Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
+| TINB | TINBS11 | (Built on 24 December 2026 by TUI17: `inboxConversation` on the page `conversation`: timeline, reply, mark read, state, assignee of the lead and of a conversation that has one of its own, "Retry".) Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
 | TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |
 
 ### Track T05 (every sign-in method), added at planning
@@ -274,7 +274,7 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB3, as they s
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TINB3 | TINB3S08 | AI settings: on or off, persona, hours, prices, topics to avoid, handoff rules; mode per channel | `inbox.ai.settings.get`, `.set`, `inbox.channels.update` |
-| TINB3 | TINB3S08 | In the conversation view: AI state, "Take over", "Give back", drafts with approve, edit and discard | `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`, `.discardDraft` |
+| TINB3 | TINB3S08 | (Built on 24 December 2026 by TUI17: `inboxConversation` on the page `conversation`: AI state, "Take over", "Give back", drafts with send, edit and discard.) In the conversation view: AI state, "Take over", "Give back", drafts with approve, edit and discard | `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`, `.discardDraft` |
 | TINB3 | TINB3S04 | In the same AI settings screen: the trade of the playbook (`playbook.trade`: roofing, hvac, plumbing, electrical, remodeling or other) and the switch `playbook.usePriceNorms` ("let the AI quote the trade's typical price ranges") | `inbox.ai.settings.get`, `inbox.ai.settings.set` |
 ### Track TOAU (OAuth connections), added by TOAUS12
 
@@ -315,9 +315,9 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH (owner rule
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
-| TSCH | TSCHS10 | Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
-| TSCH | TSCHS10 | Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
-| TSCH | TSCHS10 | Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+| TSCH | TSCHS10 | (Built on 24 December 2026 by TUI17: `/settings/scheduling`: hours, zone, length, buffers, limits, "Set up meetings" and Calendly; one meeting length, no menu entry yet.) Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
+| TSCH | TSCHS10 | (Built on 24 December 2026 by TUI17: the block `meetings` on the page `meetings`, and "Book a meeting" in a conversation.) Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
+| TSCH | TSCHS10 | (Built on 24 December 2026 by TUI17: the block `meetings` (list and "Cancel") with the calendar on the page `meetings`; a Calendly meeting must also be cancelled in Calendly.) Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
 
 Design packs (track TDSN, 11 December 2026):
 
@@ -357,12 +357,12 @@ The rows of "Screens for later" in `autobuild/archive/TINB2/SPEC.md`, with the s
 | TINB2 | TINB2S10 | Connect WhatsApp: phone number id, business account id, access token (write-only), the webhook URL and verify token to copy into Meta; status and last error | `connections.create` (`whatsapp_cloud`), `.update`, `inbox.channels.create` (kind `whatsapp`, `connectionId`), `.update`, `.test`, `.list` |
 | TINB2 | TINB2S10 | Connect Messenger or Instagram: Page id or Instagram account id, Page token (write-only); status | `connections.create` (`meta_messaging`), `.update`, `inbox.channels.create` (kinds `messenger`, `instagram`, `connectionId`), `.update`, `.test`, `.list` |
 | TINB2 | TINB2S10 | WhatsApp templates: list with status and language, "Sync now" | `inbox.whatsapp.templates.list`, `inbox.whatsapp.templates.sync` |
-| TINB2 | TINB2S07 | Reply box of a WhatsApp conversation: a template picker when the 24-hour window is closed (the catalog hint `inbox_window_closed`), one input per parameter, preview, send; Messenger and Instagram show `inbox_window_closed_chat` | `inbox.messages.send` (`template`), `inbox.whatsapp.templates.list` |
+| TINB2 | TINB2S07 | (Built on 24 December 2026 by TUI17: the template picker of `inboxConversation` on the page `conversation`; templates that need a value outside their body are not offered.) Reply box of a WhatsApp conversation: a template picker when the 24-hour window is closed (the catalog hint `inbox_window_closed`), one input per parameter, preview, send; Messenger and Instagram show `inbox_window_closed_chat` | `inbox.messages.send` (`template`), `inbox.whatsapp.templates.list` |
 | TINB2 | TINB2S10 | Website chat channel: allowed origins, greeting, key rotation, the snippet with the channel's public key (`externalId`) | `inbox.channels.create` (kind `widget`), `.update`, `inbox.widget.rotateKey` |
 | TINB2 | TINB2S16 | Verify mailbox: an `unverified` email channel with its last error, "Check now / Send again", the `state` answered or `rate_limited` | `inbox.channels.list`, `inbox.channels.verify`, `inbox.channels.update` |
-| TINB2 | TINB2S08b | Attachments in the conversation view: images inline, other files to download, the not-stored note in the body | `inbox.leads.timeline`, `inbox.messages.list`, `files.info`, `files.download` |
+| TINB2 | TINB2S08b | (Built on 24 December 2026 by TUI17: `inboxConversation` on the page `conversation` shows a message's files; sending files is not in the API.) Attachments in the conversation view: images inline, other files to download, the not-stored note in the body | `inbox.leads.timeline`, `inbox.messages.list`, `files.info`, `files.download` |
 | TINB2 | TINB2S18 | The website chat on a tenant's site (embed script and bubble, TINB2S09's service): start or resume with the start form, greeting, poll the conversation, send text, send a file (upload start, `PUT` to the signed link, send `fileId`), show `429` with `retry-after` | `POST /api/inbox/widget/session`, `POST` and `GET /api/inbox/widget/messages?after=` |
-| TINB2 | TINB2S14 | Replying to a lead with a website chat: the server does not pick the chat by itself (`inbox_no_channel`), so the view lets the member choose the conversation | `inbox.messages.send` (`conversationId`), `inbox.leads.timeline` |
+| TINB2 | TINB2S14 | (Built on 24 December 2026 by TUI17: "Answer on" of `inboxConversation` on the page `conversation`.) Replying to a lead with a website chat: the server does not pick the chat by itself (`inbox_no_channel`), so the view lets the member choose the conversation | `inbox.messages.send` (`conversationId`), `inbox.leads.timeline` |
 
 ### Track TWEM (website chat client), added by TWEMS08
 

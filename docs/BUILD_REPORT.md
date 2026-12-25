@@ -52,6 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | keeper repairs 2, 24 December 2026, `pnpm accept:run --only kpi:k3` alone on the machine: list p95 60.7 ms, grouped total 691.7 ms (2,000,000 records, split layout) | pass | `pnpm kpi:k3` |
 | K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | track T11F, 23 December 2026: list p95 63.9 ms, grouped total 1264.6 ms (2,000,000 records, split layout); the same machine reads a median grouped total of 1244.5 ms for the base `6befe96fa` against 906.5 ms for the branch (3 rounds, not worse), so the miss is this machine's, not the track's (`docs/acceptance/k3-vs-base.json`) | missed | `pnpm kpi:k3` |
 | K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3 closing, merged main (7159fa5e, with T02B split layout and T07C): list p95 39.7 ms (met); grouped total 612.8 ms (met); 5 official runs in a row on a ready index (3003 of 3003 fields), totals 612.8, 598.5, 600.2, 603.9, 599.5 ms, median 600.2 ms; on main a10c716 before T07C: 596.9, 593.1, 590.4, 594.7, 591.7 ms; 2,000,000 records in the split layout, page 50, with the read condition; main without TK3's additions 668.3 to 698.8 ms (`autobuild/archive/TK3/reports/closing-k3.md`). Before the merge, TK3S03: 653.2, 641.5, 662.4, 681.7, 645.3 ms; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
@@ -107,6 +108,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | K1; T20C's acceptance (23 December 2026) stopped it at the suite's 240 s, time alone, not passed; the full `pnpm kpi:k1 --gate` that followed was green (2,516 cases, 0 failed, about 260 s) |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
+| kpi:k3 | `pnpm kpi:k3` | pass | 130.1 | K3, keeper repairs 2, 24 December 2026, alone on the machine with its data set in place: both targets met (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
 | kpi:k4 | `pnpm kpi:k4` | pass | 92.9 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
@@ -183,6 +185,12 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | lifecycle:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts` | pass | 24.4 | the slow tests of the data lifecycle (track T11F) |
 | kpi:lifecycle:kl3 | `pnpm kpi:lifecycle --only KL3 --gate` | pass | 29.5 | T11F-KL3: list speed and deletion transactions while a tenant is deleted (track T11F) |
 | kpi:lifecycle:kl4 | `pnpm kpi:lifecycle --only KL4 --gate` | pass | 150 | T11F-KL4: export slices, counts and memory (track T11F) |
+| staff-roles | `pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test` | pass | 26.1 | keeper repairs 2, 24 December 2026, `pnpm accept:run --only staff-roles` alone on the machine: 492 of 492 tests, limit 30 s. Direct runs earlier that day, on a machine with other work, were all over the limit (37.4 to 106.0 s); every test passed in all but one, where 1 test went over its 5 s (`tools/staff/test/owner.test.ts`) |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 21.6 | 43 of 43 tests, limit 35 s; over it in two earlier runs on the loaded machine (79.0 s beside another suite, 44.6 s alone); keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 19.1 | 21 of 21 tests, limit 20 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 20.8 | 5 of 5 tests, limit 30 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 18 | 16 of 16 tests, limit 30 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| ai:actions | `pnpm test packages/server/test/ai/actions.test.ts` | pass | 34.3 | 74 of 74 tests, limit 46 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
 
 ## Requirements
 
@@ -7505,6 +7513,66 @@ runner on the hosted functions, whether they let a process start and `/proc` be 
 whether the reading process can be taken over through the canvas or Node at all.
 
 What changes for people using the app: nothing yet.
+
+## Final build, track TUI17
+
+Track TUI17 built the screens a person uses for the unified inbox and for meetings. `docs/ARCHITECTURE.md`,
+"Inbox, conversation and meetings screens (track TUI17)", describes them.
+
+Built:
+
+- The blocks `inboxLeads`, `inboxConversation` and `meetings`, and the page `/settings/scheduling`.
+- In the CRM template the pages Inbox, Conversation, Meetings and Meeting, with the menu entries "Inbox" and
+  "Meetings"; an upgrade keeps a workspace's own changes.
+- One new procedure, `inbox.conversations.replyOptions`. No migration.
+- A change outside the screens: every message item carries `senderProven`, told null to a caller from whom the
+  text is hidden. Its files: `packages/api-contract/src/contract/inbox.ts`, `packages/server/src/inbox/leads.ts`,
+  `packages/server/test/procedures/inbox-sender.test.ts`.
+  It is null too for everything but an incoming e-mail whose sender was judged.
+- Reading ahead on a hovered menu entry (`BlockDefinition.ahead`).
+
+Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `autobuild/archive/TUI17/reports/TUI17S20a.md`):
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| K1, leaks | 0 leaks (3,620 cases; 130 of 130 tables, 307 of 307 procedures, 69 of 69 jobs) | no leak |
+| K1, time (limit 240 s in the runner) | stopped at 240, 240.1 and 240.1 s; without the cut 324, 243, 264 and 277 s; main alone 252 s | **not met on time** |
+| K2 (limit 100 s) | 100 % (22,543 of 22,543); stopped twice at 100.1 s, then passed in 83.1 s; without the cut 117 and 88 s; main alone 98 s | met, close to its limit |
+| K6 | navigation p95 85 ms; shell 321.99 kB gzip (at most 323.62) | met |
+| K6, a hovered page | p95 417.4 ms before TUI17S19b (main alone 54.6 ms); 51.1 to 83.8 ms after it (`autobuild/archive/TUI17/reports/TUI17S19b.md`) | repaired |
+| K6, a hovered page in TUI17S20a | p95 59.3 ms | met |
+| KU17.1 (reads a minute, without and with the feed) | list 2 and 1, one lead 2 and 1, meetings 2 and 1, 0 in a hidden tab | met |
+| KU17.2 (doubled messages) | 0 in 200 sends with a lost answer, 0 in 200 answered 500 after the effect | met |
+| KU17.3 (typing with 500 messages loaded) | no message is drawn again | met |
+| KU17.4 (`replyOptions`) | p95 58.4 ms with 200 templates and 1,000 other tenants | met |
+| KE2E (3 new browser tests, limit 40 s) | 44.3 s once on a dev server that had just started; then 37.0, 36.1 and 36.9 s | met on repeat |
+| Browser and accessibility suites | 199 and 30 passed, 0 failed | pass |
+| Full `pnpm verify` | first run exit 1 (one test of main over its 5 s limit); second exit 0 in 2,933 s, 92,522 passed, 63 skipped | pass; over 1,000 s |
+
+What is open (details and places in `autobuild/FINDINGS.md`):
+
+- K1 is over its time limit on the measuring machine, for main too; `docs/acceptance/suites.json` records
+  `kpi:k1` as `fail`, and the K1 row of this file's KPI table was not rewritten.
+- Sales cannot change inbox records it does not own (`docs/OPEN_QUESTIONS.md`, C59-1). A workspace's own roles
+  do not see the new pages until an administrator adds them.
+- Without the change feed a colleague's assignment or takeover is seen with the next message.
+- Scheduling has one meeting length for the business; there is no form for several meeting types or for a
+  member's own settings. "Disconnect" of Calendly names no connection.
+- `replyOptions` can say the AI is on when it will not answer (lead closed, channel inactive, opted out).
+- Templates that need a value outside their body are not offered.
+- An approved AI draft is not checked against the messaging window and can fail later.
+- `inbox.messages.send` answers `NOT_FOUND` after queueing to a member who may create but not read messages
+  (read in the code, not tried).
+- The block `calendar` tells a member without the read right on bookings that its settings could not be upgraded
+  (reported by a review, not reproduced); on a phone the page Meetings can be a little wider than the screen.
+- The page `/settings/scheduling` does not say that a shown value stands in for a stored one that cannot be
+  read, and an unchanged "Save" writes a version and an audit row.
+- The worker of the local stack queued jobs for record events about twice, cause unknown.
+- Not built: sending files (not in the API), a lead's assessment panel with "Assess now" and the mark for
+  unconfirmed facts, an unread total in the menu, a menu entry for Meeting hours.
+- A person cannot set their own name in either app.
+- Not checked in any report: a real screen reader, Safari, a real phone, and real WhatsApp, e-mail and
+  Calendly accounts.
 
 ## Final build, track T20C
 

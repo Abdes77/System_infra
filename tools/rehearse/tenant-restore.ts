@@ -625,12 +625,20 @@ async function main(): Promise<void> {
     const config = (applied[0]?.detail as { config?: { version?: unknown } | null } | undefined)
       ?.config;
     const version = config && typeof config.version === 'number' ? config.version : null;
+    // The version the swap gave every row of a table that has one (docs/DECISIONS.md KR3-2).
+    const raised = (applied[0]?.detail as { versions?: Record<string, number> } | undefined)
+      ?.versions;
+    const recordsIn = await recordTable(mig, acme);
+    if (raised?.[recordsIn] === undefined) {
+      throw new Error(`the swap's entry names no version of tenant.${recordsIn}`);
+    }
     const restoreTables = Object.entries(TENANT_TABLES)
       .filter(([, info]) => info.restore === 'restore')
       .map(([name]) => name)
       .sort();
     const cmp: Record<string, Compare> = {};
-    for (const t of restoreTables) cmp[t] = {};
+    for (const t of restoreTables)
+      cmp[t] = raised[t] === undefined ? {} : { leaveOut: ['version'] };
     if (version !== null) {
       cmp.config_versions = { where: `t.version <> ${Number(version)}` };
       cmp.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
@@ -642,6 +650,21 @@ async function main(): Promise<void> {
     const live = await tableHashes(sup, acme, cmp);
     const snap = await tableHashes(capture, acme, cmp);
     const different = restoreTables.filter((t) => live[t] !== snap[t]);
+    const wrong: string[] = [];
+    for (const [t, given] of Object.entries(raised)) {
+      if (!/^[a-z_][a-z0-9_]*$/.test(t)) throw new Error(`not a plain name: ${t}`);
+      const [row] = (await sup.unsafe(
+        `select count(*)::int as n from tenant."${t}"
+          where tenant_id = $1::uuid and version is distinct from $2::int`,
+        [acme, given] as never[],
+      )) as Rows;
+      if (Number(row?.n) > 0) wrong.push(t);
+    }
+    check(
+      "acme's rows have the version the swap's entry names",
+      wrong.length === 0,
+      `${Object.keys(raised).length} tables, wrong: ${wrong.join(', ') || 'none'}`,
+    );
     check(
       "KR2 acme's restore tables equal the capture",
       different.length === 0,
