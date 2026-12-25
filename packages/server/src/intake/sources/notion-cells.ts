@@ -24,6 +24,8 @@ const odd = (what: string): never => {
 
 /** Values the vendor cuts a row at. */
 const ROW_CUT = 25;
+/** The most entries the vendor's schema allows in one list of a value (`maxItems: 100`). */
+const LIST_MOST = 100;
 /** The most described properties that are looked at. */
 const DESCRIBED = 20_000;
 /** The most options kept of one column, and of one table: a row carries its option's name too. */
@@ -126,6 +128,9 @@ const CURRENCIES: ReadonlyMap<string, string> = new Map([
   ['argentine_peso', 'ARS'],
   ['uruguayan_peso', 'UYU'],
   ['peruvian_sol', 'PEN'],
+  ['vietnamese_dong', 'VND'],
+  ['pakistani_rupee', 'PKR'],
+  ['nigerian_naira', 'NGN'],
 ]);
 const NOT_SURE: ReadonlySet<string> = new Set([
   'dollar',
@@ -453,11 +458,16 @@ function timeOf(value: unknown): string | null {
   return time === null || !time.includes('T') ? null : time;
 }
 
-const WRITTEN_HOST = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?([^/?#@]+)/i;
+const WRITTEN_HOST = /^[a-z][a-z0-9+.-]*:\/\/?(?:[^/?#@]*@)?([^/?#@]+)/i;
+/** An address written in a name, with one slash after the scheme too. */
+const IN_NAME = /:\/\/|https?:\/|x-amz-|expiry_time/i;
+
+/** A host as two addresses of one site are compared. */
+const bare = (host: string): string => host.replace(/^www\./, '');
 
 /** A name that is or holds an address: a file added by its link is named by it. */
 function isAddress(name: string, file: Record<string, unknown>): boolean {
-  if (name.includes('://') || /x-amz-|expiry_time/i.test(name)) return true;
+  if (IN_NAME.test(name)) return true;
   const lower = name.toLowerCase();
   return ['file', 'external'].some((kind) => {
     const { url } = memberOf(file, kind);
@@ -465,7 +475,8 @@ function isAddress(name: string, file: Record<string, unknown>): boolean {
     // The host as it is written too: the parser writes `bücher.example` as `xn--…`.
     const written = WRITTEN_HOST.exec(url)?.[1] ?? '';
     const hosts = [URL.canParse(url) ? new URL(url).host : '', written.toLowerCase()];
-    return name === url || hosts.some((host) => host !== '' && lower.includes(host));
+    // The bare host is found in a name with `www.` and in one without.
+    return name === url || hosts.map(bare).some((host) => host !== '' && lower.includes(host));
   });
 }
 
@@ -645,8 +656,10 @@ const FITS: Record<Shape, readonly Type[]> = {
   user: ['user'],
   reference: ['reference'],
 };
-const fits = (shape: Shape, type: Type): boolean =>
-  ANY.includes(type) || FITS[shape].includes(type);
+/** The fields that hold one address or number to write to, never a list. */
+const SINGLE: ReadonlySet<Type> = new Set<Type>(['url', 'email', 'phone']);
+const fits = ({ shape, list }: Read, type: Type): boolean =>
+  ANY.includes(type) || (FITS[shape].includes(type) && !(list === true && SINGLE.has(type)));
 
 // ---------- gaps ----------
 
@@ -664,16 +677,39 @@ export interface Gap {
 
 const listed = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
+/** A mention of a page or a person: the vendor cuts a text at these, not at dates or links. */
+const isCountedMention = (piece: unknown): boolean => {
+  if (!isObject(piece) || piece.type !== 'mention') return false;
+  const { type } = memberOf(piece, 'mention');
+  return type === 'page' || type === 'user';
+};
+
+/**
+ * Whether a value holds as many options or files as one answer can: there may be more, and no call
+ * gives the rest, so it is said and is no gap.
+ */
+function atMost(property: Record<string, unknown>): boolean {
+  const { type } = property;
+  if (type === 'multi_select' || type === 'files') {
+    return listed(own(property, type)).length >= LIST_MOST;
+  }
+  if (type !== 'rollup') return false;
+  const rollup = memberOf(property, 'rollup');
+  if (rollup.type !== 'array') return false;
+  return listed(rollup.array).some(
+    (entry) => isObject(entry) && entry.type !== 'rollup' && atMost(entry),
+  );
+}
+
 /** Whether a value that was read may be cut, and how surely. */
 function cutOf(property: Record<string, unknown>): Pick<Gap, 'kind' | 'sure'> | null {
   const { type } = property;
   switch (type) {
     case 'title':
     case 'rich_text': {
-      const mentions = listed(own(property, type)).filter(
-        (piece) => isObject(piece) && piece.type === 'mention',
-      ).length;
-      return mentions === ROW_CUT ? { kind: type, sure: false } : null;
+      const pieces = listed(own(property, type));
+      const maybe = pieces.length >= LIST_MOST || pieces.filter(isCountedMention).length >= ROW_CUT;
+      return maybe ? { kind: type, sure: false } : null;
     }
     case 'people':
       return listed(property.people).length >= ROW_CUT ? { kind: type, sure: false } : null;
@@ -692,7 +728,10 @@ function cutOf(property: Record<string, unknown>): Pick<Gap, 'kind' | 'sure'> | 
         isObject(entry) && entry.type !== 'rollup' ? cutOf(entry) : null,
       );
       if (cuts.some((cut) => cut?.sure)) return { kind: type, sure: true };
-      const maybe = entries.length === ROW_CUT || cuts.some((cut) => cut !== null);
+      const maybe =
+        entries.length === ROW_CUT ||
+        entries.length >= LIST_MOST ||
+        cuts.some((cut) => cut !== null);
       return maybe ? { kind: type, sure: false } : null;
     }
     default:
@@ -858,9 +897,18 @@ export function rowOf(parts: readonly unknown[], fields: readonly SourceField[])
     const { field } = main;
     const countCut = () => {
       const cut = cutOf(property);
-      if (cut === null) return;
-      gaps.push({ property: propertyId, column: field.column, ...cut, field, at: main.at });
-      count(cutCode(cut.sure), field);
+      if (cut !== null) {
+        gaps.push({
+          property: propertyId,
+          column: field.column,
+          ...cut,
+          field,
+          at: main.at,
+        });
+        count(cutCode(cut.sure), field);
+      }
+      // An unsure gap says `may_be_cut` already.
+      if (atMost(property) && cut?.sure !== false) count('may_be_cut', field);
     };
     const extra: Extra = { left: 0 };
     const value = readValue(property, field.options, extra);
@@ -875,7 +923,7 @@ export function rowOf(parts: readonly unknown[], fields: readonly SourceField[])
       if (value.badEnd && end !== undefined) count(value.failed, end.field);
       continue;
     }
-    if (!fits(value.shape, field.type)) {
+    if (!fits(value, field.type)) {
       count('value_not_read', field);
       continue;
     }
@@ -914,6 +962,8 @@ function itemsValue(kind: Gap['kind'], items: readonly unknown[]): Record<string
     const { type } = item;
     const value = own(item, type);
     if (value === undefined) return null;
+    // An item holds one link, person or piece; a list in its place is not of the vendor's shape.
+    if (LISTS.has(type) && Array.isArray(value)) return null;
     if (kind !== 'rollup') {
       if (type !== kind || value === null) return null;
       values.push(value);
@@ -921,7 +971,7 @@ function itemsValue(kind: Gap['kind'], items: readonly unknown[]): Record<string
     }
     // The vendor flattens a rollup: no page says that the pieces of one text stay together.
     if (type === 'title' || type === 'rich_text') return null;
-    const wrapped = LISTS.has(type) && value !== null && !Array.isArray(value) ? [value] : value;
+    const wrapped = LISTS.has(type) && value !== null ? [value] : value;
     values.push({ type, [type]: wrapped });
   }
   const value = kind === 'rollup' ? { type: 'array', array: values } : values;
@@ -943,12 +993,12 @@ export function fill(
   if (property === null) return row;
   const extra: Extra = { left: 0 };
   const value = readValue(property, gap.field.options, extra);
-  if (value !== null && (isFailed(value) || !fits(value.shape, gap.field.type))) return row;
+  if (value !== null && (isFailed(value) || !fits(value, gap.field.type))) return row;
   const cells = [...row.cells];
   // All items are there and none holds a value: now the cell is known to be empty.
   cells[gap.at] = value?.cell ?? null;
   // What the first 25 left out is counted again over all of them.
-  const replaced = [cutCode(gap.sure), 'person_is_group', 'value_not_read'];
+  const replaced = [cutCode(gap.sure), 'may_be_cut', 'person_is_group', 'value_not_read'];
   const notices = row.notices.filter(
     (notice) => notice.column !== gap.column || !replaced.includes(notice.code),
   );
@@ -958,5 +1008,12 @@ export function fill(
   if (value?.groups) {
     notices.push({ code: 'person_is_group', column: gap.column, count: value.groups });
   }
-  return { ...row, cells, gaps: row.gaps.filter((other) => other !== gap), notices };
+  // All items of a rollup can still hold a list of options or files that is full.
+  if (atMost(property)) notices.push({ code: 'may_be_cut', column: gap.column, count: 1 });
+  return {
+    ...row,
+    cells,
+    gaps: row.gaps.filter((other) => other !== gap),
+    notices,
+  };
 }

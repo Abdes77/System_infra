@@ -4,6 +4,7 @@ import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  ANNOTATIONS,
   BERTH_LOG,
   BERTH_LOG_DATABASE,
   BERTHS,
@@ -502,9 +503,7 @@ describe('shape', () => {
     expect(changed).toMatchObject({ next_cursor: 'x', has_more: true });
     const [first] = changed.results as JsonObject[];
     expect(first).not.toHaveProperty('id');
-    expect(propertiesOf(first).Name?.title).toEqual([
-      { type: 'text', plain_text: `${ids(page)[0]} more`, href: null },
-    ]);
+    expect(propertiesOf(first).Name?.title).toEqual([...richText(`${ids(page)[0]} more`)]);
     expect(notionFake.edit(sent, page.body, { noRows: true }).results).toEqual([]);
   });
 });
@@ -626,9 +625,20 @@ describe('values', () => {
     expect(row.People).not.toHaveProperty('has_more');
   });
 
+  const mention = (i: number): JsonObject => ({
+    type: 'mention',
+    mention: {
+      type: 'user',
+      user: { object: 'user', id: notionId(`person/${i}`) },
+    },
+    plain_text: `@${i}`,
+    href: null,
+    annotations: ANNOTATIONS,
+  });
+
   it('cuts a text at 25 mentions in the row without a sign, never by its length', async () => {
     const pieces: JsonObject[] = Array.from({ length: 27 }, (_, i) => [
-      { type: 'mention', plain_text: `@${i}`, href: null },
+      mention(i),
       ...richText(' and '),
     ]).flat();
     const row = { id: ROW, created: '2026-03-02T08:00:00.000Z' };
@@ -937,5 +947,482 @@ describe('switches', () => {
     const fake: NotionFake = makeNotionFake();
     fake.world().deleteRow(BERTHS, berthRow(1));
     expect(results(await query(fake.world(), {}, BERTHS))).toHaveLength(4);
+  });
+});
+
+/** Every page of one list, by a GET with a cursor in its address or a POST with one in its body. */
+async function every(
+  world: NotionWorld,
+  path: string,
+  body?: JsonObject,
+  more = '',
+): Promise<Answer[]> {
+  const pages: Answer[] = [];
+  let cursor: string | null = null;
+  do {
+    const sent: Sent =
+      body === undefined
+        ? {
+            url: `${path}?page_size=100${cursor === null ? '' : `&start_cursor=${cursor}`}${more}`,
+          }
+        : {
+            url: path,
+            body: { ...body, ...(cursor !== null && { start_cursor: cursor }) },
+          };
+    const page = await ask(world, sent);
+    expect(page.status).toBe(200);
+    pages.push(page);
+    cursor = page.body.next_cursor as string | null;
+    expect(page.body.has_more).toBe(cursor !== null);
+  } while (cursor !== null && pages.length < 200);
+  return pages;
+}
+
+describe('short pages', () => {
+  const lists: [string, JsonObject | undefined, number][] = [
+    ['/v1/search', { filter: { property: 'object', value: 'page' } }, 464],
+    [queryUrl(BERTH_LOG), PLAIN, 150],
+    ['/v1/users', undefined, 4],
+    [`/v1/pages/${berthLogRow(0)}/properties/no%3Ats`, undefined, 3],
+  ];
+
+  it.each(lists)('are full without the option: %s', async (path, body, all) => {
+    const pages = await every(open().world, path, body);
+    expect(pages.map((page) => results(page).length)).toEqual(
+      Array.from({ length: Math.ceil(all / 100) }, (_, i) => Math.min(100, all - i * 100)),
+    );
+  });
+
+  it.each(lists)('hold fewer than asked, one none, by a fixed seed: %s', async (...list) => {
+    const [path, body, all] = list;
+    const pages = await every(open({ shortPages: true }).world, path, body);
+    const sizes = pages.map((page) => results(page).length);
+    const seen = pages.flatMap(results);
+    expect(seen).toHaveLength(all);
+    expect(seen).toEqual((await every(open().world, path, body)).flatMap(results));
+    expect(sizes[0]).toBeLessThan(Math.min(100, all));
+    // The second page is the only empty one, and its cursor is a new one.
+    expect(sizes.flatMap((size, i) => (size === 0 ? [i] : []))).toEqual([1]);
+    expect(cursorOf(pages[1] as Answer)).not.toBe(cursorOf(pages[0] as Answer));
+    const again = await every(open({ shortPages: true }).world, path, body);
+    expect(again.map((page) => results(page).length)).toEqual(sizes);
+  });
+});
+
+describe('unreadable tables', () => {
+  const [name] = [column('Name', 'title', 'title')];
+  const linked = (target: string) => ({
+    ...column('Links', 'relation'),
+    config: { data_source_id: target },
+  });
+  const tables = (readable: boolean): FakeTable[] => [
+    VALUES,
+    {
+      ...VALUES,
+      id: notionId('closed/table'),
+      databaseId: notionId('closed/database'),
+      columns: [name],
+      rows: [{ id: notionId('closed/row'), created: '2026-03-02T08:00:00.000Z' }],
+      ...(!readable && { readable: false }),
+    },
+    {
+      ...VALUES,
+      id: notionId('open/table'),
+      databaseId: notionId('open/database'),
+      columns: [name, linked(notionId('closed/table'))],
+      rows: [],
+    },
+  ];
+  const databases = [{ id: notionId('closed/database'), title: 'Closed' }];
+  const closed = notionId('closed/table');
+
+  it.each([true, false])('readable %s', async (readable) => {
+    const { fake, world } = open({ tables: tables(readable), databases });
+    const database = await ask(world, {
+      url: `/v1/databases/${notionId('closed/database')}`,
+    });
+    expect(database.body.data_sources).toEqual([{ id: closed, name: 'Linked' }]);
+    const found = await every(world, '/v1/search', {});
+    const seen = found.flatMap(ids);
+    expect(seen.includes(closed)).toBe(readable);
+    expect(seen.includes(notionId('closed/row'))).toBe(readable);
+    const status = readable ? 200 : 404;
+    for (const sent of [
+      { url: `/v1/data_sources/${closed}` },
+      { url: queryUrl(closed), body: {} },
+      { url: `/v1/pages/${notionId('closed/row')}/properties/title` },
+    ]) {
+      expect((await ask(world, sent)).status).toBe(status);
+    }
+    const columns = Object.keys(await schema(world, notionId('open/table')));
+    expect(columns).toEqual(readable ? ['Name', 'Links'] : ['Name']);
+    expect(fake.objects.map((object) => object.key).includes(closed)).toBe(readable);
+  });
+});
+
+describe('mentions', () => {
+  const piece = (i: number, mention: JsonObject): JsonObject => ({
+    type: 'mention',
+    mention,
+    plain_text: `@${i}`,
+    href: null,
+    annotations: ANNOTATIONS,
+  });
+  const mentioned: Record<string, JsonObject> = {
+    date: { start: '2026-01-01', end: null, time_zone: null },
+    page: { id: notionId('page') },
+    user: { object: 'user', id: notionId('user') },
+  };
+  const of = (i: number, type: string): JsonObject =>
+    piece(i, { type, [type]: mentioned[type] as JsonObject });
+  const many = (n: number, type: string) => Array.from({ length: n }, (_, i) => of(i, type));
+  const pieces = [...many(30, 'date'), ...many(20, 'page'), ...many(20, 'user')];
+  const table: FakeTable = {
+    ...VALUES,
+    rows: [
+      {
+        id: ROW,
+        created: '2026-03-02T08:00:00.000Z',
+        values: { Name: pieces },
+      },
+    ],
+  };
+  const titleOf = async (options: NotionOptions) => {
+    const { world } = open({ ...options, tables: [table] });
+    const page = await query(world, {}, LINKED);
+    return propertiesOf(results(page)[0]).Name?.title as JsonObject[];
+  };
+
+  it('counts pages and people only, and leaves out those past 25', async () => {
+    expect(await titleOf({})).toEqual(pieces.slice(0, 55));
+  });
+
+  it('keeps those past 25 as Untitled, by option', async () => {
+    const shown = await titleOf({ mentionsPastCut: 'untitled' });
+    expect(shown).toHaveLength(pieces.length);
+    expect(shown.slice(0, 55)).toEqual(pieces.slice(0, 55));
+    expect(shown.slice(55).map((one) => one.plain_text)).toEqual(Array(15).fill('Untitled'));
+    expect(shown.slice(55).map((one) => one.mention)).toEqual(
+      pieces.slice(55).map((one) => one.mention),
+    );
+  });
+});
+
+describe('cut at 100', () => {
+  const options = Array.from({ length: 120 }, (_, i) => ({
+    id: `o${i}`,
+    name: `n${i}`,
+    color: 'blue',
+  }));
+  const files = Array.from({ length: 101 }, (_, i) => ({
+    name: `f${i}`,
+    type: 'external',
+    external: { url: `https://files.example.com/${i}` },
+  }));
+  const texts = richText(...Array.from({ length: 101 }, (_, i) => `${i};`));
+  const table: FakeTable = {
+    ...VALUES,
+    columns: [
+      column('Name', 'title', 'title'),
+      { ...column('Tags', 'multi_select'), config: { options } },
+      column('Files', 'files'),
+    ],
+    rows: [
+      {
+        id: ROW,
+        created: '2026-03-02T08:00:00.000Z',
+        values: { Name: texts, Tags: options, Files: files },
+      },
+    ],
+  };
+
+  it.each([true, false])('by option %s, without a sign', async (cutAtHundred) => {
+    const { world } = open({ cutAtHundred, tables: [table] });
+    const page = await query(world, {}, LINKED, ['title', 'tags', 'files']);
+    const row = propertiesOf(results(page)[0]);
+    expect(row.Name?.title).toHaveLength(cutAtHundred ? 100 : 101);
+    expect(row.Tags?.multi_select).toHaveLength(cutAtHundred ? 100 : 120);
+    expect(row.Files?.files).toHaveLength(cutAtHundred ? 100 : 101);
+    expect(Object.keys(row.Name ?? {})).toEqual(['id', 'type', 'title']);
+    // The property endpoint pages a title, and gives options and files in one item.
+    const title = await every(world, `/v1/pages/${ROW}/properties/title`);
+    expect(title.flatMap(results)).toHaveLength(101);
+    const tags = await ask(world, {
+      url: `/v1/pages/${ROW}/properties/tags`,
+    });
+    expect(tags.body.multi_select).toHaveLength(cutAtHundred ? 100 : 120);
+  });
+});
+
+describe('empty forms', () => {
+  const types = [
+    'formula',
+    'button',
+    'unique_id',
+    'created_by',
+    'created_time',
+    'last_edited_by',
+    'last_edited_time',
+  ];
+  const table: FakeTable = {
+    ...VALUES,
+    columns: types.map((type) => column(type, type, type)),
+    rows: [
+      {
+        id: ROW,
+        created: '2026-03-02T08:00:00.000Z',
+        edited: '2026-03-03T09:00:00.000Z',
+      },
+    ],
+  };
+  const someone = { object: 'user', id: notionId('user/1') };
+  const empty: Record<string, Json> = {
+    formula: { type: 'number', number: null },
+    button: {},
+    unique_id: { prefix: null, number: null },
+    created_by: someone,
+    created_time: '2026-03-02T08:00:00.000Z',
+    last_edited_by: someone,
+    last_edited_time: '2026-03-03T09:00:00.000Z',
+  };
+
+  it('stand where a row leaves a value out, in the row and on the property endpoint', async () => {
+    const { world } = open({ tables: [table] });
+    const row = propertiesOf(results(await query(world, {}, LINKED, types))[0]);
+    for (const type of types) {
+      expect([type, row[type]?.[type]]).toEqual([type, empty[type]]);
+      const item = await ask(world, {
+        url: `/v1/pages/${ROW}/properties/${type}`,
+      });
+      expect([type, item.body[type]]).toEqual([type, empty[type]]);
+    }
+  });
+
+  it('carry the members the vendor requires', async () => {
+    const { world } = open();
+    const source = (await ask(world, { url: `/v1/data_sources/${BERTHS}` })).body;
+    expect(source).toMatchObject({
+      is_inline: false,
+      database_type: null,
+      public_url: null,
+    });
+    expect(source).not.toHaveProperty('is_archived');
+    const columns = source.properties as Record<string, JsonObject>;
+    expect(Object.values(columns).map((one) => one.description)).toEqual([null, null, null]);
+    const select = columns.Kind?.select as JsonObject;
+    expect((select.options as JsonObject[]).map((one) => one.description)).toEqual([null, null]);
+    const database = await ask(world, {
+      url: `/v1/databases/${BERTHS_DATABASE}`,
+    });
+    for (const member of [
+      'is_inline',
+      'database_type',
+      'is_locked',
+      'show_data_source_title',
+      'created_time',
+      'last_edited_time',
+      'icon',
+      'cover',
+      'public_url',
+    ]) {
+      expect(database.body).toHaveProperty(member);
+    }
+    const me = (await ask(world, { url: '/v1/users/me' })).body;
+    expect(me.bot).toHaveProperty('workspace_limits.max_file_upload_size_in_bytes');
+    const [first] = results(await query(world, {}, BERTHS));
+    const [text] = (propertiesOf(first).Name?.title ?? []) as JsonObject[];
+    expect(text?.annotations).toEqual(ANNOTATIONS);
+  });
+});
+
+describe('rollup items', () => {
+  const rollup = (type: string, value: Json) => ({
+    type,
+    [type]: value,
+    function: 'sum',
+  });
+  const withSum = (value: Json, items?: JsonObject[]): FakeTable => ({
+    ...VALUES,
+    columns: [column('Name', 'title', 'title'), column('Sum', 'rollup')],
+    rows: [
+      {
+        id: ROW,
+        created: '2026-03-02T08:00:00.000Z',
+        values: { Sum: value },
+        ...(items && { items: { Sum: items } }),
+      },
+    ],
+  });
+
+  it('are asked of a calculated rollup when the fake is made', () => {
+    for (const value of [rollup('number', 1), rollup('date', null)]) {
+      expect(() => makeNotionFake({ tables: [withSum(value)] })).toThrow(/no items/);
+      expect(() => makeNotionFake({ tables: [withSum(value, links)] })).not.toThrow();
+      const { world } = open({
+        tables: [withSum({ type: 'array', array: [] })],
+      });
+      const created = '2026-03-02T08:00:00.000Z';
+      const bare = { id: notionId('other'), created };
+      expect(() => world.createRow(LINKED, { ...bare, values: { Sum: value } })).toThrow();
+      expect(() => world.editRow(LINKED, ROW, { Sum: value }, created)).toThrow(/no items/);
+    }
+  });
+
+  const relation = {
+    ...column('Links', 'relation'),
+    config: { data_source_id: notionId('hidden/target') },
+  };
+  const over = (relationName: JsonObject): FakeTable => ({
+    ...VALUES,
+    columns: [
+      column('Name', 'title', 'title'),
+      relation,
+      { ...column('Shown', 'rollup'), config: relationName },
+    ],
+    rows: [
+      {
+        id: ROW,
+        created: '2026-03-02T08:00:00.000Z',
+        values: {
+          Shown: { type: 'array', array: numbers, function: 'show_original' },
+        },
+      },
+    ],
+  });
+  const target: FakeTable = {
+    ...VALUES,
+    id: notionId('hidden/target'),
+    columns: [column('Name', 'title', 'title')],
+    rows: [],
+    shared: false,
+  };
+  const item = `/v1/pages/${ROW}/properties/shown`;
+
+  it.each<JsonObject>([{ relation_property_id: 'links' }, { relation_property_name: 'Links' }])(
+    'leaves a rollup over a hidden relation in the schema, or out by option: %j',
+    async (config) => {
+      for (const hideRollups of [false, true]) {
+        const { world } = open({ hideRollups, tables: [over(config), target] });
+        const columns = Object.keys(await schema(world, LINKED));
+        expect(columns).toEqual(hideRollups ? ['Name'] : ['Name', 'Shown']);
+        expect((await ask(world, { url: item })).status).toBe(hideRollups ? 404 : 200);
+      }
+    },
+  );
+
+  it.each([true, false])('refuses a rollup over unreadable pages by option %s', async (on) => {
+    const tables = [over({ relation_property_id: 'links' }), target];
+    const { world } = open({ refuseRollups: on, tables });
+    const answer = await ask(world, { url: item });
+    expect(refusal(answer)).toEqual(on ? INVALID : [200, undefined]);
+    // A rollup whose pages can be read answers either way.
+    const read = [over({ relation_property_id: 'links' }), { ...target, shared: true }];
+    const other = open({ refuseRollups: on, tables: read }).world;
+    expect((await ask(other, { url: item })).status).toBe(200);
+  });
+});
+
+describe('encoding', () => {
+  const once = 'fr%2Fee';
+  const twice = 'fr%252Fee';
+  const takes: [NotionOptions['idEncoding'], boolean, boolean][] = [
+    [undefined, true, false],
+    ['once', true, false],
+    ['twice', false, true],
+    ['both', true, true],
+  ];
+
+  it.each(takes)('takes an id in filter_properties by option %s', async (idEncoding, a, b) => {
+    const { world } = open(idEncoding === undefined ? {} : { idEncoding });
+    for (const [given, taken] of [
+      [once, a],
+      [twice, b],
+      // Without a `%` there is one writing only, and a name is taken in every case.
+      ['title', true],
+      ['Free', true],
+    ] as const) {
+      const answer = await query(world, {}, BERTHS, [given]);
+      expect([given, answer.status]).toEqual([given, taken ? 200 : 400]);
+    }
+  });
+
+  it('leaves a deleted id out in the writing the option takes', async () => {
+    const { world } = open({ idEncoding: 'twice', deletedNamed: 'left_out' });
+    world.deleteColumn(BERTHS, 'Free');
+    expect((await query(world, {}, BERTHS, [twice])).status).toBe(200);
+    expect((await query(world, {}, BERTHS, [once])).status).toBe(400);
+  });
+});
+
+describe('partial results', () => {
+  it.each([true, false])('by option %s', async (partialResults) => {
+    const { world } = open({ partialResults });
+    const rows = (await pagesOf(world, {}, BERTHS)).flatMap(results);
+    const short = rows.filter((row) => Object.keys(row).join() === 'object,id');
+    expect(short).toEqual(partialResults ? [{ object: 'page', id: berthRow(2) }] : []);
+    const found = await every(world, '/v1/search', {
+      filter: { property: 'object', value: 'data_source' },
+    });
+    const sources = found.flatMap(results);
+    const few = sources.filter((one) => Object.keys(one).join() === 'object,id,properties');
+    expect(few.map((one) => one.id)).toEqual(partialResults ? [BERTH_LOG] : []);
+    const source = await ask(world, { url: `/v1/data_sources/${BERTH_LOG}` });
+    expect(Object.keys(source.body).length === 3).toBe(partialResults);
+  });
+});
+
+describe('rate limits', () => {
+  const url = '/v1/users/me';
+  const reply = (world: NotionWorld) => world.answer(request({ url }), new Set([NOTION_TOKEN]));
+
+  it('are none without the option', async () => {
+    const { world } = open();
+    for (let i = 0; i < 5; i += 1) expect((await ask(world, { url })).status).toBe(200);
+  });
+
+  it('refuses the n-th request with 429 or 529 and Retry-After', async () => {
+    const { world } = open({
+      limited: [
+        { at: 2, status: 429, retryAfter: 7 },
+        { at: 3, status: 529, retryAfter: 90 },
+        {
+          at: 4,
+          status: 429,
+          retryAfter: 1,
+          reason: 'public_api_request_blocked',
+        },
+      ],
+    });
+    expect((await ask(world, { url })).status).toBe(200);
+    const slow = await reply(world);
+    expect(slow).toMatchObject({
+      status: 429,
+      headers: { 'retry-after': '7' },
+    });
+    expect(JSON.parse(String((slow as { body: string }).body))).toMatchObject({
+      object: 'error',
+      status: 429,
+      code: 'rate_limited',
+      additional_data: {
+        retry_after: '7',
+        rate_limit_reason: 'public_api_request_rate_limit',
+      },
+    });
+    const busy = await ask(world, { url });
+    expect(refusal(busy)).toEqual([529, 'service_overload']);
+    expect(busy.body.additional_data).toEqual({ retry_after: '90' });
+    const blocked = await ask(world, { url });
+    expect(blocked.body.additional_data).toMatchObject({
+      rate_limit_reason: 'public_api_request_blocked',
+    });
+    expect((await ask(world, { url })).status).toBe(200);
+  });
+
+  it('gives the advice of a 503 as a list of texts', async () => {
+    const { world } = open({ unavailableOver: 50 });
+    const over = await query(world);
+    expect(over.body.additional_data).toEqual({
+      retry_guidance: ['Use exponential backoff with jitter', 'Reduce page_size'],
+    });
   });
 });

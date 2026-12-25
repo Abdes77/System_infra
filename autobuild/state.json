@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:48:33Z",
   "runner": "016RdqYiMY5urEvFjpAgqhoc",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVNS02b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "e655f2ce92a26e2c8430f673807f08fd5b0db754",
+    "issued": false,
+    "issued_at": "2026-12-25T02:37:12Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPVNS01": {
       "status": "done",
@@ -68,7 +77,7 @@
     },
     "TIMPVNS02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPVNS06b": {
       "status": "todo",
@@ -91,5 +100,12 @@
   ],
   "watchdog": "trig_019F9obLw5RTvPaqJhcqztHu",
   "runner_started_at": "2026-12-24T23:48:36Z",
-  "reason": "briefs"
+  "last_failure": {
+    "id": "TIMPVNS02b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/notion-fake.test.ts\",\"../packages/server/test/intake/sources/fakes/notion.ts\"]}' > .tmp/notion-ts-TIMPVNS02b.json && pnpm exec tsc --noEmit -p .tmp/notion-ts-TIMPVNS02b.json\" exited with code 1 (twice in a row). Last output:\npackages/server/test/intake/sources/fakes/notion.ts(1461,27): error TS2339: Property 'headers' does not exist on type 'TestReply'.\n  Property 'headers' does not exist on type '{ hang: true; }'.\npackages/server/test/intake/sources/notion-fake.test.ts(1384,61): error TS2345: Argument of type '{ relation_property_id: string; relation_property_name?: undefined; } | { relation_property_id?: undefined; relation_property_name: string; }' is not assignable to parameter of type 'JsonObject'.\n  Type '{ relation_property_id: string; relation_property_name?: undefined; }' is not assignable to type 'JsonObject'.\n    Property 'relation_property_name' is incompatible with index signature.\n      Type 'undefined' is not assignable to type 'Json'.",
+    "log": "autobuild/logs/TIMPVNS02b.build.1.log",
+    "at": "2026-12-25T02:37:12Z"
+  }
 }

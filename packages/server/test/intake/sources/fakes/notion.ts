@@ -17,6 +17,9 @@ export const NOTION_TOKEN = 'notion-token-planted-4e8b1c77d2a94f06b3';
 /** How many links or people, or mentions in a text, a row holds before the vendor cuts. */
 const ROW_CUT = 25;
 
+/** The most entries the vendor's schema allows in one list of a value. */
+const LIST_MOST = 100;
+
 /** How many properties one query may name; the vendor says it of the same parameter of a page. */
 const MOST_NAMED = 100;
 
@@ -59,6 +62,11 @@ export interface FakeTable {
   /** The data source's parent; left out: its database. */
   parent?: JsonObject;
   shared?: boolean;
+  /**
+   * `false`: the database lists the data source, search does not name it, and its own address and
+   * query are a 404.
+   */
+  readable?: boolean;
   columns: readonly FakeColumn[];
   rows: readonly FakeNotionRow[];
   /** A time, and the rows a read since then gives. */
@@ -100,6 +108,34 @@ export interface NotionSettings {
   msPerRow: number;
   /** A deleted property named in a query: a 400, or left out of the rows. */
   deletedNamed: 'refused' | 'left_out';
+  /**
+   * Every list gives fewer items than asked although more remain, by a fixed seed, and the second
+   * page of a chain gives none.
+   */
+  shortPages: boolean;
+  /** A mention of a page or person past 25 in a row: left out, or `Untitled`. */
+  mentionsPastCut: 'left_out' | 'untitled';
+  /** A row's title and text pieces, options and files end at 100 without a sign. */
+  cutAtHundred: boolean;
+  /** A rollup over a hidden relation is left out of the schema with it. */
+  hideRollups: boolean;
+  /** The property endpoint of a rollup over a hidden relation is a 400. */
+  refuseRollups: boolean;
+  /** How often an id in `filter_properties` must be encoded. No page of the vendor says. */
+  idEncoding: 'once' | 'twice' | 'both';
+  /** One page of every table's queries, and one data source, come with few members only. */
+  partialResults: boolean;
+  /** The requests, counted from 1 over the world's life, that are refused as too many. */
+  limited: readonly Limited[];
+}
+
+export interface Limited {
+  at: number;
+  status: 429 | 529;
+  /** Seconds. */
+  retryAfter: number;
+  /** Of a 429: `additional_data.rate_limit_reason`. */
+  reason?: string;
 }
 
 export interface NotionOptions extends Partial<NotionSettings> {
@@ -135,7 +171,10 @@ export interface NotionWorld extends FakeWorld {
   renameOption(table: string, column: string, from: string, to: string): void;
 }
 
-export type NotionFake = Omit<SourceFake, 'world'> & { world(): NotionWorld; log: Logged[] };
+export type NotionFake = Omit<SourceFake, 'world'> & {
+  world(): NotionWorld;
+  log: Logged[];
+};
 
 // ---------- the made-up data ----------
 
@@ -147,6 +186,16 @@ export const notionId = (seed: string): string => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
+/** The styling every piece of rich text carries. */
+export const ANNOTATIONS: JsonObject = {
+  bold: false,
+  italic: false,
+  strikethrough: false,
+  underline: false,
+  code: false,
+  color: 'default',
+};
+
 /** Rich text of the given pieces. */
 export const richText = (...pieces: string[]): JsonObject[] =>
   pieces.map((piece) => ({
@@ -154,13 +203,17 @@ export const richText = (...pieces: string[]): JsonObject[] =>
     plain_text: piece,
     text: { content: piece, link: null },
     href: null,
+    annotations: ANNOTATIONS,
   }));
 
 const OWN_COLUMNS = ['id', 'created_time', 'last_edited_time', 'is_archived', 'url'];
 
 const urlOf = (id: string): string => `https://app.notion.com/p/${id.replaceAll('-', '')}`;
 
-/** The time of minute `n` after the start of the log. */
+/**
+ * The time of minute `n` after the start of the log. The vendor gives whole minutes; some rows here
+ * carry seconds too, which is harder for a reader than the vendor is.
+ */
 const minute = (n: number): string => new Date(Date.UTC(2026, 2, 2, 8, n)).toISOString();
 
 const SINCE_AT = '2026-04-01T10:05:30.000Z';
@@ -475,13 +528,16 @@ const WORKSPACE = { id: notionId('workspace'), name: 'Nordic Harbour Works' };
 
 // ---------- answers ----------
 
-const json = (status: number, body: JsonObject): TestReply => ({
+/** A reply that answers; a `TestReply` can also hang. */
+type Answered = Extract<TestReply, { status: number }>;
+
+const json = (status: number, body: JsonObject): Answered => ({
   status,
   headers: { 'content-type': 'application/json; charset=utf-8' },
   body: JSON.stringify(body),
 });
 
-const error = (status: number, code: string, message: string, more?: JsonObject): TestReply =>
+const error = (status: number, code: string, message: string, more?: JsonObject): Answered =>
   json(status, {
     object: 'error',
     status,
@@ -708,12 +764,38 @@ interface Entry<T> {
 // ---------- the vendor ----------
 
 const EMPTY_LISTS = ['title', 'rich_text', 'multi_select', 'people', 'relation', 'files'];
-const emptyOf = (type: string): Json => {
+const userOf = (id: string): JsonObject => ({ object: 'user', id });
+const author = userOf(notionId('user/1'));
+
+/** The value of a column that a row leaves out, in the vendor's empty form of its type. */
+const emptyOf = (type: string, row: { created: string; edited: string }): Json => {
   if (EMPTY_LISTS.includes(type)) return [];
   if (type === 'checkbox') return false;
   if (type === 'rollup') return { type: 'array', array: [], function: 'show_original' };
+  if (type === 'formula') return { type: 'number', number: null };
+  if (type === 'button') return {};
+  if (type === 'unique_id') return { prefix: null, number: null };
+  if (type === 'created_by' || type === 'last_edited_by') return author;
+  if (type === 'created_time') return row.created;
+  if (type === 'last_edited_time') return row.edited;
   return null;
 };
+
+/**
+ * A calculated rollup lists relation items on the property endpoint, which only the row's `items`
+ * can give.
+ */
+function needsItems(column: FakeColumn, value: Json | undefined, given: boolean): void {
+  if (column.type !== 'rollup' || given || !isObject(value)) return;
+  if (value.type !== 'number' && value.type !== 'date') return;
+  throw new Error(`fake notion: the calculated rollup ${column.name} has no items`);
+}
+
+function checkRow(columns: readonly FakeColumn[], row: FakeNotionRow): void {
+  for (const column of columns) {
+    needsItems(column, row.values?.[column.name], row.items?.[column.name] !== undefined);
+  }
+}
 
 /** The member of the schema of a column that was just given this type; left out: `{}`. */
 const NEW_CONFIG: Record<string, JsonObject> = {
@@ -739,7 +821,7 @@ interface Table {
   def: FakeTable;
   shared: boolean;
   columns: FakeColumn[];
-  deleted: Set<string>;
+  deleted: FakeColumn[];
   rows: Row[];
 }
 
@@ -762,14 +844,15 @@ function notionWorld(
     def,
     shared: def.shared !== false,
     columns: structuredClone([...def.columns]),
-    deleted: new Set<string>(),
+    deleted: [],
     rows: [],
   }));
-  const cursors = new Map<string, { scope: string; key: Key }>();
+  const cursors = new Map<string, { scope: string; key: Key; nth: number }>();
   /** By cursor of a query: whether its ties go by the property list, whatever is set later. */
   const tied = new Map<string, boolean>();
   let generation = 0;
   let made = 0;
+  let requests = 0;
 
   const tableOf = (key: string): Table => {
     const table = tables.find((t) => t.def.id === key);
@@ -807,6 +890,9 @@ function notionWorld(
   ): { results: T[]; next: string | null } {
     const order = [...entries].sort((a, b) => compareKeys(a.key, b.key));
     let from = 0;
+    /** Which page of its chain this is, from 0, and the place the chain has reached. */
+    let nth = 0;
+    let reached: Key | undefined;
     if (cursor !== undefined) {
       const place = cursors.get(cursor);
       if (place === undefined || place.scope !== scope) {
@@ -814,14 +900,26 @@ function notionWorld(
       }
       const behind = order.findIndex((entry) => compareKeys(entry.key, place.key) > 0);
       from = behind < 0 ? order.length : behind;
+      nth = place.nth;
+      reached = place.key;
     }
-    const page = order.slice(from, from + size);
+    let take = size;
+    if (settings.shortPages) {
+      // Fewer than asked whenever two or more could be given, and none on the second page.
+      const most = Math.max(1, Math.min(size, order.length - from) - 1);
+      const seed = Number.parseInt(hash(`short/${scope}/${nth}`).slice(0, 8), 16);
+      take = nth === 1 ? 0 : 1 + (seed % most);
+    }
+    const page = order.slice(from, from + take);
     let next: string | null = null;
-    const last = page.at(-1);
-    if (last !== undefined && from + size < order.length) {
-      const short = `cur-${hash(`${generation}/${scope}/${JSON.stringify(last.key)}`).slice(0, 32)}`;
+    const last = page.at(-1)?.key ?? reached;
+    if (last !== undefined && from + take < order.length) {
+      // A page without items moves on in the chain only, and its cursor is a new one all the same.
+      const step = settings.shortPages ? `/${nth}` : '';
+      const seed = `${generation}/${scope}/${JSON.stringify(last)}${step}`;
+      const short = `cur-${hash(seed).slice(0, 32)}`;
       next = settings.longCursors ? short.padEnd(2_048, 'x') : short;
-      cursors.set(next, { scope, key: last.key });
+      cursors.set(next, { scope, key: last, nth: nth + 1 });
     }
     return { results: page.map((entry) => entry.value), next };
   }
@@ -838,41 +936,66 @@ function notionWorld(
 
   // ----- shapes -----
 
-  /** Columns of a relation to a table that is not shared are not in the schema. */
-  const hidden = (column: FakeColumn): boolean => {
+  const readable = (table: Table): boolean => table.shared && table.def.readable !== false;
+
+  /** A relation to a table that cannot be read. */
+  const hiddenRelation = (column: FakeColumn): boolean => {
     if (column.type !== 'relation') return false;
     const target = column.config?.data_source_id;
-    return tables.some((t) => t.def.id === target && !t.shared);
+    return tables.some((t) => t.def.id === target && !readable(t));
   };
-  const visible = (table: Table) => table.columns.filter((column) => !hidden(column));
+  /** A rollup over such a relation; the schema names the relation by id or by name. */
+  const blindRollup = (table: Table, column: FakeColumn): boolean => {
+    if (column.type !== 'rollup') return false;
+    const { relation_property_id: id, relation_property_name: name } = column.config ?? {};
+    const relation =
+      table.columns.find((c) => c.id === id) ?? table.columns.find((c) => c.name === name);
+    return relation !== undefined && hiddenRelation(relation);
+  };
+  /** The columns that are in the schema. */
+  const visible = (table: Table) =>
+    table.columns.filter(
+      (column) => !hiddenRelation(column) && !(settings.hideRollups && blindRollup(table, column)),
+    );
 
-  /** A text without its mentions past the cut; nothing in the row says that some are gone. */
+  /**
+   * A text without its mentions of pages and people past the cut, or with them as `Untitled`; in
+   * either case nothing in the row says so.
+   */
   function withFewMentions(pieces: readonly JsonObject[]): JsonObject[] {
     let mentions = 0;
-    return pieces.filter((piece) => {
-      if (piece.type !== 'mention') return true;
+    return pieces.flatMap((piece) => {
+      const kind = isObject(piece.mention) ? piece.mention.type : undefined;
+      if (piece.type !== 'mention' || (kind !== 'page' && kind !== 'user')) return [piece];
       mentions += 1;
-      return mentions <= ROW_CUT;
+      if (mentions <= ROW_CUT) return [piece];
+      if (settings.mentionsPastCut === 'left_out') return [];
+      return [{ ...piece, plain_text: 'Untitled', annotations: ANNOTATIONS }];
     });
   }
 
+  const capped = <T>(all: T[]): T[] => (settings.cutAtHundred ? all.slice(0, LIST_MOST) : all);
+
+  const stored = (row: Row, column: FakeColumn): Json =>
+    row.values.has(column.id) ? (row.values.get(column.id) as Json) : emptyOf(column.type, row);
+
   function valueIn(row: Row, column: FakeColumn): JsonObject {
-    const value = row.values.has(column.id)
-      ? (row.values.get(column.id) as Json)
-      : emptyOf(column.type);
+    const value = stored(row, column);
     const head = { id: column.id, type: column.type };
     if (column.type === 'relation') {
       const all = value as Json[];
       return { ...head, relation: all.slice(0, ROW_CUT), has_more: all.length > ROW_CUT };
     }
     if (column.type === 'title' || column.type === 'rich_text') {
-      return { ...head, [column.type]: withFewMentions(value as JsonObject[]) };
+      return {
+        ...head,
+        [column.type]: capped(withFewMentions(value as JsonObject[])),
+      };
     }
     if (column.type === 'people') return { ...head, people: (value as Json[]).slice(0, ROW_CUT) };
+    if (Array.isArray(value)) return { ...head, [column.type]: capped(value) };
     return { ...head, [column.type]: value };
   }
-
-  const author = { object: 'user', id: notionId('user/1') };
 
   function pageObject(table: Table, row: Row, columns: readonly FakeColumn[]): JsonObject {
     return {
@@ -901,6 +1024,27 @@ function notionWorld(
   const databaseOf = (id: string): FakeDatabase | undefined =>
     data.databases.find((database) => database.id === id);
 
+  /** A column's member of the schema, each option with the description the vendor gives it. */
+  function configOf({ config = {} }: FakeColumn): JsonObject {
+    const { options } = config;
+    if (!Array.isArray(options)) return config;
+    return {
+      ...config,
+      options: (options as JsonObject[]).map((option) => ({
+        description: null,
+        ...option,
+      })),
+    };
+  }
+
+  /** The data source, or for one of them, by option, the few members of a partial answer. */
+  function dataSourceAnswer(table: Table): JsonObject {
+    const whole = dataSource(table);
+    if (!settings.partialResults || table !== tables.find(readable)) return whole;
+    const { object, id, properties } = whole;
+    return { object, id, properties } as JsonObject;
+  }
+
   function dataSource(table: Table): JsonObject {
     const { def } = table;
     return {
@@ -910,17 +1054,25 @@ function notionWorld(
       last_edited_time: minute(0),
       title: richText(def.name),
       description: [],
+      is_inline: false,
+      database_type: null,
       properties: Object.fromEntries(
         visible(table).map((c) => [
           c.name,
-          { id: c.id, name: c.name, type: c.type, [c.type]: c.config ?? {} },
+          {
+            id: c.id,
+            name: c.name,
+            description: null,
+            type: c.type,
+            [c.type]: configOf(c),
+          },
         ]),
       ),
       parent: def.parent ?? { type: 'database_id', database_id: def.databaseId },
       database_parent: databaseOf(def.databaseId)?.parent ?? { type: 'workspace', workspace: true },
       in_trash: false,
-      is_archived: false,
       url: urlOf(def.id),
+      public_url: null,
       icon: null,
       cover: null,
       created_by: author,
@@ -929,7 +1081,7 @@ function notionWorld(
   }
 
   const shared = (id: string): Table => {
-    const table = tables.find((t) => t.def.id === id && t.shared);
+    const table = tables.find((t) => t.def.id === id && readable(t));
     return table ?? notFound('Could not find data_source. Is it shared with your integration?');
   };
 
@@ -946,9 +1098,9 @@ function notionWorld(
         : [0, hash(`relevance/${id}`)];
       entries.push({ key, value: make });
     };
-    for (const table of tables.filter((t) => t.shared)) {
+    for (const table of tables.filter(readable)) {
       if (q.object !== 'page' && !q.trashed) {
-        add(table.def.id, table.def.name, minute(0), () => dataSource(table));
+        add(table.def.id, table.def.name, minute(0), () => dataSourceAnswer(table));
       }
       if (q.object === 'data_source') continue;
       const title = table.columns.filter((c) => c.type === 'title');
@@ -979,11 +1131,16 @@ function notionWorld(
     const known = visible(table);
     for (const raw of named) {
       const name = decoded(raw);
+      const byId = ({ id }: FakeColumn) =>
+        (settings.idEncoding !== 'twice' && decoded(id) === name) ||
+        (settings.idEncoding !== 'once' && id === name);
+      const byName = (c: FakeColumn) => c.name === name;
       // An id goes before a name: a column may be called as another one's id.
-      const column =
-        known.find((c) => decoded(c.id) === name) ?? known.find((c) => c.name === name);
+      const column = known.find(byId) ?? known.find(byName);
       if (column !== undefined) chosen.add(column);
-      else if (!(settings.deletedNamed === 'left_out' && table.deleted.has(name))) {
+      else if (
+        !(settings.deletedNamed === 'left_out' && table.deleted.some((c) => byId(c) || byName(c)))
+      ) {
         return invalid(`Could not find property with name or id: ${name}`);
       }
     }
@@ -993,7 +1150,7 @@ function notionWorld(
         : known.filter((c) => chosen.has(c));
     if (settings.unavailableOver !== null && q.size > settings.unavailableOver) {
       throw new Refusal(503, 'service_unavailable', 'The query took too long', {
-        retry_guidance: 'Retry with backoff and a smaller page_size.',
+        retry_guidance: ['Use exponential backoff with jitter', 'Reduce page_size'],
       });
     }
     if (settings.msPerRow > 0) {
@@ -1035,8 +1192,11 @@ function notionWorld(
       : settings.noStatusWhenComplete
         ? null
         : { type: 'complete' };
+    const partial = settings.partialResults ? (table.rows[1] ?? table.rows[0]) : undefined;
     return list(
-      results.map((row) => pageObject(table, row, columns)),
+      results.map((row) =>
+        row === partial ? { object: 'page', id: row.id } : pageObject(table, row, columns),
+      ),
       next,
       {
         type: 'page_or_data_source',
@@ -1052,17 +1212,21 @@ function notionWorld(
     cursor: string | undefined,
     size: number,
   ): TestReply {
-    const table = tables.find((t) => t.shared && t.rows.some((r) => r.id === pageId));
+    const table = tables.find((t) => readable(t) && t.rows.some((r) => r.id === pageId));
     const row = table?.rows.find((r) => r.id === pageId);
     if (table === undefined || row === undefined) return notFound('Could not find page');
     const wanted = decoded(segment);
     const column = visible(table).find((c) => decoded(c.id) === wanted);
     if (column === undefined) return notFound('Could not find property');
     const { id, type } = column;
-    const value = row.values.has(id) ? (row.values.get(id) as Json) : emptyOf(type);
+    if (settings.refuseRollups && blindRollup(table, column)) {
+      return invalid('The rollup is over pages that cannot be read');
+    }
+    const value = stored(row, column);
     if (!LISTED.includes(type)) {
       if (cursor !== undefined) return invalid('this property is not paginated');
-      return json(200, { object: 'property_item', id, type, [type]: value });
+      const held = Array.isArray(value) ? capped(value) : value;
+      return json(200, { object: 'property_item', id, type, [type]: held });
     }
     let items: JsonObject[];
     if (type === 'rollup') {
@@ -1115,6 +1279,7 @@ function notionWorld(
         owner: { type: 'workspace', workspace: true },
         workspace_id: WORKSPACE.id,
         workspace_name: WORKSPACE.name,
+        workspace_limits: { max_file_upload_size_in_bytes: 5_242_880 },
       },
     });
 
@@ -1175,6 +1340,7 @@ function notionWorld(
       names([]);
       const id = uuid(found[1] as string);
       const database = databaseOf(id);
+      // A source that cannot be read is listed all the same.
       const sources = tables.filter((t) => t.def.databaseId === id && t.shared);
       if (database === undefined || database.shared === false || sources.length === 0) {
         return notFound('Could not find database');
@@ -1185,16 +1351,25 @@ function notionWorld(
         title: richText(database.title),
         description: [],
         parent: database.parent ?? { type: 'workspace', workspace: true },
-        data_sources: sources.slice(0, 100).map((t) => ({ id: t.def.id, name: t.def.name })),
+        is_inline: false,
+        database_type: null,
         in_trash: false,
+        is_locked: false,
+        show_data_source_title: false,
+        created_time: minute(0),
+        last_edited_time: minute(0),
+        data_sources: sources.slice(0, 100).map((t) => ({ id: t.def.id, name: t.def.name })),
+        icon: null,
+        cover: null,
         url: urlOf(id),
+        public_url: null,
       });
     }
     found = /^\/v1\/data_sources\/([^/]+)$/.exec(path);
     if (found) {
       get();
       names([]);
-      return json(200, dataSource(shared(uuid(found[1] as string))));
+      return json(200, dataSourceAnswer(shared(uuid(found[1] as string))));
     }
     found = /^\/v1\/pages\/([^/]+)\/properties\/([^/]+)$/.exec(path);
     if (found) {
@@ -1217,6 +1392,25 @@ function notionWorld(
     return invalid(`Invalid request URL: ${path}`);
   }
 
+  function tooMany({ status, retryAfter, reason }: Limited): TestReply {
+    const slow = status === 429;
+    const reply = error(
+      status,
+      slow ? 'rate_limited' : 'service_overload',
+      slow ? 'You have been rate limited.' : 'Notion is overloaded.',
+      {
+        retry_after: String(retryAfter),
+        ...(slow && {
+          rate_limit_reason: reason ?? 'public_api_request_rate_limit',
+        }),
+      },
+    );
+    return {
+      ...reply,
+      headers: { ...reply.headers, 'retry-after': String(retryAfter) },
+    };
+  }
+
   async function answer(req: RecordedRequest, tokens: ReadonlySet<string>): Promise<TestReply> {
     const [path = '', ...rest] = req.url.split('?');
     const given: Record<string, string[]> = Object.create(null);
@@ -1227,6 +1421,7 @@ function notionWorld(
       given[name]?.push(value.join('='));
     }
     const body = parsed(req.body);
+    requests += 1;
     log.push({
       method: req.method,
       path,
@@ -1243,6 +1438,8 @@ function notionWorld(
     if (req.headers['notion-version'] !== VERSION) {
       return error(400, 'missing_version', `Notion-Version should be ${VERSION}`);
     }
+    const limit = settings.limited.find((one) => one.at === requests);
+    if (limit !== undefined) return tooMany(limit);
     try {
       return await route(req, path, given);
     } catch (thrown) {
@@ -1264,7 +1461,7 @@ function notionWorld(
   };
   const drop = (table: Table, column: FakeColumn) => {
     table.columns = table.columns.filter((c) => c !== column);
-    table.deleted.add(decoded(column.id)).add(column.name);
+    table.deleted.push(column);
     for (const row of table.rows) row.values.delete(column.id);
   };
   const add = (table: Table, name: string, type: string, config?: JsonObject): FakeColumn => {
@@ -1323,6 +1520,7 @@ function notionWorld(
       add(tableOf(table), found.name, found.type, found.config);
     },
     createRow(table, row) {
+      checkRow(tableOf(table).columns, row);
       tableOf(table).rows.push(rowFrom(tableOf(table), row));
     },
     editRow(table, id, changed, at) {
@@ -1330,7 +1528,9 @@ function notionWorld(
       if (row === undefined) throw new Error(`fake notion: no row ${id}`);
       row.edited = at;
       for (const [name, value] of Object.entries(changed)) {
-        row.values.set(columnOf(tableOf(table), name).id, value);
+        const column = columnOf(tableOf(table), name);
+        needsItems(column, value, row.items.has(column.id));
+        row.values.set(column.id, value);
       }
     },
     unshare(table) {
@@ -1407,7 +1607,7 @@ function edited(page: JsonObject, change: (row: JsonObject) => JsonObject): Json
     const [name, value] = title;
     out.properties = {
       ...properties,
-      [name]: { ...value, title: [{ type: 'text', plain_text: flat.text as Json, href: null }] },
+      [name]: { ...value, title: richText(flat.text as string) },
     };
   }
   return out;
@@ -1432,8 +1632,17 @@ export function makeNotionFake(options: NotionOptions = {}): NotionFake {
     unavailableOver: null,
     msPerRow: 0,
     deletedNamed: 'refused',
+    shortPages: false,
+    mentionsPastCut: 'left_out',
+    cutAtHundred: false,
+    hideRollups: false,
+    refuseRollups: false,
+    idEncoding: 'once',
+    partialResults: false,
+    limited: [],
     ...given,
   };
+  for (const table of tables) for (const row of table.rows) checkRow(table.columns, row);
   const log: Logged[] = [];
   const [first] = tables;
   if (first === undefined) throw new Error('fake notion: no table');
@@ -1455,7 +1664,9 @@ export function makeNotionFake(options: NotionOptions = {}): NotionFake {
     entries: [{ connector: 'notion', settings: {}, secrets: { token: NOTION_TOKEN } }],
     world: () => notionWorld({ tables, databases, users, pages }, settings, log),
     account: { id: WORKSPACE.id, label: WORKSPACE.name },
-    objects: tables.filter((table) => table.shared !== false).map(objectOf),
+    objects: tables
+      .filter((table) => table.shared !== false && table.readable !== false)
+      .map(objectOf),
     users: people,
     notices,
     params: {},

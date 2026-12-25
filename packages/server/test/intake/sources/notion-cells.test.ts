@@ -654,7 +654,11 @@ describe('gaps', () => {
     return asRow(rowOf([pageOf({ C: property })], fields));
   };
   const mentions = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ type: 'mention', plain_text: `${i};` }));
+    Array.from({ length: n }, (_, i) => ({
+      type: 'mention',
+      mention: { type: 'user', user: { object: 'user', id: UUID_A } },
+      plain_text: `${i};`,
+    }));
   const people = (n: number) => ids(n).map(({ id }) => ({ object: 'user', id }));
   const numbers = (n: number) => Array.from({ length: n }, () => ({ type: 'number', number: 1 }));
   const items = (type: string, values: unknown[]) =>
@@ -664,6 +668,102 @@ describe('gaps', () => {
     if (gap === undefined) throw new Error('no gap');
     return gap;
   };
+
+  const spans = (n: number, type: string) =>
+    Array.from({ length: n }, () => ({ type: 'mention', mention: { type }, plain_text: 'x' }));
+  const options = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `o${i}` }));
+  const files = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `f${i}` }));
+  const unsure = [{ code: 'may_be_cut', column: 'C', count: 1 }];
+
+  it.each([
+    [24, 'page', false],
+    [25, 'page', true],
+    [40, 'page', true],
+    [24, 'user', false],
+    [25, 'user', true],
+    [40, 'user', true],
+    [40, 'date', false],
+    [40, 'link_preview', false],
+    [40, 'database', false],
+  ])('%s mentions of %s: a gap %s', (n, type, gap) => {
+    for (const kind of ['title', 'rich_text']) {
+      const row = column(kind, spans(n, type));
+      expect(row.gaps.map((one) => one.sure)).toEqual(gap ? [false] : []);
+      expect(row.notices).toEqual(gap ? unsure : []);
+    }
+  });
+
+  it('adds the mentions of pages and of people up, and dates to neither', () => {
+    const pieces = [...spans(12, 'page'), ...spans(13, 'user'), ...spans(20, 'date')];
+    expect(column('title', pieces).gaps).toHaveLength(1);
+    expect(column('title', pieces.slice(1)).gaps).toHaveLength(0);
+  });
+
+  it.each([
+    [99, false],
+    [100, true],
+    [101, true],
+  ])('%s pieces of a text: a gap %s', (n, gap) => {
+    for (const type of ['title', 'rich_text']) {
+      const row = column(type, text(...Array(n).fill('a')));
+      expect(row.gaps.map((one) => one.sure)).toEqual(gap ? [false] : []);
+      expect(row.notices).toEqual(gap ? unsure : []);
+    }
+  });
+
+  it.each([
+    ['multi_select', options(99), false],
+    ['multi_select', options(100), true],
+    ['files', files(99), false],
+    ['files', files(100), true],
+  ])('%s of many: the notice alone %#', (type, value, said) => {
+    const row = column(type, value);
+    expect(row.gaps).toEqual([]);
+    expect(row.notices).toEqual(said ? unsure : []);
+    const rolled = column('rollup', { type: 'array', array: [{ type, [type]: value }] });
+    expect(rolled.gaps).toEqual([]);
+    expect(rolled.notices).toEqual(said ? unsure : []);
+  });
+
+  it('says of a gap with a full list both, and after filling the list', () => {
+    const full = { type: 'files', files: files(100) };
+    const relation = { type: 'relation', relation: ids(3), has_more: true };
+    const row = column('rollup', { type: 'array', array: [full, relation] });
+    expect(row.gaps.map((gap) => gap.sure)).toEqual([true]);
+    expect(row.notices.map((notice) => notice.code)).toEqual(['values_cut', 'may_be_cut']);
+    const all = items('files', [files(100), files(2)]);
+    const filled = fill(row, gapOf(row), all, true);
+    expect(filled.gaps).toEqual([]);
+    expect(filled.notices).toEqual(unsure);
+    const many = column('rollup', { type: 'array', array: Array(25).fill(full) });
+    expect(fill(many, gapOf(many), items('number', [1]), true).notices).toEqual([]);
+  });
+
+  it.each([
+    [26, false],
+    [99, false],
+    [100, true],
+    [101, true],
+  ])('a rollup array of %s: a gap %s', (n, gap) => {
+    const row = column('rollup', { type: 'array', array: numbers(n) });
+    expect(row.gaps.map((one) => one.sure)).toEqual(gap ? [false] : []);
+  });
+
+  it.each([
+    ['relation', 'relation', ids(2)],
+    ['relation', 'relation', []],
+    ['people', 'people', people(2)],
+    ['rollup', 'relation', ids(2)],
+    ['rollup', 'people', people(2)],
+  ])('leaves the gap of a %s when an item of %s holds a list', (kind, type, value) => {
+    const whole = {
+      relation: ids(25),
+      people: people(25),
+      rollup: { type: 'array', array: numbers(25) },
+    }[kind];
+    const row = column(kind, whole);
+    expect(fill(row, gapOf(row), items(type, [value]), true)).toBe(row);
+  });
 
   it.each([
     ['relation', ids(25), { has_more: true }, true],
@@ -855,4 +955,65 @@ describe('limits', () => {
     expect(made.notices).toEqual([{ code: 'options_cut', count: 280_000 }]);
     expect(looked).toBeLessThanOrEqual(40_000);
   });
+});
+
+describe('after an attack', () => {
+  it('knows the currency of every format of the vendor that has one', () => {
+    // The list of reference/property-object, "Number", in its order.
+    const formats =
+      'number number_with_commas percent dollar australian_dollar canadian_dollar ' +
+      'singapore_dollar euro pound yen ruble rupee won yuan real lira rupiah franc ' +
+      'hong_kong_dollar new_zealand_dollar krona norwegian_krone mexican_peso rand ' +
+      'new_taiwan_dollar danish_krone zloty baht forint koruna shekel chilean_peso ' +
+      'philippine_peso dirham colombian_peso riyal ringgit leu argentine_peso uruguayan_peso ' +
+      'peruvian_sol vietnamese_dong pakistani_rupee nigerian_naira bitcoin';
+    const without = formats.split(' ').filter((format) => {
+      const { fields } = fieldsOf(schema(['C', 'c', 'number', { format }]));
+      return fields.length === OWN + 1;
+    });
+    expect(without).toEqual(
+      'number number_with_commas percent dollar franc krona dirham riyal bitcoin'.split(' '),
+    );
+    for (const [format, code] of [
+      ['vietnamese_dong', 'VND'],
+      ['pakistani_rupee', 'PKR'],
+      ['nigerian_naira', 'NGN'],
+    ]) {
+      expect(read('number', 5, { format }).cells).toEqual(['5', code]);
+    }
+  });
+
+  it.each([
+    ['example.com/a.pdf', 'https://www.example.com/x'],
+    ['www.example.com/a.pdf', 'https://example.com/x'],
+    ['see www.example.com', 'https://www.example.com/x'],
+    ['https:/elsewhere.org/a', 'https://example.com/x'],
+    ['HTTP:/elsewhere.org', 'https://example.com/x'],
+    ['example.com', 'https:/www.example.com/x'],
+  ])('leaves out the file name %s of the address %s', (name, url) => {
+    const got = read('files', [{ name, type: 'external', external: { url } }]);
+    expect(got.cells).toEqual([null]);
+    expect(got.notices).toEqual(notRead());
+  });
+
+  it('keeps a file name that only holds `www.`', () => {
+    const file = { name: 'www.txt', external: { url: 'https://www.example.com/x' } };
+    expect(read('files', [file]).cells).toEqual(['www.txt']);
+  });
+
+  it.each(['url', 'email', 'phone_number'])(
+    'counts a list or file names in a column that was %s',
+    (columnType) => {
+      for (const [type, value] of [
+        ['files', [{ name: 'a.txt' }]],
+        ['rollup', { type: 'array', array: [{ type: 'url', url: 'https://example.com' }] }],
+        ['multi_select', [{ id: 'o', name: 'n' }]],
+      ] as const) {
+        const got = read(type, value, undefined, columnType);
+        expect([type, got.cells, got.notices]).toEqual([type, [null], notRead()]);
+      }
+      const written = read('rich_text', text('a', 'b'), undefined, columnType);
+      expect(written.cells).toEqual(['ab']);
+    },
+  );
 });
