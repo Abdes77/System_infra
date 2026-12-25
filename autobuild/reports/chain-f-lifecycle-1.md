@@ -277,3 +277,5 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   (`/home/user/s1-verify`) with a PostgreSQL and a network of its own (`unshare -n -m`): every start of a test
   run closes test tenants older than 5 minutes, so two runs on one database are no proof. Result: `s1-verify.exit`
   and `s1-verify.txt` in the session's scratchpad.
+- 02:54 UTC: pull request 227 shows `verify` and `e2e` red on `385f46a89` and `92a6080f4`: both runs were cancelled
+  (order 675), no part failed, `static` passed on `385f46a89`. Said once in a comment there. Needs a new run at its turn.
