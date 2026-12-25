@@ -847,6 +847,27 @@ describe('LinkedIn', () => {
     ],
   ])('%s', (_, tail) => refusedHere('linkedin', changed('linkedin', { url: `${api}${tail}` })));
 
+  it('an upload carries our credential only beside headers the wires have', () => {
+    const upload = SAMPLES.linkedin.find((s) => s.operation === 'uploadImage');
+    if (upload === undefined) throw new Error('no upload');
+    const platform = 'linkedin';
+    const { request, objects } = upload;
+    const row = { externalId: upload.account, parentExternalId: null };
+    const looks = (change: Record<string, string>) => {
+      const asked = { ...request, headers: { ...request.headers, ...change } };
+      // The two looks before let it through, so what refuses it is this rule alone.
+      expect(() => checkRequest(platform, ADS_PLATFORMS[platform].hosts, asked)).not.toThrow();
+      const vouched = { ids: [...objects], owned: true };
+      const check = { platform, request: asked, row, accountOf: null, objects: vouched } as const;
+      expect(checkAccount(check).ok).toBe(true);
+      return staysInAccount(platform, asked, true);
+    };
+    expect(JSON.stringify(request.headers)).toContain('{{secret:');
+    expect(looks({})).toBe(true);
+    for (const name of ['X-Other', 'cookie', 'X-Forwarded-Host', 'media-type-family'])
+      expect(looks({ [name]: 'other' }), name).toBe(false);
+  });
+
   describe('DELETE', () => {
     const account = '567890123';
     const base = `/rest/adAccounts/${account}`;

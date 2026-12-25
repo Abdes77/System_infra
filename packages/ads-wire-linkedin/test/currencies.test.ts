@@ -415,6 +415,54 @@ describe('what has no money', () => {
     }
   });
 
+  it('a pause is answered and read back with any pair, by the state or as an ad', () => {
+    const { setStatus, getObject } = wire.operations;
+    const { readState } = linkedinAds;
+    const paused = answer({ id: Number(ID), status: 'PAUSED' });
+    const ad = answer({ id: URNS.ad, intendedStatus: 'PAUSED' });
+    for (const pair of WRONG) {
+      const ctx = contextOf(pair);
+      for (const kind of ['campaign', 'ad_group'] as const) {
+        const one = { kind, id: ID, parentId: null };
+        const done = setStatus.parse(ctx, { ...one, status: 'paused' }, { ...paused, status: 204 });
+        expect(done).toEqual({ ok: true, value: { id: ID } });
+        const word = { id: ID, word: 'PAUSED', startAt: null, endAt: null };
+        expect(readState.parse(ctx, { kind, id: ID }, paused)).toEqual({ ok: true, value: word });
+        // The core's own way to read back holds budgets, so it says nothing here.
+        expect(getObject.parse(ctx, one, paused)).toMatchObject({ ok: false });
+      }
+      const read = getObject.parse(ctx, { kind: 'ad', id: ID, parentId: null }, ad);
+      expect(read).toMatchObject({ ok: true, value: { id: ID, status: 'paused' } });
+    }
+  });
+
+  it('an amount LinkedIn adds to an ad or an account is not read, nor a value without a currency sent', () => {
+    const { listObjects, getObject, findByMarker, listAccounts, getAccount } = wire.operations;
+    const budgets = {
+      dailyBudget: { amount: '12.50', currencyCode: 'USD' },
+      totalBudget: { amount: '12.50', currencyCode: 'USD' },
+    };
+    const ad = { id: URNS.ad, name: 'A [ab12]', intendedStatus: 'ACTIVE', ...budgets };
+    const { accountId } = BASE_CONTEXT;
+    const account = { id: Number(accountId), name: 'A', currency: 'USD', ...budgets };
+    const kind = 'ad' as const;
+    const none = { ...inputOf('sendResults', 'build') };
+    none.results = (none.results as Json[]).map((result) => ({ ...result, currency: null }));
+    const ctx = blind(BASE_CONTEXT);
+    const marked = { ...PAGE, kind, marker: 'ab12' };
+    const ads = [
+      listObjects.parse(ctx, { ...PAGE, kind }, answer({ elements: [ad] })),
+      findByMarker.parse(ctx, marked, answer({ elements: [ad] })),
+    ].flatMap((read) => (read.ok ? read.value.items : []));
+    const one = getObject.parse(ctx, { kind, id: ID, parentId: null }, answer(ad));
+    const seen = [...ads, one.ok ? one.value : null];
+    expect(seen.map((x) => [x?.dailyMinor, x?.lifetimeMinor])).toEqual(Array(3).fill([null, null]));
+    const listed = listAccounts.parse(ctx, { cursor: null }, answer({ elements: [account] }));
+    expect(listed.ok && listed.value.items.map(({ cap }) => cap)).toEqual([null]);
+    expect(getAccount.parse(ctx, {}, answer(account))).toMatchObject({ value: { cap: null } });
+    expect(sentIn((ALL.sendResults as Operation).build(ctx, none))).toEqual([]);
+  });
+
   it('an account in a currency nobody knows does not hide the others', () => {
     const account = (id: number, currency: string) => ({
       ...{ id, currency, name: `Example ${id} [ab12]`, status: 'ACTIVE' },

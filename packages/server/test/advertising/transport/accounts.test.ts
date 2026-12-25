@@ -631,6 +631,17 @@ describe('the door of discovery', () => {
       expect(get(platform, address), address).toBe('not_listed');
   });
 
+  it('cannot read an upload address that names no picture, and neither can the other doors', () => {
+    const url = 'https://www.linkedin.com/dms-uploads/x';
+    expect(get('linkedin', 'www.linkedin.com/dms-uploads/x')).toBe('unreadable');
+    const upload = find('linkedin', 'uploadImage');
+    expect(reason(atTenant(upload))).toBe('ok');
+    const asked = { ...upload.request, url };
+    expect(at(upload, { url })).toBe('unreadable');
+    expect(reason(atTenant(upload, asked))).toBe('unreadable');
+    expect(reason(atManager(upload, asked))).toBe('unreadable');
+  });
+
   it('takes Microsoft’s search of accounts by one user only', () => {
     const s = find('microsoft', 'listAccounts', 'Accounts/Search');
     const user = { Field: 'UserId', Operator: 'Equals', Value: '3444444444' };
