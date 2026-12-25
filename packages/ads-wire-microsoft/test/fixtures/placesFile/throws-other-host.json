@@ -1,0 +1,14 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getgeolocationsfileurl?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The list of hosts stays closed. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "url": "https://files.example.com/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "code": "unexpected_host",
+  "field": null
+}

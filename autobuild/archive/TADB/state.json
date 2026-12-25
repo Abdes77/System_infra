@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T00:09:31Z",
+  "runner": "01LiNex3ttVXDaAgweFziXj5",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADBS01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T00:27:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T00:46:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T01:37:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADBS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:21:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:07:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T04:33:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T05:42:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS06": {
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TADBS06.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. # TADBS06: Creating campaigns, ad groups, ads and images",
+      "blocked_at": "2026-12-22T09:20:43Z"
+    },
+    "TADBS07": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS06, which was not built"
+    },
+    "TADBS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:07:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS09": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-22T12:52:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:37:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:22:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS12": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS06, which was not built"
+    },
+    "TADBS13": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS12, which was not built"
+    },
+    "TADBS14": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS13, which was not built"
+    },
+    "TADBS15": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS13, which was not built"
+    },
+    "TADBS06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:46:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T11:31:46Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS12b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T15:00:02Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TADBS13b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T16:06:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADBS14b": {
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "node tools/db/ensure.mjs && pnpm test --shard=2/2"
+      ],
+      "done_at": "2026-12-22T21:54:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "TADBS15b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:05:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TADBS01a",
+    "TADBS01b",
+    "TADBS02",
+    "TADBS03a",
+    "TADBS03b",
+    "TADBS04",
+    "TADBS05",
+    "TADBS06",
+    "TADBS07",
+    "TADBS08",
+    "TADBS09",
+    "TADBS10",
+    "TADBS11",
+    "TADBS12",
+    "TADBS13",
+    "TADBS14",
+    "TADBS15"
+  ],
+  "watchdog": "trig_01HyaHLFwY6fEsWymBjnTG3K",
+  "runner_started_at": "2026-12-22T00:09:34Z",
+  "taken_over_at": "2026-12-22T10:38:54Z",
+  "finished_at": "2026-12-22T22:05:44Z"
+}

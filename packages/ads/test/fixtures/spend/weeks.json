@@ -1,0 +1,1537 @@
+[
+  {
+    "name": "TikTok: first active on a Saturday",
+    "why": "With an end day, 10 February. Weeks from Sunday, 1.25 x a day (Q41.111, 4b): the 16th 1,250; 2 x min(8,750, 7,000); the 31st 1,250. February: 1 to 6 min(7,500, 7,000), 3 x 7,000, the 28th 1,250. End: 1,250 + 3 x 7,000 + 7 to 10 February 4 x 1,250.",
+    "tags": ["week-edge", "week-cut"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 16500, "nextMinor": 29250, "untilEndMinor": 27250 } }
+  },
+  {
+    "name": "TikTok: budget raised on a Wednesday",
+    "why": "With an end day, 10 February. Settled the 17th: 1,000. Its week has only the day rule (Q41.111, 4e): 18, 19: 2 x 1,250; 20 to 23: 4 x 1,500. Then 8,400 and the 31st 1,500. February 4 x 8,400 + 1,500. End: 8,500 + 2 x 8,400 + 4 x 1,500.",
+    "tags": ["tiktok-since"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-17", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1200 }
+              ],
+              "since": { "day": "2027-01-20", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 19400, "nextMinor": 35100, "untilEndMinor": 31300 } }
+  },
+  {
+    "name": "TikTok: two budgets in a week without a since",
+    "why": "With an end day, 10 February. The rows 17 to 20 hold 1,000 and 1,200, so there was a change (Q41.111, 4b): 2 x 1,250 + 4 x 1,500 = 8,500, not 8,400 - 1,000. Settled 1,000; then 8,400 + 1,500. End: 8,500 + 2 x 8,400 + 4 x 1,500.",
+    "tags": ["two-budgets-no-since"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-17", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1200 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 19400, "nextMinor": 35100, "untilEndMinor": 31300 } }
+  },
+  {
+    "name": "TikTok: budget in flight",
+    "why": "With an end day, 10 February. State B, `b*` 1,500, no week holds (Q41.113): settled 1,000; 18, 19: 2,500; 20 to 31: 12 x 1,875 = 22,500. February 28 x 1,875. End: 2,500 + 22 x 1,875 = 41,250, that is 43,750.",
+    "tags": ["flight-budget-week", "tiktok-since"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-17", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1500 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "d436652ba0bd35369a9ce47a5cb85f44db4f49a3a1bf6d588dc7a026ecaca1f4",
+          "accountId": "acc",
+          "platform": "tiktok",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+          "basis": { "kind": "runner", "day": "2027-01-20" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 26000, "nextMinor": 52500, "untilEndMinor": 43750 } }
+  },
+  {
+    "name": "TikTok: more read than the week allows",
+    "why": "With an end day, 10 February. Settled 10, 11: 8,000. 7,000 - 8,000 is below 0, so 0 (Q41.111, 4b), but 1,400 was read on its open days (3). Then 2 x 7,000 + 1,250. End: 1,400 + 3 x 7,000 + 4 x 1,250.",
+    "tags": ["negative-part", "open-past"],
+    "input": {
+      "now": "2027-01-14T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-14T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-10", "minor": 4000 },
+            { "itemId": "c", "day": "2027-01-11", "minor": 4000 },
+            { "itemId": "c", "day": "2027-01-12", "minor": 900 },
+            { "itemId": "c", "day": "2027-01-13", "minor": 500 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-10", "maxMinor": 1000 },
+                { "day": "2027-01-11", "maxMinor": 1000 },
+                { "day": "2027-01-12", "maxMinor": 1000 },
+                { "day": "2027-01-13", "maxMinor": 1000 },
+                { "day": "2027-01-14", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 24650, "nextMinor": 29250, "untilEndMinor": 27400 } }
+  },
+  {
+    "name": "TikTok: no figures yet",
+    "why": "With an end day, 10 February. No day is settled (Q41.110). Week of the 10th: 12 to 16 min(5 x 1,250, 7,000) = 6,250, more than the 300 read. Then 2 x 7,000 + 1,250. End: 6,250 + 3 x 7,000 + 5,000.",
+    "tags": ["figures-null"],
+    "input": {
+      "now": "2027-01-14T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-12", "minor": 300 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-12", "maxMinor": 1000 },
+                { "day": "2027-01-13", "maxMinor": 1000 },
+                { "day": "2027-01-14", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 21500, "nextMinor": 29250, "untilEndMinor": 32250 } }
+  },
+  {
+    "name": "TikTok: connected, no end day",
+    "why": "Without an end day, connected: `end` goes to 28 February (Q41.111, 8). 28 to 30 January 3 x 1,250; the 31st 1,250. End: 3,750 + 4 x 7,000 (weeks from 31 January) + 1,250.",
+    "tags": ["no-end-connected"],
+    "input": {
+      "now": "2027-01-28T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-28T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-28", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 5000, "nextMinor": 29250, "untilEndMinor": 33000 } }
+  },
+  {
+    "name": "TikTok: since in a week that began in the month before",
+    "why": "With an end day, 5 March. The week 31 January to 6 February holds `since`: 1 to 6 February 6 x 1,500 = 9,000 (Q41.111, 4e), not 8,400. Then 3 x 8,400 + 1,500. March: 1 to 6 8,400, 3 x 8,400, 28 to 31 4 x 1,500. End: 1,250 + 9,000 + 3 x 8,400 + min(6 x 1,500, 8,400).",
+    "tags": ["week-since-other-month", "tiktok-since"],
+    "input": {
+      "now": "2027-02-02T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-02-02T12:00:00Z",
+          "from": "2027-01-31",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-03-05",
+              "days": [
+                { "day": "2027-01-31", "maxMinor": 1000 },
+                { "day": "2027-02-01", "maxMinor": 1200 },
+                { "day": "2027-02-02", "maxMinor": 1200 }
+              ],
+              "since": { "day": "2027-02-01", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 35700, "nextMinor": 39600, "untilEndMinor": 43850 } }
+  },
+  {
+    "name": "Meta: since with the same budget",
+    "why": "With an end day, 10 February. Settled 17 and 18 January: 2,750. From Monday the 18th `p` = `b`, so seven days and not six: 1,750 + 7,250 - 1,750 = 7,250, less than 19 to 23 5 x 1,750 (Q41.111, 4d). Then 7,250 + 1,750. End: 7,250 + 2 x 7,250 + 4 x 1,750.",
+    "tags": ["meta-since-equal"],
+    "input": {
+      "now": "2027-01-21T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-21T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-17", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-18", "minor": 1750 },
+            { "itemId": "c", "day": "2027-01-19", "minor": 1750 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1000 },
+                { "day": "2027-01-21", "maxMinor": 1000 }
+              ],
+              "since": { "day": "2027-01-18", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 19000, "nextMinor": 30750, "untilEndMinor": 28750 } }
+  },
+  {
+    "name": "Meta: since with no budget before",
+    "why": "With an end day, 10 February. Settled the 18th: 1,750. From Monday the 18th `p` = 0: the higher of 0 + 7,250 (Q41.111, 4d) and 1,750 + 6.25 x 1,000 = 8,000 (4c); less the 1,750 read 6,250, less than 19 to 23 5 x 1,750. Then 7,250 + 1,750. End: 6,250 + 2 x 7,250 + 4 x 1,750.",
+    "tags": ["meta-since-zero"],
+    "input": {
+      "now": "2027-01-21T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-21T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-18", "minor": 1750 },
+            { "itemId": "c", "day": "2027-01-19", "minor": 1750 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1000 },
+                { "day": "2027-01-21", "maxMinor": 1000 }
+              ],
+              "since": { "day": "2027-01-18", "previousMaxMinor": 0 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 17000, "nextMinor": 30750, "untilEndMinor": 27750 } }
+  },
+  {
+    "name": "Meta: two budgets in a week without a since",
+    "why": "With an end day, 10 February. Two budgets in the week, no `since`: no cap (Q41.111, 4b). Settled 1,000; 18, 19: 3,500; 20 to 23: 4 x 2,100; then 8,700 + 2,100. February 4 x 8,700 + 2,100. End: 11,900 + 2 x 8,700 + 4 x 2,100.",
+    "tags": ["two-budgets-no-since"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-17", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1200 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 23700, "nextMinor": 36900, "untilEndMinor": 37700 } }
+  },
+  {
+    "name": "Meta: budget in flight in a week with two budgets",
+    "why": "With an end day, 10 February. State B, `b*` 2,000 (Q41.113): settled 1,000; 18, 19: 3,500; 20 to 23 min(4 x 3,500, 3,500 + 14,500) = 14,000; then 14,500 + 3,500. February 4 x 14,500 + 3,500. End: 17,500 + 2 x 14,500 + 4 x 3,500.",
+    "tags": ["flight-budget-week", "two-budgets-no-since"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-17", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 2000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "3f1d452fc21156061d61f517b51a99066f417323acce0d02690a5b05dc77bb50",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+          "basis": { "kind": "runner", "day": "2027-01-20" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 36500, "nextMinor": 61500, "untilEndMinor": 60500 } }
+  },
+  {
+    "name": "Meta: budget in flight on a Sunday",
+    "why": "With an end day, 10 February. State B (Q41.113): the 16th 1,750; the week from today min(7 x 3,500, 3,500 + 7.25 x 2,000) = 18,000; 14,500; the 31st 3,500. End: 1,750 + 18,000 + 2 x 14,500 + 4 x 3,500.",
+    "tags": ["flight-budget-week", "open-past"],
+    "input": {
+      "now": "2027-01-17T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-17T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-16", "maxMinor": 1000 },
+                { "day": "2027-01-17", "maxMinor": 2000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "1faea68ad1d8fb8b27a9efb163b984a9a176865efafdc7a290f89ca262ee6f58",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+          "basis": { "kind": "runner", "day": "2027-01-17" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 37750, "nextMinor": 61500, "untilEndMinor": 62750 } }
+  },
+  {
+    "name": "Meta: budget in flight in the last minutes of a week",
+    "why": "With an end day, 10 February. 23:45 + 30 minutes is Sunday the 17th, so that week gets 1.75 x 2,000 more (Q41.113): the 15th 1,750; today 3,500; 14,500 + 3,500; 14,500; the 31st 3,500. End: 23,250 + 2 x 14,500 + 4 x 3,500.",
+    "tags": ["late-change-day", "flight-budget-week", "week-edge"],
+    "input": {
+      "now": "2027-01-16T23:45:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T23:45:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-15", "maxMinor": 1000 },
+                { "day": "2027-01-16", "maxMinor": 2000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+          "basis": { "kind": "runner", "day": "2027-01-16" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 41250, "nextMinor": 61500, "untilEndMinor": 66250 } }
+  },
+  {
+    "name": "Meta: a raise that works after midnight, in a new week",
+    "why": "With an end day, 10 February. `since` is tomorrow, in a later week: 15, 16: 1,750 + 2,100 (Q41.111, 4a). From the 17th 2,100, the higher budget of the day, + 7.25 x 1,200 = 10,800 (4c). Then 8,700 + 2,100. End: 3,850 + 10,800 + 2 x 8,700 + 4 x 2,100.",
+    "tags": ["late-change-day", "week-since-later", "week-edge"],
+    "input": {
+      "now": "2027-01-16T23:50:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T23:50:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-15", "maxMinor": 1000 },
+                { "day": "2027-01-16", "maxMinor": 1200 },
+                { "day": "2027-01-17", "maxMinor": 1200 }
+              ],
+              "since": { "day": "2027-01-17", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 25450, "nextMinor": 36900, "untilEndMinor": 40450 } }
+  },
+  {
+    "name": "Meta: since in a later week",
+    "why": "With an end day, 10 February. Settled 4,000. The 16th: an earlier change in its week cannot be excluded, so 875 and not 0 (Q41.111, 4a). From the 17th 1,750, the higher budget of the day, + 7,250 = 9,000 (4c). Then 7,250 + 1,750. End: 875 + 9,000 + 2 x 7,250 + 4 x 1,750.",
+    "tags": ["week-since-later", "meta-since"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-14", "minor": 2000 },
+            { "itemId": "c", "day": "2027-01-15", "minor": 2000 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-14", "maxMinor": 500 },
+                { "day": "2027-01-15", "maxMinor": 500 },
+                { "day": "2027-01-16", "maxMinor": 500 },
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1000 }
+              ],
+              "since": { "day": "2027-01-17", "previousMaxMinor": 500 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 22875, "nextMinor": 30750, "untilEndMinor": 31375 } }
+  },
+  {
+    "name": "Meta: since in a later week, a second budget in flight",
+    "why": "With an end day, 10 February. State B, `b*` 1,500 (Q41.113): settled 4,000; the 16th 875; the 17th 1,750; from today min(6 x 2,625, 2,625 + 10,875) = 13,500; 10,875; the 31st 2,625. February 4 x 10,875 + 2,625. End: 16,125 + 2 x 10,875 + 4 x 2,625.",
+    "tags": ["week-since-later", "flight-budget-week"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-14", "minor": 2000 },
+            { "itemId": "c", "day": "2027-01-15", "minor": 2000 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-14", "maxMinor": 500 },
+                { "day": "2027-01-15", "maxMinor": 500 },
+                { "day": "2027-01-16", "maxMinor": 500 },
+                { "day": "2027-01-17", "maxMinor": 1000 },
+                { "day": "2027-01-18", "maxMinor": 1500 }
+              ],
+              "since": { "day": "2027-01-17", "previousMaxMinor": 500 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "5507bcc7080162685711f389a149a6121370515a0557f55c505b374023a0ab30",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+          "basis": { "kind": "runner", "day": "2027-01-18" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 33625, "nextMinor": 46125, "untilEndMinor": 48375 } }
+  },
+  {
+    "name": "Meta: since in a week that began in the month before",
+    "why": "With an end day, 5 March. `since` is Monday 1 February, 6 days are left: 1,750 + 6.25 x 900 = 7,375 (Q41.111, 4c). Then 3 x 6,525 + 1,575. March: 6,525 + 3 x 6,525 + 4 x 1,575. End: 31 January 1,750 + 7,375 + 3 x 6,525 + min(6 x 1,575, 6,525).",
+    "tags": ["week-since-other-month", "meta-since"],
+    "input": {
+      "now": "2027-02-02T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-02-02T12:00:00Z",
+          "from": "2027-01-31",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 900,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-03-05",
+              "days": [
+                { "day": "2027-01-31", "maxMinor": 1000 },
+                { "day": "2027-02-01", "maxMinor": 1000 },
+                { "day": "2027-02-02", "maxMinor": 900 }
+              ],
+              "since": { "day": "2027-02-01", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 28525, "nextMinor": 32400, "untilEndMinor": 35225 } }
+  },
+  {
+    "name": "Meta: a week that began in the month before, budget in flight",
+    "why": "With an end day, 5 March. State B, `b*` 2,000 (Q41.113): 1 February 1,750; 2 to 6 min(5 x 3,500, 3,500 + 14,500) = 17,500; 3 x 14,500; the 28th 3,500. March 4 x 14,500 + 4 x 3,500. End: 1,750 + 1,750 + 17,500 + 3 x 14,500 + min(21,000, 14,500).",
+    "tags": ["week-since-other-month", "flight-budget-week"],
+    "input": {
+      "now": "2027-02-02T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-02-02T12:00:00Z",
+          "from": "2027-01-31",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-03-05",
+              "days": [
+                { "day": "2027-01-31", "maxMinor": 1000 },
+                { "day": "2027-02-01", "maxMinor": 1000 },
+                { "day": "2027-02-02", "maxMinor": 2000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "193f6463698f1988dfc2458760966b2d33887178f40611a54c1514e1ce36c997",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+          "basis": { "kind": "runner", "day": "2027-02-02" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 66250, "nextMinor": 72000, "untilEndMinor": 79000 } }
+  },
+  {
+    "name": "Meta: a week that began before from",
+    "why": "With an end day, 5 March. The week began on 31 January, before `from`: no cap (Q41.111, 4a). Settled 1,000; 2 to 6 February 5 x 1,750 = 8,750, not 6,250; 3 x 7,250; the 28th 1,750. March: 4 x 7,250 + 4 x 1,750. End: 8,750 + 3 x 7,250 + 7,250.",
+    "tags": ["week-before-from"],
+    "input": {
+      "now": "2027-02-04T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-02-04T12:00:00Z",
+          "from": "2027-02-01",
+          "spend": [{ "itemId": "c", "day": "2027-02-01", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-03-05",
+              "days": [
+                { "day": "2027-02-01", "maxMinor": 1000 },
+                { "day": "2027-02-02", "maxMinor": 1000 },
+                { "day": "2027-02-03", "maxMinor": 1000 },
+                { "day": "2027-02-04", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 33250, "nextMinor": 36000, "untilEndMinor": 37750 } }
+  },
+  {
+    "name": "Meta: the end day inside the week",
+    "why": "With an end day, 22 January: 18 to 22 January min(5 x 1,750, 7,250) (Q41.111, 2 and 4b). The next month is judged as if there were no end day: 4 x 7,250 + 1,750.",
+    "tags": ["end-day"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-22",
+              "days": [{ "day": "2027-01-18", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 7250, "nextMinor": 30750, "untilEndMinor": 7250 } }
+  },
+  {
+    "name": "Meta: a first end day in flight",
+    "why": "No end day yet, one is in flight, connected. When it is set a week may cost 7.25 x, so that counts (Q41.111, 4b; Q41.113, the more dangerous of both): 2 x 7,250 + 1,750. February 4 x 7,250 + 1,750. End, null is latest, to 28 February: 6 x 7,250 + 1,750.",
+    "tags": ["flight-end-day", "meta-no-end-day", "no-end-connected"],
+    "input": {
+      "now": "2027-01-17T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-17T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-17", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "8e45dff63b6dd3b642049339530759b8a651649e1fadcd9e4604866b671278e6",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": null,
+            "toDay": "2027-02-10"
+          },
+          "basis": { "kind": "runner", "day": "2027-01-17" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 16250, "nextMinor": 30750, "untilEndMinor": 45250 } }
+  },
+  {
+    "name": "LinkedIn: no end day, first active on a Saturday",
+    "why": "Without an end day, connected: 7 x a week from Monday holds (Q41.111, 4b). 16, 17: 4,000; 2 x 7,000. February is four whole weeks: 28,000. End to 28 February: 18,000 + 28,000.",
+    "tags": ["linkedin-no-end", "no-end-connected", "week-edge"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 18000, "nextMinor": 28000, "untilEndMinor": 46000 } }
+  },
+  {
+    "name": "LinkedIn: no end day, budget raised on a Wednesday",
+    "why": "Without an end day, connected. Nothing is published for a change in a week (Q41.111, 4e): 18, 19: 4,000; 20 to 24: 5 x 2,400 = 12,000; then 8,400. February 4 x 8,400. End: 24,400 + 33,600.",
+    "tags": ["linkedin-no-end", "linkedin-since"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1200 }
+              ],
+              "since": { "day": "2027-01-20", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 24400, "nextMinor": 33600, "untilEndMinor": 58000 } }
+  },
+  {
+    "name": "LinkedIn: no end day, figures of the week",
+    "why": "Without an end day, connected. The 19th ended exactly 48 hours ago: settled (Q41.111, 1). 4,000; 20 to 24: min(10,000, 7,000 - 4,000) = 3,000 (4b); 7,000. End: 10,000 + 28,000.",
+    "tags": ["linkedin-no-end", "settled-edge"],
+    "input": {
+      "now": "2027-01-22T00:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-22T00:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-18", "minor": 2000 },
+            { "itemId": "c", "day": "2027-01-19", "minor": 2000 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [
+                { "day": "2027-01-18", "maxMinor": 1000 },
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1000 },
+                { "day": "2027-01-21", "maxMinor": 1000 },
+                { "day": "2027-01-22", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 14000, "nextMinor": 28000, "untilEndMinor": 38000 } }
+  },
+  {
+    "name": "LinkedIn: no end day, budget in flight",
+    "why": "Without an end day, connected. State B, `b*` 1,500, no week holds (Q41.113): 14 x 3,000; 28 x 3,000; end: both.",
+    "tags": ["linkedin-no-end", "flight-budget-week"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-18", "maxMinor": 1500 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "5507bcc7080162685711f389a149a6121370515a0557f55c505b374023a0ab30",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+          "basis": { "kind": "runner", "day": "2027-01-18" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 42000, "nextMinor": 84000, "untilEndMinor": 126000 } }
+  },
+  {
+    "name": "LinkedIn: a first end day in flight",
+    "why": "No end day yet, one is in flight, connected. When it is set the week holds no more, so it does not count (Q41.111, 4a; Q41.113, the more dangerous of both): 14 x 2,000; 28 x 2,000. End, null is latest, to 28 February: both.",
+    "tags": ["linkedin-no-end", "flight-end-day"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-18", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "40f343e338ba758af28032b9cfca81dc4e6d6f41367a9d247ff4acb26690efc3",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": null,
+            "toDay": "2027-02-10"
+          },
+          "basis": { "kind": "runner", "day": "2027-01-18" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 28000, "nextMinor": 56000, "untilEndMinor": 84000 } }
+  },
+  {
+    "name": "LinkedIn: since in a week that began in the month before",
+    "why": "Without an end day, connected. The week Monday 29 March to 4 April holds `since`: 1 to 4 April 4 x 2,400 = 9,600 (Q41.111, 4e), not 8,400; 3 x 8,400; 26 to 30 April min(12,000, 8,400). May: 1, 2: 4,800; 4 x 8,400; the 31st 2,400. End to 31 May: 30 and 31 March 2,000 + 2,400; 9,600; the 8 weeks from 5 April to 30 May 67,200; 2,400.",
+    "tags": ["week-since-other-month", "linkedin-since", "linkedin-no-end"],
+    "input": {
+      "now": "2027-04-01T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-04-01T12:00:00Z",
+          "from": "2027-03-29",
+          "spend": [{ "itemId": "c", "day": "2027-03-29", "minor": 1000 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1200,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [
+                { "day": "2027-03-29", "maxMinor": 1000 },
+                { "day": "2027-03-30", "maxMinor": 1000 },
+                { "day": "2027-03-31", "maxMinor": 1200 },
+                { "day": "2027-04-01", "maxMinor": 1200 }
+              ],
+              "since": { "day": "2027-03-31", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 43200, "nextMinor": 40800, "untilEndMinor": 83600 } }
+  },
+  {
+    "name": "Meta: the highest budget of a week lies in the month before",
+    "why": "With an end day, 10 February. The 31st 1.75 x 2,000. Its week goes on in February: 1 to 6 min(6 x 1,750, 7.25 x 2,000) = 10,500, with the highest budget of the whole week, not 7,250 (Q41.111, 4b); 3 x 7,250; the 28th 1,750. End: min(3,500 + 10,500, 14,500) + 4 x 1,750.",
+    "tags": ["week-cut", "week-edge", "month-edge"],
+    "input": {
+      "now": "2027-01-31T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-31T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [{ "day": "2027-01-31", "maxMinor": 2000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 3500, "nextMinor": 34000, "untilEndMinor": 21000 } }
+  },
+  {
+    "name": "Meta: settled days of a week lie in the month before",
+    "why": "With an end day, 5 March. Settled 31 January and 1 February, both count in the week (Q41.111, 4b): 2 to 6 February min(5 x 1,750, 7,250 - 3,500) = 3,750. February: 1,750 + 3,750 + 3 x 7,250 + 1,750. March: 4 x 7,250 + 4 x 1,750. End: 3,750 + 3 x 7,250 + min(6 x 1,750, 7,250).",
+    "tags": ["week-cut", "open-past"],
+    "input": {
+      "now": "2027-02-04T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-02-04T12:00:00Z",
+          "from": "2027-01-31",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-31", "minor": 1750 },
+            { "itemId": "c", "day": "2027-02-01", "minor": 1750 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-03-05",
+              "days": [
+                { "day": "2027-01-31", "maxMinor": 1000 },
+                { "day": "2027-02-01", "maxMinor": 1000 },
+                { "day": "2027-02-02", "maxMinor": 1000 },
+                { "day": "2027-02-03", "maxMinor": 1000 },
+                { "day": "2027-02-04", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 29000, "nextMinor": 36000, "untilEndMinor": 32750 } }
+  },
+  {
+    "name": "Meta: a cut in flight, state A costs more",
+    "why": "With an end day, 10 February. The rows 1,100 and 1,000 of one week without a `since`: no cap in state A (Q41.111, 4b): the 17th 1,925 + 18 to 23 6 x 1,750 = 12,425. State B has the cap 1,750 + 7,250 = 9,000 from today, with the 17th 10,925 (Q41.113). The higher counts. Then 7,250 + 1,750. February 4 x 7,250 + 1,750. End: 12,425 + 2 x 7,250 + 4 x 1,750.",
+    "tags": ["flight-budget-week", "two-budgets-no-since"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1100 },
+                { "day": "2027-01-18", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "f551f7e644e324454200cf391dedc37193a68c830293c4fe187c01f0ca81a96b",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 900 },
+          "basis": { "kind": "runner", "day": "2027-01-13" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 21425, "nextMinor": 30750, "untilEndMinor": 33925 } }
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "page": "https://developers.google.com/google-ads/webhook/docs/overview",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "We send nothing. This is the part of `createLeadForm` that sets address and key; the key comes back as `google_key`.",
+  "webhook": {
+    "advertiserWebhookUrl": "https://app.example.com/hooks/google-leads/example",
+    "googleSecret": "example-form-key-0001"
+  }
+}

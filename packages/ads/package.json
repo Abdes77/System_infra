@@ -1,0 +1,26 @@
+{
+  "name": "@erp/ads",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./simulate": "./src/simulate/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@erp/money": "workspace:*",
+    "@erp/workflow": "workspace:*",
+    "@noble/hashes": "catalog:",
+    "get-east-asian-width": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
