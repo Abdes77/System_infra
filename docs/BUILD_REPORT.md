@@ -7725,3 +7725,24 @@ Open:
 - **Size of the first load.** What was tried and what the rest is: `autobuild/archive/TUI06/reports/TUI06SIZE.md`.
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
+
+## Final build, track TPO12
+
+The wire for posts on Google Business Profile: `packages/posts-wire-google` (`@erp/posts-wire-google`, a `PostWire`), pure
+functions for accounts and places, a post (standard, offer, event), a look, a change and a removal; the facts they rest
+on in `docs/research/posting-google.md`; the live check `tools/posts/live-google.mjs`; two members of the stand-in cases
+of `@erp/posts`. `docs/ARCHITECTURE.md` has the section of the same track. Nothing changes for people using the app: no
+app or package uses the wire yet.
+
+| Reading of 25 December 2026 | Target | Result |
+| --- | --- | --- |
+| TPO12-K1, recorded answers | 100 % | 11 of 11 |
+
+The full `pnpm verify` of the track's last step stands in `autobuild/reports/TPO12S08.verify.md` (moved to the archive with
+the run).
+
+Open:
+- **Google was never called.** The answers are written from Google's pages. The live check waits for Google's approval
+  (`docs/HUMAN_TODO.md`, 12.TPO-5 and 12.TPO-8).
+- **The wire is not entered in `posts/wires.ts`** (track TPO1 had not made it): TPO1 enters `google`, and builds the
+  sign-in `google_business` and the gate that sends.

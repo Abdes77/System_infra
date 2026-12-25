@@ -2771,3 +2771,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 64.5 ms; shell 321.2 kB gzip | target met; visited p95 64.5 ms, hovered p95 63.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 97.3 ms; shell 321.21 kB gzip | target met; visited p95 97.3 ms, hovered p95 54.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 56.6 ms; shell 325.57 kB gzip | target met; visited p95 56.6 ms, hovered p95 30.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TPO12S08 | TPO12-K1 | 11 of 11 (100 %) | target met; packages/posts-wire-google/test/recorded.test.ts; Google was not called, 11 of 11 forms confirmed by a page |

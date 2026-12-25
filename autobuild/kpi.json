@@ -466,5 +466,11 @@
     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
     "pass": true,
     "detail": "me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms"
+  },
+  "TPO12-K1": {
+    "value": 100,
+    "target": "100 %",
+    "pass": true,
+    "detail": "11 of 11 requests of packages/posts-wire-google against recorded answers; Google was not called"
   }
 }

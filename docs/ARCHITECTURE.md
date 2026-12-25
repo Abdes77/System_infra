@@ -43,6 +43,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
+| `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -70,6 +71,7 @@ intake-docs   -> (none)
 experiments   -> (none)
 ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
+posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
 intake        -> money             (track TIMPK, section 6j)
@@ -12221,3 +12223,110 @@ not bring its modules into the first load. `tools/bundle/test/blocks-side-effect
 track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
 its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
 without one has an empty note.
+
+## Posts on channels: the wire for Google Business Profile (track TPO12)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6 and 7.2. What Google's pages say, each fact with page, day and
+`confirmed`, is in `docs/research/posting-google.md`. Google's interfaces were never called.
+
+**What it is.** `packages/posts-wire-google` (`@erp/posts-wire-google`) exports exactly `google`, a `PostWire` of
+`@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into requests and read the answers. It
+imports types from `@erp/posts` and the two values `NO_ACCOUNT_FACTS` and `normalText`; no Node module, clock or chance
+(`test/pure.test.ts`). The token stands in a request as `{{secret:oauthAccessToken}}` in the header `authorization`; no
+gate for posts exists yet, and the one that is built must fill placeholders for Google in headers only, never in a body
+(a customer can write that text into a post). The wire has neither `comments` nor `figures`: Google has none for a post.
+No app and no other package imports it yet.
+
+| File in `src` | Holds |
+| --- | --- |
+| `index.ts`, `constants.ts` | the object `google`; the three hosts |
+| `request.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address; forms of ids, addresses and page tokens; JSON with long numbers kept; instants and days |
+| `errors.ts` | `errorOf`, the closed list `CODES`, `readAnswer` |
+| `accounts.ts`, `account-of.ts` | `accounts`, `readAccounts`, `facts`, `readFacts`; `accountOf` |
+| `post.ts` | `prepare`, `readPrepare`, `publish`, `readPublish` |
+| `look.ts`, `change.ts` | `look`, `readLook`; `edit`, `remove` |
+
+**Ids.** An account is `accounts/<id>` (`parentExternalId`), a place `locations/<id>` (`externalId`, never with the
+account in front: a place can be reached through two accounts), a post Google's `name`,
+`accounts/<id>/locations/<id>/localPosts/<id>`. The address of a post is built from the channel's own two ids and the
+last part of the post's id; a post of another place throws a `TypeError`.
+
+**The calls.**
+
+- **Accounts.** `accounts(page)` walks two levels: the accounts (20 a page), then the places of each (100 a page).
+  `page` is a JSON step that is read strictly. A place without `metadata.hasVoiceOfMerchant: true` is listed with
+  `blocked: 'not_verified'`. One entry that cannot be read (also a place without a title) makes the whole answer
+  `unclear`. Whether a place shared with a person as a manager is in the list, no page says.
+- **One place by its name** (`facts`, `readFacts`). Its answer proves that this sign-in reads this place now, and no
+  more: not that a post may go there, not that the stored account is still right (none stands in the address), and it is
+  the same for an unverified place. A 404 (`not_found`) says "not there now, for this project", not that the place is
+  gone: call it missing only when the whole list of its account, read to its end, does not name it either.
+- **A post** (`publish`): one `POST`, `STANDARD`, `OFFER` or `EVENT`, with a button (`learn_more`, `book`, `call`), at
+  most one picture by address, and whole days for an offer or event. Google has no draft and no request id, so `prepare`
+  returns null and only throws what `publish` would throw. `readPublish`: a public state is `published`; every other
+  named post is `accepted` with its id; a readable 404 is `refused`, `place_gone`.
+- **A look** (`look`, `readLook`): by id once it is known, else page by page through the list of the place (100 a page),
+  to its end, for no page names the order. By id only the post asked for, with a known state, is an answer.
+- **A change** (`edit`): `PATCH` with `updateMask=summary`; only the text. **A removal** (`remove`): `DELETE`. Both have
+  no reader: `errorOf(r, sent)` calls a change done only when the answer names the post and the new words, a removal only
+  when the answer is exactly `{}`.
+
+**States.** `LIVE` and `RECURRING` are published; `PROCESSING` and `SCHEDULED` are `not_yet`; `REJECTED` is refused
+(`rejected`). An unknown or missing state is `unclear` in a look by id and `working` in a candidate of a list: never
+published, and it hides no other post. A candidate is `ours: null`, for Google names no app.
+
+**Errors.** `errorOf` is asked first by every reader. Of all statuses 200 alone is a success. A 4xx is believed only
+when its body is JSON that repeats the status in `error.code` and names a word of this table:
+
+| Answer | Class, code |
+| --- | --- |
+| 401 `UNAUTHENTICATED` | `sign_in`, `signed_out` (also a token that has merely run out) |
+| 403 `PERMISSION_DENIED` | `refused`, `no_right` |
+| 403 or 429 with one of the two words and `quota_limit_value` `"0"` in the details | `refused`, `not_approved` (an assumption: no page shows that member) |
+| 404 `NOT_FOUND` | `not_found`, `gone` (`refused`, `place_gone` from `readPublish`) |
+| 429 `RESOURCE_EXHAUSTED` | `later`, `rate`; a header `retry-after` of 1 s to 24 h is taken (our choice) |
+| 400 `INVALID_ARGUMENT`, `FAILED_PRECONDITION` | `refused`, `invalid` |
+
+Everything else is `unclear` (`unknown` or `unreadable`): 408, 409, every 5xx, another 2xx or 3xx, a 200 with an `error`
+member or a broken body. So little is believed because Google knows no key against doubling: an answer read as "nothing
+was done" leads to a second post, and one read as "done" or "gone" leaves a post standing that nobody looks for. No
+message or other text of Google or of the customer goes into an error. In answer to a look, `refused` and `not_found`
+say nothing about the sending before it. A 404 to a removal is booked as removed only after a look by the list of the
+place answered to its end without the post. A `sent` that is no request of the wire is never done and never
+`not_found`.
+
+**Whose place** (`accountOf`): `locations/<id>` read from the address alone, compared as raw text; null for the two
+lists of accounts and places, for an upload and for any other address; a `TypeError` when `account` of the request names
+another place. **The account in an address is compared by nobody.** A wrong account beside the right place passes, so
+`parentExternalId` is stored from Google's own list and never taken from a caller.
+
+**What the wire refuses to build** (a `TypeError` with fixed words; nothing was sent): an unknown or blank option, or one
+that does not belong to the topic; the button `call` with a link; `learn_more` or `book` without a link; an offer with a
+link or a button; an offer or event without heading and both days, with a last day before the first, or that is over
+everywhere (36 hours after the last day began in UTC); more than one picture, a video, a lost picture; an address that
+is no plain `https` address or is too long (link and `redeem_at` 2,048, picture 8,000); missing text or language; an
+account without a place and its account; a look, change or removal of a post of another place; a page token that is no
+step.
+
+**What the caller must do himself.**
+
+- Put the link code of an offer into the option `redeem_at` (an offer has no `link`); without it only the text finds the
+  post.
+- Treat a `TypeError` of `prepare` or `publish` as "refused, nothing sent". `publish` can throw where `prepare` did not,
+  because `now` moved on.
+- After a 401 renew the token once before the sign-in counts as lost; after `later` without a wait use an own pause.
+- Never send again while the post may stand: a candidate that is `working` or `refused` and holds our code is ours.
+  `{}` to a look is `unclear`, also from a place without a post: tell a person.
+- Stop the walk of accounts and the list of posts after a fixed number of steps (tokens can go round in a ring).
+- Look after a change. Compare posts by place and last id: a place can move, and then one post has two names.
+
+**Recorded answers.** For each of the 11 forms (`accounts`, `places`, `place`, `post.standard`, `post.call`,
+`post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`) a folder of `test/recorded/` holds the request,
+the good answers and the errors, each with `page`, `read` and `confirmed`; `test/recorded.test.ts` runs them
+(`pnpm test packages/posts-wire-google`). They are written from the pages, not recorded from Google. **To correct one
+fact** after Google's pages or the live check were read: first `docs/research/posting-google.md`, then the recorded file
+(it says of page, day and `confirmed` what its section, or for an error its row of `## Errors`, says), see the test fail,
+then the code, then the rule file `packages/posts/src/rules/google_business.json` where the fact is also a rule.
+
+**Live check.** `tools/posts/live-google.mjs` asks the open questions on a place of our own
+(`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Google.
