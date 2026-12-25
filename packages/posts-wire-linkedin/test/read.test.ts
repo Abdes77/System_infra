@@ -11,7 +11,7 @@ import {
   videoUrn,
 } from '../src/ids.ts';
 import { hasHalfCharacter, readJson, wellFormed } from '../src/json.ts';
-import { at, pageOf, textOf, wholeOf } from '../src/read.ts';
+import { at, countOf, pageOf, textOf, wholeOf } from '../src/read.ts';
 import { instantOf, linkedInInstant, msOf } from '../src/time.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -337,6 +337,28 @@ describe('wholeOf', () => {
   ])('null for %j', (value) => {
     expect(wholeOf(value)).toBeNull();
   });
+});
+
+describe('countOf', () => {
+  it.each([
+    [10, 10],
+    [1, 1],
+    [50, 50],
+    ['10', 10],
+    [51, 50],
+    [0, 50],
+    [-10, 50],
+    [1.5, 50],
+    ['ten', 50],
+    [null, 50],
+  ])('a page of %j, asked for 50, has %d', (count, expected) => {
+    expect(countOf({ elements: [], paging: { count } }, 50)).toBe(expected);
+  });
+
+  it.each([{}, { paging: {} }, { paging: 'x' }, { count: 10 }, null, undefined])(
+    'a page that says nothing of it, %j, has what was asked for',
+    (json) => expect(countOf(json, 50)).toBe(50),
+  );
 });
 
 describe('pageOf', () => {

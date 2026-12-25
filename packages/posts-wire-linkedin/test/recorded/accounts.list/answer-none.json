@@ -1,0 +1,22 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page does not show the answer for a person without a role.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  "value": {
+    "items": [],
+    "next": null
+  }
+}

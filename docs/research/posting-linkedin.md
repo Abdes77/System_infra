@@ -1279,7 +1279,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Read: 2026-12-24
 - Confirmed: no
 - Not confirmed: no page shows `shares` and `ugcPosts` in one request, nor the form `ugcPosts=List(...)`.
-- Careful behaviour: a read only. If refused, an error, never zeros; a missing post counts as 0 only after a readable success.
+- Careful behaviour: a read only. If refused, an error, never zeros; a missing post is not known, not 0: what such a request leaves out no page says.
 - Live check: figures_ugc_list, figures_both_lists, figures_more_than_ten
 
 ### comments.list

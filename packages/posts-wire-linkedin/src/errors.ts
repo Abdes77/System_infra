@@ -25,6 +25,9 @@ export const CODES = [
   'strange_answer',
   'strange_address',
   'not_published',
+  // Of an account that is told and cannot be used (`FoundAccount.blocked`), never of an answer.
+  'role_missing',
+  'not_available',
 ] as const;
 export type ErrorCode = (typeof CODES)[number];
 
@@ -46,7 +49,9 @@ export type About =
   | 'read';
 
 /** An address of the API: its path and, behind the `?`, its query. */
-const ADDRESS = new RegExp(`^https://${HOST.replaceAll('.', '\\.')}/([^?#]*)(?:\\?([^#]*))?$`);
+export const ADDRESS = new RegExp(
+  `^https://${HOST.replaceAll('.', '\\.')}/([^?#]*)(?:\\?([^#]*))?$`,
+);
 
 /** The value of one member of a query, as it is written; null when it stands there not exactly once. */
 function memberOf(query: string, name: string): string | null {

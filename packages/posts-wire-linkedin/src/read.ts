@@ -24,8 +24,17 @@ export function wholeOf(x: unknown): number | null {
 }
 
 /**
- * The entries of a list and the `start` of its next page; null when there is no list. `start` and `count`
- * are those of the question. LinkedIn may give fewer entries than asked for, so its link `next` decides;
+ * How many entries a page was made for, the `count` of `pageOf`: what LinkedIn says itself, for no page
+ * promises that it keeps to the number `asked`. A start counted too far leaves rows out in silence.
+ */
+export function countOf(json: unknown, asked: number): number {
+  const count = wholeOf(at(json, 'paging', 'count'));
+  return count !== null && count >= 1 && count <= asked ? count : asked;
+}
+
+/**
+ * The entries of a list and the `start` of its next page; null when there is no list. `start` is that
+ * of the question, `count` the one `countOf` tells. LinkedIn may give fewer entries than asked for, so its link `next` decides;
  * a full page that names no links at all is asked on. The address in the link is never read.
  */
 export function pageOf(

@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Put together: the table of errors has 404 with \"Organization xxxx is inactive\", the batch of /rest/organizations an entry in \"errors\" for a 403.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {},
+      "statuses": {
+        "1000001": 404
+      },
+      "errors": {
+        "1000001": {
+          "message": "Organization 1000001 is inactive",
+          "status": 404
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "not_found",
+    "code": "gone",
+    "retryAfterMs": null
+  }
+}

@@ -1,7 +1,4 @@
 [
-  "accounts.list",
-  "accounts.names",
-  "accounts.facts",
   "image.start",
   "image.upload",
   "image.status",
@@ -20,9 +17,6 @@
   "remove",
   "comments.notice",
   "notices.list",
-  "figures.shares",
-  "figures.ugc",
-  "figures.both",
   "comments.list",
   "comments.under",
   "comments.one",

@@ -1,0 +1,80 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page says in words that posts without actions are left out; no sample has an empty list.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [],
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      }
+    }
+  },
+  "value": [
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "shown",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "reached",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "clicks",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "reactions",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "comments",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "shares",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "shown",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "reached",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "clicks",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "reactions",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "comments",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "shares",
+      "value": 0
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page names 429; its sample of a body is of 401.",
+  "answer": {
+    "status": 429,
+    "headers": {},
+    "body": {
+      "message": "Resource level throttle limit for calls to this resource is reached.",
+      "serviceErrorCode": 101,
+      "status": 429
+    }
+  },
+  "error": {
+    "class": "later",
+    "code": "rate",
+    "retryAfterMs": null
+  }
+}

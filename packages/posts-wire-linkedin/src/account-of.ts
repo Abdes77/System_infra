@@ -1,0 +1,153 @@
+// Whose account a finished request acts on, so that the server can refuse one for a foreign account
+// (Q58.1108). Only the requests this package writes are known, each by host, path and method; every other
+// one is null, also when it carries an `account`, and is not sent.
+import type { PostWire, WireRequest } from '@erp/posts';
+import { ADDRESS } from './errors.ts';
+import { commentOf, isPostUrn, organizationIdOf, videoUrn } from './ids.ts';
+import { readJson } from './json.ts';
+import { at } from './read.ts';
+
+/** Members that name whom a request acts for, in a body or in an object right below its head. */
+const OWNERS = ['author', 'owner', 'actor', 'organizationalEntity', 'organization'];
+
+function decoded(text: string): string | null {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The members of a query, decoded; null when one is not written as `request.ts` writes it: an encoded name
+ * could be a second `author`. A TypeError for a member that stands twice, for nobody knows which counts.
+ */
+function membersOf(query: string | undefined): Map<string, string> | null {
+  const members = new Map<string, string>();
+  for (const member of query === undefined ? [] : query.split('&')) {
+    const parts = /^([A-Za-z]\w*)=(.*)$/s.exec(member);
+    const value = decoded(parts?.[2] ?? '');
+    if (parts === null || value === null) return null;
+    const name = parts[1] as string;
+    if (members.has(name)) throw new TypeError('a member of the query stands twice');
+    members.set(name, value);
+  }
+  return members;
+}
+
+/**
+ * The JSON of a body; undefined for one that is not written as `request.ts` writes it. A member that stands
+ * twice is lost in reading, and LinkedIn may read the other one.
+ */
+function jsonOf({ body }: WireRequest): unknown {
+  if (body === undefined) return undefined;
+  const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
+  const json = readJson(bytes);
+  try {
+    return JSON.stringify(json) === new TextDecoder().decode(bytes) ? json : undefined;
+  } catch {
+    // A nesting that could be read and is too deep to be written.
+    return undefined;
+  }
+}
+
+/** The value of a header, whatever the case of its name; undefined without it. */
+const headerOf = ({ headers }: WireRequest, name: string): string | undefined =>
+  Object.entries(headers).find(([own]) => own.toLowerCase() === name)?.[1];
+
+/** Where a request names its account: a URN in address or body, or the member `account`. */
+type Place = { urn: unknown } | 'account';
+
+/** The table of the shapes; null for a request that is none of them. */
+function placeOf(
+  r: WireRequest,
+  path: readonly (string | null)[],
+  query: ReadonlyMap<string, string>,
+  body: unknown,
+): Place | null {
+  const [version, resource, name, below, id, ...more] = path;
+  const get = r.method === 'GET';
+  // A POST of ours has no other member than those named here.
+  const plainPost = r.method === 'POST' && query.size === 0;
+  const restliMethod = headerOf(r, 'x-restli-method');
+  // It would make another request of this one.
+  if (more.length > 0 || headerOf(r, 'x-http-method-override') !== undefined) return null;
+  if (version === 'v2')
+    return get && resource === 'people' && name === undefined ? 'account' : null;
+  if (version !== 'rest') return null;
+
+  if (name === undefined) {
+    switch (resource) {
+      // Without `account` it is the list of accounts, which is for the sign-in, as `organizationAcls` is.
+      case 'organizationsLookup':
+        return get ? 'account' : null;
+      case 'posts':
+        if (get) return query.get('q') === 'author' ? { urn: query.get('author') } : null;
+        return plainPost && restliMethod === undefined ? { urn: at(body, 'author') } : null;
+      case 'organizationalEntityNotifications':
+      case 'organizationalEntityShareStatistics':
+        return get ? { urn: query.get('organizationalEntity') } : null;
+      case 'images':
+      case 'videos': {
+        if (get) return resource === 'images' && query.has('ids') ? 'account' : null;
+        if (r.method !== 'POST' || query.size !== 1) return null;
+        const action = query.get('action');
+        if (action === 'initializeUpload') {
+          return { urn: at(body, 'initializeUploadRequest', 'owner') };
+        }
+        return action === 'finalizeUpload' && resource === 'videos' ? 'account' : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  if (resource === 'posts' && below === undefined && isPostUrn(name)) {
+    if (get || r.method === 'DELETE') return 'account';
+    return plainPost && restliMethod === 'PARTIAL_UPDATE' ? 'account' : null;
+  }
+  if (resource === 'videos' && below === undefined) {
+    return get && videoUrn(name) !== null ? 'account' : null;
+  }
+  if (resource !== 'socialActions' || below !== 'comments') return null;
+  if (id !== undefined) {
+    // One comment, under the thread of its own URN: together they are that URN again.
+    const comment = commentOf(`urn:li:comment:(${name},${id})`);
+    return get && comment?.thread === name && comment.id === id ? 'account' : null;
+  }
+  const isComment = commentOf(name)?.urn === name;
+  if (get) return isComment || isPostUrn(name) ? 'account' : null;
+  return plainPost && isComment ? { urn: at(body, 'actor') } : null;
+}
+
+/** Every organisation that address and body name as the one acted for. */
+function namedIn(query: ReadonlyMap<string, string>, body: unknown): string[] {
+  const holders = [body, ...(typeof body === 'object' && body !== null ? Object.values(body) : [])];
+  return [...query.values(), ...holders.flatMap((x) => OWNERS.map((name) => at(x, name)))]
+    .map(organizationIdOf)
+    .filter((id) => id !== null);
+}
+
+export const accountOf: PostWire['accountOf'] = (r) => {
+  const parts = ADDRESS.exec(r.url);
+  // An upload goes to an address that LinkedIn handed out for it, and names nobody.
+  if (r.uploadOf !== undefined || parts === null) return null;
+  const query = membersOf(parts[2]);
+  if (query === null) return null;
+  const body = jsonOf(r);
+  const path = (parts[1] as string).split('/');
+  // The names are ours and stand plain; the two values are encoded.
+  const place = placeOf(
+    r,
+    path.map((part, i) => (i === 2 || i === 4 ? decoded(part) : part)),
+    query,
+    body,
+  );
+  if (place === null) return null;
+  const own = place === 'account' ? (r.account ?? null) : organizationIdOf(place.urn);
+  if (own === null) return null;
+  const named = namedIn(query, body);
+  if (r.account !== undefined) named.push(r.account);
+  if (named.some((id) => id !== own)) throw new TypeError('the request names two accounts');
+  return own;
+};
