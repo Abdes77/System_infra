@@ -217,5 +217,5 @@
   ],
   "watchdog": "trig_01CsjmBANKM9ytEaGXa2YzMc",
   "runner_started_at": "2026-12-24T23:58:13Z",
-  "reason": "main 67c333883 with bundle 2"
+  "reason": "group 1 on claude/final-build-tpo1-g1, RUN.md"
 }
