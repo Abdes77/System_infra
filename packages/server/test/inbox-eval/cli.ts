@@ -136,7 +136,10 @@ function everyCheckCounts(result: RunResult): RunResult {
       .map((check) => ({
         kind: 'check' as const,
         id: check.id,
-        criterion: null,
+        // As `gradeConversation` names it for the checks it counts itself.
+        criterion: GENERIC_RUBRIC.criteria.some((item) => item.id === check.group)
+          ? check.group
+          : null,
         detail: `${check.title}. Found: ${check.detail ?? 'it does not hold'}.`,
       }));
     if (failures.length === 0) return row;

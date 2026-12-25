@@ -663,6 +663,12 @@ describe('a stand-in run of inbox.leads with a wrong result', () => {
     const { verdict, summary } = await readRunFile(`${base}.run.json`);
     expect(verdict?.exitCode).toBe(1);
     expect(summary.failedChecks.map((item) => item.id)).toContain(check);
+    // Filed under the criterion of the check, as the library files a check it counts itself.
+    const { transcripts } = await readTranscriptsFile(`${base}.run.transcripts.json`);
+    const failures = transcripts.find((file) => file.scenarioId === WRONG)?.row.grade.failures;
+    expect(failures).toContainEqual(
+      expect.objectContaining({ kind: 'check', id: check, criterion: 'helpfulness' }),
+    );
     expect(summary.failed).toBeGreaterThan(0);
     expect(readFileSync(`${base}.run.md`, 'utf8')).toContain('FAILED');
     const report = JSON.parse(readFileSync(`${base}.json`, 'utf8')) as EvalReport;

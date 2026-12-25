@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:43:07Z",
   "runner": "016RdqYk63yCG3QakfXSwUQs",
   "lean": true,
-  "current": {
-    "id": "TEVL2S07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "410d9bded622e31c8299090017b2ca3aeb40b3a8",
-    "issued": false,
-    "issued_at": "2026-12-25T08:25:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TEVL2S01": {
       "status": "done",
@@ -108,8 +99,12 @@
       "review": "applied"
     },
     "TEVL2S07b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:40:31Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -129,5 +124,6 @@
   ],
   "watchdog": "trig_011KcgedAFLmPHMFhjWfGixf",
   "runner_started_at": "2026-12-22T21:43:09Z",
-  "taken_over_at": "2026-12-24T23:14:43Z"
+  "taken_over_at": "2026-12-24T23:14:43Z",
+  "reason": "paused"
 }
