@@ -1,8 +1,10 @@
-# Hand-over of TAB6 (25 December 2026, after TAB6S05a)
+# Hand-over of TAB6 (25 December 2026, first milestone done)
 
-Read autobuild/steps/TAB6-session.md first. Next command: `node autobuild/ab.mjs start` (while the run is paused: finish what autobuild/PAUSED.md names, then `resume`, `next`).
+Read autobuild/steps/TAB6-session.md first.
 
-- Done, gated and pushed: TAB6S01a, S03a, S04a, S02 (each reviewed) and S05a (its review is the one of TAB6S11).
-- In the pause after S05a: `origin/main` 6dac108cf is merged (5025458ec: full verify exit 0 in 3594 s; read independently, safe; `pnpm kpi:billing` on it is owed at the closing merge); then TAB6S09a, then TAB6S11, then the stop before TAB6S10 (TAB6-session.md, 2).
-- Second readings (Fable, high): S03a in autobuild/reports/TAB6S03a.fable.md (it is Part 1 of .tmp/fable/TAB6S05a.md; copy it back if the container is new), S02 in autobuild/reports/TAB6S02.fable.md (working copy .tmp/fable/TAB6S02.md). S05a in autobuild/reports/TAB6S05a.fable.md, which holds both parts (working copy .tmp/fable/TAB6S05a.md). Later Fable readings: only S10 and S05b, one each (orders 871 to 877).
-- TAB6S11's brief already asks for the repairs of the readings of S03a, S02 and S05a.
+- Done, reviewed, gated and pushed: TAB6S01a, S03a, S04a, S02, S05a, S09a, S11 (7 of 17). S05a's review is the one of S11.
+- **The stop before TAB6S10** (TAB6-session.md, 2): at every check-in only `node autobuild/steps/tab6-needs.mjs remote`. While it exits 1, nothing else; when it exits 0: `node autobuild/ab.mjs resume`, then `next`.
+- The briefs hold the `Plan changes needed:` of TAB6S11 (TAB6-common.md, S05b, S06, S09b).
+- `origin/main` 6dac108cf is merged (5025458ec, read independently). `pnpm kpi:billing` and the browser suites are owed at the closing merge.
+- Second readings: autobuild/reports/{TAB6S03a,TAB6S02,TAB6S05a}.fable.md, repaired in S11. Later Fable reviews: only S10 and S05b, one each, under 70 % (orders 871 to 877).
+- For the chain session: four functions of TAB1 (`experiments_open`, `experiment_unit_note`, `experiment_index_put`, `experiment_off`, migration 4303) have no row in docs/THREAT_MODEL.md.

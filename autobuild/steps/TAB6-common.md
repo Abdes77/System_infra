@@ -44,6 +44,10 @@ export interface TextContent {
   builtIn?: string;    // check sum of the group's built-in words at the time (sha256, 64 hex characters);
                        // version `a` must have it, a version a model wrote has none
 }
+
+// What `textApply` gives and takes as `before` and `after` (built in TAB6S11): `at` is `updated_at`
+// of the pointer row, so that `undo` takes back only the change it is given; without it: `invalid`.
+interface Pointer { versionId: string | null; at: string }
 ```
 
 - **Groups**: `mail.trial_ending` = the six keys `billingMail.trial_ending.{subject,preview,heading,intro,deadline,action}`; `mail.payment_failed` = the same six of `billingMail.payment_failed`. The spec: "A key outside a group can never be tested. **Never in a group:** codes to sign in, security notices, notices of staff access, closing notices, terms, and the sentence that says why somebody gets the mail" (that is `billingMail.note`). `billingMail.{button,linkHint,noLink,closedNoLink}` are in no group either.
