@@ -12,6 +12,8 @@ export const AI_TASKS = [
   'builder.propose',
   'knowledge.playbook',
   'intake.map',
+  'assistant',
+  'assistant.permit',
 ] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
@@ -36,6 +38,10 @@ export const AI_TASK_SETTINGS: Record<AiTask, AiTaskSettings> = {
   'knowledge.playbook': { model: 'default', effort: 'high', maxOutputTokens: 16_000 },
   // Intake mapping (TIMPA, Q40.60): up to 12 columns with transforms; thinking counts in the limit.
   'intake.map': { model: 'default', effort: 'high', maxOutputTokens: 8192 },
+  // The assistant (TAS1): what a step of 20 seconds can write, thinking included; more would be lost.
+  assistant: { model: 'default', effort: 'high', maxOutputTokens: 2000 },
+  // The assistant's check whether the user's own words permit an action (TAS1): a short verdict.
+  'assistant.permit': { model: 'default', effort: 'high', maxOutputTokens: 600 },
 };
 
 const overrideRow = z.strictObject({

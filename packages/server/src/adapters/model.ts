@@ -46,6 +46,11 @@
 // gives each step as a `ModelTurn` with the prompt it was sent to `onStep` and to the test step
 // listener, and its stand-in is the same replay as `askModel`'s (`scriptedStep`, `mockTurn`), tool
 // calls included, read from the SDK's prompt. Without a task it is unchanged.
+//
+// The assistant's turns (TAS1S02a) need more of the SDK's loop, each an option that sends nothing when
+// absent: a time per step, tools of a step one after another, an asynchronous `stopWhen`, a refusal
+// given back instead of run again, a run that begins on the fallback model, and the prompt of a step
+// that was cut off. `isTimeout` tells a time limit from every other end.
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -522,6 +527,23 @@ function providerFailure(error: unknown): unknown {
 }
 
 /**
+ * Whether a call ended at a time limit: `stepTimeoutMs` or `timeoutMs`, as the `DOMException` named
+ * `TimeoutError` or as the `cause` of what the AI SDK throws. A caller's own abort, a
+ * `ModelUnavailableError` and every other error are none; a caller's signal that is itself
+ * `AbortSignal.timeout` cannot be told from a limit and is one.
+ */
+export function isTimeout(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let at = error;
+  while (at instanceof Error && !(at instanceof ModelUnavailableError) && !seen.has(at)) {
+    if (at instanceof DOMException && at.name === 'TimeoutError') return true;
+    seen.add(at);
+    at = at.cause;
+  }
+  return false;
+}
+
+/**
  * A structured turn the model declined after writing some text. The AI SDK parses any text of a
  * reply that did not end in tool calls, so such a refusal rejects with `NoObjectGeneratedError`
  * (finish reason `content-filter`, which the Anthropic and Bedrock providers give only for stop
@@ -733,9 +755,9 @@ function liveMode(): boolean {
  * The model a declined turn is asked of once more: `AI_FALLBACK_MODEL` on the default route,
  * `AI_BEDROCK_FALLBACK_MODEL` on eu (so the fallback stays on Bedrock; `AI_FALLBACK_MODEL` never
  * serves eu). Not the API's server-side `fallbacks`: Bedrock has none, and one rule serves both
- * routes.
+ * routes. Undefined when the route has none: `runModelSteps` with `attempt: 'fallback'` refuses then.
  */
-function fallbackModel(route: AiRoute): string | undefined {
+export function fallbackModel(route: AiRoute): string | undefined {
   const model =
     route === 'eu' ? process.env.AI_BEDROCK_FALLBACK_MODEL : process.env.AI_FALLBACK_MODEL;
   return model || undefined;
@@ -869,8 +891,11 @@ export interface ModelStepsInput {
   tools: ToolSet | (() => ToolSet);
   /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
   maxSteps: number;
-  /** Checked after each step that called tools, besides `maxSteps`: true ends the run. */
-  stopWhen?: () => boolean;
+  /**
+   * Checked after each step that called tools, besides `maxSteps`: true ends the run. A promise is
+   * waited for before the next request.
+   */
+  stopWhen?: () => boolean | Promise<boolean>;
   /** Replaces `LAST_STEP_NOTE` in the instructions of the last step. */
   lastStepNote?: string;
   /** Called after each step with the step as a turn (its own usage) and the prompt it was sent. */
@@ -885,6 +910,33 @@ export interface ModelStepsInput {
   signal?: AbortSignal;
   /** Bounds the whole turn, a fallback run included. */
   timeoutMs?: number;
+  /**
+   * The most time one step may take, in the first and in the fallback run: the request, the SDK's
+   * retries with their waits and the tools of the step. A step over it ends the run with an error
+   * `isTimeout` knows. It does not stop a running tool: the SDK waits for it, and a `stopWhen` that
+   * is true then still ends the run without an error. No limit per step when absent.
+   */
+  stepTimeoutMs?: number;
+  /** How many tools of one step may run beside each other (1: in their order); all when absent. */
+  toolCallConcurrency?: number;
+  /**
+   * What a refusal does in a run with a task: `fallback` (when absent) runs once more from the start
+   * on the route's fallback model; `return` gives the result back with `stop: 'refusal'`, for a run
+   * whose tools have saved something and must not run twice.
+   */
+  onRefusal?: 'fallback' | 'return';
+  /**
+   * The model a run with a task begins on: the task's (`primary`, when absent) or the route's
+   * fallback model, which is then the only one asked. Without a task, or on a route without a
+   * fallback model (`fallbackModel`), `fallback` is `ModelUnavailableError('route')`.
+   */
+  attempt?: Attempt;
+  /**
+   * Called once with the prompt of the step under way when the run ends by an error: such a step
+   * never reaches `onStep`, so its tokens are in no usage. Not called when no step was under way (no
+   * model to ask, or a time limit noticed after the step had reached `onStep`).
+   */
+  onCutStep?: (prompt: StepPrompt) => void;
   /** As `askModel`: retries of the AI SDK on a failed call; the SDK's default when absent. */
   maxRetries?: number;
   /** Tokens spent so far, added to after every step, so a failed call still reports them. */
@@ -1175,6 +1227,23 @@ function stepTurn(step: StepsStep): ModelTurn {
 }
 
 /**
+ * The error of a run with `stepTimeoutMs`, as the time limit when one ended it. The SDK throws the
+ * limit itself except while it waits before a retry: there any abort is one bare `AbortError`, which
+ * reads like the caller's own. When no signal of the caller is aborted it was a limit.
+ */
+function limitOf(
+  error: unknown,
+  input: ModelStepsInput,
+  deadline: AbortSignal | undefined,
+): unknown {
+  if (input.stepTimeoutMs === undefined) return error;
+  if (!(error instanceof DOMException) || error.name !== 'AbortError') return error;
+  if (input.abortSignal?.aborted || input.signal?.aborted) return error;
+  if (deadline?.aborted) return deadline.reason;
+  return new DOMException(`Step timeout of ${input.stepTimeoutMs}ms exceeded`, 'TimeoutError');
+}
+
+/**
  * One `generateText` run of `runModelSteps`: the SDK's loop, tool calls and retries, at most
  * `maxSteps` steps. With a task, a failure of the provider is `ModelUnavailableError('provider')`
  * carrying the usage of `before` (a declined first run) and of the steps this run spent.
@@ -1199,7 +1268,9 @@ async function stepsRun(
   try {
     const model = await stepsModel(route, tasked ? { settings, attempt } : undefined);
     const tools = typeof input.tools === 'function' ? input.tools() : input.tools;
-    const stopWhen = input.stopWhen;
+    const { stopWhen, onCutStep } = input;
+    const promptOf = (stepNumber: number): StepPrompt =>
+      prompts[stepNumber] ?? { system: input.system, messages: [...input.messages] };
     const result = await generateText({
       model,
       instructions: instructions(input.system),
@@ -1217,6 +1288,11 @@ async function stepsRun(
         ...(deadline ? { deadline } : {}),
       }),
       ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
+      ...(input.stepTimeoutMs === undefined ? {} : { timeout: { stepMs: input.stepTimeoutMs } }),
+      ...(input.toolCallConcurrency === undefined
+        ? {}
+        : { toolCallConcurrency: input.toolCallConcurrency }),
+      ...(onCutStep ? { onStepError: (step) => onCutStep(promptOf(step.stepNumber)) } : {}),
       prepareStep: ({ stepNumber, messages }) => {
         const last = stepNumber >= input.maxSteps - 1;
         prompts[stepNumber] = { system: last ? lastSystem : input.system, messages: [...messages] };
@@ -1226,10 +1302,7 @@ async function stepsRun(
         const turn = stepTurn(step);
         turns.push(turn);
         spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
-        const prompt = prompts[step.stepNumber] ?? {
-          system: input.system,
-          messages: [...input.messages],
-        };
+        const prompt = promptOf(step.stepNumber);
         input.onStep?.(turn, prompt);
         stepListener?.(turn, prompt, input.task);
       },
@@ -1247,7 +1320,8 @@ async function stepsRun(
       usage,
       stop: lastTurn?.stop ?? 'end',
     };
-  } catch (error) {
+  } catch (thrown) {
+    const error = limitOf(thrown, input, deadline);
     if (!tasked) throw error;
     const failure = providerFailure(error);
     if (failure instanceof ModelUnavailableError) {
@@ -1267,17 +1341,25 @@ async function stepsRun(
  * One model turn of several steps: the SDK's loop, tool calls and retries, at most `maxSteps`. With
  * a task, a run whose last step the model declined runs once more from the start on the route's
  * fallback model when it has one (`fallbackModel`, as `runTurn`), with a fresh tools object from
- * the factory; the usage of both runs is counted, the rest is the fallback run's.
+ * the factory; the usage of both runs is counted, the rest is the fallback run's. `onRefusal:
+ * 'return'` leaves that second run out, `attempt: 'fallback'` the first.
  */
 export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsResult> {
   const route = input.route ?? 'default';
   // `timeoutMs` bounds the whole turn, a fallback run included.
   const deadline = input.timeoutMs === undefined ? undefined : AbortSignal.timeout(input.timeoutMs);
-  if (input.task === undefined) return stepsRun(input, route, 'primary', deadline, NO_USAGE);
+  const attempt = input.attempt ?? 'primary';
   // Read before any request, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
   turnSettings(input.task);
-  const first = await stepsRun(input, route, 'primary', deadline, NO_USAGE);
-  if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
+  // Never the primary model in the place of the fallback the caller asked for.
+  if (attempt === 'fallback' && (input.task === undefined || !fallbackModel(route))) {
+    throw new ModelUnavailableError('route', 'model: there is no fallback model to begin on');
+  }
+  const first = await stepsRun(input, route, attempt, deadline, NO_USAGE);
+  if (input.task === undefined || attempt === 'fallback') return first;
+  if (first.stop !== 'refusal' || input.onRefusal === 'return' || !fallbackModel(route)) {
+    return first;
+  }
   const second = await stepsRun(input, route, 'fallback', deadline, first.usage);
   const usage = addUsage(first.usage, second.usage);
   return { ...second, usage, tokens: usage.input + usage.output };

@@ -26,6 +26,8 @@ describe('the task settings', () => {
       'builder.propose',
       'knowledge.playbook',
       'intake.map',
+      'assistant',
+      'assistant.permit',
     ]);
     expect(AI_TASK_SETTINGS.chat).toEqual({
       model: 'default',
@@ -85,6 +87,26 @@ describe('the task settings', () => {
       maxOutputTokens: 8192,
     });
     expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
+  });
+
+  it('give assistant 2000 and assistant.permit 600 output tokens on the default model at high effort (TAS1S02a)', () => {
+    expect(AI_TASK_SETTINGS.assistant).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 2000,
+    });
+    expect(AI_TASK_SETTINGS['assistant.permit']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 600,
+    });
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"assistant.permit":{"effort":"medium"}}');
+    expect(taskSettings('assistant.permit')).toEqual({
+      model: 'default',
+      effort: 'medium',
+      maxOutputTokens: 600,
+    });
+    expect(taskSettings('assistant')).toEqual(AI_TASK_SETTINGS.assistant);
   });
 
   it('merge the task entry of AI_TASK_OVERRIDES over the row, field by field', () => {
