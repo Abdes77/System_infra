@@ -15,3 +15,5 @@ Not read: the insides of the two sources, `intake-propose.ts`, most of `intake-s
 Found by the local tests of the join, not by the reading: `packages/server/test/assistant/parity.test.ts` knew no form for the id kind `intakeObjectKey` (the key of a staged table), so the whole file could not start. The form is added; nothing it compares is changed.
 
 Found by GitHub on 113479728 (`tests (4)`): `recordTables()` gave the typed tables in the order of `TENANT_TABLES`, where main's invoice tables stand after `rt_sample`; the test compares by name. The code sorts them now; the test is unchanged. The tables were the right ones before, too.
+
+Main 978601735 brought a third list of sign-in connectors (`oauth_vendor_away`) to `fleet/alert-rules.test.ts`; it names `airtable_signin` and `jobber` now, in the registry's order, as the two before it.
