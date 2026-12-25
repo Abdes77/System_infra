@@ -231,7 +231,7 @@ export function usageBefore(error: unknown): ModelUsage | undefined {
  * and stays an error that staff see.
  */
 const TOO_LARGE =
-  /\b(prompt is too long|input is too long|exceeds? (the )?context (limit|window|length))\b/i;
+  /(?<![\w.])(prompt is too long|input is too long for (the )?requested model|exceeds? (the )?context (limit|window|length))\b/i;
 
 /**
  * Why the provider refused a request for what it is, so that the same request would fail again:
