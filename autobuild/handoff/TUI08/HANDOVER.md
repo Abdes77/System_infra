@@ -10,10 +10,10 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   Later repairs: `TUI08-{chain-f-money,debt-settled,fixed-dates,signup-plan,second-reading-*,signin-repairs,ended,reopen,merge}.review.md`.
 - **Not done:** S16b (main has no shell registry: nothing to change; the three lines for it are in `shell-lines.md` beside this file), S16c (pictures of every screen), S17 (acceptance:
   only the verify and K1 below). S18 (documents) is written; its gate has not run. Commit e6aefe5a1 says "S06 to S16c"; right is S06 to S16.
-- The full verify runs since 03:23 on 33c48b7f0 (code). Its result comes in the next commit of this folder; no line here means: not known to be green.
+- `pnpm verify` on 33c48b7f0 (the code of this head): exit 1 in 4,736 s: 112,741 passed, 2 failed, 63 skipped; typecheck, lint and check ok. Both reds are one time limit in a file this track does not touch, `packages/ads-text/test/hardening.test.ts` ("100,000 characters within 200 ms": 212 and 233 ms). Repeated alone: 16 of 18 runs green here (12 of them that block alone), 17 of 18 on plain main f4948a84c (its red: 203 ms). The package imports nothing this track changed. **So there is no true `exit 0` yet**.
 
 ## Owed
-1. A green `pnpm verify` on 33c48b7f0 or later (log `.tmp/TUI08-shared-verifyF2.log`, only on this session's machine). K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 3,920 cases, tables 130 of 130, procedures 307 of 307, jobs 69 of 69.
+1. A `pnpm verify` with a true `exit 0`, or the chain session's ruling on the red above. K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 3,920 cases, tables 130 of 130, procedures 307 of 307, jobs 69 of 69.
 2. Not run on this tree: the whole browser suite and `test:a11y` (neither here nor at GitHub: its runs on pull request 232 were cancelled, order 675), slow tests (`stack.slow.test.ts` "drops the old
    month" is red on plain main too), K2, K6, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`. Nothing was checked against the real Stripe.
    Commands, each alone: `pnpm test:e2e --shard=1/3`, `2/3`, `3/3`; `pnpm accept:run --only test:a11y --strict`; `pnpm kpi:billing`;
