@@ -102,8 +102,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
-| kpi:k2 | `pnpm kpi:k2` | fail | 100.1 | reading of `docs/acceptance/suites.json` of 2026-12-24T21:52:10Z, the acceptance of TWS5 (row added by TWS5S16): stopped on the runner's 100 s limit, not passed; run directly with `--gate` right after, 19,584 of 19,584 in 138 s ("Final build, track TWS5") |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240 | the closing of TWS5, 2026-12-25T03:04:37Z, on main fccd63fb6: stopped on the runner's 240 s limit, not passed; run directly with `--gate` right after, 0 leaks of 3,858 cases in 260 s. Before it: pass, 191.2 s, the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 90.8 | the closing of TWS5, 2026-12-25T03:06:08Z, on main fccd63fb6: 23,830 of 23,830. In the acceptance of TWS5 (2026-12-24T21:52:10Z) it was stopped on the runner's 100 s limit and not passed; run directly right after, 19,584 of 19,584 in 138 s |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
@@ -7308,6 +7308,8 @@ The gate ran KWS14, KWS15, K4 and the browser suite once more after the step, wi
 | K6 | navigation p95 70.8 ms, shell 331.46 kB | 150 ms, 350 kB | met; shell 12 kB above `main`'s latest reading, 0.2 kB above the merge base's |
 | K7 | 70 of 70 | 100 % | met |
 | Browser suite | 191 passed in 2,241 s of a 2,400 s limit; no new browser test | pass | met, 159 s left |
+
+**Readings of the closing** (25 December 2026, main fccd63fb6 merged in, the same machine): KWS14 0, KWS15 0, TWS5-SPEED 13.0 ms; K1 run directly 0 leaks of 3,858 cases in 260 s (132 of 132 tables, 308 of 308 procedures, 69 of 69 jobs); K2 23,830 of 23,830; K4 0 failed of 5,111, jobs 0 lost, 0 twice; browser suite 209 passed in 2,185 s. **The suite `kpi:k1` was stopped on its 240 s limit again and is not passed**; `kpi:k2` passed in 90.8 s of 100 s. K3, K5, K6 and K7 were not measured again after the merge.
 
 **Not verified.** No live model: what leaves was measured on the requests a stand-in caught. No real website. No screen exists (`autobuild/UI_DEFERRED.md`). The readers of TADA and TLFP are not on the branch, so their bodies were not swapped. A text check cannot see a table name put together at run time or the choice of the wrong reader.
 
