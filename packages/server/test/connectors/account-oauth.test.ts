@@ -762,13 +762,24 @@ describe('the start and the finish', () => {
         ],
       );
     }
-    cases.push([
-      'no sign-in host',
-      region('eu'),
-      (s) =>
-        setBox(s, replaced, [sealed(s, { connector: regionDef.key, apiHost: REGIONS.eu.api })]),
-      'oauth_state_invalid',
-    ]);
+    // Each names its connection, so that the member it lacks is the one reason to refuse it.
+    const lacking =
+      (target: Record<string, string>): Change =>
+      async (s) => {
+        const row = await platformApi().oauth_state_peek(stateHash(s));
+        const connectionId = row?.connectionId as string;
+        return setBox(s, replaced, [sealed(s, { connectionId, ...target })]);
+      };
+    const { api: apiHost, oauth: oauthHost } = REGIONS.eu;
+    const connector = regionDef.key;
+    for (const [what, account, target] of [
+      ['no connector, fixed hosts', { def: firstDef, settings: {} }, {}],
+      ['no connector', region('eu'), { apiHost, oauthHost }],
+      ['no api host', region('eu'), { connector, oauthHost }],
+      ['no sign-in host', region('eu'), { connector, apiHost }],
+    ] as const) {
+      cases.push([what, account, lacking(target), 'oauth_state_invalid']);
+    }
     for (const [what, account, change, outcome] of cases) {
       const { url, state } = await ws.startSignIn(await make(account));
       const code = vendor.codeFor(url);
