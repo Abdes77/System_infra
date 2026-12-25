@@ -111,3 +111,4 @@ Deploy lines so far:
 - TUI01 part B: S11 first, by itself (first load 347.96 of 350 kB).
 - TINB4 taken over by TEVL2's session on claude/final-build-tinb4-e-f; TEVL2 (13/13, bad8ac5680) closes after it.
 - F-94: TAS1 closes it in permit.ts before assistant.autosave goes to anyone.
+- TINB4 runs in its own session (session_016RdqYkkaU3bgKjbv57uUch). TEVL2's session (session_016RdqYk63yCG3QakfXSwUQs) is archived at af9bc8eea7, finished; unarchive it when TINB4 is in main: merge main, rerun the checks of S06, S07a, S07b, closing runs, pull request.
