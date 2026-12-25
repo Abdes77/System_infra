@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T01:50:07.277Z",
+   "beat": "2026-12-25T01:50:15.903Z",
    "slots": 27,
-   "read": 601
+   "read": 602
   }
  },
  "homes": {
@@ -5525,6 +5525,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, SECOND READING OF THE LANE (order 588), by reading only, no run: 189 (580c0568b) and 208 (bf8477f47): NO CODE DEFECT FOUND in either; both may land after their merge of main. LOW POINTS, none holds the lane: 208: (a) finance.vat.check needs no grant (contract/finance.ts:28, :67) and the 200 checks a day are per tenant (finance/vat.ts:182-190, :250), so one member can use them up for everybody; (b) the tax applier writes settings and an event with finance.tax off (packs/tax.ts:28-30), nothing is shown; (c) by suspicion: names and addresses from VIES (1502:24) cannot be erased by any role of the app. 189: a user id stays in offered_by of refused and withdrawn offers until the account is deleted (suspicion). FOR THE SECOND OF THE TWO: they conflict with each other in packages/db/test/client-role.extras.json and docs/RUNBOOK.md. Report: L1-pr-189-208.md on claude/chain-f-records-2. 138, 220 and 215 are being read."
+  },
+  {
+   "n": 602,
+   "at": "2026-12-25T01:50:15.903Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth account 50 percent at 01:50 UTC (42 at 01:28: about 22 points an hour since the extra readers; at this pace 85 percent at about 03:25 and full at about 04:10 UTC). All 27 sessions work, none failed."
   }
  ],
  "parts": {
