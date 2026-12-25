@@ -14,3 +14,5 @@
       pass        381.8 s  test:a11y
 - k6: exit 0, 116 s, on f23a889d5, ended 09:45 UTC
       pass        115.1 s  kpi:k6
+- k2: exit 0, 70 s, on 76b33772c, ended 09:46 UTC
+      K2: 100% (23864 of 23864 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15563))
