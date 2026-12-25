@@ -44,6 +44,7 @@ const auditOf = (t: TestTenant) =>
     `select action, object_kind, object_id, detail from tenant.audit_log
       where object_kind = 'exchange_rate' order by at, id`,
   );
+type Detail = { changes: Record<'rate' | 'note', [string | null, string | null]> };
 const eventsOf = (t: TestTenant) =>
   admin<{ topic: string; payload: unknown }>(
     t,
@@ -189,7 +190,7 @@ describe('setRate', () => {
   });
 
   it('keeps the note of another person who writes the same row at the same time', async () => {
-    const { ctx } = await fresh();
+    const { t, ctx } = await fresh();
     for (let day = 1; day <= 12; day++) {
       const key = { day: `2026-04-${String(day).padStart(2, '0')}` };
       // On even days the row is there already, on odd ones both make it.
@@ -202,6 +203,13 @@ describe('setRate', () => {
     const { rates } = await listRates(ctx);
     expect(rates).toHaveLength(12);
     expect(new Set(rates.map((r) => r.note))).toEqual(new Set(['theirs']));
+    // Each rate was made once: whoever came second sees the rate and the note of the first as the
+    // ones before, so no audit row says that a note was written by somebody who sent none.
+    const changes = (await auditOf(t)).map((a) => (a.detail as Detail).changes);
+    expect(changes.filter((c) => c.rate[0] === null)).toHaveLength(12);
+    for (const c of changes.filter((c) => c.rate[1] === '11' && c.rate[0] !== null)) {
+      expect(c.note[1]).toBe(c.note[0]);
+    }
   });
 
   it("neither reads nor changes another tenant's row of the same key", async () => {

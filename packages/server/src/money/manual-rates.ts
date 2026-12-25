@@ -247,6 +247,13 @@ export async function setRate(ctx: MoneyCallContext, input: RateInput): Promise<
     object: { kind: 'exchange_rate', id: objectId(key) },
     authorize: async () => {},
     validate: async (tx) => {
+      // A rate that is not there yet has no row to lock: of two people who make it at once, the
+      // second must read the first one's row, or its audit row says that there was none before.
+      await tx.query(
+        `select pg_advisory_xact_lock(
+           hashtextextended('tenant.exchange_rates:' || $1::text || ':' || $2::text, 0))`,
+        [tx.tenantId, objectId(key)],
+      );
       before = await rowOf(tx, key, true);
     },
     apply: async (tx) => {

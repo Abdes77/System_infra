@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": {
-    "id": "TUI06S15c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "efdc0f22234e53f217ea2a379c22acd0da093924",
-    "issued": false,
-    "issued_at": "2026-12-24T23:41:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -181,9 +172,13 @@
       "review": "applied"
     },
     "TUI06S15c": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-25T01:44:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -210,5 +205,6 @@
     "TUI06S17"
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
-  "runner_started_at": "2026-12-23T21:03:28Z"
+  "runner_started_at": "2026-12-23T21:03:28Z",
+  "reason": "briefs of S16 and S17 after S15c"
 }

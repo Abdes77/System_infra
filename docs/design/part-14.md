@@ -499,7 +499,9 @@ event `money.rate.set` `{ rateType, base, quote, day }`); `removeRate(ctx, key)`
 `1990-01-01` and `2100-12-31` (`invalid_day`; future days are allowed, for budget rates), rate type
 as the column check (`invalid_rate_type`), note at most 200 characters. A `note` that is not sent
 keeps the stored one (read under the row lock of the write), so the audit row shows no change of
-it; `''` sent on purpose clears it; a new row without one stores `''` (TUI06S15c).
+it; `''` sent on purpose clears it; a new row without one stores `''` (TUI06S15c). Two writes of one
+key wait for each other (an advisory lock of tenant and key, since a rate that is not there yet has
+no row to lock), so the audit row of the second shows the first one's rate and note as the old ones.
 
 **Rate source** `packages/server/src/money/rates.ts`:
 
