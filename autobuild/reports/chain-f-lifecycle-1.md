@@ -36,16 +36,17 @@ below are in that job. Read in the code; each needs a test that is red on main f
 5. **What is kept.** The audit log 7 years or longer, the certificate, `retained_archives`,
    `trial_uses`, `service_credits`. **Financial documents: a gap, not closed here.** Main has no table of
    issued documents: a customer's invoice is a record of a type it built, and its PDF, and the deletion
-   removes both. No rule can recognise them. RUNBOOK and HUMAN_TODO make it a condition: the key is not
-   switched on for an account that wrote invoices here until that is solved. Told to the chain session.
+   removes both. No rule can recognise them. RUNBOOK and HUMAN_TODO make it a condition until that is
+   solved: the key goes to **single accounts that staff have checked** for such documents, **never to a
+   plan**. The gap is an entry of OPEN_QUESTIONS, and told to the chain session.
 6. **Who is told.** The person responsible for payment, by email, at least 7 days before, naming the day
    (exists); staff by the alert `deletion_due`. An account without a usable address is deleted without a
    mail, as T11F decided and as REQUIREMENTS' 30 days ask. Unchanged; an open question with that default.
 7. **How staff see and stop it.** `lifecycle.retention`, `cancel`, `setRetention` and the switch. Their
    screen is `autobuild/UI_DEFERRED.md` line 84, not built here.
 8. **The switch**, feature key `lifecycle.auto_delete`, off everywhere at first. Staff give it to one
-   account or to a plan with the overrides and plans they have (audited). RUNBOOK says that a plan covers
-   every closed account on it, and that `pnpm seed:platform` must have run.
+   account with the overrides they have (audited). The code allows a plan too, for later; point 5 says
+   why nobody does that now. RUNBOOK says that `pnpm seed:platform` must have run.
    - **Off:** nothing new is made or mailed. A waiting automatic operation stays `queued`, removes
      nothing and gets the mark `progress.paused`.
    - **On again:** the hourly part replaces a marked operation nobody took over (`requested_by` null)
@@ -58,7 +59,7 @@ below are in that job. Read in the code; each needs a test that is red on main f
 
 `mayDelete(tx)` is the one question: closed, the same `closed_at` as the operation's own (for **every**
 deletion, not only automatic ones), no open restore; for an automatic one also: key on, not marked
-paused, day reached, notice sent 7 days ago (or none possible), on the database's clock.
+paused, day reached, `not_before <= now()`, notice sent 7 days ago (or none possible), on the database's clock.
 
 - **Look 1, in `check`, before Stripe.** Nothing was done yet, so key off: marked and `wait` (`queued`).
 - **Look 2, `beginRemoval`, right before the first removal.** One transaction: `lockTenant`, then
@@ -67,10 +68,20 @@ paused, day reached, notice sent 7 days ago (or none possible), on the database'
   `not_closed`, `extended`, `switched_off` or `not_due`; none is a hold (`blocked` in auto.ts), and it is
   never put back to `queued` at a later phase.
 - **After that commit it runs to its end**, whatever the status or the key say.
-- `removalBegun(tenantId, conn)`: the mark, or phase `purge`/`platform`, or `filesRemoved` not null, in a
-  deletion of the tenant that is not `cancelled`. This covers one `running` at the release and one that
-  failed half-way. When true, a retry and the next deletion skip `mayDelete`. Key off: staff finish a
-  failed one with `tenants.delete` (the alert `lifecycle_failed` names it).
+- Only the operation that is itself past the line (its own mark, or its phase `purge`/`platform`, or its
+  `filesRemoved` not null: this covers one `running` at the release) skips `mayDelete`. **Every later
+  operation asks it in full**: staff may have restored the account after a deletion failed half-way.
+  A failed one is finished by staff with `tenants.delete` (the alert `lifecycle_failed` names it), or by
+  the next automatic one with its own notice.
+- `removalBegun(tenantId, conn)`, the same over all deletions of the tenant not `cancelled`, serves a
+  reopening only.
+- The operation's own `closed_at` is saved at look 1 before any `wait`; one that was null and is dated
+  later is no new closing.
+- **Paused** has one definition, used everywhere (claim, replacing, alert, archive drop, restore guard):
+  `state = 'queued' and requested_by is null and reason = 'automatic' and progress ? 'paused'`. A
+  taken-over one is not paused and blocks an archive drop and a restore like any other.
+- The claim leaves out only `queued` automatic operations that are paused or whose key is off. A
+  `running` one is always claimed, so it ends or finishes.
 - `check` still cancels the Stripe subscriptions before `retain`: an account reopened in between needs a
   new subscription (RUNBOOK says so).
 
@@ -94,7 +105,9 @@ transaction (one line), or reopen asks `removalBegun`. A test here fails when th
   `auto.ts` (the codes). The race is proved with two real connections in both orders, held at the lock,
   never with a sleep. Also: a stale lease holder; off, marked, on, claimed before the hourly part;
   takeover, `setRetention` and `cancel` on a paused one; key off and longer retention during `retain`;
-  reopened and closed again under a staff deletion; a failure after the mark; one running at the release.
+  reopened and closed again under a staff deletion;
+  key off between two slices of `purge` and of `retain`; a restore open after a failure past the mark, then
+  the next deletion; no address, closed a year ago, process clock 8 days ahead; a failure after the mark; one running at the release.
 - **S3. Documents.** RUNBOOK, ARCHITECTURE, DECISIONS, design part 11 (2.12), THREAT_MODEL, HUMAN_TODO,
   OPEN_QUESTIONS.
 
@@ -117,3 +130,6 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   9, 10 and 14 are met by leaving out what the plan had added beyond the approved points (no deletion
   without a notice; the rule for financial documents; the day after a restore), each written down above.
   13 in part: the key stays allowed in a plan, else the 30 days of REQUIREMENTS need a click per account.
+- 25 December 2026: plan review, round 2: five MUST, all taken (claim of running ones, `mayDelete` for
+  later operations, one definition of paused, `not_before` on the database's clock, no plan-level key
+  now). By the reviewer's word no third round is needed. S1 starts.
