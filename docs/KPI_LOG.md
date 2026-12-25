@@ -2630,3 +2630,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TIMPVGS10 | K6 | navigation p95 106.8 ms; shell 319.2 kB gzip | target met; visited p95 106.8 ms, hovered p95 78.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVGS10 | K6 | navigation p95 69.5 ms; shell 320.88 kB gzip | target met; visited p95 69.5 ms, hovered p95 47.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVGS10 | K6 | navigation p95 95.5 ms; shell 320.89 kB gzip | target met; visited p95 95.5 ms, hovered p95 54.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVGS10 | K6 | navigation p95 89.1 ms; shell 320.88 kB gzip | target met; visited p95 89.1 ms, hovered p95 82.3 ms; browser test e2e/perf/navigation.spec.ts |

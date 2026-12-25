@@ -255,7 +255,10 @@ describe.skipIf(!token)('live intake-google contacts', () => {
       pageToken = got.read.next as string | undefined;
       sync = got.read.sync as string | undefined;
     } while (pageToken !== undefined && pages < MOST_PAGES);
-    say(`full read: pages ${pages}, sync token length ${sync?.length ?? 0}`);
+    // `more 1`: the read stopped early, so a sync token of length 0 says nothing about Google.
+    say(
+      `full read: pages ${pages}, more ${yes(pageToken)}, sync token length ${sync?.length ?? 0}`,
+    );
     if (pageToken === undefined) {
       expectThat('the full read gave no sync token', sync !== undefined);
     }

@@ -65,8 +65,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 25,
-    "at": "2026-12-25T03:28:47.227Z",
+    "seconds": 24.1,
+    "at": "2026-12-25T03:40:10.615Z",
     "tail": "selftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest: experiments-imports/computed-path fails as expected\nselftest: experiments-imports/dynamic-import fails as expected\nselftest: experiments-imports/export-from fails as expected\nselftest: experiments-imports/handed-on fails as expected\nselftest: experiments-imports/package-name fails as expected\nselftest: experiments-imports/relative-path fails as expected\nselftest: site-script/foreign-import fails as expected\nselftest: site-script/inner-html fails as expected\nselftest: site-script/over-limit fails as expected\nselftest ok: 217 fixtures of 41 checks"
   },
   {
@@ -446,7 +446,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 1.9,
-    "at": "2026-12-25T03:28:49.173Z",
+    "at": "2026-12-25T03:40:12.522Z",
     "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
@@ -455,7 +455,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-25T03:28:49.212Z",
+    "at": "2026-12-25T03:40:12.563Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
