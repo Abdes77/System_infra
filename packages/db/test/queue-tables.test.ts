@@ -253,10 +253,10 @@ describe('schedules', () => {
     const late = new Date(start + 4 * 3_600_000 + 3.5 * 3_600_000);
     expect(await queue.claimSchedules([name], { now: late })).toHaveLength(1);
     expect((await read([name]))[0]?.next_run_at.getTime()).toBe(start + 8 * 3_600_000);
-    // Exactly on a time of the grid: the next one is a whole interval later.
-    expect(
-      await queue.claimSchedules([name], { now: new Date(start + 8 * 3_600_000) }),
-    ).toHaveLength(1);
+    // On a time of the grid (the row keeps microseconds a Date has not, hence the millisecond):
+    // the next one is a whole interval later.
+    const onGrid = new Date(start + 8 * 3_600_000 + 1);
+    expect(await queue.claimSchedules([name], { now: onGrid })).toHaveLength(1);
     expect((await read([name]))[0]?.next_run_at.getTime()).toBe(start + 9 * 3_600_000);
   });
 

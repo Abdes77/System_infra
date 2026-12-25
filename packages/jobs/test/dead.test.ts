@@ -284,14 +284,18 @@ describe('consumeDead', () => {
     }
   }, 30_000);
 
-  it('a job fetched and abandoned expires, is retried, and after its last expiry gives one row with code expired', async () => {
+  it('a job fetched and abandoned expires, is retried, and after its last expiry gives one row with code expired; its failed is called', async () => {
     let calls = 0;
+    const hooks: { tenantId: string; eventId: string | undefined; code: string }[] = [];
     const job = defineJob({
       name: jobName(),
       queue: 'bulk',
       feature: 'core',
       async handler() {
         calls++;
+      },
+      async failed(ctx) {
+        hooks.push({ tenantId: ctx.tenantId, eventId: ctx.event?.id, code: ctx.code });
       },
     });
     const ref = await commitChange(getTenantDb(t.tenantId), queueing(job.name, {}));
@@ -319,5 +323,7 @@ describe('consumeDead', () => {
     });
     expect(await outboxAttempts(ref)).toBe(10);
     expect(calls).toBe(0);
+    // No runner ever saw the job: the consumer of `dead` called the job's own "failed for good".
+    expect(hooks).toEqual([{ tenantId: t.tenantId, eventId: ref, code: 'expired' }]);
   }, 30_000);
 });
