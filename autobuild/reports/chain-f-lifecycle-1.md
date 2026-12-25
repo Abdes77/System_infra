@@ -239,3 +239,12 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   shared test database by this step's own tests (`tools/seed/platform.test.ts` twice, `device/open.test.ts`
   once, to be confirmed by the second run). Being repaired with the review's points. The feature list of
   `contract.test.ts` needs its line in DECISIONS (S3) and the frozen check.
+- 02:31 UTC, board order 655 (keeper's ruling): the automatic deletion must ask `countPostedDocuments` before
+  phase `objects`; an account with a posted financial document is never deleted automatically. It does not
+  apply on main: `git merge-tree` of `e62ebe79c` conflicts, `document-state.ts` and both its test files are not in
+  main, and the commit also changes `rights.ts` (permissions), which must not come along. **So it is a step of
+  its own, S4, built after T15D is in main:** in `mayDelete`, at both looks, for automatic operations only,
+  `getTenantDb(id, 'admin').read(countPostedDocuments)` (at look 2 before the transaction on the platform
+  database; an answer that fails counts as "do not delete"); refusal code and a staff alert; staff's deletion
+  by hand unchanged; tests with a posted, a reversed and a draft document. S2 leaves one clearly named place
+  for it. **Until S4 is in, the key is switched on for no account** (RUNBOOK, HUMAN_TODO, Deploy line).
