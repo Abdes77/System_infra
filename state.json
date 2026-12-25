@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T02:47:53.622Z",
+   "beat": "2026-12-25T02:49:22.518Z",
    "slots": 27,
-   "read": 680
+   "read": 681
   }
  },
  "homes": {
@@ -6197,6 +6197,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth account 71 percent at 02:47 UTC (67 at 02:38: the tracks work at full speed again). CORRECTS 667: 85 percent between about 03:20 and 03:40, 95 between 03:40 and 04:15, full between 03:55 and 04:35 UTC, not 05:00. OWNER: the free reset may be useful from about 03:55 UTC; the line at 95 percent says it exactly."
+  },
+  {
+   "n": 681,
+   "at": "2026-12-25T02:49:22.518Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, CORRECTS 678: the tenant migration of PR 230 is 1124_jobs_staff_topics, NOT 0203; 0203 is free. PR 230's head is 02c28a961 now."
   }
  ],
  "parts": {
