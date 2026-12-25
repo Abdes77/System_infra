@@ -926,7 +926,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TUI05: chain d, since 2026-12-23T19:09Z
 - TUI06: chain c, since 2026-12-23T19:29Z
 - TUI08: chain d, since 2026-12-23T19:09Z
-- TUI09: chain d, since 2026-12-23T19:09Z
+- TUI09: chain e, since 2026-12-25T06:40Z
 - TUI10: chain d, since 2026-12-24T12:56Z
 - TUI16: chain e, since 2026-12-24T21:50Z
 - TUI18: chain c, since 2026-12-23T19:39Z
@@ -945,7 +945,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 816; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T06:27Z, orders read 813 of 816; 12 places
 - d: last heard from 2026-12-25T06:23Z, orders read 810 of 816; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T06:38Z, orders read 816 of 816; 26 places
+- e: last heard from 2026-12-25T06:40Z, orders read 816 of 816; 26 places
 - f: last heard from 2026-12-25T05:47Z, orders read 805 of 816; 27 places
 
 ## Held by the owner
