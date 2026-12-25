@@ -7769,7 +7769,7 @@ way to the types of `@erp/intake`, with the dependency line `"@erp/intake": "wor
 "refuses a workspace package, another package and another Node module" was corrected (its example is now `@erp/records`)
 and one stricter case was added; the other case agreed to, "depends on the eight packages of the track and on no
 workspace package", could stay as it was (steps TIMPU2S08B and TIMPU2S08Ba). In
-`packages/intake-docs/src/process/host.ts`, with `test/host.test.ts`, the reading process no longer reads
+`packages/intake-docs/src/process/host.ts`, with `test/host.test.ts` and its helper `test/process-tasks.ts`, the reading process no longer reads
 `packages/intake` or a development package through a link (TIMPU2S08D).
 
 Open: with a fallback model set, a wave can cost more than was reserved for it (`extract.ts`, its head). `(250,00 kr)`, a

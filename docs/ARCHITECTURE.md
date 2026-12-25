@@ -12231,6 +12231,7 @@ procedure, screen, table or job yet (track TIMPU). `intake.documents` and `intak
 document with it: every factor and limit below is calculated, not measured. Contract:
 `docs/design/part-40-documents.md`. The pages, lines and found tables come from `@erp/intake-docs`
 ("Reading documents (track TIMPU1)"), which since this track takes its table types, and only types, from `@erp/intake`.
+`packages/server` in turn imports only types of `@erp/intake-docs`: that package loads pdf.js and a canvas.
 
 | File | What it does |
 | --- | --- |
@@ -12248,7 +12249,7 @@ document with it: every factor and limit below is calculated, not measured. Cont
 never filters or renumbers them.
 
 1. `planPieces(document, pages)` cuts the chosen pages into pieces of at most 1,500 characters or 20 lines, one page
-   each. The same document always gives the same pieces.
+   each; a longer line is a piece of its own. The same document always gives the same pieces.
 2. `estimateReading({ plan, document, pages, setting })` counts the real requests. The caller shows pages, tokens, minutes,
    `over` (lines past a limit) and `hiddenLines`, and the person confirms. The caller keeps the pages, the setting and
    the route that were confirmed.
@@ -12266,7 +12267,7 @@ never filters or renumbers them.
 | `ended` | Meaning | The caller |
 | --- | --- | --- |
 | `done` | Nothing is left | Final: `toBundle`; shows `unread` and the notices |
-| `hidden_only` | All text of the asked pages is perhaps hidden; nothing was sent or paid | Final: tells the person |
+| `hidden_only` | All text of the asked pages is perhaps hidden, and no table was found on them; nothing was sent or paid | Final: tells the person |
 | `limit` | The most turns or rows of a document; the rest is in `unread` | Final: `toBundle`, and says what is missing |
 | `more` | Pieces are left; the time was up or the run was stopped | Calls again |
 | `away` | The provider, or our database, did not answer | Calls again after 60 s, a bounded number of times |
@@ -12305,12 +12306,17 @@ without a value is dropped. Two things the code cannot stop:
 - a model's own words as the name of a column, which is needed where the document names none. It is marked with the
   notice `column_named_by_ai`.
 
-A model that leaves entries out is seen only by `lines_unused`. So a person looks at the preview, with the
+A model that leaves entries out is seen only by `lines_unused`, and not always: a line the model cites counts as used, also
+when no value came from it. So a person looks at the preview, with the
 place of each cell, before anything is imported.
 
 **Limits** (`LIMITS`): 50 pages, 200,000 characters, 400 turns and 20,000 rows a document; 50 tables of 50 columns; 8 lines
-a row; 15 s and 4,000 output tokens a turn; no turn starts with less than 10 s left. What is past a limit is in
-`unread` with a notice, never dropped in silence.
+a row; 15 s and 4,000 output tokens a turn; no turn starts with less than 10 s left. Nothing past a limit goes in
+silence, but not everything is in `unread`:
+
+- lines past the limit of pages, characters, turns or rows are in `unread`, with a notice;
+- a value whose column or table no longer fits is left out and only counted (`columns_over_limit`);
+- a row on more than 8 lines is dropped and only counted (`row_shape`), and its lines count as used.
 
 **Money.** One of the tenant's daily AI requests a page, once a document; the tokens of every turn go to
 `ai.tokens_month`. A turn starts only when its worst cost, and that of the others of its wave, fits the budget. A turn
