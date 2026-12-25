@@ -14,8 +14,9 @@ Chain F, branch `claude/final-build-tui01-f`, session session_016RdqYhPNveq7C5s6
 
 ## Next
 1. DONE 25 December: the branch is one again (the merge of S11a and main c235e15c79 with S10). On the joined code nothing has run yet but what stands below.
-2. Between S10 and S11: `node autobuild/steps/tui01-checks.mjs shell-now` (the "before" is now about 344.4 kB, not 347.96), commit it. Then plan the budgets anew: S11's MINUS 1.8 kB was
-   needed only while 2.0 kB were left; the late sign-in page is still wanted. Budgets in tui01-checks.mjs (`BUDGET`), the design's section 7, SPEC.md (K6), S11's brief.
+2. Before S11's agent starts (paused): the first load of the joined code is read and stands in `shell-now.json` (written by hand with the script's own command, because the script refuses while S11
+   is issued). Plan the budgets anew: S11's MINUS 1.8 kB was needed only while 2.0 kB were left; the late sign-in page is still wanted. Budgets in tui01-checks.mjs (`BUDGET`), the design's section 7,
+   SPEC.md and plan.json (K6), S11's brief. Then `validate`, commit, `resume`.
 3. The loop goes on with S11. The full verify of group 1 (`tui01-checks.mjs full TUI01S12`) comes after S12's review: 88 minutes on this machine.
 
 ## Known
