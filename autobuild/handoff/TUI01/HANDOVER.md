@@ -23,14 +23,12 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 ## Where it stands
 
 - **Part A is built and closed: 10 of 10 steps.** S08 (readings) and S09 (documents, reviewed) passed their gates on 25 December 2026. The run is in `autobuild/archive/TUI01A/` (never `TUI01`: that name marks the whole track merged); `autobuild/specs/TUI01/` stays for part B.
-- The branch holds main 0f415bde3. The text for the pull request, with every reading, what is not met, what is not verified and every changed existing test, is `autobuild/archive/TUI01A/PULL_REQUEST.md`.
+- The branch holds 996887cf2 (pull request 250 with main 495fd1887). The text for the pull request, with every reading, what is not met, what is not verified and every changed existing test, is `autobuild/archive/TUI01A/PULL_REQUEST.md`.
 
 ## Then
 
-1. The chain session of chain E puts the pull request in the lane (the track opens none). It says which main to merge one place before our turn.
-2. At that merge (tried against 1a94b9df1, pull request 247 included): conflicts in `apps/client/src/router.tsx`, `apps/client/test/page-data-settings.test.tsx`, `packages/blocks/src/blocks/list/Component.tsx`, and in the generated or shared documents (`autobuild/FINDINGS.md`, `autobuild/kpi.json`, `docs/ARCHITECTURE.md`, `docs/KPI_LOG.md`, `docs/acceptance/suites.json`, `tools/accept/suites.json`: rules 4, 5 and 8 of CHAIN.md; the browser floor takes the larger number, then the suite). A screen main added as a route in `router.tsx` becomes a file in `apps/client/src/screens/`; a Settings entry gets its line with `registerShellEntries`, with the same feature and right. Independent review of what touches permissions or sign-in: on Opus while the account is over 70 percent of its Fable usage, with a line in `autobuild/FABLE_OWED.md`.
-3. After it: typecheck, lint, check, the tests of the changed packages, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `pnpm bundle:report` (limit 350 kB; about 342 expected) and the reading into the pull request's text; push; tell the chain session the head.
-4. When it is in main: part B (sign-in and one's own account), a new plan, ids from TUI01S10; first the two-users repair between tabs (points 8, 17 of `between-steps.md`).
+1. **Pull request 256 is in the lane** (chain E lands it). The merges for it are done, reviewed and pushed on 25 December 2026 (244 to 248, 250, 251, 254; `autobuild/archive/TUI01A/MERGE3.md`, the review `reports/TUI01-merge3.review.md` beside it). GitHub runs the whole verify and the browser suite. A red job on something this track touches is repaired by its cause; three failed rounds, then the chain session decides.
+2. When it is in main: part B (sign-in and one's own account), a new plan, ids from TUI01S10; first the two-users repair between tabs (points 8, 17 of `between-steps.md`).
 
 ## Orders that bind this track
 

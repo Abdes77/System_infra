@@ -30,7 +30,7 @@ Deploy: nothing to set; `pnpm seed:templates` publishes a new version of the tem
 | K6 navigation p95, first load | 88.7 ms, 339.76 kB | 150 ms, 350 kB |
 | `pnpm test:pwa` | 9 of 9 | all |
 
-After the merges for the lane (pull requests 244, 246 to 248, 250, 251, 254; `MERGE3.md` in the archive): first load **344.12 kB** of 350; K1 0 leaks in 4104 cases; typecheck, lint, check, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` exit 0; the tests of the touched packages green. The whole verify and the browser suite on this tree run on GitHub.
+After the merges for the lane (pull requests 244 to 248, 250, 251, 254; `MERGE3.md` in the archive): first load **344.13 kB** of 350; K1 0 leaks in 4,104 cases (read before the last merge, of 245); typecheck, lint, check, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` exit 0; the tests of the touched packages green. The whole verify and the browser suite on this tree run on GitHub.
 
 New for people through these merges: Legal entities, Currencies and Imports (TUI06), Meeting hours (TUI17) and Voice (TAS3) have their entry in Settings, with the feature and right their pages ask. With the voice feature on, every member has "Settings" in the menu.
 
