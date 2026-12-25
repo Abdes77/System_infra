@@ -281,6 +281,18 @@ describe('3,000 days with random amounts', () => {
     }
   });
 
+  it('in state under nothing is cut or paused, but by the move of a Monday or a total below what runs', () => {
+    let looked = 0;
+    for (const [n, { input, state, rows }] of days.entries()) {
+      const isMove = rows.some((row) => row.policyKey === 'move_budget');
+      if (state !== 'under' || isMove || totalAgain(input, state) < sum(running(input))) continue;
+      looked += 1;
+      const lowered = rows.filter((row) => ['cut', 'pause'].includes(kindOf(row) ?? ''));
+      expect(short(lowered), `day ${n}`).toEqual([]);
+    }
+    expect(looked).toBeGreaterThan(500);
+  });
+
   it('each row alone: one per campaign, of ours, within the smallest budget and the pace', () => {
     for (const [n, { input, rows }] of days.entries()) {
       const at = `day ${n}`;
@@ -311,7 +323,7 @@ describe('3,000 days with random amounts', () => {
   it('nothing swings: the day after takes nothing back, and all but never changes 5 % or more', () => {
     let looked = 0;
     let more = 0;
-    for (const [n, { input, rows }] of days.entries()) {
+    for (const [n, { input, state, rows }] of days.entries()) {
       const next = after(input, rows);
       // Monday's move is a new decision, not an answer to the day before.
       if (isMonday(next.day)) continue;
@@ -337,6 +349,7 @@ describe('3,000 days with random amounts', () => {
         expect(kind, what).not.toBe('pause');
         if (kind === 'cut') {
           expect(isLifted, what).toBe(true);
+          expect(state, what).not.toBe('under');
           expect(before, what).not.toBe('raise');
         } else expect([undefined, 'start'], what).toContain(before);
       }
@@ -582,6 +595,43 @@ describe('what no day case has', () => {
     expect(over.some((row) => Number(row.figures.after) > Number(row.figures.before))).toBe(false);
   });
 
+  it('nobody is cut for the new smallest budget of another one in state under or after a raise', () => {
+    // The total is 1,100 and the pace allows 1,200. b was raised 30 hours ago: it may rise again tomorrow.
+    const lifted = { smallestMinor: 560 };
+    const account = { fullDailyMinor: 1100 };
+    const input = day(
+      [runs('a', 500), runs('b', 500, { ...lifted, raisedAt: '2026-06-15T00:00:00.000Z' })],
+      { account },
+    );
+    const rows = decide(input);
+    expect(short(rows)).toEqual(['a 500>600']);
+    // The day after, b may have its 560, but only from a, which was raised the day before: it waits.
+    const next = after(input, rows);
+    expect(findingsFor(next)[0]?.vars.state).toBe('under');
+    expect(mostDaily(next.pace, 'b')).toBe(600);
+    expect(decide(next)).toEqual([]);
+    // With room for the 60 it gets them, and nobody pays.
+    const wider = { ...next, account: { ...next.account, fullDailyMinor: 1160 } };
+    expect(short(decide(wider))).toEqual(['b 500>560']);
+    // Under, and nobody was raised: still nobody pays.
+    const quiet = day([runs('a', 600), runs('b', 500, lifted)], { account });
+    expect(findingsFor(quiet)[0]?.vars.state).toBe('under');
+    expect(decide(quiet)).toEqual([]);
+    // On course the sum stands still: the others pay, as in DB-18.
+    const steady = day([runs('a', 600), runs('b', 500, lifted)], {
+      account: { ...account, figures: spent(2000) },
+    });
+    expect(findingsFor(steady)[0]?.vars.state).toBe('on_course');
+    expect(short(decide(steady))).toEqual(['a 600>540', 'b 500>560']);
+    // But not out of a raise of the last 48 hours: one second less, and b waits.
+    const paid = (raisedAt: string) => {
+      const campaigns = [runs('a', 600, { raisedAt }), runs('b', 500, lifted)];
+      return short(decide(day(campaigns, { account: { ...account, figures: spent(2000) } })));
+    };
+    expect(paid('2026-06-14T06:00:01.000Z')).toEqual([]);
+    expect(paid('2026-06-14T06:00:00.000Z')).toEqual(['a 600>540', 'b 500>560']);
+  });
+
   it('a cut on a Monday that would pay for a raise that is too small is not made', () => {
     const date = '2026-11-16';
     const input = dayInput({
@@ -677,6 +727,83 @@ describe('what no day case has', () => {
     ]);
     const rows = plan(dayInput({ day: date, campaigns, account }));
     expect(rows.every((row) => row.outcome === 'change')).toBe(true);
+  });
+
+  it('no raise ends below the smallest budget, and what one campaign cannot take the others get', () => {
+    // b was raised ten hours ago. The 10 of room go to a: 110 is above what it has and below its 119.
+    const held = runs('b', 1000, { raisedAt: '2026-06-15T20:00:00.000Z' });
+    const low = runs('a', 100, { smallestMinor: 119 });
+    expect(decide(day([low, held], { account: { fullDailyMinor: 1110 } }))).toEqual([]);
+    expect(short(decide(day([low, held], { account: { fullDailyMinor: 1119 } })))).toEqual([
+      'a 100>119',
+    ]);
+    // a may get 120 and needs 130: it takes no part of the 60.
+    const far = runs('a', 100, { smallestMinor: 130 });
+    const rows = decide(day([far, runs('b', 1000)], { account: { fullDailyMinor: 1160 } }));
+    expect(short(rows)).toEqual(['b 1000>1060']);
+  });
+
+  it('a start that waits goes before one of `keep_course`, and one with an open change is left', () => {
+    // 1,000 run and may become 1,200: room for one of 150, not for both.
+    const waits = { id: 'w', active: false, startWaits: true, dailyMinor: 150 };
+    expect(short(decide(day([runs('a', 1000), waits, start('c')])))).toEqual(['a 1000>1050']);
+    expect(short(decide(day([runs('a', 1000), start('c')])))).toEqual(['a 1000>1050', 'c start']);
+    const open = start('c', { openChange: true });
+    expect(short(decide(day([runs('a', 1000), open])))).toEqual(['a 1000>1200']);
+  });
+
+  it('a campaign for leads without a lead is paused before one for visits without a click', () => {
+    const at = (given: Omit<Figures, 'from' | 'to'>) => figures('2026-06-16', given);
+    const campaigns = [
+      { id: 'a', dailyMinor: 400, countsLeads: false, figures: at({ spendMinor: 100 }) },
+      { id: 'b', dailyMinor: 400, figures: at({ spendMinor: 100, clicks: 50 }) },
+      { id: 'c', dailyMinor: 400, figures: at({ spendMinor: 100, clicks: 50, leads: 1 }) },
+    ];
+    const rows = decide(day(campaigns, { account: { fullDailyMinor: 250 } }));
+    expect(short(rows)).toEqual(['a 400>125', 'b pause', 'c 400>125']);
+  });
+
+  it('an unknown budget: no campaign is lifted to a new smallest budget, and a Monday moves nothing', () => {
+    const person = { id: 'p', ours: false, dailyMinor: null };
+    // DB-18 beside a budget nobody knows: a would get 115 and b pay for it.
+    const account = { limitMinor: 10_500, figures: spent(300) };
+    const lifted = [runs('a', 100, { smallestMinor: 115 }), runs('b', 200)];
+    expect(short(decide(day(lifted, { account })))).toEqual(['b 200>185', 'a 100>115']);
+    expect(decide(day([...lifted, person], { account }))).toEqual([]);
+    // A Monday with a finding of the move and a total of the half: both are cut alike, by `keep_course`.
+    const date = '2026-11-16';
+    const two = [3, 0].map((leads, i) => ({
+      id: `c${i}`,
+      dailyMinor: 1000,
+      figures: figures(date, { spendMinor: 100, clicks: 50, leads }),
+    }));
+    const monday = dayInput({
+      day: date,
+      campaigns: [...two, person],
+      account: { fullDailyMinor: 1000 },
+    });
+    expect(findingsFor(monday).map((f) => [f.policyKey, f.holds])).toContainEqual([
+      'move_budget',
+      true,
+    ]);
+    const rows = plan(monday);
+    expect(short(rows)).toEqual(['c0 1000>500', 'c1 1000>500']);
+    expect(rows.map((row) => row.policyKey)).toEqual(['keep_course', 'keep_course']);
+  });
+
+  it('a finding of a rule that is off is not read', () => {
+    const date = '2026-11-16';
+    const campaigns = [3, 0].map((leads, i) => ({
+      id: `c${i}`,
+      dailyMinor: 850,
+      figures: figures(date, { spendMinor: 100, clicks: 50, leads }),
+    }));
+    const on = dayInput({ day: date, campaigns });
+    const off = dayInput({ day: date, campaigns, rules: { keep_course: { enabled: false } } });
+    expect(findingsFor(on)[0]?.vars.state).toBe('under');
+    // The sum stays 1,700, though the finding that is handed in says under.
+    expect(short(planBudgets(off, findingsFor(on)))).toEqual(['c1 850>680', 'c0 850>1020']);
+    expect(planBudgets(off, findingsFor(on))).toEqual(plan(off));
   });
 
   it('spending that is more than the split takes still counts by its proportions', () => {

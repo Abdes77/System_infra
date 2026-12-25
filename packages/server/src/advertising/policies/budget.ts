@@ -23,6 +23,12 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const sumOf = <T>(list: readonly T[], amount: (one: T) => number): number =>
   list.reduce((sum, one) => sum + amount(one), 0);
 
+/** A raise of this campaign was sent less than 48 hours ago, so the pace lets it rise no further yet. */
+function raisedLately(pace: PaceInput, id: string): boolean {
+  const at = pace.items.find((item) => item.id === id)?.lastRaiseAt ?? null;
+  return at !== null && instant(pace.now, 'now') - instant(at, 'lastRaiseAt') < GAP_MS;
+}
+
 /** A campaign this step may change. */
 interface Part {
   id: string;
@@ -194,14 +200,18 @@ function divide(parts: readonly Part[], items: Item[], total: number, params: Sp
   for (const part of parts) part.after = amounts.get(part.id) ?? part.after;
 }
 
-/** Line 3: in proportion to what they have, each between its bounds, in whole units. */
-function scale(parts: readonly Part[], goal: number): void {
+/**
+ * Line 3: in proportion to what they have, each between its bounds, in whole units. `othersPay`: a
+ * campaign may be cut so that another one reaches the platform's smallest budget.
+ */
+function scale(parts: readonly Part[], goal: number, othersPay: boolean): void {
   // A new rate can lift the platform's smallest budget above what a campaign has. It gets the smallest
   // when all can have theirs and the step is one that is made; else it stays where it is.
   const lifted = parts.filter(({ before, high, campaign: { smallestMinor } }) => {
     return smallestMinor > before && smallestMinor <= high && smallestMinor * 20 >= before * 21;
   });
-  const needed = sumOf(parts, (part) => part.low);
+  // Without `othersPay` the lift waits for its room as a raise does, and nobody is cut for it.
+  const needed = sumOf(parts, (part) => (othersPay ? part.low : Math.max(part.low, part.before)));
   const more = sumOf(lifted, (part) => part.campaign.smallestMinor - part.before);
   if (needed + more <= goal) for (const part of lifted) part.low = part.campaign.smallestMinor;
   divide(
@@ -362,7 +372,10 @@ export function planBudgets(input: DayInput, findings: readonly Finding[]): DayD
   const least = sumOf(kept, floorOf);
   if (least > goal) for (const part of kept) part.after = floorOf(part);
   else {
-    scale(kept, goal);
+    // The others pay for a lift only while the sum stands still. In state `under` it is on its way up:
+    // the next room would give the cut back. And a raise of the last 48 hours is not taken back for it.
+    const isUnder = course?.vars.state === 'under';
+    scale(kept, goal, !isUnder && !kept.some((part) => raisedLately(input.pace, part.id)));
     if (basis === 'move_budget' && params) move(input, kept, params);
   }
   settle(kept, Math.max(goal, least), isOver || goal < have);
