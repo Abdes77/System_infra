@@ -1,21 +1,26 @@
 # Review C of main: sign-in, sessions, keys, portal, connector sign-in, restore and staff access
 
-Reviewer: an independent Claude session that did not see the work being made.
-Code read: main at `b069e2035` (the files of this area did not change up to `984d47cce`).
-Date: 24 and 25 December 2026 (UTC), in two parts (the second part closed the gaps of the first; this file is
-the whole of both). No product file, test or git state was changed; the proofs are throw-away
+Reviewer: an independent review session that did not see the work being made.
+Code read: main at `b069e2035` (the files of this area did not change up to `984d47cce`). The third part read
+the tree at `403f2e537`: of the files this review names, only `packages/server-admin/src/lifecycle/delete.ts`
+changed after `b069e2035` (one import and a lock on the tenant's row at the start of the deleting transaction,
+line 174; nothing else of what the second part read there changed).
+Date: 24 and 25 December 2026 (UTC), in three parts (the second closed the gaps of the first, the third read
+the lines the first two had left unread, company sign-on, the directory feed and the staff API; this file
+is the whole of all three). No product file, test or git state was changed; the proofs are throw-away
 tests kept in `/tmp/claude-0/s/418002599696/scratchpad/review-c/`, each run through the shared
 database lock and removed from the repository afterwards.
 
 Result in one line: 4 proven findings, all low (C-1 was medium before Vercel's own page was read);
 no way found to take over an account, to keep a session past a removal, to cross the app and the
 portal, or to get a removed person's access back by a restore. Two of the three suspicions of the
-first part are dropped with their reason, the third is proven and is now C-4.
+first part are dropped with their reason, the third is proven and is now C-4. The third part, done by
+reading above all, added no finding: one new suspicion is named in section 3 and is not proven.
 
 How deep each verdict goes is said in its row: "read" means the code on main was read in full for
 the question of the line; "partly" means only the named part was read; "Suite" names the existing
 test file that covers the line; section 6 says for each whether it ran and with what result (13 of
-them were still waiting for the shared lock when the review ended and are named there). Plan reviews were
+them were never run here, by the coordinator's order: the checks on GitHub run them on every head). Plan reviews were
 skipped by the coordinator's order and carry no verdict.
 
 ## 1. Verdict per owed line
@@ -33,7 +38,7 @@ skipped by the coordinator's order and carry no verdict.
 | T05S07a password sign-in | **finding C-1** (limits) and **finding C-2** (code limit); the rest stands (read) | `auth/rate-limit.ts` in full, `auth/instance.ts` 520-870. Suite: `auth/signin-password.test.ts` |
 | T05S08a, T05S08b authenticator, enrolment-only sessions | stands (partly) | the session hook's R-A and R-B branches and `getSession`'s second layer; the library's two-factor plugin was not read. Suite: `auth/signin-second-factor.test.ts`, `auth/signin-pending.test.ts` |
 | T05S09 passkeys | stands (partly) | `auth/instance.ts` 957-968 (relying party and origin fixed to the platform address, user verification required), `auth/signin-hooks.ts` 797-836 (`guardPasskey`: a support session, a session of another address and a session whose method was switched off are refused before the library), the allow-list rows; the library's passkey plugin was not read. Suite: `auth/signin-passkey.test.ts` |
-| T05S10 staff passkeys, `signin.authenticatorRemove` | stands (partly: the handler of the removal was not read) | `packages/server-admin/src/auth/router.ts`, `session.ts` in full; the staff contract's permissions dumped (`signin.authenticatorRemove` needs `tenants.write`). Suite: `server-admin/test/auth/passkey.test.ts`, `support/authenticator-remove.test.ts` |
+| T05S10 staff passkeys, `signin.authenticatorRemove` | stands (read) | `packages/server-admin/src/auth/router.ts`, `session.ts`, `allow-list.ts` in full (twelve routes reach the library; every route that changes an address, a password or a user is in the blocked list); `packages/server-admin/src/procedures/signin.ts` in full: the person is named through a workspace and must be its member, the authenticator row, the flag and every session of the person go in one transaction with the staff audit row, the notice is mailed after the commit; the staff contract's permissions dumped (`signin.authenticatorRemove` needs `tenants.write`). Suite: `server-admin/test/auth/passkey.test.ts`, `support/authenticator-remove.test.ts` |
 | T05S11 account and devices | stands (partly) | `procedures/signin.ts` 292-356: every call takes the user id of the caller's own session, an ended session is looked up under that user id, a support session may not end devices. Suite: `auth/signin-account.test.ts` |
 | T05S13 Google and Microsoft | stands (read) | `auth/signin-providers.ts` 40-150, `auth/signin-hooks.ts` 596-650, `auth/instance.ts` 550-562: linking only when the provider and the local address are both verified, never a different address, never to a person with an authenticator; Microsoft token checked for signature, audience and issuer of its own `tid`; the plain `email` claim is not trusted. The key by `oid` alone is what Microsoft's page says (section 3). Suite: `auth/signin-social.test.ts` |
 | T05S14a, T05S14b threat-model pass and repairs | stands (partly: the rows were compared with the code read above only), with C-1 and C-2 as new rows | `docs/THREAT_MODEL.md` 318-407 against the code above. Suite: `auth/signin-takeover.test.ts` |
@@ -65,13 +70,13 @@ skipped by the coordinator's order and carry no verdict.
 | T20AS10 session access and containment | stands (read) | `portal/app.ts`, `portal/session.ts`: the portal app loads nothing of the sign-in library; cookie `erp_portal` and table `tenant.portal_sessions` are its own, so neither session is accepted by the other app. Suite: `portal/containment.test.ts` |
 | T20AS11 settings procedures | stands (partly) | `procedures/portal-settings.ts` 1-30 and 100-120: grant `manageMembers`; switching off deletes every session and code, a shorter limit cuts the sessions |
 | T20AS12 user procedures | stands (partly) | `procedures/portal-users.ts` 74-90 and 440-530: a disabled or re-addressed user loses sessions and open codes in the same transaction |
-| T20AS14 portal suite and K1 coverage | not read | Suite only: `isolation/portal.test.ts` |
+| T20AS14 portal suite and K1 coverage | stands (partly: the suite was read as test code and had run, 85 passed; the review report it answers was not read) | `packages/server/test/isolation/portal.test.ts` 1-60 and its 30 case titles: every portal procedure from the contract with A's session on B's portal host (401); a portal cookie on the workspace host and a member cookie on the portal host (401 each); every path of one API on the host of the other (404); a challenge of B verified at A, and the challenge of user X for user Y (`CODE_INVALID`); a disabled user's session ends at the next request; a portal user's id in `members.setRoles`/`members.remove` (`NOT_FOUND`); a portal that is off, closed, unknown or has two labels (404 on every route); the four portal tables of B through every procedure of A |
 | T20AS15 end-to-end sign-in and session | stands (read); C-3 is new | as above |
-| T20A merge of main (5); T20E merges M1, M3 | not read (contract text) | |
+| T20A merge of main (5); T20E merges M1, M3 | stands (partly) | `packages/db/migrations/platform/2004_portal_domains_provision_merge.sql` in full: one body of `provision_tenant` with both rules (the trial without card of 0643 and the hostname lock and portal-name refusal of 2003), definer with `pg_temp` last, execute for the client and admin roles only; it is the newest of the eight files that define the function, so it is the body on every database. `docs/contracts/tenancy.md` §6.7 and §7.4 (portal sessions, portal sign-in) compared with `portal/session.ts` and `portal/signin.ts`: they agree, and §7.4 itself fixes the five codes an hour that C-3 rests on. The record lines in `docs/DECISIONS.md` and the rest of the merged contract were not compared |
 | T20ES01 migration 2002, six domain functions | stands (partly) | grants from the catalog (`portal_domain_*`: client and admin, never dispatch); bodies not read. Suite: `isolation/portal-domains.test.ts` |
 | T20ES02 custom-host resolution, host-bound session read | stands (read) | `portal/host.ts`, `portal/session.ts`. Suite: `portal/custom-host.test.ts` |
 | T20ES03a, T20ES03b procedures and job | stands (partly) | `packages/server/src/custom-domains.ts` 1-20 and 150-170 (the sessions made on a name end with the name, in a change of their own), `procedures/portal-domains.ts` head (feature `portal.domains`, grant `customize`) |
-| T20ES04 track review, migration 2003 | stands (partly) | `packages/db/migrations/platform/2003_portal_domains_provision_lock.sql` in full: `provision_tenant` takes the hostname lock of the domain requests and refuses a hostname a portal holds, so one hostname is a workspace or a portal, never both; migration 2004 not read |
+| T20ES04 track review, migration 2003 | stands (partly) | `packages/db/migrations/platform/2003_portal_domains_provision_lock.sql` in full: `provision_tenant` takes the hostname lock of the domain requests and refuses a hostname a portal holds, so one hostname is a workspace or a portal, never both; migration 2004 is in the row of the merges above |
 | plan reviews | skipped | |
 
 ### TRST1 (restore of one tenant)
@@ -79,7 +84,11 @@ skipped by the coordinator's order and carry no verdict.
 | Step | Verdict | What was read |
 |---|---|---|
 | TRST1S01 owner functions | stands (read) | `packages/db/migrations/tenant/3810_restore_stage.sql`: `restore_stage_put` (table from the catalog, never a log table or `staff_access`, every column checked, every row must carry the tenant id), `restore_stage_clear`, the argument checks of `restore_swap`; executable by the admin role only (catalog). Suite: `isolation/tenant-restore.test.ts` |
-| TRST1S03, TRST1S04, TRST1S05a, TRST1S10, merge and merge-fix reviews | not read (snapshot sources, Neon, K1 cases: isolation of the engine) | |
+| TRST1S03 snapshot reads | stands (partly: `restore/fake.ts` not read) | `packages/db/src/snapshot.ts` 1-190: the URL is composed inside the file and never leaves it; an override may name only a host and a database name; a host is refused before any connection unless it is the configured host or under a registered suffix; every connection is `default_transaction_read_only` and every read sets the tenant first. `packages/server-admin/src/restore/source.ts` in full: a `ref` holds ids and names only; `RESTORE_SOURCE` unset refuses every call |
+| TRST1S04 Neon source | stands (partly) | `restore/neon.ts` 1-60 and 228-275 (the one function that calls Neon): the key goes only in the `Authorization` header to the host of the checked API address (https, or loopback http outside production), redirects refused, errors carry a code and a status only; `close` and `sweep` delete only branches whose name begins with the source's own prefix; the one suffix registered for snapshot hosts is `.neon.tech` |
+| TRST1S05a read grant for the admin role | stands (read) | `packages/db/src/migrate.ts` 296-322: usage of the schema and `select` on `schema_migrations` and `online_steps` only; neither table holds a tenant row |
+| TRST1S10 K1 cases | stands (partly: read as test code; it had run, 10 passed) | `packages/server/test/isolation/tenant-restore.test.ts` 1-30: the three owner functions called for A with rows of B (`wrong_tenant`), a never-rewound table or a trick name (`invalid_table`), the client and dispatch roles (`42501`); the snapshot handle reads no row of B and refuses writes; the auth phase with a forged plan naming B's rows changes nothing of B, also for a user of both |
+| TRST1 merge and merge-fix reviews | stands (partly: isolation of record storage, outside this area) | `restore/outside.ts` in full: every table outside schema `tenant` that names a tenant has its treatment (members and invitations narrowed, sessions ended, everything else kept; a test reads the catalog and fails for an unlisted table); `restore/swap.ts` 14-17 and 441-450 (the layout of the records is checked again after the rows were replaced) |
 | TRST1S06 stage and swap, config republish | stands (partly) | `restore/swap.ts` head and `republishConfig` 244-300: the restored published configuration becomes a new version. That republish is what C-4 rests on |
 | TRST1S07 sign-in after a restore | stands (read and run) | `packages/server-admin/src/auth/tenant-restore.ts`, `restore/access.ts`, `packages/db/src/tenant-tables.ts`, `packages/server/src/auth/left-roles.ts` in full; `server-admin/test/restore/auth.test.ts` run: 20 of 20 pass. Memberships are only narrowed, never added; invitations made after the point go; every session of the tenant ends. Role rows of a person removed since come back but are dead (no membership), and all ways back in (invitation `auth/instance.ts:900`, SCIM `scim/mapping.ts:143`, single sign-on `sso/membership.ts:134`, re-adding `procedures/members.ts:272`) clear them first |
 | TRST1S08 permissions of the procedures | stands (partly: permissions and gate, not the handlers) | staff contract dump: `tenantRestore.start/preview/cancel` need `tenants.restore`, which only `owner` holds (`packages/api-contract-admin/src/roles.ts`); `packages/server-admin/src/gate.ts` in full. Suite: `server-admin/test/restore/procedures.test.ts` |
@@ -95,16 +104,19 @@ skipped by the coordinator's order and carry no verdict.
 | T11FS08 export from a Neon branch | stands (partly) | heads of `lifecycle/export.ts` and `lifecycle/branch.ts`; `exportAuthRows` (`auth/tenant-data.ts` 28-50) in full: of the sign-in tables only organization, members with name and address, invitations and subscriptions are exported, no password hash, session, passkey or authenticator secret. Suite: `server-admin/test/lifecycle/export.test.ts` |
 | T11FS09 archive runs, retained expiry | stands (partly) | heads of `lifecycle/archive.ts` and `lifecycle/retained.ts` (one file per tenant under its own prefix) |
 | T11FS10 staff procedures | stands (partly: permissions and gate, not the handlers) | staff contract dump: `tenants.delete`, `tenants.export`, `lifecycle.exportLink`, `lifecycle.archiveLink`, `lifecycle.cancel` need `tenants.write` (not held by `support`); `lifecycle.archives` `audit.read`. Suite: `server-admin/test/lifecycle/procedures.test.ts` |
-| T11FS14a lock order of the archive drop; T11FS02 build attempts | not read | |
+| T11FS14a lock order of the archive drop; T11FS02 build attempts | stands (partly: owner code, read for who can call it, not for its lock order) | `packages/db/src/archive-drop.ts` 1-60 and `dropArchivedPartOn` (`packages/db/src/dated-parts.ts` 726-772): not exported from the package entry, refused for any role but the owner before a lock or a statement, drops a part only when its rows per tenant are exactly the counted ones; the forced row security it switches off is inside a savepoint that is rolled back |
 | T11DS04, T11DS04b permissions | stands (partly: permissions and gate, not the handlers) | staff contract dump: `fleet.health`, `fleet.overview`, `alerts.list`, `isolation.checks` need `fleet.read`; `alerts.acknowledge`, `isolation.run` `alerts.manage`. Suite: `server-admin/test/fleet/permissions.test.ts` |
 | T11DS02 health pass, T11DS03b hourly isolation check | stands (partly) | heads of `fleet/health.ts` and `fleet/isolation.ts`: read-only tenant reads in their own transactions, nothing written to a tenant database, an unreadable database stored as a code. Suite: `server-admin/test/fleet/health.test.ts`, `fleet/isolation.test.ts` |
-| T11DS05 K1 cases | not read | |
+| T11DS05 K1 cases | stands (partly: read as test code; it ran in the third part, 6 passed) | `packages/server/test/isolation/fleet.test.ts` 1-16 (6 cases: the health pass records every statement it sends to a tenant database, all reads in read-only transactions naming no record table) and `server-admin/test/fleet/isolation.test.ts` head (4 passed, section 6) |
 | T11ES04 permissions | stands (partly: permissions and gate, not the handlers) | staff contract dump: `rollouts.*` need `upgrades.run`, `changeSets.*` `templates.read`/`templates.write`. Suite: `server-admin/test/rollouts/permissions.test.ts`, `rollouts/procedures.test.ts` |
-| T11ES05 rollout and change-set isolation cases | not read | Suite only: `isolation/rollouts.test.ts` |
+| T11ES05 rollout and change-set isolation cases | stands (partly: read as test code; it had run, 8 passed) | `packages/server/test/isolation/rollouts.test.ts` 1-16: three tenants, a rollout whose selector names a tenant that does not pin the template leaves no target row and no changed row there; through the real staff API and tick, no seam |
 | T11E closing test repair (`signin-social.test.ts`) | stands (suite) | the test file passes as it is on main (section 6); its repair was not compared with the earlier version |
 | T11AS01 schema, flag, dated tables | stands (partly) | catalog of the test database: all 73 parts in schema `tenant_time` have row security on and forced, the client role has no right on any of them and no usage of the schema; `tenant.audit_log_v2` and `tenant.outbox_v2` have row security forced and one policy each, the client role cannot update or delete an audit row |
 | T11AS02 owner function with security off inside it | stands (partly) | `packages/db/migrations/tenant/1123_dated_parts.sql` in full: the only function it adds reads the catalog (part names, bounds, row estimates), holds no tenant row and is for the admin role only; parts are made and dropped by the owner from TypeScript, which was not read |
-| T11AS03, S04, S05, S07, the two merges of main, the three build attempts | not read | Suite only: `isolation/logs.test.ts` |
+| T11AS03 write path; merge of main (T06A) | stands (partly) | `packages/db/src/write-path.ts` 1-45 and `packages/db/src/logs.ts` 1-120: the four log table names are constants of one file, chosen by the flag of the database, never by input; the audit row and the outbox rows are written in the transaction of the change. Row security on all four is forced (catalog, row T11AS01). Suite: `isolation/logs.test.ts` |
+| T11AS04, T11AS05 readers, `audit.list`; merge of main (T20A) | stands (partly) | `logs.ts` (`AUDIT_LOG_SOURCE`, `OUTBOX_SOURCE`: both tables, read inside a tenant transaction); `packages/server/src/procedures/audit.ts` 325-340 and its contract line (feature `audit.log`, grant `manageMembers`, the tenant of the request); the eighteen files that name a log table or source were listed, of them `scim/provision.ts` and the count of portal invitations (`procedures/portal-users.ts` 596-611: both outbox tables, the tenant named) were read. The staff `jobs.retry` handler was not read |
+| T11AS07 the migrator's copies and deletes | stands (partly: head only) | `packages/db/src/logs-switch.ts` 1-40: owner code not exported from the package entry; every batch is a `commitChange` of one tenant whose statements name the tenant, and a row is deleted only when its twin is equal in every column |
+| T11AS01 attempts 3 and 4, T11AS10 attempt 3 | nothing of their own to judge | build attempts: the code of T11AS01 is judged in its row; attempt 3 of T11AS10 changed no code (`autobuild/archive/T11A/reports/T11AS10.md`) |
 | plan reviews | skipped | |
 
 ### T09B, T09D, T09F
@@ -112,12 +124,12 @@ skipped by the coordinator's order and carry no verdict.
 | Step | Verdict | What was read |
 |---|---|---|
 | T09BS02 keep rule of views, `views.core` | stands (partly) | `packages/config/src/resolve.ts` 620-655 and 1072-1076: a view is given only with the feature, a held role, a type kept for the user and no hidden field anywhere in it; the `draftApply` rule was not read. Suite: `packages/config/test/views-resolve.test.ts` |
-| T09BS04 every path of a view, the expansion | not read | |
+| T09BS04 every path of a view, the expansion | stands (partly) | `packages/runtime/src/data/views.ts` in full: a view is expanded in the browser into an ordinary `records.list` or `records.totals` query, so the server judges it with the rights of the person as any other query; a view that is not in the person's resolved configuration is `view_unavailable`. The draft paths (`config-edit-rules.ts`) were not read |
 | T09D plan review | skipped (the track has no other owed line) | |
 | T09FS01 what a user is given of a data source | stands (partly) | `packages/config/src/resolve.ts` 657-690 (`dataSourceKept`, `previewsDraftSources`: connection, operation and input never reach the browser) |
 | T09FS03 `dataSources.rows` | stands (partly) | `procedures/data-sources.ts` 1-60: the member's right is judged again on every call before anything is answered from memory; every refusal about who may see it is the same `NOT_FOUND` |
 | T09FS08 firing as its owner | stands (partly) | `packages/server/src/import-schedules/fire.ts` (grep): the firing takes the owner's rights as they are now. Suite: `import-schedules/owner.test.ts` |
-| T09FS06, T09FS09, first merge | not read | |
+| T09FS06 match branch of `records.import`; T09FS09; first merge | stands (partly) | `packages/server/src/jobs/records-import.ts` 1-60 and 360-430: every slice builds the importer's rights again as they are now (`recipientAccess`; no member any more, or a tenant that is not active, ends the import `failed`), the type, the header and the match field are judged again with those rights, and the rows are written through the shared row function of the procedure. The preview rule of the merge is `resolve.ts` 657-690 (row T09FS01). The rest of the job was not read |
 | plan reviews | skipped | |
 
 ### Other parts of the brief with no owed line
@@ -140,8 +152,55 @@ skipped by the coordinator's order and carry no verdict.
 - Overrides: the permissions only (`overrides.setFeature/setLimit/setPlan` need `plans.write`,
   `setGrace/setStage` and `trials.extend` `billing.override`, which `support` holds by the seeded
   roles); the handlers were not read.
-- SCIM (`scim/users.ts`, `scim/tokens.ts` head): an account's address is never changed by the
-  directory. The token that outlives its maker is the known F-T12E-1.
+- Company sign-on (`packages/server/src/routes/sso.ts`, `sso/saml.ts`, `sso/oidc.ts`, `sso/state.ts`,
+  `sso/replay.ts`, `sso/identity.ts`, `sso/membership.ts`, `sso/domains.ts`, `sso/fetch.ts`,
+  `sso/secrets.ts` in full; `sso/connections.ts` 1-40 and 256-420 (the rules of a save: an identity-
+  defining change unlinks everybody, a stored secret never follows an issuer to another host);
+  `auth/signin-policy.ts` 100-260; `auth/handoff.ts` 140-250; `auth/signin-hooks.ts` 655-950):
+  stands. The routes exist only on a workspace's own host while the tenant holds the feature. The
+  answer of a provider is bound to the browser, the host, one connection and its version by a signed
+  ten-minute cookie; an OpenID Connect answer that comes to another connection's address is refused
+  before any provider is asked. A SAML answer is read only from the signed assertion, must name our
+  request, our address and our audience, is refused on SHA-1, and its id is used once in the
+  transaction of the sign-in. An address must be in a domain the tenant proved by DNS. A known
+  identity is found by connection and subject, never by address; a new subject whose address belongs
+  to an existing person is linked only with the six-digit code mailed to that person's account (ten
+  minutes, five counted tries, the hourly count of codes of the address). Nothing here changes a
+  person's address, name or credentials. The session is for that tenant and host only, is never
+  handed over (`handoffRefusal`), cannot change the authenticator (`guardSecondFactor`) and cannot
+  register a passkey (`guardPasskey`: a session whose only method is company sign-on does not pass
+  the method cut). Outgoing calls go through the gate for public https addresses. The libraries in
+  use are `@node-saml/node-saml` 5.2.0, `xml-crypto` 6.4.0 and `openid-client` 6.9.1. That a member
+  removed by hand comes back at the next company sign-on while the connection adds people is the
+  recorded decision of `docs/DECISIONS.md` 9384 and a residual risk in `docs/THREAT_MODEL.md`; it is
+  not reported. `sso_connections`, `sso_identities`, `sso_domains`, `scim_tokens` and the directory
+  tables are `keep` in a restore, so a restore brings no old provider, link or token back. Suites:
+  `sso/mix-up.test.ts` ran (3 passed); `sso/sso-takeover.test.ts` and `isolation/sso.test.ts` did
+  not get the lock; the other files of `packages/server/test/sso/` were not started.
+- SCIM (`routes/scim.ts`, `scim/tokens.ts`, `scim/provision.ts` in full; `scim/users.ts` 1-27,
+  384-530 and 580-625; `procedures/signin-sso.ts` by search): stands. Every path, discovery
+  included, needs a bearer token of the host's own tenant, found by its SHA-256 inside that tenant
+  and never a revoked one; a tenant without the feature answers 404. A user's address must be in a
+  verified domain; the account of a row is found or made by the address and never changed from
+  here. A deactivated or deleted user loses the open invitations, the membership, then the sessions
+  in that tenant, then roles, units and groups, and the removal runs again after the row is written.
+  Default roles of a connection, the directory's map and a new token are held to the delegation
+  rule of `members.setRoles`. An account's address is never changed by the directory. The token
+  that outlives its maker is the known F-T12E-1. Suite: `scim/deprovision.test.ts` ran (24 passed).
+- The staff API's open routes (`packages/server-admin/src/app.ts` 255-544 in full): stands. Before
+  the gate there are only: `GET /api/health` (ok or a reason word), `GET /api/design/default` (one
+  pack key), `/api/internal/cron` (the secret compared in constant time; an unset secret refuses
+  everyone), the local download links of the ops store (mounted only outside production, signed
+  token, key shape checked; `lifecycle/ops-local-route.ts`), and the twelve allow-listed sign-in
+  routes. Everything under the procedure prefix passes the gate; any other `/api` path is 404. A
+  state-changing call from another origin is refused before anything runs.
+- Staff users and roles (`packages/server-admin/src/procedures/staff-users.ts` in full,
+  `staff-roles.ts` 1-40 and its checks by search): stands. The editor's rights are read fresh under
+  the lock of staff changes, never from the gate's cache; nobody gives or takes a role that grants
+  what they do not hold, changes their own account or removes the last manager; a new role or a
+  disable ends the person's staff sessions, and without `support.signin` also the tenant sessions
+  and unused hand-offs they opened; a role that loses `support.signin` does the same for all its
+  holders.
 
 ## 2. Proven findings
 
@@ -284,7 +343,7 @@ bound to each, and let `tenantRestore.start` and the real run's own recount refu
 `access_review_required` without `confirmAccessChanges` when that list is not empty. One sentence in
 design 2.7 and the threat model's restore section then says so.
 
-## 3. Suspicions of the first part: what became of them
+## 3. Suspicions: what became of them
 
 - "A restore revives wider role definitions for kept API keys and portal users": proven, now C-4.
 - "The Microsoft account is keyed by `oid` alone": **dropped.** Microsoft's own page says this is
@@ -303,20 +362,42 @@ design 2.7 and the threat model's restore section then says so.
   decision"), and it tells nothing the workspace's own sign-in page at `<subdomain>.<domain>` does
   not already show to anybody: the name and the accepted methods (`routes/signin.ts` 49-56, 96-103).
 
-No suspicion is left open.
+Of the third part, one suspicion, **not proven by a run** and named as such:
+
+- A connection whose OpenID Connect issuer serves many organisations (Google with a client open
+  to every account, or any provider where a stranger can register) lets in every account of that
+  issuer whose address is in a verified domain. `packages/server/src/sso/oidc.ts` 70-86
+  (`claimsOf`) refuses an address only when the provider itself says `email_verified: false`, and
+  only for the default `email` claim; nothing ties the token to the company's own directory at that
+  issuer (Google's `hd`, say). What bounds it: the address must be in a domain the tenant proved, an
+  existing person still needs the code mailed to their account, and a new person enters only while
+  the connection adds people (`jit`) and no directory feed is on, with the default roles. The case
+  that is left: somebody who once held a mailbox of the domain and made a personal account with it
+  at that provider. It was not proven because it depends on the provider's own rules, which no local
+  run shows. Smallest repair, if the owner wants one: a line on the settings page for an issuer of
+  that kind, or an optional claim a connection requires with a fixed value.
+
+A second thought of the third part was looked up and is no suspicion: that a member removed by hand
+comes back at the next company sign-on is the recorded decision of `docs/DECISIONS.md` 9384.
 
 ## 4. What was not looked at
 
-- The library's own plugins (two-factor, passkey), the bodies of the `auth_*` and `signin_*`
-  database functions but `auth_session_insert`, `signin-policy.ts` in full.
-- Single sign-on of a company (`packages/server/src/sso`: SAML, OIDC, the link code) beyond the
-  membership file; SCIM beyond the user mapping and the token head.
-- `connectors/oauth/store.ts` after line 420 and the refresh job after line 95.
-- Portal K1 coverage (T20AS14), migration 2004, the merged contract texts of T20A and T20E.
-- The restore engine's snapshot sources, Neon, stage paging, counts and K1 cases (TRST1S03, S04,
-  S05a, S10, the two merge reviews); `restore_swap` after its argument checks.
-- T11FS14a, T11DS05, T11ES05; T11AS03, S04, S05, S07 and its merges; T09BS04; T09FS06, S09 and its
-  merge. Handlers of the staff procedures (only their permissions and the gate were read).
+- The library's own plugins (two-factor, passkey) and the SAML and OpenID Connect libraries
+  themselves (their versions are named in section 1); the bodies of the `auth_*` and `signin_*`
+  database functions but `auth_session_insert`.
+- Company sign-on: `sso/connections.ts` 40-255 and after line 420, `sso/protocol.ts`,
+  `sso/refusal.ts`, `sso/features.ts`. SCIM: `scim/groups.ts`,
+  `scim/mapping.ts`, `scim/patch.ts`, `scim/filter.ts`, `scim/list.ts`, `scim/discovery.ts`,
+  `scim/errors.ts`, and `scim/users.ts` outside the lines named in section 1.
+- `connectors/oauth/store.ts` after line 520 and the refresh job after line 95.
+- The restore engine's fake source (`restore/fake.ts`), stage paging and `restore_swap` after its
+  argument checks; the lock order of the archive drop; the staff `jobs.retry` handler; the draft
+  paths of views; `records-import.ts` outside the lines named; `logs-switch.ts` and
+  `write-path.ts` after their heads. The rows of section 1 say "partly" for each.
+- The review reports and the record lines in `docs/DECISIONS.md` that the "second look" lines name
+  were not compared with the code: the code on main was judged, as the brief asks.
+- Handlers of the staff procedures other than staff users, staff roles, support sign-in and the
+  removal of an authenticator (for the rest only their permissions and the gate were read).
 - Incoming hooks of workflows, inbox and schedules, the Stripe webhook, the signing of outgoing
   webhooks.
 - No browser suite was run and `pnpm verify` was not run (shared machine, by the brief).
@@ -324,16 +405,23 @@ No suspicion is left open.
 ## 5. Counts
 
 - Owed lines of the twelve tracks: 98.
-  - Stands: 56, of which 19 were read in full for the question of the line and 37 partly (the row
+  - Stands: 80, of which 21 were read in full for the question of the line and 59 partly (the row
     says which part).
   - With a finding: 4 lines (T05S04, T05S07a, T20AS08, TRST1S12).
-  - Not read: 27 (all listed in section 4 or in their row).
+  - Nothing of their own to judge: 3 (build attempts of T11A whose code is judged in another row,
+    or that changed no code).
+  - Not read: 0 (27 after the second part; the third part read them, 1 in full and 23 partly, and
+    found the 3 above).
   - Plan reviews, skipped by order: 11.
-- Proven findings: 4, all low (C-1 latent on the documented hosting, C-2, C-3, C-4).
-- Suspicions of the first part: 3, of which 1 proven (C-4) and 2 dropped with their reason; none
-  left open.
-- Runs: 43 existing test files passed and none failed (section 6); 13 more were queued and not run;
-  5 throw-away test files, 1 production-mode script, 2 catalog queries.
+- Proven findings: 4, all low (C-1 latent on the documented hosting, C-2, C-3, C-4). The third part
+  added none.
+- Suspicions: 3 of the first part, of which 1 proven (C-4) and 2 dropped with their reason; 1 of the
+  third part, not proven and named in section 3.
+- Runs: 46 existing test files passed and none failed (section 6): 43 in the first two parts and 3
+  in the third. 13 were queued in the second part and never run here (the checks on GitHub run
+  them on every head); 3 more of the third part did not get the shared lock in two waits of four
+  minutes each. 5 throw-away test files, 1 production-mode script, 2 catalog queries, all of the
+  first two parts; the third part wrote no test.
 - Outside pages read: Vercel's request-headers page and Microsoft's identity-token claims page
   (addresses, dates and words in C-1 and section 3). They were fetched with `curl` through the
   session's proxy; the page-reading tool could not reach either host.
@@ -389,3 +477,17 @@ Each file alone, through the shared lock, on 24 and 25 December 2026 (UTC). The 
 | `packages/server-admin/test/rollouts/procedures.test.ts` | exit 0, 4 passed (4) |
 
 43 files passed, 0 did not. Not run (the shared lock was held by other sessions for most of an hour, among them a whole `pnpm verify`; these were still queued when the review ended): `packages/server/test/connectors/oauth-job.test.ts`, `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/session.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/portal/host.test.ts`, `packages/server/test/portal/custom-host.test.ts`, `packages/server-admin/test/lifecycle/delete.test.ts`, `packages/server-admin/test/lifecycle/procedures.test.ts`, `packages/server-admin/test/fleet/permissions.test.ts`, `packages/server-admin/test/rollouts/permissions.test.ts`, `packages/server-admin/test/coverage.test.ts`, `packages/server/test/import-schedules/owner.test.ts`, `packages/server/test/auth/invitation-session-host.test.ts`.
+
+Third part, 25 December 2026 (UTC): each file alone through the shared lock, waiting at most four
+minutes for it.
+
+| File | Result |
+|---|---|
+| `packages/server/test/scim/deprovision.test.ts` | exit 0, 24 passed (24) |
+| `packages/server/test/sso/mix-up.test.ts` | exit 0, 3 passed (3) |
+| `packages/server/test/isolation/fleet.test.ts` | exit 0, 6 passed (6) |
+
+Not run in the third part (the lock was held by other sessions through two waits of four minutes
+each; no test of these files started, so this says nothing about them):
+`packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/isolation/sso.test.ts`,
+`packages/server-admin/test/staff-roles/users.test.ts`.
