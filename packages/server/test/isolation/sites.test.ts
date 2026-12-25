@@ -5,6 +5,7 @@
 // sent (`x-tenant`, `__tenant`), which counts for nothing here. What a visit led to (step S05) is
 // written, withdrawn, erased and forgotten in its own tenant only. Every function of the store and
 // every private link (step S07), called in A with B's ids, finds nothing and changes nothing of B.
+// The site app (step S08a1), one process with one memory for all, never gives a byte of the other.
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -34,6 +35,7 @@ import {
   changeSiteOutcome,
   claimSiteSubdomain,
   createSite,
+  createSiteApp,
   createSiteGate,
   eraseSitePerson,
   flagVersion,
@@ -46,6 +48,7 @@ import {
   passEveryLook,
   pauseSite,
   recordSiteOutcome,
+  registerSiteLoader,
   releaseSiteSubdomain,
   renameSite,
   resolveSiteHost,
@@ -63,6 +66,7 @@ import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
+import { ask, headersOf, putVersion } from '../sites/serve-support.ts';
 import { docOf, emptySite, person, rowsOf, save, staff } from '../sites/store-support.ts';
 import {
   decisionStatement,
@@ -615,5 +619,90 @@ describe('K1: a site is changed by its own tenant only', () => {
     const found = await problems(id);
     expect(found).toContainEqual(expect.objectContaining({ code: 'image_unknown' }));
     expect(found).toEqual(await problems(newId()));
+  });
+});
+
+describe('K1: the site app answers each host with its own site only (S08a1)', () => {
+  it('two tenants with sites alike, 500 mixed requests at once: no byte of the other', async () => {
+    // Everything alike but the tenant: the ids of site and version, the paths, the keys of the pages.
+    const ids = { siteId: newId(), versionId: newId() };
+    const labels = { a: 'Alpha Example', b: 'Beta Example' } as const;
+    // The stand-in for the profile of TWS4, which two parts read.
+    registerSiteLoader('profile.current', {
+      live: false,
+      // Slow on purpose, so that pages of both are being made at the same time.
+      async load(site) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return { phone: site.tenantId === a.t.tenantId ? '+46 8 111 11 11' : '+46 8 222 22 22' };
+      },
+    });
+    const sideOf = async (s: Side, name: string) => {
+      const doc = { ...docOf(1), name };
+      await tenantSql(s.t, 'client', [siteStatement(s.t.tenantId, ids.siteId)]);
+      await putVersion(s.t, ids.siteId, doc, { versionId: ids.versionId });
+      const host = free(`k1${name.slice(0, 1).toLowerCase()}`);
+      await nameSite(s.t.tenantId, ids.siteId, host);
+      return { host, name, doc, tenantId: s.t.tenantId };
+    };
+    const [first, second] = await Promise.all([sideOf(a, labels.a), sideOf(b, labels.b)]);
+    const app = createSiteApp({
+      routes: [
+        {
+          method: 'GET',
+          path: '/_s/who',
+          needs: 'live',
+          feature: null,
+          handle: async (_request, site) => new Response(`${site.tenantId} ${site.host}`),
+        },
+      ],
+    });
+    const paths = [
+      ...first.doc.pages.flatMap(({ path }) => [path, `/sv${path === '/' ? '' : path}`]),
+      '/legal/',
+      '/nothing',
+      '/_s/who',
+    ];
+    const tags = new Map<string, string>();
+    const answers = await Promise.all(
+      Array.from({ length: 500 }, async (_, n) => {
+        const [mine, other] = n % 2 === 0 ? [first, second] : [second, first];
+        const path = paths[Math.floor(n / 2) % paths.length] as string;
+        // The other's names, sent along.
+        const headers = { 'x-forwarded-host': other.host, 'x-tenant': other.tenantId };
+        const answer = await ask(app, `https://${mine.host}${path}?__tenant=${other.tenantId}`, {
+          headers,
+        });
+        return { mine, other, path, answer, text: await answer.text() };
+      }),
+    );
+    let pages = 0;
+    let phones = 0;
+    for (const { mine, other, path, answer, text } of answers) {
+      const all = `${text} ${JSON.stringify(headersOf(answer))}`.replaceAll(
+        `__tenant=${other.tenantId}`,
+        '',
+      );
+      for (const word of [other.name, other.host, other.tenantId]) {
+        expect(all, path).not.toContain(word);
+      }
+      expect(all, path).not.toContain(mine === first ? '222 22 22' : '111 11 11');
+      if (all.includes(mine === first ? '111 11 11' : '222 22 22')) phones += 1;
+      if (path === '/_s/who') expect(text).toBe(`${mine.tenantId} ${mine.host}`);
+      const etag = answer.headers.get('etag');
+      if (answer.status !== 200 || etag === null) continue;
+      pages += 1;
+      expect(text, path).toContain(mine.name);
+      expect(tags.get(etag) ?? mine.host, path).toBe(mine.host);
+      tags.set(etag, mine.host);
+    }
+    expect(pages).toBeGreaterThan(400);
+    expect(phones).toBeGreaterThan(50);
+    expect(tags.size).toBe(first.doc.pages.length * 2 * 2);
+    // The tag of the other's page is nothing a visitor of this one holds.
+    for (const [etag, host] of tags) {
+      const elsewhere = host === first.host ? second.host : first.host;
+      const headers = { 'if-none-match': etag };
+      expect((await ask(app, `https://${elsewhere}/legal`, { headers })).status).toBe(200);
+    }
   });
 });

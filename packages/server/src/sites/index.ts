@@ -1,9 +1,10 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
-// hostname means, whether it may be shown, its names (`domains.ts`), its pictures (`images.ts`),
-// the one way to change it (`store.ts`), private links to a version (`preview.ts`),
-// and the seams other tracks use (`outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts`,
-// `erase.ts`), all set in `register.ts`. It loads nothing of the member path (`auth/`, `billing/`,
-// `procedures/`).
+// hostname means, whether it may be shown, the server of its pages (`app.ts`), its names
+// (`domains.ts`), its pictures (`images.ts`), the one way to change it (`store.ts`), private links
+// to a version (`preview.ts`), and the seams other tracks use (`outcomes.ts`, `visitor.ts`,
+// `pick.ts`, `loaders.ts`, `erase.ts`), all set in `register.ts`. It loads nothing of the member
+// path (`auth/`, `billing/`, `procedures/`).
+export { createSiteApp, type SiteApp, type SiteAppDeps } from './app.ts';
 export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
@@ -64,6 +65,7 @@ export {
 } from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';
 export {
+  aroundSite,
   createSiteGate,
   type GateAnswer,
   type LiveSite,
@@ -74,6 +76,7 @@ export {
   SITES_DOMAINS_FEATURE,
   SITES_FEATURE,
   type SiteGate,
+  type SiteRoute,
   siteMode,
 } from './serve.ts';
 export { passEveryLook } from './stand-in.ts';

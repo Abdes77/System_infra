@@ -1,0 +1,359 @@
+// The one order (TWS1S08a1, packages/server/src/sites/app.ts and serve.ts; autobuild/SPEC.md
+// Q45.106, Q45.116): the routes of the app are listed, and each one and a page are asked with every
+// "off" there is. Whoever adds a route to the app adds it to `ROUTES` here: a route of the app that
+// is not in the list is a red test. The switch belongs to every tenant and other files run at the
+// same time, so it is never changed: `platformApi` is wrapped, and its answer replaced.
+import { newId } from '@erp/db/id';
+import { purgeTenant } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSiteApp, type SiteAppDeps } from '../../src/sites/app.ts';
+import type { LiveSite, OpenSite, SiteRoute } from '../../src/sites/serve.ts';
+import { ask, example, headersOf, type Online, onlineSite, stillClock } from './serve-support.ts';
+import {
+  decisionStatement,
+  platformSql,
+  removeSiteNames,
+  setFeatures,
+  setOverdue,
+  setStatus,
+  setTenantStatus,
+  tenantSql,
+} from './support.ts';
+
+const db = vi.hoisted(() => ({ switchedOff: false, down: false }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...original,
+    platformApi: (...args: Parameters<typeof original.platformApi>) => {
+      const api = original.platformApi(...args);
+      return {
+        ...api,
+        site_switch: async () => {
+          if (db.down) throw new Error('no answer');
+          const got = await api.site_switch();
+          return db.switchedOff ? { ...got, on: false } : got;
+        },
+      };
+    },
+  };
+});
+
+const PART = `sites.made${newId().slice(-6)}`;
+const seen: { path: string; site: LiveSite | OpenSite; params: Record<string, string> }[] = [];
+const madeUp = (route: Omit<SiteRoute, 'handle'>): SiteRoute => ({
+  ...route,
+  async handle(_request, site, params) {
+    seen.push({ path: route.path, site, params });
+    return new Response('made up');
+  },
+});
+
+/** Every route of the app, with an address it answers. */
+const ROUTES: readonly { route: SiteRoute; address: string }[] = [
+  {
+    route: madeUp({ method: 'GET', path: '/_s/made/:id', needs: 'live', feature: null }),
+    address: '/_s/made/seven',
+  },
+  {
+    route: madeUp({ method: 'POST', path: '/_s/send', needs: 'live', feature: PART }),
+    address: '/_s/send',
+  },
+  {
+    route: madeUp({ method: 'GET', path: '/_s/look/*', needs: 'open', feature: null }),
+    address: '/_s/look/at/this',
+  },
+];
+const PAGE = { route: null, address: '/legal' };
+const newApp = (over: Partial<SiteAppDeps> = {}) =>
+  createSiteApp({ routes: ROUTES.map(({ route }) => route), now: stillClock().now, ...over });
+
+let site: Online;
+beforeAll(async () => {
+  site = await onlineSite(example('consultancy'));
+  await setFeatures(site.t.tenantId, { [PART]: true });
+});
+beforeEach(() => {
+  seen.length = 0;
+});
+afterAll(async () => {
+  await removeSiteNames();
+  await purgeTenant(site.t.tenantId);
+  await platformSql('delete from platform.features where key = $1', [PART]);
+});
+
+const asks = (
+  app: ReturnType<typeof newApp>,
+  host: string,
+  one: (typeof ROUTES)[number] | typeof PAGE,
+) => ask(app, `https://${host}${one.address}`, { method: one.route?.method ?? 'GET' });
+
+/** The plain 404, the same whatever the reason: its bytes, its status and every header. */
+async function isPlain404(answer: Response, name: string): Promise<void> {
+  expect(answer.status, name).toBe(404);
+  expect(await answer.text(), name).toBe('404');
+  const headers = headersOf(answer);
+  expect(headers['vercel-cdn-cache-control'], name).toBe('max-age=60');
+  expect(headers['cache-control'], name).toBe('public, max-age=0, must-revalidate');
+  expect(Object.keys(headers).sort(), name).toEqual([
+    'cache-control',
+    'content-security-policy',
+    'content-type',
+    'referrer-policy',
+    'strict-transport-security',
+    'vercel-cdn-cache-control',
+    'x-content-type-options',
+  ]);
+}
+
+describe('the routes of the app', () => {
+  it('are the ones of the list, and beside them only the stages and the pages', () => {
+    const own = ROUTES.map(({ route }) => `${route.method} ${route.path}`);
+    const all = newApp().routes.map((r) => `${r.method} ${r.path}`);
+    // The headers and the end, what is left of `/_s/`, the pages.
+    expect(all.sort()).toEqual([...own, 'ALL /*', 'ALL /_s/*', 'GET /*', 'ALL /*'].sort());
+  });
+
+  it('answer when nothing is off, with the site of the host and what the path holds', async () => {
+    const app = newApp();
+    for (const one of ROUTES) {
+      const answer = await asks(app, site.host, one);
+      expect([answer.status, await answer.text()], one.address).toEqual([200, 'made up']);
+      expect(seen.at(-1), one.address).toMatchObject({
+        path: one.route.path,
+        site: { tenantId: site.t.tenantId, siteId: site.siteId, host: site.host },
+      });
+    }
+    expect(seen[0]?.params).toEqual({ id: 'seven' });
+    expect(seen[0]?.site).toMatchObject({ status: 'live', versionId: site.versionId });
+    expect((await asks(app, site.host, PAGE)).status).toBe(200);
+  });
+
+  it('given twice, or beside `/_s/`, are a TypeError when the app starts', () => {
+    const route = ROUTES[0]?.route as SiteRoute;
+    expect(() => createSiteApp({ routes: [route, route] })).toThrow(TypeError);
+    const beside = { ...route, path: '/made' as '/_s/made' };
+    expect(() => createSiteApp({ routes: [beside] })).toThrow(TypeError);
+  });
+
+  it('added to the finished app past its type are never reached', async () => {
+    const app = newApp();
+    const open = app as unknown as { get(path: string, handler: () => Response): void };
+    open.get('/_s/late', () => new Response('late'));
+    open.get('/late', () => new Response('late'));
+    for (const path of ['/_s/late', '/late']) {
+      await isPlain404(await ask(app, `https://${site.host}${path}`), path);
+    }
+  });
+});
+
+describe('every "off" is the same plain 404', () => {
+  const t = () => site.t;
+  /** `previews`: a private preview is still shown then. */
+  const OFFS: readonly {
+    why: string;
+    previews: boolean;
+    off(): Promise<unknown>;
+    on(): Promise<unknown>;
+  }[] = [
+    {
+      why: 'the switch for every site',
+      previews: false,
+      off: async () => {
+        db.switchedOff = true;
+      },
+      on: async () => {
+        db.switchedOff = false;
+      },
+    },
+    {
+      why: 'the feature',
+      previews: false,
+      off: () => setFeatures(t().tenantId, { 'sites.core': false }),
+      on: () => setFeatures(t().tenantId, { 'sites.core': true }),
+    },
+    {
+      why: 'shut',
+      previews: false,
+      off: () => setOverdue(t().tenantId, 31),
+      on: () => setOverdue(t().tenantId, null),
+    },
+    {
+      why: 'closed',
+      previews: false,
+      off: () => setTenantStatus(t().tenantId, 'closed'),
+      on: () => setTenantStatus(t().tenantId, 'active'),
+    },
+    {
+      why: 'stopped',
+      previews: false,
+      off: () => setStatus(t(), site.siteId, 'stopped'),
+      on: () => setStatus(t(), site.siteId, 'live'),
+    },
+    {
+      why: 'paused',
+      previews: true,
+      off: () => setStatus(t(), site.siteId, 'paused'),
+      on: () => setStatus(t(), site.siteId, 'live'),
+    },
+    {
+      why: 'new',
+      previews: true,
+      off: () => setStatus(t(), site.siteId, 'new'),
+      on: () => setStatus(t(), site.siteId, 'live'),
+    },
+    {
+      why: 'no version with a yes',
+      previews: true,
+      off: () =>
+        tenantSql(t(), 'migrator', [
+          decisionStatement(t().tenantId, site.siteId, site.versionId, newId(), 'withdrawn'),
+        ]),
+      on: () =>
+        tenantSql(t(), 'migrator', [
+          [
+            `delete from tenant.site_approvals where tenant_id = $1::uuid and decision = 'withdrawn'`,
+            [t().tenantId],
+          ],
+        ]),
+    },
+  ];
+
+  it.each(OFFS)('$why: each route, `HEAD` and a page', async ({ off, on, previews }) => {
+    try {
+      await off();
+      const app = newApp();
+      for (const one of [...ROUTES, PAGE]) {
+        const answer = await asks(app, site.host, one);
+        if (previews && one.route?.needs === 'open') {
+          expect(answer.status, one.address).toBe(200);
+          continue;
+        }
+        await isPlain404(answer, one.address);
+      }
+      const head = await ask(app, `https://${site.host}/legal`, { method: 'HEAD' });
+      expect([head.status, await head.text()]).toEqual([404, '']);
+      // No route saw a request that was refused.
+      expect(seen.map(({ path }) => path)).toEqual(previews ? ['/_s/look/*'] : []);
+    } finally {
+      await on();
+    }
+    expect((await asks(newApp(), site.host, PAGE)).status).toBe(200);
+  });
+
+  it("a part's own key: its route, and no other", async () => {
+    await setFeatures(site.t.tenantId, { [PART]: false });
+    try {
+      const app = newApp();
+      for (const one of ROUTES) {
+        const answer = await asks(app, site.host, one);
+        if (one.route.feature === PART) await isPlain404(answer, one.address);
+        else expect(answer.status, one.address).toBe(200);
+      }
+      expect(seen).toHaveLength(2);
+    } finally {
+      await setFeatures(site.t.tenantId, { [PART]: true });
+    }
+  });
+
+  it('a host nobody has, an unknown path and another method', async () => {
+    const app = newApp();
+    for (const one of [...ROUTES, PAGE]) {
+      await isPlain404(await asks(app, `nobody.${site.host}`, one), one.address);
+      const other = one.route?.method === 'POST' ? 'GET' : 'POST';
+      for (const method of [other, 'PUT', 'DELETE', 'OPTIONS', 'PATCH']) {
+        const answer = await ask(app, `https://${site.host}${one.address}`, { method });
+        await isPlain404(answer, `${method} ${one.address}`);
+      }
+    }
+    for (const path of ['/_s', '/_s/', '/_s/nothing', '/_s/made', '/_S/made/seven', '/nothing']) {
+      await isPlain404(await ask(app, `https://${site.host}${path}`), path);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('only the hostname decides: a port, a dot and capitals change nothing, sent names either', async () => {
+    const app = newApp();
+    for (const host of [`${site.host}:8443`, `${site.host}.`, site.host.toUpperCase()]) {
+      expect((await asks(app, host, PAGE)).status, host).toBe(200);
+    }
+    const sent = {
+      host: site.host,
+      forwarded: `host=${site.host}`,
+      'x-forwarded-host': site.host,
+      'x-tenant': site.t.tenantId,
+      'x-original-url': '/legal',
+    };
+    const other = `https://nobody.${site.host}/legal?__tenant=${site.t.tenantId}`;
+    await isPlain404(await ask(app, other, { headers: sent }), 'sent names');
+  });
+});
+
+describe('an error is never an "off"', () => {
+  it('a database that does not answer: a 5xx nobody keeps, for a page and each route', async () => {
+    const reported: string[] = [];
+    const app = newApp({ reportError: (error) => void reported.push(String(error)) });
+    db.down = true;
+    try {
+      for (const one of [...ROUTES, PAGE]) {
+        const answer = await asks(app, site.host, one);
+        expect([answer.status, await answer.text()], one.address).toEqual([500, '500']);
+        expect(answer.headers.get('cache-control')).toBe('no-store');
+        expect(answer.headers.has('vercel-cdn-cache-control')).toBe(false);
+      }
+    } finally {
+      db.down = false;
+    }
+    expect(reported).toEqual(Array(4).fill('Error: no answer'));
+    expect(seen).toEqual([]);
+    // Not kept: the next one is answered.
+    expect((await asks(app, site.host, PAGE)).status).toBe(200);
+  });
+
+  it('a route that throws, whatever it throws', async () => {
+    const reported: unknown[] = [];
+    for (const thrown of [new Error('broken'), 'a word', undefined]) {
+      const app = createSiteApp({
+        routes: [
+          {
+            method: 'GET',
+            path: '/_s/broken',
+            needs: 'live',
+            feature: null,
+            handle: () => Promise.reject(thrown),
+          },
+        ],
+        reportError: (error) => void reported.push(error),
+      });
+      const answer = await ask(app, `https://${site.host}/_s/broken`);
+      expect([answer.status, await answer.text()]).toEqual([500, '500']);
+      expect(answer.headers.get('cache-control')).toBe('no-store');
+    }
+    expect(reported.map(String)).toEqual(['Error: broken', 'Error: a word', 'Error: undefined']);
+  });
+});
+
+describe('the limit of a route', () => {
+  it('counts one address at one host, after the order, and answers 429', async () => {
+    const other = await onlineSite(example('consultancy'), { t: site.t });
+    const limited = { ...ROUTES[0]?.route, limit: { windowSeconds: 60, max: 2 } } as SiteRoute;
+    const { clock, now } = stillClock(6_000_000);
+    const app = createSiteApp({ routes: [limited], now });
+    const from = async (address: string | null, host = site.host) => {
+      const headers: Record<string, string> = address ? { 'x-forwarded-for': address } : {};
+      return (await ask(app, `https://${host}/_s/made/one`, { headers })).status;
+    };
+    expect([await from('192.0.2.1'), await from('192.0.2.1'), await from('192.0.2.1')]).toEqual([
+      200, 200, 429,
+    ]);
+    // A forged entry in front does not make another address; one that is none counts as one.
+    expect(await from('198.51.100.7, 192.0.2.1')).toBe(429);
+    expect([await from('192.0.2.2'), await from('192.0.2.1', other.host)]).toEqual([200, 200]);
+    expect([await from(null), await from(null), await from(null)]).toEqual([200, 200, 429]);
+    expect(await from('192.0.2.1', `nobody.${site.host}`)).toBe(404);
+    clock.now += 60_000;
+    const refused = await ask(app, `https://${site.host}/_s/made/one`);
+    expect(refused.status).toBe(200);
+    expect(seen).toHaveLength(7);
+  });
+});

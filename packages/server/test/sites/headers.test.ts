@@ -1,0 +1,392 @@
+// What the answers of the site app say (TWS1S08a1, packages/server/src/sites/headers.ts;
+// autobuild/SPEC.md Q45.106 to Q45.108): every header of every kind of answer, word for word, and no
+// other; `ETag` and 304; the one source a part may add; no cookie. A private link carries its
+// token in the address: no log line, no report of an error, no header holds it, and a browser is
+// told never to name such an address to the next page.
+import { purgeTenant } from '@erp/db/testing';
+import { EXAMPLE_SITES } from '@erp/site/examples';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { newPortalToken } from '../../src/portal/session.ts';
+import { createSiteApp } from '../../src/sites/app.ts';
+import {
+  contentPolicy,
+  holdsAlready,
+  notFound,
+  PART_SOURCES,
+  plainAnswer,
+  sealAnswer,
+} from '../../src/sites/headers.ts';
+import { PREVIEW_PATH } from '../../src/sites/preview.ts';
+import type { SiteRoute } from '../../src/sites/serve.ts';
+import {
+  ask,
+  example,
+  headersOf,
+  type Online,
+  onlineSite,
+  ownName,
+  SITES,
+  stillClock,
+} from './serve-support.ts';
+import { nameSite, removeSiteNames } from './support.ts';
+
+const CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+/** On every answer of a site under `SITES_DOMAIN`. */
+const ALWAYS = {
+  'content-security-policy': CSP,
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+};
+const MINUTE = {
+  'cache-control': 'public, max-age=0, must-revalidate',
+  'vercel-cdn-cache-control': 'max-age=60',
+};
+const PLAIN = { 'content-type': 'text/plain; charset=utf-8' };
+const HTML = { 'content-type': 'text/html; charset=utf-8' };
+
+const route = (
+  path: `/_s/${string}`,
+  handle: SiteRoute['handle'],
+  over: Partial<SiteRoute> = {},
+): SiteRoute => ({ method: 'GET', path, needs: 'live', feature: null, handle, ...over });
+
+let site: Online;
+/** A site with a domain of its own. */
+let moved: Online & { own: string };
+beforeAll(async () => {
+  vi.stubEnv('SITES_DOMAIN', SITES);
+  site = await onlineSite(example('consultancy'));
+  const other = await onlineSite(example('consultancy'));
+  moved = { ...other, own: ownName() };
+  await nameSite(moved.t.tenantId, moved.siteId, moved.own, 'custom');
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await removeSiteNames();
+  for (const one of [site, moved]) await purgeTenant(one.t.tenantId);
+});
+
+const newApp = (routes: readonly SiteRoute[] = [], reported: unknown[] = []) =>
+  createSiteApp({
+    routes,
+    now: stillClock().now,
+    reportError: (error, info) => void reported.push({ error, info }),
+  });
+
+describe('every kind of answer, word for word', () => {
+  it('a page that is kept, and 304 when the browser holds it', async () => {
+    const app = newApp();
+    const url = `https://${site.host}/legal`;
+    const page = await ask(app, url);
+    const { etag = '', ...headers } = headersOf(page);
+    expect(headers).toEqual({
+      ...ALWAYS,
+      ...HTML,
+      'cache-control': 'public, max-age=0, must-revalidate',
+      'vercel-cdn-cache-control': 'max-age=60, stale-if-error=600',
+    });
+    expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+    for (const held of [etag, `W/${etag}`, `"other", ${etag}`, '*']) {
+      const same = await ask(app, url, { headers: { 'if-none-match': held } });
+      expect([same.status, await same.text()], held).toEqual([304, '']);
+      const { 'content-type': _type, ...rest } = { ...headers, etag };
+      expect(headersOf(same), held).toEqual(rest);
+    }
+    for (const held of ['"other"', etag.slice(1, -1), '', 'W/']) {
+      expect((await ask(app, url, { headers: { 'if-none-match': held } })).status, held).toBe(200);
+    }
+    // Another page, another language: another tag.
+    const tags = await Promise.all(
+      ['/legal', '/sv/legal', '/team'].map(async (path) =>
+        (await ask(app, `https://${site.host}${path}`)).headers.get('etag'),
+      ),
+    );
+    expect(new Set(tags).size).toBe(3);
+  });
+
+  it('a page nobody keeps: the front pages of all three examples, until TWS4', async () => {
+    for (const { key, doc } of EXAMPLE_SITES) {
+      const front = doc.pages.find(({ path }) => path === '/');
+      expect(
+        front?.sections.some(({ part }) => ['contact', 'hours'].includes(part)),
+        key,
+      ).toBe(true);
+    }
+    const page = await ask(newApp(), `https://${site.host}/`, {
+      headers: { 'if-none-match': '*' },
+    });
+    expect(page.status).toBe(200);
+    expect(headersOf(page)).toEqual({ ...ALWAYS, ...HTML, 'cache-control': 'no-store' });
+  });
+
+  it('the plain 404, of a site and of nobody', async () => {
+    const app = newApp();
+    for (const url of [`https://${site.host}/nothing`, `https://nobody.${SITES}/`]) {
+      expect(headersOf(await ask(app, url)), url).toEqual({ ...ALWAYS, ...PLAIN, ...MINUTE });
+    }
+    const without = { ...ALWAYS, 'strict-transport-security': 'max-age=31536000' };
+    for (const host of ['stranger.example.test', SITES, `x${SITES}`]) {
+      const answer = await ask(app, `https://${host}/`);
+      expect(headersOf(answer), host).toEqual({ ...without, ...PLAIN, ...MINUTE });
+    }
+  });
+
+  it('an address sent on, and a page of an own domain', async () => {
+    const app = newApp();
+    const slash = await ask(app, `https://${site.host}/legal/`);
+    expect([slash.status, headersOf(slash)]).toEqual([
+      308,
+      { ...ALWAYS, ...MINUTE, location: '/legal' },
+    ]);
+    const free = await ask(app, `https://${moved.host}/legal`);
+    expect([free.status, headersOf(free)]).toEqual([
+      302,
+      { ...ALWAYS, ...MINUTE, location: `https://${moved.own}/legal` },
+    ]);
+    // What else lies under the tenant's domain is not ours to decide.
+    const own = await ask(app, `https://${moved.own}/legal`);
+    expect(own.headers.get('strict-transport-security')).toBe('max-age=31536000');
+  });
+
+  it('a route: no-store when it says nothing, else its own words; a kept one sets no cookie', async () => {
+    const app = newApp([
+      route('/_s/quiet', async () => Response.json({ ok: true })),
+      route('/_s/kept', async () => {
+        const headers = { 'cache-control': 'public, max-age=9', 'set-cookie': 'a=b' };
+        return new Response('x', {
+          headers: { ...headers, 'vercel-cdn-cache-control': 'max-age=9' },
+        });
+      }),
+      route('/_s/frozen', async () => Response.redirect('https://pay.example.test/', 303)),
+      route('/_s/loose', async () => {
+        const headers = { 'referrer-policy': 'unsafe-url', 'x-content-type-options': 'none' };
+        return new Response(null, { status: 204, headers });
+      }),
+    ]);
+    const of = async (path: string) => headersOf(await ask(app, `https://${site.host}${path}`));
+    expect(await of('/_s/quiet')).toEqual({
+      ...ALWAYS,
+      'cache-control': 'no-store',
+      'content-type': 'application/json',
+    });
+    expect(await of('/_s/kept')).toEqual({
+      ...ALWAYS,
+      'cache-control': 'public, max-age=9',
+      'content-type': 'text/plain;charset=UTF-8',
+      'vercel-cdn-cache-control': 'max-age=9',
+    });
+    expect(await of('/_s/frozen')).toEqual({
+      ...ALWAYS,
+      'cache-control': 'no-store',
+      location: 'https://pay.example.test/',
+    });
+    expect(await of('/_s/loose')).toEqual({ ...ALWAYS, 'cache-control': 'no-store' });
+  });
+
+  it('too many, and an error of ours', async () => {
+    const broken = route('/_s/broken', () => Promise.reject(new Error('broken')));
+    const once = route('/_s/once', async () => new Response('x'), {
+      limit: { windowSeconds: 60, max: 1 },
+    });
+    const reported: { info: { requestId: string } }[] = [];
+    const app = newApp([broken, once], reported);
+    await ask(app, `https://${site.host}/_s/once`);
+    const refused = await ask(app, `https://${site.host}/_s/once`);
+    const { 'retry-after': wait, ...rest } = headersOf(refused);
+    expect([refused.status, await refused.text()]).toEqual([429, '429']);
+    expect(Number(wait)).toBeGreaterThan(0);
+    expect(rest).toEqual({ ...ALWAYS, ...PLAIN, 'cache-control': 'no-store' });
+    const answer = await ask(app, `https://${site.host}/_s/broken`);
+    expect(headersOf(answer)).toEqual({
+      ...ALWAYS,
+      ...PLAIN,
+      'cache-control': 'no-store',
+      'x-request-id': reported[0]?.info.requestId,
+    });
+  });
+});
+
+describe('the pieces', () => {
+  it('a part adds one source to one directive, on the pages that hold it only', () => {
+    expect(PART_SOURCES).toEqual({});
+    expect(contentPolicy()).toBe(CSP);
+    expect(contentPolicy(['hero', '__proto__', 'constructor'])).toBe(CSP);
+    const sources = {
+      shop: { directive: 'form-action', source: 'https://pay.example.test' },
+      chat: { directive: 'connect-src', source: 'https://api.example.test' },
+    } as const;
+    expect(contentPolicy(['hero'], sources)).toBe(CSP);
+    expect(contentPolicy(['shop', 'hero', 'shop'], sources)).toBe(
+      CSP.replace("form-action 'self'", "form-action 'self' https://pay.example.test"),
+    );
+    expect(contentPolicy(['shop', 'chat'], sources)).toBe(
+      CSP.replace("form-action 'self'", "form-action 'self' https://pay.example.test").replace(
+        "connect-src 'self'",
+        "connect-src 'self' https://api.example.test",
+      ),
+    );
+  });
+
+  it('`notFound(false)` is kept by nobody; a kept answer without a word for browsers asks again', () => {
+    expect(notFound(false).headers.get('cache-control')).toBe('no-store');
+    expect(notFound(false).headers.has('vercel-cdn-cache-control')).toBe(false);
+    expect(plainAnswer(503).headers.get('cache-control')).toBe('no-store');
+    const kept = new Response('x', { headers: { 'vercel-cdn-cache-control': 'max-age=60' } });
+    const sealed = sealAnswer(kept, { hostname: site.host, secretAddress: false });
+    expect(sealed.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect(holdsAlready(new Request('https://a.example.test/'), '"a"')).toBe(false);
+  });
+
+  it('without SITES_DOMAIN no host is ours', () => {
+    vi.stubEnv('SITES_DOMAIN', '');
+    try {
+      const sealed = sealAnswer(new Response('x'), { hostname: site.host, secretAddress: false });
+      expect(sealed.headers.get('strict-transport-security')).toBe('max-age=31536000');
+    } finally {
+      vi.stubEnv('SITES_DOMAIN', SITES);
+    }
+  });
+});
+
+describe('the token of a private link', () => {
+  const token = newPortalToken();
+  /** A made-up route where S08a2 puts the real one: it fails with the address in its error. */
+  const failing = route(
+    `${PREVIEW_PATH}:token/*` as `/_s/${string}`,
+    async (request, _site, params) => {
+      const cause = new Error(`cause ${request.url}`);
+      const error = new TypeError(`cannot show ${request.url} (${params.token})`, { cause });
+      throw Object.assign(error, { url: request.url });
+    },
+    { needs: 'open' },
+  );
+  const opening = route(
+    `${PREVIEW_PATH}:token` as `/_s/${string}`,
+    async () => new Response('<p>private</p>', { headers: HTML }),
+    { needs: 'open' },
+  );
+  const address = `${PREVIEW_PATH}${token}`;
+
+  it('is in no log line, no report and no header, whatever is answered', async () => {
+    const lines: unknown[] = [];
+    for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation((...line) => void lines.push(line));
+    }
+    const written: unknown[] = [];
+    for (const out of [process.stdout, process.stderr]) {
+      vi.spyOn(out, 'write').mockImplementation((chunk) => {
+        written.push(chunk);
+        return true;
+      });
+    }
+    const reported: { error: Error }[] = [];
+    const app = newApp([opening, failing], reported);
+    const answers: [string, Response][] = [];
+    for (const host of [site.host, moved.host, moved.own, `nobody.${SITES}`]) {
+      for (const path of [address, `${address}/`, `${address}/legal?a=b`, `/_S/preview/${token}`]) {
+        for (const method of ['GET', 'HEAD', 'POST']) {
+          answers.push([`${method} ${path}`, await ask(app, `https://${host}${path}`, { method })]);
+        }
+      }
+      // The same address, written otherwise.
+      const other = `https://${host}/%5Fs/preview/${token}/legal`;
+      answers.push(['encoded', await ask(app, other)]);
+    }
+    vi.restoreAllMocks();
+    expect(new Set(answers.map(([, { status }]) => status))).toEqual(new Set([200, 404, 500]));
+    for (const [name, answer] of answers) {
+      expect(JSON.stringify(headersOf(answer)), name).not.toContain(token);
+      if (answer.status !== 200) expect(await answer.text(), name).not.toContain(token);
+    }
+    expect(JSON.stringify([lines, written])).not.toContain(token);
+    expect(reported.length).toBeGreaterThan(0);
+    for (const { error } of reported) {
+      expect(error.name).toBe('TypeError');
+      expect(error.message).toMatch(/^cannot show https:\/\/\S+\/preview\/\.\.\.\S* \(\.\.\.\)$/);
+      expect(error.stack).toContain('headers.test.ts');
+      expect(error.cause).toBeUndefined();
+      const all = Object.getOwnPropertyNames(error).map((key) => Reflect.get(error, key));
+      expect(JSON.stringify(all)).not.toContain(token);
+    }
+  });
+
+  it('is cut from an error of another address too, however it is written there', async () => {
+    const words = [`GET ${address}/legal`, `next=${encodeURIComponent(`${address}/legal`)}`];
+    const reported: { error: Error }[] = [];
+    const app = newApp(
+      [route('/_s/broken', () => Promise.reject(new Error(words.join(' and '))))],
+      reported,
+    );
+    await ask(app, `https://${site.host}/_s/broken`);
+    expect(reported[0]?.error.message).toBe(
+      'GET /_s/preview/.../legal and next=%2F_s%2Fpreview%2F...',
+    );
+    expect(reported[0]?.error.stack).not.toContain(token);
+  });
+
+  it('is not in what the default reporter sends', async () => {
+    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      sent.push(init.body);
+      return new Response();
+    });
+    try {
+      const app = createSiteApp({ routes: [failing], now: stillClock().now });
+      expect((await ask(app, `https://${site.host}${address}/legal`)).status).toBe(500);
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubEnv('SENTRY_DSN', '');
+    }
+    expect(sent[0]).toContain('cannot show');
+    expect(sent[0]).toContain('headers.test.ts');
+    expect(sent[0]).not.toContain(token);
+  });
+
+  it('its address is never named to another page, one of the same site included', async () => {
+    const app = newApp([opening, failing]);
+    for (const [path, status] of [
+      [address, 200],
+      [`${address}/legal`, 500],
+      [`${PREVIEW_PATH}x/`, 500],
+    ] as const) {
+      const answer = await ask(app, `https://${site.host}${path}`);
+      expect([answer.status, answer.headers.get('referrer-policy')], path).toEqual([
+        status,
+        'no-referrer',
+      ]);
+    }
+    const gone = await ask(app, `https://nobody.${SITES}${address}`);
+    expect([gone.status, gone.headers.get('referrer-policy')]).toEqual([404, 'no-referrer']);
+  });
+});
+
+describe('cookies', () => {
+  it('no answer of the app sets one, and one that is sent changes nothing', async () => {
+    const app = newApp();
+    for (const path of ['/', '/legal', '/legal/', '/nothing', '/_s/nothing']) {
+      const url = `https://${site.host}${path}`;
+      const plain = await ask(app, url);
+      const sent = await ask(app, url, {
+        headers: {
+          cookie: '__Host-vs_v=1; erp_portal=2',
+          'accept-language': 'sv',
+          'user-agent': 'x',
+        },
+      });
+      expect(plain.headers.getSetCookie()).toEqual([]);
+      expect([sent.status, headersOf(sent), await sent.text()], path).toEqual([
+        plain.status,
+        headersOf(plain),
+        await plain.text(),
+      ]);
+    }
+  });
+});

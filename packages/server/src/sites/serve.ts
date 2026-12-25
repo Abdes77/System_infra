@@ -8,9 +8,14 @@
 // An "off" is an answer; an error is none. A database that does not answer throws, is not kept, and
 // the caller answers 5xx, so that the network goes on showing the page it has.
 import { getTenantDb, platformApi, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import type { Context } from 'hono';
 import { applyReadOnly, applyTrial, LOCK_EXEMPT_FEATURES } from '../middleware/allowance.ts';
 import { ttlCache } from '../middleware/cache.ts';
+import { clientIp } from '../middleware/client-ip.ts';
+import { hostnameOf } from '../middleware/host.ts';
+import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
+import { notFound, plainAnswer } from './headers.ts';
 import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
 
 /** The feature without which a tenant has no websites. */
@@ -220,4 +225,63 @@ export function createSiteGate(
  */
 export function siteMode(site: OpenSite): 'open' | 'presentation' {
   return site.mode;
+}
+
+/** What answers a request once the order let it through. */
+type Answers<S> = (c: Context, site: S) => Promise<Response>;
+
+/** The one order: a request the gate refuses gets the plain 404, and `answer` never sees it. */
+const inOrder =
+  <S>(ask: (hostname: string) => Promise<GateAnswer<S>>, answer: Answers<S>) =>
+  async (c: Context): Promise<Response> => {
+    const got = await ask(hostnameOf(c.req.raw));
+    return got.answer === 'open' ? answer(c, got.site) : notFound();
+  };
+
+/** The order around the pages of the sites. */
+export const aroundPage = (
+  gate: SiteGate,
+  page: Answers<LiveSite>,
+): ((c: Context) => Promise<Response>) => inOrder((hostname) => gate.live(hostname), page);
+
+/** An address of ours on every site. */
+export interface SiteRoute {
+  /** `GET` answers `HEAD` too. */
+  method: 'GET' | 'POST';
+  path: `/_s/${string}`;
+  /** `live`: what visitors get. `open`: a private preview, also of a new or paused site. */
+  needs: 'live' | 'open';
+  /** The part's own key; null: the address belongs to no part that can be switched off. */
+  feature: string | null;
+  /** The most requests of one address to one host, counted in this process. */
+  limit?: { windowSeconds: number; max: number };
+  handle(
+    request: Request,
+    site: LiveSite | OpenSite,
+    params: Record<string, string>,
+  ): Promise<Response>;
+}
+
+/**
+ * A route with the order around it, the only way into the app: host, switch, feature, billing stage,
+ * status and version as for a page, then the part's own key, then the limit (`429`).
+ */
+export function aroundSite(
+  route: SiteRoute,
+  gate: SiteGate,
+  now: () => number = Date.now,
+): (c: Context) => Promise<Response> {
+  const limiter = route.limit && createMemoryRateLimiter({ ...route.limit, now });
+  return inOrder<LiveSite | OpenSite>(
+    (hostname) => (route.needs === 'open' ? gate.open(hostname) : gate.live(hostname)),
+    async (c, site) => {
+      if (route.feature !== null && !site.features.has(route.feature)) return notFound();
+      const request = c.req.raw;
+      const hit = limiter?.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
+      if (hit?.allowed === false) {
+        return plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
+      }
+      return route.handle(request, site, c.req.param());
+    },
+  );
 }
