@@ -414,3 +414,35 @@ pushed head before a merge (`run-k1.sh` in the scratchpad is gone with the sessi
 - **TIMPVG**: chain F's repairs 7 (board 670) means to change `packages/server/src/connectors/call.ts`: the cleaning (its point 3) is TIMPVG's S10a to S10c already; the retry after a token refresh (its point 2) is chain F's (board 709). Head owed by 04:45 UTC.
 - **TUI10**: 11 of 24, S06d closed 0069897a6 (hidden values in prints confirmed by an independent review); a gap in main for chain C (board 696).
 - **TWS11**: a full verify was red by one case of TWS5's test (`packages/server/test/knowledge/profile.test.ts` line 153 refuses "555" anywhere, and a random id held it; board 694 asks chain E's TWS5 for the repair). It runs the verify again (ends about 03:55 UTC).
+
+## 22. State at 05:05 UTC, 25 December: what is in main, what is open, each track's branch (for whoever goes on)
+
+**In main since 05:02 UTC: chain D's bundle**, pull request 189 at 9a597e0b9, main `8bd90d91576d6b1c0914e3473337d44aed0d6497`: 189 (TIMPL1, shared import profiles, with the lock order: the workspace's row first, the shelf after it), 233 (repairs 2: the plan-size time test and its cause) and 215 (TIMPU1: package `intake-docs`, imported by nothing; `intake.documents` stays off, order 220). Nine jobs green (tests (3) on its one re-run: two time limits of main, board 761), K1 `--gate` 0 leaks on two machines. Deploy: platform migrations 4030 to 4034. Sections 20 and 21 are history for these three.
+
+**Open pull requests of chain D**
+
+| PR | Track | State | What is owed before it lands |
+|---|---|---|---|
+| 232 | TUI08 (plans, trials, billing; the money repairs of chain F's E1 to E6 and of the lost Stripe event) | NOT READY. Head 81855f77e (code 33c48b7f0, main f4948a84c inside). 19 steps built and reviewed. Verify exit 1 only by `packages/ads-text/test/hardening.test.ts` (main's known case, board 673). The chain session's K1: 0 leaks in 3,920 cases. `kpi:billing` green. | S17's runs (`test:a11y`, K2, K6, first load, the browser suite), S16c (pictures); at its turn: merge main, a full verify that is exit 0, K1, nine jobs. GitHub's jobs never ran on it. Chain F reads it (board 726). Its text is `autobuild/handoff/TUI08/PR_BODY.md` on the branch: copy it into the pull request when it changes. |
+| 234 | TIMPVG (Google Sheets and Contacts as sources; the connector gate's cleaning) | READY for its turn, lane. Head 81f121ef7 (main f4948a84c inside), 16 of 16, verify exit 0 (111,300), K1 0 leaks on its machine. | At its turn: merge main, the checks of its hand-over, K1 `--gate` (the chain session's own K1 on it was NOT run), nine jobs. Chain F's repairs 7 adds a retry to `call.ts`: whichever lands second joins by hand (board 709, 710). Never checked against the real Google. |
+
+**Tracks not finished, each with its branch and hand-over** (`autobuild/handoff/<track>/HANDOVER.md` on the branch; take over with `node autobuild/ab.mjs takeover`)
+
+| Track | Branch | Steps | State at the cut |
+|---|---|---|---|
+| TIMPS1 | `claude/final-build-timps1` | 20 of 21 | whole-track review: approve; verify exit 0 (97,621), K1 0 leaks; left: S12 (documents, acceptance) and the closing. Two findings in main for the keeper (board 757). |
+| TIMPVM | `claude/final-build-timpvm` | S10 to S13 built and reviewed, head 57fbfe145 | its full verify was running; S13's repair by the reviewer needs a second look; e2e, K1, K6 not run since the merges. TIMPVM-F3 for TOAU (board 733). |
+| TIMPU2 | `claude/final-build-timpu2` (3a64b568b) | 10 of 12, parked | start from TIMPU1's hand-over on `claude/final-build-timpu1-merge`: merge main with the setting that keeps its plan files; S08B; then a small step: lines that may be hidden are NOT sent to the model (ruling of 25 December 03:48 UTC). |
+| TWS1 | `claude/final-build-tws1` | 9 of 18 | S08a2 built, verify exit 0, its review running or in `wip.patch`. Rulings of 05:00 UTC: an old style address answers today's file for 60 s; robots.txt allows `/_s/style/`, `/_s/script/`, `/_s/i/`. Needs TWS18 (chain E) in main first. |
+| TWS11 | `claude/final-build-tws11` | 14 of 28 | S07b closed (privacy repairs in `people.ts`); S06b planned, not started. Rulings of 04:43 UTC: the private-fact rule applies to every category when a person is named; a person's union membership stays refused. Carries TWS5's files and only the test change of chain E's 54f9f67c7. |
+| TUI04 | `claude/final-build-tui04-d` | 9 of 27 | S01e built, NOT reviewed (rights code); its verify result pushes itself to `S01e-verify.txt`; main f4948a84c not merged. |
+| TUI05 | `claude/final-build-tui05` | 24 of 37 | S24, S30 in a verify that gates and pushes itself. Carries TUI09's a133c6562 and is to merge chain E's TUI02 at exactly 162a21b79. Findings F1 to F5 (F4: a hidden field's NAME reaches the suggestion list through `builder.draftGet`; board 772). Order 483 (catalogue join with TUI06). |
+| TUI09 | `claude/final-build-tui09` | 11 of 21 | paused between steps; main d4c2ca2bc merged (4c25823ab); verify of the merge pushes itself to `verify-merge.txt`. Next: S10. |
+| TUI10 | `claude/final-build-tui10-d` | 11 of 24 | S06d closed (hidden values in prints confirmed); S08 under way. A gap in main for chain C (board 696). |
+| TUI19 | `claude/final-build-tui19` | 13 of 22 or more | S14b (the payment alerts page, from `autobuild/handoff/TUI08/alerts-resolve-contract.md`) asked early. |
+| TUP5 | `claude/final-build-tup5` | 8 of 14 closed | S08a written, not proven: `autobuild/handoff/TUP5/S08a-unfinished.patch`, head 8c2fa3bb6. |
+| TADA | parked | | board order 484 belongs in its brief. |
+
+**Owed by the chain session itself, not done:** the stronger-model readings of TUI05's S11b and S11c and of TUI10's S17 and S18; the one collected owner question on vendors' API terms (board 507) in chain D's next records pull request; the sentence for `docs/design/part-46.md` line 612; D12 stays open (document reading off, nothing uses `host.ts`, nothing wider allowed).
+
+**For the owner, unchanged and still true:** main has not been deployed since 19 December; do not set OPS_S3_BUCKET before chain F's lifecycle repairs are in main; nothing was verified against the real Google, Microsoft or Stripe.
