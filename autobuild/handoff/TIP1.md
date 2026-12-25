@@ -1,0 +1,32 @@
+# Hand-over of track TIP1 (the industry pack)
+
+Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-tip1`. The truth is
+`autobuild/state.json`; this page says what it does not.
+
+## State on 25 December 2026, 02:15 UTC
+
+- Done and reviewed: TIP1S01, TIP1S02 (a678d6452; TIP8 and TIP2 may start from it).
+- In work: TIP1S15, the runner `tools/kpi/industry.mjs`. Its reviewed commit goes to the chain
+  session, for TIP9, TIP10 and TIP14.
+- Then, in the order of the plan: S03, S04, S05, S06, S07 (TIP8 waits for S03 and S05 to S07), S12, S08,
+  S09, S10, S11, S13, S14.
+
+## To go on
+
+1. `pg_ctlcluster 16 main start`. In a new container also `pnpm install`, `pnpm db:setup`,
+   `pnpm db:migrate`.
+2. `node autobuild/ab.mjs start` (a new session: `takeover`), then the loop of
+   `autobuild/ORCHESTRATOR.md`. If TIP1S15's work is in the tree without a report, only its full verify
+   and its report are missing.
+
+## What is good to know
+
+- One full verify takes 50 to 56 minutes on 4 CPUs (96,849 tests). `fsync` is off on the local test
+  database (docs/DECISIONS.md).
+- The plan tool refuses changes while a step is issued, and a passed gate issues the next step at
+  once. To correct briefs: `ab.mjs pause <reason>` before the last gate of a step, then the gate,
+  the corrections, `replan`, `resume`.
+- `main` is merged once, at closing (`autobuild/CHAIN.md`, step 6 b), not before TIP1S14.
+- The web-fetch tool fails in this container; `curl` works for most hosts. The facts of the packs
+  were read on 25 December and stand in the briefs of TIP1S09 and TIP1S10.
+- No line of `FABLE_OWED.md`: no step of this track is on the list of `COORDINATION.md` section 13.

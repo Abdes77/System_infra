@@ -11230,3 +11230,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP1S02: `known` of `wordsIn`, which takes no words, means a word of `WORDS` and a name of `WORD_FORMS`; `resolveWords` asks the table it is given (own members, a word of at most 40 and a form of at most 10 characters).
 - TIP1S02: a place that is not replaced is passed only as far as its opening, so a whole placeholder inside a broken one is replaced; the outer one can then read as a known one in the answer, which is not looked at again.
 - TIP1S02: `test/lists.test.ts` of TIP1S01 counts 15 frozen lists instead of 12, because the package now also exports `WORDS`, `WORD_KEYS` and `WORD_FORMS`.
+- TIP1S15: --only given twice is refused; a repeated --gate, --quick or --no-write is taken once; --no-write with --quick is allowed.
+- TIP1S15: an answer is unreadable (exit 1 always) when it is no object, has neither a `values` object nor `notMeasured`, or `notMeasured` is no text; an undeclared key or a wrong value is a plain miss.
+- TIP1S15: every file asked for is imported and checked before the first is measured; a process ended during one figure writes that figure only, later ids of the run keep their stored reading (the run exits 1).
+- TIP1S15: `main` takes `proc` (the process whose end is watched) beside the options of the brief, so tests in the vitest worker leave its exit code alone.
