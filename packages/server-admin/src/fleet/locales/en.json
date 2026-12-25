@@ -34,7 +34,7 @@
     },
     "oauth_refusal_unlisted": {
       "title": "A vendor refuses token renewals with an unknown code: {{connector}}",
-      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code does not know. After a day of it the connection ends and the customer's administrators are told to sign in again. Look the code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code cannot tell the meaning of. After a day of it the connection ends and the customer's administrators are asked to connect again. From LinkedIn oauth_invalid_request is mostly a token that has run out: nothing to do for a single customer, but for many at once look for a mistake in our request. Look any other code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
     },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",

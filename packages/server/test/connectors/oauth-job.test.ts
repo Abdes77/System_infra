@@ -486,7 +486,8 @@ describe('a refused refresh', () => {
     await connect(id, 40 * MINUTE);
     await asMigrator(
       `update tenant.integration_oauth
-          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours'
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
+              refresh_refused_code = 'oauth_admin_policy_enforced'
         where connection_id = $1::uuid`,
       [id],
     );

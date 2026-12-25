@@ -77,6 +77,7 @@ export interface OAuthStatus {
   /** The refusals in a row that paused the refresh: how many, and since when. */
   refreshTries: number;
   refreshRefusedSince: Date | null;
+  refreshRefusedCode: string | null;
 }
 
 const isId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
@@ -138,11 +139,12 @@ export async function readOAuthStatus(
       refresh_retry_at: Date | null;
       refresh_tries: number;
       refresh_refused_since: Date | null;
+      refresh_refused_code: string | null;
       has_token: boolean;
     }>(
       `select o.connection_id::text, o.flow, o.expires_at, o.scopes, o.connected_at,
               o.refreshed_at, o.refresh_failed_at, o.refresh_failed_code, o.refresh_retry_at,
-              o.refresh_tries, o.refresh_refused_since,
+              o.refresh_tries, o.refresh_refused_since, o.refresh_refused_code,
               $2 = any(c.secret_names) as has_token
          from tenant.integration_oauth o
          join tenant.integration_connections c
@@ -166,6 +168,7 @@ export async function readOAuthStatus(
     refreshRetryAt: row.refresh_retry_at,
     refreshTries: Number(row.refresh_tries),
     refreshRefusedSince: row.refresh_refused_since,
+    refreshRefusedCode: row.refresh_refused_code,
   };
 }
 
@@ -469,7 +472,8 @@ export const REFRESH_PAUSE_SECONDS = { first: 60, most: 1800 } as const;
  * Records that the vendor refused a refresh for a reason that is ours (the platform's client
  * secret, say) or that nobody listed, with the vendor's code: the connection stays as it is, nobody is told to sign in again,
  * and the vendor is not asked before a pause that doubles with every refusal in a row, to half an
- * hour at most. A mark an earlier version set for such a refusal goes. Clears the lease; only the
+ * hour at most. `anew`: the refusals before were of another kind, so the count and the time of the
+ * first start again. A mark an earlier version set for such a refusal goes. Clears the lease; only the
  * lease holder writes, else `OAuthLeaseLostError`.
  */
 export async function pauseRefresh(
@@ -478,6 +482,7 @@ export async function pauseRefresh(
   connectionId: string,
   code: string,
   leaseId: string,
+  anew = false,
 ): Promise<void> {
   if (typeof code !== 'string' || !CODE.test(code)) {
     throw new TypeError('pauseRefresh: the code is not [a-z0-9_]{1,60}');
@@ -496,16 +501,18 @@ export async function pauseRefresh(
       const [row] = await tx.query<{ tries: number }>(
         `update tenant.integration_oauth
             set refresh_retry_at = now() + make_interval(
-                  secs => least($2::int * 2 ^ least(refresh_tries, 10), $3::int)),
-                refresh_tries = refresh_tries + 1,
-                refresh_refused_since = coalesce(refresh_refused_since, now()),
+                  secs => least($2::int * 2 ^ least(case when $5::boolean then 0 else refresh_tries end, 10),
+                                $3::int)),
+                refresh_tries = case when $5::boolean then 0 else refresh_tries end + 1,
+                refresh_refused_since = case when $5::boolean then now()
+                                             else coalesce(refresh_refused_since, now()) end,
                 refresh_refused_code = $4,
                 refresh_failed_at = null, refresh_failed_code = null,
                 refresh_lease_id = null, refresh_lease_until = null,
                 version = version + 1, updated_at = now()
           where connection_id = $1::uuid
           returning refresh_tries as tries`,
-        [id, REFRESH_PAUSE_SECONDS.first, REFRESH_PAUSE_SECONDS.most, code],
+        [id, REFRESH_PAUSE_SECONDS.first, REFRESH_PAUSE_SECONDS.most, code, anew],
       );
       return row?.tries ?? 0;
     },
